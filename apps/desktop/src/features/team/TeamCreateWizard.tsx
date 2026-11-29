@@ -80,7 +80,9 @@ export function TeamCreateWizard({
       : step === "hours"
         ? tracking !== null && isValidSharingWindow(hours)
         : true;
-  const pendingHint: TranslationKey | null = canContinue ? null : step === "name" ? null : step === "sharing" ? "team.create.needSharing" : "team.create.needHours";
+  // On Hours the days and times start filled in, so name the one choice that is usually left: pausing.
+  const pendingHint: TranslationKey | null = canContinue ? null : step === "name" ? null : step === "sharing" ? "team.create.needSharing"
+    : tracking === null && isValidSharingWindow(hours) ? "team.create.needPausing" : "team.create.needHours";
 
   const next = async () => {
     if (!canContinue || busy || created) return;
@@ -124,6 +126,15 @@ export function TeamCreateWizard({
               }}
             />
             <p className="team-modal__hint">{t("team.create.nameHint")}</p>
+            {/* The rest of the way, so the first step says what the team will settle before anyone joins. */}
+            <div className="team-wizard__next">
+              <span className="label-mono">{t("team.create.nextTitle")}</span>
+              <ol>
+                <li><strong>{t("team.create.step.sharing")}</strong><span>{t("team.create.nextSharing")}</span></li>
+                <li><strong>{t("team.create.step.hours")}</strong><span>{t("team.create.nextHours")}</span></li>
+                <li><strong>{t("team.create.step.review")}</strong><span>{t("team.create.nextReview")}</span></li>
+              </ol>
+            </div>
           </div>
         ) : null}
 

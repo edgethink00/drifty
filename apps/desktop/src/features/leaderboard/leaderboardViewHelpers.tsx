@@ -31,10 +31,10 @@ export function ParticipationWindow({
   );
 }
 
-export function StateBlock({ eyebrow, title, detail }: { readonly eyebrow: string; readonly title: string; readonly detail: string }) {
+export function StateBlock({ eyebrow, title, detail }: { readonly eyebrow?: string; readonly title: string; readonly detail: string }) {
   return (
     <div className="empty-state leaderboard-state">
-      <span className="eyebrow">{eyebrow}</span>
+      {eyebrow ? <span className="eyebrow">{eyebrow}</span> : null}
       <strong>{title}</strong>
       <p>{detail}</p>
     </div>
