@@ -15,6 +15,7 @@ import "./PrivacySettingsSection.css";
 import type { ScreenContextClient } from "../screen-context/screenContextClient";
 import { ScreenRecordingDataRow } from "./ScreenContextSettings";
 import { DataFolderRow } from "./DataFolderRow";
+import { ExportRecordsModal } from "./ExportRecordsModal";
 
 type PrivacySettingsSectionProps = {
   readonly onHistoryDeleted?: () => Promise<void> | void;
@@ -32,6 +33,7 @@ export function PrivacySettingsSection({
   const { t } = useLocalization();
   const [deletionResult, setDeletionResult] = useState<DeleteHistoryRangeResult | null>(null);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
   const [aiDetailsOpen, setAiDetailsOpen] = useState(false);
 
   return (
@@ -55,6 +57,17 @@ export function PrivacySettingsSection({
       <div className="settings-block">
         <h3>{t("settings.privacy.localData")}</h3>
         <DataFolderRow />
+        <div data-setting-id="settings.privacy.exportTitle" className="settings-row">
+          <div>
+            <div className="lbl">{t("settings.privacy.exportTitle")}</div>
+            <div className="desc">{t("settings.privacy.exportDescription")}</div>
+          </div>
+          <div className="ctrl">
+            <button className="settings-btn" type="button" onClick={() => setExportModalOpen(true)}>
+              {t("settings.privacy.exportAction")}
+            </button>
+          </div>
+        </div>
         <div data-setting-id="settings.privacy.deleteTitle" className="settings-row">
           <div>
             <div className="lbl">{t("settings.privacy.deleteTitle")}</div>
@@ -72,6 +85,9 @@ export function PrivacySettingsSection({
       {deletionResult ? <HistoryDeletionNotice result={deletionResult} onDismiss={() => setDeletionResult(null)} /> : null}
       <ModalPresence>
         {aiDetailsOpen ? <AiPrivacyDetailsModal onClose={() => setAiDetailsOpen(false)} /> : null}
+      </ModalPresence>
+      <ModalPresence>
+        {exportModalOpen ? <ExportRecordsModal onClose={() => setExportModalOpen(false)} /> : null}
       </ModalPresence>
       <ModalPresence>
         {deleteModalOpen ? (

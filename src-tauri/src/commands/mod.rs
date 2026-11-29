@@ -41,6 +41,7 @@ mod sentry_smoke;
 mod screen_context_account;
 #[cfg(not(drifty_screen_context_excluded))]
 mod screen_context_runtime;
+mod records_export;
 mod share_card;
 mod startup_settings;
 mod system_settings;
@@ -90,6 +91,7 @@ pub use sentry_smoke::*;
 pub use screen_context_account::*;
 #[cfg(not(drifty_screen_context_excluded))]
 pub use screen_context_runtime::*;
+pub use records_export::*;
 pub use share_card::*;
 pub use startup_settings::*;
 pub use system_settings::*;
