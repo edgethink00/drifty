@@ -73,6 +73,12 @@ export const ACHIEVEMENT_THRESHOLDS = {
   driftDayFocusShare: 0.03,
   driftDayDriftShare: 0.5,
   noDriftSeconds: MINUTE,
+  /**
+   * A day with no drift must also hold this much focus, so a day the
+   * classifier left unsorted (no drift because nothing was judged) does not
+   * count (2026-11-30: 77% of installs held it without this).
+   */
+  noDriftFocusSeconds: 2 * HOUR,
   comebackFocusSeconds: 4 * HOUR,
   comebackLowFocusSeconds: HOUR,
   comebackLowDays: 3,
@@ -122,7 +128,7 @@ export function evaluateAchievements(
   result.push(evaluateStreak("streak30", days, 30, context.throughDay));
   result.push(evaluateCumulativeFocus(days, context.archivedFocusSeconds ?? 0));
   perDay("driftDay", isDriftDay, null);
-  perDay("noDriftDay", (day) => day.trackedSeconds >= t.wholeDaySeconds && day.driftSeconds < t.noDriftSeconds, null);
+  perDay("noDriftDay", (day) => day.trackedSeconds >= t.wholeDaySeconds && day.focusSeconds >= t.noDriftFocusSeconds && day.driftSeconds < t.noDriftSeconds, null);
   result.push(evaluateComeback(days));
   return result;
 }
