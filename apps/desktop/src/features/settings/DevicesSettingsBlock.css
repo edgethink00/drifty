@@ -147,10 +147,12 @@
   justify-content: space-between;
 }
 
-.account-cloud-copy-row__note {
+/* The retention note, or the failed deletion that takes its place. */
+.content--settings .settings-block--sync > .account-cloud-copy-row > .settings-row-description {
   color: var(--text-soft);
   font-size: var(--type-setting-desc-size);
   line-height: 1.4;
+  margin: 0;
   min-width: 0;
 }
 
