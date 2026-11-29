@@ -59,6 +59,7 @@ import {
   cloudAiRequestBackoffs,
   type CloudAiBackoffStatus,
 } from "./cloudAiRequestBackoff";
+import { invokeEdgeFunction } from "../../lib/supabase/edgeFunction";
 import {
   describeLocalAiClassificationFailure,
   localAiContextBudgetResponseError,
@@ -1730,7 +1731,7 @@ async function invokeCloudClassification(
         const preparedBody = await withCloudDevicePayload(body);
         // A late device lookup must not start a request after its caller left.
         if (controller.signal.aborted) throw new Error("Cloud AI classification timed out. Try again.");
-        let { data, error } = await cloudClient.functions.invoke("classify-activity", {
+        let { data, error } = await invokeEdgeFunction(cloudClient, "classify-activity", {
           body: preparedBody,
           signal: controller.signal,
           timeout: CLOUD_CLASSIFICATION_REQUEST_TIMEOUT_MS,
@@ -1744,7 +1745,7 @@ async function invokeCloudClassification(
           await response.body?.cancel();
           if (controller.signal.aborted) throw new Error("Cloud AI classification timed out. Try again.");
           const textBody = { ...preparedBody, items: preparedBody.items.map(({ screenImages: _images, ...item }) => item) };
-          ({ data, error } = await cloudClient.functions.invoke("classify-activity", {
+          ({ data, error } = await invokeEdgeFunction(cloudClient, "classify-activity", {
             body: textBody, signal: controller.signal, timeout: CLOUD_CLASSIFICATION_REQUEST_TIMEOUT_MS,
           }));
           const nextContext = isRecord(error) ? error.context : null;

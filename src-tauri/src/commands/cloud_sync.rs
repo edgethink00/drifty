@@ -20,6 +20,13 @@ pub struct CloudSyncHttpPostResponse {
     pub status: u16,
     pub body: String,
     pub latency_ms: u128,
+    // Edge callers that moved off the WebView still need these two: the
+    // content type decides how the body is parsed, and Retry-After paces a
+    // rate-limited AI request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_after: Option<String>,
 }
 
 // Device-sync payloads ride native HTTP because WKWebView aborts long
@@ -74,13 +81,29 @@ fn post_cloud_sync(request: CloudSyncHttpPostRequest) -> Result<CloudSyncHttpPos
         .send()
         .map_err(|error| error.to_string())?;
     let status = response.status().as_u16();
+    let content_type = header_value(response.headers(), reqwest::header::CONTENT_TYPE);
+    let retry_after = header_value(response.headers(), reqwest::header::RETRY_AFTER);
     let body = response.text().map_err(|error| error.to_string())?;
 
     Ok(CloudSyncHttpPostResponse {
         status,
         body,
         latency_ms: started_at.elapsed().as_millis(),
+        content_type,
+        retry_after,
     })
+}
+
+fn header_value(
+    headers: &reqwest::header::HeaderMap,
+    name: reqwest::header::HeaderName,
+) -> Option<String> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
 }
 
 // This command carries the user's session token, so it only talks to Supabase
@@ -110,7 +133,17 @@ fn validate_sync_url(url: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_sync_url;
+    use super::{header_value, validate_sync_url};
+
+    #[test]
+    fn reads_trimmed_headers_and_skips_missing_or_blank_ones() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(reqwest::header::RETRY_AFTER, " 30 ".parse().unwrap());
+        headers.insert(reqwest::header::CONTENT_TYPE, "".parse().unwrap());
+        assert_eq!(header_value(&headers, reqwest::header::RETRY_AFTER).as_deref(), Some("30"));
+        assert_eq!(header_value(&headers, reqwest::header::CONTENT_TYPE), None);
+        assert_eq!(header_value(&headers, reqwest::header::ETAG), None);
+    }
 
     #[test]
     fn accepts_hosted_supabase_function_url() {
