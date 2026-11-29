@@ -10,6 +10,9 @@ import {
   findDeviceSyncCycleRecord,
   getDeviceSyncFailureBackoffMs,
   getDeviceSyncNextAutomaticAttemptAt,
+  DEVICE_SYNC_SINGLE_COMPUTER_PULL_INTERVAL_MS,
+  hasOtherSyncComputer,
+  shouldSkipDeviceSyncPull,
   hasPendingDeviceSyncAccountReset,
   markDeviceSyncAccountResetPending,
   readPendingDeviceSyncAccountReset,
@@ -157,3 +160,33 @@ describe("device sync cycle records storage", () => {
     },
   );
 });
+
+describe("single-computer pull skipping", () => {
+  const device = (id: string, revokedAt: string | null = null) => ({ id, label: id, isCurrent: false, isActive: true, revokedAt });
+  const full = { accountId: "account-1", syncGeneration: 3, at: NOW.getTime() - 60_000 };
+  const base = { hasOtherComputer: false, lastFullPull: full, accountId: "account-1", syncGeneration: 3, nowMs: NOW.getTime() } as const;
+
+  it("counts only other computers that can still send records", () => {
+    expect(hasOtherSyncComputer([device("this")], "this")).toBe(false);
+    expect(hasOtherSyncComputer([device("this"), device("old", "2026-07-01T00:00:00Z")], "this")).toBe(false);
+    expect(hasOtherSyncComputer([device("this"), device("pc")], "this")).toBe(true);
+  });
+
+  it("skips routine pulls only after a full pull in this account scope", () => {
+    for (const reason of ["interval", "focus", "visibility"] as const) {
+      expect(shouldSkipDeviceSyncPull({ ...base, reason })).toBe(true);
+    }
+    expect(shouldSkipDeviceSyncPull({ ...base, reason: "startup" })).toBe(false);
+    expect(shouldSkipDeviceSyncPull({ ...base, reason: "manual" })).toBe(false);
+    expect(shouldSkipDeviceSyncPull({ ...base, reason: "interval", hasOtherComputer: true })).toBe(false);
+    expect(shouldSkipDeviceSyncPull({ ...base, reason: "interval", lastFullPull: null })).toBe(false);
+    expect(shouldSkipDeviceSyncPull({ ...base, reason: "interval", accountId: "account-2" })).toBe(false);
+    expect(shouldSkipDeviceSyncPull({ ...base, reason: "interval", syncGeneration: 4 })).toBe(false);
+  });
+
+  it("pulls again once the safety interval has passed", () => {
+    const stale = { ...full, at: NOW.getTime() - DEVICE_SYNC_SINGLE_COMPUTER_PULL_INTERVAL_MS };
+    expect(shouldSkipDeviceSyncPull({ ...base, reason: "interval", lastFullPull: stale })).toBe(false);
+  });
+});
+
