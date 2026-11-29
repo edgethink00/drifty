@@ -434,6 +434,7 @@ export const SPANISH_PART_4 = {
   "settings.exportRecords.saved": "Se guardaron {{count}} registros en Descargas como {{file}}.",
   "settings.exportRecords.empty": "No hay registros en este periodo.",
   "settings.exportRecords.failed": "No se pudieron exportar los registros.",
+  "settings.exportRecords.rangeAria": "Periodo que se exportará",
   "settings.exportRecords.note": "El archivo se guarda en Descargas en este ordenador.",
   "settings.privacy.deleteAction": "Eliminar historial…",
   "settings.aiPrivacy.reviewAria": "Revisión de privacidad de IA",

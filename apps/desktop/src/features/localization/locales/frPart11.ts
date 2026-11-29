@@ -30,6 +30,7 @@ export const FRENCH_PART_11 = {
   "settings.exportRecords.saved": "{{count}} enregistrements sauvegardés dans Téléchargements sous {{file}}.",
   "settings.exportRecords.empty": "Aucun enregistrement sur cette période.",
   "settings.exportRecords.failed": "Impossible d’exporter les enregistrements.",
+  "settings.exportRecords.rangeAria": "Période à exporter",
   "settings.exportRecords.note": "Le fichier est enregistré dans Téléchargements sur cet ordinateur.",
   "settings.privacy.deleteAction": "Supprimer l’historique…",
   "settings.aiPrivacy.reviewAria": "Examen de la confidentialité liée à l’IA",

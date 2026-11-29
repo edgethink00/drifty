@@ -30,6 +30,7 @@ export const JAPANESE_PART_11 = {
   "settings.exportRecords.saved": "{{count}}件の記録を{{file}}としてダウンロードフォルダに保存しました。",
   "settings.exportRecords.empty": "この期間の記録はありません。",
   "settings.exportRecords.failed": "記録を書き出せませんでした。",
+  "settings.exportRecords.rangeAria": "書き出す期間",
   "settings.exportRecords.note": "ファイルはこのコンピュータのダウンロードフォルダに保存されます。",
   "settings.privacy.deleteAction": "履歴を削除…",
   "settings.aiPrivacy.reviewAria": "AIのプライバシー確認",

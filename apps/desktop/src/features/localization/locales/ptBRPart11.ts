@@ -30,6 +30,7 @@ export const BRAZILIAN_PORTUGUESE_PART_11 = {
   "settings.exportRecords.saved": "{{count}} registros salvos em Downloads como {{file}}.",
   "settings.exportRecords.empty": "Não há registros neste período.",
   "settings.exportRecords.failed": "Não foi possível exportar os registros.",
+  "settings.exportRecords.rangeAria": "Período a exportar",
   "settings.exportRecords.note": "O arquivo é salvo em Downloads neste computador.",
   "settings.privacy.deleteAction": "Excluir histórico…",
   "settings.aiPrivacy.reviewAria": "Revisão de privacidade da IA",

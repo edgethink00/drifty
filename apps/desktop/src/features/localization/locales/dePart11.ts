@@ -30,6 +30,7 @@ export const GERMAN_PART_11 = {
   "settings.exportRecords.saved": "{{count}} Aufzeichnungen als {{file}} in Downloads gespeichert.",
   "settings.exportRecords.empty": "In diesem Zeitraum gibt es keine Aufzeichnungen.",
   "settings.exportRecords.failed": "Die Aufzeichnungen konnten nicht exportiert werden.",
+  "settings.exportRecords.rangeAria": "Zu exportierender Zeitraum",
   "settings.exportRecords.note": "Die Datei wird auf diesem Computer in Downloads gespeichert.",
   "settings.privacy.deleteAction": "Verlauf löschen…",
   "settings.aiPrivacy.reviewAria": "KI-Datenschutzübersicht",

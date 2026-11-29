@@ -30,6 +30,7 @@ export const SIMPLIFIED_CHINESE_PART_11 = {
   "settings.exportRecords.saved": "已将 {{count}} 条记录以 {{file}} 保存到“下载”文件夹。",
   "settings.exportRecords.empty": "这个时间段没有记录。",
   "settings.exportRecords.failed": "无法导出记录。",
+  "settings.exportRecords.rangeAria": "要导出的时间段",
   "settings.exportRecords.note": "文件会保存到这台电脑的“下载”文件夹。",
   "settings.privacy.deleteAction": "删除历史记录…",
   "settings.aiPrivacy.reviewAria": "AI 隐私审查",

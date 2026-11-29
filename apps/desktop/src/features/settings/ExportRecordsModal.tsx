@@ -90,7 +90,8 @@ export function ExportRecordsModal({ onClose }: { readonly onClose: () => void }
       const savedName = savedPath ? savedPath.split(/[\\/]/).pop() ?? fileName : fileName;
       setResult({ count: rows.length, fileName: savedName, savedPath });
     } catch (exportError) {
-      setError(t("settings.exportRecords.failed") + " " + (exportError instanceof Error ? exportError.message : String(exportError)));
+      console.warn("records export failed", exportError);
+      setError(t("settings.exportRecords.failed"));
     } finally {
       setExporting(false);
     }
@@ -142,7 +143,7 @@ export function ExportRecordsModal({ onClose }: { readonly onClose: () => void }
             <div className="modal-range-row">
               <span className="modal-range-row__label">{t("settings.deleteHistory.range")}</span>
               <SettingsSelect
-                ariaLabel={t("settings.deleteHistory.rangeAria")}
+                ariaLabel={t("settings.exportRecords.rangeAria")}
                 className="modal-range-row__select"
                 options={rangeOptions}
                 value={preset}
