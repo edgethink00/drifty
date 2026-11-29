@@ -74,6 +74,19 @@ export function isAchievementDesignReview(): boolean {
     && new URLSearchParams(window.location.search).get("achievementReview") === "1";
 }
 
+/**
+ * Design review only: which medal-grid variant Insights › Achievements draws,
+ * chosen by ?achievementGrid=<id> on the dev server. People always get "a".
+ */
+export const ACHIEVEMENT_GRID_VARIANTS = ["a", "b", "c", "d"] as const;
+export type AchievementGridVariant = (typeof ACHIEVEMENT_GRID_VARIANTS)[number];
+
+export function achievementGridVariant(): AchievementGridVariant {
+  if (!isAchievementDesignReview()) return "a";
+  const requested = new URLSearchParams(window.location.search).get("achievementGrid");
+  return (ACHIEVEMENT_GRID_VARIANTS as readonly (string | null)[]).includes(requested) ? requested as AchievementGridVariant : "a";
+}
+
 type ReviewState = {
   readonly mockRarity: boolean;
   /** How much of the set is drawn as earned. */

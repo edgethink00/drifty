@@ -7,11 +7,13 @@ type MedalProps = {
   /** The small image, for marks under about 3rem. */
   readonly small?: boolean;
   readonly className?: string;
+  /** Draw this stage instead of the one the record gives, as a goal under way shows its colours. */
+  readonly stage?: AchievementBadgeStage;
 };
 
 /** The medal image as baked; its box is sized by the layout's CSS. */
-export function C15Medal({ item, small = false, className = "c15-medal" }: MedalProps) {
-  const stage = achievementBadgeStage(item);
+export function C15Medal({ item, small = false, className = "c15-medal", stage: shownStage }: MedalProps) {
+  const stage = shownStage ?? achievementBadgeStage(item);
   const src = achievementBadgeUrl(item.definition.id, stage, small);
   return (
     <span className={className} data-stage={stage} aria-hidden="true">

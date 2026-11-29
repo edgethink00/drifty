@@ -5,6 +5,7 @@ import type { Translate } from "../../../localization/translate";
 import type { AchievementId } from "../../achievementCatalog";
 import { reportAchievementDetailOpened } from "../../achievementAnalytics";
 import type { AlmostThereEntry } from "../../achievementCollection";
+import { achievementGridVariant, type AchievementGridVariant } from "../../achievementDesignReview";
 import { achievementName } from "../../achievementCopy";
 import { progressNote } from "../../achievementProgress";
 import { achievementRowParts } from "../../achievementRows";
@@ -29,7 +30,7 @@ function openLabel(item: AchievementItem, t: Translate): string {
 }
 
 /** A goal under way: a small medal beside its name, the bar under it with how far along and what is left. */
-function Goal({ entry, onOpen }: { readonly entry: AlmostThereEntry; readonly onOpen: OpenProps["onOpen"] }) {
+function Goal({ entry, colored, onOpen }: { readonly entry: AlmostThereEntry; readonly colored: boolean; readonly onOpen: OpenProps["onOpen"] }) {
   const { effectiveLanguage, t } = useLocalization();
   const { item } = entry;
   const id = item.definition.id;
@@ -37,7 +38,7 @@ function Goal({ entry, onOpen }: { readonly entry: AlmostThereEntry; readonly on
   return (
     <li className="c15-goal" data-state="locked" data-almost-there-id={id}>
       <button type="button" className="c15-goal__button" aria-haspopup="dialog" aria-label={openLabel(item, t)} onClick={() => onOpen(id)}>
-        <C15Medal item={item} className="c15-medal c15-goal__medal" />
+        <C15Medal item={item} className="c15-medal c15-goal__medal" stage={colored ? "silver" : undefined} />
         <span className="c15-goal__text">
           <span className="c15-goal__name">{achievementName(item, t)}</span>
           <span className="c15-bar" aria-hidden="true" style={medalTint(id)}><span style={{ width: Math.round(entry.share * 100) + "%" }} /></span>
@@ -51,14 +52,20 @@ function Goal({ entry, onOpen }: { readonly entry: AlmostThereEntry; readonly on
   );
 }
 
+/** What the line under a medal's name says: every fact, only a rare share, or nothing. */
+type TileFacts = "all" | "rare" | "none";
+
+const TILE_FACTS: Readonly<Record<AchievementGridVariant, TileFacts>> = { a: "all", b: "rare", c: "rare", d: "none" };
+
 /** One achievement in the grid: the medal, its name under it and one quiet fact; opens its popup. */
-function Tile({ item, isNew, onOpen }: OpenProps & { readonly isNew: boolean }) {
+function Tile({ item, isNew, facts, onOpen }: OpenProps & { readonly isNew: boolean; readonly facts: TileFacts }) {
   const { effectiveLanguage, t } = useLocalization();
   const { definition, earned } = item;
   const fact = rowFact(item, t, effectiveLanguage);
   // A repeat's count sits on the medal, so the line under the name keeps one fact.
   const times = earned && definition.repeatable && earned.count > 1 ? "×" + earned.count : null;
-  const line = fact?.kind === "count" ? fact.word : fact?.kind === "rarity" ? fact.figure + " " + fact.word : fact?.figure ?? null;
+  const shown = facts === "all" || (facts === "rare" && fact?.kind === "rarity" && fact.notable) ? fact : null;
+  const line = shown?.kind === "count" ? shown.word : shown?.kind === "rarity" ? shown.figure + " " + shown.word : shown?.figure ?? null;
   return (
     <li className="c15-tile" data-state={earned ? "earned" : "locked"} data-new={isNew ? "true" : undefined}>
       <button type="button" className="c15-tile__button" aria-haspopup="dialog" aria-label={openLabel(item, t)} onClick={() => onOpen(definition.id)}>
@@ -104,6 +111,7 @@ function C15Loading({ label }: { readonly label: string }) {
 export function C15Tab({ model }: AchievementLayoutTabProps) {
   const { t } = useLocalization();
   const { status, items, failedEmpty, choose, isNew, onOpenDay, onRetry } = model;
+  const variant = achievementGridVariant();
   const parts = useMemo(() => achievementRowParts(items, { almost: C15_GOALS_SHOWN, earned: "most" }), [items]);
   const [popupId, setPopupId] = useState<AchievementId | null>(null);
 
@@ -115,11 +123,13 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
     reportAchievementDetailOpened();
   };
   const popupItem = popupId ? items.find((item) => item.definition.id === popupId) ?? null : null;
-  const tile = (item: AchievementItem) => <Tile key={item.definition.id} item={item} isNew={isNew(item)} onOpen={open} />;
+  const tile = (item: AchievementItem) => <Tile key={item.definition.id} item={item} isNew={isNew(item)} facts={TILE_FACTS[variant]} onOpen={open} />;
   const later = [...parts.notYet, ...parts.hidden];
+  // Variant c gathers every medal into one collection, earned first; the others keep earned and not yet apart.
+  const oneCollection = variant === "c";
 
   return (
-    <div className="c15">
+    <div className="c15" data-grid={variant}>
       {failedEmpty ? (
         <div className="c15-failed" role="alert">
           <p>{t("achievements.error")}</p>
@@ -137,18 +147,22 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
       {parts.almost.length > 0 ? (
         <section className="c15-part" aria-labelledby="c15-part-under-way">
           <h2 id="c15-part-under-way" className="c15-part__label">{t("achievements.c15.part.underWay")}</h2>
-          <ol className="c15-goals">{parts.almost.map((entry) => <Goal key={entry.item.definition.id} entry={entry} onOpen={open} />)}</ol>
+          <ol className="c15-goals">{parts.almost.map((entry) => <Goal key={entry.item.definition.id} entry={entry} colored={variant !== "a"} onOpen={open} />)}</ol>
         </section>
       ) : null}
 
-      {parts.earned.length > 0 ? (
+      {oneCollection ? (
+        <ol className="c15-grid c15-part">{[...parts.earned, ...later].map(tile)}</ol>
+      ) : null}
+
+      {!oneCollection && parts.earned.length > 0 ? (
         <section className="c15-part" aria-labelledby="c15-part-earned">
           <h2 id="c15-part-earned" className="c15-part__label">{t("achievements.c15.part.earned")}</h2>
           <ol className="c15-grid">{parts.earned.map(tile)}</ol>
         </section>
       ) : null}
 
-      {later.length > 0 ? (
+      {!oneCollection && later.length > 0 ? (
         <section className="c15-part" aria-labelledby="c15-part-later">
           <h2 id="c15-part-later" className="c15-part__label">{t("achievements.c15.part.notYet")}</h2>
           <ol className="c15-grid">{later.map(tile)}</ol>
