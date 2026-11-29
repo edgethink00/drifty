@@ -381,68 +381,72 @@
   :where(.achievements[data-layout="c15"]) .c15-tile__button:hover .c15-tile__medal { transform: none; }
 }
 
-/* ---- Time with apps: an app's medal is its icon set in a coin, the rim's metal showing the step reached ---- */
-.c15-coin,
+/* ---- Time with apps: the baked coin with the app's icon inlaid, its metal showing the step reached ---- */
+.c15-appmedal,
 .c15-ring,
 .c15-ladder__step,
-.c15-apppop__step { --c15-metal: var(--line-strong); }
-:is(.c15-coin, .c15-ring, .c15-ladder__step, .c15-apppop__step)[data-metal="silver"] { --c15-metal: color-mix(in srgb, var(--text-soft) 60%, var(--surface)); }
-:is(.c15-coin, .c15-ring, .c15-ladder__step, .c15-apppop__step):is([data-metal="gold"], [data-metal="ring"]) { --c15-metal: var(--c15-gold, var(--gold)); }
+.c15-ladder__tier,
+.c15-apppop__step {
+  /* The baked medals' metals, so chips and bars match the coins. token-exempt: medal metals are art, not UI colour. */
+  --c15-silver-metal: #9ea4ad; /* token-exempt: baked silver, a shade deeper so a reached step reads against an empty one */
+  --c15-rose-metal: #d9977f; /* token-exempt: baked rose gold */
+  --c15-metal: var(--line-strong);
+}
+:is(.c15-appmedal, .c15-ring, .c15-ladder__step, .c15-ladder__tier, .c15-apppop__step)[data-metal="silver"] { --c15-metal: var(--c15-silver-metal); }
+:is(.c15-appmedal, .c15-ring, .c15-ladder__step, .c15-ladder__tier, .c15-apppop__step):is([data-metal="gold"], [data-metal="ring"]) { --c15-metal: var(--c15-rose-metal); }
 
-.c15-coin {
+.c15-appmedal {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: var(--c15-coin, 4.25rem);
-  height: var(--c15-coin, 4.25rem);
-  border-radius: var(--radius-pill);
-  background: radial-gradient(circle at 35% 28%, var(--surface), color-mix(in srgb, var(--c15-metal) 28%, var(--surface)));
-  box-shadow:
-    inset 0 0 0 3px var(--c15-metal),
-    inset 0 0 0 5px color-mix(in srgb, var(--surface) 70%, transparent),
-    0 2px 5px color-mix(in srgb, var(--text) 14%, transparent);
+  display: block;
+  width: var(--c15-medal, 5.25rem);
+  height: var(--c15-medal, 5.25rem);
 }
-/* From 500 hours the coin gains a second rim, as the achievements' medals do from fifty times. */
-.c15-coin[data-metal="ring"] {
-  box-shadow:
-    inset 0 0 0 3px var(--c15-metal),
-    inset 0 0 0 5px color-mix(in srgb, var(--surface) 70%, transparent),
-    inset 0 0 0 7px var(--c15-metal),
-    0 2px 5px color-mix(in srgb, var(--text) 14%, transparent);
+.c15-appmedal__coin { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
+/* The icon sits in the coin's field, turned a little with the coin. */
+.c15-appmedal__icon {
+  position: absolute;
+  top: 48.5%;
+  left: 51.5%;
+  width: 44%;
+  height: 44%;
+  transform: translate(-50%, -50%) perspective(12rem) rotateY(14deg) rotateX(3deg);
 }
-.c15-coin__face {
-  display: grid;
-  place-items: center;
+/* An app's own icon keeps its shape and margin; it only casts a soft shadow on the field. */
+.c15-appmedal__icon[data-kind="app"] { filter: drop-shadow(0 1px 1.5px color-mix(in srgb, var(--text) 30%, transparent)); }
+/* A site's square favicon gets a tile of its own, as the Dock would give it. */
+.c15-appmedal__icon[data-kind="site"] {
+  width: 36%;
+  height: 36%;
   overflow: hidden;
-  border-radius: var(--radius-md);
+  border-radius: 23%;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent),
+    0 1px 2px color-mix(in srgb, var(--text) 22%, transparent);
 }
+.c15-appmedal__icon :is(img, .site-favicon, .app-glyph, .app-icon, .c15-appicon) { display: block; width: 100% !important; height: 100% !important; }
 .c15-appicon { display: inline-grid; place-items: center; overflow: hidden; border-radius: var(--radius-md); }
 .c15-appicon > * { width: 100%; height: 100%; }
-.c15-coin__chip {
+.c15-appmedal__chip {
   position: absolute;
-  right: -10%;
-  bottom: 2%;
-  padding: 1px 6px;
+  right: 0;
+  bottom: 10%;
+  padding: 0 5px;
   border-radius: var(--radius-pill);
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--line);
+  background: color-mix(in srgb, var(--c15-metal) 30%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c15-metal) 60%, transparent);
   color: var(--text);
-  font-size: var(--text-xs);
+  font-size: var(--text-2xs);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-:where(.achievements[data-layout="c15"]) .c15-tile__medal-box--coin {
-  display: grid;
-  place-items: center;
-  width: var(--c15-medal);
-  height: var(--c15-medal);
-  margin-bottom: 0;
-}
-:where(.achievements[data-layout="c15"]) .c15-goal__medal--coin { display: grid; place-items: center; width: var(--c15-goal-medal); height: var(--c15-goal-medal); }
-:where(.achievements[data-layout="c15"]) .c15-goal__medal--coin .c15-coin { --c15-coin: 3.25rem; }
+:is(.achievements[data-layout="c15"], .c15-apppop) .c15-bar--app > span { background: var(--c15-rose-metal, var(--text-soft)); }
+:is(.achievements[data-layout="c15"], .c15-apppop) .c15-bar--app { --c15-rose-metal: #d9977f; } /* token-exempt: baked rose gold */
+:where(.achievements[data-layout="c15"]) .c15-goal__medal--app { width: var(--c15-goal-medal); height: var(--c15-goal-medal); }
+:where(.achievements[data-layout="c15"]) .c15-goal__medal--app .c15-appmedal { --c15-medal: var(--c15-goal-medal); filter: saturate(0.8); opacity: 0.92; }
 
 :where(.achievements[data-layout="c15"]) .c15-apps__foot {
   display: flex;
@@ -501,12 +505,19 @@
 :where(.achievements[data-layout="c15"]) .c15-ladder__total { flex: none; color: var(--text-soft); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 :where(.achievements[data-layout="c15"]) .c15-ladder__steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
 :where(.achievements[data-layout="c15"]) .c15-ladder__step { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-:where(.achievements[data-layout="c15"]) .c15-ladder__pip { display: block; height: 5px; border-radius: var(--radius-pill); background: var(--line); }
+:where(.achievements[data-layout="c15"]) .c15-ladder__pip { display: block; height: 4px; border-radius: var(--radius-pill); background: var(--line); }
 :where(.achievements[data-layout="c15"]) .c15-ladder__step[data-state="reached"] .c15-ladder__pip { background: var(--c15-metal); }
-:where(.achievements[data-layout="c15"]) .c15-ladder__fill { position: absolute; top: 0; left: 0; height: 5px; border-radius: var(--radius-pill); background: var(--text-soft); }
-:where(.achievements[data-layout="c15"]) .c15-ladder__hours { overflow: hidden; color: var(--text-faint); font-size: var(--text-2xs); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-:where(.achievements[data-layout="c15"]) .c15-ladder__step:is([data-state="reached"], [data-state="next"]) .c15-ladder__hours { color: var(--text-soft); }
-:where(.achievements[data-layout="c15"]) .c15-ladder__note { color: var(--text-soft); font-size: var(--text-xs); }
+:where(.achievements[data-layout="c15"]) .c15-ladder__fill { position: absolute; top: 0; left: 0; height: 4px; border-radius: var(--radius-pill); background: var(--c15-rose-metal); opacity: 0.55; }
+:where(.achievements[data-layout="c15"]) .c15-ladder__note { display: flex; align-items: center; gap: var(--space-2); color: var(--text-soft); font-size: var(--text-xs); }
+:where(.achievements[data-layout="c15"]) .c15-ladder__tier {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--c15-metal) 28%, var(--surface));
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
 
 /* D: the ring fills toward the next step in the metal of the step reached. */
 :where(.achievements[data-layout="c15"]) .c15-ring {
@@ -517,15 +528,16 @@
   height: var(--c15-medal);
 }
 :where(.achievements[data-layout="c15"]) .c15-ring__svg { position: absolute; inset: 6%; width: 88%; height: 88%; transform: rotate(-90deg); }
-:where(.achievements[data-layout="c15"]) .c15-ring__track { fill: none; stroke: var(--line); stroke-width: 5; }
-:where(.achievements[data-layout="c15"]) .c15-ring__fill { fill: none; stroke: var(--c15-metal); stroke-width: 5; stroke-linecap: round; }
-:where(.achievements[data-layout="c15"]) .c15-ring[data-metal="silver"] .c15-ring__fill { stroke: color-mix(in srgb, var(--text-soft) 80%, var(--surface)); }
-:where(.achievements[data-layout="c15"]) .c15-ring__face { display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-md); }
-:where(.achievements[data-layout="c15"]) .c15-ring__chip { right: -4%; bottom: 4%; }
+:where(.achievements[data-layout="c15"]) .c15-ring__track { fill: none; stroke: var(--line); stroke-width: 3; }
+:where(.achievements[data-layout="c15"]) .c15-ring__fill { fill: none; stroke: var(--c15-metal); stroke-width: 3; stroke-linecap: round; }
+:where(.achievements[data-layout="c15"]) .c15-ring__face { display: grid; place-items: center; width: 54%; height: 54%; filter: drop-shadow(0 1px 1.5px color-mix(in srgb, var(--text) 26%, transparent)); }
+:where(.achievements[data-layout="c15"]) .c15-ring__face[data-kind="site"] { width: 44%; height: 44%; overflow: hidden; border-radius: 23%; background: var(--surface); filter: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent), 0 1px 3px color-mix(in srgb, var(--text) 18%, transparent); }
+:where(.achievements[data-layout="c15"]) .c15-ring__face :is(img, .site-favicon, .app-glyph, .app-icon, .c15-appicon) { display: block; width: 100% !important; height: 100% !important; }
+:where(.achievements[data-layout="c15"]) .c15-tile__fact--ring { display: inline-flex; align-items: center; gap: var(--space-1); }
 
 /* The app's own page. */
 :where(.c15-apppop) .c15-apppop__coin { display: grid; place-items: center; margin-top: calc(var(--space-2) * -1); }
-:where(.c15-apppop) .c15-apppop__coin .c15-coin { --c15-coin: 6.5rem; }
+:where(.c15-apppop) .c15-apppop__coin .c15-appmedal { --c15-medal: 9rem; }
 :where(.c15-apppop) .c15-pop__progress { display: flex; flex-direction: column; align-items: center; gap: calc(var(--space-1) * 1.5); width: 100%; max-width: 20rem; margin: 0 auto; }
 :where(.c15-apppop) .c15-pop__track { align-self: stretch; }
 :where(.c15-apppop) .c15-apppop__steps { display: grid; gap: 6px; width: 100%; max-width: 18rem; margin: 0; }

@@ -1,7 +1,7 @@
 import { ACHIEVEMENT_DEFINITIONS } from "../achievementCatalog";
 import type { AchievementArtProps } from "../achievementArt";
 import { ACHIEVEMENT_BADGE_STAGES, achievementBadgeFile, type AchievementBadgeStage } from "../achievementBadge";
-import { buildMedal } from "./medal";
+import { buildAppMedal, buildMedal, type AppMedalMetal } from "./medal";
 import { renderStage } from "./studio";
 
 /** The milestone count each medal stage is drawn at. */
@@ -55,5 +55,18 @@ export function bakeAchievementBadges(large = 384, small = 128): BakedBadge[] {
   const hidden = ACHIEVEMENT_DEFINITIONS.find((definition) => definition.hidden) ?? ACHIEVEMENT_DEFINITIONS[0]!;
   render(achievementBadgeFile(hidden.id, "concealed"), { id: hidden.id, group: hidden.group, state: "concealed", detail: true, tier: 0 });
   return baked;
+}
+
+export const APP_MEDAL_METALS: readonly AppMedalMetal[] = ["silver", "gold", "ring"];
+
+/** The blank medals for time with apps, one per metal, at the same sizes. */
+export function bakeAppMedals(large = 384, small = 128): BakedBadge[] {
+  return APP_MEDAL_METALS.flatMap((metal) => {
+    const canvas = renderStage(buildAppMedal(metal), large * 2);
+    return [
+      { file: "app-medal-" + metal + ".webp", dataUrl: shrink(canvas, large).toDataURL("image/webp", 0.9) },
+      { file: "app-medal-" + metal + "-sm.webp", dataUrl: shrink(canvas, small).toDataURL("image/webp", 0.92) },
+    ];
+  });
 }
 

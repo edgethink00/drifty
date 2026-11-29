@@ -1,5 +1,5 @@
 import type { AppIconMap } from "@drifty/domain";
-import { REVIEW_APP_ICONS } from "./appMilestoneReview";
+import { reviewAppIcons } from "./appMilestoneReview";
 import type { AppMilestoneItem } from "./appMilestones";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACHIEVEMENT_GROUPS, type AchievementGroup, type AchievementId } from "./achievementCatalog";
@@ -117,8 +117,8 @@ export function useAchievementsTab({ snapshot, appIcons, onRetry, onOpenDay, onS
     onOpenDay,
     onRetry,
     apps: snapshot.apps ?? [],
-    // The dev review's example apps bring stand-in icons.
-    appIcons: review ? { ...appIcons, ...REVIEW_APP_ICONS } : appIcons ?? NO_ICONS,
+    // The dev review's example apps use the real icons the review page supplies.
+    appIcons: review ? { ...appIcons, ...reviewAppIcons() } : appIcons ?? NO_ICONS,
   };
 }
 

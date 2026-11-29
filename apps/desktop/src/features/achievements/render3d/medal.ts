@@ -146,6 +146,10 @@ export function buildMedal({ id, group, state, tier }: AchievementArtProps): Bad
   group3d.add(mark);
 
   group3d.rotation.set(-0.08, 0.3, 0);
+  return medalStage(group3d, metal);
+}
+
+function medalStage(group3d: THREE.Group, metal: THREE.MeshPhysicalMaterial): BadgeStage {
   return {
     object: group3d,
     frame: 1.3,
@@ -154,4 +158,39 @@ export function buildMedal({ id, group, state, tier }: AchievementArtProps): Bad
     backFace: -(COIN.backDepth + COIN.backBevel) - 0.002,
     engraveColor: metal.color.clone().multiplyScalar(0.55).getHex(),
   };
+}
+
+/** The metals of an app's time together: silver up to 50 hours, rose gold from 100, an inner band from 500. */
+export type AppMedalMetal = "silver" | "gold" | "ring";
+
+/**
+ * The medal for time with an app: the same coin, rim and metals as the
+ * achievements', with a plain pale enamel field and no pictogram, so the app's
+ * own icon can sit in its centre.
+ */
+export function buildAppMedal(metalName: AppMedalMetal): BadgeStage {
+  const roseGold = metalName !== "silver";
+  const metal = metalMaterial(roseGold);
+  const enamel = new THREE.MeshPhysicalMaterial({ color: 0xf6f3ee, roughness: 0.3, metalness: 0.04, clearcoat: 1, clearcoatRoughness: 0.04, bumpMap: guilloche("focus"), bumpScale: 0.45 });
+  const group3d = new THREE.Group();
+  const back = new THREE.Mesh(new THREE.ExtrudeGeometry(circle(0.98), { depth: COIN.backDepth, bevelEnabled: true, bevelThickness: COIN.backBevel, bevelSize: COIN.backBevel, bevelSegments: 10, curveSegments: 64 }), metal);
+  back.position.z = -COIN.backDepth;
+  group3d.add(back);
+  const ring = circle(0.98);
+  ring.holes.push(circle(0.98 * COIN.rimInner) as unknown as THREE.Path);
+  group3d.add(new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: COIN.rimDepth, bevelEnabled: true, bevelThickness: COIN.rimDepth * 0.5, bevelSize: (1 - COIN.rimInner) * 0.18, bevelSegments: 10, curveSegments: 64 }), metal));
+  const field = new THREE.Mesh(new THREE.ExtrudeGeometry(circle(0.98 * COIN.field), { depth: COIN.fieldDepth, bevelEnabled: true, bevelThickness: COIN.fieldBevel, bevelSize: COIN.fieldBevel, bevelSegments: 3, curveSegments: 64 }), enamel);
+  field.position.z = COIN.fieldZ;
+  group3d.add(field);
+  if (metalName === "ring") {
+    const fieldTop = COIN.fieldZ + COIN.fieldDepth + COIN.fieldBevel;
+    const inner = circle(0.98 * (COIN.field - 0.06));
+    inner.holes.push(circle(0.98 * (COIN.field - 0.1)) as unknown as THREE.Path);
+    const band = new THREE.Mesh(new THREE.ExtrudeGeometry(inner, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.008, bevelSegments: 3, curveSegments: 64 }), metal);
+    band.position.z = fieldTop - 0.015;
+    group3d.add(band);
+  }
+  // The same turn as an achievement's medal, so the metals catch the same light; the icon is laid over the field in the app.
+  group3d.rotation.set(-0.08, 0.3, 0);
+  return medalStage(group3d, metal);
 }

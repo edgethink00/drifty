@@ -10,6 +10,7 @@ import { useLocalization } from "../../../localization/LocalizationContext";
 import type { DisplayLanguage } from "../../../localization/languagePreference";
 import type { Translate } from "../../../localization/translate";
 import { formatAchievementDay } from "../../achievementCopy";
+import { appMedalUrl } from "../../achievementBadge";
 import { APP_MILESTONE_HOURS, type AppMilestoneHours, type AppMilestoneItem, type AppSourceRef } from "../../appMilestones";
 
 const HOUR = 3600;
@@ -54,19 +55,26 @@ export function tierMetal(hours: AppMilestoneHours | null): "none" | "silver" | 
   return hours >= 100 ? "gold" : "silver";
 }
 
-/** The app's medal: its icon set in a coin whose rim shows the step reached, the step on a chip. */
-export function AppCoin({ item, appIcons, hours = item.tier, chip = true, iconSize = 30 }: {
+/**
+ * The app's medal: the same baked coin as the achievements' (silver to 50
+ * hours, rose gold from 100, a second band from 500) with the app's own icon
+ * inlaid in its field, and the step on a small chip in the coin's metal.
+ */
+export function AppCoin({ item, appIcons, hours = item.tier, chip = true, small = false }: {
   readonly item: AppMilestoneItem;
   readonly appIcons: AppIconMap;
   readonly hours?: AppMilestoneHours | null;
   readonly chip?: boolean;
-  readonly iconSize?: number;
+  readonly small?: boolean;
 }) {
   const { effectiveLanguage } = useLocalization();
+  const metal = tierMetal(hours);
+  const src = appMedalUrl(metal === "none" ? "silver" : metal, small);
   return (
-    <span className="c15-coin" data-metal={tierMetal(hours)} aria-hidden="true">
-      <span className="c15-coin__face"><AppIcon source={item.source} appIcons={appIcons} size={iconSize} /></span>
-      {chip && hours ? <span className="c15-coin__chip">{tierLabel(hours, effectiveLanguage)}</span> : null}
+    <span className="c15-appmedal" data-metal={metal} aria-hidden="true">
+      {src ? <img className="c15-appmedal__coin" src={src} alt="" draggable={false} /> : null}
+      <span className="c15-appmedal__icon" data-kind={item.source.domain ? "site" : "app"}><AppIcon source={item.source} appIcons={appIcons} size={64} /></span>
+      {chip && hours ? <span className="c15-appmedal__chip">{tierLabel(hours, effectiveLanguage)}</span> : null}
     </span>
   );
 }
@@ -83,7 +91,7 @@ function GridTile({ item, appIcons, onOpen }: { readonly item: AppMilestoneItem;
   return (
     <li className="c15-tile" data-state="earned">
       <button type="button" className="c15-tile__button" aria-haspopup="dialog" aria-label={tileLabel(item, t, effectiveLanguage)} onClick={() => onOpen(item.source.key)}>
-        <span className="c15-tile__medal-box c15-tile__medal-box--coin"><AppCoin item={item} appIcons={appIcons} /></span>
+        <span className="c15-tile__medal-box"><AppCoin item={item} appIcons={appIcons} /></span>
         <span className="c15-tile__name">{item.source.label}</span>
         <span className="c15-tile__fact">{formatLocalizedCompactDurationFromSeconds(item.totalSeconds, effectiveLanguage)}</span>
       </button>
@@ -99,7 +107,7 @@ export function AppAchievementTile({ item, appIcons, onOpen }: { readonly item: 
   return (
     <li className="c15-tile" data-state="earned" data-app={item.source.key}>
       <button type="button" className="c15-tile__button" aria-haspopup="dialog" aria-label={tileLabel(item, t, effectiveLanguage)} onClick={() => onOpen(item.source.key)}>
-        <span className="c15-tile__medal-box c15-tile__medal-box--coin"><AppCoin item={item} appIcons={appIcons} chip={false} /></span>
+        <span className="c15-tile__medal-box"><AppCoin item={item} appIcons={appIcons} chip={false} /></span>
         <span className="c15-tile__name">{appMilestoneName(item, item.tier, effectiveLanguage)}</span>
         {reachedDay ? <span className="c15-tile__fact">{formatAchievementDay(reachedDay, effectiveLanguage)}</span> : null}
       </button>
@@ -114,10 +122,10 @@ export function AppGoal({ item, appIcons, onOpen }: { readonly item: AppMileston
   return (
     <li className="c15-goal" data-state="locked" data-app-goal={item.source.key}>
       <button type="button" className="c15-goal__button" aria-haspopup="dialog" aria-label={tileLabel(item, t, effectiveLanguage)} onClick={() => onOpen(item.source.key)}>
-        <span className="c15-goal__medal c15-goal__medal--coin"><AppCoin item={item} appIcons={appIcons} hours={item.next} chip={false} iconSize={24} /></span>
+        <span className="c15-goal__medal c15-goal__medal--app"><AppCoin item={item} appIcons={appIcons} hours={item.next} chip={false} small /></span>
         <span className="c15-goal__text">
           <span className="c15-goal__name">{appMilestoneName(item, item.next, effectiveLanguage)}</span>
-          <span className="c15-bar" aria-hidden="true"><span style={{ width: Math.round(item.share * 100) + "%" }} /></span>
+          <span className="c15-bar c15-bar--app" aria-hidden="true"><span style={{ width: Math.round(item.share * 100) + "%" }} /></span>
           <span className="c15-goal__ends">
             <span className="c15-goal__share">{t("achievements.c15.percent", { percent: Math.round(item.share * 100) })}</span>
             <span className="c15-goal__left">{appNextNote(item, t, effectiveLanguage)}</span>
@@ -146,13 +154,15 @@ function LadderRow({ item, appIcons, onOpen }: { readonly item: AppMilestoneItem
               return (
                 <span key={hours} className="c15-ladder__step" data-state={state} data-metal={tierMetal(hours)}>
                   <span className="c15-ladder__pip" />
-                  <span className="c15-ladder__hours">{tierLabel(hours, effectiveLanguage)}</span>
                   {state === "next" ? <span className="c15-ladder__fill" style={{ width: Math.round(item.share * 100) + "%" }} /> : null}
                 </span>
               );
             })}
           </span>
-          <span className="c15-ladder__note">{appNextNote(item, t, effectiveLanguage)}</span>
+          <span className="c15-ladder__note">
+            {item.tier ? <span className="c15-ladder__tier" data-metal={tierMetal(item.tier)}>{tierLabel(item.tier, effectiveLanguage)}</span> : null}
+            <span>{appNextNote(item, t, effectiveLanguage)}</span>
+          </span>
         </span>
       </button>
     </li>
@@ -172,13 +182,12 @@ function RingTile({ item, appIcons, onOpen }: { readonly item: AppMilestoneItem;
             <circle className="c15-ring__track" cx="40" cy="40" r={radius} />
             <circle className="c15-ring__fill" cx="40" cy="40" r={radius} strokeDasharray={circumference} strokeDashoffset={circumference * (1 - item.share)} />
           </svg>
-          <span className="c15-ring__face"><AppIcon source={item.source} appIcons={appIcons} size={34} /></span>
-          {item.tier ? <span className="c15-coin__chip c15-ring__chip">{tierLabel(item.tier, effectiveLanguage)}</span> : null}
+          <span className="c15-ring__face" data-kind={item.source.domain ? "site" : "app"}><AppIcon source={item.source} appIcons={appIcons} size={64} /></span>
         </span>
         <span className="c15-tile__name">{item.source.label}</span>
-        <span className="c15-tile__fact">
+        <span className="c15-tile__fact c15-tile__fact--ring">
+          {item.tier ? <span className="c15-ladder__tier" data-metal={tierMetal(item.tier)}>{tierLabel(item.tier, effectiveLanguage)}</span> : null}
           {formatLocalizedCompactDurationFromSeconds(item.totalSeconds, effectiveLanguage)}
-          {item.next ? " / " + tierLabel(item.next, effectiveLanguage) : ""}
         </span>
       </button>
     </li>
@@ -241,7 +250,7 @@ export function AppMilestonePopup({ item, appIcons, onClose }: { readonly item: 
       >
         <ModalCloseButton label={t("achievements.dialog.close")} onClick={onClose} />
         <header className="c15-pop__head">
-          <span className="c15-apppop__coin"><AppCoin item={item} appIcons={appIcons} iconSize={46} /></span>
+          <span className="c15-apppop__coin"><AppCoin item={item} appIcons={appIcons} /></span>
           <div className="c15-pop__title">
             <h2 id={titleId} className="c15-pop__name">{item.source.label}</h2>
             <p className="c15-pop__condition">{t("achievements.c15.apps.total", { duration: formatLocalizedCompactDurationFromSeconds(item.totalSeconds, effectiveLanguage) })}</p>
@@ -250,7 +259,7 @@ export function AppMilestonePopup({ item, appIcons, onClose }: { readonly item: 
         {item.next ? (
           <div className="c15-pop__progress">
             <span className="c15-pop__progress-text">{appNextNote(item, t, effectiveLanguage)}</span>
-            <span className="c15-pop__track" aria-hidden="true"><span className="c15-bar"><span style={{ width: Math.round(item.share * 100) + "%" }} /></span></span>
+            <span className="c15-pop__track" aria-hidden="true"><span className="c15-bar c15-bar--app"><span style={{ width: Math.round(item.share * 100) + "%" }} /></span></span>
           </div>
         ) : null}
         {item.reached.length > 0 ? (
