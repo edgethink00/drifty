@@ -39,7 +39,7 @@ export function achievementBadgeUrl(id: AchievementId, stage: AchievementBadgeSt
   return IMAGES["../../assets/achievement-badges/" + achievementBadgeFile(id, stage) + (small ? "-sm" : "") + ".webp"];
 }
 
-/** The blank medal for time with an app in one metal, the small one for marks under about 3rem. */
-export function appMedalUrl(metal: "silver" | "gold" | "ring", small = false): string | undefined {
-  return IMAGES["../../assets/achievement-badges/app-medal-" + metal + (small ? "-sm" : "") + ".webp"];
+/** The medal for a step of focus with an app, reached or not yet, the small one for marks under about 3rem. */
+export function appMedalUrl(hours: 100 | 250 | 500 | 1000, earned = true, small = false): string | undefined {
+  return IMAGES["../../assets/achievement-badges/app-" + hours + (earned ? "" : "-locked") + (small ? "-sm" : "") + ".webp"];
 }

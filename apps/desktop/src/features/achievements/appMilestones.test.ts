@@ -15,8 +15,9 @@ import {
 
 const HOUR = 3600;
 
-function segment(startedAt: string, endedAt: string, extra: Partial<ActivitySegment> = {}): ActivitySegment {
+function segment(startedAt: string, endedAt: string, extra: Partial<ActivitySegment> = {}, productivity: "focus" | "neutral" | "drift" = "focus"): ActivitySegment {
   return {
+    classification: { category: "workspace", productivity, source: "manual", confidence: 1, reason: "fixture" },
     id: startedAt + "-" + (extra.appName ?? "Fixture Editor") + "-" + (extra.siteDomain ?? ""),
     startedAt,
     endedAt,
@@ -51,11 +52,13 @@ describe("appSourceOf", () => {
 });
 
 describe("buildAppDayTotals", () => {
-  it("adds up each day's time per app or site, leaving excluded records out", () => {
+  it("adds up each day's focus per app or site, leaving drift, neutral time and excluded records out", () => {
     const { days, sources } = buildAppDayTotals([
       segment("2026-09-08T09:00:00", "2026-09-08T10:00:00"),
       segment("2026-09-08T10:00:00", "2026-09-08T10:30:00", { ...browser, siteDomain: "www.youtube.com" }),
       segment("2026-09-08T10:30:00", "2026-09-08T11:00:00", { appName: "Fixture Vault", exclusionSource: "user" }),
+      segment("2026-09-08T11:00:00", "2026-09-08T12:00:00", { ...browser, siteDomain: "youtube.com" }, "drift"),
+      segment("2026-09-08T12:00:00", "2026-09-08T12:30:00", { appName: "Fixture Chat" }, "neutral"),
       segment("2026-09-09T09:00:00", "2026-09-09T09:20:00", { ...browser, siteDomain: "youtube.com" }),
     ], { startDay: "2026-09-08", endDay: "2026-09-09" });
     expect(days).toEqual([
@@ -78,8 +81,8 @@ describe("app milestone store", () => {
     const store = mergeAppDayTotals(EMPTY_APP_MILESTONE_STORE, { days: days("2026-01-01", 90, 2), sources: { youtube } }, range);
     expect(store.settledThroughDay).toBe("2026-03-17");
     expect(Object.keys(store.recent)).toHaveLength(14);
-    // Two hours a day: 10 hours on the fifth day, 50 on the 25th, 100 on the 50th.
-    expect(store.reached.youtube).toEqual({ 10: "2026-01-05", 50: "2026-01-25", 100: "2026-02-19" });
+    // Two hours a day: 100 hours on the 50th day.
+    expect(store.reached.youtube).toEqual({ 100: "2026-02-19" });
     const [item] = evaluateAppMilestones(store);
     expect(item.totalSeconds).toBe(180 * HOUR);
     expect(item.tier).toBe(100);
@@ -108,8 +111,8 @@ describe("app milestone store", () => {
 
 describe("appMilestoneItem", () => {
   it("reaches a step at its hour and stops counting steps after the last", () => {
-    expect(appMilestoneItem(youtube, 9.9 * HOUR)).toMatchObject({ tier: null, next: 10 });
-    expect(appMilestoneItem(youtube, 10 * HOUR)).toMatchObject({ tier: 10, next: 50, share: 0 });
+    expect(appMilestoneItem(youtube, 99.9 * HOUR)).toMatchObject({ tier: null, next: 100 });
+    expect(appMilestoneItem(youtube, 100 * HOUR)).toMatchObject({ tier: 100, next: 250, share: 0 });
     expect(appMilestoneItem(youtube, 1200 * HOUR)).toMatchObject({ tier: 1000, next: null, share: 1 });
   });
 });

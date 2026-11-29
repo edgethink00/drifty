@@ -88,11 +88,11 @@ export function isAchievementDesignReview(): boolean {
 }
 
 /**
- * Design review only: how Insights › Achievements shows time with apps,
- * chosen by ?achievementApps=<id> or live from the review page. People get "a".
+ * Design review only: where Insights › Achievements puts focus with apps,
+ * chosen by ?achievementApps=<id> or live from the review page. People get "mix".
  */
-/** "off" draws the tab without apps, as it is today, for comparison. */
-export const ACHIEVEMENT_APP_VARIANTS = ["off", "a", "b", "c", "d"] as const;
+/** "mix" puts the apps' medals among the earned achievements, "row" gives them a row of their own, "off" draws the tab as it is today. */
+export const ACHIEVEMENT_APP_VARIANTS = ["mix", "row", "off"] as const;
 export type AchievementAppVariant = (typeof ACHIEVEMENT_APP_VARIANTS)[number];
 
 export function isAchievementAppVariant(value: unknown): value is AchievementAppVariant {
@@ -113,7 +113,7 @@ type ReviewState = {
 };
 
 function initialState(): ReviewState {
-  if (!isAchievementDesignReview()) return { mockRarity: false, holding: "record", arrival: null, rule: "after", seen: [], apps: "a" };
+  if (!isAchievementDesignReview()) return { mockRarity: false, holding: "record", arrival: null, rule: "after", seen: [], apps: "mix" };
   let saved: Partial<ReviewState> = {};
   try {
     saved = JSON.parse(window.localStorage.getItem(REVIEW_STORAGE_KEY) ?? "{}") as Partial<ReviewState>;
@@ -121,7 +121,7 @@ function initialState(): ReviewState {
     saved = {};
   }
   const search = new URLSearchParams(window.location.search);
-  const apps = [search.get("achievementApps"), saved.apps].find(isAchievementAppVariant) ?? "a";
+  const apps = [search.get("achievementApps"), saved.apps].find(isAchievementAppVariant) ?? "mix";
   const arrival = search.get("achievementArrival");
   if (isArrivalId(arrival)) {
     // An arrival scenario sets its own holding and the example shares the card is judged by.
@@ -177,10 +177,10 @@ export function useAchievementReviewState(): ReviewState {
   return useSyncExternalStore(subscribe, current, current);
 }
 
-/** How time with apps is drawn: "a" for people, the review's choice on the dev review. */
+/** How focus with apps is drawn: "mix" for people, the review's choice on the dev review. */
 export function useAchievementAppVariant(): AchievementAppVariant {
   const state = useAchievementReviewState();
-  return isAchievementDesignReview() ? state.apps : "a";
+  return isAchievementDesignReview() ? state.apps : "mix";
 }
 
 /** The review's arrivals not yet shown, or null outside an arrival scenario. */

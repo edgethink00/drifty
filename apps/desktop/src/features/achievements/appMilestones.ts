@@ -1,23 +1,24 @@
-import { isBrowserActivity, isBrowserExtensionId, shiftIsoDate, type ActivitySegment } from "@drifty/domain";
+import { classifyActivity, isBrowserActivity, isBrowserExtensionId, shiftIsoDate, type ActivitySegment, type ClassificationOptions } from "@drifty/domain";
 import { countedDayPieces } from "./achievementFacts";
 import { ACHIEVEMENT_BACKFILL_DAYS, ACHIEVEMENT_REFRESH_DAYS } from "./achievementStore";
 
 /*
- * App milestones: how long the person has spent with each app or site, in
- * steps (10, 50, 100 hours ...). They are worked out and kept on this
- * computer only. Unlike the catalogue's achievements they are never reported
+ * App milestones: how long the person has focused in each app or site, in
+ * steps of 100, 250, 500 and 1000 hours. Only focus counts, so the medals say
+ * what was done there rather than how long an app was open. They are worked
+ * out and kept on this computer only. Unlike the catalogue's achievements they are never reported
  * for shares of users and never named in analytics: an app or site name is
  * raw activity, and it stays here.
  */
 
-/** The steps of time together, in hours. */
-export const APP_MILESTONE_HOURS = [10, 50, 100, 250, 500, 1000] as const;
+/** The steps of focus with an app, in hours. */
+export const APP_MILESTONE_HOURS = [100, 250, 500, 1000] as const;
 export type AppMilestoneHours = (typeof APP_MILESTONE_HOURS)[number];
 
 const HOUR = 3600;
 
-/** Device-local: totals per app or site never leave this computer. */
-export const APP_MILESTONE_STORE_KEY = "drifty.appMilestones.v1";
+/** Device-local: focus per app or site never leaves this computer. */
+export const APP_MILESTONE_STORE_KEY = "drifty.appMilestones.v2";
 
 /** What an app or site is shown as. A site keeps its domain for its icon. */
 export type AppSourceRef = {
@@ -108,17 +109,26 @@ export function appSourceOf(segment: Pick<ActivitySegment, "appName" | "bundleId
   return { key: appName.toLowerCase(), label: appName, appName, bundleId, domain: null };
 }
 
-/** Seconds per app or site on one finished logical day. */
+/** Seconds of focus per app or site on one finished logical day. */
 export type AppDayTotals = { readonly day: string; readonly seconds: Readonly<Record<string, number>> };
 
-/** Sum each finished day's time per app or site, with what each key is shown as. */
+/** Sum each finished day's focus per app or site, classified as achievements are, with what each key is shown as. */
 export function buildAppDayTotals(
   segments: readonly ActivitySegment[],
   range: { readonly startDay: string; readonly endDay: string; readonly startOfDayMinutes?: number },
+  classificationOptions?: ClassificationOptions,
 ): { readonly days: AppDayTotals[]; readonly sources: Record<string, AppSourceRef> } {
   const byDay = new Map<string, Record<string, number>>();
   const sources: Record<string, AppSourceRef> = {};
+  const options: ClassificationOptions = { ...classificationOptions, fallbackCandidates: [...segments] };
+  const focus = new Map<ActivitySegment, boolean>();
   for (const piece of countedDayPieces(segments, range)) {
+    let isFocus = focus.get(piece.segment);
+    if (isFocus === undefined) {
+      isFocus = classifyActivity(piece.segment, options).productivity === "focus";
+      focus.set(piece.segment, isFocus);
+    }
+    if (!isFocus) continue;
     const source = appSourceOf(piece.segment);
     if (!source) continue;
     // An app's own record wins over a site's for how the key is shown, so the Slack app keeps its icon.
@@ -229,7 +239,7 @@ export function mergeAppDayTotals(
   };
 }
 
-/** One app or site with its time together and the steps it has reached. */
+/** One app or site with its focus and the steps it has reached. */
 export type AppMilestoneItem = {
   readonly source: AppSourceRef;
   readonly totalSeconds: number;

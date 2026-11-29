@@ -2,7 +2,7 @@ import { shiftIsoDate } from "@drifty/domain";
 import { APP_MILESTONE_HOURS, appMilestoneItem, type AppMilestoneHours, type AppMilestoneItem, type AppSourceRef } from "./appMilestones";
 
 /*
- * Dev design review only: example apps and sites with their time together, so
+ * Dev design review only: example apps and sites with their focus, so
  * the review can judge the layouts without a year of records. People always
  * see their own totals, worked out on their computer.
  */
@@ -12,20 +12,15 @@ const HOUR = 3600;
 
 const EXAMPLES: readonly (readonly [AppSourceRef, number])[] = [
   [{ key: "xcode", label: "Xcode", appName: "Xcode", bundleId: "com.apple.dt.Xcode", domain: null }, 612],
-  [{ key: "slack", label: "Slack", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "slack.com" }, 263],
-  [{ key: "terminal", label: "Terminal", appName: "Terminal", bundleId: "com.apple.Terminal", domain: null }, 188],
-  [{ key: "youtube", label: "YouTube", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "youtube.com" }, 128],
-  [{ key: "chatgpt", label: "ChatGPT", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "chatgpt.com" }, 96],
-  [{ key: "obsidian", label: "Obsidian", appName: "Obsidian", bundleId: "md.obsidian", domain: null }, 74],
-  [{ key: "github", label: "GitHub", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "github.com" }, 57],
-  [{ key: "figma", label: "Figma", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "figma.com" }, 41],
-  [{ key: "claude", label: "Claude", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "claude.ai" }, 31],
-  [{ key: "netflix", label: "Netflix", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "netflix.com" }, 23],
-  [{ key: "instagram", label: "Instagram", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "instagram.com" }, 12],
-  [{ key: "notion", label: "Notion", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "notion.so" }, 8],
+  [{ key: "terminal", label: "Terminal", appName: "Terminal", bundleId: "com.apple.Terminal", domain: null }, 268],
+  [{ key: "figma", label: "Figma", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "figma.com" }, 131],
+  [{ key: "obsidian", label: "Obsidian", appName: "Obsidian", bundleId: "md.obsidian", domain: null }, 94],
+  [{ key: "github", label: "GitHub", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "github.com" }, 74],
+  [{ key: "chatgpt", label: "ChatGPT", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "chatgpt.com" }, 52],
+  [{ key: "youtube", label: "YouTube", appName: "Google Chrome", bundleId: "com.google.Chrome", domain: "youtube.com" }, 18],
 ];
 
-/** Steps reached a few weeks apart, the highest a few days ago. */
+/** Steps reached about six weeks apart, the highest a few days ago. */
 function reviewReachedDays(hours: number, index: number): Partial<Record<AppMilestoneHours, string>> {
   const steps = APP_MILESTONE_HOURS.filter((step) => hours >= step);
   const days: Partial<Record<AppMilestoneHours, string>> = {};

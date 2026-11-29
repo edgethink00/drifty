@@ -67,7 +67,7 @@ export type AchievementsSnapshot = {
    * reported and listed in Insights, but nothing announces them. Absent means ready.
    */
   readonly announceReady?: boolean;
-  /** Time together per app or site, most first; worked out and kept on this computer only. */
+  /** Focus per app or site, most first; worked out and kept on this computer only. */
   readonly apps?: readonly AppMilestoneItem[];
 };
 
@@ -179,7 +179,7 @@ export function useAchievements({
             }));
           }
           if (appRange) {
-            const apps = buildAppDayTotals(segments, { ...chunk, startOfDayMinutes });
+            const apps = buildAppDayTotals(segments, { ...chunk, startOfDayMinutes }, classificationOptionsRef.current);
             appDays.push(...apps.days);
             Object.assign(appSources, apps.sources);
           }

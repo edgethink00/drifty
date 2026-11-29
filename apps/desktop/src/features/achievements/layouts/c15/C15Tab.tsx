@@ -13,7 +13,7 @@ import type { AppMilestoneItem } from "../../appMilestones";
 import type { AchievementLayoutTabProps } from "../types";
 import { C15Medal } from "./C15Medal";
 import { C15Popup } from "./C15Popup";
-import { AppAchievementTile, AppGoal, AppMilestonePopup, AppsPart } from "./C15Apps";
+import { AppAchievementTile, AppGoal, AppMilestonePopup, AppsRow } from "./C15Apps";
 import { useAchievementAppVariant } from "../../achievementDesignReview";
 import { medalTint, rowFact } from "./c15Copy";
 
@@ -108,9 +108,11 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
   const { t } = useLocalization();
   const { status, items, failedEmpty, choose, isNew, onOpenDay, onRetry, apps, appIcons } = model;
   const appVariant = useAchievementAppVariant();
-  // C mixes apps into the achievements: one app's next step joins the goals under way, its steps join the earned medals.
-  const mixApps = appVariant === "c";
-  const appGoal = mixApps ? closestAppGoal(apps) : null;
+  // One app's next step joins the goals under way; its medals join the earned ones ("mix") or get a row of their own ("row").
+  const showApps = appVariant !== "off";
+  const mixApps = appVariant === "mix";
+  const appGoal = showApps ? closestAppGoal(apps) : null;
+  const appTiles = mixApps ? apps.filter((item) => item.tier !== null) : [];
   const parts = useMemo(
     () => achievementRowParts(items, { almost: C15_GOALS_SHOWN - (appGoal ? 1 : 0), earned: "most" }),
     [appGoal, items],
@@ -151,22 +153,22 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
           <h2 id="c15-part-under-way" className="c15-part__label">{t("achievements.c15.part.underWay")}</h2>
           <ol className="c15-goals">
             {parts.almost.map((entry) => <Goal key={entry.item.definition.id} entry={entry} onOpen={open} />)}
-            {appGoal ? <AppGoal item={appGoal} appIcons={appIcons} onOpen={setAppPopupKey} /> : null}
+            {appGoal ? <AppGoal item={appGoal} onOpen={setAppPopupKey} /> : null}
           </ol>
         </section>
       ) : null}
 
-      {parts.earned.length > 0 ? (
+      {parts.earned.length > 0 || appTiles.length > 0 ? (
         <section className="c15-part" aria-labelledby="c15-part-earned">
           <h2 id="c15-part-earned" className="c15-part__label">{t("achievements.c15.part.earned")}</h2>
           <ol className="c15-grid">
             {parts.earned.map(tile)}
-            {mixApps ? apps.filter((item) => item.tier !== null).map((item) => <AppAchievementTile key={item.source.key} item={item} appIcons={appIcons} onOpen={setAppPopupKey} />) : null}
+            {appTiles.map((item) => <AppAchievementTile key={item.source.key} item={item} appIcons={appIcons} onOpen={setAppPopupKey} />)}
           </ol>
         </section>
       ) : null}
 
-      {!mixApps && appVariant !== "off" ? <AppsPart variant={appVariant === "b" || appVariant === "d" ? appVariant : "a"} items={apps} appIcons={appIcons} onOpen={setAppPopupKey} /> : null}
+      {appVariant === "row" ? <AppsRow items={apps} appIcons={appIcons} onOpen={setAppPopupKey} /> : null}
 
       {later.length > 0 ? (
         <section className="c15-part" aria-labelledby="c15-part-later">
@@ -185,7 +187,7 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
   );
 }
 
-/** C: of the five apps with the most time, the one closest to its next step. */
+/** Of the five apps with the most focus, the one closest to its next step. */
 function closestAppGoal(apps: readonly AppMilestoneItem[]): AppMilestoneItem | null {
   return apps.slice(0, 5).filter((item) => item.next !== null).sort((left, right) => right.share - left.share)[0] ?? null;
 }
