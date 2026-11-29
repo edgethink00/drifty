@@ -64,8 +64,11 @@ pub(crate) fn setup_app_menu(app: &AppHandle) -> tauri::Result<()> {
     if !menu.items()?.is_empty() {
         let _ = menu.remove_at(0)?;
     }
-    let (app_submenu, localized) = build_app_submenu(app, language)?;
+    let (app_submenu, mut localized) = build_app_submenu(app, language)?;
     menu.insert(&app_submenu, 0)?;
+    let (view_submenu, view_localized) = build_view_submenu(app, language)?;
+    replace_default_submenu(&menu, "View", &view_submenu)?;
+    localized.extend(view_localized);
     menu.set_as_app_menu()?;
     app.manage(AppMenuState(Mutex::new(AppMenu {
         _menu: menu,
@@ -100,6 +103,117 @@ pub(crate) fn app_menu_set_dev_mode_checked(app: AppHandle, checked: bool) -> Re
     dev_mode
         .set_checked(checked)
         .map_err(|error| error.to_string())
+}
+
+/// View › Back and Forward follow the window's own back and forward buttons.
+/// The renderer reports when either has nowhere to go so the items dim.
+#[tauri::command]
+pub(crate) fn app_menu_set_navigation_state(
+    app: AppHandle,
+    can_go_back: bool,
+    can_go_forward: bool,
+) -> Result<(), String> {
+    let Some(menu) = app.menu() else {
+        return Ok(());
+    };
+    let items = menu.items().map_err(|error| error.to_string())?;
+    for (id, enabled) in [
+        (app_menu_id::NAVIGATE_BACK, can_go_back),
+        (app_menu_id::NAVIGATE_FORWARD, can_go_forward),
+    ] {
+        let found = find_menu_item(items.clone(), id).map_err(|error| error.to_string())?;
+        if let Some(item) = found {
+            item.set_enabled(enabled)
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn find_menu_item<R: Runtime>(
+    items: Vec<MenuItemKind<R>>,
+    id: &str,
+) -> tauri::Result<Option<MenuItem<R>>> {
+    for item in items {
+        if item.id() == id {
+            return Ok(item.as_menuitem().cloned());
+        }
+        if let Some(submenu) = item.as_submenu() {
+            if let Some(found) = find_menu_item(submenu.items()?, id)? {
+                return Ok(Some(found));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Swap one of the default menu's submenus (matched by its English title) for
+/// Drifty's own, in the same place; append it when the default has none.
+fn replace_default_submenu(
+    menu: &Menu<tauri::Wry>,
+    title: &str,
+    replacement: &Submenu<tauri::Wry>,
+) -> tauri::Result<()> {
+    let items = menu.items()?;
+    let position = items.iter().position(|item| {
+        item.as_submenu()
+            .and_then(|submenu| submenu.text().ok())
+            .is_some_and(|text| text == title)
+    });
+    match position {
+        Some(index) => {
+            menu.remove_at(index)?;
+            menu.insert(replacement, index)?;
+        }
+        None => menu.append(replacement)?,
+    }
+    Ok(())
+}
+
+fn build_view_submenu(
+    app: &AppHandle,
+    language: TrayLanguage,
+) -> tauri::Result<(Submenu<tauri::Wry>, Vec<LocalizedItem>)> {
+    let back = MenuItem::with_id(
+        app,
+        app_menu_id::NAVIGATE_BACK,
+        language.pick("Back", "뒤로", "Atrás"),
+        false,
+        Some("CmdOrCtrl+["),
+    )?;
+    let forward = MenuItem::with_id(
+        app,
+        app_menu_id::NAVIGATE_FORWARD,
+        language.pick("Forward", "앞으로", "Adelante"),
+        false,
+        Some("CmdOrCtrl+]"),
+    )?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let fullscreen = PredefinedMenuItem::fullscreen(app, None)?;
+    // The title stays "View" like the File, Edit and Window titles beside it;
+    // only Drifty's own items follow the app language, as in the app menu.
+    let submenu = Submenu::with_id_and_items(
+        app,
+        app_menu_id::VIEW_SUBMENU,
+        "View",
+        true,
+        &[&back, &forward, &separator, &fullscreen],
+    )?;
+    let localized = vec![
+        LocalizedItem {
+            item: MenuItemKind::MenuItem(back),
+            english: "Back",
+            korean: "뒤로",
+            spanish: "Atrás",
+        },
+        LocalizedItem {
+            item: MenuItemKind::MenuItem(forward),
+            english: "Forward",
+            korean: "앞으로",
+            spanish: "Adelante",
+        },
+    ];
+    Ok((submenu, localized))
 }
 
 fn find_check_menu_item<R: Runtime>(
