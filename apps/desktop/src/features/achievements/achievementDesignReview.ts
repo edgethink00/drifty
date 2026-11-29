@@ -14,9 +14,10 @@ const REVIEW_STORAGE_KEY = "drifty.achievements.designReview.v21";
  */
 export const ACHIEVEMENT_REVIEW_HOLDINGS = ["record", "none", "one", "three", "all"] as const;
 
-export type AchievementReviewHolding = (typeof ACHIEVEMENT_REVIEW_HOLDINGS)[number];
+/** A named holding, or exactly this many earned in the order a newcomer tends to earn them ("count0" to "count13"). */
+export type AchievementReviewHolding = (typeof ACHIEVEMENT_REVIEW_HOLDINGS)[number] | `count${number}`;
 
-export const ACHIEVEMENT_REVIEW_HOLDING_LABELS: Readonly<Record<AchievementReviewHolding, string>> = {
+export const ACHIEVEMENT_REVIEW_HOLDING_LABELS: Readonly<Record<(typeof ACHIEVEMENT_REVIEW_HOLDINGS)[number], string>> = {
   record: "예시 기록 그대로",
   none: "하나도 못 얻음",
   one: "1개 얻음",
@@ -25,7 +26,7 @@ export const ACHIEVEMENT_REVIEW_HOLDING_LABELS: Readonly<Record<AchievementRevie
 };
 
 export function isAchievementReviewHolding(value: unknown): value is AchievementReviewHolding {
-  return typeof value === "string" && (ACHIEVEMENT_REVIEW_HOLDINGS as readonly string[]).includes(value);
+  return typeof value === "string" && ((ACHIEVEMENT_REVIEW_HOLDINGS as readonly string[]).includes(value) || reviewHoldingCount(value as AchievementReviewHolding) !== null);
 }
 
 /**
@@ -46,8 +47,11 @@ function isArrivalId(value: unknown): value is AchievementReviewArrivalId {
   return value === "common" || value === "mixed";
 }
 
-/** What a newcomer tends to earn first, in that order, with how many times by now. */
-const FIRST_EARNED: readonly (readonly [AchievementId, number])[] = [["firstFlow", 1], ["streak7", 1], ["flow90", 3]];
+/** What a newcomer tends to earn, easiest first, with how many times by now; the hidden ones come last. */
+const FIRST_EARNED: readonly (readonly [AchievementId, number])[] = [
+  ["firstFlow", 1], ["streak7", 1], ["flow90", 3], ["weekendShift", 2], ["focusDay8h", 2], ["earlyStart", 4], ["flow180", 2],
+  ["nightOwl", 3], ["driftDay", 1], ["focus100h", 1], ["streak30", 1], ["comeback", 1], ["noDriftDay", 1],
+];
 
 /** Design review only: the earned record and history of one of the first few, ending a few days before today's example. */
 export function reviewFirstEarned(index: number): { readonly id: AchievementId; readonly earned: EarnedAchievement; readonly history: AchievementHistory } | null {
@@ -62,6 +66,15 @@ export function reviewFirstEarned(index: number): { readonly id: AchievementId; 
 /** How many of the first few each holding keeps. */
 export const REVIEW_HOLDING_COUNT: Readonly<Partial<Record<AchievementReviewHolding, number>>> = { none: 0, one: 1, three: 3 };
 
+/** How many achievements a holding keeps earned, from the newcomer's order; null for the record and "all". */
+export function reviewHoldingCount(holding: AchievementReviewHolding): number | null {
+  const named = REVIEW_HOLDING_COUNT[holding];
+  if (named !== undefined) return named;
+  const match = /^count(\d{1,2})$/.exec(holding);
+  const count = match ? Number(match[1]) : Number.NaN;
+  return Number.isInteger(count) && count <= FIRST_EARNED.length ? count : null;
+}
+
 /**
  * Dev-server design review only: ?achievementReview=1 turns on example rarity
  * figures, example holdings (none to all earned) and card previews, driven from the
@@ -72,17 +85,6 @@ export function isAchievementDesignReview(): boolean {
   return import.meta.env.DEV
     && typeof window !== "undefined"
     && new URLSearchParams(window.location.search).get("achievementReview") === "1";
-}
-
-/** Dev review only: ways to set the popup's first / latest / times in a gray box (?achievementStats=a..e). */
-export const ACHIEVEMENT_STATS_LOOKS = ["a", "a2", "a3", "b", "c", "d", "e"] as const;
-
-export type AchievementStatsLook = (typeof ACHIEVEMENT_STATS_LOOKS)[number];
-
-export function achievementStatsLook(): AchievementStatsLook | null {
-  if (!import.meta.env.DEV || typeof window === "undefined") return null;
-  const look = new URLSearchParams(window.location.search).get("achievementStats");
-  return (ACHIEVEMENT_STATS_LOOKS as readonly (string | null)[]).includes(look) ? (look as AchievementStatsLook) : null;
 }
 
 type ReviewState = {

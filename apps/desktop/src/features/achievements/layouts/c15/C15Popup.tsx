@@ -9,7 +9,6 @@ import type { Translate } from "../../../localization/translate";
 import type { TranslationKey } from "../../../localization/translations";
 import { achievementBadgeUrl, type AchievementBadgeStage } from "../../achievementBadge";
 import { achievementCondition, achievementName, formatAchievementDay, raritySentence, shownRarity, timesLabel } from "../../achievementCopy";
-import { achievementStatsLook } from "../../achievementDesignReview";
 import type { AchievementDayFacts } from "../../achievementFacts";
 import { dayMeasure, dayMeasureKind, type DayMeasureKind } from "../../achievementDayMeasure";
 import { carriesOn, progressShare, progressText, remainingText } from "../../achievementProgress";
@@ -71,9 +70,6 @@ export function C15Popup({ item, onClose, onOpenDay }: PopupProps) {
   const previewStage: AchievementBadgeStage = definition.repeatable || definition.weight < 5 ? "silver" : "gold";
   const preview = !earned && !concealed ? achievementBadgeUrl(definition.id, previewStage, true) : undefined;
   const engraving = medalEngraving(item, t, effectiveLanguage);
-  const statsLook = achievementStatsLook();
-  // Look d moves the latest day's figure out of its column into a line along the box's foot; with one fact it stays under the day.
-  const footFigure = statsLook === "d" && definition.repeatable ? latestFigure : null;
 
   return (
     <div className="auth-modal__overlay" {...overlayDismiss}>
@@ -82,7 +78,6 @@ export function C15Popup({ item, onClose, onOpenDay }: PopupProps) {
         data-modal-variant="standard"
         data-state={earned ? "earned" : "locked"}
         data-look="stage"
-        data-stats={statsLook ?? undefined}
         lang={effectiveLanguage}
         role="dialog"
         aria-modal="true"
@@ -130,7 +125,6 @@ export function C15Popup({ item, onClose, onOpenDay }: PopupProps) {
         {earned ? (
           <section className="c15-pop__part" aria-labelledby="c15-pop-record">
             <h3 id="c15-pop-record" className="c15-pop__label">{t("achievements.record.title")}</h3>
-            <div className="c15-pop__record">
             <dl className="c15-pop__facts">
               {definition.repeatable ? (
                 <div className="c15-pop__fact">
@@ -144,7 +138,7 @@ export function C15Popup({ item, onClose, onOpenDay }: PopupProps) {
                   <button type="button" className="c15-pop__fact-value c15-pop__link" data-history-day={latestDay} onClick={() => open(latestDay)}>
                     {formatAchievementDay(latestDay, effectiveLanguage)}
                   </button>
-                  {latestFigure && !footFigure ? <span className="c15-pop__fact-note">{latestFigure}</span> : null}
+                  {latestFigure ? <span className="c15-pop__fact-note">{latestFigure}</span> : null}
                 </dd>
               </div>
               {definition.repeatable ? (
@@ -154,8 +148,6 @@ export function C15Popup({ item, onClose, onOpenDay }: PopupProps) {
                 </div>
               ) : null}
             </dl>
-            {footFigure ? <p className="c15-pop__record-foot">{t("achievements.stat.last")} · {footFigure}</p> : null}
-            </div>
           </section>
         ) : null}
       </section>
