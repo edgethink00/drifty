@@ -6,8 +6,10 @@ import {
   buildAppDayTotals,
   EMPTY_APP_MILESTONE_STORE,
   evaluateAppMilestones,
+  markAppStepsAnnounced,
   mergeAppDayTotals,
   nextAppMilestoneRange,
+  unannouncedAppSteps,
   parseAppMilestoneStore,
   type AppDayTotals,
   type AppSourceRef,
@@ -117,5 +119,26 @@ describe("appMilestoneItem", () => {
     expect(appMilestoneItem(youtube, 99.9 * HOUR)).toMatchObject({ tier: null, next: 100 });
     expect(appMilestoneItem(youtube, 100 * HOUR)).toMatchObject({ tier: 100, next: 250, share: 0 });
     expect(appMilestoneItem(youtube, 1200 * HOUR)).toMatchObject({ tier: 1000, next: null, share: 1 });
+  });
+});
+
+describe("app steps in the card", () => {
+  const store = mergeAppDayTotals(EMPTY_APP_MILESTONE_STORE, { days: days("2026-01-01", 90, 3), sources: { youtube } }, { startDay: "2026-01-01", endDay: "2026-03-31" });
+
+  it("shows the steps the first check found together once, then each new step on its own", () => {
+    expect(store.firstLookPending).toBe(true);
+    const items = evaluateAppMilestones(store);
+    // 270 hours: the card names the highest step reached, not each one on the way.
+    expect(unannouncedAppSteps(items, store).map((arrival) => arrival.hours)).toEqual([250]);
+    const shown = markAppStepsAnnounced(store, items, ["youtube"]);
+    expect(shown.firstLookPending).toBe(false);
+    expect(unannouncedAppSteps(items, shown)).toEqual([]);
+    const later = mergeAppDayTotals(shown, { days: days("2026-04-01", 80, 3), sources: { youtube } }, { startDay: "2026-04-01", endDay: "2026-06-19" });
+    expect(unannouncedAppSteps(evaluateAppMilestones(later), later).map((arrival) => arrival.hours)).toEqual([500]);
+  });
+
+  it("starts without a first look when the first check finds no step", () => {
+    const quiet = mergeAppDayTotals(EMPTY_APP_MILESTONE_STORE, { days: days("2026-01-01", 10, 1), sources: { youtube } }, { startDay: "2026-01-01", endDay: "2026-01-10" });
+    expect(quiet.firstLookPending).toBe(false);
   });
 });

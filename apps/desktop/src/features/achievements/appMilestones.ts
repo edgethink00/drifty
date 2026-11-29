@@ -163,6 +163,10 @@ export type AppMilestoneStore = {
   /** The settled day each step was first reached, per app or site. */
   readonly reached: Readonly<Record<string, Readonly<Partial<Record<AppMilestoneHours, string>>>>>;
   readonly sources: Readonly<Record<string, AppSourceRef>>;
+  /** Steps already shown in a card, as "key@hours". */
+  readonly announced: readonly string[];
+  /** True until the steps the first check found have been shown together. */
+  readonly firstLookPending: boolean;
 };
 
 export const EMPTY_APP_MILESTONE_STORE: AppMilestoneStore = {
@@ -173,6 +177,8 @@ export const EMPTY_APP_MILESTONE_STORE: AppMilestoneStore = {
   throughDay: null,
   reached: {},
   sources: {},
+  announced: [],
+  firstLookPending: true,
 };
 
 /** The days to summarise next, ending with yesterday: a full year the first time, then what is new plus the refresh window. */
@@ -236,7 +242,7 @@ export function mergeAppDayTotals(
     const lastSettled = shiftIsoDate(settleBefore, -1);
     if (range.startDay <= lastSettled) settledThroughDay = lastSettled;
   }
-  return {
+  const next: AppMilestoneStore = {
     version: 1,
     recent,
     settled,
@@ -244,7 +250,44 @@ export function mergeAppDayTotals(
     throughDay: !store.throughDay || range.endDay > store.throughDay ? range.endDay : store.throughDay,
     reached,
     sources: { ...store.sources, ...summary.sources },
+    announced: store.announced,
+    firstLookPending: store.firstLookPending,
   };
+  // The first check looks back over past records: what it finds is shown together once; finding nothing, later steps arrive one by one.
+  if (store.throughDay === null) return { ...next, firstLookPending: store.firstLookPending && evaluateAppMilestones(next).some((item) => item.tier !== null) };
+  return next;
+}
+
+/** One app's newest step not shown yet. */
+export type AppStepArrival = { readonly item: AppMilestoneItem; readonly hours: AppMilestoneHours };
+
+function stepKey(key: string, hours: AppMilestoneHours): string {
+  return key + "@" + hours;
+}
+
+/** Each app's highest step not shown in a card yet, most focus first. */
+export function unannouncedAppSteps(items: readonly AppMilestoneItem[], store: Pick<AppMilestoneStore, "announced">): AppStepArrival[] {
+  const seen = new Set(store.announced);
+  return items.flatMap((item) => {
+    const fresh = item.reached.filter((step) => !seen.has(stepKey(item.source.key, step.hours)));
+    const top = fresh[fresh.length - 1];
+    return top ? [{ item, hours: top.hours }] : [];
+  });
+}
+
+/** Record every step these apps have reached as shown, so a lower one never arrives after a higher one. */
+export function markAppStepsAnnounced(store: AppMilestoneStore, items: readonly AppMilestoneItem[], keys: readonly string[]): AppMilestoneStore {
+  const announced = new Set(store.announced);
+  for (const item of items) {
+    if (!keys.includes(item.source.key)) continue;
+    for (const step of item.reached) announced.add(stepKey(item.source.key, step.hours));
+  }
+  return { ...store, announced: [...announced].sort(), firstLookPending: false };
+}
+
+/** Deleted history takes the totals with it; what was already shown stays shown, as for achievements. */
+export function forgetAppMilestoneHistory(store: AppMilestoneStore): AppMilestoneStore {
+  return { ...EMPTY_APP_MILESTONE_STORE, announced: store.announced, firstLookPending: false };
 }
 
 /** One app or site with its focus and the steps it has reached. */
@@ -371,6 +414,8 @@ export function parseAppMilestoneStore(value: unknown): AppMilestoneStore {
     throughDay: isIsoDay(record.throughDay) ? record.throughDay : null,
     reached,
     sources,
+    announced: Array.isArray(record.announced) ? record.announced.filter((entry): entry is string => typeof entry === "string" && /@\d+$/u.test(entry)) : [],
+    firstLookPending: record.firstLookPending !== false,
   };
 }
 

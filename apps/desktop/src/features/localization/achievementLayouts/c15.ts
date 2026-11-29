@@ -42,6 +42,7 @@ const en = {
   "achievements.c15.apps.max": "Every step reached",
   "achievements.c15.apps.privacy": "Counted on this computer only. Which apps you use never leaves it.",
   "achievements.c15.apps.steps": "Steps reached",
+  "achievements.c15.apps.cardBody": "Your focus in {{name}} passed {{tier}}.",
 };
 
 export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
@@ -72,6 +73,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.apps.max": "모든 단계 달성",
     "achievements.c15.apps.privacy": "이 컴퓨터에서만 계산해요. 어떤 앱을 쓰는지는 어디에도 보내지 않아요.",
     "achievements.c15.apps.steps": "달성한 단계",
+    "achievements.c15.apps.cardBody": "{{name}}에서 집중한 시간이 {{tier}}을 넘었어요.",
   },
   es: {
     "achievements.c15.part.underWay": "En curso",
@@ -99,6 +101,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.apps.max": "Todos los niveles alcanzados",
     "achievements.c15.apps.privacy": "Se calcula solo en este ordenador. Qué apps usas nunca sale de él.",
     "achievements.c15.apps.steps": "Niveles alcanzados",
+    "achievements.c15.apps.cardBody": "Tu concentración en {{name}} superó las {{tier}}.",
   },
   de: {
     "achievements.c15.part.underWay": "In Arbeit",
@@ -126,6 +129,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.apps.max": "Alle Stufen erreicht",
     "achievements.c15.apps.privacy": "Wird nur auf diesem Computer berechnet. Welche Apps du nutzt, verlässt ihn nie.",
     "achievements.c15.apps.steps": "Erreichte Stufen",
+    "achievements.c15.apps.cardBody": "Dein Fokus in {{name}} hat {{tier}} überschritten.",
   },
   fr: {
     "achievements.c15.part.underWay": "En cours",
@@ -153,6 +157,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.apps.max": "Tous les paliers atteints",
     "achievements.c15.apps.privacy": "Calculé uniquement sur cet ordinateur. Les apps que vous utilisez n’en sortent jamais.",
     "achievements.c15.apps.steps": "Paliers atteints",
+    "achievements.c15.apps.cardBody": "Votre concentration dans {{name}} a dépassé {{tier}}.",
   },
   ja: {
     "achievements.c15.part.underWay": "進行中",
@@ -180,6 +185,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.apps.max": "すべての段階を達成",
     "achievements.c15.apps.privacy": "このコンピュータの中だけで計算します。どのアプリを使っているかは外に送りません。",
     "achievements.c15.apps.steps": "達成した段階",
+    "achievements.c15.apps.cardBody": "{{name}}での集中が{{tier}}を超えました。",
   },
   ptBR: {
     "achievements.c15.part.underWay": "Em andamento",
@@ -207,6 +213,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.apps.max": "Todos os níveis alcançados",
     "achievements.c15.apps.privacy": "Calculado só neste computador. Quais apps você usa nunca sai dele.",
     "achievements.c15.apps.steps": "Níveis alcançados",
+    "achievements.c15.apps.cardBody": "Seu foco no {{name}} passou de {{tier}}.",
   },
   zhHans: {
     "achievements.c15.part.underWay": "进行中",
@@ -234,5 +241,6 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.apps.max": "已达成所有阶段",
     "achievements.c15.apps.privacy": "仅在这台电脑上计算。你使用哪些应用不会发送到任何地方。",
     "achievements.c15.apps.steps": "已达成阶段",
+    "achievements.c15.apps.cardBody": "你在 {{name}} 的专注时间超过了 {{tier}}。",
   },
 };

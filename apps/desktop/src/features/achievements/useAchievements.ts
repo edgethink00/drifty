@@ -15,14 +15,17 @@ import { isAchievementDesignReview, markReviewArrivalsSeen, REVIEW_RARITY, revie
 import { useAchievementRarity } from "./achievementRaritySource";
 import {
   buildAppDayTotals,
-  EMPTY_APP_MILESTONE_STORE,
   evaluateAppMilestones,
+  forgetAppMilestoneHistory,
+  markAppStepsAnnounced,
+  unannouncedAppSteps,
   mergeAppDayTotals,
   nextAppMilestoneRange,
   readAppMilestoneStore,
   writeAppMilestoneStore,
   type AppMilestoneItem,
   type AppMilestoneStore,
+  type AppStepArrival,
 } from "./appMilestones";
 import { REVIEW_APP_MILESTONES } from "./appMilestoneReview";
 import {
@@ -69,6 +72,10 @@ export type AchievementsSnapshot = {
   readonly announceReady?: boolean;
   /** Focus per app or site, most first; worked out and kept on this computer only. */
   readonly apps?: readonly AppMilestoneItem[];
+  /** Each app's newest step not shown in a card yet. */
+  readonly appArrivals?: readonly AppStepArrival[];
+  /** True until the app steps the first check found have been shown together. */
+  readonly appFirstLookPending?: boolean;
 };
 
 type HistoryRange = { readonly start: string; readonly end: string };
@@ -131,8 +138,11 @@ export function useAchievements({
   startOfDayMinutes,
   classificationOptions,
   loadHistory,
+  appMilestones = true,
 }: {
   readonly enabled: boolean;
+  /** Whether focus per app is worked out at all; off where app names are not yet checked to read well (Windows). */
+  readonly appMilestones?: boolean;
   readonly todayDay: string;
   readonly startOfDayMinutes: number;
   readonly classificationOptions: ClassificationOptions;
@@ -152,7 +162,7 @@ export function useAchievements({
     const yesterday = shiftIsoDate(todayDay, -1);
     const range = nextAchievementRange(readAchievementStore(), yesterday);
     // App milestones keep their own range: people whose achievements are already summarised still get a year of apps.
-    const appRange = nextAppMilestoneRange(readAppMilestoneStore(), yesterday);
+    const appRange = appMilestones ? nextAppMilestoneRange(readAppMilestoneStore(), yesterday) : null;
     const loadRange = range && appRange
       ? { startDay: range.startDay < appRange.startDay ? range.startDay : appRange.startDay, endDay: yesterday }
       : range ?? appRange;
@@ -203,7 +213,7 @@ export function useAchievements({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [attempt, enabled, startOfDayMinutes, todayDay]);
+  }, [appMilestones, attempt, enabled, startOfDayMinutes, todayDay]);
 
   const markAnnounced = useCallback((ids: readonly AchievementId[]) => {
     if (ids.length === 0) return;
@@ -211,6 +221,14 @@ export function useAchievements({
     const next = markAchievementsAnnounced(readAchievementStore(), ids);
     writeAchievementStore(next);
     setStore(next);
+  }, []);
+
+  const markAppsAnnounced = useCallback((keys: readonly string[]) => {
+    if (keys.length === 0 || isAchievementDesignReview()) return;
+    const current = readAppMilestoneStore();
+    const next = markAppStepsAnnounced(current, evaluateAppMilestones(current), keys);
+    writeAppMilestoneStore(next);
+    setAppStore(next);
   }, []);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
@@ -223,9 +241,10 @@ export function useAchievements({
     const next = forgetAchievementHistory(readAchievementStore());
     writeAchievementStore(next);
     setStore(next);
-    // Deleted history takes the time per app with it; the next check counts what remains.
-    writeAppMilestoneStore(EMPTY_APP_MILESTONE_STORE);
-    setAppStore(EMPTY_APP_MILESTONE_STORE);
+    // Deleted history takes the focus per app with it; the next check counts what remains.
+    const apps = forgetAppMilestoneHistory(readAppMilestoneStore());
+    writeAppMilestoneStore(apps);
+    setAppStore(apps);
     setAttempt((value) => value + 1);
   }, []);
 
@@ -238,11 +257,17 @@ export function useAchievements({
       unannounced: reviewWaiting ?? unannouncedAchievements(store),
       firstLookPending: reviewWaiting ? false : store.firstLookPending,
       announceReady: mockRarity || Object.keys(rarity).length > 0,
-      // The dev design review shows example apps; people see their own.
-      apps: isAchievementDesignReview() ? REVIEW_APP_MILESTONES : evaluateAppMilestones(appStore),
+      ...appSnapshot(appMilestones, appStore),
     };
-  }, [appStore, mockRarity, rarity, reviewState, status, store]);
+  }, [appMilestones, appStore, mockRarity, rarity, reviewState, status, store]);
 
-  return { snapshot, markAnnounced, retry, forgetHistory };
+  return { snapshot, markAnnounced, markAppsAnnounced, retry, forgetHistory };
 }
 
+/** The apps part of the snapshot: the dev design review shows example apps (with nothing waiting), people their own. */
+function appSnapshot(enabled: boolean, store: AppMilestoneStore): Pick<AchievementsSnapshot, "apps" | "appArrivals" | "appFirstLookPending"> {
+  if (isAchievementDesignReview()) return { apps: REVIEW_APP_MILESTONES, appArrivals: [], appFirstLookPending: false };
+  if (!enabled) return { apps: [], appArrivals: [], appFirstLookPending: false };
+  const apps = evaluateAppMilestones(store);
+  return { apps, appArrivals: unannouncedAppSteps(apps, store), appFirstLookPending: store.firstLookPending };
+}

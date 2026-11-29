@@ -6,12 +6,15 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { orderNewAchievements } from "./achievementAnnouncement";
 import { c15Layout } from "./layouts/c15";
 import type { AchievementItem } from "./useAchievements";
+import type { AppStepArrival } from "./appMilestones";
 
 export { orderNewAchievements };
 
 export type AchievementUnlockDialogProps = {
   /** Achievements not shown before, most notable first. */
   readonly items: readonly AchievementItem[];
+  /** Apps' new steps of focus on the same card. */
+  readonly apps?: readonly AppStepArrival[];
   /** The first look-back found these together. */
   readonly firstLook: boolean;
   readonly onClose: () => void;
@@ -19,7 +22,7 @@ export type AchievementUnlockDialogProps = {
 };
 
 /** Opens with the app when achievements arrived since it was last shown. */
-export function AchievementUnlockDialog({ items, firstLook, onClose, onView }: AchievementUnlockDialogProps) {
+export function AchievementUnlockDialog({ items, apps = [], firstLook, onClose, onView }: AchievementUnlockDialogProps) {
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
   useModalDismiss(onClose);
@@ -27,8 +30,9 @@ export function AchievementUnlockDialog({ items, firstLook, onClose, onView }: A
   const { Card, dialogVariant } = c15Layout;
   const ordered = orderNewAchievements(items);
   const lead = ordered[0];
-  if (!lead) return null;
-  const showFirstLook = firstLook && ordered.length > 1;
+  const total = ordered.length + apps.length;
+  if (total === 0) return null;
+  const showFirstLook = firstLook && total > 1;
   const others = ordered.slice(1);
 
   return (
@@ -37,7 +41,7 @@ export function AchievementUnlockDialog({ items, firstLook, onClose, onView }: A
         className="auth-modal modal-shell achievement-unlock"
         data-modal-variant={dialogVariant ?? "compact"}
         data-layout="c15"
-        data-kind={showFirstLook ? "first-look" : others.length > 0 ? "several" : "single"}
+        data-kind={showFirstLook ? "first-look" : total > 1 ? "several" : "single"}
         lang={effectiveLanguage}
         role="dialog"
         aria-modal="true"
@@ -45,7 +49,7 @@ export function AchievementUnlockDialog({ items, firstLook, onClose, onView }: A
         onClick={(event) => event.stopPropagation()}
       >
         <ModalCloseButton label={t("achievements.dialog.close")} onClick={onClose} />
-        <Card ordered={ordered} lead={lead} others={others} showFirstLook={showFirstLook} titleId={titleId} onClose={onClose} onView={onView} />
+        <Card ordered={ordered} lead={lead} others={others} apps={apps} showFirstLook={showFirstLook} titleId={titleId} onClose={onClose} onView={onView} />
       </section>
     </div>
   );
