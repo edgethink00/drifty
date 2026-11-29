@@ -138,7 +138,8 @@ describe("achievements list", () => {
     expect(ranks).toContain(1);
     expect(ranks.filter((value) => value === 0).length).toBeLessThanOrEqual(3);
     expect(ranks[ranks.length - 1]).toBe(3);
-    expect(tabpanel.querySelector("[data-almost-there-id]")?.getAttribute("data-almost-there-id")).toBe("flow180");
+    // A streak still going leads: today's work moves its bar, unlike a best run further along.
+    expect(tabpanel.querySelector("[data-almost-there-id]")?.getAttribute("data-almost-there-id")).toBe("streak7");
   });
 
   it("keeps the popup's record short: first and latest day and how many times, the latest opening its day", () => {

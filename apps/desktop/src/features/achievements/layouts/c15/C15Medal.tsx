@@ -7,7 +7,7 @@ type MedalProps = {
   /** The small image, for marks under about 3rem. */
   readonly small?: boolean;
   readonly className?: string;
-  /** Draw this stage instead of the one the record gives, as a goal under way shows its colours. */
+  /** Draw this stage instead of the one the record gives, as a goal under way shows the medal it leads to. */
   readonly stage?: AchievementBadgeStage;
 };
 

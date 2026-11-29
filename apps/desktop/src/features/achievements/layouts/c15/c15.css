@@ -187,6 +187,8 @@
 }
 
 :where(.achievements[data-layout="c15"]) .c15-goal__medal { --c15-medal: var(--c15-goal-medal); }
+/* The medal a goal leads to, in its colours but a little quieter than an earned one. */
+:where(.achievements[data-layout="c15"]) .c15-goal__medal > img { filter: saturate(0.8); opacity: 0.92; }
 
 :where(.achievements[data-layout="c15"]) .c15-goal__text {
   display: flex;
@@ -378,46 +380,6 @@
   :where(.achievements[data-layout="c15"]) :is(.c15-tile__button, .c15-goal__button, .c15-tile__medal) { transition: none; }
   :where(.achievements[data-layout="c15"]) .c15-tile__button:hover .c15-tile__medal { transform: none; }
 }
-
-/* ---- Review variants of the grid (dev review only; people get "a") ---- */
-/* b–d: a goal under way shows its medal in colour, a little quieter than an earned one. */
-.achievements[data-layout="c15"] .c15:not([data-grid="a"]) .c15-goal__medal > img { filter: saturate(0.8); opacity: 0.92; }
-
-/* c: one collection on one card, earned first; slightly larger medals with more air. */
-.achievements[data-layout="c15"] .c15[data-grid="c"] {
-  --c15-medal: 5.75rem;
-  --c15-tile: 7.75rem;
-}
-.achievements[data-layout="c15"] .c15[data-grid="c"] .c15-grid { row-gap: var(--space-2); padding: var(--space-4) var(--space-3); }
-.achievements[data-layout="c15"] .c15[data-grid="c"] > .c15-grid:not(:first-child) { margin-top: var(--space-6); }
-.achievements[data-layout="c15"] .c15[data-grid="c"] .c15-tile[data-state="locked"] { opacity: 0.8; }
-
-/* d: dense, the medals straight on the page with only their names; goals as slim cards. */
-.achievements[data-layout="c15"] .c15[data-grid="d"] {
-  --c15-medal: 4.25rem;
-  --c15-tile: 5.5rem;
-  --c15-goal-medal: 2.75rem;
-}
-.achievements[data-layout="c15"] .c15[data-grid="d"] .c15-grid {
-  gap: 0;
-  margin: 0 calc(var(--space-1) * -1);
-  padding: 0;
-  background: transparent;
-}
-.achievements[data-layout="c15"] .c15[data-grid="d"] .c15-tile__button { padding: var(--space-1) 2px var(--space-2); }
-.achievements[data-layout="c15"] .c15[data-grid="d"] .c15-tile__name {
-  display: block;
-  overflow: hidden;
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.achievements[data-layout="c15"] .c15[data-grid="d"] .c15-tile__times { padding: 0 5px; font-size: var(--text-2xs, 10px); }
-.achievements[data-layout="c15"] .c15[data-grid="d"] .c15-goals { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
-.achievements[data-layout="c15"] .c15[data-grid="d"] .c15-goal__button { padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1); }
-.achievements[data-layout="c15"] .c15[data-grid="d"] .c15-goal__name { font-size: var(--text-sm); }
-.achievements[data-layout="c15"] .c15[data-grid="d"] .c15-part { margin-top: var(--space-5); }
-.achievements[data-layout="c15"] .c15[data-grid="d"] > .c15-part:first-child { margin-top: 0; }
 
 /* ---- Popup: an achievement opened from its card ---- */
 :where(.c15-pop) {

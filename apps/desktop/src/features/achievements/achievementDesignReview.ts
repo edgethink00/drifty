@@ -87,17 +87,6 @@ export function isAchievementDesignReview(): boolean {
     && new URLSearchParams(window.location.search).get("achievementReview") === "1";
 }
 
-/**
- * Design review only: which medal-grid variant Insights › Achievements draws,
- * chosen by ?achievementGrid=<id> on the dev server. People always get "a".
- */
-export const ACHIEVEMENT_GRID_VARIANTS = ["a", "b", "c", "d", "e"] as const;
-export type AchievementGridVariant = (typeof ACHIEVEMENT_GRID_VARIANTS)[number];
-
-export function isAchievementGridVariant(value: unknown): value is AchievementGridVariant {
-  return typeof value === "string" && (ACHIEVEMENT_GRID_VARIANTS as readonly string[]).includes(value);
-}
-
 type ReviewState = {
   readonly mockRarity: boolean;
   /** How much of the set is drawn as earned. */
@@ -107,12 +96,10 @@ type ReviewState = {
   readonly rule: AchievementReviewRule;
   /** Arrivals already shown in this review, by the card or the tab. */
   readonly seen: readonly AchievementId[];
-  /** The medal-grid variant drawn, switched live from the review page. */
-  readonly grid: AchievementGridVariant;
 };
 
 function initialState(): ReviewState {
-  if (!isAchievementDesignReview()) return { mockRarity: false, holding: "record", arrival: null, rule: "after", seen: [], grid: "a" };
+  if (!isAchievementDesignReview()) return { mockRarity: false, holding: "record", arrival: null, rule: "after", seen: [] };
   let saved: Partial<ReviewState> = {};
   try {
     saved = JSON.parse(window.localStorage.getItem(REVIEW_STORAGE_KEY) ?? "{}") as Partial<ReviewState>;
@@ -120,7 +107,6 @@ function initialState(): ReviewState {
     saved = {};
   }
   const search = new URLSearchParams(window.location.search);
-  const grid = [search.get("achievementGrid"), saved.grid].find(isAchievementGridVariant) ?? "a";
   const arrival = search.get("achievementArrival");
   if (isArrivalId(arrival)) {
     // An arrival scenario sets its own holding and the example shares the card is judged by.
@@ -130,7 +116,6 @@ function initialState(): ReviewState {
       arrival,
       rule: search.get("achievementRule") === "before" ? "before" : "after",
       seen: [],
-      grid,
     };
   }
   return {
@@ -140,7 +125,6 @@ function initialState(): ReviewState {
     arrival: null,
     rule: "after",
     seen: [],
-    grid,
   };
 }
 
@@ -174,12 +158,6 @@ function subscribe(listener: () => void) {
 
 export function useAchievementReviewState(): ReviewState {
   return useSyncExternalStore(subscribe, current, current);
-}
-
-/** The medal-grid variant to draw: "a" for people, the review's choice on the dev review. */
-export function useAchievementGridVariant(): AchievementGridVariant {
-  const state = useAchievementReviewState();
-  return isAchievementDesignReview() ? state.grid : "a";
 }
 
 /** The review's arrivals not yet shown, or null outside an arrival scenario. */
