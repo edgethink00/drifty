@@ -7,7 +7,7 @@ import { buildAchievementItems, type AchievementsSnapshot } from "./useAchieveme
 import { AchievementsPanel } from "./AchievementsPanel";
 import { AchievementUnlockDialog } from "./AchievementUnlockDialog";
 
-// These describe the production layout (c15): one list of big-medal rows, each opening its own popup.
+// These describe the production layout (c15): goals under way with their bars, then a medal grid, each opening its own popup.
 
 const HOUR = 3600;
 
@@ -44,7 +44,7 @@ describe("AchievementsPanel", () => {
     expect(screen.getAllByRole("button", { name: "Hidden achievement, not earned yet" })).toHaveLength(2);
     const adrift = screen.getByRole("button", { name: "Adrift, earned" });
     expect(adrift.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(within(adrift).getByText("Just earned")).toBeTruthy();
+    expect(adrift.closest("li")?.getAttribute("data-new")).toBe("true");
     expect(onSeen).toHaveBeenCalledWith(["driftDay"]);
   });
 

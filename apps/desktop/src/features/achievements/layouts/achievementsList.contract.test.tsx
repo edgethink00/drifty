@@ -123,19 +123,20 @@ describe("achievements list", () => {
     expect(within(shell).getByRole("heading", { name: "Three-hour flow" }).id).toBe(shell.getAttribute("aria-labelledby"));
   });
 
-  it("orders the list in two parts: earned, then not yet led by goals under way, hidden last", () => {
+  it("leads with at most three goals under way, then earned medals, then not yet with hidden ones last", () => {
     const { tabpanel } = rowPanel(true);
     expect(tabpanel.querySelector("[data-tier-summary]")).toBeNull();
     const rank = (node: HTMLElement) => {
       const label = node.getAttribute("aria-label") ?? "";
       if (label.startsWith("Hidden achievement")) return 3;
-      if (label.endsWith(", earned")) return 0;
-      return node.closest("[data-almost-there-id]") ? 1 : 2;
+      if (node.closest("[data-almost-there-id]")) return 0;
+      return label.endsWith(", earned") ? 1 : 2;
     };
     const ranks = rowsOf(tabpanel).map(rank);
     expect(ranks).toEqual([...ranks].sort());
     expect(ranks).toContain(0);
     expect(ranks).toContain(1);
+    expect(ranks.filter((value) => value === 0).length).toBeLessThanOrEqual(3);
     expect(ranks[ranks.length - 1]).toBe(3);
     expect(tabpanel.querySelector("[data-almost-there-id]")?.getAttribute("data-almost-there-id")).toBe("flow180");
   });

@@ -11,6 +11,7 @@ import type { LayoutStrings } from "./layoutStrings";
 const en = {
   // Read before the held-by-tier line by screen readers only.
   // Quiet labels between the parts of the list.
+  "achievements.c15.part.underWay": "In progress",
   "achievements.c15.part.earned": "Earned",
   "achievements.c15.part.notYet": "Not yet",
   // The rarity figure on a row's right edge.
@@ -37,6 +38,7 @@ const en = {
 export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
   en,
   ko: {
+    "achievements.c15.part.underWay": "진행 중",
     "achievements.c15.part.earned": "얻은 업적",
     "achievements.c15.part.notYet": "아직",
     "achievements.c15.percent": "{{percent}}%",
@@ -54,6 +56,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.pop.toEarn": "얻으려면",
   },
   es: {
+    "achievements.c15.part.underWay": "En curso",
     "achievements.c15.part.earned": "Conseguidos",
     "achievements.c15.part.notYet": "Aún no",
     "achievements.c15.percent": "{{percent}} %",
@@ -71,6 +74,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.pop.toEarn": "Para conseguirlo",
   },
   de: {
+    "achievements.c15.part.underWay": "In Arbeit",
     "achievements.c15.part.earned": "Erreicht",
     "achievements.c15.part.notYet": "Noch nicht",
     "achievements.c15.percent": "{{percent}} %",
@@ -88,6 +92,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.pop.toEarn": "So erreichst du ihn",
   },
   fr: {
+    "achievements.c15.part.underWay": "En cours",
     "achievements.c15.part.earned": "Obtenus",
     "achievements.c15.part.notYet": "Pas encore",
     "achievements.c15.percent": "{{percent}} %",
@@ -105,6 +110,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.pop.toEarn": "Pour l’obtenir",
   },
   ja: {
+    "achievements.c15.part.underWay": "進行中",
     "achievements.c15.part.earned": "獲得済み",
     "achievements.c15.part.notYet": "まだ",
     "achievements.c15.percent": "{{percent}}%",
@@ -122,6 +128,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.pop.toEarn": "獲得するには",
   },
   ptBR: {
+    "achievements.c15.part.underWay": "Em andamento",
     "achievements.c15.part.earned": "Conquistadas",
     "achievements.c15.part.notYet": "Ainda não",
     "achievements.c15.percent": "{{percent}}%",
@@ -139,6 +146,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.pop.toEarn": "Para conquistar",
   },
   zhHans: {
+    "achievements.c15.part.underWay": "进行中",
     "achievements.c15.part.earned": "已获得",
     "achievements.c15.part.notYet": "尚未获得",
     "achievements.c15.percent": "{{percent}}%",
