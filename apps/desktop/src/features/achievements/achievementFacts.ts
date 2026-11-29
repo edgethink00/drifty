@@ -138,6 +138,33 @@ export function buildAchievementDayFacts(
 
 type DayPiece = { readonly day: string; readonly start: number; readonly end: number; readonly seconds: number };
 
+/**
+ * The records achievements count, merged across devices, each split into its
+ * logical days inside startDay..endDay. Excluded apps, failed captures and
+ * estimated browser-history imports never count, as for achievements.
+ */
+export function countedDayPieces(
+  segments: readonly ActivitySegment[],
+  { startDay, endDay, startOfDayMinutes = 0 }: { readonly startDay: string; readonly endDay: string; readonly startOfDayMinutes?: number },
+): { readonly segment: ActivitySegment; readonly day: string; readonly seconds: number }[] {
+  if (startDay > endDay) return [];
+  const rangeStart = logicalDayStartMs(startDay, startOfDayMinutes);
+  const rangeEnd = logicalDayEndExclusiveMs(endDay, startOfDayMinutes);
+  const pieces: { segment: ActivitySegment; day: string; seconds: number }[] = [];
+  const counted = segments.filter((segment) => !isExcludedSegment(segment)
+    && !isFailedForegroundCaptureSegment(segment)
+    && !isBrowserHistoryImportSegment(segment));
+  for (const segment of aggregateDeviceElapsedTime(counted)) {
+    const { start, end } = activityTimeBounds(segment);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
+    if (end < rangeStart || start >= rangeEnd) continue;
+    for (const piece of splitByLogicalDay({ segment, start, end, productivity: "neutral" }, rangeStart, rangeEnd, startOfDayMinutes)) {
+      if (piece.seconds > 0) pieces.push({ segment, day: piece.day, seconds: piece.seconds });
+    }
+  }
+  return pieces;
+}
+
 function splitByLogicalDay(entry: ClassifiedSegment, rangeStart: number, rangeEnd: number, startOfDayMinutes: number): DayPiece[] {
   const { segment, start, end } = entry;
   // A freshly sampled point keeps its recorded duration, as the focus totals do.

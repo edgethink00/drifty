@@ -6,9 +6,11 @@ import {
   ACHIEVEMENT_REVIEW_ARRIVALS,
   ACHIEVEMENT_REVIEW_HOLDINGS,
   ACHIEVEMENT_REVIEW_HOLDING_LABELS,
+  isAchievementAppVariant,
   isAchievementReviewHolding,
   setAchievementReviewState,
   useAchievementReviewState,
+  type AchievementAppVariant,
   type AchievementReviewHolding,
 } from "./achievementDesignReview";
 import { achievementBadgeStage, achievementBadgeUrl } from "./achievementBadge";
@@ -28,7 +30,7 @@ type Preview = "single" | "several" | "firstLook";
 
 type Inbound =
   | { readonly action: "hello" }
-  | { readonly action: "set"; readonly patch: { readonly allEarned?: unknown; readonly holding?: unknown; readonly mockRarity?: unknown; } }
+  | { readonly action: "set"; readonly patch: { readonly allEarned?: unknown; readonly holding?: unknown; readonly mockRarity?: unknown; readonly apps?: unknown; } }
   | { readonly action: "preview"; readonly kind: Preview }
   | { readonly action: "openTab" }
   | { readonly action: "replay" };
@@ -152,11 +154,12 @@ export function AchievementReviewBridge({ items: recorded, unannounced, onOpenTa
       }
       else if (message.action === "preview") setPreview(message.kind);
       else {
-        const patch: { holding?: AchievementReviewHolding; mockRarity?: boolean; } = {};
+        const patch: { holding?: AchievementReviewHolding; mockRarity?: boolean; apps?: AchievementAppVariant; } = {};
         // An older review page sends "all earned" as a switch.
         if (typeof message.patch.allEarned === "boolean") patch.holding = message.patch.allEarned ? "all" : "record";
         if (isAchievementReviewHolding(message.patch.holding)) patch.holding = message.patch.holding;
         if (typeof message.patch.mockRarity === "boolean") patch.mockRarity = message.patch.mockRarity;
+        if (isAchievementAppVariant(message.patch.apps)) patch.apps = message.patch.apps;
         setAchievementReviewState(patch);
       }
     }
