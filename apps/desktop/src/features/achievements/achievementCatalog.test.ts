@@ -84,3 +84,12 @@ describe("achievement catalogue", () => {
   });
 });
 
+
+describe("a day with no drift", () => {
+  it("needs two hours of focus, so a day nothing was sorted on does not count", () => {
+    const unsorted = day("2026-09-01", { trackedSeconds: 6 * HOUR });
+    const focused = day("2026-09-02", { trackedSeconds: 6 * HOUR, focusSeconds: 2 * HOUR });
+    const drifted = day("2026-09-03", { trackedSeconds: 6 * HOUR, focusSeconds: 3 * HOUR, driftSeconds: 90 });
+    expect(earned([unsorted, focused, drifted], "noDriftDay").earnedDays).toEqual(["2026-09-02"]);
+  });
+});
