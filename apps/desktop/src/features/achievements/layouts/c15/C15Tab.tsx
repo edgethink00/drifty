@@ -13,8 +13,7 @@ import type { AppMilestoneItem } from "../../appMilestones";
 import type { AchievementLayoutTabProps } from "../types";
 import { C15Medal } from "./C15Medal";
 import { C15Popup } from "./C15Popup";
-import { AppAchievementTile, AppGoal, AppMilestonePopup, AppsRow } from "./C15Apps";
-import { useAchievementAppVariant } from "../../achievementDesignReview";
+import { AppAchievementTile, AppGoal, AppMilestonePopup } from "./C15Apps";
 import { medalTint, rowFact } from "./c15Copy";
 
 /** At most this many goals under way lead the tab with their bars; the rest wait in the grid. */
@@ -107,12 +106,9 @@ function C15Loading({ label }: { readonly label: string }) {
 export function C15Tab({ model }: AchievementLayoutTabProps) {
   const { t } = useLocalization();
   const { status, items, failedEmpty, choose, isNew, onOpenDay, onRetry, apps, appIcons } = model;
-  const appVariant = useAchievementAppVariant();
-  // One app's next step joins the goals under way; its medals join the earned ones ("mix") or get a row of their own ("row").
-  const showApps = appVariant !== "off";
-  const mixApps = appVariant === "mix";
-  const appGoal = showApps ? closestAppGoal(apps) : null;
-  const appTiles = mixApps ? apps.filter((item) => item.tier !== null) : [];
+  // Focus with apps joins the achievements: one app's next step among the goals under way, each app's highest step among the earned medals.
+  const appGoal = closestAppGoal(apps);
+  const appTiles = apps.filter((item) => item.tier !== null);
   const parts = useMemo(
     () => achievementRowParts(items, { almost: C15_GOALS_SHOWN - (appGoal ? 1 : 0), earned: "most" }),
     [appGoal, items],
@@ -168,7 +164,6 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
         </section>
       ) : null}
 
-      {appVariant === "row" ? <AppsRow items={apps} appIcons={appIcons} onOpen={setAppPopupKey} /> : null}
 
       {later.length > 0 ? (
         <section className="c15-part" aria-labelledby="c15-part-later">

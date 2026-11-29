@@ -105,19 +105,6 @@ export function AppGoal({ item, onOpen }: { readonly item: AppMilestoneItem; rea
   );
 }
 
-/** The other placement under review: the apps' medals in a row of their own after the earned achievements. */
-export function AppsRow({ items, appIcons, onOpen }: { readonly items: readonly AppMilestoneItem[]; readonly appIcons: AppIconMap; readonly onOpen: OpenApp }) {
-  const { t } = useLocalization();
-  const reached = items.filter((item) => item.tier !== null);
-  if (reached.length === 0) return null;
-  return (
-    <section className="c15-part" aria-labelledby="c15-part-apps">
-      <h2 id="c15-part-apps" className="c15-part__label">{t("achievements.c15.apps.title")}</h2>
-      <ol className="c15-grid">{reached.map((item) => <AppAchievementTile key={item.source.key} item={item} appIcons={appIcons} onOpen={onOpen} />)}</ol>
-    </section>
-  );
-}
-
 /** An app's own page: its medal, what earns it, the focus so far, each step with its day and the bar to the next. */
 export function AppMilestonePopup({ item, appIcons, onClose }: { readonly item: AppMilestoneItem; readonly appIcons: AppIconMap; readonly onClose: () => void }) {
   const { effectiveLanguage, t } = useLocalization();

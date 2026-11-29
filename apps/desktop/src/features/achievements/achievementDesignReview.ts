@@ -87,18 +87,6 @@ export function isAchievementDesignReview(): boolean {
     && new URLSearchParams(window.location.search).get("achievementReview") === "1";
 }
 
-/**
- * Design review only: where Insights › Achievements puts focus with apps,
- * chosen by ?achievementApps=<id> or live from the review page. People get "mix".
- */
-/** "mix" puts the apps' medals among the earned achievements, "row" gives them a row of their own, "off" draws the tab as it is today. */
-export const ACHIEVEMENT_APP_VARIANTS = ["mix", "row", "off"] as const;
-export type AchievementAppVariant = (typeof ACHIEVEMENT_APP_VARIANTS)[number];
-
-export function isAchievementAppVariant(value: unknown): value is AchievementAppVariant {
-  return typeof value === "string" && (ACHIEVEMENT_APP_VARIANTS as readonly string[]).includes(value);
-}
-
 type ReviewState = {
   readonly mockRarity: boolean;
   /** How much of the set is drawn as earned. */
@@ -108,12 +96,10 @@ type ReviewState = {
   readonly rule: AchievementReviewRule;
   /** Arrivals already shown in this review, by the card or the tab. */
   readonly seen: readonly AchievementId[];
-  /** How time with apps is drawn, switched live from the review page. */
-  readonly apps: AchievementAppVariant;
 };
 
 function initialState(): ReviewState {
-  if (!isAchievementDesignReview()) return { mockRarity: false, holding: "record", arrival: null, rule: "after", seen: [], apps: "mix" };
+  if (!isAchievementDesignReview()) return { mockRarity: false, holding: "record", arrival: null, rule: "after", seen: [] };
   let saved: Partial<ReviewState> = {};
   try {
     saved = JSON.parse(window.localStorage.getItem(REVIEW_STORAGE_KEY) ?? "{}") as Partial<ReviewState>;
@@ -121,7 +107,6 @@ function initialState(): ReviewState {
     saved = {};
   }
   const search = new URLSearchParams(window.location.search);
-  const apps = [search.get("achievementApps"), saved.apps].find(isAchievementAppVariant) ?? "mix";
   const arrival = search.get("achievementArrival");
   if (isArrivalId(arrival)) {
     // An arrival scenario sets its own holding and the example shares the card is judged by.
@@ -131,7 +116,6 @@ function initialState(): ReviewState {
       arrival,
       rule: search.get("achievementRule") === "before" ? "before" : "after",
       seen: [],
-      apps,
     };
   }
   return {
@@ -141,7 +125,6 @@ function initialState(): ReviewState {
     arrival: null,
     rule: "after",
     seen: [],
-    apps,
   };
 }
 
@@ -175,12 +158,6 @@ function subscribe(listener: () => void) {
 
 export function useAchievementReviewState(): ReviewState {
   return useSyncExternalStore(subscribe, current, current);
-}
-
-/** How focus with apps is drawn: "mix" for people, the review's choice on the dev review. */
-export function useAchievementAppVariant(): AchievementAppVariant {
-  const state = useAchievementReviewState();
-  return isAchievementDesignReview() ? state.apps : "mix";
 }
 
 /** The review's arrivals not yet shown, or null outside an arrival scenario. */
