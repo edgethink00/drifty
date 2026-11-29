@@ -261,8 +261,14 @@ mod help_menu_tests {
 
     #[test]
     fn help_links_open_the_guide_and_the_community_only() {
-        assert_eq!(help_link_url(app_menu_id::HELP_GUIDE), Some(DRIFTY_GUIDE_URL));
-        assert_eq!(help_link_url(app_menu_id::HELP_COMMUNITY), Some(DRIFTY_COMMUNITY_URL));
+        assert_eq!(
+            help_link_url(app_menu_id::HELP_GUIDE),
+            Some(DRIFTY_GUIDE_URL)
+        );
+        assert_eq!(
+            help_link_url(app_menu_id::HELP_COMMUNITY),
+            Some(DRIFTY_COMMUNITY_URL)
+        );
         assert_eq!(help_link_url(app_menu_id::HELP_SEND_FEEDBACK), None);
         assert_eq!(help_link_url(app_menu_id::SETTINGS), None);
     }
