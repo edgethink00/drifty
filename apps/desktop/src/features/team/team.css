@@ -1181,8 +1181,9 @@
 
 .content--team .team-onboard {
   width: 100%;
-  max-width: 46rem;
-  margin: 0 auto;
+  /* Full width under the page title, so its edges meet the title and the page edge; the copy stays centred inside. */
+  max-width: none;
+  margin: 0;
   display: grid;
   justify-items: center;
   gap: var(--space-2);
@@ -1235,8 +1236,8 @@
 
 .content--team .team-state {
   width: 100%;
-  max-width: 46rem;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   display: grid;
   justify-items: center;
   gap: var(--space-2);
