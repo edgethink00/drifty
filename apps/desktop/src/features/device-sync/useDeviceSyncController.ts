@@ -204,9 +204,6 @@ export function useDeviceSyncController({
             lastErrorLockedReason: null,
           }),
         );
-        if (deviceLabelById.size === 0 || result.pulledCount > 0) {
-          void refreshDeviceLabels();
-        }
         if (result.pulledCount > 0) {
           onRemoteSegmentsAppliedRef.current?.(result.pulledCount);
         }
@@ -254,7 +251,7 @@ export function useDeviceSyncController({
         if (inFlightPromiseRef.current === cyclePromise) inFlightPromiseRef.current = null;
       }
     },
-    [deviceLabelById.size, loadDeviceAccountState, refreshDeviceLabels, syncAccountId, userScopeKey],
+    [loadDeviceAccountState, refreshDeviceLabels, syncAccountId, userScopeKey],
   );
 
   useEffect(() => {
