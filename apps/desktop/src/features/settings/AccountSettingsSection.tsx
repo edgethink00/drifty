@@ -484,7 +484,7 @@ export function AccountSettingsSection({
                     </button>
                   </>
                 ) : (
-                  <button type="button" className="settings-btn danger"
+                  <button type="button" className="settings-btn danger settings-btn--danger-entry"
                     onClick={() => { setDissolveConfirming(true); setDissolveNotice(null); }}>
                     {t("settings.account.dissolve")}
                   </button>
@@ -499,7 +499,7 @@ export function AccountSettingsSection({
                 <div className="desc">{t("settings.account.deleteSettingsDescription")}</div>
               </div>
               <div className="ctrl">
-                <button type="button" className="settings-btn danger" onClick={onDeleteAccount}>
+                <button type="button" className="settings-btn danger settings-btn--danger-entry" onClick={onDeleteAccount}>
                   {t("settings.account.deleteAction")}
                 </button>
               </div>

@@ -175,7 +175,7 @@ export function ScreenRecordingDataRow({ client }: { readonly client: ScreenCont
         {errorText && !deleteOpen ? <div className="desc screen-recording__error" role="alert">{errorText}</div> : null}</div>
       <div className="ctrl screen-recording__keep-actions">
         <button type="button" className="settings-btn" onClick={() => setViewerOpen(true)}>{t("screenRecording.row.view")}</button>
-        <button ref={deleteButton} type="button" className="settings-btn danger" disabled={busy} onClick={() => { setError(null); setDeleteOpen(true); }}>{t("screenRecording.keep.delete")}</button>
+        <button ref={deleteButton} type="button" className="settings-btn danger settings-btn--danger-entry" disabled={busy} onClick={() => { setError(null); setDeleteOpen(true); }}>{t("screenRecording.keep.delete")}</button>
       </div>
     </div>
     <div data-setting-id="settings.privacy.screenRetention" className="settings-row ph-no-capture">
