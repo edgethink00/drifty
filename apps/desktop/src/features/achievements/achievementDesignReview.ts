@@ -91,7 +91,7 @@ export function isAchievementDesignReview(): boolean {
  * Design review only: which medal-grid variant Insights › Achievements draws,
  * chosen by ?achievementGrid=<id> on the dev server. People always get "a".
  */
-export const ACHIEVEMENT_GRID_VARIANTS = ["a", "b", "c", "d"] as const;
+export const ACHIEVEMENT_GRID_VARIANTS = ["a", "b", "c", "d", "e"] as const;
 export type AchievementGridVariant = (typeof ACHIEVEMENT_GRID_VARIANTS)[number];
 
 export function isAchievementGridVariant(value: unknown): value is AchievementGridVariant {

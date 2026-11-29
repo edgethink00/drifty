@@ -55,7 +55,7 @@ function Goal({ entry, colored, onOpen }: { readonly entry: AlmostThereEntry; re
 /** What the line under a medal's name says: every fact, only a rare share, or nothing. */
 type TileFacts = "all" | "rare" | "none";
 
-const TILE_FACTS: Readonly<Record<AchievementGridVariant, TileFacts>> = { a: "all", b: "rare", c: "rare", d: "none" };
+const TILE_FACTS: Readonly<Record<AchievementGridVariant, TileFacts>> = { a: "all", b: "rare", c: "rare", d: "none", e: "all" };
 
 /** One achievement in the grid: the medal, its name under it and one quiet fact; opens its popup. */
 function Tile({ item, isNew, facts, onOpen }: OpenProps & { readonly isNew: boolean; readonly facts: TileFacts }) {
