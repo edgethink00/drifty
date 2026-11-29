@@ -335,7 +335,7 @@ type ComputerSyncStatus = { readonly devices?: ReadonlyArray<{ readonly enabled?
 /**
  * Whether any of the account's computers reports its sync switch on, read from
  * the computer list the iPhone shows (metadata only, no activity). A computer
- * reports within about 30 seconds of a change.
+ * reports its switch state on the next remote settings check.
  */
 export async function readAnyComputerSyncing(accountId: string): Promise<boolean> {
   const status = await postSyncAction<ComputerSyncStatus>("remote-status", accountId);

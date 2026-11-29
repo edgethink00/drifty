@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { trackerClient } from "../../lib/api/trackerClient";
 import { fetchSyncDevices } from "./deviceSyncApi";
 import { IDLE_DEVICE_SYNC_STATUS } from "./deviceSyncTypes";
 import { DEVICE_SYNC_CYCLE_INTERVAL_MS, useDeviceSyncController } from "./useDeviceSyncController";
@@ -84,6 +85,37 @@ describe("useDeviceSyncController", () => {
   });
 
 
+  it("uses the ending device list for names after records arrive", async () => {
+    const device = { id: "pc", label: "Office PC", isCurrent: false, isActive: true, revokedAt: null };
+    const before = { deviceId: "device-1", devices: [device], syncStatus: "active" as const, syncGeneration: 1, serverTime: "2026-10-05T00:00:00Z" };
+    vi.mocked(fetchSyncDevices).mockResolvedValueOnce(before).mockResolvedValue({
+      ...before, devices: [{ ...device, label: "Renamed PC" }, { ...device, id: "laptop", label: "Laptop" }],
+    });
+    engineMocks.runSyncCycle.mockResolvedValue({ status: IDLE_DEVICE_SYNC_STATUS, pulledCount: 2, pullCaughtUp: true });
+    const applied = vi.fn();
+    const { result } = renderHook(() => useDeviceSyncController({
+      syncActive: true, syncAccountId: "account-1", userScopeKey: "user-1", onRemoteSegmentsApplied: applied,
+    }));
+    await waitFor(() => expect(applied).toHaveBeenCalledWith(2));
+    expect([...result.current.deviceLabelById]).toEqual([["pc", "Renamed PC"], ["laptop", "Laptop"]]);
+    expect(fetchSyncDevices).toHaveBeenCalledTimes(2);
+  });
+
+  it("discards the pulled result if a cloud purge changed the generation during sync", async () => {
+    const before = { deviceId: "device-1", devices: [], syncStatus: "active" as const, syncGeneration: 1, serverTime: "2026-10-05T00:00:00Z" };
+    vi.mocked(fetchSyncDevices).mockResolvedValueOnce(before).mockResolvedValue({ ...before, syncGeneration: 2 });
+    vi.mocked(trackerClient.purgeRemoteSegments).mockClear();
+    engineMocks.runSyncCycle.mockResolvedValue({ status: IDLE_DEVICE_SYNC_STATUS, pulledCount: 2, pullCaughtUp: true });
+    const applied = vi.fn();
+    renderHook(() => useDeviceSyncController({
+      syncActive: true, syncAccountId: "account-1", userScopeKey: "user-1", onRemoteSegmentsApplied: applied,
+    }));
+    await waitFor(() => expect(applied).toHaveBeenCalledWith(0));
+    expect(trackerClient.purgeRemoteSegments).toHaveBeenCalledTimes(1);
+    expect(applied).not.toHaveBeenCalledWith(2);
+    expect(fetchSyncDevices).toHaveBeenCalledTimes(2);
+  });
+
   it("skips the routine pull on a computer alone on the account and resumes it when another joins", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -91,10 +123,12 @@ describe("useDeviceSyncController", () => {
       renderHook(() => useDeviceSyncController({ syncActive: true, userScopeKey: "user-1", syncAccountId: "account-1" }));
       await waitFor(() => expect(engineMocks.runSyncCycle).toHaveBeenCalledTimes(1));
       expect(engineMocks.runSyncCycle.mock.calls[0].slice(1)).toEqual(["startup", { skipPull: false }]);
+      expect(fetchSyncDevices).toHaveBeenCalledTimes(2);
 
       await act(async () => { await vi.advanceTimersByTimeAsync(DEVICE_SYNC_CYCLE_INTERVAL_MS); });
       await waitFor(() => expect(engineMocks.runSyncCycle).toHaveBeenCalledTimes(2));
       expect(engineMocks.runSyncCycle.mock.calls[1].slice(1)).toEqual(["interval", { skipPull: true }]);
+      expect(fetchSyncDevices).toHaveBeenCalledTimes(4);
 
       vi.mocked(fetchSyncDevices).mockResolvedValue({ deviceId: "device-1", devices: [
         { id: "device-1", label: "This Mac", isCurrent: true, isActive: true, revokedAt: null },
