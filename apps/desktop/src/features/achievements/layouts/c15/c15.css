@@ -620,3 +620,91 @@
 /* A spacer as wide as the medal at the bar's end keeps the bar itself on the centre line. */
 :where(.c15-pop)[data-look="stage"] .c15-pop__track { align-self: stretch; }
 :where(.c15-pop)[data-look="stage"] .c15-pop__track:has(.c15-pop__goal)::before { content: ""; width: 1.75rem; flex: none; }
+
+/* ── Dev review only: the record in a gray box (?achievementStats=a..e). ── */
+:where(.c15-pop) .c15-pop__record { display: contents; }
+:where(.c15-pop)[data-stats] {
+  /* A tint of the text colour reads as the same gray step on the light and dark popup alike. */
+  --c15-box: color-mix(in srgb, var(--text) 5%, transparent);
+}
+:where(.c15-pop)[data-stats] .c15-pop__record {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+}
+:where(.c15-pop)[data-stats] .c15-pop__facts { max-width: none; }
+/* Equal columns while the values fit; a long first day (with its year) widens its own column instead of wrapping. */
+:where(.c15-pop)[data-stats] .c15-pop__facts:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(max-content, 1fr)); }
+:where(.c15-pop)[data-stats] .c15-pop__fact-value { white-space: nowrap; }
+
+/* a: one gray panel, three columns split by hairlines. */
+:where(.c15-pop)[data-stats="a"] .c15-pop__record,
+:where(.c15-pop)[data-stats="d"] .c15-pop__record {
+  padding: var(--space-4) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--c15-box);
+}
+:where(.c15-pop)[data-stats="a"] .c15-pop__facts,
+:where(.c15-pop)[data-stats="d"] .c15-pop__facts { gap: 0; }
+:where(.c15-pop)[data-stats="a"] .c15-pop__fact,
+:where(.c15-pop)[data-stats="d"] .c15-pop__fact { padding-inline: var(--space-3); }
+:where(.c15-pop)[data-stats="a"] .c15-pop__fact + .c15-pop__fact,
+:where(.c15-pop)[data-stats="d"] .c15-pop__fact + .c15-pop__fact { border-left: 1px solid var(--line-strong); }
+
+/* d: as a, with the latest day's figure as a line along the box's foot. */
+:where(.c15-pop)[data-stats="d"] .c15-pop__record { padding-bottom: 0; }
+:where(.c15-pop)[data-stats="d"] .c15-pop__record-foot {
+  margin: var(--space-4) calc(var(--space-2) * -1) 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--line);
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+:where(.c15-pop)[data-stats="d"] .c15-pop__record:not(:has(.c15-pop__record-foot)) { padding-bottom: var(--space-4); }
+/* One fact (an achievement earned once): the panel holds just that, centred, instead of a wide bar. */
+:where(.c15-pop)[data-stats="a"] .c15-pop__record:not(:has(.c15-pop__fact + .c15-pop__fact)),
+:where(.c15-pop)[data-stats="d"] .c15-pop__record:not(:has(.c15-pop__fact + .c15-pop__fact)) { width: auto; min-width: 12rem; }
+
+/* b: three gray tiles side by side. */
+:where(.c15-pop)[data-stats="b"] .c15-pop__facts { gap: var(--space-2); }
+:where(.c15-pop)[data-stats="b"] .c15-pop__fact {
+  justify-content: flex-start;
+  padding: var(--space-3) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--c15-box);
+}
+:where(.c15-pop)[data-stats="b"] .c15-pop__facts:not(:has(> :nth-child(2))),
+:where(.c15-pop)[data-stats="e"] .c15-pop__facts:not(:has(> :nth-child(2))) { width: min(100%, 12rem); margin-inline: auto; }
+
+/* c: the KPI row from Insights: hairline grid, label and value set left. */
+:where(.c15-pop)[data-stats="c"] .c15-pop__record {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+:where(.c15-pop)[data-stats="c"] .c15-pop__facts { gap: 1px; background: var(--line); }
+:where(.c15-pop)[data-stats="c"] .c15-pop__fact,
+:where(.c15-pop)[data-stats="c"] .c15-pop__fact > dd { align-items: flex-start; text-align: left; }
+:where(.c15-pop)[data-stats="c"] .c15-pop__fact { padding: 10px 14px 12px; background: var(--c15-box); }
+
+/* e: tiles led by a large figure, as in the profile card's stats. */
+:where(.c15-pop)[data-stats="e"] .c15-pop__facts { gap: var(--space-2); }
+:where(.c15-pop)[data-stats="e"] .c15-pop__fact,
+:where(.c15-pop)[data-stats="e"] .c15-pop__fact > dd { align-items: flex-start; text-align: left; }
+:where(.c15-pop)[data-stats="e"] .c15-pop__fact {
+  justify-content: flex-start;
+  padding: var(--space-3) 14px;
+  border-radius: var(--radius-md);
+  background: var(--c15-box);
+}
+:where(.c15-pop)[data-stats="e"] .c15-pop__fact-value,
+:where(.c15-pop)[data-stats="e"] .c15-pop__fact-value.c15-pop__link {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+

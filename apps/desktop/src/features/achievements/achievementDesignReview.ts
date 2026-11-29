@@ -74,6 +74,17 @@ export function isAchievementDesignReview(): boolean {
     && new URLSearchParams(window.location.search).get("achievementReview") === "1";
 }
 
+/** Dev review only: ways to set the popup's first / latest / times in a gray box (?achievementStats=a..e). */
+export const ACHIEVEMENT_STATS_LOOKS = ["a", "b", "c", "d", "e"] as const;
+
+export type AchievementStatsLook = (typeof ACHIEVEMENT_STATS_LOOKS)[number];
+
+export function achievementStatsLook(): AchievementStatsLook | null {
+  if (!import.meta.env.DEV || typeof window === "undefined") return null;
+  const look = new URLSearchParams(window.location.search).get("achievementStats");
+  return (ACHIEVEMENT_STATS_LOOKS as readonly (string | null)[]).includes(look) ? (look as AchievementStatsLook) : null;
+}
+
 type ReviewState = {
   readonly mockRarity: boolean;
   /** How much of the set is drawn as earned. */
