@@ -14,6 +14,7 @@ import { PrivateWindowSettingsRow } from "../feedback-requests/FeedbackRequestSe
 import "./PrivacySettingsSection.css";
 import type { ScreenContextClient } from "../screen-context/screenContextClient";
 import { ScreenRecordingDataRow } from "./ScreenContextSettings";
+import { DataFolderRow } from "./DataFolderRow";
 
 type PrivacySettingsSectionProps = {
   readonly onHistoryDeleted?: () => Promise<void> | void;
@@ -53,6 +54,7 @@ export function PrivacySettingsSection({
       </div>
       <div className="settings-block">
         <h3>{t("settings.privacy.localData")}</h3>
+        <DataFolderRow />
         <div data-setting-id="settings.privacy.deleteTitle" className="settings-row">
           <div>
             <div className="lbl">{t("settings.privacy.deleteTitle")}</div>
