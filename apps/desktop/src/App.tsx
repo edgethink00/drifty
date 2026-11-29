@@ -13240,6 +13240,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                   <PrivacySettingsSection
                     screenContextClient={screenContextClient}
                     deviceSyncEnabled={deviceSyncActive}
+                    deviceLabelById={remoteDeviceLabelById}
                     onHistoryDeleted={handleHistoryRangeDeleted}
                   />
                 )}

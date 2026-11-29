@@ -1,0 +1,5 @@
+/* The format choice uses the shared segmented recipe (.seg in styles/controls.css)
+   beside the period row's label; the rest comes from the deletion dialog's layout. */
+.export-records-modal__formats {
+  flex: 0 0 auto;
+}

@@ -98,6 +98,7 @@ fn main() {
             "feedback_diagnostics_get_tracker_status",
             "sentry_capture_native_smoke",
             "share_card_save_png",
+            "records_export_save",
             "update_policy_fetch",
             "whats_new_changelog_fetch",
             "update_prompt_show_native",

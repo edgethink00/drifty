@@ -48,6 +48,7 @@ const animatedModalPanelFiles = [
   "./features/settings/DeleteHistoryModal.tsx",
   "./features/settings/DeleteManagedModelModal.tsx",
   "./features/settings/ExcludedAppHistoryConfirmation.tsx",
+  "./features/settings/ExportRecordsModal.tsx",
   "./features/settings/PetSkinDialog.tsx",
   "./features/settings/ScreenRecordingDeleteModal.tsx",
   "./features/share/ShareCardModal.tsx",
@@ -80,6 +81,7 @@ const sharedModalSurfaces = [
   ["Send feedback", "./features/feedback/FeedbackModal.tsx", /className="auth-modal modal-shell feedback-modal"\s+data-modal-variant="standard"/],
   ["Delete account", "./features/auth/AccountDeletionModal.tsx", /className="auth-modal modal-shell account-deletion-modal"\s+data-modal-variant="compact"/],
   ["Delete history", "./features/settings/DeleteHistoryModal.tsx", /className="auth-modal modal-shell delete-history-modal"\s+data-modal-variant="compact"/],
+  ["Export records", "./features/settings/ExportRecordsModal.tsx", /className="auth-modal modal-shell delete-history-modal export-records-modal"\s+data-modal-variant="compact"/],
   ["Delete excluded app records", "./features/settings/ExcludedAppHistoryConfirmation.tsx", /className="auth-modal modal-shell excluded-app-history-modal"\s+data-modal-variant="compact"/],
   ["Public profile", "./features/profile/ProfileModals.tsx", /className="auth-modal modal-shell profile-modal" data-modal-variant="standard"/],
   ["Edit profile", "./features/profile/ProfileModals.tsx", /className="auth-modal modal-shell profile-modal profile-editor-modal" data-modal-variant="workspace"/],
@@ -214,7 +216,7 @@ describe("modal system v2 contract", () => {
   });
 
   it("classifies every shared production modal surface under one explicit variant", () => {
-    expect(sharedModalSurfaces).toHaveLength(46);
+    expect(sharedModalSurfaces).toHaveLength(47);
 
     for (const [name, path, pattern] of sharedModalSurfaces) {
       expect(read(path), `${name} should use its modal-shell variant`).toMatch(pattern);
@@ -362,6 +364,7 @@ describe("dialog key hints", () => {
     ["./features/settings/ScreenRecordingDeleteModal.tsx", ["escape"]],
     ["./features/memory/MemoryOriginalText.tsx", ["escape"]],
     ["./features/settings/ExcludedAppHistoryConfirmation.tsx", ["escape"]],
+    ["./features/settings/ExportRecordsModal.tsx", ["escape", "modEnter"]],
     ["./features/device-sync/DeviceSyncPurgeConfirmation.tsx", ["escape"]],
     ["./features/settings/DeleteManagedModelModal.tsx", ["escape"]],
     ["./features/cloud-devices/CloudDeviceManagementPanel.tsx", ["escape"]],

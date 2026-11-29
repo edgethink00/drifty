@@ -83,6 +83,7 @@
     "allow-developer-tools-uninstall-skill",
     "allow-sentry-capture-native-smoke",
     "allow-share-card-save-png",
+    "allow-records-export-save",
     "allow-tracker-get-status",
     "allow-tracker-start",
     "allow-tracker-stop",
