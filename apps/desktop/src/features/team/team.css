@@ -1850,7 +1850,7 @@
 /* One line per project: rank, name, bar, then time and share, so six rows sit
    in about two thirds of a two-line list. A narrow card falls back to two lines. */
 .content--team .team-sources .drift-time-trend__sources-item {
-  grid-template-columns: 1.1rem minmax(5.5rem, 0.9fr) minmax(3rem, 1.1fr) 7.6rem;
+  grid-template-columns: 1.1rem minmax(5.5rem, 1.3fr) minmax(3rem, 0.8fr) 7.6rem;
   column-gap: 0.65rem;
   padding-inline: 0;
 }
@@ -2350,8 +2350,16 @@
 }
 .content--team .team-member-detail__back {
   flex: 0 0 auto;
+  /* Its label starts on the title's edge, as a project's back button does. */
+  margin-left: calc(var(--space-3) * -1);
   font-size: var(--type-caption-size);
   white-space: nowrap;
+}
+
+/* Opening or leaving a person's page scrolls the head into view; stop at the page's own top padding
+   so the title stays where it sits on every other tab instead of rising by that padding. */
+.content--team .team-page-head {
+  scroll-margin-top: var(--page-content-block-start);
 }
 .content--team .team-member-detail__context {
   min-width: 0;
@@ -4746,7 +4754,8 @@ button.team-matrix__cell:disabled {
   align-content: start;
   gap: 0;
   width: auto;
-  max-width: 56rem;
+  /* Full width, so the cards end on the same right edge as the tab rule and the header actions. */
+  max-width: none;
   max-height: none;
   overflow: visible;
 }
@@ -4957,9 +4966,10 @@ button.team-matrix__cell:disabled {
   /* As tall as the name field and the buttons in the other tabs. */
   min-height: 2.25rem;
   padding: 0.4rem 0.8rem;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--surface-strong) 85%, transparent);
+  /* The outlined field the other Team settings tabs use (Hours, Members). */
+  border: 1px solid var(--field-line);
+  border-radius: var(--field-radius);
+  background: var(--field-bg);
   color: var(--text);
   font: inherit;
   font-size: var(--type-setting-value-size);
@@ -5150,6 +5160,13 @@ button.team-matrix__cell:disabled {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* Board actions (Edit, Add widget, Done) and a project's Edit and Archive take the pill the
+   header and toolbar actions use since the main toolbar polish. */
+.content--team .team-board-bar__actions > .app-btn,
+.content--team .project-detail__actions > .app-btn {
+  border-radius: var(--radius-pill);
 }
 
 .content--team .team-board-tab__name {
@@ -5735,6 +5752,31 @@ button.team-matrix__cell:disabled {
 .content--team .team-board__table td.has-time:not(.team-board__total-col) {
   background: color-mix(in srgb, var(--cell-tone) var(--cell-strength), var(--surface));
   color: var(--text);
+}
+
+/* What the tints mean: each project that tops a day, under the table. */
+.content--team .team-board__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: var(--space-2) 0 0;
+  padding: 0 3px;
+  list-style: none;
+  color: var(--text-soft);
+  font-size: var(--type-caption-size, 0.75rem);
+}
+
+.content--team .team-board__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.content--team .team-board__legend i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--legend-tone) 40%, var(--surface));
 }
 
 .content--team .team-board__person {

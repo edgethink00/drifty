@@ -69,7 +69,7 @@ describe("teams that share on their own policies", () => {
     const preview = fixture({});
     render(<Harness preview={preview} />);
     const legal = preview.dataset.members.find((member) => member.group_id === "qa-group-legal")!;
-    fireEvent.change(screen.getByRole("textbox", { name: "Search members…" }), { target: { value: legal.display_name } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search names or teams" }), { target: { value: legal.display_name } });
     const card = screen.getByRole("button", { name: "Open " + legal.display_name + "'s focus" });
     expect(card.textContent).not.toMatch(/\d+h/);
     fireEvent.click(card);

@@ -886,8 +886,12 @@
 .project-detail__stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
+  /* One divided strip, like Key numbers and the Classification stats, instead of a card per figure. */
+  gap: 0;
   margin-top: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
 }
 
 .project-detail__stat {
@@ -895,9 +899,12 @@
   gap: 0.38rem;
   min-width: 0;
   padding: 0.72rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface-strong) 52%, var(--surface));
+  border: 0;
+  background: transparent;
+}
+
+.project-detail__stat + .project-detail__stat {
+  border-left: 1px solid var(--line);
 }
 
 .project-detail__stat .label-mono {

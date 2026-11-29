@@ -269,8 +269,9 @@ export function TeamMemberDetailView({
       <header className="team-focus__head team-member-detail__head">
         <div className="team-member-detail__topline">
           <div className="team-member-detail__location">
-            <button type="button" className="team-crumbs__link team-member-detail__back" title={teamName} onClick={onBack}>
-              <span aria-hidden="true">‹</span> {t("team.member.backOverview")}
+            {/* The same back control as a project's page, so both ways into a detail read alike. */}
+            <button type="button" className="app-btn app-btn--quiet app-btn--compact team-member-detail__back" title={teamName} onClick={onBack}>
+              <span aria-hidden="true">&larr;</span> {t("team.member.backOverview")}
             </button>
             {contextLabel ? <span className="team-member-detail__context" title={contextLabel}>{contextLabel}</span> : null}
           </div>

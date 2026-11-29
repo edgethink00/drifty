@@ -129,7 +129,7 @@ describe("team member page navigation", () => {
   it("keeps the selected period and date window while stepping people and returning", () => {
     render(<Harness preview={fixture()} />);
     fireEvent.click(screen.getByRole("button", { name: "Open Nadia Choi's focus" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Month" }));
+    fireEvent.click(screen.getByRole("radio", { name: "30 days" }));
     const navigator = document.querySelector(".team-member-detail__range .day-nav")!;
     fireEvent.click(within(navigator as HTMLElement).getAllByRole("button")[0]!);
     const range = navigator.querySelector("strong")!.textContent;
@@ -137,7 +137,7 @@ describe("team member page navigation", () => {
     expect(screen.queryByRole("heading", { level: 2, name: "Nadia Choi" })).toBeNull();
     expect(document.querySelector(".day-nav strong")!.textContent).toBe(range);
     fireEvent.click(screen.getByRole("button", { name: "Team Overview" }));
-    expect(screen.getByRole("radio", { name: "Month" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "30 days" }).getAttribute("aria-checked")).toBe("true");
     expect(document.querySelector(".day-nav strong")!.textContent).toBe(range);
   });
 
