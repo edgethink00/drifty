@@ -1736,9 +1736,21 @@ function BoardShareBar({ shares, seconds, max }: { readonly shares: readonly { r
 function BoardPeopleWeek({ model, duration, onOpenMember }: { readonly model: TeamOverviewModel; readonly duration: Duration; readonly onOpenMember: (memberKey: string) => void }): JSX.Element {
   const { effectiveLanguage: language, t } = useLocalization();
   const view = useMemo(() => buildTeamBoardPeopleWeek([...model.memberCards].sort((left, right) => left.member.display_name.localeCompare(right.member.display_name))), [model.memberCards]);
+  // Each tint is the project that topped that person's day; the legend names them.
+  const legend = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const row of view.rows) for (const cell of row.cells) {
+      if (cell.seconds > 0 && cell.top) {
+        const name = cell.top.name ?? t("team.focus.unassigned");
+        if (!seen.has(name)) seen.set(name, cell.top.color ?? TEAM_UNASSIGNED_COLOR);
+      }
+    }
+    return [...seen.entries()];
+  }, [t, view.rows]);
   if (view.rows.length === 0) return <div className="team-empty">{t("team.focus.noProjectTime")}</div>;
   const weekly = view.columns.some((column) => column.days.length > 1);
   return (
+    <>
     <table className="team-board__table">
       <thead>
         <tr>
@@ -1779,6 +1791,14 @@ function BoardPeopleWeek({ model, duration, onOpenMember }: { readonly model: Te
         ))}
       </tbody>
     </table>
+    {legend.length > 0 ? (
+      <ul className="team-board__legend">
+        {legend.map(([name, color]) => (
+          <li key={name}><i style={{ "--legend-tone": color } as CSSProperties} />{name}</li>
+        ))}
+      </ul>
+    ) : null}
+    </>
   );
 }
 

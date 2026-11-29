@@ -163,7 +163,10 @@ export function TeamOverviewView({
   const shownLayout: TeamMembersLayout = memberTools === "auto" ? (rowCount > AUTO_LIST_AFTER ? "list" : "grid") : membersLayout;
   // The section is named for what it lists: divisions, teams, people, or several of these.
   const divisionCount = visibleGroups.filter((card) => groups.some((group) => group.parent_group_id === card.group.id)).length;
-  const sectionParts = [
+  // A member sees only their own card, so a count would read as a team of one beside "8 members" above.
+  // Search reads for what the list holds: divisions and teams as well as people at an organization.
+  const searchLabel = model.groupCards.length > 0 ? t("team.roster.search") : t("team.focus.searchMembers");
+  const sectionParts = viewerRole === "member" ? [] : [
     { key: "divisions", label: t("team.focus.section.divisions"), count: divisionCount },
     { key: "teams", label: t("team.focus.section.teams"), count: visibleGroups.length - divisionCount },
     { key: "people", label: t("team.focus.members"), count: visibleCards.length },
@@ -269,7 +272,7 @@ export function TeamOverviewView({
     <div className="team-focus__people">
       <div className="team-focus__tools">
         <h3 className="team-focus__section-title label-mono">
-          {sectionParts.length === 0 ? <span>{t("team.focus.members")}</span> : sectionParts.map((part, index) => (
+          {sectionParts.length === 0 ? <span>{viewerRole === "member" ? t("team.tab.self") : t("team.focus.members")}</span> : sectionParts.map((part, index) => (
             <Fragment key={part.key}>
               {index > 0 ? <span className="team-focus__count" aria-hidden="true">·</span> : null}
               <span>{part.label}</span>
@@ -292,7 +295,7 @@ export function TeamOverviewView({
         {/* The team Projects tab's toolbar pieces: its search field and its SettingsSelect. Nothing to search or arrange without people, or with only yourself. */}
         {peopleHidden || viewerRole === "member" ? null : <div className="team-focus__tool-group">
           {memberTools === "icon" && !searchOpen && query === "" ? (
-            <button type="button" className="team-focus__search-button" aria-label={t("team.focus.searchMembers")} title={t("team.focus.searchMembers")} onClick={() => setSearchOpen(true)}>
+            <button type="button" className="team-focus__search-button" aria-label={searchLabel} title={searchLabel} onClick={() => setSearchOpen(true)}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             </button>
           ) : (
@@ -301,8 +304,8 @@ export function TeamOverviewView({
               <input
                 className="settings-input"
                 type="text"
-                placeholder={t("team.focus.searchMembers")}
-                aria-label={t("team.focus.searchMembers")}
+                placeholder={searchLabel}
+                aria-label={searchLabel}
                 value={query}
                 autoFocus={memberTools === "icon"}
                 onChange={(event) => setQuery(event.target.value)}

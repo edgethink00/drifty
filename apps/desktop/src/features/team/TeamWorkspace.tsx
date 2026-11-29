@@ -996,8 +996,9 @@ export function TeamWorkspace({
       <div className="settings-mode-switch settings-mode-switch--triple" role="radiogroup" aria-label={t("team.range.aria")}>
         {([
           { key: "daily", label: t("common.day") },
-          { key: "weekly", label: t("common.week") },
-          { key: "monthly", label: t("common.month") },
+          // Team windows end today and run back 7 or 30 days (teamAggregate.ts), not calendar weeks or months.
+          { key: "weekly", label: t("team.range.sevenDays") },
+          { key: "monthly", label: t("team.range.thirtyDays") },
         ] as const).map((option) => (
           <button
             type="button"
@@ -1130,7 +1131,7 @@ export function TeamWorkspace({
                     {/* The top: the whole organization for its admins, a manager's teams together otherwise. */}
                     {leadGroupId === null && !switcherQueryText ? switcherGroupItem(null, viewerScopeGroupIds === null ? t("team.switcher.wholeOrganization") : t("team.switcher.assignedTeams"), null, switcherCurrent === null) : null}
                     {switcherMatches.map((target) => switcherGroupItem(target.group.id, target.label, target.kind === "division" ? t("team.sharingTargets.division") : null, target.group.id === switcherCurrent?.id))}
-                    {switcherMatches.length === 0 ? <div className="team-switcher-menu__empty">{t("team.switcher.noMatch")}</div> : null}
+                    {switcherMatches.length === 0 && switcherQueryText ? <div className="team-switcher-menu__empty">{t("team.switcher.noMatch")}</div> : null}
                     {teams.length > 1 ? (
                       <>
                         <div className="team-switcher-menu__divider" role="separator" />
@@ -1829,7 +1830,7 @@ export function TeamWorkspace({
             onClick={() => setInviteOpen(true)}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19.5v-1.4a3.6 3.6 0 0 0-3.6-3.6H6.1a3.6 3.6 0 0 0-3.6 3.6v1.4" /><circle cx="8.8" cy="7.6" r="3.3" /><path d="M18.5 8v6M15.5 11h6" /></svg>
-            {t("team.settings.invite")}
+            {t("team.nav.inviteTeammate")}
           </button>
         </div>
         {activeInvite ? (
@@ -2665,7 +2666,7 @@ export function TeamWorkspace({
         onClick={() => setInviteOpen(true)}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 19.5v-1.4a3.6 3.6 0 0 0-3.6-3.6H6.1a3.6 3.6 0 0 0-3.6 3.6v1.4" /><circle cx="8.8" cy="7.6" r="3.3" /><path d="M18.5 8v6M15.5 11h6" /></svg>
-        {t("team.settings.invite")}
+        {t("team.nav.inviteTeammate")}
       </button>
     ) : null;
     // Everyone on the roster with the team the server keeps them in, shared records or not.
