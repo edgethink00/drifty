@@ -3263,10 +3263,11 @@ button.team-refresh-status {
 .team-modal[data-team-layout="policy"] {
   display: flex;
   flex-direction: column;
-  max-width: 54rem;
-  /* One frame for every tab and step, sized like the App & site rules sheet:
-     head and tabs stay put, the body scrolls, the footer stays at the bottom. */
-  height: min(46rem, calc(100vh - 3rem));
+  /* One frame for every tab and step, so switching never resizes it: head and tabs stay put,
+     the body scrolls, the footer stays at the bottom. Sized to the tallest step (sharing with
+     every item on) rather than the window, which left most of a 54rem × 46rem sheet empty (2026-11-30). */
+  max-width: 48rem;
+  height: min(41.5rem, calc(100vh - 3rem));
   overflow: hidden;
 }
 
