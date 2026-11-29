@@ -45,7 +45,10 @@ use std::{
     sync::{Condvar, Mutex},
 };
 
-use app_menu::{app_menu_set_dev_mode_checked, handle_app_menu_event, setup_app_menu};
+use app_menu::{
+    app_menu_set_dev_mode_checked, app_menu_set_navigation_state, handle_app_menu_event,
+    setup_app_menu,
+};
 #[cfg(target_os = "windows")]
 use commands::configure_main_window_material;
 use commands::{
@@ -1358,6 +1361,7 @@ pub fn run() {
             ai_classification_openai_chat,
             ai_list_openai_models,
             app_menu_set_dev_mode_checked,
+            app_menu_set_navigation_state,
             quit_confirmation_set_language,
             focus_session_set,
             focus_session_get,

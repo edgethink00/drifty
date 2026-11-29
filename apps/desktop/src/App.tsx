@@ -569,6 +569,7 @@ import { resolveSidebarTeamReviewVariant, SidebarNavigation } from "./app/Sideba
 import { CollapsedRailTooltip } from "./app/CollapsedRailTooltip";
 import { useFeatureNewBadges } from "./features/discovery/useFeatureNewBadges";
 import { WhatsNewDialog } from "./features/whats-new/WhatsNewDialog";
+import { historyShortcutDirection, isEditableShortcutTarget } from "./app/historyShortcut";
 import { GitHubStarCard } from "./features/github-star/GitHubStarCard";
 import { useGitHubStar, useOnboardingGitHubStarResult } from "./features/github-star/useGitHubStar";
 import { OnboardingGitHubStarNotice } from "./features/github-star/OnboardingGitHubStarNotice";
@@ -6127,6 +6128,34 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     });
   }, [rawActiveTab, canOpenProfileBeta, dashPeriod]);
 
+  // View › Back and Forward dim when the window's own buttons do.
+  useEffect(() => {
+    if (!isTauriRuntime() || hostPlatform !== "macos") return;
+    void invoke("app_menu_set_navigation_state", {
+      canGoBack: canNavigateBack,
+      canGoForward: canNavigateForward,
+    }).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : toErrorMessage(error);
+      console.warn("Failed to sync the View menu's Back and Forward", message);
+    });
+  }, [canNavigateBack, canNavigateForward, hostPlatform]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let disposed = false;
+    const unlisteners: Array<() => void> = [];
+    for (const [event, handler] of [["app-menu-navigate-back", navigateBack], ["app-menu-navigate-forward", navigateForward]] as const) {
+      void listen(event, handler).then((nextUnlisten) => {
+        if (disposed) cleanupTauriEventListener(nextUnlisten);
+        else unlisteners.push(nextUnlisten);
+      });
+    }
+    return () => {
+      disposed = true;
+      for (const unlisten of unlisteners) cleanupTauriEventListener(unlisten);
+    };
+  }, [navigateBack, navigateForward]);
+
   useEffect(() => {
     if (!isTauriRuntime()) return;
     void invoke("app_menu_set_dev_mode_checked", {
@@ -7955,8 +7984,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
   // ⌘1–⌘9 open the places the palette numbers, in the sidebar's order (macOS only, like the palette's hints).
   const commandNavigationShortcutRef = useRef<(event: globalThis.KeyboardEvent) => void>(() => {});
+  const historyShortcutRef = useRef<(event: globalThis.KeyboardEvent) => void>(() => {});
   useEffect(() => {
     function handleKeyDown(e: globalThis.KeyboardEvent) {
+      historyShortcutRef.current(e);
+      if (e.defaultPrevented) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (postOnboardingSidebarGuideActive && postOnboardingSidebarGuideStep) return;
@@ -11359,6 +11391,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     if (document.querySelector('[aria-modal="true"]:not(.cmd-box)')) return;
     if (target === "chat") openCmdChat();
     else handleCmdNav(target);
+  };
+
+  // ⌘[ and ⌘] follow the window's back and forward buttons (macOS, like View › Back and Forward).
+  historyShortcutRef.current = (event) => {
+    if (hostPlatform !== "macos") return;
+    const direction = historyShortcutDirection(event);
+    if (!direction || isEditableShortcutTarget(event.target)) return;
+    if (onboardingOpen || postOnboardingSidebarGuideActive) return;
+    if (document.querySelector('[aria-modal="true"]')) return;
+    event.preventDefault();
+    if (direction === "back") navigateBack();
+    else navigateForward();
   };
 
   // A History row opens its day in Your Day or its week in Your Week, with the

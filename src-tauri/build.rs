@@ -69,6 +69,7 @@ fn main() {
             "dock_visibility_get",
             "dock_visibility_set",
             "app_menu_set_dev_mode_checked",
+            "app_menu_set_navigation_state",
             "quit_confirmation_set_language",
             "focus_session_set",
             "focus_session_get",
