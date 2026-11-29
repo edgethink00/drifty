@@ -4,7 +4,7 @@
       "count": 27
     },
     "react-hooks/exhaustive-deps": {
-      "count": 27
+      "count": 26
     }
   },
   "apps/desktop/src/app.onboarding.test.tsx": {
