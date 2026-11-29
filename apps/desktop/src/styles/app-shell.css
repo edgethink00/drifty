@@ -64,27 +64,27 @@
 .window-nav-controls {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--window-control-gap);
   padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
   position: absolute;
   /* Collapsed: second rail row, after the sidebar toggle. */
-  left: calc(var(--window-rail-controls-x) + 26px);
+  left: calc(var(--window-rail-controls-x) + var(--window-control-size) + var(--window-control-gap));
   top: var(--window-rail-controls-top);
   transition: left var(--sidebar-duration) var(--sidebar-ease), top var(--sidebar-duration) var(--sidebar-ease);
 }
 
 .app-shell:not(.app-shell--sidebar-collapsed) .window-nav-controls {
   left: var(--window-nav-expanded-left);
-  top: calc(var(--window-control-center-y) - 12px);
+  top: calc(var(--window-control-center-y) - var(--window-control-size) / 2);
 }
 
 .window-sidebar-toggle {
   --window-sidebar-toggle-shift: 0px;
-  width: 24px;
-  height: 24px;
+  width: var(--window-control-size);
+  height: var(--window-control-size);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -102,8 +102,9 @@
 }
 
 .app-shell:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle {
-  --window-sidebar-toggle-shift: calc(var(--sidebar-expanded-width) - 31.5px - var(--window-rail-controls-x));
-  top: calc(var(--window-control-center-y) - 12px);
+  /* Right edge 7.5px inside the open sidebar. */
+  --window-sidebar-toggle-shift: calc(var(--sidebar-expanded-width) - 7.5px - var(--window-control-size) - var(--window-rail-controls-x));
+  top: calc(var(--window-control-center-y) - var(--window-control-size) / 2);
 }
 
 .window-sidebar-toggle:hover {
@@ -146,8 +147,8 @@
 }
 
 .window-nav-button {
-  width: 24px;
-  height: 24px;
+  width: var(--window-control-size);
+  height: var(--window-control-size);
   padding: 0;
   border: 0;
   border-radius: 7px;
@@ -439,6 +440,15 @@
   display: block;
 }
 
+/* Long setup copy (es, fr, de) wraps to a second line instead of clipping. */
+.sidebar:not(.sidebar--collapsed) .sidebar-status :is(.ai-connection-status__label, .ai-connection-status__provider) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  text-overflow: clip;
+}
+
 .sidebar-status .ai-connection-status__memory--outside {
   order: 2;
   flex: none;
@@ -472,6 +482,18 @@
 /* Confirmation scrims cover the whole window once there is no title band. */
 :root:not([data-platform="windows"]) :is(.history-confirm, .cloud-device-confirm) {
   inset: 0;
+}
+
+/* Group labels hold a fixed height so the rail can fold them into a small
+   gap between groups; the shared rail transition animates the change. */
+:root:not([data-platform="windows"]) .sidebar:not(.sidebar--settings) .nav-label {
+  height: var(--sidebar-group-label-height);
+  box-sizing: border-box;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-label {
+  height: var(--sidebar-collapsed-group-gap);
+  padding-block: 0;
 }
 
 /* Windows uses one client-drawn row for app navigation and caption controls.

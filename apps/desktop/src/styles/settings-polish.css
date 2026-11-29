@@ -215,7 +215,7 @@
 
 .app-shell--settings .window-nav-controls {
   left: var(--window-nav-expanded-left);
-  top: calc(var(--window-control-center-y) - 12px);
+  top: calc(var(--window-control-center-y) - var(--window-control-size) / 2);
   transition: none;
 }
 

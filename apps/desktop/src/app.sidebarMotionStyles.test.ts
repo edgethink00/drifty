@@ -248,9 +248,9 @@ describe("sidebar motion styles", () => {
     const navLabelBlock = cssBlock(styles, ".nav-label");
     const navListBlock = cssBlock(styles, ".sidebar-nav");
 
-    expect(styles).toContain("--sidebar-collapsed-chip-size: 36px;");
-    expect(styles).toContain("--sidebar-collapsed-chip-gap: 2px;");
-    expect(styles).toContain("--sidebar-collapsed-chip-radius: 10px;");
+    expect(styles).toContain("--sidebar-collapsed-chip-size: 32px;");
+    expect(styles).toContain("--sidebar-collapsed-chip-gap: 4px;");
+    expect(styles).toContain("--sidebar-collapsed-chip-radius: 9px;");
     expect(collapsedNavItemBlock).toContain("height: var(--sidebar-collapsed-chip-size);");
     expect(collapsedNavItemBlock).toContain("border-radius: var(--sidebar-collapsed-chip-radius);");
     expect(cssBlock(styles, ".sidebar--collapsed .sidebar-nav")).toContain("gap: var(--sidebar-collapsed-chip-gap);");
