@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeRemoteSyncControl, dismissRemoteSyncControl, pollRemoteSyncControl } from "./deviceSyncApi";
 import { markRemoteSyncDismissal, readRemoteSyncDismissal } from "./remoteSyncDismissal";
 import {
-  REMOTE_SYNC_BACKGROUND_POLL_MS, REMOTE_SYNC_POLL_MS, REMOTE_SYNC_REFUSED_BACKOFF_MS, useRemoteSyncControl,
+  REMOTE_SYNC_REFUSED_BACKOFF_MS, useRemoteSyncControl,
 } from "./useRemoteSyncControl";
 
 vi.mock("../../lib/api/previewData", () => ({ shouldUsePreviewData: () => false }));
@@ -120,11 +120,9 @@ describe("remote sync receiver", () => {
   });
 
   describe("call budget", () => {
-    let focused = true;
+    const period = 180_000;
     beforeEach(() => {
       vi.useFakeTimers();
-      focused = true;
-      vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
       vi.mocked(pollRemoteSyncControl).mockResolvedValue({ requestId: null });
     });
     afterEach(() => vi.useRealTimers());
@@ -132,51 +130,79 @@ describe("remote sync receiver", () => {
       active: true, accountId: "a", enabled: true, getLocalRevision: () => 0, onEnable: vi.fn(), onDisable: vi.fn(),
     }));
     const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const network = (type: "offline" | "online") => act(async () => { window.dispatchEvent(new Event(type)); });
 
-    it("checks every 30 seconds only while Drifty is in front", async () => {
+    it("checks at startup and every three minutes regardless of window state", async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
       listen();
+      await advance(period - 1);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(1);
+      await advance(1);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(2);
+      visible.mockReturnValue("hidden");
+      await advance(60_000);
+      visible.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+      await advance(period - 60_001);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(2);
+      visible.mockReturnValue("hidden");
+      await advance(1);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(3);
+    });
+
+    it("checks once on recovery and starts the next three minutes from there", async () => {
+      const { unmount } = listen();
+      await advance(period - 2_000);
+      await network("offline");
+      await advance(1_000);
+      await network("online");
+      await network("online");
+      await advance(period - 1);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(2);
+      await advance(1);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(3);
+      unmount();
+      await network("offline");
+      await network("online");
+      await advance(period);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(3);
+    });
+
+    it("waits for an in-flight check before checking a recovered connection", async () => {
+      let finish!: () => void;
+      vi.mocked(pollRemoteSyncControl).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ requestId: null });
+      }));
+      listen();
+      await network("offline");
+      await advance(period);
+      await network("online");
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(1);
+      await act(async () => finish());
       await advance(0);
-      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(1);
-      await advance(REMOTE_SYNC_POLL_MS * 2);
-      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(3);
-
-      focused = false;
-      await advance(REMOTE_SYNC_BACKGROUND_POLL_MS - REMOTE_SYNC_POLL_MS);
-      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(3);
-      await advance(REMOTE_SYNC_POLL_MS);
-      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(4);
-      await advance(REMOTE_SYNC_BACKGROUND_POLL_MS);
-      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(5);
-    });
-
-    it("checks at once when Drifty comes back to the front", async () => {
-      focused = false;
-      listen();
-      await advance(REMOTE_SYNC_POLL_MS);
-      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(1);
-      focused = true;
-      await act(async () => { window.dispatchEvent(new Event("focus")); });
-      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(2);
-      await act(async () => { window.dispatchEvent(new Event("focus")); });
       expect(pollRemoteSyncControl).toHaveBeenCalledTimes(2);
     });
 
-    it("stops asking after the server refuses this computer", async () => {
+    it("honors a refusal across reconnect events", async () => {
       vi.mocked(pollRemoteSyncControl).mockRejectedValueOnce(Object.assign(new Error("Device limit"), { status: 402 }));
       listen();
-      await advance(0);
+      await advance(60_000);
+      await network("offline");
+      await network("online");
+      await advance(REMOTE_SYNC_REFUSED_BACKOFF_MS - 60_001);
       expect(pollRemoteSyncControl).toHaveBeenCalledTimes(1);
-      await advance(REMOTE_SYNC_REFUSED_BACKOFF_MS - REMOTE_SYNC_POLL_MS);
-      await act(async () => { window.dispatchEvent(new Event("focus")); });
-      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(1);
-      await advance(REMOTE_SYNC_POLL_MS);
+      await advance(1);
       expect(pollRemoteSyncControl).toHaveBeenCalledTimes(2);
     });
 
-    it("keeps the 30 second cadence after a transient failure", async () => {
+    it("retries a transient failure at the regular interval", async () => {
       vi.mocked(pollRemoteSyncControl).mockRejectedValueOnce(Object.assign(new Error("Unavailable"), { status: 503 }));
       listen();
-      await advance(REMOTE_SYNC_POLL_MS);
+      await advance(period - 1);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(1);
+      await advance(1);
       expect(pollRemoteSyncControl).toHaveBeenCalledTimes(2);
     });
   });
