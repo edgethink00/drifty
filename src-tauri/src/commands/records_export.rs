@@ -39,7 +39,9 @@ pub async fn records_export_save(
 fn sanitize_export_file_name(file_name: &str) -> String {
     let cleaned: String = file_name
         .chars()
-        .filter(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.'))
+        .filter(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.')
+        })
         .collect();
     let cleaned = cleaned.trim_start_matches('.');
     let has_extension = cleaned.ends_with(".csv") || cleaned.ends_with(".json");
@@ -50,8 +52,13 @@ fn sanitize_export_file_name(file_name: &str) -> String {
     }
 }
 
-fn write_new_export_file(directory: &Path, file_name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(directory).map_err(|error| format!("Could not save the export: {error}"))?;
+fn write_new_export_file(
+    directory: &Path,
+    file_name: &str,
+    bytes: &[u8],
+) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(directory)
+        .map_err(|error| format!("Could not save the export: {error}"))?;
     let (stem, extension) = file_name.rsplit_once('.').unwrap_or((file_name, "csv"));
     for attempt in 1..=MAX_NAME_ATTEMPTS {
         let candidate = if attempt == 1 {
@@ -59,7 +66,11 @@ fn write_new_export_file(directory: &Path, file_name: &str, bytes: &[u8]) -> Res
         } else {
             directory.join(format!("{stem} ({attempt}).{extension}"))
         };
-        let mut file = match OpenOptions::new().write(true).create_new(true).open(&candidate) {
+        let mut file = match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
             Ok(file) => file,
             Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(format!("Could not save the export: {error}")),
@@ -84,8 +95,14 @@ mod tests {
             sanitize_export_file_name("drifty-records-2026-11-01-to-2026-11-30.csv"),
             "drifty-records-2026-11-01-to-2026-11-30.csv"
         );
-        assert_eq!(sanitize_export_file_name("drifty-records-until-2026-11-30.json"), "drifty-records-until-2026-11-30.json");
-        assert_eq!(sanitize_export_file_name("../../etc/passwd"), FALLBACK_FILE_NAME);
+        assert_eq!(
+            sanitize_export_file_name("drifty-records-until-2026-11-30.json"),
+            "drifty-records-until-2026-11-30.json"
+        );
+        assert_eq!(
+            sanitize_export_file_name("../../etc/passwd"),
+            FALLBACK_FILE_NAME
+        );
         assert_eq!(sanitize_export_file_name("records.exe"), FALLBACK_FILE_NAME);
         assert_eq!(sanitize_export_file_name("../secret.csv"), "secret.csv");
     }
@@ -93,12 +110,16 @@ mod tests {
     #[test]
     fn never_replaces_an_earlier_export() {
         let directory = tempfile::tempdir().unwrap();
-        let first = write_new_export_file(directory.path(), "drifty-records-2026-11-30.csv", b"a").unwrap();
-        let second = write_new_export_file(directory.path(), "drifty-records-2026-11-30.csv", b"b").unwrap();
+        let first =
+            write_new_export_file(directory.path(), "drifty-records-2026-11-30.csv", b"a").unwrap();
+        let second =
+            write_new_export_file(directory.path(), "drifty-records-2026-11-30.csv", b"b").unwrap();
         assert_eq!(first.file_name().unwrap(), "drifty-records-2026-11-30.csv");
-        assert_eq!(second.file_name().unwrap(), "drifty-records-2026-11-30 (2).csv");
+        assert_eq!(
+            second.file_name().unwrap(),
+            "drifty-records-2026-11-30 (2).csv"
+        );
         assert_eq!(std::fs::read(first).unwrap(), b"a");
         assert_eq!(std::fs::read(second).unwrap(), b"b");
     }
 }
-
