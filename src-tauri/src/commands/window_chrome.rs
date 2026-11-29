@@ -499,15 +499,26 @@ fn calibrated_main_window_size(work_area_width: f64, work_area_height: f64) -> L
     )
 }
 
-/// Fit the hidden main window to the monitor's current safe work area before
-/// it is revealed. This is intentionally a launch-time default, not a listener:
-/// moving displays or resizing the window remains fully under user control.
+/// Size the hidden main window before it is revealed. On macOS the frame the
+/// user last left it in comes back (see `main_window_frame`); otherwise, and
+/// on the first launch, the window fits the monitor's current safe work area.
+/// This is a launch-time default, not a listener: moving displays or resizing
+/// the window remains fully under user control.
 pub(crate) fn calibrate_main_window_to_work_area(app: &AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
             return Ok(());
         };
+        match crate::main_window_frame::restore(
+            app,
+            &window,
+            (DEFAULT_MIN_WIDTH, DEFAULT_MIN_HEIGHT),
+        ) {
+            Ok(true) => return Ok(()),
+            Ok(false) => {}
+            Err(error) => eprintln!("could not restore the remembered main window frame: {error}"),
+        }
         let monitor = match window.current_monitor() {
             Ok(Some(monitor)) => Some(monitor),
             Ok(None) | Err(_) => window
@@ -732,6 +743,7 @@ pub fn window_set_onboarding_presentation(
     };
 
     if active && compact {
+        crate::main_window_frame::set_onboarding_card_active(true);
         let scale = window.scale_factor().map_err(|error| error.to_string())?;
         let current = window
             .inner_size()
@@ -784,6 +796,7 @@ pub fn window_set_onboarding_presentation(
                 window.center().map_err(|error| error.to_string())?;
             }
         }
+        crate::main_window_frame::set_onboarding_card_active(false);
     }
 
     Ok(())
