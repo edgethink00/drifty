@@ -1,7 +1,7 @@
 import { ACHIEVEMENT_DEFINITIONS } from "../achievementCatalog";
 import type { AchievementArtProps } from "../achievementArt";
 import { ACHIEVEMENT_BADGE_STAGES, achievementBadgeFile, type AchievementBadgeStage } from "../achievementBadge";
-import { buildAppMedal, buildMedal, type AppMedalHours } from "./medal";
+import { buildAppMedal, buildMedal, type AppMedalHours, type AppMedalStyle } from "./medal";
 import { renderStage } from "./studio";
 
 /** The milestone count each medal stage is drawn at. */
@@ -59,14 +59,16 @@ export function bakeAchievementBadges(large = 384, small = 128): BakedBadge[] {
 
 export const APP_MEDAL_HOURS: readonly AppMedalHours[] = [100, 250, 500, 1000];
 
-/** The medals for focus with an app, each step reached and not yet, at the same sizes. */
+export const APP_MEDAL_STYLES: readonly AppMedalStyle[] = ["num", "color", "legend", "pips", "blank", "colorLegend"];
+
+/** The medals for focus with an app, each style and step, reached and not yet, at the same sizes. */
 export function bakeAppMedals(large = 384, small = 128): BakedBadge[] {
-  return APP_MEDAL_HOURS.flatMap((hours) => [true, false].flatMap((earned) => {
-    const canvas = renderStage(buildAppMedal(hours, earned), large * 2);
-    const file = "app-" + hours + (earned ? "" : "-locked");
+  return APP_MEDAL_STYLES.flatMap((style) => APP_MEDAL_HOURS.flatMap((hours) => [true, false].flatMap((earned) => {
+    const canvas = renderStage(buildAppMedal(hours, earned, style), large * 2);
+    const file = "app-" + (style === "num" ? "" : style + "-") + hours + (earned ? "" : "-locked");
     return [
       { file: file + ".webp", dataUrl: shrink(canvas, large).toDataURL("image/webp", 0.9) },
       { file: file + "-sm.webp", dataUrl: shrink(canvas, small).toDataURL("image/webp", 0.92) },
     ];
-  }));
+  })));
 }

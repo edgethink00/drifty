@@ -40,6 +40,7 @@ export function achievementBadgeUrl(id: AchievementId, stage: AchievementBadgeSt
 }
 
 /** The medal for a step of focus with an app, reached or not yet, the small one for marks under about 3rem. */
-export function appMedalUrl(hours: 100 | 250 | 500 | 1000, earned = true, small = false): string | undefined {
-  return IMAGES["../../assets/achievement-badges/app-" + hours + (earned ? "" : "-locked") + (small ? "-sm" : "") + ".webp"];
+export function appMedalUrl(hours: 100 | 250 | 500 | 1000, earned = true, small = false, style = "num"): string | undefined {
+  const prefix = style === "num" ? "app-" : "app-" + style + "-";
+  return IMAGES["../../assets/achievement-badges/" + prefix + hours + (earned ? "" : "-locked") + (small ? "-sm" : "") + ".webp"];
 }
