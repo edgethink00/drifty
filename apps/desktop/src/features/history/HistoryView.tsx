@@ -479,8 +479,6 @@ export function HistoryView({
 
   return (
     <section className={`history-view${showToolbar ? "" : " history-view--empty"}${refreshFailed ? " history-view--refresh-failed" : ""}`} aria-label={t("history.label")}>
-      {/* The page title every other tab shows, so History starts on the same line (2026-11-30, reversing the 2026-06-12 removal). */}
-      <header className="pg-head"><h1>{t("nav.history")}</h1></header>
       {refreshFailed ? (
         <div className="history-refresh-result" aria-busy={retryingRefresh}>
           <p role="alert">{t("history.deletedRefreshFailed")}</p>
