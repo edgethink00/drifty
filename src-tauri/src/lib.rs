@@ -18,6 +18,7 @@ mod living_soul_store;
 mod macos_activation;
 #[cfg(any(target_os = "windows", test))]
 mod main_window_recovery;
+mod main_window_frame;
 mod native_crash_reports;
 mod observability;
 mod openrouter_key_store;
@@ -1041,11 +1042,20 @@ pub fn run() {
                         ..
                     } if should_hide_instead_of_close(label) => {
                         api.prevent_close();
+                        // Remember the frame while the window is still visible.
+                        #[cfg(target_os = "macos")]
+                        main_window_frame::save_now(app);
                         if let Some(window) = app.get_webview_window(label) {
                             let _ = window.hide();
                         }
                         dock_visibility::apply(app, false);
                     }
+                    #[cfg(target_os = "macos")]
+                    tauri::RunEvent::WindowEvent {
+                        label,
+                        event: tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_),
+                        ..
+                    } if label == MAIN_WINDOW_LABEL => main_window_frame::schedule_save(app),
                     // Chat attaches files dropped on the main window: the
                     // native drop handler takes them before the page does.
                     tauri::RunEvent::WindowEvent {
