@@ -502,16 +502,26 @@
 :where(.c15-pop)[data-look="stage"] .c15-pop__title { align-items: center; max-width: 24rem; }
 :where(.c15-pop)[data-look="stage"] .c15-pop__part { align-items: center; text-align: center; }
 /*
- * First, latest and how many: the outer two in equal columns, so the middle
- * one, with the figure under it on one line, sits on the centre line.
+ * First, latest and how many sit together in one gray panel, in equal columns
+ * split by faint lines. A column widens for a long value (a first day with its
+ * year) instead of wrapping it. The tint of the text colour reads as the same
+ * gray step on the light and dark popup alike.
  */
 :where(.c15-pop)[data-look="stage"] .c15-pop__facts {
   display: grid;
   width: 100%;
-  max-width: 24rem;
-  gap: var(--space-4);
+  box-sizing: border-box;
+  gap: 0;
+  padding: var(--space-4) var(--space-2);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
-:where(.c15-pop)[data-look="stage"] .c15-pop__facts:has(> :nth-child(3)) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+:where(.c15-pop)[data-look="stage"] .c15-pop__facts:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(max-content, 1fr)); }
+/* An achievement earned once has one fact: the panel holds just that, centred. */
+:where(.c15-pop)[data-look="stage"] .c15-pop__facts:not(:has(> :nth-child(2))) { width: auto; min-width: 12rem; }
+:where(.c15-pop)[data-look="stage"] .c15-pop__fact { padding-inline: var(--space-3); }
+:where(.c15-pop)[data-look="stage"] .c15-pop__fact + .c15-pop__fact { border-left: 1px solid color-mix(in srgb, var(--line-strong) 50%, transparent); }
+:where(.c15-pop)[data-look="stage"] .c15-pop__fact-value { white-space: nowrap; }
 :where(.c15-pop)[data-look="stage"] .c15-pop__fact-note { white-space: nowrap; }
 :where(.c15-pop)[data-look="stage"] .c15-pop__fact { align-items: center; }
 :where(.c15-pop)[data-look="stage"] .c15-pop__fact > dd { align-items: center; }
