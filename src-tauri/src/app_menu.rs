@@ -293,9 +293,16 @@ fn build_view_submenu(
         Some("CmdOrCtrl+]"),
     )?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let fullscreen = PredefinedMenuItem::fullscreen(app, None)?;
+    let fullscreen = PredefinedMenuItem::fullscreen(
+        app,
+        Some(language.pick(
+            "Toggle Full Screen",
+            "전체 화면 전환",
+            "Alternar pantalla completa",
+        )),
+    )?;
     // The title stays "View" like the File, Edit and Window titles beside it;
-    // only Drifty's own items follow the app language, as in the app menu.
+    // every item inside follows the app language so one menu never mixes two.
     let submenu = Submenu::with_id_and_items(
         app,
         app_menu_id::VIEW_SUBMENU,
@@ -315,6 +322,12 @@ fn build_view_submenu(
             english: "Forward",
             korean: "앞으로",
             spanish: "Adelante",
+        },
+        LocalizedItem {
+            item: MenuItemKind::Predefined(fullscreen),
+            english: "Toggle Full Screen",
+            korean: "전체 화면 전환",
+            spanish: "Alternar pantalla completa",
         },
     ];
     Ok((submenu, localized))
