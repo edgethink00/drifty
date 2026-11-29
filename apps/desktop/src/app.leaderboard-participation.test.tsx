@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { loadDisplayLanguage } from "./features/localization/translate";
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { shiftIsoDate, todayIsoDate, type ActivitySegment } from "@drifty/domain";
 import type { ReactNode } from "react";
@@ -1364,6 +1365,7 @@ describe("App leaderboard participation", () => {
     // they ran above it (as they once did) these messages and the billing
     // controller's errors stayed English in a localized app.
     window.localStorage.setItem("drifty.displayLanguage.v2", language);
+    await loadDisplayLanguage(language);
     billingControllerLanguages.length = 0;
     const deferredLeaderboard = createDeferred<LeaderboardResult<LeaderboardRow[]>>();
     getTimeline.mockResolvedValue([]);
