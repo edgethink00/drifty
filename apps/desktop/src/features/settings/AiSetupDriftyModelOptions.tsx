@@ -20,7 +20,6 @@ export type DriftyModelOptionsParams = {
   readonly status: ManagedLocalAiStatus | null;
   readonly actionModelId: string | null;
   readonly recoveryModelId?: string;
-  readonly showRecommendedDownload?: boolean;
   readonly cloudSubscribeActionDisabled: boolean;
   readonly cloudSubscribeActionLabel: string | null;
   /** Shown with a spinner inside the cloud action while it works (Opening…, Starting trial…). */
@@ -58,7 +57,6 @@ export function driftyModelOptions({
   status,
   actionModelId,
   recoveryModelId,
-  showRecommendedDownload = false,
   cloudSubscribeActionDisabled,
   cloudSubscribeActionLabel,
   cloudSubscribeActionBusyLabel = null,
@@ -122,16 +120,11 @@ export function driftyModelOptions({
     { ...cloudOption, description: t("ai.resources.cloudModelSummary") },
     ...catalog.map((model) => {
       const selectable = isSelectableManagedModel(model.id, status);
-      const recommendedForDevice = model.recommended && model.fit === "good";
-      // The catalog's fallback suggestion has no measurement for this computer.
-      const resourceModel = showRecommendedDownload && !recommendedForDevice && model.recommended
-        ? { ...model, recommended: false }
-        : model;
       // A model this computer cannot run says so in its status tag, so the
       // description keeps only the facts and the verdict is not repeated in it.
       const presentation = {
         displayLabel: `${model.label} · ${managedModelChoiceTitle(model, t)}`,
-        description: managedModelResourceDescription(resourceModel, t, { fitInStatus: !selectable }),
+        description: managedModelResourceDescription(model, t, { fitInStatus: !selectable }),
       };
       if (selectable) {
         const busy = Boolean(actionModelId) || status?.state === "installing" || status?.state === "starting";
@@ -229,7 +222,7 @@ export function driftyModelOptions({
         actionLabel: localizedDownloadButtonLabel(busy, failed, status?.progress?.percent ?? null, t),
         actionAriaLabel: t("settings.ai.downloadManagedModelAria", { model: model.label }),
         // Keep idle setup actions quiet; progress and errors stay visible.
-        actionOnHover: !busy && !failed && model.id !== recoveryModelId && !(showRecommendedDownload && recommendedForDevice),
+        actionOnHover: !busy && !failed && model.id !== recoveryModelId,
         actionBusy: busy,
         actionDisabled: Boolean(actionModelId) || status?.state === "installing" || status?.state === "starting",
         onAction: (modelId: string) => {

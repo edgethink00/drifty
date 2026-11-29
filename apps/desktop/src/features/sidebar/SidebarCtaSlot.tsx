@@ -54,11 +54,6 @@ type SidebarCtaActionState = {
   readonly titleKey: TranslationKey;
   /** Rendered after the title in the accent colour; only the trial countdown uses it. */
   readonly titleEmphasisCount: number | null;
-  /**
-   * A quieter second way forward under the action, with the copy that names both
-   * ways. Only an ended trial offers one (Local AI), and only when the caller can act on it.
-   */
-  readonly secondary?: { readonly labelKey: TranslationKey; readonly copyKey: TranslationKey };
   readonly tone: SidebarCtaSlotTone;
 };
 
@@ -547,7 +542,6 @@ function trialEndedState(billingCheckoutLoading: boolean, billingActionBlocked =
     direction: "forward",
     disabled: billingActionBlocked,
     kind: "trial-ended",
-    secondary: { labelKey: "sidebar.cta.trialEnded.localAction", copyKey: "sidebar.cta.trialEnded.detailWithLocal" },
     titleKey: "sidebar.cta.trialEnded.title",
     titleEmphasisCount: null,
     tone: "ended",
@@ -584,14 +578,11 @@ export function SidebarCtaSlot({
   funnelEnabled = false,
   onDismiss,
   onAction,
-  onSecondaryAction,
   state,
 }: {
   readonly funnelEnabled?: boolean;
   readonly onDismiss?: () => void;
   readonly onAction: () => void;
-  /** Shown only when the state names a secondary action and the caller can carry it out. */
-  readonly onSecondaryAction?: () => void;
   readonly state: SidebarCtaSlotState;
 }) {
   const { effectiveLanguage, t } = useLocalization();
@@ -693,8 +684,7 @@ export function SidebarCtaSlot({
     : state.dateParam
       ? { date: formatMonthDay(state.dateParam, effectiveLanguage) }
       : undefined;
-  const secondary = state.secondary && onSecondaryAction ? state.secondary : null;
-  const copy = t(secondary?.copyKey ?? state.copyKey, interpolationParams);
+  const copy = t(state.copyKey, interpolationParams);
   const title = t(state.titleKey, interpolationParams);
   const dismissLabel = t(state.kind === "phone-app" ? "sidebar.cta.phoneApp.dismiss" : "sidebar.cta.upgrade.dismiss");
   const titleEmphasis = state.titleEmphasisCount === null
@@ -764,16 +754,6 @@ export function SidebarCtaSlot({
             </svg>
           )}
         </button>
-        {secondary ? (
-          <button
-            type="button"
-            className="sidebar-cta-slot__secondary"
-            disabled={state.disabled}
-            onClick={onSecondaryAction}
-          >
-            {t(secondary.labelKey)}
-          </button>
-        ) : null}
       </div>
       {onDismiss ? (
         <button

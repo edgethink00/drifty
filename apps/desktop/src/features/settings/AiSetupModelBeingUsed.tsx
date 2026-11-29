@@ -32,7 +32,6 @@ import { cliProviderName, type CliSetupChoice } from "../onboarding/cliChoice";
 const CUSTOM_ENDPOINT_MODEL_ID = "custom_endpoint";
 type AiSetupModelBeingUsedProps = {
   readonly initialModelMenuOpen?: boolean;
-  readonly openLocalModelsOnArrival?: boolean;
   readonly catalog: readonly ManagedLocalAiModel[];
   readonly driftyRoute: DriftyAiRoute;
   readonly localAiSetup: LocalAiSetupState;
@@ -66,7 +65,6 @@ type AiSetupModelBeingUsedProps = {
 
 export function AiSetupModelBeingUsed({
   initialModelMenuOpen,
-  openLocalModelsOnArrival = false,
   catalog,
   driftyRoute,
   localAiSetup,
@@ -185,7 +183,6 @@ export function AiSetupModelBeingUsed({
           catalog,
           status: managedLocalStatus,
           recoveryModelId: initialModelMenuOpen && driftyRoute === "local" ? localAiSetup.managedLocalModelId : undefined,
-          showRecommendedDownload: openLocalModelsOnArrival,
           actionModelId,
           cloudSubscribeActionDisabled,
           cloudSubscribeActionLabel,
@@ -283,9 +280,7 @@ export function AiSetupModelBeingUsed({
   return (
     <>
     <ModelBeingUsedCard
-      initialModelMenuOpen={selectedProvider === "drifty" && (
-        openLocalModelsOnArrival || (initialModelMenuOpen && driftyRoute === "local" && managedLocalStatus !== null)
-      )}
+      initialModelMenuOpen={initialModelMenuOpen && selectedProvider === "drifty" && driftyRoute === "local" && managedLocalStatus !== null}
       regionAriaLabel={t("settings.ai.modelBeingUsed")}
       heading={t("settings.ai.modelAria")}
       connectionAction={

@@ -31,16 +31,6 @@ describe("TrialEndNotice", () => {
     expect(notice.querySelector(".trial-end-notice__copy span")?.textContent).toMatch(/Pro trial has ended/);
   });
 
-  it("adds the free Local AI path after a trial when the app can set it up here", () => {
-    const onUseLocalAi = vi.fn();
-    render(<TrialEndNotice funnelEnabled unclassifiedSeconds={5100} onViewPlans={vi.fn()} onDismiss={vi.fn()} onUseLocalAi={onUseLocalAi} />);
-    const notice = screen.getByRole("status");
-    expect(notice.querySelector(".trial-end-notice__copy span")?.textContent).toMatch(/free with AI on this computer/);
-    fireEvent.click(within(notice).getByRole("button", { name: "Use Local AI" }));
-    expect(onUseLocalAi).toHaveBeenCalledTimes(1);
-    expect(recordProFunnelStep).toHaveBeenCalledWith(expect.objectContaining({ step: "pro_offer_acted", offer_surface: "trial_end_notice", offer_action: "use_local_ai" }));
-  });
-
   it("offers one View plans action and a close control, nothing about Local AI or checkout", () => {
     const handlers = renderNotice();
     const notice = screen.getByRole("status");

@@ -13,19 +13,6 @@ describe("AiSetupPanel managed local model setup", () => {
     revealItemInDirMock.mockClear();
   });
 
-  it("opens the local model choices from Cloud without starting a download or changing the AI route", async () => {
-    const panel = renderPanel({
-      initialSetup: { ...DEFAULT_LOCAL_AI_SETUP, provider: "managed_local", driftyRoute: "cloud" },
-      openLocalModelsOnArrival: true,
-    });
-    const modelBeingUsed = screen.getByRole("region", { name: /^Model being used$/i });
-    expect(await within(modelBeingUsed).findByRole("listbox")).toBeTruthy();
-    expect(within(modelBeingUsed).getByText(/Download.*2\.8 GB/)).toBeTruthy();
-    expect(within(modelBeingUsed).getByRole("button", { name: /Download Qwen 3\.5 4B managed local model/i })).toBeTruthy();
-    expect(panel.getLocalAiSetup().driftyRoute).toBe("cloud");
-    expect(invokeMock.mock.calls.some(([command]) => command === "managed_ai_install")).toBe(false);
-  });
-
   it("keeps previously downloaded managed local models selectable after another model is installed", async () => {
     renderPanel();
 

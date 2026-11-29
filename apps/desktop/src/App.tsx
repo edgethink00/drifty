@@ -108,7 +108,6 @@ import { resolveProLooksAccess, type ProLook } from "./features/pro-looks/proLoo
 import { ProLooksProvider, useProLooksController } from "./features/pro-looks/useProLooksController";
 import { ProStartedNotice } from "./features/billing/ProStartedNotice";
 import { TrialEndNotice } from "./features/billing/TrialEndNotice";
-import { LocalAiOfferDialog } from "./features/billing/LocalAiOfferDialog";
 import { getTrialEndFollowUpKey, useTrialEndFollowUp } from "./features/billing/trialEndFollowUp";
 import { activeFirstYearOffer, useFirstYearOfferNotice } from "./features/billing/firstYearOffer";
 import { recordProFunnelStep } from "./lib/analytics/proFunnel";
@@ -1883,10 +1882,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [browserHistoryBootstrapEnabled, setBrowserHistoryBootstrapEnabled] = useState(false);
   const firstDayHistoryImportFailedRef = useRef(false);
   const [preparingFirstDay, setPreparingFirstDay] = useState(false);
-  const [aiModelMenuEntry, setAiModelMenuEntry] = useState<"recovery" | "trial-ended" | null>(null);
-  const [localAiOfferOpen, setLocalAiOfferOpen] = useState(false);
+  const [openRecoveryModelMenu, setOpenRecoveryModelMenu] = useState(false);
   useEffect(() => {
-    if (activeTab !== "settings" || settingsSection !== "aiSetup") setAiModelMenuEntry(null);
+    if (activeTab !== "settings" || settingsSection !== "aiSetup") setOpenRecoveryModelMenu(false);
   }, [activeTab, settingsSection]);
   const [firstDayPreparationPhase, setFirstDayPreparationPhase] = useState<FirstDayPreparationPhase>("importing");
   const [firstDayPreparationProgress, setFirstDayPreparationProgress] = useState<number | null>(null);
@@ -5222,7 +5220,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       // straight through.
       if (outcome !== "complete") {
         if (outcome === "model_settings") {
-          setAiModelMenuEntry("recovery");
+          setOpenRecoveryModelMenu(true);
           openAiSetupSettings();
         }
         setPreparingFirstDay(false);
@@ -8576,7 +8574,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     || upgradePlanModalOpen
     || accountDeletionModalOpen
     || aiSetupDialogOpen
-    || localAiOfferOpen
     || onboardingOpen
     || selectedLeaderboardRow
     || isProfileEditorOpen
@@ -11839,13 +11836,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const trialEndFollowUpKey = (unresolvedProAccessVariant === "trial-ended" || unresolvedProAccessVariant === "cloud-plan") && user && user.is_anonymous !== true
     ? getTrialEndFollowUpKey(user.id, billingEntitlement)
     : null;
-  // After a trial (not a lapsed plan), the trial-end card and notice also offer
-  // the free path: Local AI on a computer that can run the managed models.
-  const canOfferLocalAiAfterTrial = trialEndFollowUpKey !== null
-    && unresolvedProAccessVariant === "trial-ended"
-    && selectedClassificationRoute === "cloud"
-    && (hostPlatform === "macos" || hostPlatform === "windows")
-    && isTauriRuntime();
   const planInactiveFollowUp = billingEntitlement?.lockedReason === "billing_missing";
   const accessEndOfferContext = planInactiveFollowUp ? "plan_inactive" as const : "trial_ended" as const;
   const accessEndOfferSurface = planInactiveFollowUp ? "plan_end_sheet" as const : "trial_end_sheet" as const;
@@ -11856,7 +11846,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   } = useTrialEndFollowUp(trialEndFollowUpKey, logicalTodayIsoDate(startOfDayMinutes), unclassifiedTodaySeconds);
   const trialEndSheetCanOpen = trialEndStage === "sheet" && !upgradePlanModalOpen
     && activeTab === "dashboard" && hasLoadedOnce && !onboardingOpen && !preparingFirstDay && !isDashboardDemoReplayActive
-    && !authModalOpen && !feedbackModalOpen && !accountDeletionModalOpen && !aiSetupDialogOpen && !localAiOfferOpen && !cmdOpen && !deleteHistoryModalOpen
+    && !authModalOpen && !feedbackModalOpen && !accountDeletionModalOpen && !aiSetupDialogOpen && !cmdOpen && !deleteHistoryModalOpen
     && !whatsNewOpen
     && achievementDialog === null
     && !automaticSheetShownThisLaunch
@@ -12032,7 +12022,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const trialEndNoticeSlotFree = unclassifiedTodaySeconds !== null
     && activeTab === "dashboard" && !upgradePlanModalOpen && !onboardingOpen && !isDashboardDemoReplayActive
     && !cloudTrialStartedNotice && !proStartedNoticeVisible && driftAlarmEvent === null
-    && !authModalOpen && !feedbackModalOpen && !accountDeletionModalOpen && !aiSetupDialogOpen && !localAiOfferOpen && !cmdOpen && !deleteHistoryModalOpen;
+    && !authModalOpen && !feedbackModalOpen && !accountDeletionModalOpen && !aiSetupDialogOpen && !cmdOpen && !deleteHistoryModalOpen;
   // The first-year offer's notice takes the daily notice's place once per offer, for an account
   // in the trial-end follow-up that has not already seen the offer in the sheet.
   const firstYearOfferNoticeVisible = firstYearOffer !== null && !firstYearOfferNotice.seen
@@ -12395,10 +12385,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             markTrialEndNoticeSeen();
             handleOpenUpgradePlanModal();
           }}
-          onUseLocalAi={canOfferLocalAiAfterTrial && !planInactiveFollowUp ? () => {
-            markTrialEndNoticeSeen();
-            setLocalAiOfferOpen(true);
-          } : undefined}
           onDismiss={markTrialEndNoticeSeen}
         />
       ) : null}
@@ -12475,10 +12461,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             <SidebarCtaSlot
               funnelEnabled={funnelEnabled}
               state={visibleSidebarCtaSlot}
-              onSecondaryAction={canOfferLocalAiAfterTrial && visibleSidebarCtaSlot.kind === "trial-ended" ? () => {
-                if (funnelEnabled) void recordProFunnelStep({ step: "pro_offer_acted", offer_surface: "sidebar", offer_context: "trial_ended", offer_action: "use_local_ai" });
-                setLocalAiOfferOpen(true);
-              } : undefined}
               onDismiss={isSidebarCtaPreviewActive
                 ? undefined
                 : visibleSidebarCtaSlot.kind === "upgrade"
@@ -13148,8 +13130,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 )}
                 {isAiSettingsSection(settingsSection) && (
                   <AiSetupSettingsSection
-                    initialModelMenuOpen={aiModelMenuEntry === "recovery"}
-                    openLocalModelsOnArrival={aiModelMenuEntry === "trial-ended"}
+                    initialModelMenuOpen={openRecoveryModelMenu}
                     section={settingsSection}
                     cloudTrialAvailable={canStartCloudTrial(effectiveBillingEntitlement)}
                     cloudTrialStarting={cloudTrialStarting}
@@ -13523,17 +13504,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       <ModalPresence>{authModalOpen ? <AuthModal intent={authModalIntent} onClose={handleCloseAuthModal} showGoogleSignIn={authModalShowsGoogle} /> : null}</ModalPresence>
       <ModalPresence>{promoHandoffAccountDialog}</ModalPresence>
 
-      <LocalAiOfferDialog
-        open={localAiOfferOpen}
-        unclassifiedSeconds={unclassifiedTodaySeconds}
-        onLocalAiSetupChange={setLocalAiSetup}
-        onSeeAllModels={() => {
-          setLocalAiOfferOpen(false);
-          setAiModelMenuEntry("trial-ended");
-          openAiSetupSettings();
-        }}
-        onDismiss={() => setLocalAiOfferOpen(false)}
-      />
       <ProDecisionSheet
         open={shouldRenderUpgradePlanModal}
         context={upgradeSheetContext}

@@ -293,7 +293,6 @@ export const POSTHOG_EVENT_PROPERTY_ALLOWLIST: {
     any_installable: "boolean",
     recommended_fit: LOCAL_MODEL_FITS,
     model_tier: MANAGED_MODEL_TIERS,
-    entry: ["trial_end"],
   },
   onboarding_opened: {
     source: ONBOARDING_SOURCES,
@@ -396,7 +395,7 @@ export const POSTHOG_EVENT_PROPERTY_ALLOWLIST: {
     observation_cadence: ["local_day_v1"],
     offer_surface: ["sidebar", "upgrade_modal", "recovery_overlay", "trial_end_sheet", "trial_end_notice", "plan_end_sheet", "plan_end_notice", "status_pill"],
     offer_context: ["trial_active", "trial_ended", "plan_inactive", "upgrade", "upgrade_local"],
-    offer_action: ["view_plans", "use_local_ai", "dismiss"],
+    offer_action: ["view_plans", "dismiss"],
     billing_interval: BILLING_INTERVALS,
     price_offer: PRICE_OFFERS,
   },
