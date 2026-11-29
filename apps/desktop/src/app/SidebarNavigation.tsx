@@ -40,6 +40,7 @@ function SidebarNavButton({
   label,
   onClick,
   variant,
+  badge,
 }: {
   readonly active: boolean;
   readonly collapsed: boolean;
@@ -47,14 +48,17 @@ function SidebarNavButton({
   readonly label: string;
   readonly onClick: () => void;
   readonly variant?: "period";
+  /** A status word after the label, as Chat shows Beta. */
+  readonly badge?: string;
 }) {
   const className = ["nav-item", variant === "period" ? "nav-item--period" : null, active ? "active" : null]
     .filter(Boolean)
     .join(" ");
   return (
-    <button type="button" className={className} aria-current={active ? "page" : undefined} onClick={onClick}>
+    <button type="button" className={className} aria-current={active ? "page" : undefined} aria-description={badge} onClick={onClick}>
       <NavIcon type={icon} />
       <span>{label}</span>
+      {badge ? <span className="status-badge status-badge--beta nav-item__badge" aria-hidden="true">{badge}</span> : null}
       {collapsed ? <span className="nav-item__hover-label" aria-hidden="true">{label}</span> : null}
     </button>
   );
@@ -98,6 +102,7 @@ function TeamDestination({ activeTab, collapsed, t, onNavigate }: Pick<SidebarNa
         collapsed={collapsed}
         icon="team"
         label={t("team.nav.teams")}
+        badge={t("common.beta")}
         onClick={() => onNavigate("team")}
       />
     </nav>

@@ -29,7 +29,7 @@ it("opens a deep link for review and accepts only the invited team's reviewed ve
   let resolve!: (value: TeamResult<TeamInvitePreview>) => void;
   mocks.preview.mockReturnValue(new Promise((done) => { resolve = done; })); mocks.accept.mockResolvedValue(true);
   render(<Harness />); fireEvent.click(screen.getByRole("button", { name: "Join team" }));
-  const dialog = screen.getByRole("dialog", { name: "Add a team" });
+  const dialog = screen.getByRole("dialog", { name: "Join a team" });
   const join = within(dialog).getByRole("button", { name: "Join with this sharing" });
   expect((join as HTMLButtonElement).disabled).toBe(true); expect(mocks.accept).not.toHaveBeenCalled();
   await waitFor(() => expect(mocks.preview).toHaveBeenCalledWith("DRFT-ABCD-2345"));
@@ -39,14 +39,14 @@ it("opens a deep link for review and accepts only the invited team's reviewed ve
   fireEvent.keyDown(dialog, { key: "Enter" }); expect(mocks.accept).not.toHaveBeenCalled(); fireEvent.click(join);
   await waitFor(() => expect(mocks.clear).toHaveBeenCalledTimes(1));
   expect(mocks.accept).toHaveBeenCalledWith({ inviteKey: "DRFT-ABCD-2345", expectedPolicyVersion: preview.policyVersion });
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a team" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Join a team" })).toBeNull());
 });
 it("retains a failed deep link and refreshes settings without silently accepting again", async () => {
   mocks.preview.mockResolvedValueOnce({ success: true, error: null, data: preview })
     .mockResolvedValue({ success: true, error: null, data: { ...preview, policyVersion: "b".repeat(32), policy: { ...preview.policy, focus: "off" } } });
   mocks.accept.mockResolvedValueOnce(false).mockResolvedValue(true);
   render(<Harness />); fireEvent.click(screen.getByRole("button", { name: "Join team" }));
-  const dialog = screen.getByRole("dialog", { name: "Add a team" });
+  const dialog = screen.getByRole("dialog", { name: "Join a team" });
   await waitFor(() => expect(within(dialog).getByText("Before you join Another team")).toBeTruthy());
   fireEvent.click(within(dialog).getByRole("button", { name: "Join with this sharing" }));
   await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(2));
@@ -59,7 +59,7 @@ it("names the invited address before another account joins from an email invite,
   mocks.preview.mockResolvedValue({ success: true, error: null, data: { ...preview, invitedEmail: "hana@company.com", invitedEmailMatches: false } });
   mocks.accept.mockResolvedValue(true);
   render(<Harness />); fireEvent.click(screen.getByRole("button", { name: "Join team" }));
-  const dialog = screen.getByRole("dialog", { name: "Add a team" });
+  const dialog = screen.getByRole("dialog", { name: "Join a team" });
   const note = await within(dialog).findByRole("note");
   expect(note.textContent).toBe("This invite was sent to hana@company.com. You’ll join with the account you’re signed in with.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Join with this sharing" }));
@@ -68,7 +68,7 @@ it("names the invited address before another account joins from an email invite,
 it("says nothing more when the invited address is the signed-in account's", async () => {
   mocks.preview.mockResolvedValue({ success: true, error: null, data: { ...preview, invitedEmail: "hana@company.com", invitedEmailMatches: true } });
   render(<Harness />); fireEvent.click(screen.getByRole("button", { name: "Join team" }));
-  const dialog = screen.getByRole("dialog", { name: "Add a team" });
+  const dialog = screen.getByRole("dialog", { name: "Join a team" });
   await waitFor(() => expect(within(dialog).getByText("Before you join Another team")).toBeTruthy());
   expect(within(dialog).queryByRole("note")).toBeNull();
 });
