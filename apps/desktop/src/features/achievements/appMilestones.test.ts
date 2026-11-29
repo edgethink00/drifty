@@ -43,10 +43,13 @@ describe("appSourceOf", () => {
     expect(appSourceOf({ ...browser, siteDomain: "app.slack.com" })?.key).toBe(appSourceOf({ appName: "Slack", bundleId: "com.tinyspeck.slackmacgap" })?.key);
   });
 
-  it("counts nothing for Drifty, a browser with no page, a local address or an extension page", () => {
+  it("counts nothing for Drifty, a browser with no page, the person's own machines or a page with no real host", () => {
     expect(appSourceOf({ appName: "Drifty", bundleId: "so.drifty.mac" })).toBeNull();
     expect(appSourceOf({ ...browser })).toBeNull();
     expect(appSourceOf({ ...browser, siteDomain: "localhost" })).toBeNull();
+    expect(appSourceOf({ ...browser, siteDomain: "100.64.1.2" })).toBeNull();
+    expect(appSourceOf({ ...browser, siteDomain: "fixture-mac.tailnet-name.ts.net" })).toBeNull();
+    expect(appSourceOf({ ...browser, siteDomain: "newtab" })).toBeNull();
     expect(appSourceOf({ ...browser, siteDomain: "abcdefghijklmnopabcdefghijklmnop" })).toBeNull();
   });
 });

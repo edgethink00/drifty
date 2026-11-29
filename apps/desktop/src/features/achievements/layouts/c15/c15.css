@@ -393,29 +393,6 @@
   max-width: 100%;
 }
 :where(.achievements[data-layout="c15"]) .c15-tile__name--app > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The monogram style (design review): the app's initials laid over a blank medal in the rim's metal, turned with the coin. */
-.c15-appmedal { position: relative; container-type: inline-size; }
-.c15-appmono {
-  position: absolute;
-  top: 48.5%;
-  left: 51.5%;
-  transform: translate(-50%, -50%) perspective(12rem) rotateY(14deg) rotateX(3deg);
-  background: linear-gradient(180deg, var(--c15-mono-light), var(--c15-mono-dark));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  font-family: var(--font-display);
-  font-size: 31cqw;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  filter: drop-shadow(0 0.6cqw 0.5cqw color-mix(in srgb, var(--text) 38%, transparent));
-  white-space: nowrap;
-}
-.c15-appmedal[data-metal="silver"] { --c15-mono-light: #f4f5f7; --c15-mono-dark: #9aa0a8; } /* token-exempt: baked silver */
-.c15-appmedal[data-metal="rose"] { --c15-mono-light: #f7d3c4; --c15-mono-dark: #c07c66; } /* token-exempt: baked rose gold */
-.c15-appmedal[data-metal="locked"] { --c15-mono-light: #eceef0; --c15-mono-dark: #c4c8cd; } /* token-exempt: blank medal */
-
 /* A bar toward the next step of focus with an app, in the rose gold its medal will have. */
 :is(.achievements[data-layout="c15"], .c15-apppop) .c15-bar--app > span { background: #cf9a86; } /* token-exempt: the baked medals' rose gold */
 

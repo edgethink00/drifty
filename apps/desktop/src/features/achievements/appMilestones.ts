@@ -70,8 +70,16 @@ const SITE_NAMES: Readonly<Record<string, string>> = {
   "chzzk.naver.com": "CHZZK",
 };
 
-/** Hosts that name no place a person would count time with. */
-const UNCOUNTED_HOSTS = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$|\.local$/u;
+/**
+ * Hosts that name no place a person would count time with: this or another
+ * of the person's own machines (local and private network names, any IP
+ * address) and browser pages with no real host (a new tab is "newtab").
+ */
+function isUncountedHost(domain: string): boolean {
+  if (!domain.includes(".")) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/u.test(domain) || domain.startsWith("[")) return true;
+  return /\.(local|lan|home|internal|ts\.net)$/u.test(domain);
+}
 
 function normalizeDomain(domain: string): string {
   return domain.trim().toLowerCase().replace(/^(www|m|mobile)\./u, "");
@@ -100,7 +108,7 @@ export function appSourceOf(segment: Pick<ActivitySegment, "appName" | "bundleId
   if (rawDomain) {
     if (isBrowserExtensionId(rawDomain)) return null;
     const domain = normalizeDomain(rawDomain);
-    if (!domain || UNCOUNTED_HOSTS.test(domain)) return null;
+    if (!domain || isUncountedHost(domain)) return null;
     const name = siteName(domain);
     return { key: (name ?? domain).toLowerCase(), label: name ?? domain, appName, bundleId, domain };
   }

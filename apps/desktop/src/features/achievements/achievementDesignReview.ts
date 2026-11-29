@@ -99,18 +99,6 @@ export function isAchievementAppVariant(value: unknown): value is AchievementApp
   return typeof value === "string" && (ACHIEVEMENT_APP_VARIANTS as readonly string[]).includes(value);
 }
 
-/**
- * Design review only: how the medals for focus with an app are struck, chosen
- * by ?achievementMedal=<id> or live from the review page. People get "num".
- * "mono" lays the app's initials over a blank medal.
- */
-export const ACHIEVEMENT_MEDAL_STYLES = ["num", "color", "legend", "pips", "mono", "colorLegend"] as const;
-export type AchievementMedalStyle = (typeof ACHIEVEMENT_MEDAL_STYLES)[number];
-
-export function isAchievementMedalStyle(value: unknown): value is AchievementMedalStyle {
-  return typeof value === "string" && (ACHIEVEMENT_MEDAL_STYLES as readonly string[]).includes(value);
-}
-
 type ReviewState = {
   readonly mockRarity: boolean;
   /** How much of the set is drawn as earned. */
@@ -122,12 +110,10 @@ type ReviewState = {
   readonly seen: readonly AchievementId[];
   /** How time with apps is drawn, switched live from the review page. */
   readonly apps: AchievementAppVariant;
-  /** How the app medals are struck, switched live from the review page. */
-  readonly medal: AchievementMedalStyle;
 };
 
 function initialState(): ReviewState {
-  if (!isAchievementDesignReview()) return { mockRarity: false, holding: "record", arrival: null, rule: "after", seen: [], apps: "mix", medal: "num" };
+  if (!isAchievementDesignReview()) return { mockRarity: false, holding: "record", arrival: null, rule: "after", seen: [], apps: "mix" };
   let saved: Partial<ReviewState> = {};
   try {
     saved = JSON.parse(window.localStorage.getItem(REVIEW_STORAGE_KEY) ?? "{}") as Partial<ReviewState>;
@@ -136,7 +122,6 @@ function initialState(): ReviewState {
   }
   const search = new URLSearchParams(window.location.search);
   const apps = [search.get("achievementApps"), saved.apps].find(isAchievementAppVariant) ?? "mix";
-  const medal = [search.get("achievementMedal"), saved.medal].find(isAchievementMedalStyle) ?? "num";
   const arrival = search.get("achievementArrival");
   if (isArrivalId(arrival)) {
     // An arrival scenario sets its own holding and the example shares the card is judged by.
@@ -147,7 +132,6 @@ function initialState(): ReviewState {
       rule: search.get("achievementRule") === "before" ? "before" : "after",
       seen: [],
       apps,
-      medal,
     };
   }
   return {
@@ -158,7 +142,6 @@ function initialState(): ReviewState {
     rule: "after",
     seen: [],
     apps,
-    medal,
   };
 }
 
@@ -192,12 +175,6 @@ function subscribe(listener: () => void) {
 
 export function useAchievementReviewState(): ReviewState {
   return useSyncExternalStore(subscribe, current, current);
-}
-
-/** How the app medals are struck: "num" for people, the review's choice on the dev review. */
-export function useAchievementMedalStyle(): AchievementMedalStyle {
-  const state = useAchievementReviewState();
-  return isAchievementDesignReview() ? state.medal : "num";
 }
 
 /** How focus with apps is drawn: "mix" for people, the review's choice on the dev review. */
