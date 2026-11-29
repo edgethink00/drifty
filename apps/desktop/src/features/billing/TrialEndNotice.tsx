@@ -14,6 +14,8 @@ type TrialEndNoticeProps = {
   /** Today's unclassified time; the notice only appears once it is worth naming. */
   readonly unclassifiedSeconds: number;
   readonly onViewPlans: () => void;
+  /** The free path after a trial: set up Local AI on this computer. */
+  readonly onUseLocalAi?: () => void;
   readonly onDismiss: () => void;
   /** The server's first-year offer: the notice names its price once, in place of today's time. */
   readonly firstYearOffer?: FirstYearOffer | null;
@@ -31,7 +33,7 @@ function CloseGlyph() {
  * trial-start notice's lane and form, never auto-dismisses, and has no entry
  * animation (a paused entry in a background window would hold it invisible).
  */
-export function TrialEndNotice({ planInactive = false, funnelEnabled, unclassifiedSeconds, onViewPlans, onDismiss, firstYearOffer = null }: TrialEndNoticeProps) {
+export function TrialEndNotice({ planInactive = false, funnelEnabled, unclassifiedSeconds, onViewPlans, onUseLocalAi, onDismiss, firstYearOffer = null }: TrialEndNoticeProps) {
   const { t, effectiveLanguage } = useLocalization();
   const offerSurface = planInactive ? "plan_end_notice" as const : "trial_end_notice" as const;
   const offerContext = planInactive ? "plan_inactive" as const : "trial_ended" as const;
@@ -48,7 +50,7 @@ export function TrialEndNotice({ planInactive = false, funnelEnabled, unclassifi
     finishedRef.current = true;
     then();
   };
-  const leave = (action: "view_plans" | "dismiss", then: () => void) => {
+  const leave = (action: "view_plans" | "use_local_ai" | "dismiss", then: () => void) => {
     if (actedRef.current) return;
     actedRef.current = true;
     if (funnelEnabled) {
@@ -79,7 +81,7 @@ export function TrialEndNotice({ planInactive = false, funnelEnabled, unclassifi
       date: new Intl.DateTimeFormat(localeForDisplayLanguage(effectiveLanguage), { month: "long", day: "numeric" })
         .format(firstYearOfferLastDay(firstYearOffer)),
     })
-    : t(planInactive ? "billing.planEndNotice.detail" : "billing.trialEndNotice.detail");
+    : t(planInactive ? "billing.planEndNotice.detail" : onUseLocalAi ? "billing.trialEndNotice.detailWithLocal" : "billing.trialEndNotice.detail");
   return (
     <FloatingNoticePortal>
       <section
@@ -105,6 +107,11 @@ export function TrialEndNotice({ planInactive = false, funnelEnabled, unclassifi
           <button type="button" className="app-btn app-btn--primary" onClick={() => leave("view_plans", onViewPlans)}>
             {t(firstYearOffer ? "billing.firstYearOffer.action" : "billing.trialEndNotice.viewPlans")}
           </button>
+          {onUseLocalAi && !firstYearOffer ? (
+            <button type="button" className="app-btn app-btn--secondary" onClick={() => leave("use_local_ai", onUseLocalAi)}>
+              {t("billing.trialEndNotice.useLocalAi")}
+            </button>
+          ) : null}
         </span>
       </section>
     </FloatingNoticePortal>

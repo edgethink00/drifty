@@ -210,22 +210,6 @@
   line-height: 1.12;
 }
 
-.flow-compact-split-chart__legend-item[data-has-action] {
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-}
-
-.flow-compact-split-chart__legend-action.app-btn {
-  justify-self: end;
-  min-height: 1.65rem;
-  min-width: 0;
-  max-width: 7.4rem;
-  padding: 0.22rem 0.48rem;
-  font-size: var(--text-xs);
-  line-height: 1.15;
-  white-space: normal;
-  text-align: center;
-}
-
 .flow-compact-split-chart__legend-label {
   min-width: 0;
   overflow: hidden;

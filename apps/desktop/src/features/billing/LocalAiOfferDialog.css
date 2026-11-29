@@ -1,0 +1,151 @@
+/* The free path after a trial ends. Same overlay, panel and footer as the Pro
+   sheet so the two read as siblings; the content is one model and three lines. */
+.local-ai-offer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 4vw, 2rem);
+  background: color-mix(in srgb, var(--canvas) 68%, transparent);
+}
+
+.local-ai-offer__panel {
+  position: relative;
+  width: min(30rem, 100%);
+  max-height: min(88vh, 40rem);
+  overflow: auto;
+  padding: var(--modal-shell-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--modal-shell-radius);
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgba(28, 28, 25, 0.05),
+    0 24px 56px color-mix(in srgb, #1c1c19 12%, transparent); /* token-exempt: the Pro sheet panel shadow, kept identical */
+}
+
+.local-ai-offer__panel .modal-head__copy p {
+  word-break: keep-all;
+}
+
+/* The model reads like the Pro sheet's selected plan card: one ink edge, no chooser. */
+.local-ai-offer__model {
+  display: grid;
+  gap: 4px;
+  min-height: 5.25rem;
+  align-content: start;
+  padding: 16px 18px 14px;
+  border: 1px solid var(--text);
+  box-shadow: inset 0 0 0 0.5px var(--text);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-2) 30%, var(--surface));
+}
+
+.local-ai-offer__model-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.local-ai-offer__model-head strong {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.local-ai-offer__tier {
+  color: var(--text-soft);
+  font-size: var(--text-md);
+}
+
+.local-ai-offer__badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent-strong);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.local-ai-offer__model-facts,
+.local-ai-offer__checking {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.local-ai-offer__more {
+  appearance: none;
+  justify-self: start;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--text-soft) 45%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.local-ai-offer__more:hover {
+  color: var(--text);
+}
+
+.local-ai-offer__more:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.local-ai-offer__points {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.local-ai-offer__points li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: 1.4;
+  word-break: keep-all;
+}
+
+.local-ai-offer__points svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.local-ai-offer__foot {
+  margin-top: 22px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.local-ai-offer__foot .modal-foot__note {
+  word-break: keep-all;
+}
+
+@media (max-width: 560px) {
+  .local-ai-offer__foot { flex-wrap: wrap; }
+}

@@ -128,7 +128,6 @@ type DashboardPageProps = {
   readonly weekCurrentMinuteOfDay: number | null;
   readonly onDismissDashboardAiRecovery: () => void;
   readonly onOpenDashboardAiSetup: () => void;
-  readonly onSetUpLocalAiAfterTrial?: () => void;
   readonly shareAccountScope?: string | null;
   readonly onJoinLeaderboard?: () => Promise<void>;
   readonly onManageCloudBilling?: () => void;
@@ -219,7 +218,6 @@ export function DashboardPage({
   weekCurrentMinuteOfDay,
   onDismissDashboardAiRecovery,
   onOpenDashboardAiSetup,
-  onSetUpLocalAiAfterTrial,
   shareAccountScope = null,
   onJoinLeaderboard,
   onManageCloudBilling,
@@ -716,14 +714,6 @@ export function DashboardPage({
                   title={t("dashboard.today.categories")}
                   ariaLabel={t("dashboard.today.compactClassificationAria", { title: t("common.category") })}
                   entries={dayActiveCategoryEntries}
-                  legendAction={onSetUpLocalAiAfterTrial ? {
-                    entryKey: "unknown",
-                    button: <button
-                      type="button"
-                      className="app-btn app-btn--secondary flow-compact-split-chart__legend-action"
-                      onClick={onSetUpLocalAiAfterTrial}
-                    >{t("settings.ai.localSettingsAria")}</button>,
-                  } : undefined}
                   totalSeconds={totalSeconds}
                   getKey={(entry) => entry.category}
                   getLabel={(entry) => localizedCategoryLabel(entry.category, t)}

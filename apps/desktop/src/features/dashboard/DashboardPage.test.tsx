@@ -51,7 +51,6 @@ type DashboardPageFixtureOptions = {
   readonly recordingHealth?: ComponentProps<typeof DashboardPage>["recordingHealth"];
   readonly onRecordingRecovery?: ComponentProps<typeof DashboardPage>["onRecordingRecovery"];
   readonly onOpenStorageSettings?: () => void;
-  readonly onSetUpLocalAiAfterTrial?: () => void;
   readonly totalSeconds?: number;
   readonly weekRows?: ComponentProps<typeof DashboardPage>["weekRows"];
   readonly language?: DisplayLanguage;
@@ -108,7 +107,6 @@ function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
       weekRows={options.weekRows ?? []}
       onDismissDashboardAiRecovery={noop}
       onOpenDashboardAiSetup={noop}
-      onSetUpLocalAiAfterTrial={options.onSetUpLocalAiAfterTrial}
       onManageCloudBilling={noop}
       onSelectBillingPlan={noop}
       onPeriodChange={options.onPeriodChange ?? noop}
@@ -117,25 +115,6 @@ function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
     </LocalizationTestProvider>,
   );
 }
-
-describe("DashboardPage Local AI after a trial", () => {
-  it("keeps the setup action with the unclassified row, even after five classified categories", () => {
-    const onSetUpLocalAiAfterTrial = vi.fn();
-    renderDashboardWithNoData({
-      dashboardReplay: null,
-      hasTimelineData: true,
-      totalSeconds: 3_000,
-      dashboardCategoryTotals: (["workspace", "utility", "communication", "learning", "entertainment", "unknown"] as const)
-        .map(category => ({ category, totalSeconds: 500, segments: 1, ratio: 1 / 6 })),
-      onSetUpLocalAiAfterTrial,
-    });
-
-    const button = screen.getByRole("button", { name: "Local AI settings" });
-    expect(button.parentElement?.textContent).toContain("Unclassified");
-    fireEvent.click(button);
-    expect(onSetUpLocalAiAfterTrial).toHaveBeenCalledOnce();
-  });
-});
 
 describe("DashboardPage date navigator", () => {
   it.each([
