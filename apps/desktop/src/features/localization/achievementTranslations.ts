@@ -66,7 +66,7 @@ export const ACHIEVEMENTS_EN = {
   "achievements.driftDay.name": "Adrift",
   "achievements.driftDay.condition": "A day of 4+ recorded hours with under 3% focus and over half drift",
   "achievements.noDriftDay.name": "Not a moment adrift",
-  "achievements.noDriftDay.condition": "A day of 4+ recorded hours with no drift at all",
+  "achievements.noDriftDay.condition": "A day of 4+ recorded hours, 2+ of them focused, with no drift at all",
   "achievements.comeback.name": "Back on course",
   "achievements.comeback.condition": "4+ hours of focus right after three days under an hour",
   // Per-layout strings (achievementLayouts/); each file owns its own keys.
@@ -136,7 +136,7 @@ export const ACHIEVEMENTS_KO: Record<AchievementsKey, string> = {
   "achievements.driftDay.name": "표류의 날",
   "achievements.driftDay.condition": "4시간 넘게 기록하고 집중은 3% 미만, 딴짓은 절반을 넘긴 하루",
   "achievements.noDriftDay.name": "딴짓 없는 하루",
-  "achievements.noDriftDay.condition": "4시간 넘게 기록하고 딴짓은 1분도 없던 하루",
+  "achievements.noDriftDay.condition": "4시간 넘게 기록하고 2시간 넘게 집중하면서 딴짓은 1분도 없던 하루",
   "achievements.comeback.name": "다시 궤도로",
   "achievements.comeback.condition": "집중 1시간 미만인 날이 사흘 이어진 뒤 4시간 넘게 집중한 하루",
   // Per-layout strings (achievementLayouts/); each file owns its own keys.
@@ -204,7 +204,7 @@ export const ACHIEVEMENTS_ES: Record<AchievementsKey, string> = {
   "achievements.driftDay.name": "A la deriva",
   "achievements.driftDay.condition": "Un día con más de 4 horas registradas, menos del 3 % de concentración y más de la mitad de distracción",
   "achievements.noDriftDay.name": "Ni un momento a la deriva",
-  "achievements.noDriftDay.condition": "Un día con más de 4 horas registradas y ninguna distracción",
+  "achievements.noDriftDay.condition": "Un día con más de 4 horas registradas, 2 o más de concentración y ninguna distracción",
   "achievements.comeback.name": "De vuelta al rumbo",
   "achievements.comeback.condition": "Más de 4 horas de concentración tras tres días con menos de una hora",
   // Per-layout strings (achievementLayouts/); each file owns its own keys.
@@ -272,7 +272,7 @@ export const ACHIEVEMENTS_DE: Record<AchievementsKey, string> = {
   "achievements.driftDay.name": "Abgetrieben",
   "achievements.driftDay.condition": "Ein Tag mit mehr als 4 aufgezeichneten Stunden, unter 3 % Fokus und über der Hälfte Ablenkung",
   "achievements.noDriftDay.name": "Keinen Moment abgelenkt",
-  "achievements.noDriftDay.condition": "Ein Tag mit mehr als 4 aufgezeichneten Stunden ganz ohne Ablenkung",
+  "achievements.noDriftDay.condition": "Ein Tag mit mehr als 4 aufgezeichneten Stunden, davon 2 mit Fokus, ganz ohne Ablenkung",
   "achievements.comeback.name": "Zurück auf Kurs",
   "achievements.comeback.condition": "Über 4 Stunden Fokus direkt nach drei Tagen mit weniger als einer Stunde",
   // Per-layout strings (achievementLayouts/); each file owns its own keys.
@@ -340,7 +340,7 @@ export const ACHIEVEMENTS_FR: Record<AchievementsKey, string> = {
   "achievements.driftDay.name": "À la dérive",
   "achievements.driftDay.condition": "Une journée de plus de 4 heures enregistrées, moins de 3 % de concentration et plus de la moitié de distraction",
   "achievements.noDriftDay.name": "Pas une minute à la dérive",
-  "achievements.noDriftDay.condition": "Une journée de plus de 4 heures enregistrées sans aucune distraction",
+  "achievements.noDriftDay.condition": "Une journée de plus de 4 heures enregistrées, dont 2 de concentration, sans aucune distraction",
   "achievements.comeback.name": "De retour sur le cap",
   "achievements.comeback.condition": "Plus de 4 heures de concentration juste après trois jours sous une heure",
   // Per-layout strings (achievementLayouts/); each file owns its own keys.
@@ -408,7 +408,7 @@ export const ACHIEVEMENTS_JA: Record<AchievementsKey, string> = {
   "achievements.driftDay.name": "漂流の日",
   "achievements.driftDay.condition": "4時間以上記録し、集中が3%未満で気晴らしが半分を超えた日",
   "achievements.noDriftDay.name": "気晴らしゼロの日",
-  "achievements.noDriftDay.condition": "4時間以上記録し、気晴らしが1分もなかった日",
+  "achievements.noDriftDay.condition": "4時間以上記録し、2時間以上集中して、気晴らしが1分もなかった日",
   "achievements.comeback.name": "軌道に復帰",
   "achievements.comeback.condition": "集中1時間未満の日が3日続いた直後に4時間以上集中した日",
   // Per-layout strings (achievementLayouts/); each file owns its own keys.
@@ -476,7 +476,7 @@ export const ACHIEVEMENTS_PTBR: Record<AchievementsKey, string> = {
   "achievements.driftDay.name": "À deriva",
   "achievements.driftDay.condition": "Um dia com mais de 4 horas registradas, menos de 3% de foco e mais da metade em distração",
   "achievements.noDriftDay.name": "Nem um momento à deriva",
-  "achievements.noDriftDay.condition": "Um dia com mais de 4 horas registradas e nenhuma distração",
+  "achievements.noDriftDay.condition": "Um dia com mais de 4 horas registradas, 2 ou mais de foco e nenhuma distração",
   "achievements.comeback.name": "De volta ao rumo",
   "achievements.comeback.condition": "Mais de 4 horas de foco logo após três dias com menos de uma hora",
   // Per-layout strings (achievementLayouts/); each file owns its own keys.
@@ -544,7 +544,7 @@ export const ACHIEVEMENTS_ZHHANS: Record<AchievementsKey, string> = {
   "achievements.driftDay.name": "漂流之日",
   "achievements.driftDay.condition": "记录超过 4 小时，专注不足 3%，分心超过一半的一天",
   "achievements.noDriftDay.name": "毫不分心的一天",
-  "achievements.noDriftDay.condition": "记录超过 4 小时且完全没有分心的一天",
+  "achievements.noDriftDay.condition": "记录超过 4 小时、专注超过 2 小时且完全没有分心的一天",
   "achievements.comeback.name": "重回正轨",
   "achievements.comeback.condition": "连续三天专注不足 1 小时后，专注超过 4 小时的一天",
   // Per-layout strings (achievementLayouts/); each file owns its own keys.
