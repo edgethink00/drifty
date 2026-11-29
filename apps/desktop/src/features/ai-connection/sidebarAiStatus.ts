@@ -10,15 +10,20 @@ const AI_CARD_KINDS: ReadonlySet<string> = new Set(["ai", "upgrade", "trial", "t
 /**
  * The macOS sidebar names the AI connection only when the person has to act:
  * an error, a warning or setup. Connected, checking and classifying stay
- * quiet, as the filled-in timeline already shows that things work. In the
- * open sidebar an AI card above already says it, so the row steps aside;
- * the collapsed rail hides the card, so its chip stays.
+ * quiet, as the filled-in timeline already shows that things work.
+ *
+ * Setup and plan states (no issueKind) are offers, not failures: they follow
+ * the AI card. While the card is there, open or folded, nothing else shows;
+ * once the person has dismissed it, a quiet row (chip on the rail) remains.
+ * A real failure always keeps its rail chip, as the rail hides the card; in
+ * the open sidebar it steps aside for a recovery card that already says it.
  */
 export function sidebarAiStatusVisible(
-  status: Pick<AiConnectionStatus, "tone">,
+  status: Pick<AiConnectionStatus, "tone" | "issueKind">,
   { railCollapsed, cardKind }: { readonly railCollapsed: boolean; readonly cardKind: string | null },
 ): boolean {
   if (status.tone !== "error" && status.tone !== "warning") return false;
-  if (railCollapsed) return true;
-  return cardKind === null || !AI_CARD_KINDS.has(cardKind);
+  const aiCardShown = cardKind !== null && AI_CARD_KINDS.has(cardKind);
+  if (status.issueKind === null) return !aiCardShown;
+  return railCollapsed || !aiCardShown;
 }
