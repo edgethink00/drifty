@@ -6,6 +6,9 @@ import type { AchievementItem } from "../../useAchievements";
 import type { AchievementLayoutCardProps } from "../types";
 import { C15Medal, C15SpinMedal } from "./C15Medal";
 import { medalEngraving, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
+import { formatLocalizedCompactDurationFromSeconds } from "../../../../lib/formatting";
+import type { AppStepArrival } from "../../appMilestones";
+import { AppMedal, appMilestoneName, tierLabel } from "./C15Apps";
 
 /** Rows past this many arrive together, so a long first look still settles quickly. */
 const STAGGERED_ROWS = 6;
@@ -58,6 +61,45 @@ function CardFact({ item }: { readonly item: AchievementItem }) {
   );
 }
 
+/** An app's new step: its name and what it took; no share of users, since the app's name never leaves the computer. */
+function AppStory({ arrival, titleId, level }: { readonly arrival: AppStepArrival; readonly titleId?: string; readonly level: "single" | "lead" }) {
+  const { effectiveLanguage, t } = useLocalization();
+  return (
+    <div className={"c15-card__story c15-card__story--" + level}>
+      <h2 id={titleId} className="c15-card__title">{appMilestoneName(arrival.item, arrival.hours, t, effectiveLanguage)}</h2>
+      <p className="c15-card__condition">{t("achievements.c15.apps.cardBody", { name: arrival.item.source.label, tier: tierLabel(arrival.hours, effectiveLanguage) })}</p>
+    </div>
+  );
+}
+
+/** An app's new step as a row: its medal, name over its focus so far. */
+function AppCardRow({ arrival, index }: { readonly arrival: AppStepArrival; readonly index: number }) {
+  const { effectiveLanguage, t } = useLocalization();
+  return (
+    <li className="c15-cardrow" style={{ "--c15-i": Math.min(index, STAGGERED_ROWS) } as CSSProperties}>
+      <AppMedal hours={arrival.hours} small className="c15-medal c15-cardrow__medal" />
+      <span className="c15-cardrow__text">
+        <span className="c15-cardrow__name">{appMilestoneName(arrival.item, arrival.hours, t, effectiveLanguage)}</span>
+        <span className="c15-cardrow__condition">{t("achievements.c15.apps.focusTotal", { duration: formatLocalizedCompactDurationFromSeconds(arrival.item.totalSeconds, effectiveLanguage) })}</span>
+      </span>
+      <span className="c15-cardrow__fact" />
+    </li>
+  );
+}
+
+function AppSingle({ arrival, titleId }: { readonly arrival: AppStepArrival; readonly titleId: string }) {
+  const { t } = useLocalization();
+  return (
+    <>
+      <p className="c15-sr">{t("achievements.dialog.eyebrow")}</p>
+      <div className="c15-card__stage">
+        <AppMedal hours={arrival.hours} className="c15-medal c15-card__hero" />
+      </div>
+      <AppStory arrival={arrival} titleId={titleId} level="single" />
+    </>
+  );
+}
+
 function Single({ lead, titleId }: { readonly lead: AchievementItem; readonly titleId: string }) {
   const { effectiveLanguage, t } = useLocalization();
   return (
@@ -72,50 +114,67 @@ function Single({ lead, titleId }: { readonly lead: AchievementItem; readonly ti
   );
 }
 
-function Several({ lead, others, titleId }: { readonly lead: AchievementItem; readonly others: readonly AchievementItem[]; readonly titleId: string }) {
+function Several({ lead, others, apps, titleId }: { readonly lead: AchievementItem | undefined; readonly others: readonly AchievementItem[]; readonly apps: readonly AppStepArrival[]; readonly titleId: string }) {
   const { t } = useLocalization();
+  // An achievement leads when there is one; otherwise the app with the most focus does.
+  const appLead = lead ? null : apps[0] ?? null;
+  const rowApps = lead ? apps : apps.slice(1);
   return (
     <>
-      <p className="c15-sr">{t("achievements.dialog.eyebrowMany", { count: others.length + 1 })}</p>
+      <p className="c15-sr">{t("achievements.dialog.eyebrowMany", { count: others.length + apps.length + (lead ? 1 : 0) })}</p>
       <div className="c15-card__lead">
-        <C15Medal item={lead} className="c15-medal c15-card__hero c15-card__hero--lead" />
-        <Story item={lead} titleId={titleId} level="lead" />
-        <CardFact item={lead} />
+        {lead ? (
+          <>
+            <C15Medal item={lead} className="c15-medal c15-card__hero c15-card__hero--lead" />
+            <Story item={lead} titleId={titleId} level="lead" />
+            <CardFact item={lead} />
+          </>
+        ) : appLead ? (
+          <>
+            <AppMedal hours={appLead.hours} className="c15-medal c15-card__hero c15-card__hero--lead" />
+            <AppStory arrival={appLead} titleId={titleId} level="lead" />
+            <span className="c15-cardrow__fact" />
+          </>
+        ) : null}
       </div>
       <section className="c15-card__rows" aria-labelledby={titleId + "-also"}>
         <h3 id={titleId + "-also"} className="c15-card__rows-label">{t("achievements.dialog.alsoEarned")}</h3>
         <ol className="c15-cardrows">
           {others.map((item, index) => <CardRow key={item.definition.id} item={item} index={index} />)}
+          {rowApps.map((arrival, index) => <AppCardRow key={arrival.item.source.key} arrival={arrival} index={others.length + index} />)}
         </ol>
       </section>
     </>
   );
 }
 
-function FirstLook({ ordered, titleId }: { readonly ordered: readonly AchievementItem[]; readonly titleId: string }) {
+function FirstLook({ ordered, apps, titleId }: { readonly ordered: readonly AchievementItem[]; readonly apps: readonly AppStepArrival[]; readonly titleId: string }) {
   const { t } = useLocalization();
   return (
     <>
       <div className="c15-card__look">
         {/* The title already says what this is; the word over it stays for screen readers. */}
         <p className="c15-sr">{t("achievements.dialog.firstLookEyebrow")}</p>
-        <h2 id={titleId} className="c15-card__title c15-card__title--look">{t("achievements.dialog.firstLookTitle", { count: ordered.length })}</h2>
+        <h2 id={titleId} className="c15-card__title c15-card__title--look">{t("achievements.dialog.firstLookTitle", { count: ordered.length + apps.length })}</h2>
         <p className="c15-card__condition">{t("achievements.dialog.firstLookBody")}</p>
       </div>
       <ol className="c15-cardrows c15-cardrows--look">
         {ordered.map((item, index) => <CardRow key={item.definition.id} item={item} index={index} />)}
+        {apps.map((arrival, index) => <AppCardRow key={arrival.item.source.key} arrival={arrival} index={ordered.length + index} />)}
       </ol>
     </>
   );
 }
 
-export function C15Card({ ordered, lead, others, showFirstLook, titleId, onClose, onView }: AchievementLayoutCardProps) {
+export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, onClose, onView }: AchievementLayoutCardProps) {
   const { t } = useLocalization();
+  const total = ordered.length + apps.length;
   return (
     <>
-      {showFirstLook ? <FirstLook ordered={ordered} titleId={titleId} />
-        : others.length > 0 ? <Several lead={lead} others={others} titleId={titleId} />
-          : <Single lead={lead} titleId={titleId} />}
+      {showFirstLook ? <FirstLook ordered={ordered} apps={apps} titleId={titleId} />
+        : total > 1 ? <Several lead={lead} others={others} apps={apps} titleId={titleId} />
+          : lead ? <Single lead={lead} titleId={titleId} />
+            : apps[0] ? <AppSingle arrival={apps[0]} titleId={titleId} /> : null}
       <div className="c15-card__actions">
         <button type="button" className="modal-btn modal-btn--ghost" onClick={onClose}>{t("achievements.dialog.close")}</button>
         <button type="button" className="modal-btn modal-btn--primary" onClick={onView}>{t("achievements.dialog.view")}</button>

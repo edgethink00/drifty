@@ -191,6 +191,7 @@ export function TrendsPage({
       {visibleTab === "achievements" && achievements ? (
         <AchievementsPanel
           snapshot={achievements}
+          appIcons={appIcons}
           onRetry={onAchievementsRetry ?? noop}
           onOpenDay={onOpenAchievementDay ?? noop}
           onSeen={onAchievementsSeen ?? noop}

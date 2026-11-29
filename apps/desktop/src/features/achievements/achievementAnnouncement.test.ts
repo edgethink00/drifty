@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AchievementId } from "./achievementCatalog";
-import { achievementAnnouncement } from "./achievementAnnouncement";
+import { withAppArrivals, achievementAnnouncement } from "./achievementAnnouncement";
 import type { AchievementRarity } from "./achievementRarity";
 import { EMPTY_ACHIEVEMENT_STORE } from "./achievementStore";
 import { buildAchievementItems } from "./useAchievements";
@@ -59,5 +59,20 @@ describe("achievementAnnouncement", () => {
   it("treats a single first find like any new achievement", () => {
     const items = itemsWith(["firstFlow"], { firstFlow: 71 });
     expect(achievementAnnouncement(items, ["firstFlow"], true)).toBeNull();
+  });
+});
+
+describe("withAppArrivals", () => {
+  const app = { source: { key: "fixture-editor", label: "Fixture Editor", appName: "Fixture Editor", bundleId: null, domain: null }, totalSeconds: 260 * 3600, tier: 250 as const, reached: [], next: 500 as const, share: 0.04 };
+
+  it("gives every new step of focus with an app the card, with or without an achievement", () => {
+    expect(withAppArrivals(null, [{ item: app, hours: 250 }], false)).toEqual({ ids: [], firstLook: false, apps: ["fixture-editor"] });
+    expect(withAppArrivals({ ids: ["flow180"], firstLook: false }, [{ item: app, hours: 250 }], false)).toEqual({ ids: ["flow180"], firstLook: false, apps: ["fixture-editor"] });
+  });
+
+  it("gathers the steps the first check found into a first look, and leaves the card alone without any", () => {
+    expect(withAppArrivals({ ids: ["flow180"], firstLook: false }, [{ item: app, hours: 250 }], true)?.firstLook).toBe(true);
+    expect(withAppArrivals(null, [{ item: app, hours: 250 }], true)?.firstLook).toBe(false);
+    expect(withAppArrivals(null, [], true)).toBeNull();
   });
 });
