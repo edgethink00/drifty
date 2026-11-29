@@ -589,6 +589,23 @@ describe("useCloudBillingController", () => {
     expect(billingMocks.createIndividualCheckout).toHaveBeenCalledWith("monthly", quote);
   });
 
+  it("keeps the price quote across a token refresh for the same account", async () => {
+    billingMocks.fetchBillingEntitlement.mockResolvedValue({ success: true, data: {
+      plan: "individual", status: "locked", canUseApp: false, trialEndsAt: null,
+      currentPeriodEnd: null, lockedReason: "trial_expired",
+    } });
+    const { rerender } = renderHook(({ user }) => useCloudBillingController({
+      hasRequiredAccountAuth: true, isSupabaseConfigured: true, shouldCheckBillingEntitlement: true,
+      user, onAuthRequired: vi.fn(),
+    }), { initialProps: { user: signedInUser } });
+    await waitFor(() => expect(billingMocks.fetchIndividualPricingQuote).toHaveBeenCalledTimes(1));
+
+    // Supabase hands over a fresh user object on every token refresh.
+    rerender({ user: { ...signedInUser } });
+    await act(async () => {});
+    expect(billingMocks.fetchIndividualPricingQuote).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["creation", "native_open"] as const)("does not record checkout exposure after %s failure", async (failure) => {
     billingMocks.fetchBillingEntitlement.mockResolvedValue({ success: true, data: {
       plan: "individual", status: "locked", canUseApp: false, trialEndsAt: null, currentPeriodEnd: null, lockedReason: "trial_expired",

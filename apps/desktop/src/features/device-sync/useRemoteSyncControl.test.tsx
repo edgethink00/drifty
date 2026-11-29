@@ -3,7 +3,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeRemoteSyncControl, dismissRemoteSyncControl, pollRemoteSyncControl } from "./deviceSyncApi";
 import { markRemoteSyncDismissal, readRemoteSyncDismissal } from "./remoteSyncDismissal";
-import { useRemoteSyncControl } from "./useRemoteSyncControl";
+import {
+  REMOTE_SYNC_BACKGROUND_POLL_MS, REMOTE_SYNC_POLL_MS, REMOTE_SYNC_REFUSED_BACKOFF_MS, useRemoteSyncControl,
+} from "./useRemoteSyncControl";
 
 vi.mock("../../lib/api/previewData", () => ({ shouldUsePreviewData: () => false }));
 vi.mock("./deviceSyncApi", () => ({
@@ -115,5 +117,67 @@ describe("remote sync receiver", () => {
     renderHook(() => useRemoteSyncControl({ active: true, accountId: "a", enabled: true, getLocalRevision: () => 0, onEnable, onDisable }));
     await waitFor(() => expect(onEnable).toHaveBeenCalledWith(3, expect.any(Function)));
     expect(onDisable).not.toHaveBeenCalled();
+  });
+
+  describe("call budget", () => {
+    let focused = true;
+    beforeEach(() => {
+      vi.useFakeTimers();
+      focused = true;
+      vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+      vi.mocked(pollRemoteSyncControl).mockResolvedValue({ requestId: null });
+    });
+    afterEach(() => vi.useRealTimers());
+    const listen = () => renderHook(() => useRemoteSyncControl({
+      active: true, accountId: "a", enabled: true, getLocalRevision: () => 0, onEnable: vi.fn(), onDisable: vi.fn(),
+    }));
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    it("checks every 30 seconds only while Drifty is in front", async () => {
+      listen();
+      await advance(0);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(1);
+      await advance(REMOTE_SYNC_POLL_MS * 2);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(3);
+
+      focused = false;
+      await advance(REMOTE_SYNC_BACKGROUND_POLL_MS - REMOTE_SYNC_POLL_MS);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(3);
+      await advance(REMOTE_SYNC_POLL_MS);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(4);
+      await advance(REMOTE_SYNC_BACKGROUND_POLL_MS);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(5);
+    });
+
+    it("checks at once when Drifty comes back to the front", async () => {
+      focused = false;
+      listen();
+      await advance(REMOTE_SYNC_POLL_MS);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(1);
+      focused = true;
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(2);
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops asking after the server refuses this computer", async () => {
+      vi.mocked(pollRemoteSyncControl).mockRejectedValueOnce(Object.assign(new Error("Device limit"), { status: 402 }));
+      listen();
+      await advance(0);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(1);
+      await advance(REMOTE_SYNC_REFUSED_BACKOFF_MS - REMOTE_SYNC_POLL_MS);
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(1);
+      await advance(REMOTE_SYNC_POLL_MS);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the 30 second cadence after a transient failure", async () => {
+      vi.mocked(pollRemoteSyncControl).mockRejectedValueOnce(Object.assign(new Error("Unavailable"), { status: 503 }));
+      listen();
+      await advance(REMOTE_SYNC_POLL_MS);
+      expect(pollRemoteSyncControl).toHaveBeenCalledTimes(2);
+    });
   });
 });

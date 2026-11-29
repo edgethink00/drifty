@@ -238,7 +238,7 @@ export function useCloudBillingController({
   }, [hasRequiredAccountAuth, isSupabaseConfigured, t, user]);
 
   const refreshIndividualPricingQuote = useCallback(async (): Promise<IndividualPricingQuote | null> => {
-    if (!shouldCheckBillingEntitlement || !user || !hasRequiredAccountAuth
+    if (!shouldCheckBillingEntitlement || !user?.id || !hasRequiredAccountAuth
       || !canStartIndividualCheckout(billingEntitlement)) {
       individualPricingQuoteRequestRef.current += 1;
       setIndividualPricingQuote(null);
@@ -265,7 +265,9 @@ export function useCloudBillingController({
     billingEntitlement?.status,
     hasRequiredAccountAuth,
     shouldCheckBillingEntitlement,
-    user,
+    // The account id, not the user object: every hourly token refresh hands
+    // over a new object, and each quote is a billed Edge Function call.
+    user?.id,
   ]);
 
   const refreshBillingEntitlement = useCallback(async (): Promise<BillingEntitlement | null> => {
