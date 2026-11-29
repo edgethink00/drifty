@@ -1135,7 +1135,8 @@
 
 .content--team .team-pending-invite {
   width: 100%;
-  max-width: 46rem;
+  /* Full width under the page title, like the start card it replaces. */
+  max-width: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
