@@ -6,6 +6,11 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::shell_action::{self, app_menu_id, ShellAction};
 use crate::tray::{latest_tray_language, TrayLanguage};
 
+/// The product manual, in English for every language until it is translated.
+pub(crate) const DRIFTY_GUIDE_URL: &str = "https://docs.drifty.so/";
+/// The same Discord invite as Settings › Community.
+pub(crate) const DRIFTY_COMMUNITY_URL: &str = "https://discord.gg/NxcubTe2KD";
+
 struct LocalizedItem {
     item: MenuItemKind<tauri::Wry>,
     english: &'static str,
@@ -69,7 +74,13 @@ pub(crate) fn setup_app_menu(app: &AppHandle) -> tauri::Result<()> {
     let (view_submenu, view_localized) = build_view_submenu(app, language)?;
     replace_default_submenu(&menu, "View", &view_submenu)?;
     localized.extend(view_localized);
+    let (help_submenu, help_localized) = build_help_submenu(app, language)?;
+    replace_default_submenu(&menu, "Help", &help_submenu)?;
+    localized.extend(help_localized);
     menu.set_as_app_menu()?;
+    // AppKit adds its search field to the submenu registered as the Help menu.
+    #[cfg(target_os = "macos")]
+    help_submenu.set_as_help_menu_for_nsapp()?;
     app.manage(AppMenuState(Mutex::new(AppMenu {
         _menu: menu,
         localized,
@@ -79,6 +90,13 @@ pub(crate) fn setup_app_menu(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub(crate) fn handle_app_menu_event(app: &AppHandle, id: &str) {
+    if let Some(url) = help_link_url(id) {
+        use tauri_plugin_opener::OpenerExt;
+        if let Err(error) = app.opener().open_url(url, None::<&str>) {
+            eprintln!("could not open {url} from the Help menu: {error}");
+        }
+        return;
+    }
     let Some(action) = ShellAction::from_app_menu_id(id) else {
         return;
     };
@@ -168,6 +186,86 @@ fn replace_default_submenu(
         None => menu.append(replacement)?,
     }
     Ok(())
+}
+
+/// Help › Drifty Guide and Community open in the browser.
+fn help_link_url(id: &str) -> Option<&'static str> {
+    match id {
+        app_menu_id::HELP_GUIDE => Some(DRIFTY_GUIDE_URL),
+        app_menu_id::HELP_COMMUNITY => Some(DRIFTY_COMMUNITY_URL),
+        _ => None,
+    }
+}
+
+/// Help keeps macOS's search field (it comes with any submenu titled Help)
+/// and adds the manual, feedback and the community.
+fn build_help_submenu(
+    app: &AppHandle,
+    language: TrayLanguage,
+) -> tauri::Result<(Submenu<tauri::Wry>, Vec<LocalizedItem>)> {
+    let guide = MenuItem::with_id(
+        app,
+        app_menu_id::HELP_GUIDE,
+        language.pick("Drifty Guide", "Drifty 사용 설명서", "Guía de Drifty"),
+        true,
+        None::<&str>,
+    )?;
+    let feedback = MenuItem::with_id(
+        app,
+        app_menu_id::HELP_SEND_FEEDBACK,
+        language.pick("Send Feedback…", "피드백 보내기…", "Enviar comentarios…"),
+        true,
+        None::<&str>,
+    )?;
+    let community = MenuItem::with_id(
+        app,
+        app_menu_id::HELP_COMMUNITY,
+        language.pick("Community", "커뮤니티", "Comunidad"),
+        true,
+        None::<&str>,
+    )?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let submenu = Submenu::with_id_and_items(
+        app,
+        app_menu_id::HELP_SUBMENU,
+        "Help",
+        true,
+        &[&guide, &separator, &feedback, &community],
+    )?;
+    let localized = vec![
+        LocalizedItem {
+            item: MenuItemKind::MenuItem(guide),
+            english: "Drifty Guide",
+            korean: "Drifty 사용 설명서",
+            spanish: "Guía de Drifty",
+        },
+        LocalizedItem {
+            item: MenuItemKind::MenuItem(feedback),
+            english: "Send Feedback…",
+            korean: "피드백 보내기…",
+            spanish: "Enviar comentarios…",
+        },
+        LocalizedItem {
+            item: MenuItemKind::MenuItem(community),
+            english: "Community",
+            korean: "커뮤니티",
+            spanish: "Comunidad",
+        },
+    ];
+    Ok((submenu, localized))
+}
+
+#[cfg(test)]
+mod help_menu_tests {
+    use super::*;
+
+    #[test]
+    fn help_links_open_the_guide_and_the_community_only() {
+        assert_eq!(help_link_url(app_menu_id::HELP_GUIDE), Some(DRIFTY_GUIDE_URL));
+        assert_eq!(help_link_url(app_menu_id::HELP_COMMUNITY), Some(DRIFTY_COMMUNITY_URL));
+        assert_eq!(help_link_url(app_menu_id::HELP_SEND_FEEDBACK), None);
+        assert_eq!(help_link_url(app_menu_id::SETTINGS), None);
+    }
 }
 
 fn build_view_submenu(

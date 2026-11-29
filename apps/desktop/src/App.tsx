@@ -6144,7 +6144,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     if (!isTauriRuntime()) return;
     let disposed = false;
     const unlisteners: Array<() => void> = [];
-    for (const [event, handler] of [["app-menu-navigate-back", navigateBack], ["app-menu-navigate-forward", navigateForward]] as const) {
+    const openFeedbackFromHelpMenu = () => setFeedbackEntryPoint("help_menu");
+    for (const [event, handler] of [
+      ["app-menu-navigate-back", navigateBack],
+      ["app-menu-navigate-forward", navigateForward],
+      ["app-menu-send-feedback", openFeedbackFromHelpMenu],
+    ] as const) {
       void listen(event, handler).then((nextUnlisten) => {
         if (disposed) cleanupTauriEventListener(nextUnlisten);
         else unlisteners.push(nextUnlisten);

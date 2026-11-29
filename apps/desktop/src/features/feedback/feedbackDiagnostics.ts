@@ -44,7 +44,7 @@ const SITE_CONTEXT_MIN_SEGMENTS = 5;
 const SITE_CONTEXT_LOW_RATIO = 0.5;
 const OTHER_KEY = "other";
 
-export type FeedbackEntryPoint = "account_menu" | "settings_sidebar";
+export type FeedbackEntryPoint = "account_menu" | "settings_sidebar" | "help_menu";
 
 export type FeedbackAiSetupInput = {
   readonly provider: LocalAiProvider;
