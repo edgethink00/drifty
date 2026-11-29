@@ -61,7 +61,7 @@ export function PrivacySettingsSection({
             <div className="desc">{t("settings.privacy.deleteDescription")}</div>
           </div>
           <div className="ctrl">
-            <button className="settings-btn danger" type="button" onClick={() => { setDeletionResult(null); setDeleteModalOpen(true); }}>
+            <button className="settings-btn danger settings-btn--danger-entry" type="button" onClick={() => { setDeletionResult(null); setDeleteModalOpen(true); }}>
               {t("settings.privacy.deleteAction")}
             </button>
           </div>
