@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { cleanupTauriEventListener, type TauriEventUnlisten } from "../tauriEventCleanup";
 
 /**
  * macOS notification permission and delivery through UNUserNotificationCenter
@@ -49,3 +51,22 @@ export async function sendNativeNotification(notification: {
   return invoke<NativeNotificationSendOutcome>("native_notification_send", { ...notification });
 }
 
+/** Native side: emitted with the notification's identifier when a Drifty notification is clicked. */
+const NATIVE_NOTIFICATION_OPENED_EVENT = "native-notification-opened";
+
+/** Calls onOpened with the identifier of each clicked notification; returns the cleanup. */
+export function listenForNativeNotificationOpened(onOpened: (identifier: string) => void): () => void {
+  if (!isTauriRuntime()) return () => undefined;
+  let cancelled = false;
+  let unlisten: TauriEventUnlisten | null = null;
+  void listen<unknown>(NATIVE_NOTIFICATION_OPENED_EVENT, ({ payload }) => {
+    if (!cancelled && typeof payload === "string") onOpened(payload);
+  }).then((nextUnlisten) => {
+    if (cancelled) cleanupTauriEventListener(nextUnlisten);
+    else unlisten = nextUnlisten;
+  }).catch(() => undefined);
+  return () => {
+    cancelled = true;
+    cleanupTauriEventListener(unlisten);
+  };
+}

@@ -30,9 +30,14 @@ export const POSTHOG_EVENT_NAMES = [
   "app_update",
   "github_star_prompt",
   "achievement_action",
+  "day_review_notification",
 ] as const;
 
 export type PostHogEventName = (typeof POSTHOG_EVENT_NAMES)[number];
+
+/** How the evening Day Review notification went; "opened" is a click on it (macOS). */
+export const DAY_REVIEW_NOTIFICATION_OUTCOMES = ["sent", "denied", "permission_unanswered", "failed", "opened"] as const;
+export const DAY_REVIEW_NOTIFICATION_ROUTES = ["native", "plugin"] as const;
 
 export const APP_SURFACES = ["dashboard", "agents", "classification", "projects", "history", "trends", "leaderboard", "profile", "team", "settings", "onboarding", "billing", "auth"] as const;
 export const DASHBOARD_PERIODS = ["day", "week", "month"] as const;
@@ -470,6 +475,10 @@ export const POSTHOG_EVENT_PROPERTY_ALLOWLIST: {
     action: GITHUB_STAR_PROMPT_ACTIONS,
     placement: GITHUB_STAR_PROMPT_PLACEMENTS,
     method: GITHUB_STAR_PROMPT_METHODS,
+  },
+  day_review_notification: {
+    outcome: DAY_REVIEW_NOTIFICATION_OUTCOMES,
+    route: DAY_REVIEW_NOTIFICATION_ROUTES,
   },
   achievement_action: {
     action: ACHIEVEMENT_ACTIONS,
