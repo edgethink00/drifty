@@ -5,7 +5,7 @@ import type { Translate } from "../../../localization/translate";
 import type { AchievementId } from "../../achievementCatalog";
 import { reportAchievementDetailOpened } from "../../achievementAnalytics";
 import type { AlmostThereEntry } from "../../achievementCollection";
-import { achievementGridVariant, type AchievementGridVariant } from "../../achievementDesignReview";
+import { useAchievementGridVariant, type AchievementGridVariant } from "../../achievementDesignReview";
 import { achievementName } from "../../achievementCopy";
 import { progressNote } from "../../achievementProgress";
 import { achievementRowParts } from "../../achievementRows";
@@ -111,7 +111,7 @@ function C15Loading({ label }: { readonly label: string }) {
 export function C15Tab({ model }: AchievementLayoutTabProps) {
   const { t } = useLocalization();
   const { status, items, failedEmpty, choose, isNew, onOpenDay, onRetry } = model;
-  const variant = achievementGridVariant();
+  const variant = useAchievementGridVariant();
   const parts = useMemo(() => achievementRowParts(items, { almost: C15_GOALS_SHOWN, earned: "most" }), [items]);
   const [popupId, setPopupId] = useState<AchievementId | null>(null);
 
