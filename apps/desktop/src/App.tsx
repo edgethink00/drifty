@@ -494,7 +494,8 @@ import {
   endOfDayReviewValueToMinute,
   resolveInitialEndOfDayReviewMinute,
 } from "./features/companion/endOfDayReviewSchedule";
-import { sendDayReviewNotification } from "./features/companion/dayReviewNotification";
+import { reportDayReviewNotificationOpened, sendDayReviewNotification } from "./features/companion/dayReviewNotification";
+import { listenForNativeNotificationOpened } from "./lib/api/nativeNotificationClient";
 import {
   acknowledgeDayReview,
   isDayReviewUserActive,
@@ -4109,6 +4110,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       isMock: true,
     }).then((event) => sendDayReviewNotification(event, companionLanguage));
   }, [buildEndOfDayReviewEvent, companionLanguage, isDevModeActive, segments, selectedDay, startOfDayMinutes]);
+
+  useEffect(() => listenForNativeNotificationOpened(reportDayReviewNotificationOpened), []);
 
   const recordDriftInteraction = useCallback((interaction: DriftAlarmInteraction) => {
     setDriftAlarmInteractions(recordDriftAlarmInteraction(interaction));

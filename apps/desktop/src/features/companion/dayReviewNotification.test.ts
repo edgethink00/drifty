@@ -5,9 +5,12 @@ import type { EndOfDayReviewEvent } from "./endOfDayReviewModel";
 const pluginMocks = vi.hoisted(() => ({ invoke: vi.fn(), label: "main" }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ label: pluginMocks.label }) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: pluginMocks.invoke }));
+const capturePostHogEvent = vi.hoisted(() => vi.fn());
+vi.mock("../../lib/analytics/posthogClient", () => ({ capturePostHogEvent }));
 
 const {
   buildDayReviewNotification,
+  reportDayReviewNotificationOpened,
   sendDayReviewNotification,
 } = await import("./dayReviewNotification");
 
@@ -122,6 +125,28 @@ describe("Day Review notification", () => {
     Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
     await expect(sendDayReviewNotification(review, "en")).resolves.toBe("unavailable");
   });
+  it("reports how each real delivery went, without its content, and nothing for a preview", async () => {
+    capturePostHogEvent.mockClear();
+    pluginMocks.invoke.mockResolvedValueOnce("sent");
+    await sendDayReviewNotification(review, "en");
+    pluginMocks.invoke.mockResolvedValueOnce("notDetermined");
+    await sendDayReviewNotification(review, "en");
+    pluginMocks.invoke.mockResolvedValueOnce("unavailable");
+    await sendDayReviewNotification(review, "en");
+    pluginMocks.invoke.mockResolvedValueOnce("sent");
+    await sendDayReviewNotification({ ...review, isMock: true }, "en");
+    expect(capturePostHogEvent.mock.calls).toEqual([
+      ["day_review_notification", { outcome: "sent", route: "native" }],
+      ["day_review_notification", { outcome: "permission_unanswered", route: "native" }],
+      ["day_review_notification", { outcome: "sent", route: "plugin" }],
+    ]);
+
+    capturePostHogEvent.mockClear();
+    reportDayReviewNotificationOpened("drifty.day-review.2026-08-02");
+    reportDayReviewNotificationOpened("drifty.drift-alarm.1");
+    expect(capturePostHogEvent.mock.calls).toEqual([["day_review_notification", { outcome: "opened", route: "native" }]]);
+  });
+
   it("cancels after module preparation without invoking the OS", async () => {
     const commit = vi.fn(() => false);
     await expect(sendDayReviewNotification(review, "en", commit)).resolves.toBe("cancelled");
