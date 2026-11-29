@@ -100,6 +100,14 @@ const GOOGLE_OAUTH_CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 export const GOOGLE_OAUTH_HANDOFF_TIMEOUT_MS = 5 * 60 * 1000;
 export const GOOGLE_OAUTH_OPERATION_TIMEOUT_MS = 20 * 1000;
 export const AUTH_CONNECTION_PROBE_TIMEOUT_MS = 20 * 1000;
+/**
+ * A brief network drop (Wi-Fi roaming, a VPN reconnecting, sleep/wake) fires
+ * offline and online within seconds. Treating every blip as an outage turned
+ * cloud features off and on, and each turn reloaded billing, sync and invites;
+ * one desktop on a flapping network re-read its plan every 80 seconds all day.
+ * Only an offline state that lasts this long counts.
+ */
+export const CLOUD_OFFLINE_GRACE_MS = 15 * 1000;
 export const SAVED_SIGN_IN_RECOVERY_INTERVAL_MS = 60 * 1000;
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -1567,8 +1575,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void recoverSavedSignIn();
     }, SAVED_SIGN_IN_RECOVERY_INTERVAL_MS);
 
-    const handleOffline = () => updateCloudConnectionStatus("offline");
+    let offlineGraceTimer: number | null = null;
+    const clearOfflineGrace = () => {
+      if (offlineGraceTimer === null) return;
+      window.clearTimeout(offlineGraceTimer);
+      offlineGraceTimer = null;
+    };
+    const handleOffline = () => {
+      if (offlineGraceTimer !== null) return;
+      offlineGraceTimer = window.setTimeout(() => {
+        offlineGraceTimer = null;
+        if (isNavigatorOffline()) updateCloudConnectionStatus("offline");
+      }, CLOUD_OFFLINE_GRACE_MS);
+    };
     const handleOnline = () => {
+      clearOfflineGrace();
+      // A network change the cloud connection never noticed needs no new
+      // check; one would only flip it to "checking" and back.
+      if (cloudConnectionStatusRef.current === "online") return;
       void retryCloudConnection();
     };
     window.addEventListener("offline", handleOffline);
@@ -1584,6 +1608,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearInitializationTimeout();
       window.clearInterval(savedSignInRecoveryInterval);
       if (savedSignInRecoveryRef.current === recoverSavedSignIn) savedSignInRecoveryRef.current = null;
+      clearOfflineGrace();
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("online", handleOnline);
       subscription.unsubscribe();
