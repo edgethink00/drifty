@@ -17,11 +17,12 @@ export type RecordsExportRow = {
   readonly category: string;
   readonly category_name: string;
   readonly productivity: string;
+  readonly device: string;
 };
 
 export const RECORDS_EXPORT_COLUMNS: readonly (keyof RecordsExportRow)[] = [
   "started_at", "ended_at", "duration_seconds", "app", "bundle_id", "window_title", "browser",
-  "site", "page_title", "url", "category", "category_name", "productivity",
+  "site", "page_title", "url", "category", "category_name", "productivity", "device",
 ];
 
 /** Calendar days, inclusive. `all` reaches back to the first record. */
@@ -54,15 +55,37 @@ export async function collectExportSegments(
   return segments.sort((left, right) => left.startedAt.localeCompare(right.startedAt) || left.id.localeCompare(right.id));
 }
 
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/**
+ * The tracker stores UTC instants. A spreadsheet shows the cell as written, so
+ * each time is written in this computer's local time with its offset:
+ * 2026-11-30T10:20:00+09:00 reads as the hour it happened and still names the
+ * exact instant. A value that does not parse is kept as it is.
+ */
+export function localTimestamp(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const offset = -date.getTimezoneOffset();
+  const sign = offset >= 0 ? "+" : "-";
+  const zone = sign + pad(Math.floor(Math.abs(offset) / 60)) + ":" + pad(Math.abs(offset) % 60);
+  return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate())
+    + "T" + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds()) + zone;
+}
+
+/** With device sync on, the timeline also holds the user's other computers; each row names its device. */
 export function exportRows(
   segments: readonly ActivitySegment[],
   categoryName: (category: string) => string,
+  deviceName: (deviceId: string | null | undefined) => string = () => "",
 ): RecordsExportRow[] {
   return segments.map((segment) => {
     const category = segment.classification?.category ?? "unknown";
     return {
-      started_at: segment.startedAt,
-      ended_at: segment.endedAt,
+      started_at: localTimestamp(segment.startedAt),
+      ended_at: localTimestamp(segment.endedAt),
       duration_seconds: Math.round(segment.durationSeconds),
       app: segment.appName,
       bundle_id: segment.bundleId ?? "",
@@ -74,6 +97,7 @@ export function exportRows(
       category,
       category_name: categoryName(category),
       productivity: segment.classification?.productivity ?? "",
+      device: deviceName(segment.deviceId),
     };
   });
 }

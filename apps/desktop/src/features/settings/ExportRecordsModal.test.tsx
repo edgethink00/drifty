@@ -29,6 +29,7 @@ describe("ExportRecordsModal", () => {
     expect(fileName).toMatch(/^drifty-records-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
     expect(contents.startsWith("\uFEFFstarted_at,")).toBe(true);
     expect(contents).toContain('"Plan, draft"');
+    expect(contents).toContain(",workspace,Workspace,focus,This device\r\n");
     expect(await screen.findByText("Saved 1 records to Downloads as drifty-records-x.csv.")).toBeTruthy();
   });
 

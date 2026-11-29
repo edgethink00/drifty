@@ -14,6 +14,7 @@ import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { localizedCategoryLabel } from "../localization/activityTranslations";
 import { useLocalization } from "../localization/LocalizationContext";
 import { isWindowsHost } from "../onboarding/cliInstall";
+import { buildRemoteDeviceLabels } from "../device-sync/deviceTimelineLabels";
 import { SettingsSelect } from "./SettingsSelect";
 import type { SettingsSelectOption } from "./SettingsSelect";
 import {
@@ -43,7 +44,15 @@ function exportRange(preset: RangePreset, customStart: string, customEnd: string
 }
 
 /** Settings › Privacy & Data › Export your records: a period of activity as a CSV or JSON file in Downloads. */
-export function ExportRecordsModal({ onClose }: { readonly onClose: () => void }) {
+type ExportRecordsModalProps = {
+  readonly onClose: () => void;
+  /** Names of the user's other synced computers, keyed by device id. */
+  readonly deviceLabelById?: ReadonlyMap<string, string>;
+};
+
+const NO_DEVICE_LABELS: ReadonlyMap<string, string> = new Map();
+
+export function ExportRecordsModal({ onClose, deviceLabelById = NO_DEVICE_LABELS }: ExportRecordsModalProps) {
   const { t } = useLocalization();
   const rangeOptions: readonly SettingsSelectOption<RangePreset>[] = [
     { value: "today", label: t("settings.deleteHistory.today") },
@@ -80,12 +89,17 @@ export function ExportRecordsModal({ onClose }: { readonly onClose: () => void }
         setError(t("settings.exportRecords.empty"));
         return;
       }
-      const rows = exportRows(segments, (category) => localizedCategoryLabel(category as ActivityCategory, t));
+      const remoteLabels = buildRemoteDeviceLabels(deviceLabelById, null, [segments], (number) => t("dashboard.syncedDevice", { number }));
+      const rows = exportRows(
+        segments,
+        (category) => localizedCategoryLabel(category as ActivityCategory, t),
+        (deviceId) => (deviceId ? remoteLabels.get(deviceId) ?? deviceId : t("dashboard.thisMac")),
+      );
       const fileName = recordsExportFileName(range, today, format);
       const contents = format === "csv"
         // A byte-order mark lets spreadsheet apps read Korean and other non-Latin titles.
         ? "\uFEFF" + recordsToCsv(rows)
-        : recordsToJson(rows, { start: range.start ?? segments[0].startedAt.slice(0, 10), end: range.end ?? today }, new Date().toISOString());
+        : recordsToJson(rows, { start: range.start ?? localDateKey(new Date(segments[0].startedAt)), end: range.end ?? today }, new Date().toISOString());
       const savedPath = await saveRecordsExport(fileName, contents);
       const savedName = savedPath ? savedPath.split(/[\\/]/).pop() ?? fileName : fileName;
       setResult({ count: rows.length, fileName: savedName, savedPath });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ActivitySegment, TimelinePage } from "@drifty/domain";
 
-import { collectExportSegments, exportRows, recordsExportFileName, recordsToCsv, recordsToJson } from "./recordsExport";
+import { collectExportSegments, exportRows, localTimestamp, recordsExportFileName, recordsToCsv, recordsToJson } from "./recordsExport";
 
 function segment(id: string, startedAt: string, extra: Partial<ActivitySegment> = {}): ActivitySegment {
   return {
@@ -37,10 +37,28 @@ describe("recordsToCsv", () => {
       segment("a", "2026-11-01T09:00:00", { windowTitle: 'Plan, "draft"\nv2', siteDomain: "example.com", siteUrl: "https://example.com/a?b=1,2" }),
     ], () => "Workspace");
     const csv = recordsToCsv(rows);
-    expect(csv.split("\r\n")[0]).toBe("started_at,ended_at,duration_seconds,app,bundle_id,window_title,browser,site,page_title,url,category,category_name,productivity");
+    expect(csv.split("\r\n")[0]).toBe("started_at,ended_at,duration_seconds,app,bundle_id,window_title,browser,site,page_title,url,category,category_name,productivity,device");
     expect(csv).toContain('"Plan, ""draft""\nv2"');
     expect(csv).toContain('"https://example.com/a?b=1,2"');
-    expect(csv).toContain(",workspace,Workspace,focus\r\n");
+    expect(csv).toContain(",workspace,Workspace,focus,\r\n");
+  });
+});
+
+describe("exportRows", () => {
+  it("writes UTC instants as local time with the offset, to the second", () => {
+    const written = localTimestamp("2026-11-01T01:00:00.123456+00:00");
+    expect(written).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/);
+    expect(new Date(written).getTime()).toBe(Date.parse("2026-11-01T01:00:00Z"));
+    expect(localTimestamp("not a time")).toBe("not a time");
+  });
+
+  it("names this computer and each synced computer", () => {
+    const rows = exportRows(
+      [segment("a", "2026-11-01T09:00:00"), segment("b", "2026-11-01T10:00:00", { deviceId: "pc-1" })],
+      () => "Workspace",
+      (deviceId) => (deviceId ? "Office PC" : "This device"),
+    );
+    expect(rows.map((row) => row.device)).toEqual(["This device", "Office PC"]);
   });
 });
 

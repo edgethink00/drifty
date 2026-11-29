@@ -21,6 +21,8 @@ type PrivacySettingsSectionProps = {
   readonly onHistoryDeleted?: () => Promise<void> | void;
   readonly deviceSyncEnabled?: boolean;
   readonly screenContextClient?: ScreenContextClient;
+  /** Names of the user's other synced computers, for the export's device column. */
+  readonly deviceLabelById?: ReadonlyMap<string, string>;
 };
 
 /** Everyday privacy controls stay visible; sharing explanations and the analytics
@@ -29,6 +31,7 @@ export function PrivacySettingsSection({
   onHistoryDeleted,
   deviceSyncEnabled = false,
   screenContextClient,
+  deviceLabelById,
 }: PrivacySettingsSectionProps = {}) {
   const { t } = useLocalization();
   const [deletionResult, setDeletionResult] = useState<DeleteHistoryRangeResult | null>(null);
@@ -87,7 +90,7 @@ export function PrivacySettingsSection({
         {aiDetailsOpen ? <AiPrivacyDetailsModal onClose={() => setAiDetailsOpen(false)} /> : null}
       </ModalPresence>
       <ModalPresence>
-        {exportModalOpen ? <ExportRecordsModal onClose={() => setExportModalOpen(false)} /> : null}
+        {exportModalOpen ? <ExportRecordsModal deviceLabelById={deviceLabelById} onClose={() => setExportModalOpen(false)} /> : null}
       </ModalPresence>
       <ModalPresence>
         {deleteModalOpen ? (
