@@ -3,7 +3,7 @@ import { ACHIEVEMENT_GROUPS, type AchievementGroup, type AchievementId } from ".
 import { reportAchievementsTabOpened } from "./achievementAnalytics";
 import {
   isAchievementDesignReview,
-  REVIEW_HOLDING_COUNT,
+  reviewHoldingCount,
   reviewEarnedExample,
   reviewFirstEarned,
   useAchievementReviewState,
@@ -32,7 +32,7 @@ export function asEarnedForReview(item: AchievementItem): AchievementItem {
 export function itemsForReviewHolding(items: readonly AchievementItem[], holding: AchievementReviewHolding): readonly AchievementItem[] {
   if (holding === "record") return items;
   if (holding === "all") return items.map(asEarnedForReview);
-  const keep = REVIEW_HOLDING_COUNT[holding] ?? 0;
+  const keep = reviewHoldingCount(holding) ?? 0;
   const firsts = new Map(Array.from({ length: keep }, (_, index) => reviewFirstEarned(index)).flatMap((entry) => (entry ? [[entry.id, entry] as const] : [])));
   return items.map((item) => {
     const first = firsts.get(item.definition.id);
