@@ -14,6 +14,7 @@ import {
   type IndividualPricingDeviceContext,
   type IndividualPricingQuote,
 } from "./individualPricing";
+import { invokeEdgeFunction } from "../../lib/supabase/edgeFunction";
 
 export type BillingEntitlementOrganizationRole = "owner" | "admin" | "member";
 export type BillingEntitlementOrganization = {
@@ -316,7 +317,7 @@ export async function createIndividualCheckout(
   if (!resolvedClient) return { success: false, error: "Billing is unavailable because Supabase is not configured." };
 
   try {
-    const { data, error } = await resolvedClient.functions.invoke<CheckoutResponse>("create-polar-checkout", {
+    const { data, error } = await invokeEdgeFunction<CheckoutResponse>(resolvedClient, "create-polar-checkout", {
       timeout: 30_000,
       body: {
         plan: "individual",
@@ -356,7 +357,7 @@ export async function fetchIndividualPricingQuote(
   if (!client) return { success: false, error: "Billing is unavailable because Supabase is not configured." };
 
   try {
-    const { data, error } = await client.functions.invoke<CheckoutResponse>("create-polar-checkout", {
+    const { data, error } = await invokeEdgeFunction<CheckoutResponse>(client, "create-polar-checkout", {
       timeout: 30_000,
       body: {
         action: "quote",
@@ -732,7 +733,7 @@ async function requestFriendInvite(action: "read" | "create", client: BillingCli
   });
   try {
     const { data, error } = await Promise.race([
-      client.functions.invoke<unknown>("friend-invite", {
+      invokeEdgeFunction<unknown>(client, "friend-invite", {
         body: { action },
         signal: controller.signal,
         timeout: FRIEND_INVITE_TIMEOUT_MS,

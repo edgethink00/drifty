@@ -359,6 +359,7 @@ import { useActivityRecords } from "./features/activity-records/useActivityRecor
 import { usePhoneTimeBlocks } from "./features/phone-time/usePhoneTimeBlocks";
 import { buildRemoteDeviceLabels } from "./features/device-sync/deviceTimelineLabels";
 import { fetchSyncDevices, purgeCloudSyncData, readAnyComputerSyncing, resumeCloudSyncData } from "./features/device-sync/deviceSyncApi";
+import { runCloudCopyPurge, type CloudCopyPurgeFailure } from "./features/device-sync/runCloudCopyPurge";
 import { resetAccountSyncIdentity } from "./features/device-sync/accountDeletionSyncReset";
 import { useSshAgentSourceSyncController } from "./features/dev-signals/useSshAgentSourceSyncController";
 import {
@@ -569,13 +570,14 @@ import { resolveSidebarTeamReviewVariant, SidebarNavigation } from "./app/Sideba
 import { CollapsedRailTooltip } from "./app/CollapsedRailTooltip";
 import { useFeatureNewBadges } from "./features/discovery/useFeatureNewBadges";
 import { WhatsNewDialog } from "./features/whats-new/WhatsNewDialog";
+import { historyShortcutDirection, isEditableShortcutTarget } from "./app/historyShortcut";
 import { GitHubStarCard } from "./features/github-star/GitHubStarCard";
 import { useGitHubStar, useOnboardingGitHubStarResult } from "./features/github-star/useGitHubStar";
 import { OnboardingGitHubStarNotice } from "./features/github-star/OnboardingGitHubStarNotice";
 import { clearOnboardingGitHubStarResult, summarizeTrackedHistory, type GitHubStarAvailability } from "./features/github-star/githubStar";
 import { useWhatsNewChangelog } from "./features/whats-new/useWhatsNewChangelog";
 import { AchievementUnlockDialog } from "./features/achievements/AchievementUnlockDialog";
-import { achievementAnnouncement } from "./features/achievements/achievementAnnouncement";
+import { achievementAnnouncement, withAppArrivals } from "./features/achievements/achievementAnnouncement";
 import { achievementCardAnalytics, reportAchievementCard, type AchievementCardAnalytics } from "./features/achievements/achievementAnalytics";
 import { isAchievementDesignReview } from "./features/achievements/achievementDesignReview";
 import { useAchievements } from "./features/achievements/useAchievements";
@@ -1858,7 +1860,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   /** The trial-end sheet opens by itself at most once per launch. */
   const [automaticSheetShownThisLaunch, setAutomaticSheetShownThisLaunch] = useState(false);
   /** Achievements not shown before; the card opens on the dashboard at most once per day. */
-  const [achievementDialog, setAchievementDialog] = useState<{ readonly ids: readonly AchievementId[]; readonly firstLook: boolean } | null>(null);
+  const [achievementDialog, setAchievementDialog] = useState<{ readonly ids: readonly AchievementId[]; readonly firstLook: boolean; readonly apps: readonly string[] } | null>(null);
   const [achievementSheetShownDay, setAchievementSheetShownDay] = useState<string | null>(null);
   const [insightsTabRequest, setInsightsTabRequest] = useState<InsightsTabRequest | null>(null);
   /** The Pro sheet opened on its own after a trial ended (reported as trial_end_sheet). */
@@ -2780,6 +2782,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     startOfDayMinutes,
   });
   const [deviceSyncPurging, setDeviceSyncPurging] = useState(false);
+  // Which step of the last cloud-copy deletion failed; Settings shows it on the row.
+  const [deviceSyncPurgeError, setDeviceSyncPurgeError] = useState<CloudCopyPurgeFailure | null>(null);
+  useEffect(() => {
+    setDeviceSyncPurgeError(null);
+  }, [deviceSyncAccountId]);
   // Keep destructive confirmation inside the shared app modal system so its
   // hierarchy and keyboard behavior match the rest of the product.
   const [deviceSyncPurgeConfirmOpen, setDeviceSyncPurgeConfirmOpen] = useState(false);
@@ -2791,39 +2798,40 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, []);
   const confirmPurgeDeviceSyncData = useCallback(async () => {
     setDeviceSyncPurgeConfirmOpen(false);
+    setDeviceSyncPurgeError(null);
     setDeviceSyncPurging(true);
-    try {
-      if (!deviceSyncAccountId) throw new Error("Device sync requires a signed-in account.");
-      const purgeAccountId = deviceSyncAccountId;
-      markRemoteSyncDismissal(purgeAccountId);
-      const purgeOperationGeneration = deviceSyncToggleGenerationRef.current + 1;
-      deviceSyncToggleGenerationRef.current = purgeOperationGeneration;
-      setDeviceSyncEnabled(false);
-      await trackerClient.setSyncState({ [SYNC_GENERATION_KEY]: null });
-      // Purge must not depend on the paid devices endpoint: an expired Pro
-      // account still owns its cloud copy and can delete it immediately.
-      const purge = await purgeCloudSyncData(purgeAccountId);
-      if (deviceSyncAccountIdRef.current !== purgeAccountId) return;
-      if (deviceSyncToggleGenerationRef.current !== purgeOperationGeneration) {
-        // The cloud deletion still happened. Reconcile its local copy even if
-        // a newer toggle now owns the visible enabled state.
-        await trackerClient.setSyncState(buildSyncStateAfterCloudPurge(purge.syncGeneration));
+    const outcome = await runCloudCopyPurge({
+      // Read when the person confirms. This callback is created once, while
+      // sign-in is still loading, so the render-time account would be null.
+      accountId: deviceSyncAccountIdRef.current,
+      isCurrentAccount: (accountId) => deviceSyncAccountIdRef.current === accountId,
+      stopSync: (accountId) => {
+        markRemoteSyncDismissal(accountId);
+        const generation = deviceSyncToggleGenerationRef.current + 1;
+        deviceSyncToggleGenerationRef.current = generation;
+        setDeviceSyncEnabled(false);
+        return generation;
+      },
+      isCurrentGeneration: (generation) => deviceSyncToggleGenerationRef.current === generation,
+      keepSyncOff: () => setDeviceSyncEnabled(false),
+      clearLocalGeneration: async () => {
+        await trackerClient.setSyncState({ [SYNC_GENERATION_KEY]: null });
+      },
+      purgeCloud: (accountId) => purgeCloudSyncData(accountId),
+      reconcileLocal: async (syncGeneration) => {
+        // Keep the push cursor: deleting the cloud copy must not become an
+        // implicit full-history re-upload. Explicit re-enable resumes only with
+        // activity recorded after the prior cursor.
+        await trackerClient.setSyncState(buildSyncStateAfterCloudPurge(syncGeneration));
         await trackerClient.purgeRemoteSegments();
-        deviceSyncRefreshRef.current?.();
-        return;
-      }
-      setDeviceSyncEnabled(false);
-      // Keep the push cursor: deleting the cloud copy must not become an
-      // implicit full-history re-upload. Explicit re-enable resumes only with
-      // activity recorded after the prior cursor.
-      await trackerClient.setSyncState(buildSyncStateAfterCloudPurge(purge.syncGeneration));
-      await trackerClient.purgeRemoteSegments();
-      deviceSyncRefreshRef.current?.();
-    } catch (error) {
-      console.warn("Failed to purge device sync data", error);
-    } finally {
-      setDeviceSyncPurging(false);
+      },
+      refresh: () => deviceSyncRefreshRef.current?.(),
+    });
+    if (outcome.kind === "failed") {
+      console.warn("Failed to purge device sync data", outcome.error);
+      setDeviceSyncPurgeError(outcome.stage);
     }
+    setDeviceSyncPurging(false);
   }, []);
 
   useRemoteSyncControl({
@@ -6127,6 +6135,39 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     });
   }, [rawActiveTab, canOpenProfileBeta, dashPeriod]);
 
+  // View › Back and Forward dim when the window's own buttons do.
+  useEffect(() => {
+    if (!isTauriRuntime() || hostPlatform !== "macos") return;
+    void invoke("app_menu_set_navigation_state", {
+      canGoBack: canNavigateBack,
+      canGoForward: canNavigateForward,
+    }).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : toErrorMessage(error);
+      console.warn("Failed to sync the View menu's Back and Forward", message);
+    });
+  }, [canNavigateBack, canNavigateForward, hostPlatform]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let disposed = false;
+    const unlisteners: Array<() => void> = [];
+    const openFeedbackFromHelpMenu = () => setFeedbackEntryPoint("help_menu");
+    for (const [event, handler] of [
+      ["app-menu-navigate-back", navigateBack],
+      ["app-menu-navigate-forward", navigateForward],
+      ["app-menu-send-feedback", openFeedbackFromHelpMenu],
+    ] as const) {
+      void listen(event, handler).then((nextUnlisten) => {
+        if (disposed) cleanupTauriEventListener(nextUnlisten);
+        else unlisteners.push(nextUnlisten);
+      });
+    }
+    return () => {
+      disposed = true;
+      for (const unlisten of unlisteners) cleanupTauriEventListener(unlisten);
+    };
+  }, [navigateBack, navigateForward]);
+
   useEffect(() => {
     if (!isTauriRuntime()) return;
     void invoke("app_menu_set_dev_mode_checked", {
@@ -7955,8 +7996,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
   // ⌘1–⌘9 open the places the palette numbers, in the sidebar's order (macOS only, like the palette's hints).
   const commandNavigationShortcutRef = useRef<(event: globalThis.KeyboardEvent) => void>(() => {});
+  const historyShortcutRef = useRef<(event: globalThis.KeyboardEvent) => void>(() => {});
   useEffect(() => {
     function handleKeyDown(e: globalThis.KeyboardEvent) {
+      historyShortcutRef.current(e);
+      if (e.defaultPrevented) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (postOnboardingSidebarGuideActive && postOnboardingSidebarGuideStep) return;
@@ -8297,8 +8341,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     startOfDayMinutes,
     classificationOptions: achievementClassificationOptions,
     loadHistory: loadCompactHistoryRange,
+    // Focus per app stays off on Windows until its app names are checked to read well there.
+    appMilestones: hostPlatform !== "windows",
   });
-  const { markAnnounced: markAchievementsAnnounced, forgetHistory: forgetAchievementHistory } = achievements;
+  const { markAnnounced: markAchievementsAnnounced, markAppsAnnounced, forgetHistory: forgetAchievementHistory } = achievements;
   const historyClassificationOptions = useMemo<ClassificationOptions>(
     () => ({ fallbackCandidates: historySegments, includeAiClassifications: showAiClassificationImpact, includeBuiltInHeuristics: allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, categoryProductivity, deletedCategories }),
     [categoryProductivity, deletedCategories, allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, historySegments, showAiClassificationImpact],
@@ -11361,6 +11407,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     else handleCmdNav(target);
   };
 
+  // ⌘[ and ⌘] follow the window's back and forward buttons (macOS, like View › Back and Forward).
+  historyShortcutRef.current = (event) => {
+    if (hostPlatform !== "macos") return;
+    const direction = historyShortcutDirection(event);
+    if (!direction || isEditableShortcutTarget(event.target)) return;
+    if (onboardingOpen || postOnboardingSidebarGuideActive) return;
+    if (document.querySelector('[aria-modal="true"]')) return;
+    event.preventDefault();
+    if (direction === "back") navigateBack();
+    else navigateForward();
+  };
+
   // A History row opens its day in Your Day or its week in Your Week, with the
   // block's card open. History's search and the record are kept for the way back.
   openHistoryRecordInContextRef.current = (row, surface) => {
@@ -11810,10 +11868,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // With celebrations turned off they wait quietly in Insights instead. Until shares of users exist
   // they also wait: the first card, usually the first look back, then arrives with its percentages.
   // Only achievements held by at most 30% of users get the card; commoner ones
-  // are marked new in Insights alone (owner decision 2026-11-26).
+  // are marked new in Insights alone (owner decision 2026-11-26). Every new
+  // step of focus with an app (100 hours and up) joins the card.
   const pendingAchievementAnnouncement = useMemo(
-    () => achievementAnnouncement(achievements.snapshot.items, achievements.snapshot.unannounced, achievements.snapshot.firstLookPending),
-    [achievements.snapshot.firstLookPending, achievements.snapshot.items, achievements.snapshot.unannounced],
+    () => withAppArrivals(
+      achievementAnnouncement(achievements.snapshot.items, achievements.snapshot.unannounced, achievements.snapshot.firstLookPending),
+      achievements.snapshot.appArrivals ?? [],
+      achievements.snapshot.appFirstLookPending ?? false,
+    ),
+    [achievements.snapshot.appArrivals, achievements.snapshot.appFirstLookPending, achievements.snapshot.firstLookPending, achievements.snapshot.items, achievements.snapshot.unannounced],
   );
   const achievementSheetCanOpen = celebrationsEnabled
     && achievements.snapshot.announceReady !== false
@@ -11828,7 +11891,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   useEffect(() => {
     if (!achievementSheetCanOpen || !pendingAchievementAnnouncement) return;
     setAchievementSheetShownDay(todayDay);
-    setAchievementDialog({ ids: [...pendingAchievementAnnouncement.ids], firstLook: pendingAchievementAnnouncement.firstLook });
+    setAchievementDialog({ ids: [...pendingAchievementAnnouncement.ids], firstLook: pendingAchievementAnnouncement.firstLook, apps: [...(pendingAchievementAnnouncement.apps ?? [])] });
     const card = achievementCardAnalytics(achievements.snapshot.items, pendingAchievementAnnouncement.ids, pendingAchievementAnnouncement.firstLook);
     achievementCardShownRef.current = card;
     reportAchievementCard("card_shown", card);
@@ -11836,19 +11899,24 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [achievementSheetCanOpen]);
   const closeAchievementDialog = useCallback(() => {
-    if (achievementDialog) markAchievementsAnnounced(achievementDialog.ids);
+    if (achievementDialog) {
+      markAchievementsAnnounced(achievementDialog.ids);
+      markAppsAnnounced(achievementDialog.apps);
+    }
     if (achievementCardShownRef.current) reportAchievementCard("card_closed", achievementCardShownRef.current);
     achievementCardShownRef.current = null;
     setAchievementDialog(null);
-  }, [achievementDialog, markAchievementsAnnounced]);
+  }, [achievementDialog, markAchievementsAnnounced, markAppsAnnounced]);
   const viewAchievementsFromDialog = useCallback(() => {
     // The Achievements tab marks them seen itself, so they stay marked new there.
     if (achievementCardShownRef.current) reportAchievementCard("card_opened_tab", achievementCardShownRef.current);
+    // The tab marks achievements seen itself; the apps' steps were shown by the card.
+    if (achievementDialog) markAppsAnnounced(achievementDialog.apps);
     achievementCardShownRef.current = null;
     setAchievementDialog(null);
     setInsightsTabRequest({ tab: "achievements", nonce: Date.now() });
     navigateToTab("trends");
-  }, [navigateToTab]);
+  }, [achievementDialog, markAppsAnnounced, navigateToTab]);
   // Dev design review only: an arrival scenario starts on the dashboard, where the card greets people.
   const openDashboardForAchievementReview = useCallback(() => navigateToTab("dashboard"), [navigateToTab]);
   useEffect(() => {
@@ -13019,6 +13087,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     deviceSyncGateActive={deviceSyncActive}
                     deviceSyncStatus={deviceSyncStatus}
                     deviceSyncPurging={deviceSyncPurging}
+                    deviceSyncPurgeError={deviceSyncPurgeError}
                     deviceSyncStoppedFromPhone={deviceSyncStoppedFromPhone && !deviceSyncEnabled}
                     onDeviceSyncEnabledChange={deviceSyncFeatureVisible ? handleDeviceSyncEnabledChange : undefined}
                     onDeviceSyncNow={deviceSyncNow}
@@ -13197,6 +13266,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                   <PrivacySettingsSection
                     screenContextClient={screenContextClient}
                     deviceSyncEnabled={deviceSyncActive}
+                    deviceLabelById={remoteDeviceLabelById}
                     onHistoryDeleted={handleHistoryRangeDeleted}
                   />
                 )}
@@ -13518,6 +13588,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       <ModalPresence>{achievementDialog ? (
         <AchievementUnlockDialog
           items={achievements.snapshot.items.filter((item) => item.earned && achievementDialog.ids.includes(item.definition.id))}
+          apps={(achievements.snapshot.appArrivals ?? []).filter((arrival) => achievementDialog.apps.includes(arrival.item.source.key))}
           firstLook={achievementDialog.firstLook}
           onClose={closeAchievementDialog}
           onView={viewAchievementsFromDialog}

@@ -25,6 +25,7 @@ import {
   type LivingSoulResolvedContext,
 } from "./livingSoul";
 import { buildRecentEpisodeContext } from "./recentEpisodeContext";
+import { invokeEdgeFunction } from "../../lib/supabase/edgeFunction";
 
 export type SoulFeedbackKind = "not_drift" | "manual_correction";
 
@@ -149,7 +150,7 @@ async function refineWithCloudProvider(
 ): Promise<LivingSoulLearnedState | null> {
   if (!supabase) return null;
   try {
-    const { data, error } = await supabase.functions.invoke("classify-activity", {
+    const { data, error } = await invokeEdgeFunction(supabase, "classify-activity", {
       body: await withCloudDevicePayload({
         ...cloudApiClientMetadata,
         mode: "refine_soul",

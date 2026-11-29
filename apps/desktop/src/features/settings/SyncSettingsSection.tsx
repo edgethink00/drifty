@@ -1,6 +1,7 @@
 import { canStartCloudTrial, canStartIndividualCheckout } from "../billing/billingEligibility";
 import type { BillingEntitlement } from "../billing/billingService";
 import type { DeviceSyncStatus } from "../device-sync/deviceSyncTypes";
+import type { CloudCopyPurgeFailure } from "../device-sync/runCloudCopyPurge";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DevicesSettingsBlock, type DeviceSyncAccessAction } from "./DevicesSettingsBlock";
 import { PhoneAppSettingsBlock } from "./PhoneAppSettingsBlock";
@@ -25,6 +26,8 @@ export type SyncSettingsSectionProps = {
   readonly deviceSyncGateActive?: boolean;
   readonly deviceSyncStatus?: DeviceSyncStatus;
   readonly deviceSyncPurging?: boolean;
+  /** Which step of the last cloud-copy deletion failed, if it did. */
+  readonly deviceSyncPurgeError?: CloudCopyPurgeFailure | null;
   /** The iPhone turned this computer's sync off and it has not been turned on again. */
   readonly deviceSyncStoppedFromPhone?: boolean;
   /** Present only where device sync is offered. */
@@ -61,6 +64,7 @@ export function SyncSettingsSection({
   deviceSyncGateActive = false,
   deviceSyncStatus,
   deviceSyncPurging = false,
+  deviceSyncPurgeError = null,
   deviceSyncStoppedFromPhone = false,
   onDeviceSyncEnabledChange,
   onDeviceSyncNow,
@@ -109,6 +113,7 @@ export function SyncSettingsSection({
         deviceSyncGateActive={deviceSyncGateActive}
         deviceSyncStatus={deviceSyncStatus}
         deviceSyncPurging={deviceSyncPurging}
+        deviceSyncPurgeError={deviceSyncPurgeError}
         deviceSyncStoppedFromPhone={deviceSyncStoppedFromPhone}
         accessAction={accessAction}
         previewDevice={{ platform: hostPlatform === "windows" ? "windows" : "macos", appVersion }}

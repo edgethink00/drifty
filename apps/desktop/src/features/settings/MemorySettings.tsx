@@ -309,7 +309,7 @@ export function MemorySettings({ client, onOpenAiSettings, onOpenScreenRecording
               <button type="button" className="settings-btn danger" disabled={busy} onClick={() => void action(async () => { await client.mutate("memory_purge", {}, () => true, () => {}); setConfirmPurge(false); noteMemoryMayBeOn(false);
                 await clearMarkdownExport(client).catch(() => undefined); })}>{c.purgeFinal}</button>
             </div></div>}</div>
-        {!confirmPurge && <div className="ctrl"><button type="button" className="settings-btn danger" disabled={busy || !current} onClick={() => setConfirmPurge(true)}>{c.purgeAction}</button></div>}
+        {!confirmPurge && <div className="ctrl"><button type="button" className="settings-btn danger settings-btn--danger-entry" disabled={busy || !current} onClick={() => setConfirmPurge(true)}>{c.purgeAction}</button></div>}
       </div>
     </div>
   </div>;

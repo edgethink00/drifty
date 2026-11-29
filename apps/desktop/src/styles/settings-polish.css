@@ -633,6 +633,22 @@
   color: var(--button-danger-ink);
 }
 
+/* A danger button that only opens a confirmation (2026-11-30) keeps the
+   neutral face with danger ink and takes the tint on hover. The filled danger
+   face stays with the action that actually deletes, so each step reads
+   stronger than the one before. */
+.content--settings .settings-btn.danger.settings-btn--danger-entry {
+  background: var(--settings-control-bg);
+  border-color: var(--settings-control-border);
+  color: var(--button-danger-ink);
+}
+
+.content--settings .settings-btn.danger.settings-btn--danger-entry:hover:not(:disabled) {
+  background: var(--button-danger-bg);
+  border-color: var(--button-danger-border);
+  color: var(--button-danger-ink);
+}
+
 .content--settings .settings-btn.danger:disabled {
   cursor: default;
   opacity: 0.5;

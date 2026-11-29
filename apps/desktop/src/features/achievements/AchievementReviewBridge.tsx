@@ -16,6 +16,11 @@ import { achievementName, asEarnedForReview } from "./AchievementsPanel";
 import { AchievementUnlockDialog } from "./AchievementUnlockDialog";
 import type { AchievementItem } from "./useAchievements";
 import { itemsForReviewHolding } from "./useAchievementsTab";
+import { REVIEW_APP_MILESTONES } from "./appMilestoneReview";
+import type { AppStepArrival } from "./appMilestones";
+
+/** The example apps' reached steps, as the card would show them arriving. */
+const REVIEW_APP_ARRIVALS: readonly AppStepArrival[] = REVIEW_APP_MILESTONES.flatMap((item) => (item.tier ? [{ item, hours: item.tier }] : []));
 
 /** Tag on every message between the app and the review page around it. */
 export const ACHIEVEMENT_REVIEW_MESSAGE = "drifty-achievement-review";
@@ -23,8 +28,8 @@ export const ACHIEVEMENT_REVIEW_MESSAGE = "drifty-achievement-review";
 /** The same achievement at each medal stage, earned this many times (null: not yet). */
 const STAGE_COUNTS: readonly (readonly [string, number | null])[] = [["잠김", null], ["은 · 1번", 1], ["로즈골드 · 10번", 10], ["두 줄 테 · 50번", 50]];
 
-/** single: one new achievement; several: three found on the same day; firstLook: everything the first check found. */
-type Preview = "single" | "several" | "firstLook";
+/** single: one new achievement; several: three found on the same day with an app's step; firstLook: everything the first check found, apps' steps too; app: an app's step alone. */
+type Preview = "single" | "several" | "firstLook" | "app";
 
 type Inbound =
   | { readonly action: "hello" }
@@ -38,7 +43,7 @@ function inbound(data: unknown): Inbound | null {
   const message = data as { source?: unknown; action?: unknown; kind?: unknown; patch?: unknown };
   if (message.source !== ACHIEVEMENT_REVIEW_MESSAGE) return null;
   if (message.action === "hello" || message.action === "openTab" || message.action === "replay") return { action: message.action };
-  if (message.action === "preview" && (message.kind === "single" || message.kind === "several" || message.kind === "firstLook")) return { action: "preview", kind: message.kind };
+  if (message.action === "preview" && (message.kind === "single" || message.kind === "several" || message.kind === "firstLook" || message.kind === "app")) return { action: "preview", kind: message.kind };
   if (message.action === "set" && typeof message.patch === "object" && message.patch !== null) return { action: "set", patch: message.patch as Record<string, unknown> };
   return null;
 }
@@ -175,10 +180,11 @@ export function AchievementReviewBridge({ items: recorded, unannounced, onOpenTa
       />
     );
   }
-  if (!preview || !rarest) return null;
+  if (!preview || (!rarest && preview !== "app")) return null;
   return (
     <AchievementUnlockDialog
-      items={preview === "single" ? [rarest] : preview === "several" ? [rarest, ...earned.filter((item) => item !== rarest).slice(0, 2)] : earned}
+      items={!rarest || preview === "app" ? [] : preview === "single" ? [rarest] : preview === "several" ? [rarest, ...earned.filter((item) => item !== rarest).slice(0, 1)] : earned}
+      apps={preview === "app" || preview === "several" ? REVIEW_APP_ARRIVALS.slice(0, 1) : preview === "firstLook" ? REVIEW_APP_ARRIVALS : []}
       firstLook={preview === "firstLook"}
       onClose={() => setPreview(null)}
       onView={() => { setPreview(null); onOpenTab(); }}

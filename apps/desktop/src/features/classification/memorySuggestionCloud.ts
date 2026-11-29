@@ -2,6 +2,7 @@ import { cloudApiClientMetadata } from "../../lib/cloudContract";
 import { supabase } from "../../lib/supabase/client";
 import { withCloudDevicePayload } from "../cloud-devices/cloudDeviceIdentity";
 import type { SuggestionCompletionRequest } from "./memorySuggestions";
+import { invokeEdgeFunction } from "../../lib/supabase/edgeFunction";
 
 export const CLOUD_MEMORY_SUGGESTION_TIMEOUT_MS = 60_000;
 
@@ -70,11 +71,11 @@ export function createCloudSuggestionCompleter(
         // changes while its fetch wrapper is awaiting a refreshed session.
         const token = session?.data.session?.access_token;
         if (ownerId && !token) return null;
-        const { data, error } = await client.functions.invoke("classify-activity", {
+        const { data, error } = await invokeEdgeFunction(client, "classify-activity", {
           body: payload,
           signal: controller.signal,
           timeout: CLOUD_MEMORY_SUGGESTION_TIMEOUT_MS,
-          ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+          ...(token ? { accessToken: token } : {}),
         });
         if (error || typeof data !== "object" || data === null) return null;
         const body = data as { summary?: unknown; skip?: unknown; labels?: unknown };

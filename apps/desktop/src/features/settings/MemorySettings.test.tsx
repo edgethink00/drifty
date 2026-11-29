@@ -176,9 +176,13 @@ describe("Settings › Automatic memory", () => {
   });
   it("deletes everything only after the final confirmation", async () => {
     const { invoke } = setup({ enabled: true });
-    fireEvent.click(await screen.findByRole("button", { name: "Delete…" }));
+    const entry = await screen.findByRole("button", { name: "Delete…" });
+    // Opening the confirmation is the quiet step; only the final action is filled.
+    expect(entry.classList.contains("settings-btn--danger-entry")).toBe(true);
+    fireEvent.click(entry);
     expect(screen.getByRole("alert").textContent).toContain("Delete all memories, pages, original screens and kept Markdown files for this profile?");
     expect(invoke.mock.calls.some(([name]) => name === "memory_purge")).toBe(false);
+    expect(screen.getByRole("button", { name: "Delete all" }).classList.contains("settings-btn--danger-entry")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Delete all" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory_purge", { leaseId: lease }));
     // The Markdown copies go too.

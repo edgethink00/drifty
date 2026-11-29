@@ -10,10 +10,13 @@ import { syncProjectsAndRulesForAccount } from "./projectRuleAccountSync";
 import { buildSyncStateAfterCloudPurge } from "./deviceSyncPurgeState";
 import {
   findDeviceSyncCycleRecord,
+  hasOtherSyncComputer,
   readDeviceSyncCycleRecords,
+  shouldSkipDeviceSyncPull,
   shouldRunDeviceSyncCycle,
   upsertDeviceSyncCycleRecord,
   writeDeviceSyncCycleRecords,
+  type DeviceSyncFullPull,
 } from "./deviceSyncState";
 import { IDLE_DEVICE_SYNC_STATUS, type DeviceSyncCycleReason, type DeviceSyncStatus } from "./deviceSyncTypes";
 
@@ -60,6 +63,8 @@ export function useDeviceSyncController({
   const deviceLabelById = syncAccountId && deviceLabelsState.accountId === syncAccountId
     ? deviceLabelsState.labels : EMPTY_DEVICE_LABELS;
   const inFlightPromiseRef = useRef<Promise<void> | null>(null);
+  // In memory on purpose: every launch starts with a full pull.
+  const lastFullPullRef = useRef<DeviceSyncFullPull | null>(null);
   const quiescedRef = useRef(false);
   const syncActiveRef = useRef(syncActive);
   syncActiveRef.current = syncActive;
@@ -146,6 +151,14 @@ export function useDeviceSyncController({
           [SYNC_GENERATION_KEY]: String(accountState.syncGeneration),
         });
         if (!isScopeCurrent()) return;
+        const skipPull = shouldSkipDeviceSyncPull({
+          reason,
+          hasOtherComputer: hasOtherSyncComputer(accountState.devices, accountState.deviceId),
+          lastFullPull: lastFullPullRef.current,
+          accountId,
+          syncGeneration: accountState.syncGeneration,
+          nowMs: Date.now(),
+        });
         const result = await runSyncCycle(
           {
             tracker: trackerClient,
@@ -160,6 +173,7 @@ export function useDeviceSyncController({
             syncProjectRuleDefinitions: (scopeAccountId) => syncProjectsAndRulesForAccount(scopeAccountId, isScopeCurrent),
           },
           reason,
+          { skipPull },
         );
         if (!isScopeCurrent()) return;
         // A purge can win after the preflight read but before a pull response.
@@ -175,6 +189,9 @@ export function useDeviceSyncController({
           return;
         }
         setStatus(result.status);
+        if (result.pullCaughtUp) {
+          lastFullPullRef.current = { accountId, syncGeneration: accountState.syncGeneration, at: Date.now() };
+        }
         writeDeviceSyncCycleRecords(
           upsertDeviceSyncCycleRecord(readDeviceSyncCycleRecords(), {
             userScopeKey,
@@ -187,9 +204,6 @@ export function useDeviceSyncController({
             lastErrorLockedReason: null,
           }),
         );
-        if (deviceLabelById.size === 0 || result.pulledCount > 0) {
-          void refreshDeviceLabels();
-        }
         if (result.pulledCount > 0) {
           onRemoteSegmentsAppliedRef.current?.(result.pulledCount);
         }
@@ -237,7 +251,7 @@ export function useDeviceSyncController({
         if (inFlightPromiseRef.current === cyclePromise) inFlightPromiseRef.current = null;
       }
     },
-    [deviceLabelById.size, loadDeviceAccountState, refreshDeviceLabels, syncAccountId, userScopeKey],
+    [loadDeviceAccountState, refreshDeviceLabels, syncAccountId, userScopeKey],
   );
 
   useEffect(() => {

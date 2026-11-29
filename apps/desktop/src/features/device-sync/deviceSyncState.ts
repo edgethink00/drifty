@@ -1,4 +1,4 @@
-import type { DeviceSyncCycleReason } from "./deviceSyncTypes";
+import type { DeviceSyncCycleReason, SyncDeviceEntry } from "./deviceSyncTypes";
 
 // Pacing state only — the durable push/pull cursors live in tracker_meta on the
 // sidecar side (see deviceSyncEngine), so localStorage here just prevents
@@ -10,6 +10,37 @@ export const DEVICE_SYNC_ACCOUNT_RESET_PENDING_STORAGE_KEY = "drifty.deviceSync.
 export const DEVICE_SYNC_FAILURE_BACKOFF_MS = 15 * 60 * 1000;
 export const DEVICE_SYNC_TRANSIENT_BACKOFF_BASE_MS = 60 * 1000;
 export const DEVICE_SYNC_MIN_CYCLE_INTERVAL_MS = 60 * 1000;
+/**
+ * Without another computer on the account the routine pull reads nothing, yet
+ * it cost two Edge calls every cycle. A full pull still runs at launch, on
+ * Sync now, and at least this often, so rows a computer sent just before it
+ * was removed are not left behind.
+ */
+export const DEVICE_SYNC_SINGLE_COMPUTER_PULL_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+export type DeviceSyncFullPull = {
+  readonly accountId: string;
+  readonly syncGeneration: number;
+  readonly at: number;
+};
+
+/** Another computer that can still send records (removed computers cannot). */
+export function hasOtherSyncComputer(devices: readonly SyncDeviceEntry[], currentDeviceId: string): boolean {
+  return devices.some((device) => device.id !== currentDeviceId && !device.revokedAt);
+}
+
+export function shouldSkipDeviceSyncPull({ reason, hasOtherComputer, lastFullPull, accountId, syncGeneration, nowMs }: {
+  readonly reason: DeviceSyncCycleReason;
+  readonly hasOtherComputer: boolean;
+  readonly lastFullPull: DeviceSyncFullPull | null;
+  readonly accountId: string;
+  readonly syncGeneration: number;
+  readonly nowMs: number;
+}): boolean {
+  if (reason === "startup" || reason === "manual" || hasOtherComputer || !lastFullPull) return false;
+  if (lastFullPull.accountId !== accountId || lastFullPull.syncGeneration !== syncGeneration) return false;
+  return nowMs - lastFullPull.at < DEVICE_SYNC_SINGLE_COMPUTER_PULL_INTERVAL_MS;
+}
 
 export type DeviceSyncCycleRecord = {
   readonly userScopeKey: string;

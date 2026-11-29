@@ -150,6 +150,7 @@ vi.mock("@tauri-apps/plugin-deep-link", () => ({
 
 import {
   AuthProvider,
+  CLOUD_OFFLINE_GRACE_MS,
   GOOGLE_OAUTH_HANDOFF_TIMEOUT_MS,
   GOOGLE_OAUTH_OPERATION_TIMEOUT_MS,
   hasRequiredAccountAuth,
@@ -2914,6 +2915,62 @@ describe("AuthContext", () => {
     });
     await waitFor(() => expect(authApi?.status).toBe("authenticated"));
     expect(authApi!.cloudConnectionStatus).toBe("online");
+  });
+
+  it("rides out a brief network drop without leaving online or re-checking the cloud", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ name: "GoTrue" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    getSession.mockResolvedValue({ data: { session: createSession() } });
+    const seen: string[] = [];
+    let authApi: ReturnType<typeof useAuth> | null = null;
+    render(
+      <AuthProvider>
+        <CaptureAuth onReady={(value) => { authApi = value; seen.push(value.cloudConnectionStatus); }} />
+      </AuthProvider>
+    );
+    await waitFor(() => expect(authApi?.status).toBe("authenticated"));
+    await waitFor(() => expect(authApi?.cloudConnectionStatus).toBe("online"));
+    seen.length = 0;
+    fetchMock.mockClear();
+
+    Object.defineProperty(window.navigator, "onLine", { value: false, configurable: true });
+    await act(async () => { window.dispatchEvent(new Event("offline")); await vi.advanceTimersByTimeAsync(CLOUD_OFFLINE_GRACE_MS - 5_000); });
+    Object.defineProperty(window.navigator, "onLine", { value: true, configurable: true });
+    await act(async () => { window.dispatchEvent(new Event("online")); await vi.advanceTimersByTimeAsync(CLOUD_OFFLINE_GRACE_MS * 2); });
+    // A network change reported only as online leaves the connection alone too.
+    await act(async () => { window.dispatchEvent(new Event("online")); await vi.advanceTimersByTimeAsync(1_000); });
+
+    expect(authApi!.cloudConnectionStatus).toBe("online");
+    expect(seen.every((status) => status === "online")).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("goes offline after a lasting drop and checks the cloud once when the network returns", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ name: "GoTrue" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    getSession.mockResolvedValue({ data: { session: createSession() } });
+    let authApi: ReturnType<typeof useAuth> | null = null;
+    render(
+      <AuthProvider>
+        <CaptureAuth onReady={(value) => { authApi = value; }} />
+      </AuthProvider>
+    );
+    await waitFor(() => expect(authApi?.cloudConnectionStatus).toBe("online"));
+    fetchMock.mockClear();
+
+    Object.defineProperty(window.navigator, "onLine", { value: false, configurable: true });
+    await act(async () => { window.dispatchEvent(new Event("offline")); await vi.advanceTimersByTimeAsync(CLOUD_OFFLINE_GRACE_MS - 1_000); });
+    expect(authApi!.cloudConnectionStatus).toBe("online");
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(authApi!.cloudConnectionStatus).toBe("offline");
+
+    Object.defineProperty(window.navigator, "onLine", { value: true, configurable: true });
+    await act(async () => { window.dispatchEvent(new Event("online")); await vi.advanceTimersByTimeAsync(0); });
+    await waitFor(() => expect(authApi?.cloudConnectionStatus).toBe("online"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://project.supabase.co/auth/v1/health");
   });
 
   it("keeps retry offline when a cached session exists but the live auth probe fails", async () => {

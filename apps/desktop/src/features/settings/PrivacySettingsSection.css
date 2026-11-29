@@ -22,3 +22,14 @@
 
 .privacy-sharing-details__links .settings-inline-link { margin-block-start: 0; }
 .privacy-sharing-details__body > .settings-row { border-top: 0; padding: 0.72rem 1rem; }
+
+/* The data folder's location reads as a path, and long ones wrap anywhere. */
+.settings-section--privacy .data-folder-path {
+  margin-top: 2px;
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption-size);
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+}
+.settings-section--privacy .data-folder-error { color: var(--warn); }

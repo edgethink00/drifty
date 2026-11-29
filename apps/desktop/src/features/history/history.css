@@ -444,8 +444,10 @@
   gap: 4px;
   min-height: 180px;
   place-content: center;
-  border: 1px dashed color-mix(in srgb, var(--line-strong) 68%, transparent);
+  /* The solid hairline every tab's empty page uses (Teams, Leaderboard, Classification). */
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
   color: var(--text-soft);
   text-align: center;
 }

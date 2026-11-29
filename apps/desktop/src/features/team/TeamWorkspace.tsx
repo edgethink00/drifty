@@ -77,7 +77,7 @@ import { applyTeamGroupEdits } from "./teamGroupEdits";
 import { TeamCreateWizard } from "./TeamCreateWizard";
 import { TeamPolicySummary } from "./TeamPolicySummary";
 import { TeamRoster, managerTeamsLabel } from "./TeamRoster";
-import { SHARE_FIELD_KEYS, TeamSharingPolicyEditor, TeamSharingWindowEditor, ToggleRow } from "./TeamSharingPolicyEditor";
+import { LockIcon, SHARE_FIELD_KEYS, TeamSharingPolicyEditor, TeamSharingWindowEditor, ToggleRow } from "./TeamSharingPolicyEditor";
 import { DEFAULT_SHARING_TARGET, TeamSharingTargetBar, TeamSharingTeamsTable, leafSharingTeams, sharingPolicyLabel, sharingTargets } from "./TeamSharingTargets";
 import { SettingsSelect } from "../settings/SettingsSelect";
 import {
@@ -1078,7 +1078,8 @@ export function TeamWorkspace({
     <>
       <div ref={pageHeadRef} className="pg-head team-page-head">
         <div className={"team-title" + (pathInTitle ? " team-title--path" : "")}>
-          {pageTitle === "path"
+          {/* Before there is a team to name, the page keeps its visible title like every other tab. */}
+          {pageTitle === "path" && isPopulated
             ? <h1 className="sr-only">{t("team.page.teams")}</h1>
             : <h1>{pageTitle === "kind" && allGroups.length > 0 ? t("team.page.organization") : t("team.page.teams")}</h1>}
           {isPopulated && selectedTeam && teamSwitcher ? (
@@ -1312,21 +1313,34 @@ export function TeamWorkspace({
     </>
   );
 
+  // What a team shows, before there is one: its project time, people as far as sharing allows, and what never leaves.
+  function renderOnboardPoints() {
+    return (
+      <ul className="team-onboard__points">
+        <li>{t("team.onboarding.pointProjects")}</li>
+        <li>{t("team.onboarding.pointPeople")}</li>
+        <li className="team-onboard__private"><LockIcon />{t("team.policy.neverShared")}</li>
+      </ul>
+    );
+  }
+
   function renderBody() {
     if (!isSupabaseEnabled && !qaMock) {
       return (
         <div className="empty-state team-state">
-          <strong>{t("team.state.cloudTitle")}</strong>
-          <p>{t("team.state.cloudBody")}</p>
+          <strong>{t("team.state.buildTitle")}</strong>
+          <p>{t("team.state.buildBody")}</p>
         </div>
       );
     }
     if ((!isSignedIn || !hasRequiredAccountAuth) && !qaMock) {
+      // Signed out reads as the same start as a signed-in person with no team, with sign-in as its one action.
       return (
-        <div className="empty-state team-state">
-          <span className="label-mono">{t("team.state.accountLabel")}</span>
-          <strong>{t("team.state.signInTitle")}</strong>
-          <p>{t("team.state.signInBody")}</p>
+        <div className="team-onboard" aria-label={t("team.onboarding.aria")}>
+          <span className="team-onboard__icon" aria-hidden="true"><TeamBadgeIcon /></span>
+          <strong>{t("team.onboarding.title")}</strong>
+          <p>{t("team.state.signInPitch")}</p>
+          {renderOnboardPoints()}
           <div className="team-onboard__actions">
             <button type="button" className="app-btn app-btn--primary" onClick={onSignIn}>{t("team.state.openSignIn")}</button>
           </div>
@@ -1375,6 +1389,7 @@ export function TeamWorkspace({
           <span className="team-onboard__icon" aria-hidden="true"><TeamBadgeIcon /></span>
           <strong>{t("team.onboarding.title")}</strong>
           <p>{t("team.onboarding.body")}</p>
+          {renderOnboardPoints()}
           <div className="team-onboard__actions">
             <button type="button" className="app-btn app-btn--primary" onClick={() => openAdd("create")}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14" /></svg>
@@ -2923,7 +2938,7 @@ export function TeamWorkspace({
           <ModalCloseButton label={t("team.add.close")} onClick={() => setAddOpen(false)} />
           <div className="modal-head">
             <div className="modal-head__copy">
-              <h2 id="team-add-title">{t("team.add.title")}</h2>
+              <h2 id="team-add-title">{addTab === "join" ? t("team.add.joinTitle") : t("team.onboarding.create")}</h2>
             </div>
           </div>
           <div className="team-modal__body team-add__body">

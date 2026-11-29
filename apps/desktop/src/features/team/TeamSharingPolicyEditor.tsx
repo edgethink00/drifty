@@ -593,7 +593,7 @@ export function TeamSharingWindowEditor({ window, onWindowChange, tracking, onTr
       <div className="team-form-row">
         <div className="team-form-row__copy">
           <strong>{t("team.policy.tracking.title")}</strong>
-          {trackingChoice ? <span>{t(trackingChoice.body)}</span> : null}
+          <span>{trackingChoice ? t(trackingChoice.body) : t("team.policy.tracking.hint")}</span>
         </div>
         <div className="team-form-row__control">
           <SettingsSelect<string>

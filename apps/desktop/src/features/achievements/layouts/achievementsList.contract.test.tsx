@@ -10,6 +10,7 @@ import { EMPTY_ACHIEVEMENT_STORE, mergeAchievementFacts } from "../achievementSt
 import { AchievementsPanel } from "../AchievementsPanel";
 import { AchievementUnlockDialog } from "../AchievementUnlockDialog";
 import { buildAchievementItems, type AchievementsSnapshot } from "../useAchievements";
+import { appMilestoneItem } from "../appMilestones";
 
 // The contracts of Insights › Achievements (layouts/c15): the tabpanel, one
 // card per achievement in two parts, each opening its own popup dialog, and
@@ -123,21 +124,23 @@ describe("achievements list", () => {
     expect(within(shell).getByRole("heading", { name: "Three-hour flow" }).id).toBe(shell.getAttribute("aria-labelledby"));
   });
 
-  it("orders the list in two parts: earned, then not yet led by goals under way, hidden last", () => {
+  it("leads with at most three goals under way, then earned medals, then not yet with hidden ones last", () => {
     const { tabpanel } = rowPanel(true);
     expect(tabpanel.querySelector("[data-tier-summary]")).toBeNull();
     const rank = (node: HTMLElement) => {
       const label = node.getAttribute("aria-label") ?? "";
       if (label.startsWith("Hidden achievement")) return 3;
-      if (label.endsWith(", earned")) return 0;
-      return node.closest("[data-almost-there-id]") ? 1 : 2;
+      if (node.closest("[data-almost-there-id]")) return 0;
+      return label.endsWith(", earned") ? 1 : 2;
     };
     const ranks = rowsOf(tabpanel).map(rank);
     expect(ranks).toEqual([...ranks].sort());
     expect(ranks).toContain(0);
     expect(ranks).toContain(1);
+    expect(ranks.filter((value) => value === 0).length).toBeLessThanOrEqual(3);
     expect(ranks[ranks.length - 1]).toBe(3);
-    expect(tabpanel.querySelector("[data-almost-there-id]")?.getAttribute("data-almost-there-id")).toBe("flow180");
+    // A streak still going leads: today's work moves its bar, unlike a best run further along.
+    expect(tabpanel.querySelector("[data-almost-there-id]")?.getAttribute("data-almost-there-id")).toBe("streak7");
   });
 
   it("keeps the popup's record short: first and latest day and how many times, the latest opening its day", () => {
@@ -156,5 +159,20 @@ describe("achievements list", () => {
     cleanup();
     const { tabpanel } = rowPanel(false);
     expect(tabpanel.textContent).not.toMatch(/Common|Uncommon|Rare|Very rare|Legendary|of Drifty users|people have earned|users have earned/);
+  });
+});
+
+describe("focus with apps", () => {
+  const source = { key: "fixture-editor", label: "Fixture Editor", appName: "Fixture Editor", bundleId: null, domain: null };
+  const near = { key: "fixture-notes", label: "Fixture Notes", appName: "Fixture Notes", bundleId: null, domain: null };
+
+  it("puts an app's highest step among the earned medals and the app closest to a step among the goals", () => {
+    const apps = [appMilestoneItem(source, 268 * 3600, { 100: "2026-09-01", 250: "2026-11-01" }), appMilestoneItem(near, 94 * 3600)];
+    render(<AchievementsPanel snapshot={{ ...snapshot(), apps }} onRetry={vi.fn()} onOpenDay={vi.fn()} onSeen={vi.fn()} />);
+    const tabpanel = screen.getByRole("tabpanel");
+    expect([...tabpanel.querySelectorAll("[data-app]")].map((node) => node.getAttribute("data-app"))).toEqual(["fixture-editor"]);
+    expect(tabpanel.querySelector("[data-app-goal]")?.getAttribute("data-app-goal")).toBe("fixture-notes");
+    fireEvent.click(screen.getByRole("button", { name: /^Fixture Editor, / }));
+    expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "Fixture Editor" })).toBeTruthy();
   });
 });

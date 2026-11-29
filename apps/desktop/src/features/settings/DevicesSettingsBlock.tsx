@@ -7,8 +7,10 @@ import { CloudDeviceManagementPanel, CloudDevicePreviewPanel } from "../cloud-de
 import { DeviceSyncSetupModal } from "../device-sync/DeviceSyncSetupModal";
 import { formatDeviceRelativeTime, resolveDeviceSyncSummary, type DeviceSyncSummary } from "../device-sync/deviceSyncSummary";
 import type { DeviceSyncStatus } from "../device-sync/deviceSyncTypes";
+import type { CloudCopyPurgeFailure } from "../device-sync/runCloudCopyPurge";
 import { useLocalization } from "../localization/LocalizationContext";
 import { localizeSettingsError } from "../localization/settingsMessageTranslations";
+import { SettingsRowDescription } from "./SettingsRowDescription";
 import "./DevicesSettingsBlock.css";
 
 /** One inline action that would let a switched-off device turn sync on. */
@@ -37,6 +39,8 @@ export type DevicesSettingsBlockProps = {
   readonly deviceSyncGateActive: boolean;
   readonly deviceSyncStatus?: DeviceSyncStatus;
   readonly deviceSyncPurging: boolean;
+  /** Which step of the last cloud-copy deletion failed, if it did. */
+  readonly deviceSyncPurgeError?: CloudCopyPurgeFailure | null;
   readonly deviceSyncStoppedFromPhone?: boolean;
   readonly accessAction?: DeviceSyncAccessAction | null;
   /** Shown dimmed in place of the device list while sync is off and no list is available. */
@@ -70,6 +74,7 @@ export function DevicesSettingsBlock({
   deviceSyncGateActive,
   deviceSyncStatus,
   deviceSyncPurging,
+  deviceSyncPurgeError = null,
   deviceSyncStoppedFromPhone = false,
   accessAction = null,
   previewDevice = null,
@@ -149,7 +154,13 @@ export function DevicesSettingsBlock({
       ) : null}
       {isSignedIn ? (
         <div className="settings-row account-cloud-copy-row">
-          <span className="account-cloud-copy-row__note">{t("settings.account.cloudCopyRetention")}</span>
+          {/* A failed deletion takes the note's place, so the row keeps its height. */}
+          <SettingsRowDescription
+            description={t("settings.account.cloudCopyRetention")}
+            notice={deviceSyncPurgeError === "cloud" ? t("settings.account.purgeFailedCloud")
+              : deviceSyncPurgeError === "local" ? t("settings.account.purgeFailedLocal")
+                : null}
+          />
           <button
             type="button"
             className="account-cloud-copy-row__delete"

@@ -384,7 +384,7 @@
   display: grid;
   gap: var(--space-2);
   width: 100%;
-  max-width: 46rem;
+  max-width: none;
 }
 
 /* Settings › Members › Invites: email invites under the link, in the roster's rows. */

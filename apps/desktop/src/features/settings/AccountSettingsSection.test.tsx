@@ -784,6 +784,22 @@ describe("AccountSettingsSection organization dissolution", () => {
     expect(cancelPlan.className).toContain("danger");
   });
 
+  it("keeps the buttons that open a confirmation quieter than the final action", () => {
+    render(<AccountSettingsSection {...accountProps({
+      billingEntitlement: organizationEntitlement("owner"),
+      hasAuthenticatedSession: true,
+      onDissolveOrganization: vi.fn(),
+      onDeleteAccount: vi.fn(),
+    })} />);
+    const cancelPlan = screen.getByRole("button", { name: /^Cancel team plan$/ });
+    expect(cancelPlan.classList.contains("settings-btn--danger-entry")).toBe(true);
+    expect(screen.getByRole("button", { name: /^Delete account$/i }).classList.contains("settings-btn--danger-entry")).toBe(true);
+    fireEvent.click(cancelPlan);
+    const confirmCancel = screen.getByRole("button", { name: /^Yes, cancel the plan$/ });
+    expect(confirmCancel.className).toContain("danger");
+    expect(confirmCancel.classList.contains("settings-btn--danger-entry")).toBe(false);
+  });
+
   it("keeps the danger zone for an owner even when account deletion is not offered", () => {
     render(<AccountSettingsSection {...accountProps({
       billingEntitlement: organizationEntitlement("owner"),

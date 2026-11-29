@@ -1077,6 +1077,11 @@
   justify-content: center;
   min-height: min(26rem, 58vh);
   text-align: center;
+  /* Boxed like the other tabs' empty pages, edge to edge under the title. */
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
 }
 
 .projects-empty { gap: 0.45rem; }

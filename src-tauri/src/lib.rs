@@ -18,6 +18,7 @@ mod living_soul_store;
 mod macos_activation;
 #[cfg(any(target_os = "windows", test))]
 mod main_window_recovery;
+mod main_window_frame;
 mod native_crash_reports;
 mod observability;
 mod openrouter_key_store;
@@ -44,7 +45,10 @@ use std::{
     sync::{Condvar, Mutex},
 };
 
-use app_menu::{app_menu_set_dev_mode_checked, handle_app_menu_event, setup_app_menu};
+use app_menu::{
+    app_menu_set_dev_mode_checked, app_menu_set_navigation_state, handle_app_menu_event,
+    setup_app_menu,
+};
 #[cfg(target_os = "windows")]
 use commands::configure_main_window_material;
 use commands::{
@@ -83,7 +87,7 @@ use commands::{
     pet_mode_update_hit_region, pet_mode_visibility_action, pet_quick_controls_action,
     pet_quick_controls_cursor_inside, pet_quick_controls_set_visible, pet_quick_controls_sync_state, pet_quick_controls_get_state,
     sentry_capture_native_smoke, setup_companion_pill_window, setup_pet_mode_window,
-    setup_pet_quick_controls_window, setup_watcher_window, share_card_save_png,
+    records_export_save, setup_pet_quick_controls_window, setup_watcher_window, share_card_save_png,
     startup_get_install_location, startup_get_open_at_login_status,
     startup_set_open_at_login_enabled, system_open_settings_pane,
     tracker_apply_classification_rules, tracker_apply_synced_deletions,
@@ -1041,11 +1045,20 @@ pub fn run() {
                         ..
                     } if should_hide_instead_of_close(label) => {
                         api.prevent_close();
+                        // Remember the frame while the window is still visible.
+                        #[cfg(target_os = "macos")]
+                        main_window_frame::save_now(app);
                         if let Some(window) = app.get_webview_window(label) {
                             let _ = window.hide();
                         }
                         dock_visibility::apply(app, false);
                     }
+                    #[cfg(target_os = "macos")]
+                    tauri::RunEvent::WindowEvent {
+                        label,
+                        event: tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_),
+                        ..
+                    } if label == MAIN_WINDOW_LABEL => main_window_frame::schedule_save(app),
                     // Chat attaches files dropped on the main window: the
                     // native drop handler takes them before the page does.
                     tauri::RunEvent::WindowEvent {
@@ -1343,10 +1356,12 @@ pub fn run() {
             companion_informational_moments_suppressed,
             sentry_capture_native_smoke,
             share_card_save_png,
+            records_export_save,
             ai_classification_anthropic_chat,
             ai_classification_openai_chat,
             ai_list_openai_models,
             app_menu_set_dev_mode_checked,
+            app_menu_set_navigation_state,
             quit_confirmation_set_language,
             focus_session_set,
             focus_session_get,

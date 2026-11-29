@@ -1,21 +1,16 @@
-/* Layout c15: one list of big-medal rows across the page, ending where the tab
-   rule above ends. The medal leads each row, name over condition beside it,
-   one strong fact on the right edge. */
+/* Layout c15: the goals under way as small cards with their bars, then every
+   other achievement as a grid of medals, packed close, with the name under
+   each. Its condition and record open in the popup. */
 
 .achievements:where([data-layout="c15"]) {
   --c15-measure: none;
-  /* The baked medal keeps a tenth clear on each side: a 5.875rem box shows a 76px medal. */
-  --c15-medal: 5.875rem;
-  --c15-medal-trim: calc(var(--c15-medal) * -0.1);
-  /* The medal's column is narrowed by that clear edge and the image hangs into the row's padding,
-     so the visible medal starts on the page's content edge, under the title and labels. */
-  --c15-medal-col: calc(var(--c15-medal) + var(--c15-medal-trim));
-  --c15-fact: 6.5rem;
-  --c15-gap: var(--space-4);
-  --c15-pad: var(--space-3);
+  /* The baked medal keeps a tenth clear on each side: a 5.25rem box shows a 68px medal. */
+  --c15-medal: 5.25rem;
+  /* A tile's narrowest width; the grid fits as many as the page holds. */
+  --c15-tile: 7rem;
+  --c15-goal-medal: 4rem;
   --c15-hover-plate: color-mix(in srgb, var(--text) 3%, transparent);
   --c15-press-plate: color-mix(in srgb, var(--text) 7%, transparent);
-  --c15-open-plate: color-mix(in srgb, var(--text) 4%, transparent);
   /* A card sets itself off from the page by a faint fill, as Search Console's do. */
   --c15-card: color-mix(in srgb, var(--text) 3%, var(--surface));
   --c15-silver: var(--text-soft);
@@ -26,7 +21,6 @@
 :root[data-theme="dark"] .achievements:where([data-layout="c15"]) {
   --c15-hover-plate: color-mix(in srgb, var(--text) 4%, transparent);
   --c15-press-plate: color-mix(in srgb, var(--text) 9%, transparent);
-  --c15-open-plate: color-mix(in srgb, var(--text) 5%, transparent);
   --c15-card: color-mix(in srgb, var(--text) 4.5%, var(--surface));
   --c15-gold: var(--gold-wash);
 }
@@ -143,99 +137,48 @@
 
 :where(.achievements[data-layout="c15"]) .c15-failed p { margin: 0; }
 
-/* The parts of the list: a quiet word over each, no rule. */
+/* The parts of the tab: a quiet word over each, no rule. The first starts just
+   under the tab rule, where the Usage tab's first block does, and every word
+   sits close over its own medals so it reads as their head. */
 :where(.achievements[data-layout="c15"]) .c15-part { margin-top: var(--space-6); }
 :where(.achievements[data-layout="c15"]) .c15-head + .c15-part,
 :where(.achievements[data-layout="c15"]) .c15-failed + .c15-part { margin-top: var(--space-5); }
+:where(.achievements[data-layout="c15"]) .c15 > .c15-part:first-child { margin-top: 0; }
 
 :where(.achievements[data-layout="c15"]) .c15-part__label {
-  margin: 0 0 var(--space-1);
-  color: var(--text-soft);
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-/*
- * Each achievement in a card of its own under its
- * part's word, blocks a block gap apart, hairlines gone. The hover plate is
- * the card itself.
- */
-:where(.achievements[data-layout="c15"]) .c15 .c15-part { margin-top: var(--space-6); }
-/*
- * The first part's word starts where the Usage tab's first block does, just
- * under the tab rule, and every word sits close over its own cards, so it
- * reads as their head and not as a line floating between rule and cards.
- * It takes the shared block-head type, as the Usage tab's block titles do.
- */
-:where(.achievements[data-layout="c15"]) .c15 .c15-part:first-child { margin-top: 0; }
-:where(.achievements[data-layout="c15"]) .c15 .c15-part__label {
   margin: 0 0 var(--space-2);
   padding-left: 1px;
   color: color-mix(in srgb, var(--text-soft) 86%, var(--text));
+  font-family: var(--font-sans);
   font-size: var(--type-overline-size);
   font-weight: 600;
   line-height: var(--block-title-leading);
 }
-:where(.achievements[data-layout="c15"]) .c15 .c15-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--block-gap);
-  margin: 0;
-}
-:where(.achievements[data-layout="c15"]) .c15 .c15-item {
-  border: 1px solid var(--line);
-  border-radius: var(--block-radius);
-  background: var(--surface);
-}
-:where(.achievements[data-layout="c15"]) .c15 .c15-item + .c15-item::before { display: none; }
-:where(.achievements[data-layout="c15"]) .c15 .c15-row {
-  padding: var(--space-3) var(--block-pad);
-  border-radius: calc(var(--block-radius) - 1px);
-}
-:where(.achievements[data-layout="c15"]) .c15 .c15-item {
-  border-color: transparent;
-  background: var(--c15-card);
-}
 
-/* Rows reach past the content edge by their padding, so their plates hang outside it and their medals sit on it. */
-:where(.achievements[data-layout="c15"]) .c15-list {
-  margin: 0 calc(var(--c15-pad) * -1);
+:where(.achievements[data-layout="c15"]) :is(.c15-goals, .c15-grid) {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* Rows sit on hairlines. */
-:where(.achievements[data-layout="c15"]) .c15-item {
-  position: relative;
-  border-radius: var(--radius-md);
-}
-
-:where(.achievements[data-layout="c15"]) .c15-item + .c15-item::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: var(--c15-pad);
-  left: calc(var(--c15-pad) + var(--c15-medal-col) + var(--c15-gap));
-  height: 1px;
-  background: var(--line);
-}
-/* A pointed-at row's plate stands on its own: the hairlines above and below it step aside. */
-:where(.achievements[data-layout="c15"]) .c15-item:has(> .c15-row:hover)::before,
-:where(.achievements[data-layout="c15"]) .c15-item:has(> .c15-row:hover) + .c15-item::before { opacity: 0; }
-
-:where(.achievements[data-layout="c15"]) .c15-row {
+/* ---- Goals under way: up to three cards side by side, each a small medal beside its name and bar ---- */
+:where(.achievements[data-layout="c15"]) .c15-goals {
   display: grid;
-  grid-template-columns: var(--c15-medal-col) minmax(0, 1fr) var(--c15-fact) 1rem;
-  column-gap: var(--c15-gap);
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--block-gap);
+}
+
+:where(.achievements[data-layout="c15"]) .c15-goal__button {
+  display: grid;
+  grid-template-columns: var(--c15-goal-medal) minmax(0, 1fr);
+  column-gap: var(--space-3);
   align-items: center;
   width: 100%;
-  min-height: calc(var(--c15-medal) + var(--c15-medal-trim) * 2 + var(--space-2) * 2);
-  padding: var(--space-2) var(--c15-pad);
+  height: 100%;
+  padding: var(--space-2) var(--block-pad) var(--space-2) var(--space-2);
   border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
+  border-radius: var(--block-radius);
+  background: var(--c15-card);
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -243,113 +186,29 @@
   transition: background-color var(--transition-fast);
 }
 
-:where(.achievements[data-layout="c15"]) .c15-row:hover { background: var(--c15-hover-plate); }
-:where(.achievements[data-layout="c15"]) .c15-row:active { background: var(--c15-press-plate); }
+:where(.achievements[data-layout="c15"]) .c15-goal__medal { --c15-medal: var(--c15-goal-medal); }
+/* The medal a goal leads to, in its colours but a little quieter than an earned one. */
+:where(.achievements[data-layout="c15"]) .c15-goal__medal > img { filter: saturate(0.8); opacity: 0.92; }
 
-:where(.achievements[data-layout="c15"]) .c15-row__medal {
-  margin: var(--c15-medal-trim) 0 var(--c15-medal-trim) var(--c15-medal-trim);
-  transition: transform var(--transition-base);
-}
-
-/* Not yet earned, the medal steps down to about 64px inside the same box, so earned ones lead. */
-:where(.achievements[data-layout="c15"]) .c15-item[data-state="locked"] .c15-row__medal > img { transform: scale(0.84); }
-
-:where(.achievements[data-layout="c15"]) .c15-row__text {
+:where(.achievements[data-layout="c15"]) .c15-goal__text {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
   min-width: 0;
 }
 
-:where(.achievements[data-layout="c15"]) .c15-row__line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-3);
-  min-width: 0;
-}
-
-:where(.achievements[data-layout="c15"]) .c15-row__name {
-  min-width: 0;
+:where(.achievements[data-layout="c15"]) .c15-goal__name {
+  overflow: hidden;
   color: var(--text);
   font-family: var(--font-display);
-  font-size: var(--text-xl);
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.3;
-  overflow-wrap: break-word;
-}
-
-:where(.achievements[data-layout="c15"]) .c15-item[data-state="locked"] .c15-row__name {
-  color: var(--text-soft);
-  font-weight: 500;
-}
-
-/* A goal under way is named in full ink, at the same size as every other name. */
-:where(.achievements[data-layout="c15"]) .c15-item[data-almost-there-id] .c15-row__name {
-  color: var(--text);
-  font-weight: 600;
-}
-
-:where(.achievements[data-layout="c15"]) .c15-row__times {
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-:where(.achievements[data-layout="c15"]) .c15-row__new {
-  display: inline-flex;
-  align-items: center;
-  color: var(--accent);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-:where(.achievements[data-layout="c15"]) .c15-row__condition {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-  line-height: 1.45;
-}
-
-:where(.achievements[data-layout="c15"]) .c15-row__group {
-  flex: none;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-:root[data-theme="dark"] :where(.achievements[data-layout="c15"]) .c15-row__group { color: var(--text-muted); }
-
-:where(.achievements[data-layout="c15"]) .c15-row__group::before {
-  content: "·";
-  margin-right: var(--space-2);
-}
-
-:where(.achievements[data-layout="c15"]) .c15-row__meaning {
-  min-width: 0;
-  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-:where(.achievements[data-layout="c15"]) :is(.c15-row__name, .c15-row__meaning):lang(ko) { word-break: keep-all; }
-
-/* Under way: a bar across the whole text column, its share and what is left at its two ends. */
-:where(.achievements[data-layout="c15"]) .c15-row__progress {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  width: 100%;
-  min-width: 0;
-  margin: var(--space-2) 0 0;
-}
-
-:where(.achievements[data-layout="c15"]) .c15-row__ends {
+:where(.achievements[data-layout="c15"]) .c15-goal__ends {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -357,7 +216,7 @@
   min-width: 0;
 }
 
-:where(.achievements[data-layout="c15"]) .c15-row__share {
+:where(.achievements[data-layout="c15"]) .c15-goal__share {
   flex: none;
   color: var(--text);
   font-size: var(--text-xs);
@@ -365,7 +224,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-:where(.achievements[data-layout="c15"]) .c15-row__left {
+:where(.achievements[data-layout="c15"]) .c15-goal__left {
   min-width: 0;
   overflow: hidden;
   color: var(--text-soft);
@@ -376,50 +235,105 @@
   white-space: nowrap;
 }
 
-/* The right edge: one figure, a small word under it. */
-:where(.achievements[data-layout="c15"]) .c15-row__fact {
+/* ---- The medal grid: each part on one card, medals packed close with their names under them ---- */
+:where(.achievements[data-layout="c15"]) .c15-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--c15-tile), 1fr));
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--block-radius);
+  background: var(--c15-card);
+}
+
+:where(.achievements[data-layout="c15"]) .c15-tile { min-width: 0; }
+
+:where(.achievements[data-layout="c15"]) .c15-tile__button {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 2px;
-  min-width: 0;
-  text-align: right;
-}
-
-:where(.achievements[data-layout="c15"]) .c15-row__figure {
-  max-width: 100%;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-1) var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--text);
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 500;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
 }
 
-:where(.achievements[data-layout="c15"]) .c15-row__fact[data-kind="day"] .c15-row__figure { font-size: var(--text-lg); }
-:where(.achievements[data-layout="c15"]) .c15-row__fact[data-notable="true"] .c15-row__figure { color: var(--c15-gold); }
-:where(.achievements[data-layout="c15"]) .c15-item[data-state="locked"] .c15-row__figure { color: var(--text-soft); }
+:where(.achievements[data-layout="c15"]) .c15-tile__medal-box {
+  position: relative;
+  display: block;
+  /* The baked medal keeps a tenth clear on each side; pull the name up into that air. */
+  margin-bottom: calc(var(--c15-medal) * -0.06);
+}
 
-:where(.achievements[data-layout="c15"]) .c15-row__word {
+:where(.achievements[data-layout="c15"]) .c15-tile__medal { transition: transform var(--transition-base); }
+:where(.achievements[data-layout="c15"]) .c15-tile__button:hover .c15-tile__medal { transform: translateY(-2px); }
+
+/* Not yet earned, the medal steps down inside the same box, so earned ones lead. */
+:where(.achievements[data-layout="c15"]) .c15-tile[data-state="locked"] .c15-tile__medal > img { transform: scale(0.84); }
+
+/* How many times, set on the medal's lower right like a stack count. */
+:where(.achievements[data-layout="c15"]) .c15-tile__times {
+  position: absolute;
+  right: 4%;
+  bottom: 12%;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.achievements[data-layout="c15"]) .c15-tile__name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+:where(.achievements[data-layout="c15"]) .c15-tile[data-state="locked"] .c15-tile__name {
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+:where(.achievements[data-layout="c15"]) .c15-tile__fact {
   max-width: 100%;
   overflow: hidden;
   color: var(--text-soft);
   font-size: var(--text-xs);
   line-height: 1.3;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-:where(.achievements[data-layout="c15"]) .c15-row__chevron {
-  justify-self: end;
-  color: var(--text-faint);
-  transition: transform var(--transition-base), color var(--transition-fast);
-}
+:where(.achievements[data-layout="c15"]) .c15-tile__fact[data-notable="true"] { color: var(--c15-gold); font-weight: 500; }
+:where(.achievements[data-layout="c15"]) .c15-tile[data-state="locked"] .c15-tile__fact { color: var(--text-faint); }
+:root[data-theme="dark"] :where(.achievements[data-layout="c15"]) .c15-tile[data-state="locked"] .c15-tile__fact { color: var(--text-muted); }
 
-:where(.achievements[data-layout="c15"]) .c15-row:hover .c15-row__chevron { color: var(--text-soft); }
-/* A row that opens a popup points sideways instead of down. */
-:where(.achievements[data-layout="c15"]) .c15-row[aria-haspopup="dialog"] .c15-row__chevron { transform: rotate(-90deg); }
+:where(.achievements[data-layout="c15"]) :is(.c15-tile__name, .c15-goal__name):lang(ko) { word-break: keep-all; }
+
+:where(.achievements[data-layout="c15"]) :is(.c15-tile__button, .c15-goal__button):hover { background: var(--c15-hover-plate); }
+:where(.achievements[data-layout="c15"]) :is(.c15-tile__button, .c15-goal__button):active { background: var(--c15-press-plate); }
+/* A goal is already on a card: its plate darkens the card instead of replacing it. */
+:where(.achievements[data-layout="c15"]) .c15-goal__button:hover { background: color-mix(in srgb, var(--text) 3%, var(--c15-card)); }
+:where(.achievements[data-layout="c15"]) .c15-goal__button:active { background: color-mix(in srgb, var(--text) 7%, var(--c15-card)); }
 
 :where(.achievements[data-layout="c15"]) .c15-footnote {
   margin: var(--space-5) 0 0;
@@ -427,14 +341,14 @@
   font-size: var(--text-xs);
 }
 
-.achievements[data-layout="c15"] :is(.c15-row):focus-visible {
+.achievements[data-layout="c15"] :is(.c15-tile__button, .c15-goal__button):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 0;
 }
 
-/* Loading: the same rows as still shapes. */
-:where(.achievements[data-layout="c15"]) .c15-row--skeleton { cursor: default; }
-:where(.achievements[data-layout="c15"]) .c15-row--skeleton:hover { background: transparent; }
+/* Loading: the same grid as still shapes. */
+:where(.achievements[data-layout="c15"]) .c15-tile__button--skeleton { cursor: default; }
+:where(.achievements[data-layout="c15"]) .c15-tile__button--skeleton:hover { background: transparent; }
 
 :where(.achievements[data-layout="c15"]) .c15-skeleton {
   display: block;
@@ -450,37 +364,48 @@
   transform: scale(0.78);
 }
 
-:where(.achievements[data-layout="c15"]) .c15-skeleton--name { width: 9rem; height: 1.125rem; }
-:where(.achievements[data-layout="c15"]) .c15-skeleton--line { width: 16rem; max-width: 100%; height: 0.875rem; margin-top: var(--space-1); }
+:where(.achievements[data-layout="c15"]) .c15-skeleton--name { width: 70%; height: 0.875rem; }
+:where(.achievements[data-layout="c15"]) .c15--loading .c15-grid { margin-top: var(--space-3); }
 
-/* The smallest window: the list takes the full width, the medal stays large. */
+/* The smallest window: slightly smaller medals, so a row still holds six or more. */
 @media (max-width: 1100px) {
   .achievements:where([data-layout="c15"]) {
-    --c15-measure: none;
-    --c15-medal: 5.25rem;
-    --c15-fact: 5.75rem;
-    --c15-gap: var(--space-3);
-    --c15-pad: var(--space-2);
-    --c15-day-cols: 5;
+    --c15-medal: 4.75rem;
+    --c15-tile: 6.5rem;
   }
-
-  :where(.achievements[data-layout="c15"]) .c15-row { padding-block: var(--space-2); }
-  :where(.achievements[data-layout="c15"]) .c15-row__name { font-size: var(--text-lg); }
-  :where(.achievements[data-layout="c15"]) .c15-row__figure { font-size: var(--text-xl); }
 }
 
-@keyframes c15-open-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: none; }
-}
-
-/* Reduced motion: rows open at once, medals stay still. */
+/* Reduced motion: medals stay still. */
 @media (prefers-reduced-motion: reduce) {
-  :where(.achievements[data-layout="c15"]) :is(.c15-row, .c15-row__medal, .c15-row__chevron) { transition: none; }
+  :where(.achievements[data-layout="c15"]) :is(.c15-tile__button, .c15-goal__button, .c15-tile__medal) { transition: none; }
+  :where(.achievements[data-layout="c15"]) .c15-tile__button:hover .c15-tile__medal { transform: none; }
 }
 
-/* Without a summary line the list starts with its first part. */
-:where(.achievements[data-layout="c15"]) .c15 > .c15-part:first-child { margin-top: 0; }
+/* ---- Focus with apps: the same medal grid; the app is named beside its medal ---- */
+.c15-appicon { display: inline-grid; flex: none; place-items: center; overflow: hidden; }
+.c15-appicon[data-kind="site"] { border-radius: 22%; }
+.c15-appicon :is(img, .site-favicon, .app-glyph, .app-icon) { display: block; width: 100% !important; height: 100% !important; }
+:where(.achievements[data-layout="c15"]) .c15-tile__name--app {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+}
+:where(.achievements[data-layout="c15"]) .c15-tile__name--app > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A bar toward the next step of focus with an app, in the rose gold its medal will have. */
+:is(.achievements[data-layout="c15"], .c15-apppop) .c15-bar--app > span { background: #cf9a86; } /* token-exempt: the baked medals' rose gold */
+
+:where(.c15-apppop) .c15-apppop__name { display: inline-flex; align-items: center; gap: var(--space-2); }
+:where(.c15-apppop) .c15-apppop__progress { display: flex; flex-direction: column; align-items: center; gap: calc(var(--space-1) * 1.5); width: 100%; max-width: 20rem; margin: 0 auto; }
+:where(.c15-apppop) .c15-apppop__progress .c15-pop__track { align-self: stretch; }
+:where(.c15-apppop) .c15-apppop__steps { display: grid; gap: 6px; width: 100%; max-width: 18rem; margin: 0; }
+:where(.c15-apppop) .c15-apppop__step { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); font-variant-numeric: tabular-nums; }
+:where(.c15-apppop) .c15-apppop__step > dt { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text); font-weight: 500; }
+:where(.c15-apppop) .c15-apppop__step > dd { margin: 0; color: var(--text-soft); }
+:where(.c15-apppop) .c15-apppop__mini { display: block; width: 1.5rem; height: 1.5rem; }
+:where(.c15-apppop) .c15-apppop__mini > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+:where(.c15-apppop) .c15-apppop__privacy { margin: 0; color: var(--text-soft); font-size: var(--text-xs); text-align: center; }
 
 /* ---- Popup: an achievement opened from its card ---- */
 :where(.c15-pop) {
@@ -603,16 +528,26 @@
 :where(.c15-pop)[data-look="stage"] .c15-pop__title { align-items: center; max-width: 24rem; }
 :where(.c15-pop)[data-look="stage"] .c15-pop__part { align-items: center; text-align: center; }
 /*
- * First, latest and how many: the outer two in equal columns, so the middle
- * one, with the figure under it on one line, sits on the centre line.
+ * First, latest and how many sit together in one gray panel, in equal columns
+ * split by faint lines. A column widens for a long value (a first day with its
+ * year) instead of wrapping it. The tint of the text colour reads as the same
+ * gray step on the light and dark popup alike.
  */
 :where(.c15-pop)[data-look="stage"] .c15-pop__facts {
   display: grid;
   width: 100%;
-  max-width: 24rem;
-  gap: var(--space-4);
+  box-sizing: border-box;
+  gap: 0;
+  padding: var(--space-4) var(--space-2);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
-:where(.c15-pop)[data-look="stage"] .c15-pop__facts:has(> :nth-child(3)) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+:where(.c15-pop)[data-look="stage"] .c15-pop__facts:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(max-content, 1fr)); }
+/* An achievement earned once has one fact: the panel holds just that, centred. */
+:where(.c15-pop)[data-look="stage"] .c15-pop__facts:not(:has(> :nth-child(2))) { width: auto; min-width: 12rem; }
+:where(.c15-pop)[data-look="stage"] .c15-pop__fact { padding-inline: var(--space-3); }
+:where(.c15-pop)[data-look="stage"] .c15-pop__fact + .c15-pop__fact { border-left: 1px solid color-mix(in srgb, var(--line-strong) 50%, transparent); }
+:where(.c15-pop)[data-look="stage"] .c15-pop__fact-value { white-space: nowrap; }
 :where(.c15-pop)[data-look="stage"] .c15-pop__fact-note { white-space: nowrap; }
 :where(.c15-pop)[data-look="stage"] .c15-pop__fact { align-items: center; }
 :where(.c15-pop)[data-look="stage"] .c15-pop__fact > dd { align-items: center; }
