@@ -1,7 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import type { AppIconMap } from "@drifty/domain";
 import { AppGlyph } from "../../components/AppGlyph";
 import { SiteFavicon } from "../../components/SiteFavicon";
+import { ModalCloseButton } from "../../components/ModalCloseButton";
+import { ModalPresence } from "../../components/ModalPresence";
+import { useModalDismiss } from "../../lib/useModalDismiss";
+import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { CURVE_STEP_MINUTES, type HomeModel, type HomeWorkItem } from "./homeModel";
 import { formatClock, formatDuration, formatShortDuration, type HomeCard, type HomeCardAction, type HomeLang } from "./homeCards";
 import "../chat/chat.css";
@@ -13,12 +17,12 @@ import "../chat/chat.css";
  * gridline and label, app-btn, and the shared text and space tokens.
  */
 
-export type VoiceVariant = "d0" | "d1" | "d2" | "d3" | "d4" | "d5";
-export const VOICE_VARIANTS: readonly VoiceVariant[] = ["d0", "d1", "d2", "d3", "d4", "d5"];
+export type VoiceVariant = "q" | "d0" | "d1" | "d2" | "d3" | "d4" | "d5";
+export const VOICE_VARIANTS: readonly VoiceVariant[] = ["q", "d0", "d1", "d2", "d3", "d4", "d5"];
 
 const COPY = {
   ko: {
-    ask: "Drifty에게 묻기", send: "보내기", example: (q: string) => "Drifty에게 묻기 · 예: " + q,
+    ask: "Drifty에게 묻기", send: "보내기", details: "자세히", close: "닫기", carryOn: "채팅에서 이어 묻기", example: (q: string) => "Drifty에게 묻기 · 예: " + q,
     examples: { morning: "어제 정리해 줘", midday: "왜 평소보다 느려?", evening: "오늘 정리해 줘" },
     today: "오늘", usual: (w: string) => "평소 " + w, yesterdayTop: "어제 가장 오래 한 일",
     usualNow: "평소 이 시각", now: "지금", gap: "차이", focus: "집중", goal: "목표", drift: "딴짓",
@@ -31,7 +35,7 @@ const COPY = {
     },
   },
   en: {
-    ask: "Ask Drifty", send: "Send", example: (q: string) => "Ask Drifty · e.g. " + q,
+    ask: "Ask Drifty", send: "Send", details: "Details", close: "Close", carryOn: "Carry on in Chat", example: (q: string) => "Ask Drifty · e.g. " + q,
     examples: { morning: "Recap yesterday", midday: "Why am I behind usual?", evening: "Wrap up today" },
     today: "Today", usual: (w: string) => "Usual " + w, yesterdayTop: "Longest yesterday",
     usualNow: "Usual by now", now: "Now", gap: "Gap", focus: "Focus", goal: "Goal", drift: "Drift",
@@ -200,11 +204,62 @@ function Replies({ card, onAsk, onOpenDay }: { readonly card: HomeCard; readonly
   );
 }
 
+/** The evidence one click away: the app's standard dialog with the chart and the questions to carry on in Chat. */
+function VoiceDetail({ card, model, c, appIcons, onAsk, onClose }: {
+  readonly card: HomeCard; readonly model: HomeModel; readonly c: Copy; readonly appIcons: AppIconMap; readonly onAsk: (q: string) => void; readonly onClose: () => void;
+}) {
+  const titleId = useId();
+  useModalDismiss(onClose);
+  const overlayDismiss = useOverlayDismiss(onClose);
+  return (
+    <div className="auth-modal__overlay" {...overlayDismiss}>
+      <section className="auth-modal modal-shell hf-detail" data-modal-variant="standard" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
+        <ModalCloseButton label={c.close} onClick={onClose} />
+        <div className="auth-modal__header hf-detail__header">
+          <span className="insight-section__label">{"Drifty · " + formatClock(card.atMs)}</span>
+          <h2 id={titleId}>{card.title}</h2>
+        </div>
+        <div className="hf-detail__body">
+          {card.body ? <p className="hf-voice__body">{card.body}</p> : null}
+          <div className="hf-detail__evidence"><Evidence model={model} c={c} appIcons={appIcons} /></div>
+          <div className="hf-detail__more">
+            <span className="insight-section__label">{c.carryOn}</span>
+            <Questions card={card} model={model} c={c} limit={3} onAsk={(question) => { onClose(); onAsk(question); }} />
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** The quiet block: what Drifty says, and nothing else; the evidence opens on click. */
+function QuietVoice({ card, model, c, appIcons, onAsk }: {
+  readonly card: HomeCard; readonly model: HomeModel; readonly c: Copy; readonly appIcons: AppIconMap; readonly onAsk: (q: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="hf-block hf-voice hf-voice--q" aria-label={card.kicker}>
+      <div className="hf-head">
+        <span className="insight-section__label">{"Drifty · " + formatClock(card.atMs)}</span>
+        <button type="button" className="hf-head__link" onClick={() => setOpen(true)} aria-haspopup="dialog">{c.details} →</button>
+      </div>
+      <button type="button" className="hf-voice__open" onClick={() => setOpen(true)} aria-haspopup="dialog">
+        <span className="hf-voice__title">{card.title}</span>
+        {card.body ? <span className="hf-voice__body">{card.body}</span> : null}
+      </button>
+      <ModalPresence onDismiss={() => setOpen(false)}>
+        {open ? <VoiceDetail card={card} model={model} c={c} appIcons={appIcons} onAsk={onAsk} onClose={() => setOpen(false)} /> : null}
+      </ModalPresence>
+    </section>
+  );
+}
+
 export function DriftyVoice({ variant, card, model, lang, appIcons, onAsk, onOpenDay }: {
   readonly variant: VoiceVariant; readonly card: HomeCard; readonly model: HomeModel; readonly lang: HomeLang; readonly appIcons: AppIconMap;
   readonly onAsk: (q: string) => void; readonly onOpenDay: () => void;
 }) {
   const c = COPY[lang];
+  if (variant === "q") return <QuietVoice card={card} model={model} c={c} appIcons={appIcons} onAsk={onAsk} />;
   const side = variant === "d1" || variant === "d4";
   const askLink = variant === "d1" || variant === "d5";
   const primary = card.actions.find((action) => action.kind === "ask");

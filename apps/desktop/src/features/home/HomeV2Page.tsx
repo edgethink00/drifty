@@ -30,9 +30,9 @@ function previewClock(): string | null {
 }
 
 function previewVoice(): VoiceVariant {
-  if (typeof window === "undefined") return "d0";
+  if (typeof window === "undefined") return "q";
   const voice = new URLSearchParams(window.location.search).get("homeVoice") as VoiceVariant | null;
-  return voice && VOICE_VARIANTS.includes(voice) ? voice : "d0";
+  return voice && VOICE_VARIANTS.includes(voice) ? voice : "q";
 }
 
 function previewStory(): StoryVariant | null {

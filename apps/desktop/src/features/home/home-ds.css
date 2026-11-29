@@ -159,3 +159,20 @@ button.hf-side__part { appearance: none; width: 100%; border-left: 0; border-rig
 .hf-key--past { background: color-mix(in srgb, var(--flow-tone-focus) 45%, transparent); }
 .hf-weekruns__band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--flow-tone-focus) 14%, transparent); }
 
+
+/* Quiet Drifty block (owner review 2026-11-30): only what Drifty says; the
+   whole message opens the evidence in the app's standard dialog. */
+.hf-voice__open { appearance: none; display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hf-voice__open .hf-voice__title, .hf-voice__open .hf-voice__body { display: block; }
+.hf-voice__open .hf-voice__body { margin-top: var(--space-2); }
+.hf-voice--q:hover .hf-head__link, .hf-voice__open:focus-visible ~ * .hf-head__link { color: var(--text); }
+.hf-detail.modal-shell { width: min(32rem, calc(100vw - 2 * var(--space-6))); max-width: none; }
+.hf-detail__header { display: grid; gap: var(--space-1); padding-right: var(--modal-close-gutter); }
+.hf-detail__header h2 { margin: 0; }
+.hf-detail__body { display: grid; gap: var(--space-5); }
+.hf-detail__body > .hf-voice__body { margin: 0; }
+.hf-detail__evidence { padding: var(--block-pad-top) var(--block-pad) var(--block-pad); border-radius: var(--block-radius); background: color-mix(in srgb, var(--text) 3%, var(--surface)); }
+.hf-detail__evidence .hf-pace__plot { height: 8rem; }
+.hf-detail__more { display: grid; gap: var(--space-2); }
+.hf-detail__more .hf-pills { margin-top: 0; }
+

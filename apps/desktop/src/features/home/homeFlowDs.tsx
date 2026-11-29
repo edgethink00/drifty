@@ -84,7 +84,7 @@ function Title({ text, meta }: { readonly text: string; readonly meta?: string }
   );
 }
 
-export function FlowDsHome({ voice = "d0", story = null, model, lang, appIcons, achievements, onOpenDay, onOpenWeek, onOpenAchievements, onAsk }: {
+export function FlowDsHome({ voice = "q", story = null, model, lang, appIcons, achievements, onOpenDay, onOpenWeek, onOpenAchievements, onAsk }: {
   readonly voice?: VoiceVariant; readonly story?: StoryVariant | null; readonly model: HomeModel; readonly lang: HomeLang; readonly appIcons: AppIconMap; readonly achievements: readonly AchievementItem[];
   readonly onOpenDay: () => void; readonly onOpenWeek: () => void; readonly onOpenAchievements: () => void; readonly onAsk: (q: string) => void;
 }) {
