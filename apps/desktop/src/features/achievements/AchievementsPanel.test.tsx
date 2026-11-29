@@ -41,7 +41,7 @@ describe("AchievementsPanel", () => {
     expect(tabpanel.textContent).not.toMatch(/achievements ·|Gold \d|Silver \d/);
     expect(tabpanel.textContent).not.toMatch(/of 13/);
     expect(within(tabpanel).queryByRole("heading", { name: "Unexpected" })).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Hidden achievement, not earned yet" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Hidden achievement, not earned yet" })).toHaveLength(4);
     const adrift = screen.getByRole("button", { name: "Adrift, earned" });
     expect(adrift.getAttribute("aria-haspopup")).toBe("dialog");
     expect(adrift.closest("li")?.getAttribute("data-new")).toBe("true");

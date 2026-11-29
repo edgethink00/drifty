@@ -109,9 +109,9 @@ describe("achievements list", () => {
       expect(within(tabpanel).queryByRole("heading", { name: group })).toBeNull();
     }
     const rows = rowsOf(tabpanel);
-    expect(rows).toHaveLength(13);
+    expect(rows).toHaveLength(21);
     for (const row of rows) expect(row.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(screen.getAllByRole("button", { name: "Hidden achievement, not earned yet" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Hidden achievement, not earned yet" })).toHaveLength(4);
     expect(screen.getByRole("button", { name: "Adrift, earned" })).toBeTruthy();
     expect(onSeen).toHaveBeenCalledWith(["driftDay"]);
   });

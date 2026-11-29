@@ -29,6 +29,7 @@ const FIGURE_KEYS: Readonly<Record<Exclude<DayMeasureKind, "drift">, Translation
   early: "achievements.c15.pop.figure.early",
   late: "achievements.c15.pop.figure.late",
   noDrift: "achievements.c15.pop.figure.noDrift",
+  tracked: "achievements.c15.pop.figure.tracked",
 };
 
 /** "2h 4m unbroken focus": the figure a measured kind reached. */

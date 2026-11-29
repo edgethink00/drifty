@@ -93,3 +93,51 @@ describe("a day with no drift", () => {
     expect(earned([unsorted, focused, drifted], "noDriftDay").earnedDays).toEqual(["2026-09-02"]);
   });
 });
+
+describe("the next steps", () => {
+  it("counts a fifty-hour week Monday to Sunday, on the day it gets there", () => {
+    // 2026-09-07 is a Monday; ten hours a day reaches fifty on Friday.
+    const week = days("2026-09-07", 7, { focusSeconds: 10 * HOUR });
+    // Saturday to Friday across two weeks holds sixty hours, but neither week reaches fifty on its own.
+    const split = [...days("2026-09-19", 2, { focusSeconds: 10 * HOUR }), ...days("2026-09-21", 4, { focusSeconds: 10 * HOUR })];
+    const result = earned([...week, ...split], "focusWeek50h");
+    expect(result.earnedDays).toEqual(["2026-09-11"]);
+    expect(result.progress).toEqual({ current: 50 * HOUR, target: 50 * HOUR, unit: "seconds" });
+  });
+
+  it("needs seven eight-hour days in a row and counts the run still going", () => {
+    const facts = [...days("2026-09-01", 6, { focusSeconds: 8 * HOUR }), day("2026-09-07", { focusSeconds: 7 * HOUR }), ...days("2026-09-08", 7, { focusSeconds: 9 * HOUR })];
+    const result = earned(facts, "eightHourWeek");
+    expect(result.earnedDays).toEqual(["2026-09-14"]);
+    expect(result.progress).toEqual({ current: 7, target: 7, unit: "days" });
+    expect(earned(facts.slice(0, 7), "eightHourWeek").progress).toEqual({ current: 0, target: 7, unit: "days" });
+  });
+
+  it("reaches a hundred-day streak and the 1,000-hour total with folded focus", () => {
+    expect(earned(days("2026-06-01", 100), "streak100").earnedDays).toEqual(["2026-09-08"]);
+    expect(earned(days("2026-06-01", 99), "streak100").earnedDays).toEqual([]);
+    const total = earned([day("2026-09-01", { focusSeconds: 2 * HOUR })], "focus1000h", 999 * HOUR);
+    expect(total.earnedDays).toEqual(["2026-09-01"]);
+  });
+
+  it("finds five unbroken hours and a twelve-hour day", () => {
+    const facts = [day("2026-09-01", { longestFocusRunSeconds: 4.9 * HOUR, focusSeconds: 11.9 * HOUR }), day("2026-09-02", { longestFocusRunSeconds: 5 * HOUR, focusSeconds: 12 * HOUR })];
+    expect(earned(facts, "flow300").earnedDays).toEqual(["2026-09-02"]);
+    expect(earned(facts, "focusDay12h").earnedDays).toEqual(["2026-09-02"]);
+  });
+
+  it("calls three fifteen-hour days in a row a long haul once per run, with nothing to chase", () => {
+    const long = { trackedSeconds: 15 * HOUR };
+    const facts = [...days("2026-09-01", 2, long), day("2026-09-03", { trackedSeconds: 14 * HOUR }), ...days("2026-09-04", 5, long)];
+    const result = earned(facts, "longHaul");
+    expect(result.earnedDays).toEqual(["2026-09-06"]);
+    expect(result.progress).toBeNull();
+  });
+
+  it("calls a day of twenty recorded hours an all-dayer, whatever it was spent on", () => {
+    const facts = [day("2026-09-01", { trackedSeconds: 19.9 * HOUR }), day("2026-09-02", { trackedSeconds: 20 * HOUR, driftSeconds: 12 * HOUR })];
+    const result = earned(facts, "allDayer");
+    expect(result.earnedDays).toEqual(["2026-09-02"]);
+    expect(result.progress).toBeNull();
+  });
+});

@@ -18,9 +18,16 @@ export const ACHIEVEMENT_BACKFILL_DAYS = 365;
 /**
  * Rules changed since a store was written. 1: a day with no drift also needs
  * two hours of focus; a no-drift day the person was never shown is counted
- * again under it.
+ * again under it. 2: eight achievements were added (the next step of several
+ * and two hidden ones for very long days); what the kept days already earn of
+ * them is shown together once, like the first look back.
  */
-export const ACHIEVEMENT_RULES_REVISION = 1;
+export const ACHIEVEMENT_RULES_REVISION = 2;
+
+/** The achievements revision 2 added. */
+export const ACHIEVEMENTS_ADDED_IN_REVISION_2: readonly AchievementId[] = [
+  "flow300", "focusDay12h", "focusWeek50h", "streak100", "eightHourWeek", "focus1000h", "longHaul", "allDayer",
+];
 
 /** Recent days summarised again on each check so classification fixes still count. */
 export const ACHIEVEMENT_REFRESH_DAYS = 14;
@@ -120,18 +127,27 @@ export function mergeAchievementFacts(
   const next: AchievementStore = { ...store, facts: nextFacts, archivedFocusSeconds, evaluatedThroughDay, rulesRevision: ACHIEVEMENT_RULES_REVISION };
   const earned = mergeEarned(recountedEarned(store), evaluateAchievements(storedFacts(next), { archivedFocusSeconds, throughDay: evaluatedThroughDay }));
   // The first look shows what it found together; with nothing found, later
-  // achievements arrive one at a time.
-  const firstLookPending = store.evaluatedThroughDay === null ? Object.keys(earned).length > 0 && store.firstLookPending : store.firstLookPending;
+  // achievements arrive one at a time. Achievements added since the store was
+  // written that the kept days already reach are shown together the same way.
+  const firstLookPending = store.evaluatedThroughDay === null
+    ? Object.keys(earned).length > 0 && store.firstLookPending
+    : store.firstLookPending || foundAddedAchievements(store, earned).length > 1;
   return { ...next, earned, firstLookPending };
+}
+
+/** Achievements added after the store's rules revision that the kept days already reach. */
+function foundAddedAchievements(store: AchievementStore, earned: AchievementStore["earned"]): AchievementId[] {
+  if (store.rulesRevision >= 2) return [];
+  return ACHIEVEMENTS_ADDED_IN_REVISION_2.filter((id) => earned[id] && !store.earned[id]);
 }
 
 /**
  * What earned achievements carry over into a check: everything, except under
- * an older rules revision a no-drift day the person was never shown, which is
- * counted again from the kept days. One the person has seen is never taken back.
+ * a store written before revision 1 a no-drift day the person was never shown,
+ * which is counted again from the kept days. One the person has seen is never taken back.
  */
 function recountedEarned(store: AchievementStore): AchievementStore["earned"] {
-  if (store.rulesRevision >= ACHIEVEMENT_RULES_REVISION || !store.earned.noDriftDay || store.announced.includes("noDriftDay")) return store.earned;
+  if (store.rulesRevision >= 1 || !store.earned.noDriftDay || store.announced.includes("noDriftDay")) return store.earned;
   const { noDriftDay: _recounted, ...rest } = store.earned;
   return rest;
 }

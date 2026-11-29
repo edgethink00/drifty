@@ -140,8 +140,21 @@ function reliefShapes(name: AchievementGlyphName): THREE.Shape[] {
     }
     case "flow180":
       return [polygonShape([[-10, -7], [-3.6, 5], [0.2, -1.2], [3, 2.8], [10, -7]]), circleShape(6.4, 6.2, 2)];
+    case "flow300":
+      return [
+        polygonShape([[-10, -8], [-2, 4.4], [1.8, -1.4], [4, 1.2], [10, -8]]),
+        ...strokeShapes([[-2, 4.4], [-2, 10]], 1.6),
+        polygonShape([[-2, 10], [4.6, 8.6], [-2, 6.6]]),
+      ];
     case "focusDay8h":
       return [circleShape(0, 0, 4.4), ...RAYS(8, 6.4, 9, Math.PI / 8).flatMap((ray) => strokeShapes(ray, 2))];
+    case "focusDay12h":
+      return [circleShape(0, 0, 4), ...RAYS(12, 6, 9.2).flatMap((ray) => strokeShapes(ray, 1.6))];
+    case "focusWeek50h":
+      return [
+        roundedRect(-10, -9.4, 20, 1.8, 0.8) as THREE.Shape,
+        ...([[-8, 5], [-4.4, 9.6], [-0.8, 7], [2.8, 13], [6.4, 8.4]] as const).map(([x, h]) => roundedRect(x, -8, 2.6, h, 0.9) as THREE.Shape),
+      ];
     case "earlyStart": {
       const sun = new THREE.Shape();
       sun.moveTo(-5.4, -2.6); sun.absarc(0, -2.6, 5.4, Math.PI, 0, true); sun.closePath();
@@ -166,11 +179,31 @@ function reliefShapes(name: AchievementGlyphName): THREE.Shape[] {
       for (const [x, y] of [[-5, -1], [-1, -1], [3, -1], [-5, -5.6], [-1, -5.6], [3, -5.6]] as const) page.holes.push(roundedRect(x, y, 2.4, 2.4, 0.5, true) as THREE.Path);
       return [page, ...strokeShapes([[-4.4, 5], [-4.4, 8.6]], 2), ...strokeShapes([[4.4, 5], [4.4, 8.6]], 2)];
     }
+    case "streak100": {
+      const page = roundedRect(-8.5, -9, 17, 15, 2.2) as THREE.Shape;
+      const star = Array.from({ length: 10 }, (_, index) => {
+        const angle = Math.PI / 2 + (index / 10) * TAU;
+        const r = index % 2 === 0 ? 4.6 : 2;
+        return [Math.cos(angle) * r, -2.4 + Math.sin(angle) * r] as const;
+      });
+      page.holes.push(polygonPath(star));
+      return [page, ...strokeShapes([[-4.4, 5], [-4.4, 8.6]], 2), ...strokeShapes([[4.4, 5], [4.4, 8.6]], 2)];
+    }
+    case "eightHourWeek": {
+      const page = roundedRect(-8.5, -9, 17, 15, 2.2) as THREE.Shape;
+      page.holes.push(circlePath(0, -2.4, 3.4));
+      return [page, circleShape(0, -2.4, 1.8), ...strokeShapes([[-4.4, 5], [-4.4, 8.6]], 2), ...strokeShapes([[4.4, 5], [4.4, 8.6]], 2)];
+    }
     case "focus100h": {
       const gem = polygonShape([[-5.6, 7], [5.6, 7], [9.6, 2], [0, -9.6], [-9.6, 2]]);
       gem.holes.push(polygonPath([[-7.4, 1.2], [7.4, 1.2], [7.9, 2.6], [-7.9, 2.6]]));
       return [gem];
     }
+    case "focus1000h":
+      return [
+        polygonShape([[-8.6, -4.6], [-10, 6], [-4.6, 1.4], [0, 8.6], [4.6, 1.4], [10, 6], [8.6, -4.6]]),
+        roundedRect(-8.6, -9, 17.2, 2.8, 1) as THREE.Shape,
+      ];
     case "driftDay":
       return [-5.4, 0, 5.4].flatMap((y) => strokeShapes(sine(-9, 9, y, 1.4, 1.5), 2.2));
     case "noDriftDay": {
@@ -180,6 +213,17 @@ function reliefShapes(name: AchievementGlyphName): THREE.Shape[] {
     }
     case "comeback":
       return [...strokeShapes([[-9, -5.6], [-3.4, 0], [0.6, -4], [7.6, 3]], 2.4), polygonShape([[3.4, 5.4], [9.6, 5], [9.2, -1.2]])];
+    case "longHaul": {
+      const screen = roundedRect(-6.6, -3.6, 13.2, 8.2, 1.2) as THREE.Shape;
+      screen.holes.push(roundedRect(-4.8, -1.8, 9.6, 4.6, 0.6, true) as THREE.Path);
+      return [screen, roundedRect(-10, -7.6, 20, 2.2, 1) as THREE.Shape, ...strokeShapes([[-9.6, 5.4], [0, 10.2], [9.6, 5.4]], 2)];
+    }
+    case "allDayer": {
+      const cup = roundedRect(-8.4, -8.6, 12.4, 11.6, 3) as THREE.Shape;
+      const handle = circleShape(5, -2.6, 3.6);
+      handle.holes.push(circlePath(5, -2.6, 1.8));
+      return [cup, handle, ...strokeShapes([[-5.4, 5.2], [-5.4, 9.2]], 1.8), ...strokeShapes([[-1, 5.2], [-1, 9.2]], 1.8)];
+    }
     default:
       return [...strokeShapes(arc(0, 3.4, 3.8, Math.PI * 1.05, -Math.PI * 0.35, 20).concat([[1.2, -1.4], [0, -2.8], [0, -4]]), 2.4), circleShape(0, -7.6, 1.5)];
   }
