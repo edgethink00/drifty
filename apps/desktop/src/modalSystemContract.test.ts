@@ -18,7 +18,6 @@ const animatedModalPanelFiles = [
   "./features/billing/PromoHandoffAccountDialog.tsx",
   "./features/billing/ProDecisionSheet.tsx",
   "./features/categories/CategoryEditorSheet.tsx",
-  "./features/categories/ClassificationRulesSheet.tsx",
   "./features/cloud-devices/CloudDeviceManagementPanel.tsx",
   "./features/command-bar/CommandBar.tsx",
   "./features/companion/DriftAlarmCopySettings.tsx",
@@ -118,7 +117,6 @@ const sharedModalSurfaces = [
   ["Promo account handoff", "./features/billing/PromoHandoffAccountDialog.tsx", /className="auth-modal modal-shell"\s+data-modal-variant="standard"/],
   ["SSH agent sources", "./features/dev-signals/SshAgentSourcesModal.tsx", /className="auth-modal modal-shell agents-ssh-modal"\s+data-modal-variant="standard"/],
   ["Category editor", "./features/categories/CategoryEditorSheet.tsx", /className="auth-modal modal-shell category-editor"\s+data-modal-variant="workspace"/],
-  ["App & site rules", "./features/categories/ClassificationRulesSheet.tsx", /className="auth-modal modal-shell rules-sheet"\s+data-modal-variant="workspace"/],
   ["Windows update", "./features/updates/AvailableUpdateDialog.tsx", /className="auth-modal modal-shell windows-update-prompt"\s+data-modal-variant="compact"/],
   ["What's new", "./features/whats-new/WhatsNewDialog.tsx", /className="auth-modal modal-shell whats-new"\s+data-modal-variant="standard"/],
   ["iPhone app QR", "./features/sidebar/PhoneAppQrDialog.tsx", /className="auth-modal modal-shell phone-app-qr"\s+data-modal-variant="compact"/],
@@ -216,7 +214,7 @@ describe("modal system v2 contract", () => {
   });
 
   it("classifies every shared production modal surface under one explicit variant", () => {
-    expect(sharedModalSurfaces).toHaveLength(47);
+    expect(sharedModalSurfaces).toHaveLength(46);
 
     for (const [name, path, pattern] of sharedModalSurfaces) {
       expect(read(path), `${name} should use its modal-shell variant`).toMatch(pattern);
