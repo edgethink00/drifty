@@ -26,7 +26,7 @@ afterEach(() => { cleanup(); window.localStorage.clear(); });
 async function createTeamThroughWizard() {
   fireEvent.click(screen.getByRole("button", { name: /^Switch team/ }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Create or join a team" }));
-  const wizard = screen.getByRole("dialog", { name: "Add a team" });
+  const wizard = screen.getByRole("dialog", { name: "Create a team" });
   fireEvent.change(within(wizard).getByLabelText("Team name"), { target: { value: "Design" } });
   fireEvent.click(within(wizard).getByRole("button", { name: "Next" }));
   fireEvent.click(within(wizard).getByRole("button", { name: "Next" }));
@@ -43,7 +43,7 @@ describe("a new team's first invite (2026-10-29)", () => {
     render(<Harness overrides={{ invites: [], handleCreateInvite: makeLink, handleCreateTeamWithPolicy: createTeam }} />);
     await createTeamThroughWizard();
     expect(createTeam).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a team" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Create a team" })).toBeNull());
     const invite = screen.getByRole("dialog", { name: /^Invite to/ });
     expect(within(invite).getByLabelText("Email addresses")).toBeTruthy();
     expect(within(invite).getByRole("button", { name: /^Send invite/ })).toBeTruthy();
@@ -54,12 +54,12 @@ describe("a new team's first invite (2026-10-29)", () => {
     const createTeam = vi.fn(async () => true);
     render(<Harness overrides={{ handleCreateTeamWithPolicy: createTeam, teamActionError: "The team was made, but its sharing was not saved. Set it in Settings before inviting anyone." }} />);
     await createTeamThroughWizard();
-    const wizard = screen.getByRole("dialog", { name: "Add a team" });
+    const wizard = screen.getByRole("dialog", { name: "Create a team" });
     expect(within(wizard).getByRole("button", { name: "Done" })).toBeTruthy();
     expect(within(wizard).queryByRole("button", { name: "Create team" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: /^Invite to/ })).toBeNull();
     fireEvent.click(within(wizard).getByRole("button", { name: "Done" }));
-    expect(screen.queryByRole("dialog", { name: "Add a team" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Create a team" })).toBeNull();
     expect(createTeam).toHaveBeenCalledTimes(1);
   });
 });

@@ -15,6 +15,10 @@ pub(crate) mod app_menu_id {
     pub(crate) const VIEW_SUBMENU: &str = "drifty-app-menu-view";
     pub(crate) const NAVIGATE_BACK: &str = "drifty-app-menu-navigate-back";
     pub(crate) const NAVIGATE_FORWARD: &str = "drifty-app-menu-navigate-forward";
+    pub(crate) const HELP_SUBMENU: &str = "drifty-app-menu-help";
+    pub(crate) const HELP_GUIDE: &str = "drifty-app-menu-help-guide";
+    pub(crate) const HELP_SEND_FEEDBACK: &str = "drifty-app-menu-help-send-feedback";
+    pub(crate) const HELP_COMMUNITY: &str = "drifty-app-menu-help-community";
 }
 
 pub(crate) mod tray_menu_id {
@@ -64,6 +68,8 @@ pub(crate) enum ShellAction {
     /// View › Back and Forward step through the main window's page history.
     NavigateBack,
     NavigateForward,
+    /// Help › Send Feedback opens the main window's feedback dialog.
+    SendFeedback,
     /// A focus session from the menu bar; the renderer starts or ends it.
     StartFocusSession(FocusPreset),
     /// A pomodoro break's Skip break, for when its card has closed.
@@ -96,6 +102,7 @@ impl ShellAction {
             app_menu_id::QUIT => Some(Self::Quit),
             app_menu_id::NAVIGATE_BACK => Some(Self::NavigateBack),
             app_menu_id::NAVIGATE_FORWARD => Some(Self::NavigateForward),
+            app_menu_id::HELP_SEND_FEEDBACK => Some(Self::SendFeedback),
             _ => None,
         }
     }
@@ -134,6 +141,7 @@ const EVENT_CHECK_LATEST_BUILD: &str = "app-menu-check-latest-build";
 const EVENT_OPEN_WHATS_NEW: &str = "app-menu-open-whats-new";
 const EVENT_NAVIGATE_BACK: &str = "app-menu-navigate-back";
 const EVENT_NAVIGATE_FORWARD: &str = "app-menu-navigate-forward";
+const EVENT_SEND_FEEDBACK: &str = "app-menu-send-feedback";
 
 /// The update check is the one main-window event sent without revealing the
 /// window first. When WebView2 could not create that window, nothing received
@@ -193,6 +201,10 @@ impl ShellAction {
             ],
             Self::NavigateForward => &[
                 ShellActionEffect::EmitMainWindowEvent(EVENT_NAVIGATE_FORWARD),
+            ],
+            Self::SendFeedback => &[
+                ShellActionEffect::RevealMainWindow,
+                ShellActionEffect::EmitMainWindowEvent(EVENT_SEND_FEEDBACK),
             ],
             Self::StartFocusSession(FocusPreset::Minutes30) => &[
                 ShellActionEffect::EmitMainWindowEvent("tray-focus-session-start-30"),
@@ -377,6 +389,7 @@ mod tests {
             (app_menu_id::QUIT, ShellAction::Quit),
             (app_menu_id::NAVIGATE_BACK, ShellAction::NavigateBack),
             (app_menu_id::NAVIGATE_FORWARD, ShellAction::NavigateForward),
+            (app_menu_id::HELP_SEND_FEEDBACK, ShellAction::SendFeedback),
         ] {
             assert_eq!(ShellAction::from_app_menu_id(id), Some(action));
         }

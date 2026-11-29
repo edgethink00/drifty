@@ -148,7 +148,8 @@ export function LeaderboardView({
     : null;
 
   if (!isSupabaseEnabled) {
-    return <section className="leaderboard-panel" aria-label={t("leaderboard.title")}><PageTitle title={t("leaderboard.title")} /><StateBlock eyebrow={t("leaderboard.syncRequired")} title={t("leaderboard.unavailable")} detail={t("leaderboard.unavailableDetail")} /></section>;
+    // A build without accounts: said as a fact the person cannot change, as Teams says it (2026-11-30).
+    return <section className="leaderboard-panel" aria-label={t("leaderboard.title")}><PageTitle title={t("leaderboard.title")} /><StateBlock title={t("leaderboard.unavailable")} detail={t("leaderboard.unavailableDetail")} /></section>;
   }
   if (error && !isLoading) {
     return <section className="leaderboard-panel" aria-label={t("leaderboard.title")}><PageTitle title={t("leaderboard.title")} /><StateBlock eyebrow={t("leaderboard.fetchError")} title={t("leaderboard.loadError")} detail={error} /></section>;

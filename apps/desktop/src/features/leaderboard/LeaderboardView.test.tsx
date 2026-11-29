@@ -121,8 +121,9 @@ describe("LeaderboardView", () => {
   it("renders a disabled state when Supabase is unavailable", () => {
     renderView({ isSupabaseEnabled: false, isSignedIn: false });
 
-    expect(screen.getByText(/leaderboard unavailable/i)).toBeTruthy();
-    expect(screen.getByText(/supabase is not configured for this workspace/i)).toBeTruthy();
+    expect(screen.getByText("Leaderboard isn't in this build")).toBeTruthy();
+    expect(screen.getByText(/needs Drifty accounts/)).toBeTruthy();
+    expect(screen.queryByText(/supabase/i)).toBeNull();
   });
 
   it("renders an error state when the fetch fails", () => {
