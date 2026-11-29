@@ -687,7 +687,8 @@
 :where(.c15-pop)[data-stats="c"] .c15-pop__facts { gap: 1px; background: var(--line); }
 :where(.c15-pop)[data-stats="c"] .c15-pop__fact,
 :where(.c15-pop)[data-stats="c"] .c15-pop__fact > dd { align-items: flex-start; text-align: left; }
-:where(.c15-pop)[data-stats="c"] .c15-pop__fact { padding: 10px 14px 12px; background: var(--c15-box); }
+/* Opaque cells: the tint laid over the hairline colour would read darker than the other looks. */
+:where(.c15-pop)[data-stats="c"] .c15-pop__fact { padding: 10px 14px 12px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
 
 /* e: tiles led by a large figure, as in the profile card's stats. */
 :where(.c15-pop)[data-stats="e"] .c15-pop__facts { gap: var(--space-2); }
