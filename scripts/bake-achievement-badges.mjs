@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Renders every achievement medal in 3D and saves the images the app shows.
 //
-//   node scripts/bake-achievement-badges.mjs
+//   node scripts/bake-achievement-badges.mjs              every medal, achievements and apps
+//   node scripts/bake-achievement-badges.mjs --apps-only  only the blank medals for time with apps
 //
 // The medals are modelled with three.js in apps/desktop/src/features/achievements/render3d.
 // This starts the desktop Vite dev server on a private port, renders each medal in a
@@ -17,6 +18,7 @@ import { chromium } from "playwright";
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const desktopRoot = join(repoRoot, "apps/desktop");
 const outputDir = join(desktopRoot, "src/assets/achievement-badges");
+const appsOnly = process.argv.includes("--apps-only");
 
 const bakePage = {
   name: "achievement-badge-bake-page",
@@ -45,10 +47,10 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.goto(origin + "/__bake-achievement-badges");
-  const baked = await page.evaluate(async () => {
+  const baked = await page.evaluate(async (onlyApps) => {
     const module = await import("/src/features/achievements/render3d/bake.ts");
-    return module.bakeAchievementBadges();
-  });
+    return onlyApps ? module.bakeAppMedals() : [...module.bakeAchievementBadges(), ...module.bakeAppMedals()];
+  }, appsOnly);
   if (errors.length > 0) throw new Error(errors.join("\n"));
   mkdirSync(outputDir, { recursive: true });
   const written = new Set();
@@ -58,7 +60,8 @@ try {
     writeFileSync(join(outputDir, file), Buffer.from(body, "base64"));
     written.add(file);
   }
-  for (const file of readdirSync(outputDir)) {
+  // A full bake removes images nothing draws any more; an apps-only bake leaves the rest alone.
+  for (const file of appsOnly ? [] : readdirSync(outputDir)) {
     if (file.endsWith(".webp") && !written.has(file)) rmSync(join(outputDir, file));
   }
   console.log("Wrote " + written.size + " medal images to " + outputDir);

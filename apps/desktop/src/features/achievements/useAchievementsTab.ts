@@ -1,3 +1,6 @@
+import type { AppIconMap } from "@drifty/domain";
+import { reviewAppIcons } from "./appMilestoneReview";
+import type { AppMilestoneItem } from "./appMilestones";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACHIEVEMENT_GROUPS, type AchievementGroup, type AchievementId } from "./achievementCatalog";
 import { reportAchievementsTabOpened } from "./achievementAnalytics";
@@ -43,6 +46,8 @@ export function itemsForReviewHolding(items: readonly AchievementItem[], holding
 
 export type AchievementsTabInput = {
   readonly snapshot: AchievementsSnapshot;
+  /** Icons of the apps the tab names, as the rest of Insights has them. */
+  readonly appIcons?: AppIconMap;
   readonly onRetry: () => void;
   readonly onOpenDay: (day: string) => void;
   /** Called once the tab has shown achievements the person had not seen yet. */
@@ -66,9 +71,12 @@ export type AchievementsTabModel = {
   readonly isNew: (item: AchievementItem) => boolean;
   readonly onOpenDay: (day: string) => void;
   readonly onRetry: () => void;
+  /** Time together per app or site, most first; kept on this computer only. */
+  readonly apps: readonly AppMilestoneItem[];
+  readonly appIcons: AppIconMap;
 };
 
-export function useAchievementsTab({ snapshot, onRetry, onOpenDay, onSeen }: AchievementsTabInput): AchievementsTabModel {
+export function useAchievementsTab({ snapshot, appIcons, onRetry, onOpenDay, onSeen }: AchievementsTabInput): AchievementsTabModel {
   const { status, unannounced } = snapshot;
   const review = isAchievementDesignReview();
   const { holding } = useAchievementReviewState();
@@ -108,5 +116,10 @@ export function useAchievementsTab({ snapshot, onRetry, onOpenDay, onSeen }: Ach
     isNew,
     onOpenDay,
     onRetry,
+    apps: snapshot.apps ?? [],
+    // The dev review's example apps use the real icons the review page supplies.
+    appIcons: review ? { ...appIcons, ...reviewAppIcons() } : appIcons ?? NO_ICONS,
   };
 }
+
+const NO_ICONS: AppIconMap = {};

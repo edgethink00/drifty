@@ -577,7 +577,7 @@ import { OnboardingGitHubStarNotice } from "./features/github-star/OnboardingGit
 import { clearOnboardingGitHubStarResult, summarizeTrackedHistory, type GitHubStarAvailability } from "./features/github-star/githubStar";
 import { useWhatsNewChangelog } from "./features/whats-new/useWhatsNewChangelog";
 import { AchievementUnlockDialog } from "./features/achievements/AchievementUnlockDialog";
-import { achievementAnnouncement } from "./features/achievements/achievementAnnouncement";
+import { achievementAnnouncement, withAppArrivals } from "./features/achievements/achievementAnnouncement";
 import { achievementCardAnalytics, reportAchievementCard, type AchievementCardAnalytics } from "./features/achievements/achievementAnalytics";
 import { isAchievementDesignReview } from "./features/achievements/achievementDesignReview";
 import { useAchievements } from "./features/achievements/useAchievements";
@@ -1860,7 +1860,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   /** The trial-end sheet opens by itself at most once per launch. */
   const [automaticSheetShownThisLaunch, setAutomaticSheetShownThisLaunch] = useState(false);
   /** Achievements not shown before; the card opens on the dashboard at most once per day. */
-  const [achievementDialog, setAchievementDialog] = useState<{ readonly ids: readonly AchievementId[]; readonly firstLook: boolean } | null>(null);
+  const [achievementDialog, setAchievementDialog] = useState<{ readonly ids: readonly AchievementId[]; readonly firstLook: boolean; readonly apps: readonly string[] } | null>(null);
   const [achievementSheetShownDay, setAchievementSheetShownDay] = useState<string | null>(null);
   const [insightsTabRequest, setInsightsTabRequest] = useState<InsightsTabRequest | null>(null);
   /** The Pro sheet opened on its own after a trial ended (reported as trial_end_sheet). */
@@ -8341,8 +8341,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     startOfDayMinutes,
     classificationOptions: achievementClassificationOptions,
     loadHistory: loadCompactHistoryRange,
+    // Focus per app stays off on Windows until its app names are checked to read well there.
+    appMilestones: hostPlatform !== "windows",
   });
-  const { markAnnounced: markAchievementsAnnounced, forgetHistory: forgetAchievementHistory } = achievements;
+  const { markAnnounced: markAchievementsAnnounced, markAppsAnnounced, forgetHistory: forgetAchievementHistory } = achievements;
   const historyClassificationOptions = useMemo<ClassificationOptions>(
     () => ({ fallbackCandidates: historySegments, includeAiClassifications: showAiClassificationImpact, includeBuiltInHeuristics: allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, categoryProductivity, deletedCategories }),
     [categoryProductivity, deletedCategories, allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, historySegments, showAiClassificationImpact],
@@ -11866,10 +11868,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // With celebrations turned off they wait quietly in Insights instead. Until shares of users exist
   // they also wait: the first card, usually the first look back, then arrives with its percentages.
   // Only achievements held by at most 30% of users get the card; commoner ones
-  // are marked new in Insights alone (owner decision 2026-11-26).
+  // are marked new in Insights alone (owner decision 2026-11-26). Every new
+  // step of focus with an app (100 hours and up) joins the card.
   const pendingAchievementAnnouncement = useMemo(
-    () => achievementAnnouncement(achievements.snapshot.items, achievements.snapshot.unannounced, achievements.snapshot.firstLookPending),
-    [achievements.snapshot.firstLookPending, achievements.snapshot.items, achievements.snapshot.unannounced],
+    () => withAppArrivals(
+      achievementAnnouncement(achievements.snapshot.items, achievements.snapshot.unannounced, achievements.snapshot.firstLookPending),
+      achievements.snapshot.appArrivals ?? [],
+      achievements.snapshot.appFirstLookPending ?? false,
+    ),
+    [achievements.snapshot.appArrivals, achievements.snapshot.appFirstLookPending, achievements.snapshot.firstLookPending, achievements.snapshot.items, achievements.snapshot.unannounced],
   );
   const achievementSheetCanOpen = celebrationsEnabled
     && achievements.snapshot.announceReady !== false
@@ -11884,7 +11891,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   useEffect(() => {
     if (!achievementSheetCanOpen || !pendingAchievementAnnouncement) return;
     setAchievementSheetShownDay(todayDay);
-    setAchievementDialog({ ids: [...pendingAchievementAnnouncement.ids], firstLook: pendingAchievementAnnouncement.firstLook });
+    setAchievementDialog({ ids: [...pendingAchievementAnnouncement.ids], firstLook: pendingAchievementAnnouncement.firstLook, apps: [...(pendingAchievementAnnouncement.apps ?? [])] });
     const card = achievementCardAnalytics(achievements.snapshot.items, pendingAchievementAnnouncement.ids, pendingAchievementAnnouncement.firstLook);
     achievementCardShownRef.current = card;
     reportAchievementCard("card_shown", card);
@@ -11892,19 +11899,24 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [achievementSheetCanOpen]);
   const closeAchievementDialog = useCallback(() => {
-    if (achievementDialog) markAchievementsAnnounced(achievementDialog.ids);
+    if (achievementDialog) {
+      markAchievementsAnnounced(achievementDialog.ids);
+      markAppsAnnounced(achievementDialog.apps);
+    }
     if (achievementCardShownRef.current) reportAchievementCard("card_closed", achievementCardShownRef.current);
     achievementCardShownRef.current = null;
     setAchievementDialog(null);
-  }, [achievementDialog, markAchievementsAnnounced]);
+  }, [achievementDialog, markAchievementsAnnounced, markAppsAnnounced]);
   const viewAchievementsFromDialog = useCallback(() => {
     // The Achievements tab marks them seen itself, so they stay marked new there.
     if (achievementCardShownRef.current) reportAchievementCard("card_opened_tab", achievementCardShownRef.current);
+    // The tab marks achievements seen itself; the apps' steps were shown by the card.
+    if (achievementDialog) markAppsAnnounced(achievementDialog.apps);
     achievementCardShownRef.current = null;
     setAchievementDialog(null);
     setInsightsTabRequest({ tab: "achievements", nonce: Date.now() });
     navigateToTab("trends");
-  }, [navigateToTab]);
+  }, [achievementDialog, markAppsAnnounced, navigateToTab]);
   // Dev design review only: an arrival scenario starts on the dashboard, where the card greets people.
   const openDashboardForAchievementReview = useCallback(() => navigateToTab("dashboard"), [navigateToTab]);
   useEffect(() => {
@@ -13570,6 +13582,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       <ModalPresence>{achievementDialog ? (
         <AchievementUnlockDialog
           items={achievements.snapshot.items.filter((item) => item.earned && achievementDialog.ids.includes(item.definition.id))}
+          apps={(achievements.snapshot.appArrivals ?? []).filter((arrival) => achievementDialog.apps.includes(arrival.item.source.key))}
           firstLook={achievementDialog.firstLook}
           onClose={closeAchievementDialog}
           onView={viewAchievementsFromDialog}

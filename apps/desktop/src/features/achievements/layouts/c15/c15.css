@@ -381,6 +381,32 @@
   :where(.achievements[data-layout="c15"]) .c15-tile__button:hover .c15-tile__medal { transform: none; }
 }
 
+/* ---- Focus with apps: the same medal grid; the app is named beside its medal ---- */
+.c15-appicon { display: inline-grid; flex: none; place-items: center; overflow: hidden; }
+.c15-appicon[data-kind="site"] { border-radius: 22%; }
+.c15-appicon :is(img, .site-favicon, .app-glyph, .app-icon) { display: block; width: 100% !important; height: 100% !important; }
+:where(.achievements[data-layout="c15"]) .c15-tile__name--app {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+}
+:where(.achievements[data-layout="c15"]) .c15-tile__name--app > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A bar toward the next step of focus with an app, in the rose gold its medal will have. */
+:is(.achievements[data-layout="c15"], .c15-apppop) .c15-bar--app > span { background: #cf9a86; } /* token-exempt: the baked medals' rose gold */
+
+:where(.c15-apppop) .c15-apppop__name { display: inline-flex; align-items: center; gap: var(--space-2); }
+:where(.c15-apppop) .c15-apppop__progress { display: flex; flex-direction: column; align-items: center; gap: calc(var(--space-1) * 1.5); width: 100%; max-width: 20rem; margin: 0 auto; }
+:where(.c15-apppop) .c15-apppop__progress .c15-pop__track { align-self: stretch; }
+:where(.c15-apppop) .c15-apppop__steps { display: grid; gap: 6px; width: 100%; max-width: 18rem; margin: 0; }
+:where(.c15-apppop) .c15-apppop__step { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); font-variant-numeric: tabular-nums; }
+:where(.c15-apppop) .c15-apppop__step > dt { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text); font-weight: 500; }
+:where(.c15-apppop) .c15-apppop__step > dd { margin: 0; color: var(--text-soft); }
+:where(.c15-apppop) .c15-apppop__mini { display: block; width: 1.5rem; height: 1.5rem; }
+:where(.c15-apppop) .c15-apppop__mini > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+:where(.c15-apppop) .c15-apppop__privacy { margin: 0; color: var(--text-soft); font-size: var(--text-xs); text-align: center; }
+
 /* ---- Popup: an achievement opened from its card ---- */
 :where(.c15-pop) {
   display: flex;

@@ -1,4 +1,5 @@
 import type { AchievementId } from "./achievementCatalog";
+import type { AppStepArrival } from "./appMilestones";
 import type { AchievementItem } from "./useAchievements";
 
 /**
@@ -12,6 +13,8 @@ export const CARD_AT_MOST_PERCENT = 30;
 export type AchievementAnnouncement = {
   readonly ids: readonly AchievementId[];
   readonly firstLook: boolean;
+  /** Apps whose newest step of focus the card shows too, by key. */
+  readonly apps?: readonly string[];
 };
 
 /** Order newly earned achievements so the most notable leads the card. */
@@ -38,4 +41,23 @@ export function achievementAnnouncement(
     .filter((item) => item.rarity !== null && item.rarity.percent <= CARD_AT_MOST_PERCENT)
     .sort((left, right) => left.rarity!.percent - right.rarity!.percent || right.definition.weight - left.definition.weight)[0];
   return lead ? { ids: [lead.definition.id], firstLook: false } : null;
+}
+
+/**
+ * Add the apps' new steps of focus to the day's card. They have no share of
+ * users (an app's name never leaves the computer), and each step takes a
+ * hundred hours or more of focus in one app, so every new step gets the card:
+ * with the day's achievements when there are any, on its own otherwise. The
+ * steps the first check found back in the records are shown together once.
+ */
+export function withAppArrivals(
+  base: AchievementAnnouncement | null,
+  arrivals: readonly AppStepArrival[],
+  appFirstLookPending: boolean,
+): AchievementAnnouncement | null {
+  if (arrivals.length === 0) return base;
+  const ids = base?.ids ?? [];
+  const apps = arrivals.map((arrival) => arrival.item.source.key);
+  const firstLook = (base?.firstLook ?? false) || (appFirstLookPending && ids.length + apps.length > 1);
+  return { ids, firstLook, apps };
 }

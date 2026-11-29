@@ -10,6 +10,7 @@ import { EMPTY_ACHIEVEMENT_STORE, mergeAchievementFacts } from "../achievementSt
 import { AchievementsPanel } from "../AchievementsPanel";
 import { AchievementUnlockDialog } from "../AchievementUnlockDialog";
 import { buildAchievementItems, type AchievementsSnapshot } from "../useAchievements";
+import { appMilestoneItem } from "../appMilestones";
 
 // The contracts of Insights › Achievements (layouts/c15): the tabpanel, one
 // card per achievement in two parts, each opening its own popup dialog, and
@@ -158,5 +159,20 @@ describe("achievements list", () => {
     cleanup();
     const { tabpanel } = rowPanel(false);
     expect(tabpanel.textContent).not.toMatch(/Common|Uncommon|Rare|Very rare|Legendary|of Drifty users|people have earned|users have earned/);
+  });
+});
+
+describe("focus with apps", () => {
+  const source = { key: "fixture-editor", label: "Fixture Editor", appName: "Fixture Editor", bundleId: null, domain: null };
+  const near = { key: "fixture-notes", label: "Fixture Notes", appName: "Fixture Notes", bundleId: null, domain: null };
+
+  it("puts an app's highest step among the earned medals and the app closest to a step among the goals", () => {
+    const apps = [appMilestoneItem(source, 268 * 3600, { 100: "2026-09-01", 250: "2026-11-01" }), appMilestoneItem(near, 94 * 3600)];
+    render(<AchievementsPanel snapshot={{ ...snapshot(), apps }} onRetry={vi.fn()} onOpenDay={vi.fn()} onSeen={vi.fn()} />);
+    const tabpanel = screen.getByRole("tabpanel");
+    expect([...tabpanel.querySelectorAll("[data-app]")].map((node) => node.getAttribute("data-app"))).toEqual(["fixture-editor"]);
+    expect(tabpanel.querySelector("[data-app-goal]")?.getAttribute("data-app-goal")).toBe("fixture-notes");
+    fireEvent.click(screen.getByRole("button", { name: /^Fixture Editor, / }));
+    expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "Fixture Editor" })).toBeTruthy();
   });
 });
