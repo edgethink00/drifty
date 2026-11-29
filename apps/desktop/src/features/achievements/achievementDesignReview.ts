@@ -75,7 +75,7 @@ export function isAchievementDesignReview(): boolean {
 }
 
 /** Dev review only: ways to set the popup's first / latest / times in a gray box (?achievementStats=a..e). */
-export const ACHIEVEMENT_STATS_LOOKS = ["a", "b", "c", "d", "e"] as const;
+export const ACHIEVEMENT_STATS_LOOKS = ["a", "a2", "a3", "b", "c", "d", "e"] as const;
 
 export type AchievementStatsLook = (typeof ACHIEVEMENT_STATS_LOOKS)[number];
 

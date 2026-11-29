@@ -639,18 +639,22 @@
 :where(.c15-pop)[data-stats] .c15-pop__fact-value { white-space: nowrap; }
 
 /* a: one gray panel, three columns split by hairlines. */
-:where(.c15-pop)[data-stats="a"] .c15-pop__record,
+:where(.c15-pop)[data-stats^="a"] .c15-pop__record,
 :where(.c15-pop)[data-stats="d"] .c15-pop__record {
   padding: var(--space-4) var(--space-2);
   border-radius: var(--radius-md);
   background: var(--c15-box);
 }
-:where(.c15-pop)[data-stats="a"] .c15-pop__facts,
+:where(.c15-pop)[data-stats^="a"] .c15-pop__facts,
 :where(.c15-pop)[data-stats="d"] .c15-pop__facts { gap: 0; }
-:where(.c15-pop)[data-stats="a"] .c15-pop__fact,
+:where(.c15-pop)[data-stats^="a"] .c15-pop__fact,
 :where(.c15-pop)[data-stats="d"] .c15-pop__fact { padding-inline: var(--space-3); }
-:where(.c15-pop)[data-stats="a"] .c15-pop__fact + .c15-pop__fact,
+:where(.c15-pop)[data-stats^="a"] .c15-pop__fact + .c15-pop__fact,
 :where(.c15-pop)[data-stats="d"] .c15-pop__fact + .c15-pop__fact { border-left: 1px solid var(--line-strong); }
+/* a2: as a, the column lines about a fifth lighter. */
+:where(.c15-pop)[data-stats="a2"] .c15-pop__fact + .c15-pop__fact { border-left-color: color-mix(in srgb, var(--line-strong) 80%, transparent); }
+/* a3: as a, the column lines half as strong. */
+:where(.c15-pop)[data-stats="a3"] .c15-pop__fact + .c15-pop__fact { border-left-color: color-mix(in srgb, var(--line-strong) 50%, transparent); }
 
 /* d: as a, with the latest day's figure as a line along the box's foot. */
 :where(.c15-pop)[data-stats="d"] .c15-pop__record { padding-bottom: 0; }
@@ -664,7 +668,7 @@
 }
 :where(.c15-pop)[data-stats="d"] .c15-pop__record:not(:has(.c15-pop__record-foot)) { padding-bottom: var(--space-4); }
 /* One fact (an achievement earned once): the panel holds just that, centred, instead of a wide bar. */
-:where(.c15-pop)[data-stats="a"] .c15-pop__record:not(:has(.c15-pop__fact + .c15-pop__fact)),
+:where(.c15-pop)[data-stats^="a"] .c15-pop__record:not(:has(.c15-pop__fact + .c15-pop__fact)),
 :where(.c15-pop)[data-stats="d"] .c15-pop__record:not(:has(.c15-pop__fact + .c15-pop__fact)) { width: auto; min-width: 12rem; }
 
 /* b: three gray tiles side by side. */
