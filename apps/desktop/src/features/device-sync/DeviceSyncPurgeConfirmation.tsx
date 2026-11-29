@@ -3,6 +3,7 @@ import { KeyHint } from "../../components/KeyHint";
 
 import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useModalFocusTrap } from "../../lib/useModalFocusTrap";
+import { useLocalization } from "../localization/LocalizationContext";
 
 type DeviceSyncPurgeConfirmationProps = {
   readonly onCancel: () => void;
@@ -16,6 +17,7 @@ export function DeviceSyncPurgeConfirmation({
   onCancel,
   onConfirm,
 }: DeviceSyncPurgeConfirmationProps): JSX.Element {
+  const { t } = useLocalization();
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalDismiss(onCancel);
   useModalFocusTrap(dialogRef, { initialFocusSelector: "[data-device-sync-purge-cancel]" });
@@ -31,12 +33,8 @@ export function DeviceSyncPurgeConfirmation({
       tabIndex={-1}
     >
       <div className="history-confirm__panel modal-shell" data-modal-variant="compact">
-        <h2 id={TITLE_ID}>Delete synced cloud data?</h2>
-        <p id={DESCRIPTION_ID}>
-          This removes the cloud copy and pauses uploads from every connected device. Segments
-          already merged on another device stay there. Device sync remains off until you
-          explicitly turn it on again.
-        </p>
+        <h2 id={TITLE_ID}>{t("settings.account.purgeConfirmTitle")}</h2>
+        <p id={DESCRIPTION_ID}>{t("settings.account.purgeConfirmBody")}</p>
         <div className="history-confirm__actions">
           <button
             type="button"
@@ -44,7 +42,7 @@ export function DeviceSyncPurgeConfirmation({
             data-device-sync-purge-cancel
             onClick={onCancel}
           >
-            Cancel
+            {t("common.cancel")}
             <KeyHint shortcut="escape" />
           </button>
           <button
@@ -52,7 +50,7 @@ export function DeviceSyncPurgeConfirmation({
             className="modal-btn modal-btn--danger"
             onClick={() => void onConfirm()}
           >
-            Delete cloud copy
+            {t("settings.account.purgeConfirmAction")}
           </button>
         </div>
       </div>

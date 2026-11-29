@@ -300,6 +300,18 @@ describe("SyncSettingsSection", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Delete cloud copy…$/i }));
     expect(onPurgeDeviceSyncData).toHaveBeenCalledTimes(1);
   });
+
+  it("says which step of a failed cloud-copy deletion went wrong, in the note's place", () => {
+    const { rerender } = render(<SyncSettingsSection {...devicesProps({ deviceSyncPurgeError: "cloud", onPurgeDeviceSyncData: vi.fn() })} />);
+    expect(screen.getByRole("alert").textContent).toBe("Couldn't delete the cloud copy. Check your connection and try again.");
+    expect(screen.getByText("Cloud copy is kept for 60 days after Pro access ends.").getAttribute("aria-hidden")).toBe("true");
+
+    rerender(<SyncSettingsSection {...devicesProps({ deviceSyncPurgeError: "local", onPurgeDeviceSyncData: vi.fn() })} />);
+    expect(screen.getByRole("alert").textContent).toMatch(/^The cloud copy was deleted, but this computer couldn't finish/);
+
+    rerender(<SyncSettingsSection {...devicesProps({ deviceSyncPurgeError: null, onPurgeDeviceSyncData: vi.fn() })} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
 
 describe("SyncSettingsSection access action", () => {

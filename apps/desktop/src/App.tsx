@@ -359,6 +359,7 @@ import { useActivityRecords } from "./features/activity-records/useActivityRecor
 import { usePhoneTimeBlocks } from "./features/phone-time/usePhoneTimeBlocks";
 import { buildRemoteDeviceLabels } from "./features/device-sync/deviceTimelineLabels";
 import { fetchSyncDevices, purgeCloudSyncData, readAnyComputerSyncing, resumeCloudSyncData } from "./features/device-sync/deviceSyncApi";
+import { runCloudCopyPurge, type CloudCopyPurgeFailure } from "./features/device-sync/runCloudCopyPurge";
 import { resetAccountSyncIdentity } from "./features/device-sync/accountDeletionSyncReset";
 import { useSshAgentSourceSyncController } from "./features/dev-signals/useSshAgentSourceSyncController";
 import {
@@ -2781,6 +2782,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     startOfDayMinutes,
   });
   const [deviceSyncPurging, setDeviceSyncPurging] = useState(false);
+  // Which step of the last cloud-copy deletion failed; Settings shows it on the row.
+  const [deviceSyncPurgeError, setDeviceSyncPurgeError] = useState<CloudCopyPurgeFailure | null>(null);
+  useEffect(() => {
+    setDeviceSyncPurgeError(null);
+  }, [deviceSyncAccountId]);
   // Keep destructive confirmation inside the shared app modal system so its
   // hierarchy and keyboard behavior match the rest of the product.
   const [deviceSyncPurgeConfirmOpen, setDeviceSyncPurgeConfirmOpen] = useState(false);
@@ -2792,39 +2798,40 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, []);
   const confirmPurgeDeviceSyncData = useCallback(async () => {
     setDeviceSyncPurgeConfirmOpen(false);
+    setDeviceSyncPurgeError(null);
     setDeviceSyncPurging(true);
-    try {
-      if (!deviceSyncAccountId) throw new Error("Device sync requires a signed-in account.");
-      const purgeAccountId = deviceSyncAccountId;
-      markRemoteSyncDismissal(purgeAccountId);
-      const purgeOperationGeneration = deviceSyncToggleGenerationRef.current + 1;
-      deviceSyncToggleGenerationRef.current = purgeOperationGeneration;
-      setDeviceSyncEnabled(false);
-      await trackerClient.setSyncState({ [SYNC_GENERATION_KEY]: null });
-      // Purge must not depend on the paid devices endpoint: an expired Pro
-      // account still owns its cloud copy and can delete it immediately.
-      const purge = await purgeCloudSyncData(purgeAccountId);
-      if (deviceSyncAccountIdRef.current !== purgeAccountId) return;
-      if (deviceSyncToggleGenerationRef.current !== purgeOperationGeneration) {
-        // The cloud deletion still happened. Reconcile its local copy even if
-        // a newer toggle now owns the visible enabled state.
-        await trackerClient.setSyncState(buildSyncStateAfterCloudPurge(purge.syncGeneration));
+    const outcome = await runCloudCopyPurge({
+      // Read when the person confirms. This callback is created once, while
+      // sign-in is still loading, so the render-time account would be null.
+      accountId: deviceSyncAccountIdRef.current,
+      isCurrentAccount: (accountId) => deviceSyncAccountIdRef.current === accountId,
+      stopSync: (accountId) => {
+        markRemoteSyncDismissal(accountId);
+        const generation = deviceSyncToggleGenerationRef.current + 1;
+        deviceSyncToggleGenerationRef.current = generation;
+        setDeviceSyncEnabled(false);
+        return generation;
+      },
+      isCurrentGeneration: (generation) => deviceSyncToggleGenerationRef.current === generation,
+      keepSyncOff: () => setDeviceSyncEnabled(false),
+      clearLocalGeneration: async () => {
+        await trackerClient.setSyncState({ [SYNC_GENERATION_KEY]: null });
+      },
+      purgeCloud: (accountId) => purgeCloudSyncData(accountId),
+      reconcileLocal: async (syncGeneration) => {
+        // Keep the push cursor: deleting the cloud copy must not become an
+        // implicit full-history re-upload. Explicit re-enable resumes only with
+        // activity recorded after the prior cursor.
+        await trackerClient.setSyncState(buildSyncStateAfterCloudPurge(syncGeneration));
         await trackerClient.purgeRemoteSegments();
-        deviceSyncRefreshRef.current?.();
-        return;
-      }
-      setDeviceSyncEnabled(false);
-      // Keep the push cursor: deleting the cloud copy must not become an
-      // implicit full-history re-upload. Explicit re-enable resumes only with
-      // activity recorded after the prior cursor.
-      await trackerClient.setSyncState(buildSyncStateAfterCloudPurge(purge.syncGeneration));
-      await trackerClient.purgeRemoteSegments();
-      deviceSyncRefreshRef.current?.();
-    } catch (error) {
-      console.warn("Failed to purge device sync data", error);
-    } finally {
-      setDeviceSyncPurging(false);
+      },
+      refresh: () => deviceSyncRefreshRef.current?.(),
+    });
+    if (outcome.kind === "failed") {
+      console.warn("Failed to purge device sync data", outcome.error);
+      setDeviceSyncPurgeError(outcome.stage);
     }
+    setDeviceSyncPurging(false);
   }, []);
 
   useRemoteSyncControl({
@@ -13062,6 +13069,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     deviceSyncGateActive={deviceSyncActive}
                     deviceSyncStatus={deviceSyncStatus}
                     deviceSyncPurging={deviceSyncPurging}
+                    deviceSyncPurgeError={deviceSyncPurgeError}
                     deviceSyncStoppedFromPhone={deviceSyncStoppedFromPhone && !deviceSyncEnabled}
                     onDeviceSyncEnabledChange={deviceSyncFeatureVisible ? handleDeviceSyncEnabledChange : undefined}
                     onDeviceSyncNow={deviceSyncNow}

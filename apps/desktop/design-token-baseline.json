@@ -63,9 +63,6 @@
       "border-radius": 13,
       "color": 7
     },
-    "features/categories/classificationRulesSheet.css": {
-      "color": 4
-    },
     "features/chat/chat.css": {
       "font-size": 5,
       "font-weight": 1,
