@@ -331,7 +331,9 @@ describe("sidebar motion styles", () => {
     expect(appShellBlock).toContain("grid-template-columns: var(--sidebar-expanded-width) minmax(0, 1fr);");
     expect(settingsShellBlock).toContain("grid-template-columns: var(--sidebar-expanded-width) minmax(0, 1fr);");
     expect(settingsShellBlock).not.toContain("calc(var(--sidebar-expanded-width) + var(--space-7))");
-    expect(settingsNavControlsBlock).toContain("left: calc(var(--sidebar-expanded-width) + 16px);");
+    // Settings keeps back/forward beside the traffic lights, as the open
+    // dashboard sidebar does.
+    expect(settingsNavControlsBlock).toContain("left: var(--window-nav-expanded-left);");
   });
 
   it("keeps main and Settings sidebar rows on one horizontal grid", () => {

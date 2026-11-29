@@ -199,11 +199,24 @@ html {
   --window-chrome-height: 32px;
   --window-control-center-y: 16px;
   --window-nav-offset-x: 100px;
+  /* macOS has no title band: the content panel starts this far below the
+     window top, and the 32px chrome row exists only inside the sidebar. */
+  --shell-top-inset: var(--content-panel-gap);
+  /* Collapsed rail: toggle, back and forward take the brand row (10px +
+     28px mark + 10px) under the traffic lights, so the nav never moves. */
+  --window-rail-controls-top: calc(var(--window-chrome-height) + 12px);
   /* Expressed in rem so the sidebar keeps pace with the viewport-linked type
      scale. A fixed pixel rail plus larger labels is effectively a narrower
      sidebar, which wraps nav and CTA copy at wide window sizes. */
   --sidebar-expanded-width: 12rem;
-  --sidebar-collapsed-width: 3.375rem;
+  /* The rail holds the macOS traffic lights (x 14-72) with a matching margin
+     before the content panel, so nothing needs a title band to step aside. */
+  --sidebar-collapsed-width: 5.375rem;
+  /* Left edge of the rail's second row: three 24px buttons with 2px gaps
+     (76px) centred in the rail. */
+  --window-rail-controls-x: calc((var(--sidebar-collapsed-width) - 76px) / 2);
+  /* Back/forward sit just right of the traffic lights in the open sidebar. */
+  --window-nav-expanded-left: 80px;
   /* Collapsed rail: one square chip per row on the rail's centre axis. The
      rail's inline gutter follows from the chip, so the chip stays centred as
      the rem-based rail scales with the type ramp. */
@@ -368,6 +381,8 @@ html {
    Apple names; the base stack in this file still covers any surface that has
    not had data-platform applied yet. */
 :root[data-platform="windows"] {
+  /* No traffic lights: the Windows titlebar row keeps the narrow rail. */
+  --sidebar-collapsed-width: 3.375rem;
   --font-sans: "Drifty Pretendard", "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", sans-serif;
   --font-display: "Drifty Pretendard", "Segoe UI Variable Display", "Segoe UI", "Malgun Gothic", sans-serif;
   /* Georgia defaults to old-style figures and has no Hangul, so large serif

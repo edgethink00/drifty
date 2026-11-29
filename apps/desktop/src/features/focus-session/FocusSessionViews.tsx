@@ -40,7 +40,9 @@ function clockLabel(timestamp: number, locale: string): string {
   return formatStartOfDayOptionLabel(date.getHours() * 60 + date.getMinutes(), locale);
 }
 
-/** A panel under its title bar trigger, outside the title bar so nothing clips it. */
+/** A panel beside its trigger, portaled out so nothing clips it. It opens
+    below a trigger in the upper half of the window and above one in the
+    lower half (the macOS trigger sits at the foot of the sidebar). */
 function useAnchoredStyle(anchor: HTMLElement | null, width: number): CSSProperties {
   const [style, setStyle] = useState<CSSProperties>({ position: "fixed", visibility: "hidden", width });
   useLayoutEffect(() => {
@@ -48,8 +50,12 @@ function useAnchoredStyle(anchor: HTMLElement | null, width: number): CSSPropert
     const update = () => {
       const rect = anchor.getBoundingClientRect();
       const margin = 8;
-      const left = Math.min(Math.max(margin, rect.right - width), window.innerWidth - width - margin);
-      setStyle({ position: "fixed", left, top: rect.bottom + 8, width });
+      const preferredLeft = rect.left < window.innerWidth / 2 ? rect.left : rect.right - width;
+      const left = Math.min(Math.max(margin, preferredLeft), window.innerWidth - width - margin);
+      const opensUp = rect.top > window.innerHeight / 2;
+      setStyle(opensUp
+        ? { position: "fixed", left, bottom: window.innerHeight - rect.top + 8, width }
+        : { position: "fixed", left, top: rect.bottom + 8, width });
     };
     update();
     window.addEventListener("resize", update);

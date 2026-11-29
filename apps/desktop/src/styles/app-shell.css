@@ -7,7 +7,7 @@
   grid-template-columns: var(--sidebar-expanded-width) minmax(0, 1fr);
   height: var(--app-vh, 100vh);
   overflow: visible;
-  padding-top: var(--window-chrome-height);
+  padding-top: var(--shell-top-inset);
   background: var(--shell-glass-bg);
   /* Desktop blur comes from the native window effect configured in
      tauri.conf.json (app.windows[].windowEffects). A CSS backdrop-filter on a
@@ -46,7 +46,9 @@
   left: 0;
   right: 0;
   z-index: 30;
-  height: var(--window-chrome-height);
+  /* A drag strip across the window top: the gap above the content panel plus
+     the panel's own top padding. The buttons are positioned on their own. */
+  height: calc(var(--shell-top-inset) + 12px);
   display: flex;
   align-items: stretch;
   padding-left: var(--window-nav-offset-x);
@@ -62,19 +64,21 @@
 .window-nav-controls {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
   position: absolute;
-  left: calc(var(--window-nav-offset-x) + 30px);
-  top: calc(var(--window-control-center-y) - 12px);
-  transition: left var(--sidebar-duration) var(--sidebar-ease);
+  /* Collapsed: second rail row, after the sidebar toggle. */
+  left: calc(var(--window-rail-controls-x) + 26px);
+  top: var(--window-rail-controls-top);
+  transition: left var(--sidebar-duration) var(--sidebar-ease), top var(--sidebar-duration) var(--sidebar-ease);
 }
 
 .app-shell:not(.app-shell--sidebar-collapsed) .window-nav-controls {
-  left: calc(var(--sidebar-expanded-width) + 16px);
+  left: var(--window-nav-expanded-left);
+  top: calc(var(--window-control-center-y) - 12px);
 }
 
 .window-sidebar-toggle {
@@ -90,15 +94,16 @@
   background: transparent;
   color: var(--window-chrome-icon);
   position: fixed;
-  left: var(--window-nav-offset-x);
-  top: calc(var(--window-control-center-y) - 12px);
+  left: var(--window-rail-controls-x);
+  top: var(--window-rail-controls-top);
   z-index: 31;
   transform: translateX(var(--window-sidebar-toggle-shift));
-  transition: background var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--sidebar-duration) var(--sidebar-ease);
+  transition: background var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--sidebar-duration) var(--sidebar-ease), top var(--sidebar-duration) var(--sidebar-ease);
 }
 
 .app-shell:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle {
-  --window-sidebar-toggle-shift: calc(var(--sidebar-expanded-width) - 31.5px - var(--window-nav-offset-x));
+  --window-sidebar-toggle-shift: calc(var(--sidebar-expanded-width) - 31.5px - var(--window-rail-controls-x));
+  top: calc(var(--window-control-center-y) - 12px);
 }
 
 .window-sidebar-toggle:hover {
@@ -360,6 +365,113 @@
 .window-theme-toggle svg {
   width: 14px;
   height: 14px;
+}
+
+/* macOS window status, just above the account row. With no title band, the
+   focus timer, update, AI connection and theme toggle live here. */
+.sidebar-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sidebar-status > .topbar-update-button,
+.sidebar-status > .fs-titlebar {
+  align-self: stretch;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sidebar-status > .fs-titlebar .fs-titlebar__button {
+  width: 100%;
+  justify-content: center;
+}
+
+.sidebar-status__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* A sidebar row instead of a pill: the dot shares the nav icons' centre and
+   the two lines share the nav labels' left edge. */
+.sidebar-status .ai-connection-status {
+  flex: 1 1 auto;
+  grid-template-columns: 8px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: calc(var(--sidebar-nav-icon-size) / 2 + var(--sidebar-nav-gap));
+  row-gap: 3px;
+  height: auto;
+  min-height: var(--nav-item-height);
+  max-width: none;
+  overflow: hidden;
+  padding: 5px 6px 5px calc(var(--sidebar-row-inline-padding) + var(--sidebar-nav-icon-size) / 2 - 4px);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: start;
+  transform: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: padding var(--sidebar-duration) var(--sidebar-ease), background var(--transition-fast);
+}
+
+.sidebar-status .ai-connection-status:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  transform: none;
+}
+
+.sidebar-status .ai-connection-status__dot {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.sidebar-status .ai-connection-status__label,
+.sidebar-status .ai-connection-status__provider {
+  grid-column: 2;
+  line-height: 1.2;
+  transition: opacity var(--sidebar-fade-duration) ease-out;
+}
+
+.sidebar-status .ai-connection-status__provider {
+  display: block;
+}
+
+.sidebar-status .ai-connection-status__memory--outside {
+  order: 2;
+  flex: none;
+}
+
+.sidebar-status .window-theme-toggle {
+  order: 3;
+  flex: none;
+}
+
+.sidebar--collapsed .sidebar-status__row {
+  flex-direction: column;
+}
+
+/* Collapsed: one chip per control on the rail axis. */
+.sidebar--collapsed .sidebar-status .ai-connection-status {
+  align-self: stretch;
+  padding-left: calc(var(--sidebar-collapsed-chip-size) / 2 - 4px);
+}
+
+.sidebar--collapsed .sidebar-status .ai-connection-status__label,
+.sidebar--collapsed .sidebar-status .ai-connection-status__provider,
+.sidebar--collapsed .sidebar-status .ai-connection-status__memory--outside {
+  opacity: 0;
+}
+
+.sidebar--collapsed .sidebar-status .ai-connection-status__memory--outside {
+  display: none;
+}
+
+/* Confirmation scrims cover the whole window once there is no title band. */
+:root:not([data-platform="windows"]) :is(.history-confirm, .cloud-device-confirm) {
+  inset: 0;
 }
 
 /* Windows uses one client-drawn row for app navigation and caption controls.
@@ -667,7 +779,7 @@
   position: relative;
   top: auto;
   height: var(--app-vh, 100vh);
-  margin-top: calc(-1 * var(--window-chrome-height));
+  margin-top: calc(-1 * var(--shell-top-inset));
   overflow-x: hidden;
   /* Scrolling happens inside .sidebar-scroll; the tracker pill + account foot stay pinned. */
   overflow-y: hidden;
@@ -695,7 +807,7 @@
 .app-shell:not(.app-shell--sidebar-collapsed) .sidebar {
   top: auto;
   height: var(--app-vh, 100vh);
-  margin-top: calc(-1 * var(--window-chrome-height));
+  margin-top: calc(-1 * var(--shell-top-inset));
   padding-top: var(--window-chrome-height);
   padding-bottom: var(--content-panel-gap);
 }
@@ -749,6 +861,16 @@
   pointer-events: none;
   filter: none;
   box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow) 10%, transparent);
+  transition: opacity var(--sidebar-fade-duration) ease-out;
+}
+
+/* The rail's window controls take the mark's place (macOS). */
+:root:not([data-platform="windows"]) .sidebar--collapsed .brand {
+  pointer-events: none;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed .brand__logo {
+  opacity: 0;
 }
 
 :root[data-theme="light"] .brand__logo {
@@ -944,7 +1066,7 @@
   --caps-tracking-scale: 0;
   display: flex;
   flex-direction: column;
-  height: calc(var(--app-vh, 100vh) - var(--window-chrome-height) - var(--content-panel-gap));
+  height: calc(var(--app-vh, 100vh) - var(--shell-top-inset) - var(--content-panel-gap));
   margin: 0 var(--content-panel-gap) var(--content-panel-gap) 0;
   overflow-x: hidden;
   overflow-y: auto;

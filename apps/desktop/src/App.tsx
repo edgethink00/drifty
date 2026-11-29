@@ -12258,23 +12258,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           <button type="button" className="window-nav-button" onClick={navigateForward} disabled={!canNavigateForward} aria-label={localization.t("shell.goForward")}>
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6.2 3.8 10.4 8l-4.2 4.2" /></svg>
           </button>
-          <WindowThemeToggle theme={theme} onToggle={toggleTheme} />
         </div>
         <div className="window-drag-region" data-tauri-drag-region />
-        <div className="window-chrome-actions">
-          <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
-          <AiConnectionStatusBar status={chromeAiStatus} onOpenSettings={openChromeAiStatus} ariaLabel={chromeAiStatusAria} settingsOpen={activeTab === "settings" && (settingsSection === "aiSetup" || settingsSection === "intelligence")}
-                recordingHealth={chromeRecordingHealth} onCheckRecordingStatus={handleCheckRecordingStatus}
-                onRecordingAction={handleRecordingRecovery} navigationKey={`${activeTab}:${settingsSection}`} />
-          {titlebarUpdateVersion ? (
-            <TopbarUpdateButton
-              onInstall={() => void handleInstallUpdate()}
-              progress={updaterDownloadProgress}
-              status={updateLifecycleStatus}
-              version={titlebarUpdateVersion}
-            />
-          ) : null}
-        </div>
         </div>
       ) : null}
       {!onboardingOpen ? (
@@ -12456,6 +12441,27 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 handleOpenUpgradePlanModal();
               }}
             />
+          ) : null}
+          {/* Without a title band on macOS, window-level status (focus timer,
+              AI connection, update, theme) sits just above the account row. */}
+          {hostPlatform !== "windows" ? (
+            <div className="sidebar-status">
+              <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
+              {titlebarUpdateVersion ? (
+                <TopbarUpdateButton
+                  onInstall={() => void handleInstallUpdate()}
+                  progress={updaterDownloadProgress}
+                  status={updateLifecycleStatus}
+                  version={titlebarUpdateVersion}
+                />
+              ) : null}
+              <div className="sidebar-status__row">
+                <AiConnectionStatusBar status={chromeAiStatus} onOpenSettings={openChromeAiStatus} ariaLabel={chromeAiStatusAria}
+                  recordingHealth={chromeRecordingHealth} onCheckRecordingStatus={handleCheckRecordingStatus}
+                  onRecordingAction={handleRecordingRecovery} navigationKey={`${activeTab}:${settingsSection}`} />
+                <WindowThemeToggle theme={theme} onToggle={toggleTheme} />
+              </div>
+            </div>
           ) : null}
           <AccountMenu
             isOpen={accountMenuOpen}
