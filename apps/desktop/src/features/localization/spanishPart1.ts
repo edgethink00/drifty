@@ -560,6 +560,8 @@ export const SPANISH_PART_1 = {
   "nav.peopleAndTeams": "Personas",
   "nav.profile": "Perfil",
   "nav.leaderboard": "Ranking",
+  "nav.rail.classification": "Clasificar",
+  "nav.rail.leaderboard": "Ranking",
   "command.palette": "Paleta de comandos",
   "command.search": "Buscar comandos",
   "command.searchPlaceholder": "Escribe un comando o busca…",

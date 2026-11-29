@@ -71,6 +71,8 @@ export const BRAZILIAN_PORTUGUESE_PART_3 = {
   "nav.peopleAndTeams": "Pessoas",
   "nav.profile": "Perfil",
   "nav.leaderboard": "Ranking",
+  "nav.rail.classification": "Classificar",
+  "nav.rail.leaderboard": "Ranking",
   "command.palette": "Paleta de comandos",
   "command.search": "Buscar comandos",
   "command.searchPlaceholder": "Digite um comando ou busque…",

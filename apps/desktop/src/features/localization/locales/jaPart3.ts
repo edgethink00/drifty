@@ -71,6 +71,8 @@ export const JAPANESE_PART_3 = {
   "nav.peopleAndTeams": "ユーザー",
   "nav.profile": "プロフィール",
   "nav.leaderboard": "ランキング",
+  "nav.rail.classification": "分類",
+  "nav.rail.leaderboard": "ランキング",
   "command.palette": "コマンドパレット",
   "command.search": "コマンドを検索",
   "command.searchPlaceholder": "コマンドを入力、または検索…",

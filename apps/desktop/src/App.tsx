@@ -83,6 +83,7 @@ import { HISTORY_TIMELINE_PAGE_SIZE, mergeHistoryTimelinePages } from "./feature
 import type { HistoryRow as HistoryRowModel } from "./features/history/historyGroups";
 import type { HistoryRecordSurface } from "./features/history/HistoryRowMenu";
 import { AiConnectionStatusBar, resolveAiConnectionStatus, type AiConnectionStatus } from "./features/ai-connection/AiConnectionStatusBar";
+import { sidebarAiStatusVisible } from "./features/ai-connection/sidebarAiStatus";
 import { isUnpausedTrackerStop, resolveRecordingHealth, type RecordingRecoveryAction } from "./features/ai-connection/recordingHealth";
 import { isTrackerStorageFull, isTrackerStorageLow } from "./lib/trackerStorage";
 import { openSystemSettingsPane } from "./lib/api/systemSettingsClient";
@@ -568,6 +569,7 @@ import { replaceNavigationHistoryTab, stepProjectHistory, type NavigationHistory
 import { useNavigationScroll } from "./app/useNavigationScroll";
 import { resolveSidebarTeamReviewVariant, SidebarNavigation } from "./app/SidebarNavigation";
 import { CollapsedRailTooltip } from "./app/CollapsedRailTooltip";
+import { useRailMotion } from "./app/useRailMotion";
 import { useFeatureNewBadges } from "./features/discovery/useFeatureNewBadges";
 import { WhatsNewDialog } from "./features/whats-new/WhatsNewDialog";
 import { historyShortcutDirection, isEditableShortcutTarget } from "./app/historyShortcut";
@@ -3251,6 +3253,19 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     ? managedLocalAiStatusForModel(managedLocalAiStatus, localAiSetup.managedLocalModelId)
     : null;
   const isSidebarVisuallyCollapsed = !isSettingsTab && sidebarCollapsed;
+  // macOS: menu rows slide to their new places when the sidebar folds or opens.
+  const { sidebarRef: railSidebarRef, captureSlide: captureRailSlide } = useRailMotion({
+    collapsed: isSidebarVisuallyCollapsed,
+    enabled: hostPlatform !== "windows",
+  });
+  const toggleSidebarCollapsed = useCallback(() => {
+    captureRailSlide();
+    setSidebarCollapsed((collapsed) => !collapsed);
+  }, [captureRailSlide]);
+  const changeSidebarCollapsed = useCallback((collapsed: boolean) => {
+    captureRailSlide();
+    setSidebarCollapsed(collapsed);
+  }, [captureRailSlide]);
   // Dev preview feeds the same resolver a synthetic input instead of swapping in
   // a canned state, so what you see is the production branching.
   const isSidebarCtaPreviewActive = isDevModeActive && sidebarCtaPreviewCase !== null;
@@ -12276,7 +12291,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 <WindowSidebarToggle
                   collapsed={isSidebarVisuallyCollapsed}
                   placement="titlebar"
-                  onToggle={() => setSidebarCollapsed((collapsed) => !collapsed)}
+                  onToggle={toggleSidebarCollapsed}
                 />
               ) : null}
               <span className="windows-titlebar-nav__history">
@@ -12317,7 +12332,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               <WindowSidebarToggle
                 collapsed={isSidebarVisuallyCollapsed}
                 placement="chrome"
-                onToggle={() => setSidebarCollapsed((collapsed) => !collapsed)}
+                onToggle={toggleSidebarCollapsed}
               />
             ) : null}
           <button type="button" className="window-nav-button" onClick={navigateBack} disabled={!canNavigateBack} aria-label={localization.t("shell.goBack")}>
@@ -12402,7 +12417,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           onOpenGitHub={githubStar.settingsLinkShown ? githubStar.openRepository : undefined}
         />
       ) : (
-        <aside id="app-sidebar" className={isSidebarVisuallyCollapsed ? "sidebar sidebar--collapsed" : "sidebar"}>
+        <aside id="app-sidebar" ref={railSidebarRef} className={isSidebarVisuallyCollapsed ? "sidebar sidebar--collapsed" : "sidebar"}>
           <div
             className="brand"
             role="button"
@@ -12511,7 +12526,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             />
           ) : null}
           {/* Without a title band on macOS, window-level status (focus timer,
-              AI connection, update, theme) sits just above the account row. */}
+              update, AI connection) sits just above the account row. The AI
+              connection appears only when it needs the person; the theme is
+              chosen in Settings. */}
           {hostPlatform !== "windows" ? (
             <div className="sidebar-status">
               <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
@@ -12523,12 +12540,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                   version={titlebarUpdateVersion}
                 />
               ) : null}
-              <div className="sidebar-status__row">
-                <AiConnectionStatusBar status={chromeAiStatus} onOpenSettings={openChromeAiStatus} ariaLabel={chromeAiStatusAria}
-                  recordingHealth={chromeRecordingHealth} onCheckRecordingStatus={handleCheckRecordingStatus}
-                  onRecordingAction={handleRecordingRecovery} navigationKey={`${activeTab}:${settingsSection}`} />
-                <WindowThemeToggle theme={theme} onToggle={toggleTheme} />
-              </div>
+              {sidebarAiStatusVisible(chromeAiStatus, { railCollapsed: isSidebarVisuallyCollapsed, cardKind: visibleSidebarCtaSlot?.kind ?? null }) ? (
+                <div className="sidebar-status__row">
+                  <AiConnectionStatusBar status={chromeAiStatus} onOpenSettings={openChromeAiStatus} ariaLabel={chromeAiStatusAria}
+                    recordingHealth={chromeRecordingHealth} onCheckRecordingStatus={handleCheckRecordingStatus}
+                    onRecordingAction={handleRecordingRecovery} navigationKey={`${activeTab}:${settingsSection}`} />
+                </div>
+              ) : null}
             </div>
           ) : null}
           <AccountMenu
@@ -12615,11 +12633,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             }}
           />
         </div>
-        <CollapsedRailTooltip active={isSidebarVisuallyCollapsed} />
+        {/* The macOS rail names each icon underneath it, so only Windows' icon-only rail needs the hover label. */}
+        <CollapsedRailTooltip active={isSidebarVisuallyCollapsed && hostPlatform === "windows"} />
         </aside>
       )}
       {activeTab !== "settings" && !shouldShowPostOnboardingSidebarGuide ? (
-        <SidebarResizeEdge collapsed={isSidebarVisuallyCollapsed} onCollapsedChange={setSidebarCollapsed} />
+        <SidebarResizeEdge collapsed={isSidebarVisuallyCollapsed} onCollapsedChange={changeSidebarCollapsed} />
       ) : null}
 
       {/* The development review's synthetic day uses public favicons; the app reads the native icon cache. */}

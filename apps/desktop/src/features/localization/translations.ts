@@ -609,6 +609,10 @@ export const ENGLISH_TRANSLATIONS = {
   "nav.peopleAndTeams": "People",
   "nav.profile": "Profile",
   "nav.leaderboard": "Leaderboard",
+  // Rail names under the collapsed sidebar icons; only names wider than the
+  // 64px rail column get a shorter word.
+  "nav.rail.classification": "Classify",
+  "nav.rail.leaderboard": "Ranks",
   "command.palette": "Command palette",
   "command.search": "Search commands",
   "command.searchPlaceholder": "Type a command or search…",
@@ -4460,6 +4464,8 @@ export const KOREAN_TRANSLATIONS: Record<TranslationKey, string> = {
   "nav.peopleAndTeams": "사람과 팀",
   "nav.profile": "프로필",
   "nav.leaderboard": "리더보드",
+  "nav.rail.classification": "분류",
+  "nav.rail.leaderboard": "리더보드",
   "command.palette": "명령 팔레트",
   "command.search": "명령 검색",
   "command.searchPlaceholder": "명령을 입력하거나 검색하세요…",

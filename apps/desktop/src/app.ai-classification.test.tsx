@@ -922,13 +922,16 @@ describe("App AI classification controls", () => {
       await vi.advanceTimersByTimeAsync(AUTO_AI_CLASSIFICATION_INTERVAL_MS);
     });
     await waitFor(() => expect(aiClassificationMocks.runAiClassificationForUnknownThreshold).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
 
-    expect(await screen.findByRole("button", {
-      name: /AI connection: Connected, Drifty Cloud\. Open AI settings/i,
-    })).toBeTruthy();
+    // The sidebar names the AI connection only when it needs the person, so a
+    // quota wait that is not a connection issue leaves it quiet.
     expect(screen.queryByRole("button", {
       name: /AI connection: Connection issue, Drifty Cloud\. View recording and AI status/i,
     })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^AI connection:/i })).toBeNull();
   });
 
   it("runs live AI classification for current unknown drift alarm activity before the batch threshold", async () => {

@@ -71,6 +71,8 @@ export const GERMAN_PART_3 = {
   "nav.peopleAndTeams": "Personen",
   "nav.profile": "Profil",
   "nav.leaderboard": "Rangliste",
+  "nav.rail.classification": "Einordnen",
+  "nav.rail.leaderboard": "Rangliste",
   "command.palette": "Befehlspalette",
   "command.search": "Befehle suchen",
   "command.searchPlaceholder": "Befehl eingeben oder suchen…",

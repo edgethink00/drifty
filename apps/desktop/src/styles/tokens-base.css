@@ -171,6 +171,8 @@ html {
      Week and Insights went first, each literal size snapped to the nearest
      step (ties go up). 11px is for dense chart annotation only. */
   --text-2xs: 0.6875rem;
+  /* Names under the collapsed macOS rail's icons (10.5px). */
+  --type-rail-label-size: 0.65625rem;
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-md: 0.875rem;
@@ -220,17 +222,32 @@ html {
   --window-rail-controls-x: calc(
     (var(--sidebar-collapsed-width) - var(--window-control-size) * 3 - var(--window-control-gap) * 2) / 2
   );
-  /* Back/forward sit just right of the traffic lights in the open sidebar. */
-  --window-nav-expanded-left: 76px;
-  /* Group labels: a quiet heading when open, a small gap in the rail. */
+  /* Open sidebar, as in Codex: the sidebar toggle right after the traffic
+     lights (x 10-62), back/forward against the sidebar's right edge. */
+  --window-sidebar-toggle-expanded-left: 70px;
+  --window-nav-expanded-left: calc(
+    var(--sidebar-expanded-width) - 7.5px - var(--window-control-size) * 2 - var(--window-control-gap)
+  );
+  /* Group labels: a quiet heading when open; the rail drops them and keeps
+     one even gap between every row. */
   --sidebar-group-label-height: 33px;
-  --sidebar-collapsed-group-gap: 10px;
   /* Collapsed rail: one square chip per row on the rail's centre axis. The
      rail's inline gutter follows from the chip, so the chip stays centred as
      the rem-based rail scales with the type ramp. */
   --sidebar-collapsed-chip-size: 32px;
   --sidebar-collapsed-chip-gap: 4px;
   --sidebar-collapsed-chip-radius: 9px;
+  /* Collapsed macOS rail: each row is its icon over a short name. A short
+     window shares its height among the rows down to the minimum before the
+     menu scrolls; the space over the icon and before the name give back 40%
+     and 30% of that squeeze. */
+  --sidebar-rail-item-height: 50px;
+  --sidebar-rail-item-min-height: 42px;
+  --sidebar-rail-icon-top: 7px;
+  --sidebar-rail-label-gap: 10px;
+  /* The menu sits a little above the middle of the space it has (45:55). */
+  --sidebar-rail-space-above: 45;
+  --sidebar-rail-space-below: 55;
   /* Both sidebar variants share one horizontal grid: rail gutter first, then
      row content inset. Keeping these separate lets the collapsed rail retain
      its own centering while expanded Main and Settings icons stay aligned. */

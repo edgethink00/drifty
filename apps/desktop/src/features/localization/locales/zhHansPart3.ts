@@ -71,6 +71,8 @@ export const SIMPLIFIED_CHINESE_PART_3 = {
   "nav.peopleAndTeams": "用户",
   "nav.profile": "个人资料",
   "nav.leaderboard": "排行榜",
+  "nav.rail.classification": "分类",
+  "nav.rail.leaderboard": "排行榜",
   "command.palette": "命令面板",
   "command.search": "搜索命令",
   "command.searchPlaceholder": "输入命令或搜索…",

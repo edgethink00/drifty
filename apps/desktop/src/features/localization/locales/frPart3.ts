@@ -71,6 +71,8 @@ export const FRENCH_PART_3 = {
   "nav.peopleAndTeams": "Personnes",
   "nav.profile": "Profil",
   "nav.leaderboard": "Classement",
+  "nav.rail.classification": "Classer",
+  "nav.rail.leaderboard": "Classement",
   "command.palette": "Palette de commandes",
   "command.search": "Rechercher des commandes",
   "command.searchPlaceholder": "Saisissez une commande ou recherchez…",
