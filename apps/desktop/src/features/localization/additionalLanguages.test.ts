@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DISPLAY_LANGUAGES, displayLanguageForTag } from "./languageCatalog";
 import { DISPLAY_LANGUAGE_STORAGE_KEY, migrateLegacyDisplayLanguagePreference, resolveInitialDisplayLanguage, resolveSystemDisplayLanguage } from "./languagePreference";
-import { TRANSLATIONS, translateFor } from "./translate";
+import { loadDisplayLanguage, translateFor } from "./translate";
 import { ENGLISH_TRANSLATIONS, type TranslationKey } from "./translations";
 import supplemental from "./supplementalTranslations.json";
 import { formatLocalizedCalendarMinuteLabel, formatLocalizedCompactTimeRange, formatLocalizedDuration, formatLocalizedShortDurationFromSeconds, describeLocalizedRelativeDay, localeForDisplayLanguage } from "../../lib/formatting";
@@ -14,8 +14,9 @@ const tokens = (value: string) => (value.match(/\{\{?\w+\}\}?/gu) ?? []).sort();
 afterEach(() => { window.localStorage.clear(); vi.restoreAllMocks(); });
 
 describe("additional display languages", () => {
-  it.each(languages)("%s covers the complete UI contract, including single-brace notification tokens", (language) => {
-    const table = TRANSLATIONS[language];
+  it.each(languages)("%s covers the complete UI contract, including single-brace notification tokens", async (language) => {
+    const table = await loadDisplayLanguage(language);
+    if (!table) throw new Error(`Could not load ${language}`);
     expect(Object.keys(table).sort()).toEqual(Object.keys(ENGLISH_TRANSLATIONS).sort());
     for (const key of Object.keys(ENGLISH_TRANSLATIONS) as TranslationKey[]) {
       expect(table[key].trim(), key).not.toBe("");

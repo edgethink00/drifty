@@ -13,6 +13,7 @@ import {
   useLocalizationController,
 } from "./LocalizationContext";
 import { GeneralSettingsSection } from "../settings/GeneralSettingsSection";
+import { loadDisplayLanguage } from "./translate";
 import { DEV_MODE_STORAGE_KEY } from "../settings/settingsStorage";
 
 beforeEach(() => {
@@ -42,6 +43,8 @@ function ControllerState() {
       <span>{effectiveLanguage}</span>
       <span>{t("common.settings")}</span>
       <button type="button" onClick={() => setDisplayLanguage(effectiveLanguage === "ko" ? "en" : "ko")}>Toggle language</button>
+      <button type="button" onClick={() => setDisplayLanguage("de")}>German</button>
+      <button type="button" onClick={() => setDisplayLanguage("fr")}>French</button>
     </div>
   );
 }
@@ -69,13 +72,13 @@ function GeneralSettingsHarness() {
 }
 
 describe("display language preference", () => {
-  it("selects Spanish from regional system tags and preserves an explicit choice", () => {
+  it("selects Spanish from regional system tags and preserves an explicit choice", async () => {
     expect(resolveSystemDisplayLanguage({ language: "es-MX", languages: ["es-MX", "en-US"] })).toBe("es");
     expect(resolveSystemDisplayLanguage({ language: "en-US", languages: ["en-US", "es-ES"] })).toBe("en");
     window.localStorage.setItem(DISPLAY_LANGUAGE_STORAGE_KEY, "es");
     expect(resolveInitialDisplayLanguage({ language: "ko-KR" })).toBe("es");
     render(<ControllerHarness />);
-    expect(screen.getByText("Configuración")).toBeTruthy();
+    expect(await screen.findByText("Configuración")).toBeTruthy();
     expect(document.documentElement.lang).toBe("es");
   });
 
@@ -85,7 +88,7 @@ describe("display language preference", () => {
     expect(resolveSystemDisplayLanguage({ languages: ["fr-ES", "es-ES"] })).toBe("fr");
   });
 
-  it("follows a changed system language until the user explicitly chooses one", () => {
+  it("follows a changed system language until the user explicitly chooses one", async () => {
     let preferredLanguages = ["en-US"];
     vi.spyOn(window.navigator, "languages", "get").mockImplementation(() => preferredLanguages);
     render(<ControllerHarness />);
@@ -94,7 +97,7 @@ describe("display language preference", () => {
 
     preferredLanguages = ["es-MX", "en-US"];
     act(() => window.dispatchEvent(new Event("languagechange")));
-    expect(screen.getByText("Configuración")).toBeTruthy();
+    expect(await screen.findByText("Configuración")).toBeTruthy();
     expect(window.localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Toggle language" }));
@@ -105,6 +108,19 @@ describe("display language preference", () => {
     act(() => window.dispatchEvent(new Event("languagechange")));
     expect(screen.getByText("설정")).toBeTruthy();
   });
+  it("commits only the last choice after a lazy dictionary loads", async () => {
+    render(<ControllerHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "German" }));
+    expect(screen.getByText("Settings")).toBeTruthy();
+    expect(window.localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "French" }));
+    expect(await screen.findByText("Réglages")).toBeTruthy();
+    await act(async () => { await loadDisplayLanguage("de"); });
+    expect(document.documentElement.lang).toBe("fr");
+    expect(window.localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY)).toBe("fr");
+  });
+
   it("keeps a live manual choice during system changes when preference writes fail", () => {
     let preferredLanguages = ["en-US"];
     vi.spyOn(window.navigator, "languages", "get").mockImplementation(() => preferredLanguages);

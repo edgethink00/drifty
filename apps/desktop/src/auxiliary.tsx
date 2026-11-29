@@ -1,4 +1,5 @@
 import { AuxiliaryLocalizationProvider } from "./features/localization/AuxiliaryLocalizationProvider";
+import { preloadDisplayLanguage } from "./features/localization/translate";
 import React from "react";
 import ReactDOM from "react-dom/client";
 
@@ -52,8 +53,8 @@ function AuxiliaryLoader({ surface }: { readonly surface: AuxiliarySurface }) {
 
   React.useEffect(() => {
     let active = true;
-    void loadAuxiliaryComponent(surface)
-      .then((component) => {
+    void Promise.all([loadAuxiliaryComponent(surface), preloadDisplayLanguage()])
+      .then(([component]) => {
         if (active) setLoadedSurface(() => component);
       })
       .catch((error) => {
@@ -75,7 +76,7 @@ function AuxiliaryLoader({ surface }: { readonly surface: AuxiliarySurface }) {
     scheduleSentryInitialization();
   }, [LoadedSurface]);
 
-  return LoadedSurface ? <LoadedSurface /> : null;
+  return LoadedSurface ? <AuxiliaryLocalizationProvider><LoadedSurface /></AuxiliaryLocalizationProvider> : null;
 }
 
 function AuxiliaryError({ message }: { readonly message: string }) {
@@ -119,9 +120,7 @@ if (root) {
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
       <AuxiliaryErrorBoundary>
-        <AuxiliaryLocalizationProvider>
-          {surface ? <AuxiliaryLoader surface={surface} /> : <AuxiliaryError message="Unknown auxiliary surface" />}
-        </AuxiliaryLocalizationProvider>
+        {surface ? <AuxiliaryLoader surface={surface} /> : <AuxiliaryError message="Unknown auxiliary surface" />}
       </AuxiliaryErrorBoundary>
     </React.StrictMode>,
   );
