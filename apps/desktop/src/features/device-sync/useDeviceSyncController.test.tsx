@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchSyncDevices } from "./deviceSyncApi";
 import { IDLE_DEVICE_SYNC_STATUS } from "./deviceSyncTypes";
-import { useDeviceSyncController } from "./useDeviceSyncController";
+import { DEVICE_SYNC_CYCLE_INTERVAL_MS, useDeviceSyncController } from "./useDeviceSyncController";
 
 const engineMocks = vi.hoisted(() => ({
   runSyncCycle: vi.fn(),
@@ -81,6 +81,45 @@ describe("useDeviceSyncController", () => {
     await act(async () => { finishFetch?.({ deviceId: "device-1", devices: [{ id: "pc", label: "Account A PC", isCurrent: false, isActive: true, revokedAt: null }], syncStatus: "active", syncGeneration: 1, serverTime: "2026-10-05T00:00:00Z" }); });
     expect(result.current.deviceLabelById.size).toBe(0);
     expect(engineMocks.runSyncCycle).not.toHaveBeenCalled();
+  });
+
+
+  it("skips the routine pull on a computer alone on the account and resumes it when another joins", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      engineMocks.runSyncCycle.mockResolvedValue({ status: IDLE_DEVICE_SYNC_STATUS, pulledCount: 0, pullCaughtUp: true });
+      renderHook(() => useDeviceSyncController({ syncActive: true, userScopeKey: "user-1", syncAccountId: "account-1" }));
+      await waitFor(() => expect(engineMocks.runSyncCycle).toHaveBeenCalledTimes(1));
+      expect(engineMocks.runSyncCycle.mock.calls[0].slice(1)).toEqual(["startup", { skipPull: false }]);
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(DEVICE_SYNC_CYCLE_INTERVAL_MS); });
+      await waitFor(() => expect(engineMocks.runSyncCycle).toHaveBeenCalledTimes(2));
+      expect(engineMocks.runSyncCycle.mock.calls[1].slice(1)).toEqual(["interval", { skipPull: true }]);
+
+      vi.mocked(fetchSyncDevices).mockResolvedValue({ deviceId: "device-1", devices: [
+        { id: "device-1", label: "This Mac", isCurrent: true, isActive: true, revokedAt: null },
+        { id: "pc", label: "Windows PC", isCurrent: false, isActive: true, revokedAt: null },
+      ], syncStatus: "active", syncGeneration: 1, serverTime: "2026-10-05T00:00:00Z" });
+      await act(async () => { await vi.advanceTimersByTimeAsync(DEVICE_SYNC_CYCLE_INTERVAL_MS); });
+      await waitFor(() => expect(engineMocks.runSyncCycle).toHaveBeenCalledTimes(3));
+      expect(engineMocks.runSyncCycle.mock.calls[2].slice(1)).toEqual(["interval", { skipPull: false }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps pulling until a full pull has finished in this launch", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      engineMocks.runSyncCycle.mockResolvedValue({ status: IDLE_DEVICE_SYNC_STATUS, pulledCount: 3, pullCaughtUp: false });
+      renderHook(() => useDeviceSyncController({ syncActive: true, userScopeKey: "user-1", syncAccountId: "account-1" }));
+      await waitFor(() => expect(engineMocks.runSyncCycle).toHaveBeenCalledTimes(1));
+      await act(async () => { await vi.advanceTimersByTimeAsync(DEVICE_SYNC_CYCLE_INTERVAL_MS); });
+      await waitFor(() => expect(engineMocks.runSyncCycle).toHaveBeenCalledTimes(2));
+      expect(engineMocks.runSyncCycle.mock.calls[1].slice(1)).toEqual(["interval", { skipPull: false }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("quiesces new work and waits for an in-flight cycle before resolving", async () => {

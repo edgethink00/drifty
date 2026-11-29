@@ -414,3 +414,45 @@ describe("runSyncPullCycle", () => {
     expect(setSyncState).not.toHaveBeenCalled();
   });
 });
+
+describe("runSyncCycle pull skipping", () => {
+  const remote = (uid: string) => ({
+    segmentUid: uid, originDeviceId: "device-2", startedAt: "2026-07-06T09:00:00+00:00", endedAt: "2026-07-06T09:01:00+00:00",
+    durationSeconds: 60, appName: "Code", platform: "macos", source: "accessibility", classification: null,
+  });
+  const snapshot = () => emptySnapshot({ [SYNC_ACCOUNT_ID_KEY]: "user-1", [SYNC_DEVICE_ID_KEY]: "device-1" });
+  const empty = [{ items: [], batchMaxSeq: 0, counterSeq: 0, pendingCount: 0 }];
+
+  it("reports a pull read to its end as caught up", async () => {
+    const { tracker } = makeTracker({ snapshot: snapshot(), outboxPages: empty });
+    const result = await runSyncCycle({
+      tracker, pushBatch: vi.fn(), syncAccountId: "user-1",
+      fetchPullPage: async () => ({ segments: [remote("r-1")], nextCursor: "c-1", hasMore: false }),
+      fetchDeletionsPullPage: async () => ({ deletions: [], nextCursor: null, hasMore: false }),
+    }, "startup");
+    expect(result.pullCaughtUp).toBe(true);
+    expect(result.pulledCount).toBe(1);
+  });
+
+  it("does not report caught up when the chunk budget stops a backfill", async () => {
+    const { tracker } = makeTracker({ snapshot: snapshot(), outboxPages: empty });
+    let page = 0;
+    const result = await runSyncPullCycle({
+      tracker, pushBatch: vi.fn(), syncAccountId: "user-1", sleep: async () => {},
+      fetchPullPage: async () => { page += 1; return { segments: [remote(`r-${page}`)], nextCursor: `c-${page}`, hasMore: true }; },
+    });
+    expect(result.caughtUp).toBe(false);
+  });
+
+  it("reads no remote pages when asked to skip and keeps this device's identity", async () => {
+    const { tracker } = makeTracker({ snapshot: snapshot(), outboxPages: empty });
+    const fetchPullPage = vi.fn();
+    const fetchDeletionsPullPage = vi.fn();
+    const result = await runSyncCycle({ tracker, pushBatch: vi.fn(), syncAccountId: "user-1", fetchPullPage, fetchDeletionsPullPage }, "interval", { skipPull: true });
+    expect(fetchPullPage).not.toHaveBeenCalled();
+    expect(fetchDeletionsPullPage).not.toHaveBeenCalled();
+    expect(result.status.deviceId).toBe("device-1");
+    expect(result.pullCaughtUp).toBe(false);
+  });
+});
+

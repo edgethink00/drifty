@@ -175,12 +175,14 @@ export type SyncPullResult = {
   readonly appliedCount: number;
   readonly lastPulledAt: string | null;
   readonly deviceId: string | null;
+  /** Both kinds were read to their end this cycle, not stopped by the chunk budget. */
+  readonly caughtUp: boolean;
 };
 
 export async function runSyncPullCycle(deps: DeviceSyncEngineDeps): Promise<SyncPullResult> {
   const fetchPullPage = deps.fetchPullPage;
   if (!fetchPullPage) {
-    return { appliedCount: 0, lastPulledAt: null, deviceId: null };
+    return { appliedCount: 0, lastPulledAt: null, deviceId: null, caughtUp: false };
   }
   const sleep = deps.sleep ?? defaultSleep;
   const now = deps.now ?? (() => new Date());
@@ -201,17 +203,19 @@ export async function runSyncPullCycle(deps: DeviceSyncEngineDeps): Promise<Sync
   // applying an echo would flip locally-originated segments to remote. Skip
   // until the id resolves (first push or a successful devices call).
   if (!deviceId) {
-    return { appliedCount: 0, lastPulledAt: snapshot.state[SYNC_LAST_PULLED_AT_KEY] ?? null, deviceId: null };
+    return { appliedCount: 0, lastPulledAt: snapshot.state[SYNC_LAST_PULLED_AT_KEY] ?? null, deviceId: null, caughtUp: false };
   }
 
   let cursor: string | null = snapshot.state[SYNC_PULL_CURSOR_KEY] ?? null;
   let appliedCount = 0;
   let lastPulledAt: string | null = snapshot.state[SYNC_LAST_PULLED_AT_KEY] ?? null;
+  let segmentsCaughtUp = false;
 
   for (let chunk = 0; chunk < SYNC_MAX_CHUNKS_PER_CYCLE; chunk += 1) {
     const page = await fetchPullPage(cursor, deviceId);
     assertSyncAccount(await deps.tracker.getSyncState(), deps, scopeGeneration);
     if (page.segments.length === 0) {
+      segmentsCaughtUp = true;
       break;
     }
     const result = await deps.tracker.applySyncedSegments(page.segments);
@@ -225,6 +229,7 @@ export async function runSyncPullCycle(deps: DeviceSyncEngineDeps): Promise<Sync
     }));
     assertSyncAccount(await deps.tracker.getSyncState(), deps, scopeGeneration);
     if (!page.hasMore) {
+      segmentsCaughtUp = true;
       break;
     }
     await sleep(SYNC_CHUNK_YIELD_MS);
@@ -233,12 +238,14 @@ export async function runSyncPullCycle(deps: DeviceSyncEngineDeps): Promise<Sync
   // Apply newly pulled deletions after segment pages. The tracker's durable
   // receive barriers also protect local/previously applied deletions while a
   // segment response is in flight; ordering these two loops alone cannot.
+  let deletionsCaughtUp = !deps.fetchDeletionsPullPage;
   if (deps.fetchDeletionsPullPage) {
     let deletionCursor: string | null = snapshot.state[SYNC_DELETION_PULL_CURSOR_KEY] ?? null;
     for (let chunk = 0; chunk < SYNC_MAX_CHUNKS_PER_CYCLE; chunk += 1) {
       const page = await deps.fetchDeletionsPullPage(deletionCursor, deviceId);
       assertSyncAccount(await deps.tracker.getSyncState(), deps, scopeGeneration);
       if (page.deletions.length === 0) {
+        deletionsCaughtUp = true;
         break;
       }
       const result = await deps.tracker.applySyncedDeletions(page.deletions);
@@ -252,21 +259,36 @@ export async function runSyncPullCycle(deps: DeviceSyncEngineDeps): Promise<Sync
       }));
       assertSyncAccount(await deps.tracker.getSyncState(), deps, scopeGeneration);
       if (!page.hasMore) {
+        deletionsCaughtUp = true;
         break;
       }
       await sleep(SYNC_CHUNK_YIELD_MS);
     }
   }
 
-  return { appliedCount, lastPulledAt, deviceId };
+  return { appliedCount, lastPulledAt, deviceId, caughtUp: segmentsCaughtUp && deletionsCaughtUp };
 }
 
 export type SyncCycleResult = {
   readonly status: DeviceSyncStatus;
   readonly pulledCount: number;
+  /** False when the pull was skipped or stopped by the chunk budget. */
+  readonly pullCaughtUp: boolean;
 };
 
-export async function runSyncCycle(deps: DeviceSyncEngineDeps, reason: DeviceSyncCycleReason): Promise<SyncCycleResult> {
+export type SyncCycleOptions = {
+  /**
+   * Skip reading other computers' records this cycle. The caller decides; an
+   * account with no other computer has nothing new to read between full pulls.
+   */
+  readonly skipPull?: boolean;
+};
+
+export async function runSyncCycle(
+  deps: DeviceSyncEngineDeps,
+  reason: DeviceSyncCycleReason,
+  options: SyncCycleOptions = {},
+): Promise<SyncCycleResult> {
   if (deps.syncAccountId && deps.syncExcludedApps) {
     assertSyncAccount(await deps.tracker.getSyncState(), deps);
     await deps.syncExcludedApps(deps.syncAccountId);
@@ -293,7 +315,7 @@ export async function runSyncCycle(deps: DeviceSyncEngineDeps, reason: DeviceSyn
     assertSyncAccount(await deps.tracker.getSyncState(), deps);
   }
   const pushStatus = await runSyncPushCycle(deps, reason);
-  const pull = await runSyncPullCycle(deps);
+  const pull = options.skipPull ? await skippedPull(deps) : await runSyncPullCycle(deps);
   return {
     status: {
       ...pushStatus,
@@ -301,5 +323,17 @@ export async function runSyncCycle(deps: DeviceSyncEngineDeps, reason: DeviceSyn
       lastPulledAt: pull.lastPulledAt ?? pushStatus.lastPulledAt,
     },
     pulledCount: pull.appliedCount,
+    pullCaughtUp: pull.caughtUp,
+  };
+}
+
+async function skippedPull(deps: DeviceSyncEngineDeps): Promise<SyncPullResult> {
+  const snapshot = await deps.tracker.getSyncState();
+  assertSyncAccount(snapshot, deps);
+  return {
+    appliedCount: 0,
+    lastPulledAt: snapshot.state[SYNC_LAST_PULLED_AT_KEY] ?? null,
+    deviceId: snapshot.state[SYNC_DEVICE_ID_KEY] ?? null,
+    caughtUp: false,
   };
 }
