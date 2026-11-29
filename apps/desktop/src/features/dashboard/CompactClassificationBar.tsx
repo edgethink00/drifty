@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { AppIconMap } from "@drifty/domain";
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedShortDurationFromSeconds } from "../../lib/formatting";
 import { useLocalization, type DisplayLanguage } from "../localization/LocalizationContext";
@@ -25,6 +25,7 @@ type CompactClassificationBarProps<TEntry extends CompactClassificationEntry> = 
   readonly getAppBreakdown: (entry: TEntry) => CompactClassificationBreakdownRow[];
   readonly appIcons: AppIconMap;
   readonly visibleLimit?: number;
+  readonly legendAction?: { readonly entryKey: string; readonly button: ReactNode };
   readonly language?: DisplayLanguage;
 };
 
@@ -40,6 +41,7 @@ export function CompactClassificationBar<TEntry extends CompactClassificationEnt
   getAppBreakdown,
   appIcons,
   visibleLimit = 3,
+  legendAction,
   language: languageOverride,
 }: CompactClassificationBarProps<TEntry>) {
   const { effectiveLanguage } = useLocalization();
@@ -97,14 +99,22 @@ export function CompactClassificationBar<TEntry extends CompactClassificationEnt
           />
         ))}
       </div>
-      <div className="flow-compact-split-chart__legend" aria-hidden="true">
-        {summaryEntries.slice(0, visibleLimit).map((entry) => (
-          <span className="flow-compact-split-chart__legend-item" key={getKey(entry)}>
-            <span className="flow-compact-split-chart__swatch" style={{ background: getColor(entry) }} />
-            <span className="flow-compact-split-chart__legend-label">{getLabel(entry)}</span>
-            <span className="flow-compact-split-chart__legend-value">{formatLocalizedShortDurationFromSeconds(entry.totalSeconds, language)}</span>
-          </span>
-        ))}
+      <div className="flow-compact-split-chart__legend">
+        {summaryEntries.filter((entry, index) => index < visibleLimit || getKey(entry) === legendAction?.entryKey).map((entry) => {
+          const action = getKey(entry) === legendAction?.entryKey ? legendAction.button : null;
+          return (
+            <div
+              className="flow-compact-split-chart__legend-item"
+              data-has-action={action ? true : undefined}
+              key={getKey(entry)}
+            >
+              <span aria-hidden="true" className="flow-compact-split-chart__swatch" style={{ background: getColor(entry) }} />
+              <span aria-hidden="true" className="flow-compact-split-chart__legend-label">{getLabel(entry)}</span>
+              <span aria-hidden="true" className="flow-compact-split-chart__legend-value">{formatLocalizedShortDurationFromSeconds(entry.totalSeconds, language)}</span>
+              {action}
+            </div>
+          );
+        })}
       </div>
       {hoveredSegment ? <CompactClassificationHoverCard hover={hoveredSegment} appIcons={appIcons} language={language} /> : null}
     </div>

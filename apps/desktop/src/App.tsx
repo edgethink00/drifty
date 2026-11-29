@@ -1882,9 +1882,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [browserHistoryBootstrapEnabled, setBrowserHistoryBootstrapEnabled] = useState(false);
   const firstDayHistoryImportFailedRef = useRef(false);
   const [preparingFirstDay, setPreparingFirstDay] = useState(false);
-  const [openRecoveryModelMenu, setOpenRecoveryModelMenu] = useState(false);
+  const [aiModelMenuEntry, setAiModelMenuEntry] = useState<"recovery" | "trial-ended" | null>(null);
   useEffect(() => {
-    if (activeTab !== "settings" || settingsSection !== "aiSetup") setOpenRecoveryModelMenu(false);
+    if (activeTab !== "settings" || settingsSection !== "aiSetup") setAiModelMenuEntry(null);
   }, [activeTab, settingsSection]);
   const [firstDayPreparationPhase, setFirstDayPreparationPhase] = useState<FirstDayPreparationPhase>("importing");
   const [firstDayPreparationProgress, setFirstDayPreparationProgress] = useState<number | null>(null);
@@ -5220,7 +5220,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       // straight through.
       if (outcome !== "complete") {
         if (outcome === "model_settings") {
-          setOpenRecoveryModelMenu(true);
+          setAiModelMenuEntry("recovery");
           openAiSetupSettings();
         }
         setPreparingFirstDay(false);
@@ -11836,6 +11836,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const trialEndFollowUpKey = (unresolvedProAccessVariant === "trial-ended" || unresolvedProAccessVariant === "cloud-plan") && user && user.is_anonymous !== true
     ? getTrialEndFollowUpKey(user.id, billingEntitlement)
     : null;
+  const canSetUpLocalAiAfterTrial = trialEndFollowUpKey !== null
+    && unresolvedProAccessVariant === "trial-ended"
+    && selectedClassificationRoute === "cloud"
+    && (hostPlatform === "macos" || hostPlatform === "windows")
+    && isTauriRuntime()
+    && !isDashboardDemoReplayActive && !isDayBreakdownLoading
+    && (unclassifiedTodaySeconds ?? 0) > 0;
   const planInactiveFollowUp = billingEntitlement?.lockedReason === "billing_missing";
   const accessEndOfferContext = planInactiveFollowUp ? "plan_inactive" as const : "trial_ended" as const;
   const accessEndOfferSurface = planInactiveFollowUp ? "plan_end_sheet" as const : "trial_end_sheet" as const;
@@ -12693,6 +12700,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             weekCurrentMinuteOfDay={isDashboardDemoReplayActive && dashPeriod === "Week" ? effectiveCurrentMinuteOfDay : null}
             onDismissDashboardAiRecovery={handleDismissDashboardAiRecovery}
             onOpenDashboardAiSetup={openDashboardAiSetup}
+            onSetUpLocalAiAfterTrial={canSetUpLocalAiAfterTrial ? () => {
+              setAiModelMenuEntry("trial-ended");
+              openAiSetupSettings();
+            } : undefined}
             shareAccountScope={shareAccountScope}
             onJoinLeaderboard={handleLeaderboardOptIn}
             onManageCloudBilling={() => {
@@ -13130,7 +13141,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 )}
                 {isAiSettingsSection(settingsSection) && (
                   <AiSetupSettingsSection
-                    initialModelMenuOpen={openRecoveryModelMenu}
+                    initialModelMenuOpen={aiModelMenuEntry === "recovery"}
+                    openLocalModelsOnArrival={aiModelMenuEntry === "trial-ended"}
                     section={settingsSection}
                     cloudTrialAvailable={canStartCloudTrial(effectiveBillingEntitlement)}
                     cloudTrialStarting={cloudTrialStarting}
