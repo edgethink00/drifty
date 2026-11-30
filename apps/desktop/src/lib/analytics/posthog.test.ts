@@ -57,6 +57,13 @@ describe("PostHog desktop analytics privacy boundary", () => {
     expect(send()).toBe("local");
   });
 
+  it("keeps only enumerated Chat outcomes and rejects conversation content", () => {
+    expect(sanitizePostHogEventProperties("chat_attempt", {
+      connection: "codex", attempt: "retry", stage: "finished", outcome: "error", lookup: "unavailable",
+      error_code: "record_connection", question: "private", answer: "private", conversation_id: "private",
+    })).toEqual({ connection: "codex", attempt: "retry", stage: "finished", outcome: "error", lookup: "unavailable", error_code: "record_connection" });
+  });
+
   it("passes the dashboard layout a surface was read in and drops any other value", () => {
     expect(sanitizePostHogEventProperties("app_surface_opened", {
       surface: "dashboard",

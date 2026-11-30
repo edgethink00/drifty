@@ -425,9 +425,16 @@ describe("Chat page", () => {
   });
 
   it("says a signed-out CLI needs a sign-in before anything is asked", async () => {
-    const { client } = fakeClient({ ...READY, providers: [{ provider: "codex", installed: true, version: "codex-cli 0.162.0", signedIn: false }, { provider: "claude", installed: true, version: "2.1.215", signedIn: true }] });
+    const { client, pending } = fakeClient({ ...READY, providers: [{ provider: "codex", installed: true, version: "codex-cli 0.162.0", signedIn: false }, { provider: "claude", installed: true, version: "2.1.215", signedIn: true }] });
     render(<LocalizationTestProvider language="en"><ChatPage client={client} /></LocalizationTestProvider>);
     expect(await screen.findByText(CHAT_COPY.en.codexSignedOut)).toBeTruthy();
+    const input = screen.getByRole<HTMLTextAreaElement>("textbox", { name: CHAT_COPY.en.placeholder });
+    fireEvent.change(input, { target: { value: "Keep my question" } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pending).toHaveLength(0);
+    expect(input.value).toBe("Keep my question");
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
     const menu = openPicker("Connection");
     expect(within(menu).getAllByText("Sign-in needed")).toHaveLength(1);
   });
@@ -528,8 +535,7 @@ describe("Chat page", () => {
     });
     expect(await screen.findByText(/Choose Automatic in the model menu and ask again/)).toBeTruthy();
     expect(pending).toHaveLength(1);
-    fireEvent.click(within(openPicker("Model")).getByRole("option", { name: "Automatic" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask with Automatic" }));
     await waitFor(() => expect(pending).toHaveLength(2));
     expect(pending[1].request).not.toHaveProperty("model");
     expect(pending[1].request.provider).toBe("codex");
@@ -538,6 +544,44 @@ describe("Chat page", () => {
       pending[1].finish({ code: 0, cancelled: false, stderrTail: "" });
     });
     expect(await screen.findByText("The records show 300 minutes of focus.")).toBeTruthy();
+  });
+
+  it("keeps a failed lookup's question and retries on an available connection", async () => {
+    const { client, pending } = fakeClient(BOTH_INSTALLED);
+    render(<LocalizationTestProvider language="en"><ChatPage client={client} /></LocalizationTestProvider>);
+    const chip = await screen.findByRole("button", { name: "Today so far" });
+    await waitFor(() => expect((chip as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(chip);
+    await waitFor(() => expect(pending).toHaveLength(1));
+    act(() => pending[0].finish({ code: 1, cancelled: false, stderrTail: "required MCP servers failed to initialize" }));
+    const error = await screen.findByRole("alert");
+    expect(error.textContent).toContain("required MCP servers failed to initialize");
+    expect(within(error).getAllByRole("button")).toHaveLength(1);
+    const picker = within(openPicker("Connection"));
+    fireEvent.click(picker.getByRole("option", { name: "Claude Code" }));
+    fireEvent.click(within(error).getByRole("button", { name: "Ask again" }));
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[1].request.provider).toBe("claude");
+    expect(pending[1].request.prompt).toBe(pending[0].request.prompt);
+  });
+
+  it("offers the actual settings destination when an answer matches a product guide", async () => {
+    const { client, pending } = fakeClient();
+    const onOpenGuide = vi.fn();
+    render(<LocalizationTestProvider language="en"><ChatPage client={client} onOpenGuide={onOpenGuide} /></LocalizationTestProvider>);
+    const input = await screen.findByLabelText("Ask about your records…");
+    await waitFor(() => expect((screen.getByRole("button", { name: "Today so far" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.change(input, { target: { value: "Can the pet close Instagram Reels?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0].request.instructions).toContain("Automatic close lives in Settings");
+    act(() => {
+      pending[0].onLine(message("guide", "Automatic close can close Reels when enabled.\n" + FENCE + "drifty-result\nautomatic_close\n" + FENCE));
+      pending[0].finish({ code: 0, cancelled: false, stderrTail: "" });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Open Companion & Alerts" }));
+    expect(onOpenGuide).toHaveBeenCalledWith("automatic_close");
+    expect(screen.queryByText("automatic_close")).toBeNull();
   });
 
   it("explains a Claude Code organization restriction even though the CLI is installed", async () => {
@@ -1044,7 +1088,7 @@ describe("Chat through Drifty Cloud", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(screen.getByText("기록에 없어요.")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "피드백 보내기" }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "좋아요" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "피드백 보내기" })).getByRole("menuitemradio", { name: "좋아요" }));
     expect(screen.getByRole("button", { name: "좋아요를 남겼어요" })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(calls.some((call) => call.action === "record" || call.action === "feedback")).toBe(false);
@@ -1089,6 +1133,55 @@ describe("Chat through Drifty Cloud", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("이번 달 크레딧을 다 썼어요. 11월 15일에 다시 채워져요."));
     expect(screen.getByRole("alert").textContent).not.toContain("Haiku");
     expect(screen.getByText("Drifty Cloud 크레딧 3 남음 · 11월 15일 갱신")).toBeTruthy();
+  });
+
+  it("starts a last-month overview with one complete range summary and shows no partial indicator", async () => {
+    window.localStorage.setItem("drifty.chat.connection", "cloud");
+    const { client } = fakeClient();
+    const from = "2026-10-01T00:00:00+09:00";
+    const to = "2026-11-01T00:00:00+09:00";
+    const runTool = vi.fn(async (call) => call.arguments.from === from
+      ? { text: JSON.stringify({ ok: true, query: { start: from, end: to }, data: { recordedSeconds: 12000, recordedDays: 2, totalsComplete: true } }), isError: false }
+      : { text: "{}", isError: false });
+    const { invoke, calls } = cloud("active", [{ data: {
+      // Even stale model metadata cannot make a certified overview partial.
+      content: [{ type: "text", text: "지난달 기록은 3시간 20분이에요.\n" + FENCE + "drifty-result\npartial\n" + FENCE }],
+      stopReason: "end_turn", charged: 3,
+    } }]);
+    render(<LocalizationTestProvider language="ko"><ChatPage client={{ ...client, runTool }} cloudInvoke={invoke}
+      now={() => new Date("2026-11-30T11:00:00+09:00")} /></LocalizationTestProvider>);
+    const input = await screen.findByLabelText("기록에 대해 물어보세요…");
+    await screen.findByText(/크레딧 742 남음/);
+    runTool.mockClear();
+    fireEvent.change(input, { target: { value: "지난달 활동을 모두 비교해줘" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("지난달 기록은 3시간 20분이에요.");
+    expect(runTool.mock.calls[0][0]).toEqual({ name: "summary", arguments: { from, to }, detail: "safe" });
+    const steps = calls.filter((call) => call.action === "step");
+    expect(steps).toHaveLength(1);
+    expect(JSON.stringify(steps[0].messages)).toContain("Initial Drifty summary for the requested month");
+    expect(screen.getByRole("button", { name: /기록 확인 1회/ })).toBeTruthy();
+    expect(screen.queryByText("일부 기록만 확인")).toBeNull();
+  });
+
+  it("keeps the partial indicator when a requested detail cannot be verified", async () => {
+    window.localStorage.setItem("drifty.chat.connection", "cloud");
+    const { client } = fakeClient();
+    const runTool = vi.fn(async (call) => call.name === "timeline"
+      ? { text: "Record detail unavailable", isError: true }
+      : { text: JSON.stringify({ ok: true, data: { recordedSeconds: 12000, totalsComplete: true } }), isError: false });
+    const { invoke } = cloud("active", [
+      { data: { content: [{ type: "tool_use", name: "summary", id: "s1", input: { from: "2026-10-01T00:00:00+09:00", to: "2026-11-01T00:00:00+09:00" } }], stopReason: "tool_use", charged: 2 } },
+      { data: { content: [{ type: "tool_use", name: "timeline", id: "t1", input: { day: "2026-10-18" } }], stopReason: "tool_use", charged: 2 } },
+      { data: { content: [{ type: "text", text: "지난달 합계는 확인했어요. 10월 18일의 창별 기록은 확인하지 못했어요." }], stopReason: "end_turn", charged: 1 } },
+    ]);
+    render(<LocalizationTestProvider language="ko"><ChatPage client={{ ...client, runTool }} cloudInvoke={invoke} /></LocalizationTestProvider>);
+    const input = await screen.findByLabelText("기록에 대해 물어보세요…");
+    await screen.findByText(/크레딧 742 남음/);
+    fireEvent.change(input, { target: { value: "지난달 활동과 10월 18일의 창별 기록까지 비교해줘" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByRole("button", { name: "일부 기록만 확인" })).toBeTruthy();
+    expect(runTool).toHaveBeenCalledWith(expect.objectContaining({ name: "timeline", arguments: { day: "2026-10-18" } }));
   });
 
   it("does not promise a refill when a trial's one-time credits run out", async () => {
@@ -1215,7 +1308,7 @@ describe("past chats", () => {
     } else {
       const item = within(history()).getByText(source).closest("li");
       if (!item) throw new Error("Missing source chat in history");
-      fireEvent.click(within(item).getByRole("button", { name: "대화 삭제" }));
+      fireEvent.click(within(item).getByRole("button", { name: "이 기기에서 대화 삭제" }));
       fireEvent.click(screen.getByRole("button", { name: "대화 기록" }));
     }
     await act(async () => { finishReading("ATLAS_R2_LATE_READ"); });
@@ -1271,7 +1364,7 @@ describe("past chats", () => {
     renderChat();
     fireEvent.click(await screen.findByRole("button", { name: "대화 기록" }));
     const panel = screen.getByRole("dialog", { name: "대화 기록" });
-    fireEvent.click(within(panel).getAllByRole("button", { name: "대화 삭제" })[1]);
+    fireEvent.click(within(panel).getAllByRole("button", { name: "이 기기에서 대화 삭제" })[1]);
     expect(within(panel).queryByText("이번 주 회고")).toBeNull();
     const kept = JSON.parse(window.localStorage.getItem("drifty.chat.conversations.v1") ?? "[]") as ChatConversation[];
     expect(kept.map((conversation) => conversation.id)).toEqual(["c1"]);

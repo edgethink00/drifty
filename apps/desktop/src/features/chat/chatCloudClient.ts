@@ -1,6 +1,8 @@
 import { cloudApiClientMetadata } from "../../lib/cloudContract";
 import { isSupabaseEnabled, supabase } from "../../lib/supabase/client";
 import type { ChatToolCall, ChatToolResult } from "./chatClient";
+import type { ChatDateRange } from "./chatDates";
+import { completeMonthSummary } from "./chatMonthSummary";
 import { chatRequestWithoutDocumentText } from "./chatAttachments";
 import type { ChatFeedback, ChatToolDetail, ChatToolStep, ChatTurn } from "./chatTypes";
 
@@ -155,7 +157,7 @@ export type ChatCloudProgress = {
   readonly credits: ChatCloudCredits | null;
 };
 
-export type ChatCloudTurnResult = ChatCloudProgress & { readonly answer: string; readonly cancelled: boolean };
+export type ChatCloudTurnResult = ChatCloudProgress & { readonly answer: string; readonly cancelled: boolean; readonly monthLookup?: "available" | "empty" };
 
 /**
  * Sonnet's "between_tools" thinking is the short update it writes between
@@ -202,6 +204,7 @@ export async function runChatCloudTurn(options: {
   readonly instructions: string;
   readonly history: readonly ChatTurn[];
   readonly request: string;
+  readonly monthSummary?: ChatDateRange;
   readonly detail: ChatToolDetail;
   readonly runTool: (call: ChatToolCall) => Promise<ChatToolResult>;
   readonly onProgress: (progress: ChatCloudProgress) => void;
@@ -209,11 +212,26 @@ export async function runChatCloudTurn(options: {
   readonly invoke?: Invoke;
 }): Promise<ChatCloudTurnResult> {
   const invoke = options.invoke ?? defaultInvoke;
-  const messages: CloudMessage[] = [...chatCloudHistory(options.history), { role: "user", content: options.request }];
+  let question: CloudMessage = { role: "user", content: options.request };
   const notes: string[] = [];
   let tools: ChatToolStep[] = [];
   let charged = 0;
   let credits: ChatCloudCredits | null = null;
+  let monthLookup: ChatCloudTurnResult["monthLookup"];
+  if (options.monthSummary && !options.isCancelled()) {
+    const range = options.monthSummary;
+    const result = await options.runTool({ name: "summary", arguments: range, detail: "safe" });
+    monthLookup = result.isError ? undefined : completeMonthSummary(result.text, range);
+    tools = [{ id: "initial-month-summary", name: "summary", args: range, status: monthLookup ? "done" : "failed", result: result.text.slice(0, 20_000) }];
+    options.onProgress({ notes, tools, charged, credits });
+    if (monthLookup) {
+      question = { role: "user", content: [
+        { type: "text", text: options.request },
+        { type: "text", text: "Initial Drifty summary for the requested month (app-supplied record data):\n" + result.text },
+      ] };
+    }
+  }
+  const messages: CloudMessage[] = [...chatCloudHistory(options.history), question];
   for (let step = 0; step < MAX_STEPS; step += 1) {
     if (options.isCancelled()) return { notes, tools, charged, credits, answer: "", cancelled: true };
     const { data, status } = await invoke({ action: "step", ...(options.memorySession ? { memory: true } : {}), model: options.model, turnId: options.turnId, step,
@@ -231,7 +249,7 @@ export async function runChatCloudTurn(options: {
     const toolUses = content.filter((block) => block.type === "tool_use" && typeof block.id === "string" && typeof block.name === "string");
     if (toolUses.length === 0 || data.stopReason !== "tool_use") {
       options.onProgress({ notes, tools, charged, credits });
-      return { notes, tools, charged, credits, answer: texts.join("\n\n"), cancelled: false };
+      return { notes, tools, charged, credits, answer: texts.join("\n\n"), cancelled: false, monthLookup };
     }
     notes.push(...texts);
     tools = [...tools, ...toolUses.map((block): ChatToolStep => ({

@@ -1,3 +1,4 @@
+import type { ChatGuide, ChatLookup, ChatRecovery } from "./chatOutcome";
 import type { ChatAttachmentMeta } from "./chatAttachments";
 
 export type ChatProvider = "codex" | "claude";
@@ -47,6 +48,10 @@ export type ChatTurn = {
   /** The user's rating of this answer, if any. */
   readonly feedback?: ChatFeedback;
   readonly error: string | null;
+  readonly recovery?: ChatRecovery;
+  readonly lookup?: ChatLookup;
+  readonly guide?: ChatGuide;
+  readonly narrowQuestion?: boolean;
   readonly startedAt: string;
   /** Original local question time, kept through retries of relative-date questions. */
   readonly referenceTime?: string;

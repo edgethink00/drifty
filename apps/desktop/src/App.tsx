@@ -12699,7 +12699,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         ) : null}
         {chatVisible ? (
           <Suspense fallback={null}>
-            <LazyChatPage screenContextClient={screenContextClient} memory={memoryClient !== null} initialDraft={chatDraft ?? undefined} projects={projectClassification.projects.filter((project) => project.status === "active").map(({ id, name }) => ({ id, name }))} />
+            <LazyChatPage screenContextClient={screenContextClient} memory={memoryClient !== null} initialDraft={chatDraft ?? undefined} onOpenGuide={(guide) => { setChatOpen(false); if (guide === "automatic_close") openCompanionNotificationSettings(); else { setSettingsSection("privacy"); navigateToTab("settings"); } }} projects={projectClassification.projects.filter((project) => project.status === "active").map(({ id, name }) => ({ id, name }))} />
           </Suspense>
         ) : null}
         {memoryVisible && memoryClient ? (
