@@ -40,7 +40,7 @@ const COPY = {
     todayDone: "오늘 한 일", yesterdayDone: "어제 한 일", none: "아직 15분 넘게 이어진 일이 없어요", drift: "딴짓",
     productivity: "오늘 생산성", goal: "목표", quality: "집중 품질", left: (d: string) => d + " 남음", done: "달성",
     longest: (d: string) => "가장 긴 집중 " + d, qualityNotYet: "25분 넘게 집중하면 보여요",
-    week: "최근 7일 집중", weekMet: (n: number) => n + "일 목표 달성",
+    week: "최근 7일 집중", weekMet: (goal: string, n: number) => "목표 " + goal + " · " + n + "일 달성",
     weekdays: ["일", "월", "화", "수", "목", "금", "토"], weekdaysLong: ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"],
   },
   en: {
@@ -48,7 +48,7 @@ const COPY = {
     todayDone: "Today", yesterdayDone: "Yesterday", none: "Nothing has held for 15 minutes yet", drift: "Drift",
     productivity: "Productivity today", goal: "Goal", quality: "Focus quality", left: (d: string) => d + " to go", done: "Met",
     longest: (d: string) => "Longest " + d, qualityNotYet: "Shows after 25 minutes of focus",
-    week: "Focus, last 7 days", weekMet: (n: number) => "Goal met " + n + (n === 1 ? " day" : " days"),
+    week: "Focus, last 7 days", weekMet: (goal: string, n: number) => "Goal " + goal + " · met " + n + (n === 1 ? " day" : " days"),
     weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], weekdaysLong: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
   },
 };
@@ -147,7 +147,8 @@ export function F7Home({ model, lang, appIcons, achievements, onOpenDay, onOpenW
           ) : null}
         </div>
 
-        <aside className="h7-block h7-side">
+        <aside className="h7-aside">
+          <section className="h7-block h7-side" aria-label={c.productivity}>
           <div className="h7-part h7-ring" onClick={onOpenDay} role="presentation">
             <CompactRingChart title={c.productivity} entries={buildProductivityRingEntries(productivity).map((entry) => ({ ...entry, label: localizedProductivityLabel(entry.key as "focus" | "neutral" | "drift", t) }))} totalSeconds={model.now.focus}
               centerPercent={buildProductivityCenterPercent(productivity)} flowBlocks={[]} appIcons={appIcons} getAppBreakdown={() => []} />
@@ -161,14 +162,15 @@ export function F7Home({ model, lang, appIcons, achievements, onOpenDay, onOpenW
               </button>
             ))}
           </div>
-          <button type="button" className="h7-part h7-week" onClick={onOpenWeek}>
+          </section>
+          <button type="button" className="h7-block h7-week" onClick={onOpenWeek}>
             <span className="h7-head h7-head--plain">
               <span className="insight-section__label">{c.week}</span>
-              <span className="h7-meta">{c.weekMet(model.goalMetDays)}</span>
+              <span className="h7-meta">{c.weekMet(formatDuration(model.goalSeconds, lang), model.goalMetDays)}</span>
             </span>
             <span className="wt-plot h7-plot">
               <span className="wt-grid h7-plot__grid" aria-hidden="true">
-                <span className="wt-gridline" style={{ top: (1 - model.goalSeconds / top) * 100 + "%" }}><span className="wt-gridlabel">{formatShortDuration(model.goalSeconds)}</span></span>
+                <span className="wt-gridline" style={{ top: (1 - model.goalSeconds / top) * 100 + "%" }} />
               </span>
               <span className="wt-cols">
                 {model.week.map((entry, index) => (
