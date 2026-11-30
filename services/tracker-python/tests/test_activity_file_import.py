@@ -82,6 +82,29 @@ class ActivityFileParserTests(unittest.TestCase):
             self.assertEqual(result.records, [])
             self.assertEqual([(row.app, row.seconds) for row in result.totals], [("Example Editor", 586)])
 
+    def test_source_categories_read_as_drifty_categories(self):
+        def rize(name):
+            data = RIZE_HEADER + f"2026-08-08T10:00:00Z,2026-08-08T10:30:00Z,Doc,,test.writer,Writer,{name}\n"
+            row, = parse_activity_file("rize", data, None).records
+            return row.category, row.productivity
+
+        self.assertEqual(rize("Work"), ("workspace", "focus"))
+        self.assertEqual(rize("Social Media"), ("social_media", "drift"))
+        self.assertEqual(rize("Messaging"), ("communication", "neutral"))
+        self.assertEqual(rize("Miscellaneous"), ("", ""))
+
+        def drifty(category, productivity):
+            data = json.dumps({"app": "Drifty", "records": [{
+                "app": "Editor", "started_at": "2026-08-08T10:00:00Z", "ended_at": "2026-08-08T10:02:00Z",
+                "duration_seconds": 120, "category": category, "productivity": productivity,
+            }]})
+            row, = parse_activity_file("drifty", data, None).records
+            return row.category, row.productivity
+
+        self.assertEqual(drifty("entertainment", "drift"), ("entertainment", "drift"))
+        self.assertEqual(drifty("Work", "focus"), ("", ""))
+        self.assertEqual(drifty("workspace", "busy"), ("", ""))
+
 
 class ActivityFileStorageTests(unittest.TestCase):
     def setUp(self):
@@ -148,6 +171,20 @@ class ActivityFileStorageTests(unittest.TestCase):
         self.assertEqual(self.db.delete_history_range(scopes={"activity": True})["activitySegments"], 1)
         self.assertEqual(activity_import(self.db, {"action": "list"}), {"batches": []})
         self.assertFalse(self.db.get_pending_sync_deletions())
+
+    def test_file_classification_is_kept_locally_and_undone_with_the_import(self):
+        preview = activity_import(self.db, {**self.query, "action": "preview"})
+        self.assertEqual(preview["classifiedSeconds"], preview["seconds"])
+        result = self.import_file(self.query)
+        conn = self.db.connect()
+        rows = conn.execute("""
+            SELECT c.category, c.productivity, c.source, c.confidence, s.sync_seq, s.segment_uid
+            FROM activity_classifications AS c JOIN activity_segments AS s ON s.id = c.segment_id
+        """).fetchall()
+        self.assertEqual([tuple(row) for row in rows], [("workspace", "focus", "import", 0.6, 0, None)])
+        self.assertEqual(self.db.get_sync_outbox(0)["items"], [])
+        activity_import(self.db, {"action": "remove", "batchId": result["batchId"]})
+        self.assertEqual(conn.execute("SELECT count(*) FROM activity_classifications").fetchone()[0], 0)
 
 
 if __name__ == "__main__":

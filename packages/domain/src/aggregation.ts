@@ -1039,6 +1039,14 @@ function resolveActivityClassificationDetail(segment: ActivitySegment, options?:
       storedUsable.reason ?? "Stored built-in classification",
     );
   }
+  // An imported row keeps a classification its file stated exactly (a Drifty
+  // export, confidence 1). A category read from another tracker's own names
+  // yields to the registry entry of an app or site Drifty knows.
+  if (isExternalHistoryImportSegment(segment) && storedUsable?.source === "import" && storedUsable.confidence < 1
+    && shouldIncludeBuiltInHeuristics(segment, options)) {
+    const registry = isBrowserActivity(segment) ? classifyBrowserActivity(segment) : classifyAppActivity(segment);
+    if (registry.category !== "unknown") return registry;
+  }
   if (storedUsable && !stampedHeuristic) {
     const source: ClassificationSource = storedUsable.source === "llm" || storedUsable.source === "rule" || storedUsable.source === "app-db" || storedUsable.source === "domain-db" || storedUsable.source === "youtube" ? storedUsable.source : "stored";
     return detail(
@@ -1049,10 +1057,6 @@ function resolveActivityClassificationDetail(segment: ActivitySegment, options?:
       storedUsable.reason ?? "Stored activity classification",
       source === "llm" && storedUsable.reusedAiResult === true ? { aiCached: true } : undefined,
     );
-  }
-
-  if (isExternalHistoryImportSegment(segment)) {
-    return unknownDetail(surface, "Imported activity");
   }
 
   if (!shouldIncludeBuiltInHeuristics(segment, options)) {

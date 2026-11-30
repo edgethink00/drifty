@@ -207,14 +207,14 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
     source: { title: t("settings.importRecords.title"), lead: t("settings.importRecords.chooseLead") },
     file: { title: t("settings.importRecords.fileTitle", { source: source.name }), lead: t("settings.importRecords.stepsLead", { source: source.name }) },
     preview: { title: t("settings.importRecords.previewTitle"), lead: checked?.fileName ?? "" },
-    done: { title: t("settings.importRecords.complete"), lead: imported?.start && imported.end
-      ? t("settings.importRecords.countRange", { count: imported.count.toLocaleString(locale), range: dateRange(imported.start, imported.end) })
-      : "" },
+    done: { title: t("settings.importRecords.complete"), lead: checked?.fileName ?? "" },
   }[step];
 
   const preview = checked?.preview;
+  // The finished import shows the same figures the preview did.
+  const shown = step === "done" ? imported : preview;
   // Days that hold imported time, in this computer's days.
-  const activeDays = new Set(preview?.hours.filter(([, seconds]) => seconds > 0).map(([hour]) => localDateKey(new Date(hour)))).size;
+  const activeDays = new Set(shown?.hours.filter(([, seconds]) => seconds > 0).map(([hour]) => localDateKey(new Date(hour)))).size;
 
   const canOpenDate = source.timeline && Boolean(onOpenDate && imported?.start);
   function openImportedDate() {
@@ -278,6 +278,7 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
               ))}
             </ul>
           ) : null}
+          {step === "source" ? <p className="import-quiet">{t("settings.importRecords.localOnly")}</p> : null}
 
           {step === "file" ? (
             <>
@@ -324,49 +325,60 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
             </>
           ) : null}
 
-          {step === "preview" && checked && preview ? (
+          {(step === "preview" || step === "done") && checked && shown ? (
             <>
-              {checked.switched ? (
+              {step === "preview" && checked.switched ? (
                 <p className="import-quiet">{t("settings.importRecords.detected", { source: source.name })}</p>
               ) : null}
-              {preview.count === 0 ? (
+              {shown.count === 0 ? (
                 <p className="import-quiet">{t("settings.importRecords.nothing")}</p>
               ) : (
                 <div className="import-preview__summary">
-                  <strong>{duration(preview.seconds)}</strong>
+                  <strong>{duration(shown.seconds)}</strong>
                 </div>
               )}
-              {preview.count > 0 || preview.zoneAssumed ? (
+              {shown.count > 0 || (step === "preview" && shown.zoneAssumed) ? (
                 <dl className="import-stats">
-                  {preview.count > 0 ? (
+                  {shown.count > 0 ? (
                     <>
-                      {preview.start && preview.end ? (
+                      {shown.start && shown.end ? (
                         <div className="modal-range-row">
                           <dt className="modal-range-row__label">{t("settings.deleteHistory.range")}</dt>
-                          <dd>{dateRange(preview.start, preview.end)}</dd>
+                          <dd>{dateRange(shown.start, shown.end)}</dd>
                         </div>
                       ) : null}
                       <div className="modal-range-row">
                         <dt className="modal-range-row__label">{t("settings.importRecords.statRecords")}</dt>
-                        <dd>{t("settings.importRecords.recordCount", { count: preview.count.toLocaleString(locale) })}</dd>
+                        <dd>{t("settings.importRecords.recordCount", { count: shown.count.toLocaleString(locale) })}</dd>
                       </div>
                       {activeDays > 1 ? (
                         <div className="modal-range-row">
                           <dt className="modal-range-row__label">{t("settings.importRecords.dailyAverage")}</dt>
-                          <dd>{duration(Math.round(preview.seconds / activeDays))}</dd>
+                          <dd>{duration(Math.round(shown.seconds / activeDays))}</dd>
                         </div>
                       ) : null}
-                      {preview.apps.length > 0 ? (
+                      {shown.apps.length > 0 ? (
                         <div className="modal-range-row">
                           <dt className="modal-range-row__label">{t("settings.importRecords.topApps")}</dt>
-                          <dd title={preview.apps.map((app) => app.app + " " + duration(app.seconds)).join("\n")}>
-                            {preview.apps.slice(0, 3).map((app) => app.app).join(", ")}
+                          <dd title={shown.apps.map((app) => app.app + " " + duration(app.seconds)).join("\n")}>
+                            {shown.apps.slice(0, 3).map((app) => app.app).join(", ")}
+                          </dd>
+                        </div>
+                      ) : null}
+                      {shown.classifiedSeconds > 0 ? (
+                        <div className="modal-range-row">
+                          <dt className="modal-range-row__label">{t("settings.importRecords.statClassification")}</dt>
+                          <dd>
+                            {t("settings.importRecords.classifiedShare", {
+                              source: source.name,
+                              percent: Math.round((shown.classifiedSeconds / shown.seconds) * 100),
+                            })}
                           </dd>
                         </div>
                       ) : null}
                     </>
                   ) : null}
-                  {preview.zoneAssumed ? (
+                  {step === "preview" && shown.zoneAssumed ? (
                     <div className="modal-range-row">
                       <dt><label className="modal-range-row__label" htmlFor="import-records-zone">{t("settings.importRecords.timezone")}</label></dt>
                       <dd>
@@ -384,42 +396,31 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
                   ) : null}
                 </dl>
               ) : null}
-              {preview.first || preview.zoneAssumed ? (
+              {step === "preview" && (shown.first || shown.zoneAssumed) ? (
                 <div className="import-quiet">
-                  {preview.zoneAssumed ? <p>{t("settings.importRecords.zoneAssumed", { zone: checked.timezone })}</p> : null}
-                  {preview.first ? (
+                  {shown.zoneAssumed ? <p>{t("settings.importRecords.zoneAssumed", { zone: checked.timezone })}</p> : null}
+                  {shown.first ? (
                     <p>
                       {t("settings.importRecords.firstRecord", {
-                        time: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(preview.first.start)),
-                        app: preview.first.app,
+                        time: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(shown.first.start)),
+                        app: shown.first.app,
                       })}
                     </p>
                   ) : null}
                 </div>
               ) : null}
-              {preview.overlap > 0 || preview.excluded > 0 || preview.invalid > 0 ? (
+              {step === "preview" && (shown.overlap > 0 || shown.excluded > 0 || shown.invalid > 0) ? (
                 <ul className="import-skipped">
-                  {preview.overlap > 0 ? <li>{t("settings.importRecords.overlap", { count: preview.overlap.toLocaleString(locale) })}</li> : null}
-                  {preview.excluded > 0 ? <li>{t("settings.importRecords.excluded", { count: preview.excluded.toLocaleString(locale) })}</li> : null}
-                  {preview.invalid > 0 ? <li>{t("settings.importRecords.invalid", { count: preview.invalid.toLocaleString(locale) })}</li> : null}
+                  {shown.overlap > 0 ? <li>{t("settings.importRecords.overlap", { count: shown.overlap.toLocaleString(locale) })}</li> : null}
+                  {shown.excluded > 0 ? <li>{t("settings.importRecords.excluded", { count: shown.excluded.toLocaleString(locale) })}</li> : null}
+                  {shown.invalid > 0 ? <li>{t("settings.importRecords.invalid", { count: shown.invalid.toLocaleString(locale) })}</li> : null}
                 </ul>
               ) : null}
-              {preview.count > 0 ? (
+              {shown.count > 0 ? (
                 <p className="import-quiet">
                   {source.timeline ? t("settings.importRecords.calendarNote") : t("settings.importRecords.summaryNote")}
                 </p>
               ) : null}
-            </>
-          ) : null}
-
-          {step === "done" && imported ? (
-            <>
-              <div className="import-preview__summary">
-                <strong>{duration(imported.seconds)}</strong>
-              </div>
-              <p className="import-quiet">
-                {source.timeline ? t("settings.importRecords.calendarNote") : t("settings.importRecords.summaryNote")}
-              </p>
             </>
           ) : null}
 
@@ -450,7 +451,6 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
               </button>
             </span>
           ) : null}
-          {step === "source" ? <span className="modal-foot__note">{t("settings.importRecords.localOnly")}</span> : null}
           <button
             type="button"
             className={primaryAction || step !== "done" ? "modal-btn modal-btn--ghost" : "modal-btn modal-btn--primary"}

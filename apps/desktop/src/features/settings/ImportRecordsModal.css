@@ -3,7 +3,9 @@
    (DeleteHistoryModal.css, styles/modal-chrome.css). Each step replaces the
    body: choose the app, export and drop its file, check the preview, done. */
 .import-records-modal {
-  max-height: calc(100dvh - 48px);
+  /* One frame for every step: the title, close button and footer actions stay
+     where they are while only the body changes. The app list sets the height. */
+  height: min(40rem, calc(100dvh - 48px));
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
@@ -24,6 +26,12 @@
 .import-records__body > .auth-modal__error,
 .import-records__body > .auth-modal__success {
   margin: 0;
+}
+
+/* The drop target takes the room the export steps leave. */
+.import-records-modal[data-step="file"] .import-records__body {
+  grid-template-rows: auto minmax(7.5rem, 1fr);
+  align-content: stretch;
 }
 
 .import-quiet {

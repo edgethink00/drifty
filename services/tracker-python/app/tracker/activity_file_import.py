@@ -31,6 +31,9 @@ class ImportedRecord:
     bundle: str = ""
     domain: str = ""
     recorded_seconds: int | None = None
+    # A Drifty category and focus level from the source file, or empty.
+    category: str = ""
+    productivity: str = ""
 
 
 @dataclass(frozen=True)
@@ -128,6 +131,44 @@ _START_KEYS = ("starttime", "startdate", "startedat", "start", "from", "fromtime
 _END_KEYS = ("endtime", "enddate", "endedat", "end", "stop", "to", "totime")
 _APP_KEYS = ("appname", "applicationname", "application", "app", "program", "activity", "group")
 
+DRIFTY_CATEGORIES = frozenset({
+    "workspace", "learning", "communication", "music", "game",
+    "social_media", "entertainment", "shopping", "utility",
+})
+PRODUCTIVITY_LABELS = frozenset({"focus", "neutral", "drift"})
+
+# Another tracker's own category name, read as a Drifty category and the focus
+# level Drifty gives that kind of activity. A keyword matches the start of a
+# word and the first matching line wins, so the specific kinds come first.
+# Drifty's app and site registry still decides the apps it knows.
+_CATEGORY_KEYWORDS = (
+    (("social",), "social_media", "drift"),
+    (("game", "gaming"), "game", "drift"),
+    (("shop",), "shopping", "drift"),
+    (("entertain", "video", "stream", "movie", "news"), "entertainment", "drift"),
+    (("music", "audio", "podcast"), "music", "neutral"),
+    (("learn", "educat", "course", "study", "reference", "reading", "research"), "learning", "focus"),
+    (("meet", "messag", "email", "mail", "chat", "communicat", "call", "calendar", "schedul"), "communication", "neutral"),
+    (("code", "coding", "develop", "engineer", "design", "writ", "document", "productiv", "project",
+      "plan", "work", "business", "office", "spreadsheet", "presentation", "analy", "data"), "workspace", "focus"),
+    (("utilit", "system", "file", "setting", "tool", "security"), "utility", "neutral"),
+)
+
+
+def _classification(provider: str, row: dict) -> tuple[str, str]:
+    category = _text(_pick(row, "category"), 100)
+    if provider == "drifty":
+        # Drifty's own export names its category and focus level exactly.
+        productivity = _text(_pick(row, "productivity"), 20)
+        if category in DRIFTY_CATEGORIES and productivity in PRODUCTIVITY_LABELS:
+            return category, productivity
+        return "", ""
+    words = re.findall(r"[a-z]+", category.casefold())
+    for keywords, drifty_category, productivity in _CATEGORY_KEYWORDS:
+        if any(word.startswith(keyword) for word in words for keyword in keywords):
+            return drifty_category, productivity
+    return "", ""
+
 
 def _parse_interval_rows(provider: str, rows: list[dict], zone: ZoneInfo | None) -> ParsedImport:
     records = []
@@ -155,12 +196,15 @@ def _parse_interval_rows(provider: str, rows: list[dict], zone: ZoneInfo | None)
                 end = max(end, start + recorded)
             if not start < end <= now:
                 raise ValueError("invalid interval")
+            category, productivity = _classification(provider, row)
             records.append(ImportedRecord(
                 start, end, app,
                 _text(_pick(row, "windowtitle", "title", "pagetitle", "document")),
                 _text(_pick(row, "bundleid", "applicationid"), 250),
                 _domain(_pick(row, "url", "siteurl", "site", "domain")),
                 recorded,
+                category,
+                productivity,
             ))
         except ImportErrorCode:
             raise

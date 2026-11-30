@@ -609,6 +609,8 @@ export type ActivityImportPreview = {
   readonly end: string | null;
   readonly count: number;
   readonly seconds: number;
+  /** Seconds whose file named a category Drifty could read. */
+  readonly classifiedSeconds: number;
   readonly excluded: number;
   readonly overlap: number;
   readonly invalid: number;

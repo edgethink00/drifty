@@ -16,6 +16,8 @@ from app.capture_platform import CAPTURE_PLATFORM
 from app.tracker.app_exclusion import match_exclusion
 
 EXTERNAL_HISTORY_SOURCE = "external-history-import"
+# The classification stored with an imported row when its file carried one.
+IMPORTED_CLASSIFICATION_SOURCE = "import"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS external_history_batches (
@@ -176,7 +178,10 @@ def _plan(db, conn: sqlite3.Connection, parsed) -> tuple[list[tuple], list[tuple
                     density = row.recorded_seconds / (row.end - row.start)
                     seconds = round((end - row.start) * density) - round((start - row.start) * density)
                 if seconds > 0:
-                    additions.append((_iso(start), _iso(end), seconds, row.app, row.title, row.bundle, row.domain))
+                    additions.append((
+                        _iso(start), _iso(end), seconds, row.app, row.title, row.bundle, row.domain,
+                        row.category, row.productivity,
+                    ))
                     last_accepted_end = end
     if parsed.totals:
         aggregated: Counter = Counter()
@@ -229,6 +234,8 @@ def _plan(db, conn: sqlite3.Connection, parsed) -> tuple[list[tuple], list[tuple
         "end": additions[-1][1] if additions else totals[-1][0] if totals else None,
         "count": len(additions) + len(totals),
         "seconds": sum(row[2] for row in additions + totals),
+        # Time that keeps the source app's own classification.
+        "classifiedSeconds": sum(row[2] for row in additions if row[7]),
         "excluded": excluded,
         "overlap": overlap,
         "invalid": parsed.invalid,
@@ -243,7 +250,11 @@ def _write_batch(conn: sqlite3.Connection, provider: str, additions: list[tuple]
         "INSERT INTO external_history_batches VALUES (?, ?, ?)",
         (batch_id, provider, _iso(round(datetime.now(timezone.utc).timestamp()))),
     )
-    for start, end, seconds, app, title, bundle, domain in additions:
+    # An exact Drifty classification outranks Drifty's app registry; a category
+    # read from another tracker yields to it (packages/domain aggregation.ts).
+    confidence = 1.0 if provider == "drifty" else 0.6
+    classified_at = _iso(round(datetime.now(timezone.utc).timestamp()))
+    for start, end, seconds, app, title, bundle, domain, category, productivity in additions:
         platform = "macos" if bundle else "windows" if app.lower().endswith(".exe") else CAPTURE_PLATFORM
         segment_id = conn.execute("""
             INSERT INTO activity_segments (
@@ -252,6 +263,14 @@ def _write_batch(conn: sqlite3.Connection, provider: str, additions: list[tuple]
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (start, end, seconds, app, title or None, bundle or None, domain or None, platform,
                 EXTERNAL_HISTORY_SOURCE)).lastrowid
+        if category:
+            conn.execute("""
+                INSERT INTO activity_classifications (
+                    segment_id, input_fingerprint, category, productivity, source, confidence,
+                    reason, classified_at, ai_result, stale
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
+            """, (segment_id, IMPORTED_CLASSIFICATION_SOURCE, category, productivity,
+                    IMPORTED_CLASSIFICATION_SOURCE, confidence, f"Imported from {provider}", classified_at))
         # Also omit the sync identity so an older desktop version opening this
         # database cannot send an imported row through its unfiltered outbox.
         conn.execute("UPDATE activity_segments SET segment_uid = NULL, sync_seq = 0 WHERE id = ?", (segment_id,))

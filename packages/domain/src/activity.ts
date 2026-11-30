@@ -52,7 +52,7 @@ export interface ActivityClassification {
   productivity: ProductivityLabel;
 }
 
-export type StoredClassificationSource = "llm" | "manual" | "rule" | "fallback" | "system" | "unknown" | "app-db" | "domain-db" | "youtube" | "ai_review";
+export type StoredClassificationSource = "llm" | "manual" | "rule" | "fallback" | "system" | "unknown" | "app-db" | "domain-db" | "youtube" | "ai_review" | "import";
 
 export interface StoredActivityClassification extends ActivityClassification {
   source: StoredClassificationSource;
