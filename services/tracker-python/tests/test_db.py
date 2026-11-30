@@ -758,7 +758,7 @@ class TrackerDatabaseTests(unittest.TestCase):
                 """INSERT INTO activity_segments
                    (started_at,ended_at,duration_seconds,app_name,platform,source,origin_device_id)
                    VALUES ('2030-01-01T09:00:00+00:00','2030-01-01T09:00:00+00:00',5,'Owned excluded','macos',?,?)""",
-                [("browser-history-import", None), ("qa", "owned-remote")] * 500,
+                [("browser-history-import", None), ("external-history-import", None), ("qa", "owned-remote")] * 500,
             )
         progress_calls = []
         connection = self.database.connect()

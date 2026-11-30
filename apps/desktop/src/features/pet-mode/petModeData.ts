@@ -1,3 +1,4 @@
+import { isHistoricalImportSegment } from "@drifty/domain";
 import { isPetModeCoat, PET_MODE_DEFAULT_COAT, type PetModeCoat } from "./petModeCoats";
 import type { ActivitySegment, ProductivityLabel } from "@drifty/domain";
 import type { WatcherSnapshot } from "../companion/watcherData";
@@ -902,7 +903,7 @@ export function buildPetModePreviewInterventionTarget(
 
   for (const segment of segments) {
     if (segment.deviceId) continue;
-    if (segment.source === "browser-history-import") continue;
+    if (isHistoricalImportSegment(segment)) continue;
     if (!segment.browserName?.trim()) continue;
     if (segment.appName.trim().toLowerCase().includes("drifty")) continue;
 
@@ -934,7 +935,7 @@ export function buildPetModeLabBrowserTabTarget(
 
   for (const segment of segments) {
     if (segment.deviceId) continue;
-    if (segment.source === "browser-history-import") continue;
+    if (isHistoricalImportSegment(segment)) continue;
     if (!segment.browserName?.trim()) continue;
     if (segment.appName.trim().toLowerCase().includes("drifty")) continue;
 

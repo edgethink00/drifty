@@ -1,6 +1,6 @@
 import {
   buildRollingFocusSeconds,
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   isExcludedSegment,
   isFailedForegroundCaptureSegment,
   isPassiveSupportedSegment,
@@ -86,7 +86,7 @@ export async function buildLeaderboardPublishPayloads(
   // too — the originating device publishes its own totals, so counting them here
   // would double-publish the same time.
   const allPeriodSegments = fetchedSegments.filter(
-    (segment) => !isBrowserHistoryImportSegment(segment)
+    (segment) => !isHistoricalImportSegment(segment)
       && !isExcludedSegment(segment)
       && !isFailedForegroundCaptureSegment(segment)
       && !isPassiveSupportedSegment(segment)
@@ -114,7 +114,7 @@ export async function buildLeaderboardCheckpointPayload(
     input.startOfDayMinutes,
   ));
   const publishableSegments = fetchedSegments.filter(
-    (segment) => !isBrowserHistoryImportSegment(segment)
+    (segment) => !isHistoricalImportSegment(segment)
       && !isExcludedSegment(segment)
       && !isFailedForegroundCaptureSegment(segment)
       && !isPassiveSupportedSegment(segment)

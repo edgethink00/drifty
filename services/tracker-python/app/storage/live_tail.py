@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.storage.db import BROWSER_HISTORY_IMPORT_SOURCE, TrackerDatabase
+from app.storage.db import EXTERNAL_HISTORY_SOURCE, LOCAL_CAPTURE_SOURCE_SQL, TrackerDatabase
 
 DEFAULT_LIVE_TAIL_LIMIT = 8
 MAX_LIVE_TAIL_LIMIT = 50
@@ -55,9 +55,9 @@ def fetch_live_tail(
           ON activity_classifications.segment_id = activity_segments.id
         LEFT JOIN {database._classification_provenance_source()} AS sync_classification_provenance
           ON sync_classification_provenance.segment_id = activity_classifications.segment_id
-        WHERE 1=1
+        WHERE activity_segments.source != ?
     """
-    params: list[Any] = []
+    params: list[Any] = [EXTERNAL_HISTORY_SOURCE]
     query = database._append_timeline_overlap_filters(query, params, start, end, "activity_segments")
 
     tail_filters: list[str] = []
@@ -75,14 +75,14 @@ def fetch_live_tail(
         # timestamp high-water mark. Replay that one live row so its continued
         # duration reaches the renderer. Imported/other-device rows do not
         # represent the capture loop's mutable tail.
-        tail_filters.append("""
+        tail_filters.append(f"""
             (activity_segments.id = (
                 SELECT id FROM activity_segments
-                WHERE origin_device_id IS NULL AND source != ?
+                WHERE origin_device_id IS NULL AND {LOCAL_CAPTURE_SOURCE_SQL}
                 ORDER BY id DESC LIMIT 1
             ) AND datetime(activity_segments.ended_at) < datetime(?))
         """)
-        params.extend((BROWSER_HISTORY_IMPORT_SOURCE, TrackerDatabase._normalize_range_bound(after_ended_at)))
+        params.append(TrackerDatabase._normalize_range_bound(after_ended_at))
 
     if tail_filters:
         query += f" AND ({' OR '.join(tail_filters)})"

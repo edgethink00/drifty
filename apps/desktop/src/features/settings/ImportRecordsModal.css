@@ -1,0 +1,128 @@
+.import-records-modal {
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+}
+
+.import-records__content {
+  min-height: 0;
+  overflow: auto;
+  padding: 2px;
+  margin: -2px;
+}
+
+.import-records__hint {
+  margin: 6px 0 14px;
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.import-records__file,
+.import-records__batch-row,
+.import-records__timezone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.import-records__file span,
+.import-records__batch-copy span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+}
+
+.import-records__timezone {
+  margin-top: 12px;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.import-records__timezone input {
+  max-width: 55%;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  background: transparent;
+}
+
+.import-records__result {
+  display: grid;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.import-records__result span,
+.import-records__result ul {
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+}
+
+.import-records__result ul {
+  margin: 3px 0 0;
+  padding-inline-start: 18px;
+}
+
+.import-records__batches {
+  margin-top: 20px;
+}
+
+.import-records__batches h3 {
+  margin: 0 0 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.import-records__batches ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-records__batch {
+  border-top: 1px solid var(--line);
+  padding: 7px 0;
+}
+
+.import-records__batch-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.import-records__batch-copy strong {
+  font-size: var(--text-sm);
+}
+
+.import-records__batch .modal-btn {
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+
+.import-records__report {
+  border-radius: var(--radius-sm);
+  max-height: 220px;
+  overflow: auto;
+}
+
+.import-records__report li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  font-size: var(--text-xs);
+}
+
+.import-records-modal .modal-foot {
+  justify-content: flex-end;
+  flex-shrink: 0;
+}

@@ -103,6 +103,7 @@ const trackerClientInvokeCommandLiterals: readonly TrackerClientCommand[] = [
   "tracker_revert_ai_review_event",
   "tracker_preview_browser_history_import",
   "tracker_import_browser_history",
+  "tracker_activity_import",
   "tracker_get_browser_history_environment",
   "tracker_get_sync_outbox",
   "tracker_get_sync_state",

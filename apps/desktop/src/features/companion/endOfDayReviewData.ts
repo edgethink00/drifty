@@ -1,5 +1,5 @@
 import type { EndOfDayReviewEvent, EndOfDayReviewPendingAssessment } from "./endOfDayReviewModel";
-import { aggregateDeviceElapsedTime, clipDeviceElapsedTimeSegment, isBrowserHistoryImportSegment, isExcludedSegment, isFailedForegroundCaptureSegment, logicalDayEndExclusiveMs, logicalDayStartMs } from "@drifty/domain";
+import { aggregateDeviceElapsedTime, clipDeviceElapsedTimeSegment, isHistoricalImportSegment, isExcludedSegment, isFailedForegroundCaptureSegment, logicalDayEndExclusiveMs, logicalDayStartMs } from "@drifty/domain";
 import type { ActivityCategory, ActivitySegment, AppIconMap, AppIdentity, ProductivityLabel } from "@drifty/domain";
 import {
   DAILY_LEADERBOARD_CHECKPOINT_MINUTE,
@@ -50,7 +50,7 @@ export function selectEndOfDayReviewDaySegments(segments: readonly ActivitySegme
 export function sumEndOfDayReviewTrackedSeconds(segments: readonly ActivitySegment[], day: string, startOfDayMinutes = 0): number {
   // Imported history reconstructs the dashboard, but it was not observed by
   // Drifty after installation and cannot make a thin install day review-ready.
-  const observed = segments.filter((segment) => !isBrowserHistoryImportSegment(segment) && !isFailedForegroundCaptureSegment(segment));
+  const observed = segments.filter((segment) => !isHistoricalImportSegment(segment) && !isFailedForegroundCaptureSegment(segment));
   return selectEndOfDayReviewDaySegments(observed, day, startOfDayMinutes).reduce(
     (total, segment) => total + (
       !Number.isFinite(segment.durationSeconds)

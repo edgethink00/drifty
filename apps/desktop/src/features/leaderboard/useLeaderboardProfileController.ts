@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, Dispatch, SetStateAction } from "react";
 import {
   buildRollingFocusSeconds,
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   isExcludedSegment,
   isFailedForegroundCaptureSegment,
   isPassiveSupportedSegment,
@@ -519,7 +519,7 @@ export function useLeaderboardProfileController({
   const leaderboardLocalMetricsScopeKey = `${leaderboardWindowStartDay}:${leaderboardWindowEndDay}:${startOfDayMinutes}`;
   const publishableLeaderboardSegments = useMemo<ActivitySegment[]>(
     () => leaderboardSegments.filter((segment: ActivitySegment) => (
-      !isBrowserHistoryImportSegment(segment)
+      !isHistoricalImportSegment(segment)
         && !isExcludedSegment(segment)
         && !isFailedForegroundCaptureSegment(segment)
         && !isPassiveSupportedSegment(segment)

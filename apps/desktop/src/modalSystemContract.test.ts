@@ -49,6 +49,7 @@ const animatedModalPanelFiles = [
   "./features/settings/DeleteManagedModelModal.tsx",
   "./features/settings/ExcludedAppHistoryConfirmation.tsx",
   "./features/settings/ExportRecordsModal.tsx",
+  "./features/settings/ImportRecordsModal.tsx",
   "./features/settings/PetSkinDialog.tsx",
   "./features/settings/ScreenRecordingDeleteModal.tsx",
   "./features/share/ShareCardModal.tsx",

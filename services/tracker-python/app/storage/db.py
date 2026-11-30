@@ -26,7 +26,7 @@ from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
     EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge,
 )
-from app.storage import activity_block_labels, activity_timeline_cards, capture_cleanup
+from app.storage import activity_block_labels, activity_timeline_cards, capture_cleanup, external_history
 from app.storage.ai_review_schema import ensure_ai_review_schema
 from app.storage.sync_deletion_barrier import (
     SyncDeletionBarrier, ensure_received_deletion_schema, sync_account_scope,
@@ -70,6 +70,9 @@ if TYPE_CHECKING:
 
 
 BROWSER_HISTORY_IMPORT_SOURCE = "browser-history-import"
+EXTERNAL_HISTORY_SOURCE = external_history.EXTERNAL_HISTORY_SOURCE
+HISTORICAL_ACTIVITY_SOURCES = (BROWSER_HISTORY_IMPORT_SOURCE, EXTERNAL_HISTORY_SOURCE)
+LOCAL_CAPTURE_SOURCE_SQL = f"source NOT IN ('{BROWSER_HISTORY_IMPORT_SOURCE}', '{EXTERNAL_HISTORY_SOURCE}')"
 VALID_RULE_TARGET_KINDS = {"app", "site"}
 VALID_RULE_MATCH_SCOPES = {"surface", "detail"}
 VALID_RULE_DETAIL_KINDS = {"title", "windowTitle", "siteTitle", "youtubeTitle", "siteUrl"}
@@ -825,6 +828,7 @@ class TrackerDatabase:
 
         with self.connect() as conn:
             capture_cleanup.ensure_schema(conn)
+            conn.executescript(external_history.SCHEMA)
 
     def _ensure_columns(self, conn: sqlite3.Connection) -> None:
         existing = {row["name"] for row in conn.execute("PRAGMA table_info(activity_segments)")}
@@ -1014,10 +1018,10 @@ class TrackerDatabase:
         # correction. Skip imported/remote tails without scanning their rows.
         conn.execute(
             f"""
-            CREATE INDEX IF NOT EXISTS idx_activity_segments_local_live_id
+            CREATE INDEX IF NOT EXISTS idx_activity_segments_local_live_import_safe_id
             ON activity_segments(id DESC)
             WHERE origin_device_id IS NULL
-              AND source != '{BROWSER_HISTORY_IMPORT_SOURCE}'
+              AND {LOCAL_CAPTURE_SOURCE_SQL}
             """
         )
 
@@ -1325,7 +1329,10 @@ class TrackerDatabase:
                 f"SELECT COUNT(*) as count FROM activity_segments WHERE {self._excluded_app_history_predicate(bundle_id, site_domain)}",
                 self._excluded_app_history_params(name, bundle_id, site_domain),
             ).fetchone()
-            return int(row["count"]) if row else 0
+            totals = 0 if site_domain else conn.execute(
+                "SELECT COUNT(*) FROM external_history_totals WHERE app = ? COLLATE NOCASE", (name,),
+            ).fetchone()[0]
+            return (int(row["count"]) if row else 0) + totals
 
     def delete_excluded_app_history(self, name: str, bundle_id: str | None = None, site_domain: str | None = None) -> int:
         with self.connect() as conn:
@@ -1334,9 +1341,7 @@ class TrackerDatabase:
                 self._excluded_app_history_params(name, bundle_id, site_domain),
             ).fetchall()
         segment_ids = [str(row["id"]) for row in rows]
-        if not segment_ids:
-            return 0
-        return self.delete_activity_segments(segment_ids)
+        return self.delete_activity_segments(segment_ids, _external_total_app=None if site_domain else name)
 
     @staticmethod
     def _excluded_app_history_predicate(bundle_id: str | None, site_domain: str | None = None) -> str:
@@ -1551,14 +1556,13 @@ class TrackerDatabase:
             # The last capture is the newest inserted live row, not the greatest
             # wall time: an older row can end in the future after clock rollback.
             last = conn.execute(
-                """
+                f"""
                 SELECT * FROM activity_segments
                 WHERE origin_device_id IS NULL
-                  AND source != ?
+                  AND {LOCAL_CAPTURE_SOURCE_SQL}
                 ORDER BY id DESC
                 LIMIT 1
-                """,
-                (BROWSER_HISTORY_IMPORT_SOURCE,),
+                """
             ).fetchone()
 
             # A matching display name/title does not establish app identity.
@@ -1718,15 +1722,14 @@ class TrackerDatabase:
     def latest_local_engagement_evidence(self) -> str | None:
         with self.connect() as conn:
             row = conn.execute(
-                """
+                f"""
                 SELECT engagement_evidence
                 FROM activity_segments
                 WHERE origin_device_id IS NULL
-                  AND source != ?
+                  AND {LOCAL_CAPTURE_SOURCE_SQL}
                 ORDER BY id DESC
                 LIMIT 1
-                """,
-                (BROWSER_HISTORY_IMPORT_SOURCE,),
+                """
             ).fetchone()
         if row is None:
             return None
@@ -1772,11 +1775,11 @@ class TrackerDatabase:
                     UPDATE activity_segments SET ended_at = ?, duration_seconds = ?
                     WHERE id = ? AND segment_uid = ? AND started_at = ?
                       AND ended_at = ? AND duration_seconds = ?
-                      AND origin_device_id IS NULL AND source != ?
+                      AND origin_device_id IS NULL AND source NOT IN (?, ?)
                     """,
                     (target.ended_at, target.duration_seconds, expected.segment_id,
                      expected.segment_uid, expected.started_at, expected.ended_at,
-                     expected.duration_seconds, BROWSER_HISTORY_IMPORT_SOURCE),
+                     expected.duration_seconds, *HISTORICAL_ACTIVITY_SOURCES),
                 )
         if deletions:
             self.delete_activity_segments([str(segment_id) for segment_id in deletions],
@@ -1938,14 +1941,13 @@ class TrackerDatabase:
             # idle/power trims must never truncate or delete either.
             # Trim the current capture, including a new epoch after clock rollback.
             last = conn.execute(
-                """
+                f"""
                 SELECT * FROM activity_segments
-                WHERE source != ?
+                WHERE {LOCAL_CAPTURE_SOURCE_SQL}
                   AND origin_device_id IS NULL
                 ORDER BY id DESC
                 LIMIT 1
-                """,
-                (BROWSER_HISTORY_IMPORT_SOURCE,),
+                """
             ).fetchone()
             if not last:
                 return
@@ -1994,9 +1996,9 @@ class TrackerDatabase:
                 SELECT id, started_at, ended_at, duration_seconds FROM activity_segments
                 WHERE {_SAMPLED_END_SQL} > julianday(?)
                   AND origin_device_id IS NULL
-                  AND source != ?
+                  AND source NOT IN (?, ?)
                 """,
-                (cutoff, BROWSER_HISTORY_IMPORT_SOURCE),
+                (cutoff, *HISTORICAL_ACTIVITY_SOURCES),
             ).fetchall()
             for row in rows:
                 started = self._timestamp_seconds(row["started_at"])
@@ -2381,8 +2383,9 @@ class TrackerDatabase:
               ON activity_classifications.segment_id = activity_segments.id
             WHERE activity_classifications.segment_id IS NULL
               AND activity_segments.origin_device_id IS NULL
+              AND activity_segments.source != ?
         """
-        params: list[Any] = []
+        params: list[Any] = [EXTERNAL_HISTORY_SOURCE]
         query = self._append_overlap_filters(query, params, start, end)
         if segment_ids is not None:
             placeholders = ", ".join("?" for _ in segment_ids)
@@ -2794,13 +2797,14 @@ class TrackerDatabase:
         require_capture_journal: bool = False,
         _claim_sync_deletion: Callable[[sqlite3.Connection], tuple[bool, bool]] | None = None,
         _sync_segment_uids: list[str] | None = None,
+        _external_total_app: str | None = None,
     ) -> int:
         normalized_ids = sorted({
             int(segment_id)
             for segment_id in segment_ids
             if segment_id.strip().isdecimal()
         })
-        if not normalized_ids and _sync_segment_uids is None:
+        if not normalized_ids and _sync_segment_uids is None and _external_total_app is None:
             return 0
 
         with permanent_deletion_guard(
@@ -2850,14 +2854,23 @@ class TrackerDatabase:
                 if expected_capture_timings is not None:
                     rows = [row for row in rows
                             if row["origin_device_id"] is None
-                            and row["source"] != BROWSER_HISTORY_IMPORT_SOURCE
+                            and row["source"] not in HISTORICAL_ACTIVITY_SOURCES
                             and CaptureTiming.from_row(row) == expected_capture_timings.get(row["id"])]
                     if require_capture_journal:
                         rows = [row for row in rows if capture_cleanup.active(
                             conn, [CaptureTrim(CaptureTiming.from_row(row), None)])]
                     normalized_ids = [int(row["id"]) for row in rows]
+                removed_totals = 0
+                if _external_total_app is not None and conn.execute(
+                    "SELECT 1 FROM external_history_totals WHERE app = ? COLLATE NOCASE LIMIT 1",
+                    (_external_total_app,),
+                ).fetchone():
+                    invalidate_recovery_copies()
+                    removed_totals = conn.execute(
+                        "DELETE FROM external_history_totals WHERE app = ? COLLATE NOCASE", (_external_total_app,),
+                    ).rowcount
                 if not rows:
-                    return 0
+                    return removed_totals
 
                 screen_effects = current_deletion_effects()
                 screen_candidates = (screen_effects.candidates(row["id"] for row in rows)
@@ -2903,7 +2916,7 @@ class TrackerDatabase:
                 ]
                 if record_tombstone and deleted_uids:
                     self._record_sync_deletion(conn, "uids", segment_uids=deleted_uids)
-                return deleted
+                return deleted + removed_totals
 
     @staticmethod
     def _expand_history_range_bound(value: str | None, *, end_of_day: bool) -> str | None:
@@ -2933,6 +2946,8 @@ class TrackerDatabase:
         start_bound = self._expand_history_range_bound(start, end_of_day=False)
         end_bound = self._expand_history_range_bound(end, end_of_day=True)
         has_range = bool(start_bound or end_bound)
+        total_start = self._normalize_range_bound(start_bound) if start_bound else None
+        total_end = self._normalize_range_bound(end_bound) if end_bound else None
 
         segment_params: list[Any] = []
         segment_subquery = self._append_overlap_filters(
@@ -2971,6 +2986,7 @@ class TrackerDatabase:
                     invalidate_recovery_copies()
                     if remote_only:
                         deletion_subquery += " AND origin_device_id IS NOT NULL"
+                    deletion_subquery += f" AND source != '{EXTERNAL_HISTORY_SOURCE}'"
                 if delete_activity:
                     activity_segments = int(
                         conn.execute(
@@ -2978,6 +2994,8 @@ class TrackerDatabase:
                             tuple(segment_params),
                         ).fetchone()["count"]
                     )
+                    if _claim_sync_deletion is None:
+                        activity_segments += external_history.delete_totals_in_range(conn, total_start, total_end, dry_run=True)
                     classifications = int(
                         conn.execute(
                             f"SELECT COUNT(*) AS count FROM activity_classifications WHERE segment_id IN ({deletion_subquery})",
@@ -3058,14 +3076,20 @@ class TrackerDatabase:
                         self._delete_project_windows_for_segment_ids(conn, deleted_segment_ids)
                     else:
                         conn.execute("DELETE FROM project_window_assignments")
+                    has_syncable_target = record_tombstone and conn.execute(
+                        f"SELECT 1 FROM activity_segments WHERE id IN ({deletion_subquery}) AND source != ? LIMIT 1",
+                        (*segment_params, EXTERNAL_HISTORY_SOURCE),
+                    ).fetchone() is not None
                     conn.execute(
                         f"DELETE FROM activity_segments WHERE id IN ({deletion_subquery})",
                         tuple(segment_params),
                     )
+                    if _claim_sync_deletion is None:
+                        external_history.delete_totals_in_range(conn, total_start, total_end, dry_run=False)
                     if screen_effects is not None:
                         with closing(conn.execute(deletion_subquery, tuple(segment_params))) as remaining:
                             screen_effects.deleted(screen_candidates, (row[0] for row in remaining))
-                    if record_tombstone and activity_segments > 0:
+                    if has_syncable_target:
                         # Store the same UTC-normalized bounds the overlap filter matched
                         # on, so a synced device in another timezone deletes the exact
                         # same absolute window. Open bounds stay None.
@@ -3169,13 +3193,12 @@ class TrackerDatabase:
             hot_id: int | None = None
             hot_seq: int | None = None
             hot = conn.execute(
-                """
+                f"""
                 SELECT id, ended_at, sync_seq FROM activity_segments
-                WHERE origin_device_id IS NULL AND source != ?
+                WHERE origin_device_id IS NULL AND {LOCAL_CAPTURE_SOURCE_SQL}
                 ORDER BY id DESC
                 LIMIT 1
-                """,
-                (BROWSER_HISTORY_IMPORT_SOURCE,),
+                """
             ).fetchone()
             if hot is not None:
                 ended = parse_iso_datetime(hot["ended_at"])
@@ -3186,8 +3209,8 @@ class TrackerDatabase:
                     hot_id = int(hot["id"])
                     hot_seq = int(hot["sync_seq"])
 
-            base_where = "s.origin_device_id IS NULL AND s.segment_uid IS NOT NULL AND s.sync_seq > ?"
-            params: list[Any] = [int(after_seq)]
+            base_where = "s.origin_device_id IS NULL AND s.segment_uid IS NOT NULL AND s.sync_seq > ? AND s.source != ?"
+            params: list[Any] = [int(after_seq), EXTERNAL_HISTORY_SOURCE]
             if hot_id is not None:
                 base_where += " AND s.id != ?"
                 params.append(hot_id)

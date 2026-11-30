@@ -2335,6 +2335,20 @@ def revert_ai_review_event(payload: dict):
     return response(True, database().revert_ai_review_event(event_id))
 
 
+def activity_import(payload: dict):
+    from app.storage.external_history import activity_import as run_import
+    from app.tracker.activity_file_import import ImportErrorCode
+
+    try:
+        return response(True, run_import(database(), payload))
+    except ImportErrorCode as exc:
+        return response(False, error=str(exc))
+    except (AttributeError, OSError, sqlite3.DatabaseError, TypeError, ValueError):
+        # Saved exports can contain private titles and account names. Keep
+        # their contents, parser errors and local paths out of tracker reports.
+        return response(False, error="import_unavailable")
+
+
 def preview_browser_history_import(payload: dict):
     from app.tracker.browser_history_import import preview_browser_history_import as preview_import
 
@@ -2787,6 +2801,7 @@ COMMANDS = {
     "revert_ai_review_event": revert_ai_review_event,
     "preview_browser_history_import": preview_browser_history_import,
     "import_browser_history": import_browser_history,
+    "activity_import": activity_import,
     "get_browser_history_environment": get_browser_history_environment,
     "set_developer_diagnostics": set_developer_diagnostics,
     "set_capture_policy": set_capture_policy,

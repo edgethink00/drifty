@@ -13348,6 +13348,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     deviceSyncEnabled={deviceSyncActive}
                     deviceLabelById={remoteDeviceLabelById}
                     onHistoryDeleted={handleHistoryRangeDeleted}
+                    onImportedRecordsChanged={() => {
+                      clearLocalActivityCaches();
+                      void refresh(selectedDayRef.current);
+                    }}
+                    onOpenImportedDate={(timestamp) => {
+                      selectDay(logicalDayIsoDateForDate(new Date(timestamp), startOfDayMinutes));
+                      persistDashboardPeriod("Today");
+                      navigateToTab("dashboard", "Today");
+                    }}
                   />
                 )}
                 {settingsSection === "developer" && (

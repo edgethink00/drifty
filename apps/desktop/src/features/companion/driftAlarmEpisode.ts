@@ -1,5 +1,5 @@
 import {
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   isRemoteDeviceSegment,
   type ActivitySegment,
 } from "@drifty/domain";
@@ -116,7 +116,7 @@ function singleSegmentEpisode(segment: ActivitySegment): DriftAlarmEpisode {
 }
 
 function isLocalLiveSegment(segment: ActivitySegment): boolean {
-  return !isRemoteDeviceSegment(segment) && !isBrowserHistoryImportSegment(segment);
+  return !isRemoteDeviceSegment(segment) && !isHistoricalImportSegment(segment);
 }
 
 function compareSegmentsChronologically(left: ActivitySegment, right: ActivitySegment): number {

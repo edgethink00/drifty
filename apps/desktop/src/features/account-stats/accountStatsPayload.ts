@@ -12,7 +12,7 @@
 import {
   buildProductivityDurations,
   buildRollingFocusSeconds,
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   isExcludedSegment,
   isFailedForegroundCaptureSegment,
   isRemoteDeviceSegment,
@@ -164,7 +164,7 @@ export async function buildAccountStatsPayloadFromTracker(input: AccountStatsInp
   const monthStartDay = getLeaderboardWindowStartDay(input.windowEndDay, "monthly");
   const fetched = await trackerClient.getCompactTimeline(getLogicalDayRange(monthStartDay, input.windowEndDay, input.startOfDayMinutes));
   const monthSegments = fetched.filter(
-    (segment) => !isBrowserHistoryImportSegment(segment)
+    (segment) => !isHistoricalImportSegment(segment)
       && !isRemoteDeviceSegment(segment)
       && !isExcludedSegment(segment)
       && !isFailedForegroundCaptureSegment(segment),

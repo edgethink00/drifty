@@ -77,6 +77,7 @@ export const trackerInvokeCommands = [
   "tracker_revert_ai_review_event",
   "tracker_preview_browser_history_import",
   "tracker_import_browser_history",
+  "tracker_activity_import",
   "tracker_get_browser_history_environment",
   "tracker_get_sync_outbox",
   "tracker_get_sync_state",
@@ -221,6 +222,7 @@ export type TrackerCommandMap = {
     result: BrowserHistoryImportPreview;
   };
   tracker_import_browser_history: { args: { query: BrowserHistoryImportQuery }; result: BrowserHistoryImportResult };
+  tracker_activity_import: { args: { query: ActivityImportQuery }; result: ActivityImportResponse };
   tracker_get_browser_history_environment: { args: undefined; result: BrowserHistoryEnvironment };
   tracker_get_sync_outbox: { args: { query: SyncOutboxQuery }; result: SyncOutboxPage };
   tracker_get_sync_state: { args: undefined; result: SyncStateSnapshot };
@@ -580,6 +582,47 @@ export interface ClassificationMetrics {
   aiClassifiedSegments: number;
   staleClassifications: number;
 }
+
+export type ActivityImportProvider = "rize" | "activitywatch" | "timing" | "manictime" | "rescuetime" | "drifty";
+
+type ActivityImportFile = {
+  readonly provider: ActivityImportProvider;
+  readonly contents: string;
+  readonly timezone?: string;
+};
+
+export type ActivityImportQuery =
+  | ({ readonly action: "preview" } & ActivityImportFile)
+  | ({ readonly action: "apply"; readonly plan: string } & ActivityImportFile)
+  | { readonly action: "list" }
+  | { readonly action: "remove" | "report"; readonly batchId: string };
+
+export type ActivityImportPreview = {
+  readonly start: string | null;
+  readonly end: string | null;
+  readonly count: number;
+  readonly seconds: number;
+  readonly excluded: number;
+  readonly overlap: number;
+  readonly invalid: number;
+  readonly plan: string;
+  readonly batchId: string | null;
+};
+
+export type ActivityImportBatch = {
+  readonly id: string;
+  readonly provider: ActivityImportProvider;
+  readonly createdAt: string;
+  readonly count: number;
+  readonly seconds: number;
+  readonly start: string;
+  readonly end: string;
+};
+
+export type ActivityImportResponse = ActivityImportPreview
+  | { readonly batches: readonly ActivityImportBatch[] }
+  | { readonly removed: number }
+  | { readonly apps: readonly { readonly app: string; readonly seconds: number }[] };
 
 export type BrowserHistoryImportQuery = { readonly lookbackDays?: number };
 

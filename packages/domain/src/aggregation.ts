@@ -13,7 +13,7 @@ import type {
   ProductivityLabel,
   SiteDuration,
 } from "./activity";
-import { isCustomActivityCategory, isExcludedSegment, isFailedForegroundCaptureSegment } from "./activity";
+import { isCustomActivityCategory, isExcludedSegment, isExternalHistoryImportSegment, isFailedForegroundCaptureSegment } from "./activity";
 import { aggregateDeviceElapsedTime, activitySecondsWithinInterval, activityTimeBounds } from "./deviceElapsedTime";
 import { canonicalizeClassificationRuleSiteUrl } from "./classificationRuleUrl";
 import {
@@ -1049,6 +1049,10 @@ function resolveActivityClassificationDetail(segment: ActivitySegment, options?:
       storedUsable.reason ?? "Stored activity classification",
       source === "llm" && storedUsable.reusedAiResult === true ? { aiCached: true } : undefined,
     );
+  }
+
+  if (isExternalHistoryImportSegment(segment)) {
+    return unknownDetail(surface, "Imported activity");
   }
 
   if (!shouldIncludeBuiltInHeuristics(segment, options)) {

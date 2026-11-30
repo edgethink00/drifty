@@ -9,7 +9,7 @@ import {
   activitySecondsWithinInterval,
   buildTeamProjectSliceProjection,
   clipDeviceElapsedTimeSegment,
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   isExcludedSegment,
   isFailedForegroundCaptureSegment,
   isPassiveSupportedSegment,
@@ -53,7 +53,7 @@ function local(segments: readonly ActivitySegment[]): ActivitySegment[] {
     && !isPassiveSupportedSegment(segment)
     && !isExcludedSegment(segment)
     && !isFailedForegroundCaptureSegment(segment)
-    && !isBrowserHistoryImportSegment(segment));
+    && !isHistoricalImportSegment(segment));
 }
 
 /** The blocks Your Day draws for a range, with the names it shows. */
