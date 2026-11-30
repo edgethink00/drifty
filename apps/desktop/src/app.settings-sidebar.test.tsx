@@ -16,6 +16,7 @@ const { accessibilityClient, accountStatsPublisherMock, authState, billingMocks,
   return {
     accountStatsPublisherMock: vi.fn(),
     accessibilityClient: {
+      detectHostPlatform: vi.fn<() => "macos" | "windows">().mockReturnValue("macos"),
       getStatus: vi.fn(),
       requestAccess: vi.fn(),
     },
@@ -150,6 +151,7 @@ describe("App settings sidebar", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(2026, 4, 20, 13, 15, 0, 0));
     vi.clearAllMocks();
+    accessibilityClient.detectHostPlatform.mockReturnValue("macos");
     tauriEventHandlers.clear();
     window.localStorage.clear();
     markOnboardingCompleted("user-1");
@@ -246,6 +248,46 @@ describe("App settings sidebar", () => {
     render(<App />);
     const restoredRange = await screen.findByRole("group", { name: /calendar view/i });
     expect(within(restoredRange).getByRole("button", { name: /^Week$/i }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps the macOS top bar by default even with the corner AI beta enabled", async () => {
+    window.localStorage.setItem("drifty.dev.mode", "1");
+    window.localStorage.setItem("drifty.dev.aiNoticeBeta", "1");
+
+    const { container } = render(<App />);
+
+    expect(await screen.findByRole("button", { name: "Toggle theme" })).toBeTruthy();
+    expect(container.querySelector(".window-chrome-actions")).toBeTruthy();
+    expect(container.querySelector(".app-shell--sidebar-only")).toBeNull();
+  });
+
+  it("restores the sidebar-only layout from its own flag and clears it when Dev mode is off", async () => {
+    const layoutKey = "drifty.dev.sidebarOnlyLayoutBeta";
+    window.localStorage.setItem("drifty.dev.mode", "1");
+    window.localStorage.setItem(layoutKey, "1");
+
+    const first = render(<App />);
+    await waitFor(() => expect(first.container.querySelector(".sidebar-status")).toBeTruthy());
+    expect(first.container.querySelector(".window-chrome-actions")).toBeNull();
+    expect(window.localStorage.getItem("drifty.dev.aiNoticeBeta")).toBe("0");
+    first.unmount();
+
+    window.localStorage.setItem("drifty.dev.mode", "0");
+    const second = render(<App />);
+    await waitFor(() => expect(second.container.querySelector(".window-chrome-actions")).toBeTruthy());
+    expect(second.container.querySelector(".sidebar-status")).toBeNull();
+    expect(window.localStorage.getItem(layoutKey)).toBe("0");
+  });
+
+  it("keeps the Windows title bar even with a saved macOS layout flag", async () => {
+    accessibilityClient.detectHostPlatform.mockReturnValue("windows");
+    window.localStorage.setItem("drifty.dev.mode", "1");
+    window.localStorage.setItem("drifty.dev.sidebarOnlyLayoutBeta", "1");
+
+    const { container } = render(<App />);
+
+    expect(await screen.findByRole("banner", { name: "Window titlebar" })).toBeTruthy();
+    expect(container.querySelector(".app-shell--sidebar-only")).toBeNull();
   });
 
   it("keeps the web-account publisher disabled when persisted preview state outlives Dev mode", async () => {

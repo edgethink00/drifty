@@ -35,6 +35,7 @@ export const TEAMS_BETA_STORAGE_KEY = "drifty.dev.teamsBeta";
 export const PROFILE_BETA_STORAGE_KEY = "drifty.dev.profileBeta";
 export const AGENTS_BETA_STORAGE_KEY = "drifty.dev.agentsBeta";
 export const MEMORY_BETA_STORAGE_KEY = "drifty.dev.memoryBeta";
+export const SIDEBAR_ONLY_LAYOUT_BETA_STORAGE_KEY = "drifty.dev.sidebarOnlyLayoutBeta";
 export const AI_NOTICE_BETA_STORAGE_KEY = "drifty.dev.aiNoticeBeta";
 export const BREAKDOWN_PATTERNS_PREVIEW_STORAGE_KEY = "drifty.dev.breakdownPatternsPreview";
 export const WINDOWS_BLUR_STORAGE_KEY = "drifty.windowsBlur.v1";
@@ -783,7 +784,12 @@ export function resolveInitialMemoryBetaEnabled(): boolean {
   return window.localStorage.getItem(MEMORY_BETA_STORAGE_KEY) === "1";
 }
 
-/** The corner AI notice (instead of the macOS sidebar row and rail chip) is a Dev-mode opt-in. */
+export function resolveInitialSidebarOnlyLayoutBetaEnabled(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(SIDEBAR_ONLY_LAYOUT_BETA_STORAGE_KEY) === "1";
+}
+
+/** The corner AI notice is a separate Dev-mode opt-in. */
 export function resolveInitialAiNoticeBetaEnabled(): boolean {
   if (typeof window === "undefined") return false;
   return window.localStorage.getItem(AI_NOTICE_BETA_STORAGE_KEY) === "1";

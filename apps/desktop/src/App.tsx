@@ -559,6 +559,7 @@ import { FocusSessionTitlebarTimer } from "./features/focus-session/FocusSession
 import { FeedbackRequestsRuntime } from "./features/feedback-requests/FeedbackRequestsRuntime";
 import { useRecordingHoursPause } from "./features/feedback-requests/FeedbackRequestSettingsRows";
 import { AGENTS_BETA_STORAGE_KEY, MEMORY_BETA_STORAGE_KEY, AI_NOTICE_BETA_STORAGE_KEY, resolveInitialAiNoticeBetaEnabled, AI_AVAILABILITY_GATE_DEV_DISABLED_STORAGE_KEY, AI_CLASSIFICATION_VISIBILITY_STORAGE_KEY, CATEGORY_COLOR_OPTIONS, FLOATING_COMPANION_DEV_STORAGE_KEY, DEV_MODE_STORAGE_KEY, WEB_ACCOUNT_PREVIEW_STORAGE_KEY, TEAMS_BETA_STORAGE_KEY, PROFILE_BETA_STORAGE_KEY, FORCE_BROWSER_HISTORY_URL_FALLBACK_STORAGE_KEY, FORCE_CHROMIUM_AX_CAPTURE_STORAGE_KEY, FORCE_CHROMIUM_AX_EXTREME_NUDGE_STORAGE_KEY, FORCE_FRONTMOST_FALLBACK_CAPTURE_STORAGE_KEY, SIDEBAR_COLLAPSED_STORAGE_KEY, START_OF_DAY_STORAGE_KEY, START_OF_WEEK_STORAGE_KEY, applyAppThemeColorOverrides, hourlyStartOfDayValueToMinutes, isHexColor, minutesToHourlyStartOfDayValue, persistBreakdownPatternsPreviewEnabled, persistBuiltInHeuristicsUnavailableSince, persistDashboardPeriod, persistWindowsBlurEnabled, persistDailyRecordPreviewEnabled, persistDemoDashboardReplaySettings, persistDeviceSyncEnabled, resetDemoDashboardReplaySettings, resolveDeviceSyncEnabled, resolveInitialAgentsBetaEnabled, resolveInitialMemoryBetaEnabled, resolveInitialAiAvailabilityGateDevDisabled, resolveInitialAiClassificationVisibility, resolveInitialAppThemeColorOverrides, resolveInitialBreakdownPatternsPreviewEnabled, resolveInitialBuiltInHeuristicsUnavailableSince, resolveInitialCategoryColorOverrides, resolveInitialDashboardPeriod, resolveInitialFloatingCompanionDevEnabled, resolveInitialDailyRecordPreviewEnabled, resolveInitialDemoDashboardReplaySettings, resolveInitialDevModeEnabled, resolveInitialWindowsBlurEnabled, resolveInitialWebAccountPreviewEnabled, resolveInitialTeamsBetaEnabled, resolveInitialProfileBetaEnabled, resolveInitialForceBrowserHistoryUrlFallbackEnabled, resolveInitialForceChromiumAxCaptureEnabled, resolveInitialForceChromiumAxExtremeNudgeEnabled, resolveInitialForceFrontmostFallbackCaptureEnabled, resolveInitialSidebarCollapsed, resolveInitialStartOfDayMinutes, resolveInitialStartOfWeek, retireLegacyDeviceSyncEnabledPreference , LEGACY_DEVICE_SYNC_ENABLED_STORAGE_KEY, persistAppThemeColorOverrides, persistCategoryColorOverrides} from "./features/settings/settingsStorage";
+import { SIDEBAR_ONLY_LAYOUT_BETA_STORAGE_KEY, resolveInitialSidebarOnlyLayoutBetaEnabled } from "./features/settings/settingsStorage";
 import { CATEGORY_DEFINITIONS_SYNCED_EVENT } from "./features/settings/categoryDefinitionLedger";
 import { ENHANCED_CONTEXT_SOURCE_FAMILY_OPTIONS, persistEnhancedContextSettings, resolveEffectiveEnhancedContextSettings, resolveInitialEnhancedContextSettings } from "./features/settings/settingsStorage";
 import type { AppThemeColorOverrides, CategoryColorOverrides, DemoDashboardReplaySettings, EnhancedContextSettings, EnhancedContextSourceFamily, StartOfWeek } from "./features/settings/settingsStorage";
@@ -1028,6 +1029,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [profileBetaEnabled, setProfileBetaEnabled] = useState(resolveInitialProfileBetaEnabled);
   const [agentsBetaEnabled, setAgentsBetaEnabled] = useState(resolveInitialAgentsBetaEnabled);
   const [memoryBetaEnabled, setMemoryBetaEnabled] = useState(resolveInitialMemoryBetaEnabled);
+  const [sidebarOnlyLayoutBetaEnabled, setSidebarOnlyLayoutBetaEnabled] = useState(resolveInitialSidebarOnlyLayoutBetaEnabled);
   const [aiNoticeBetaEnabled, setAiNoticeBetaEnabled] = useState(resolveInitialAiNoticeBetaEnabled);
   const [breakdownPatternsPreviewEnabled, setBreakdownPatternsPreviewEnabled] = useState(initialBreakdownPatternsPreviewEnabled);
   const floatingCompanionDevSupported = hostPlatform === "macos";
@@ -1085,6 +1087,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const canOpenAgentsBeta = DEV_SETTINGS_ENABLED && devModeEnabled && agentsBetaEnabled;
   // Work memory (the Memory page, its settings section and memory in Chat) is a Dev-mode beta.
   const canOpenMemoryBeta = DEV_SETTINGS_ENABLED && devModeEnabled && memoryBetaEnabled;
+  const sidebarOnlyLayout = hostPlatform === "macos" && DEV_SETTINGS_ENABLED && devModeEnabled && sidebarOnlyLayoutBetaEnabled;
   const aiNoticeBetaActive = DEV_SETTINGS_ENABLED && devModeEnabled && aiNoticeBetaEnabled;
   const canOpenAgents = canOpenAgentsBeta;
   const sshAgentSourceSync = useSshAgentSourceSyncController({
@@ -3257,7 +3260,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // macOS: menu rows slide to their new places when the sidebar folds or opens.
   const { sidebarRef: railSidebarRef, captureSlide: captureRailSlide } = useRailMotion({
     collapsed: isSidebarVisuallyCollapsed,
-    enabled: hostPlatform !== "windows",
+    enabled: sidebarOnlyLayout,
   });
   const toggleSidebarCollapsed = useCallback(() => {
     captureRailSlide();
@@ -6015,6 +6018,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     if (profileBetaEnabled) setProfileBetaEnabled(false);
     if (agentsBetaEnabled) setAgentsBetaEnabled(false);
     if (memoryBetaEnabled) setMemoryBetaEnabled(false);
+    if (sidebarOnlyLayoutBetaEnabled) setSidebarOnlyLayoutBetaEnabled(false);
     if (aiNoticeBetaEnabled) setAiNoticeBetaEnabled(false);
     if (breakdownPatternsPreviewEnabled) setBreakdownPatternsPreviewEnabled(false);
     if (floatingCompanionDevEnabled) setFloatingCompanionDevEnabled(false);
@@ -6026,7 +6030,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     // The pet is deliberately absent here. It is a production feature now, so
     // turning Dev mode off must leave it exactly as the user set it; only the
     // Pet Mode Lab is gated behind Dev.
-  }, [agentsBetaEnabled, aiNoticeBetaEnabled, breakdownPatternsPreviewEnabled, devModeEnabled, devSettingsReviewSubsection, devWebAccountPreviewEnabled, floatingCompanionDevEnabled, forceBrowserHistoryUrlFallbackEnabled, forceChromiumAxCaptureEnabled, forceChromiumAxExtremeNudgeEnabled, forceFrontmostFallbackCaptureEnabled, memoryBetaEnabled, profileBetaEnabled, settingsSection, teamsBetaEnabled]);
+  }, [agentsBetaEnabled, aiNoticeBetaEnabled, breakdownPatternsPreviewEnabled, devModeEnabled, devSettingsReviewSubsection, devWebAccountPreviewEnabled, floatingCompanionDevEnabled, forceBrowserHistoryUrlFallbackEnabled, forceChromiumAxCaptureEnabled, forceChromiumAxExtremeNudgeEnabled, forceFrontmostFallbackCaptureEnabled, memoryBetaEnabled, profileBetaEnabled, settingsSection, sidebarOnlyLayoutBetaEnabled, teamsBetaEnabled]);
 
   useEffect(() => {
     if (!floatingCompanionDevSupported) {
@@ -6150,6 +6154,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   useEffect(() => {
     window.localStorage.setItem(MEMORY_BETA_STORAGE_KEY, canOpenMemoryBeta ? "1" : "0");
   }, [canOpenMemoryBeta]);
+
+  useEffect(() => {
+    window.localStorage.setItem(SIDEBAR_ONLY_LAYOUT_BETA_STORAGE_KEY, sidebarOnlyLayoutBetaEnabled ? "1" : "0");
+  }, [sidebarOnlyLayoutBetaEnabled]);
 
   useEffect(() => {
     window.localStorage.setItem(AI_NOTICE_BETA_STORAGE_KEY, aiNoticeBetaActive ? "1" : "0");
@@ -9264,8 +9272,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     ? null
     : resolvePhoneAppCtaSlot({ dismissed: phoneAppCtaDismissed, now: new Date(), timeZone: currentTimeZone() });
   // The corner AI notice beta (macOS, Dev mode): an AI failure the person has
-  // to act on speaks once, in the bottom-right notice, instead of the sidebar
-  // row and rail chip; the sidebar's recovery card for it steps aside. The dev
+  // to act on speaks once in the bottom-right notice. The inline status and
+  // sidebar recovery card step aside. The dev
   // ?aiNoticePreview= sample turns it on for review.
   const aiNoticeMode = hostPlatform !== "windows" && (aiNoticeBetaActive || aiNoticePreview !== null);
   const aiNoticeIssue = !aiNoticeMode || onboardingOpen || isDashboardDemoReplayActive
@@ -12215,6 +12223,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   ) : null;
   const shellClassName = [
     "app-shell",
+    sidebarOnlyLayout ? "app-shell--sidebar-only" : null,
     isSettingsTab ? "app-shell--settings" : null,
     isSidebarVisuallyCollapsed ? "app-shell--sidebar-collapsed" : null,
     shouldShowPostOnboardingSidebarGuide ? "app-shell--sidebar-guide" : null,
@@ -12381,8 +12390,28 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           <button type="button" className="window-nav-button" onClick={navigateForward} disabled={!canNavigateForward} aria-label={localization.t("shell.goForward")}>
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6.2 3.8 10.4 8l-4.2 4.2" /></svg>
           </button>
+          {!sidebarOnlyLayout ? <WindowThemeToggle theme={theme} onToggle={toggleTheme} /> : null}
         </div>
         <div className="window-drag-region" data-tauri-drag-region />
+        {!sidebarOnlyLayout ? (
+          <div className="window-chrome-actions">
+            <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
+            {!aiNoticeMode ? (
+              <AiConnectionStatusBar status={chromeAiStatus} onOpenSettings={openChromeAiStatus} ariaLabel={chromeAiStatusAria}
+                settingsOpen={isSettingsTab && (settingsSection === "aiSetup" || settingsSection === "intelligence")}
+                recordingHealth={chromeRecordingHealth} onCheckRecordingStatus={handleCheckRecordingStatus}
+                onRecordingAction={handleRecordingRecovery} navigationKey={`${activeTab}:${settingsSection}`} />
+            ) : null}
+            {titlebarUpdateVersion ? (
+              <TopbarUpdateButton
+                onInstall={() => void handleInstallUpdate()}
+                progress={updaterDownloadProgress}
+                status={updateLifecycleStatus}
+                version={titlebarUpdateVersion}
+              />
+            ) : null}
+          </div>
+        ) : null}
         </div>
       ) : null}
       {!onboardingOpen ? (
@@ -12576,7 +12605,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               update, AI connection) sits just above the account row. The AI
               connection appears only when it needs the person, or not at all
               with the corner AI notice beta; the theme is chosen in Settings. */}
-          {hostPlatform !== "windows" ? (
+          {sidebarOnlyLayout ? (
             <div className="sidebar-status">
               <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
               {titlebarUpdateVersion ? (
@@ -12680,12 +12709,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             }}
           />
         </div>
-        {/* The macOS rail names each icon underneath it, so only Windows' icon-only rail needs the hover label. */}
-        <CollapsedRailTooltip active={isSidebarVisuallyCollapsed && hostPlatform === "windows"} />
+        <CollapsedRailTooltip active={isSidebarVisuallyCollapsed && !sidebarOnlyLayout} />
         </aside>
       )}
       {activeTab !== "settings" && !shouldShowPostOnboardingSidebarGuide ? (
-        <SidebarResizeEdge collapsed={isSidebarVisuallyCollapsed} onCollapsedChange={changeSidebarCollapsed} />
+        <SidebarResizeEdge
+          collapsed={isSidebarVisuallyCollapsed}
+          onCollapsedChange={changeSidebarCollapsed}
+          useWideRailSnap={sidebarOnlyLayout || hostPlatform === "windows"}
+        />
       ) : null}
 
       {/* The development review's synthetic day uses public favicons; the app reads the native icon cache. */}
@@ -13489,6 +13521,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     agentsBetaEnabled={agentsBetaEnabled}
                     memoryBetaEnabled={memoryHostSupported || memoryPreviewActive ? memoryBetaEnabled : undefined}
                     onMemoryBetaChange={memoryHostSupported || memoryPreviewActive ? setMemoryBetaEnabled : undefined}
+                    sidebarOnlyLayoutBetaEnabled={hostPlatform === "macos" ? sidebarOnlyLayoutBetaEnabled : undefined}
+                    onSidebarOnlyLayoutBetaChange={hostPlatform === "macos" ? setSidebarOnlyLayoutBetaEnabled : undefined}
                     aiNoticeBetaEnabled={hostPlatform !== "windows" ? aiNoticeBetaEnabled : undefined}
                     onAiNoticeBetaChange={hostPlatform !== "windows" ? setAiNoticeBetaEnabled : undefined}
                     breakdownPatternsPreviewEnabled={breakdownPatternsPreviewEnabled}

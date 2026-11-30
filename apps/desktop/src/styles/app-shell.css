@@ -36,6 +36,26 @@
   --shell-glass-bg: rgba(46, 48, 42, 0.64);
 }
 
+:root:has(.app-shell--sidebar-only) {
+  --shell-top-inset: var(--content-panel-gap);
+  --window-control-size: 20px;
+  --window-control-gap: 2px;
+  --sidebar-expanded-width: 11.5rem;
+  --sidebar-collapsed-width: 4.5rem;
+  --sidebar-collapsed-chip-size: 32px;
+  --sidebar-collapsed-chip-gap: 4px;
+  --sidebar-collapsed-chip-radius: 9px;
+  --window-sidebar-toggle-expanded-left: 70px;
+  --window-nav-expanded-left: calc(
+    var(--sidebar-expanded-width) - 7.5px - var(--window-control-size) * 2 - var(--window-control-gap)
+  );
+  /* Center the three controls on the collapsed rail below the traffic lights. */
+  --window-rail-controls-x: calc(
+    (var(--sidebar-collapsed-width) - var(--window-control-size) * 3 - var(--window-control-gap) * 2) / 2
+  );
+  --window-rail-controls-top: calc(var(--window-chrome-height) + 24px - var(--window-control-size) / 2);
+}
+
 .app-shell--sidebar-collapsed {
   grid-template-columns: var(--sidebar-collapsed-width) minmax(0, 1fr);
 }
@@ -46,9 +66,7 @@
   left: 0;
   right: 0;
   z-index: 30;
-  /* A drag strip across the window top: the gap above the content panel plus
-     the panel's own top padding. The buttons are positioned on their own. */
-  height: calc(var(--shell-top-inset) + 12px);
+  height: var(--window-chrome-height);
   display: flex;
   align-items: stretch;
   padding-left: var(--window-nav-offset-x);
@@ -61,6 +79,11 @@
   transition: background var(--sidebar-duration) var(--sidebar-ease);
 }
 
+/* Keep the top edge draggable when the content starts beside the controls. */
+.app-shell--sidebar-only .window-chrome {
+  height: calc(var(--shell-top-inset) + 12px);
+}
+
 .window-nav-controls {
   display: inline-flex;
   align-items: center;
@@ -70,15 +93,18 @@
   background: transparent;
   box-shadow: none;
   position: absolute;
-  /* Collapsed: second rail row, after the sidebar toggle. */
-  left: calc(var(--window-rail-controls-x) + var(--window-control-size) + var(--window-control-gap));
-  top: var(--window-rail-controls-top);
+  left: calc(var(--window-nav-offset-x) + 30px);
+  top: calc(var(--window-control-center-y) - var(--window-control-size) / 2);
   transition: left var(--sidebar-duration) var(--sidebar-ease), top var(--sidebar-duration) var(--sidebar-ease);
 }
 
 .app-shell:not(.app-shell--sidebar-collapsed) .window-nav-controls {
   left: var(--window-nav-expanded-left);
-  top: calc(var(--window-control-center-y) - var(--window-control-size) / 2);
+}
+
+.app-shell--sidebar-only.app-shell--sidebar-collapsed .window-nav-controls {
+  left: calc(var(--window-rail-controls-x) + var(--window-control-size) + var(--window-control-gap));
+  top: var(--window-rail-controls-top);
 }
 
 .window-sidebar-toggle {
@@ -94,18 +120,29 @@
   background: transparent;
   color: var(--window-chrome-icon);
   position: fixed;
-  left: var(--window-rail-controls-x);
-  top: var(--window-rail-controls-top);
+  left: var(--window-nav-offset-x);
+  top: calc(var(--window-control-center-y) - var(--window-control-size) / 2);
   z-index: 31;
   transform: translateX(var(--window-sidebar-toggle-shift));
   transition: background var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--sidebar-duration) var(--sidebar-ease), top var(--sidebar-duration) var(--sidebar-ease);
 }
 
-.app-shell:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle {
+.app-shell:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle--chrome {
+  --window-sidebar-toggle-shift: calc(var(--sidebar-expanded-width) - 31.5px - var(--window-nav-offset-x));
+}
+
+.app-shell--sidebar-only .window-sidebar-toggle--chrome {
+  left: var(--window-rail-controls-x);
+}
+
+.app-shell--sidebar-only.app-shell--sidebar-collapsed .window-sidebar-toggle--chrome {
+  top: var(--window-rail-controls-top);
+}
+
+.app-shell--sidebar-only:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle--chrome {
   /* Right after the traffic lights, as in Codex; back/forward take the
      sidebar's right edge (--window-nav-expanded-left). */
   --window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-controls-x));
-  top: calc(var(--window-control-center-y) - var(--window-control-size) / 2);
 }
 
 .window-sidebar-toggle:hover {
@@ -521,12 +558,12 @@
   }
 }
 /* Confirmation scrims cover the whole window once there is no title band. */
-:root:not([data-platform="windows"]) :is(.history-confirm, .cloud-device-confirm) {
+:root:has(.app-shell--sidebar-only) :is(.history-confirm, .cloud-device-confirm) {
   inset: 0;
 }
 
 /* Group labels hold a fixed height in the open sidebar. */
-:root:not([data-platform="windows"]) .sidebar:not(.sidebar--settings) .nav-label {
+.app-shell--sidebar-only .sidebar:not(.sidebar--settings) .nav-label {
   height: var(--sidebar-group-label-height);
   box-sizing: border-box;
 }
@@ -536,16 +573,16 @@
    the group labels. The square chip that marks hover and the current place is
    drawn behind the icon, so the row can be as wide as the rail (less 4px a
    side) and still hold the name. Windows keeps its icon-only rail. */
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-label {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-label {
   display: none;
 }
 
 /* The centred menu has no top edge to rule off. */
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .brand {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .brand {
   border-bottom-color: transparent;
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll {
   /* Rows share the rail's height on a short window (see .nav-item below). */
   container-type: size;
   width: calc(100% + var(--sidebar-collapsed-gutter) * 2 - 8px);
@@ -555,21 +592,21 @@
 }
 
 /* The menu sits a little above the middle of the space it has. */
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::before,
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::after {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::before,
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::after {
   content: "";
   min-height: 0;
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::before {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::before {
   flex: var(--sidebar-rail-space-above) 1 0px;
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::after {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::after {
   flex: var(--sidebar-rail-space-below) 1 0px;
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item {
   /* Full height while the rail has room, down to the minimum before the menu
      scrolls; the space over the icon and before the name give back 40% and
      30% of the squeeze so chip and name keep their relationship. */
@@ -593,14 +630,14 @@
   overflow: visible;
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item,
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item:is(:hover, :focus-visible, .active) {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item,
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item:is(:hover, :focus-visible, .active) {
   background: transparent;
   box-shadow: none;
   outline: none;
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item::before {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item::before {
   content: "";
   position: absolute;
   top: calc(var(--rail-icon-top) + var(--sidebar-nav-icon-size) / 2 - var(--sidebar-collapsed-chip-size) / 2);
@@ -612,26 +649,26 @@
   transition: background var(--transition-fast);
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item:hover::before {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item:hover::before {
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item.active::before {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item.active::before {
   background: color-mix(in srgb, var(--text) 10%, transparent);
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item:focus-visible::before {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item:focus-visible::before {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item > svg {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item > svg {
   position: relative;
   z-index: 1;
   transform: none;
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item > span:not(.nav-item__hover-label):not(.status-badge) {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item > span:not(.nav-item__hover-label):not(.status-badge) {
   position: relative;
   z-index: 1;
   max-width: 100%;
@@ -646,7 +683,7 @@
   transition: none;
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item.active > span:not(.nav-item__hover-label):not(.status-badge) {
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item.active > span:not(.nav-item__hover-label):not(.status-badge) {
   color: var(--text);
   font-weight: 600;
 }
@@ -656,7 +693,7 @@
    frame. Opening, headings, names and Beta wait until the rows have nearly
    arrived and the sidebar is wide, then fade in together; folding, the names
    under the icons fade in once the rail has narrowed. */
-:root:not([data-platform="windows"]) .sidebar:not(.sidebar--settings) :is(.nav-item, .nav-label) {
+.app-shell--sidebar-only .sidebar:not(.sidebar--settings) :is(.nav-item, .nav-label) {
   transition:
     opacity var(--sidebar-fade-duration) ease-out,
     transform var(--sidebar-duration) var(--sidebar-ease),
@@ -666,11 +703,11 @@
     color var(--transition-fast);
 }
 
-:root:not([data-platform="windows"]) .sidebar[data-rail-motion="opening"]:not(.sidebar--collapsed):not(.sidebar--settings) :is(.nav-label, .nav-item > span:not(.nav-item__hover-label)) {
+.app-shell--sidebar-only .sidebar[data-rail-motion="opening"]:not(.sidebar--collapsed):not(.sidebar--settings) :is(.nav-label, .nav-item > span:not(.nav-item__hover-label)) {
   animation: rail-names-open var(--sidebar-fade-duration) ease-out calc(var(--sidebar-duration) - 140ms) both;
 }
 
-:root:not([data-platform="windows"]) .sidebar[data-rail-motion="closing"].sidebar--collapsed:not(.sidebar--settings) .nav-item > span:not(.nav-item__hover-label):not(.status-badge) {
+.app-shell--sidebar-only .sidebar[data-rail-motion="closing"].sidebar--collapsed:not(.sidebar--settings) .nav-item > span:not(.nav-item__hover-label):not(.status-badge) {
   animation: rail-names-fold 200ms ease-out 140ms both;
 }
 
@@ -695,7 +732,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-platform="windows"]) .sidebar[data-rail-motion] :is(.nav-label, .nav-item > span) {
+  .app-shell--sidebar-only .sidebar[data-rail-motion] :is(.nav-label, .nav-item > span) {
     animation: none;
   }
 }
@@ -1091,11 +1128,11 @@
 }
 
 /* The rail's window controls take the mark's place (macOS). */
-:root:not([data-platform="windows"]) .sidebar--collapsed .brand {
+.app-shell--sidebar-only .sidebar--collapsed .brand {
   pointer-events: none;
 }
 
-:root:not([data-platform="windows"]) .sidebar--collapsed .brand__logo {
+.app-shell--sidebar-only .sidebar--collapsed .brand__logo {
   opacity: 0;
 }
 

@@ -95,10 +95,10 @@ export function WindowSidebarToggle({ collapsed, placement, onToggle }: WindowSi
 
 /**
  * Where a drag on the sidebar edge folds or opens the sidebar: midway between
- * the rail (--sidebar-collapsed-width, 4.5rem on macOS) and the open sidebar
- * (--sidebar-expanded-width, 11.5rem on macOS), measured from the sidebar's left.
+ * the collapsed rail and the open sidebar, measured from the sidebar's left.
  */
-export const SIDEBAR_EDGE_SNAP_REM = (4.5 + 11.5) / 2;
+export const SIDEBAR_EDGE_SNAP_REM = (3.375 + 12) / 2;
+export const WIDE_RAIL_EDGE_SNAP_REM = (4.5 + 11.5) / 2;
 
 const appSidebar = () => document.getElementById("app-sidebar");
 
@@ -107,9 +107,10 @@ const appSidebar = () => document.getElementById("app-sidebar");
  * past the midpoint folds the sidebar to its rail or opens it again, live
  * under the pointer; a click does the same as the sidebar button.
  */
-export function SidebarResizeEdge({ collapsed, onCollapsedChange }: {
+export function SidebarResizeEdge({ collapsed, onCollapsedChange, useWideRailSnap = false }: {
   readonly collapsed: boolean;
   readonly onCollapsedChange: (collapsed: boolean) => void;
+  readonly useWideRailSnap?: boolean;
 }) {
   const { t } = useLocalization();
   return (
@@ -118,7 +119,7 @@ export function SidebarResizeEdge({ collapsed, onCollapsedChange }: {
       controls="app-sidebar"
       label={t("shell.resizeSidebar")}
       panel={appSidebar}
-      mode={{ kind: "toggle", snapRem: SIDEBAR_EDGE_SNAP_REM, collapsed, onCollapsedChange }}
+      mode={{ kind: "toggle", snapRem: useWideRailSnap ? WIDE_RAIL_EDGE_SNAP_REM : SIDEBAR_EDGE_SNAP_REM, collapsed, onCollapsedChange }}
     />
   );
 }
