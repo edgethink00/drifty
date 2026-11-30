@@ -79,3 +79,31 @@ button.h7-part { appearance: none; width: 100%; border-left: 0; border-right: 0;
 .h7 .hf-voice > .hf-head { margin-bottom: var(--space-4); }
 .h7-day > .h7-head { margin-bottom: var(--space-1); }
 
+
+/* Surfaces by role (owner review 2026-11-30, after Wispr Flow's first home:
+   a banner that stands out, lists as outlined cards, figures on a grey panel).
+   The overlay dialog lives inside the Drifty block, so these rules reach only
+   the block's own head and message. */
+.h7--t1 .h7-day, .h7--t1 .h7-next,
+.h7--t2 .h7-day, .h7--t2 .h7-next { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+/* t1: what Drifty says, in the accent tint. */
+.h7--t1 .hf-voice { background: var(--accent-soft); }
+.h7--t1 .hf-voice > .hf-head .insight-section__label { color: var(--accent); }
+.h7--t1 .hf-voice > .hf-head .hf-head__link { color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+
+/* t2: what Drifty says, inverse, like Flow's banner. */
+.h7--t2 .hf-voice { background: var(--text); }
+.h7--t2 .hf-voice > .hf-head .insight-section__label,
+.h7--t2 .hf-voice > .hf-head .hf-head__link { color: color-mix(in srgb, var(--surface) 62%, var(--text)); }
+.h7--t2 .hf-voice > .hf-head .hf-head__link:hover { color: var(--surface); }
+.h7--t2 .hf-voice__open .hf-voice__title { color: var(--surface); }
+.h7--t2 .hf-voice__open .hf-voice__body { color: color-mix(in srgb, var(--surface) 76%, var(--text)); }
+
+/* In dark mode the inverse is light; the banner stays the darkest surface instead. */
+:root[data-theme="dark"] .h7--t2 .hf-voice { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line-strong); }
+:root[data-theme="dark"] .h7--t2 .hf-voice > .hf-head .insight-section__label,
+:root[data-theme="dark"] .h7--t2 .hf-voice > .hf-head .hf-head__link,
+:root[data-theme="dark"] .h7--t2 .hf-voice__open .hf-voice__body { color: var(--text-soft); }
+:root[data-theme="dark"] .h7--t2 .hf-voice__open .hf-voice__title { color: var(--text); }
+

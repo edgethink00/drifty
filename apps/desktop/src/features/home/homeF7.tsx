@@ -19,6 +19,10 @@ import { DriftyVoice, ItemIcon } from "./homeVoice";
 import "./home-ds.css";
 import "./home-f7.css";
 
+/** How the blocks differ in surface (owner review 2026-11-30): t0 all grey, t1 Drifty in the accent tint, t2 Drifty inverse; t1/t2 outline the lists. */
+export type F7Tone = "t0" | "t1" | "t2";
+export const F7_TONES: readonly F7Tone[] = ["t0", "t1", "t2"];
+
 /*
  * F7: Home started over (owner review 2026-11-30: "spacing and breathing room
  * are off; some earlier versions were better"). Same settled pieces, fewer of
@@ -65,8 +69,8 @@ function Dial({ ratio }: { readonly ratio: number }) {
   );
 }
 
-export function F7Home({ model, lang, appIcons, achievements, onOpenDay, onOpenWeek, onOpenAchievements, onAsk }: {
-  readonly model: HomeModel; readonly lang: HomeLang; readonly appIcons: AppIconMap; readonly achievements: readonly AchievementItem[];
+export function F7Home({ tone = "t1", model, lang, appIcons, achievements, onOpenDay, onOpenWeek, onOpenAchievements, onAsk }: {
+  readonly tone?: F7Tone; readonly model: HomeModel; readonly lang: HomeLang; readonly appIcons: AppIconMap; readonly achievements: readonly AchievementItem[];
   readonly onOpenDay: () => void; readonly onOpenWeek: () => void; readonly onOpenAchievements: () => void; readonly onAsk: (q: string) => void;
 }) {
   const c = COPY[lang];
@@ -101,7 +105,7 @@ export function F7Home({ model, lang, appIcons, achievements, onOpenDay, onOpenW
   const weekday = (iso: string, long = false) => (long ? c.weekdaysLong : c.weekdays)[new Date(iso + "T12:00:00").getDay()];
 
   return (
-    <div className="page hf h7">
+    <div className={"page hf h7 h7--" + tone}>
       <div className="pg-head"><h1>{c.welcome}</h1></div>
       <div className="h7-grid">
         <div className="h7-main">
