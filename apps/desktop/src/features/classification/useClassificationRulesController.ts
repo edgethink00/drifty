@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ClassificationRule,
   ClassificationRuleApplyResult,
@@ -7,9 +7,12 @@ import type {
 } from "@drifty/domain";
 import type { LocalizationController } from "../localization/LocalizationContext";
 import { trackerClient } from "../../lib/api/trackerClient";
+import { isTrackerDatabaseUnavailable } from "../../lib/api/trackerErrors";
 import { toErrorMessage } from "../../lib/formatting";
 import { normalizeClassificationRuleTarget } from "./classificationViewData";
 import { PROJECT_RULE_DEFINITIONS_SYNCED_EVENT, type ProjectRuleDefinitionsSyncedDetail } from "../device-sync/projectRuleSyncEvent";
+
+const CLASSIFICATION_RULES_RETRY_MS = 15_000;
 
 type UseClassificationRulesControllerInput = {
   readonly managerOpen: boolean;
@@ -43,20 +46,45 @@ export function useClassificationRulesController({
   const [classificationRuleSavingKind, setClassificationRuleSavingKind] = useState<ClassificationRuleTargetKind | null>(null);
   const [classificationRuleDeletingId, setClassificationRuleDeletingId] = useState<string | null>(null);
   const [classificationRuleApplyResult, setClassificationRuleApplyResult] = useState<ClassificationRuleApplyResult | null>(null);
+  const activeLoad = useRef<{ retryTimer?: number } | null>(null);
 
-  const loadClassificationRules = useCallback(async () => {
-    setClassificationRulesLoading(true);
-    setClassificationRulesError(null);
-    try {
-      setClassificationRules(await trackerClient.getClassificationRules());
-    } catch (nextError) {
-      setClassificationRulesError(toErrorMessage(nextError));
-    } finally {
-      setClassificationRulesLoading(false);
-    }
+  const cancelLoad = useCallback(() => {
+    window.clearTimeout(activeLoad.current?.retryTimer);
+    activeLoad.current = null;
   }, []);
 
+  const loadClassificationRules = useCallback(async () => {
+    cancelLoad();
+    const load: { retryTimer?: number } = {};
+    activeLoad.current = load;
+    setClassificationRulesLoading(true);
+    setClassificationRulesError(null);
+
+    async function readRules(allowRetry: boolean) {
+      if (activeLoad.current !== load) return;
+      try {
+        const rules = await trackerClient.getClassificationRules();
+        if (activeLoad.current !== load) return;
+        setClassificationRules(rules);
+        setClassificationRulesError(null);
+      } catch (error) {
+        if (activeLoad.current !== load) return;
+        setClassificationRulesError(toErrorMessage(error));
+        if (allowRetry && isTrackerDatabaseUnavailable(error)) {
+          // A cold start can briefly reject reads while the tracker opens the DB.
+          load.retryTimer = window.setTimeout(() => void readRules(false), CLASSIFICATION_RULES_RETRY_MS);
+        }
+      } finally {
+        if (activeLoad.current === load) setClassificationRulesLoading(false);
+      }
+    }
+
+    await readRules(true);
+  }, [cancelLoad]);
+
   const saveClassificationRule = useCallback(async (input: ClassificationRuleInput) => {
+    cancelLoad();
+    setClassificationRulesLoading(false);
     setClassificationRuleSavingKind(input.targetKind);
     setClassificationRulesError(null);
     setClassificationRuleMessage(null);
@@ -79,7 +107,7 @@ export function useClassificationRulesController({
     } finally {
       setClassificationRuleSavingKind(null);
     }
-  }, [onRefreshSelectedDay, t]);
+  }, [cancelLoad, onRefreshSelectedDay, t]);
 
   const handleToggleClassificationRule = useCallback(async (rule: ClassificationRule, enabled: boolean) => {
     await saveClassificationRule({
@@ -97,6 +125,8 @@ export function useClassificationRulesController({
   }, [saveClassificationRule]);
 
   const handleDeleteClassificationRule = useCallback(async (rule: ClassificationRule) => {
+    cancelLoad();
+    setClassificationRulesLoading(false);
     setClassificationRuleDeletingId(rule.id);
     setClassificationRulesError(null);
     setClassificationRuleMessage(null);
@@ -111,11 +141,12 @@ export function useClassificationRulesController({
     } finally {
       setClassificationRuleDeletingId(null);
     }
-  }, [onRefreshSelectedDay, t]);
+  }, [cancelLoad, onRefreshSelectedDay, t]);
 
   useEffect(() => {
     void loadClassificationRules();
-  }, [loadClassificationRules]);
+    return cancelLoad;
+  }, [cancelLoad, loadClassificationRules]);
 
   // Device sync can bring rules from another device; they are already applied.
   useEffect(() => {
