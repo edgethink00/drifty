@@ -191,8 +191,16 @@ function reliefShapes(name: AchievementGlyphName): THREE.Shape[] {
     }
     case "eightHourWeek": {
       const page = roundedRect(-8.5, -9, 17, 15, 2.2) as THREE.Shape;
-      page.holes.push(circlePath(0, -2.4, 3.4));
-      return [page, circleShape(0, -2.4, 1.8), ...strokeShapes([[-4.4, 5], [-4.4, 8.6]], 2), ...strokeShapes([[4.4, 5], [4.4, 8.6]], 2)];
+      // The eight-hour day's sun, cut into the page.
+      page.holes.push(circlePath(0, -2.4, 2.4));
+      for (let index = 0; index < 8; index += 1) {
+        const angle = Math.PI / 8 + (index / 8) * TAU;
+        const [c, s] = [Math.cos(angle), Math.sin(angle)];
+        const [n0, n1] = [-s * 0.55, c * 0.55];
+        const [r0, r1] = [3.5, 5.6];
+        page.holes.push(polygonPath([[c * r0 + n0, -2.4 + s * r0 + n1], [c * r1 + n0, -2.4 + s * r1 + n1], [c * r1 - n0, -2.4 + s * r1 - n1], [c * r0 - n0, -2.4 + s * r0 - n1]]));
+      }
+      return [page, ...strokeShapes([[-4.4, 5], [-4.4, 8.6]], 2), ...strokeShapes([[4.4, 5], [4.4, 8.6]], 2)];
     }
     case "focus100h": {
       const gem = polygonShape([[-5.6, 7], [5.6, 7], [9.6, 2], [0, -9.6], [-9.6, 2]]);
