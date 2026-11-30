@@ -191,6 +191,9 @@ type DevSettingsSectionProps = {
   /** Work memory beta; absent where memory cannot run (not macOS, or no screen context build). */
   readonly memoryBetaEnabled?: boolean;
   readonly onMemoryBetaChange?: (enabled: boolean) => void;
+  /** macOS only: AI failures as a bottom-right notice instead of the sidebar row. */
+  readonly aiNoticeBetaEnabled?: boolean;
+  readonly onAiNoticeBetaChange?: (enabled: boolean) => void;
   /** Dev preview of Longest streak and the pattern tiles in the Your Day Breakdown. */
   readonly breakdownPatternsPreviewEnabled: boolean;
   readonly onTeamsBetaChange: (enabled: boolean) => void;
@@ -281,6 +284,8 @@ export function DevSettingsSection({
   agentsBetaEnabled,
   memoryBetaEnabled = false,
   onMemoryBetaChange,
+  aiNoticeBetaEnabled = false,
+  onAiNoticeBetaChange,
   breakdownPatternsPreviewEnabled,
   onTeamsBetaChange,
   onProfileBetaChange,
@@ -958,6 +963,17 @@ export function DevSettingsSection({
             </div>
             <div className="ctrl">
               <Toggle checked={memoryBetaEnabled} onChange={onMemoryBetaChange} ariaLabel="Toggle Work memory beta" />
+            </div>
+          </div>
+        ) : null}
+        {onAiNoticeBetaChange ? (
+          <div className="settings-row">
+            <div>
+              <div className="lbl settings-label-with-badge">AI notice in the corner {betaBadge}</div>
+              <div className="desc">Show an AI failure you have to fix as a bottom-right notice that folds but cannot be dismissed, instead of the sidebar row and rail chip. It steps aside in Settings › AI connection. Off, or Dev mode off, brings the sidebar row back. macOS only.</div>
+            </div>
+            <div className="ctrl">
+              <Toggle checked={aiNoticeBetaEnabled} onChange={onAiNoticeBetaChange} ariaLabel="Toggle AI notice in the corner beta" />
             </div>
           </div>
         ) : null}

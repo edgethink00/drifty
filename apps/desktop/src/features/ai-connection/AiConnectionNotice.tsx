@@ -5,10 +5,6 @@ import { useLocalization } from "../localization/LocalizationContext";
 import type { AiConnectionIssueKind } from "./aiConnectionHealth";
 import { aiFailureGuidanceKeys } from "./aiFailureGuidance";
 
-/** A failure notice folds to its head after this long unread, so it stops covering the page. */
-export const AI_NOTICE_AUTO_FOLD_MS = 8_000;
-const AI_NOTICE_FOLD_RETRY_MS = 3_000;
-
 type AiConnectionNoticeProps = {
   /** The failure to speak for (aiConnectionNoticeIssue), or null. */
   readonly issue: AiConnectionIssueKind | null;
@@ -20,8 +16,7 @@ type AiConnectionNoticeProps = {
 /**
  * The macOS AI failure notice in the bottom-right stack. It cannot be dismissed,
  * only folded to its head, and leaves when the failure resolves; then a short
- * notice says classification resumed. Left alone, it folds itself after a few
- * seconds; once the person folds or opens it, it stays as they left it.
+ * notice says classification resumed. Folding is left to the person.
  */
 export function AiConnectionNotice({ issue, hidden, onOpenSettings }: AiConnectionNoticeProps) {
   const { t } = useLocalization();
@@ -31,13 +26,12 @@ export function AiConnectionNotice({ issue, hidden, onOpenSettings }: AiConnecti
   const [folded, setFolded] = useState(false);
   const [resumedKey, setResumedKey] = useState<number | null>(null);
   const announced = useRef(wanted !== null);
-  const toggledByPerson = useRef(false);
   const previousIssue = useRef(issue);
 
   useEffect(() => {
     if (wanted !== null) {
       if (wanted !== shown) {
-        if (shown !== null && wanted !== shown) { setFolded(false); toggledByPerson.current = false; }
+        if (shown !== null && wanted !== shown) setFolded(false);
         setShown(wanted);
         setPhase("entering");
       } else if (phase === "leaving") {
@@ -65,23 +59,9 @@ export function AiConnectionNotice({ issue, hidden, onOpenSettings }: AiConnecti
     if (before === null || issue !== null) return;
     if (announced.current && !hidden) setResumedKey(Date.now());
     announced.current = false;
-    toggledByPerson.current = false;
     setFolded(false);
   }, [hidden, issue]);
 
-  // Fold once it has been read, unless the pointer or focus is still on it.
-  useEffect(() => {
-    if (shown === null || folded || phase === "leaving" || toggledByPerson.current) return undefined;
-    let timer = 0;
-    const tryFold = () => {
-      const element = document.querySelector<HTMLElement>(".ai-connection-notice");
-      const busy = element !== null && (element.matches(":hover") || element.contains(document.activeElement) || element.parentElement?.classList.contains("is-open") === true);
-      if (busy) { timer = window.setTimeout(tryFold, AI_NOTICE_FOLD_RETRY_MS); return; }
-      setFolded(true);
-    };
-    timer = window.setTimeout(tryFold, AI_NOTICE_AUTO_FOLD_MS);
-    return () => window.clearTimeout(timer);
-  }, [folded, phase, shown]);
 
   const onAnimationEnd = (event: AnimationEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
@@ -97,12 +77,11 @@ export function AiConnectionNotice({ issue, hidden, onOpenSettings }: AiConnecti
       persistentRank={30}
       title={t(shown === "network" ? "ai.notice.pausedTitle" : "ai.notice.stoppedTitle")}
       detail={aiFailureGuidanceKeys(shown).map((key) => t(key)).join(" ")}
-      className="ai-connection-notice"
       phase={phase}
       onAnimationEnd={onAnimationEnd}
       fold={{
         folded,
-        onToggle: () => { toggledByPerson.current = true; setFolded((value) => !value); },
+        onToggle: () => setFolded((value) => !value),
         expandLabel: t("notice.expand"),
         collapseLabel: t("notice.collapse"),
       }}

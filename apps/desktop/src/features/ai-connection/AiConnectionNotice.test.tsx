@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import type { AiConnectionIssueKind } from "./aiConnectionHealth";
-import { AI_NOTICE_AUTO_FOLD_MS, AiConnectionNotice } from "./AiConnectionNotice";
+import { AiConnectionNotice } from "./AiConnectionNotice";
 
 function Notice({ issue, hidden = false, onOpenSettings = vi.fn() }: {
   readonly issue: AiConnectionIssueKind | null;
@@ -46,17 +46,11 @@ describe("AiConnectionNotice", () => {
     expect(notice.classList.contains("is-folded")).toBe(false);
   });
 
-  it("folds itself once read, and stays as the person leaves it after that", () => {
+  it("stays open until the person folds it", () => {
     vi.useFakeTimers();
     render(<Notice issue="network" />);
-    const notice = screen.getByRole("alert", { name: "AI classification paused" });
-    act(() => vi.advanceTimersByTime(AI_NOTICE_AUTO_FOLD_MS - 1));
-    expect(notice.classList.contains("is-folded")).toBe(false);
-    act(() => vi.advanceTimersByTime(1));
-    expect(notice.classList.contains("is-folded")).toBe(true);
-    fireEvent.click(within(notice).getByRole("button", { name: "Expand notice" }));
-    act(() => vi.advanceTimersByTime(AI_NOTICE_AUTO_FOLD_MS * 3));
-    expect(notice.classList.contains("is-folded")).toBe(false);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.getByRole("alert", { name: "AI classification paused" }).classList.contains("is-folded")).toBe(false);
   });
 
   it("steps aside while Settings > AI connection is open and comes back after", () => {
