@@ -36,6 +36,8 @@ def utc_now_iso() -> str:
     """The observation timestamp every capture module stamps onto a Snapshot."""
     return datetime.now(timezone.utc).isoformat()
 
+WINDOWS_SESSION_LOCKED = "Windows session is locked."
+
 FrontmostCaptureSource = Literal[
     # macOS mechanisms
     "system-events",

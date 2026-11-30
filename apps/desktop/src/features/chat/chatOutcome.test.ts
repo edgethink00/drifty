@@ -14,8 +14,16 @@ describe("chat outcomes", () => {
     expect(chatLookupOutcome([summary], null, true)).toBe("empty");
     expect(chatLookupOutcome([{ ...summary, status: "failed" }], null, true)).toBe("unavailable");
     expect(chatLookupOutcome([summary, { ...summary, name: "timeline", status: "failed" }], null, true)).toBe("partial");
-    expect(chatLookupOutcome([{ ...summary, name: "timeline", status: "failed" }, summary], null, true)).toBe("empty");
+    expect(chatLookupOutcome([{ ...summary, name: "timeline", status: "failed" }, summary], null, true)).toBe("partial");
+    expect(chatLookupOutcome([{ ...summary, status: "failed" }, summary], null, true)).toBe("empty");
     expect(chatLookupOutcome([summary], "partial", true)).toBe("partial");
+  });
+
+  it("recovers the same period and filters regardless of argument order", () => {
+    const failed = { ...summary, id: "failed", status: "failed" as const, args: { day: "2026-11-30", limit: 30 } };
+    expect(chatLookupOutcome([failed, { ...summary, args: { day: "2026-11-29", limit: 30 } }], null, true)).toBe("partial");
+    expect(chatLookupOutcome([failed, { ...summary, args: { day: "2026-11-30", limit: 10 } }], null, true)).toBe("partial");
+    expect(chatLookupOutcome([failed, { ...summary, args: { limit: 30, day: "2026-11-30" } }], null, true)).toBe("empty");
   });
 
   it("keeps only allowlisted answer markers and hides their streaming fence", () => {

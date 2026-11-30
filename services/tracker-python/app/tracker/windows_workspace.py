@@ -43,7 +43,7 @@ from app.tracker.browser_content import content_excluded_url, normalize_context
 from app.tracker.browser_description import MAX_DESCRIPTION_UTF16, clip_description
 from app.tracker.browser_content_policy import policy_snapshot
 from app.text_safety import replace_lone_surrogates
-from app.tracker.capture_contract import Snapshot, utc_now_iso
+from app.tracker.capture_contract import WINDOWS_SESSION_LOCKED, Snapshot, utc_now_iso
 from app.tracker.adaptive_context import AdaptiveContextCaptureInput, adaptive_content_context_for_capture
 from app.tracker.windows_app_names import exe_display_name, is_windows_browser_app
 from app.tracker.windows_browser_uia import WindowsBrowserCluesResult, WindowsBrowserUiaResult
@@ -65,6 +65,8 @@ _PATH_MAX = 32767
 
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _APPMODEL_ERROR_NO_APPLICATION = 15703
+_WTS_SESSION_INFO_EX = 25
+_WTS_SESSIONSTATE_LOCK = 0
 _LIVE_UIA_CONFIDENCE = 0.8
 # The Windows port's steady-state capture budget is 1.5s. A longer retry
 # could credit the first window's elapsed tracking interval to a new app.
@@ -102,6 +104,46 @@ class ProcessIdentity:
     exe_path: str | None
     exe_name: str | None
     aumid: str | None
+
+
+class _WtsSessionInfoPrefix(ctypes.Structure):
+    _fields_ = [("session_id", ctypes.c_uint32), ("state", ctypes.c_int32), ("flags", ctypes.c_int32)]
+
+
+class _WtsSessionInfoData(ctypes.Union):
+    # The omitted portion of WTSINFOEX_LEVEL1_W contains LARGE_INTEGERs.
+    _fields_ = [("session", _WtsSessionInfoPrefix), ("alignment", ctypes.c_int64)]
+
+
+class _WtsSessionInfoEx(ctypes.Structure):
+    _fields_ = [("level", ctypes.c_uint32), ("data", _WtsSessionInfoData)]
+
+
+def _session_is_locked(session_id: int) -> bool:
+    """Use the native lock flag for this session. An unknown state remains a normal foreground probe."""
+    try:
+        wts = ctypes.windll.wtsapi32
+        query = wts.WTSQuerySessionInformationW
+        query.argtypes = (ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int,
+                          ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_uint32))
+        query.restype = ctypes.c_int
+        wts.WTSFreeMemory.argtypes = (ctypes.c_void_p,)
+        wts.WTSFreeMemory.restype = None
+        buffer, size = ctypes.c_void_p(), ctypes.c_uint32()
+        if not query(None, session_id, _WTS_SESSION_INFO_EX, ctypes.byref(buffer), ctypes.byref(size)):
+            return False
+        if not buffer.value:
+            return False
+        try:
+            if size.value < ctypes.sizeof(_WtsSessionInfoEx):
+                return False
+            info = ctypes.cast(buffer, ctypes.POINTER(_WtsSessionInfoEx)).contents
+            return (info.level == 1 and info.data.session.session_id == session_id
+                    and info.data.session.flags == _WTS_SESSIONSTATE_LOCK)
+        finally:
+            wts.WTSFreeMemory(buffer)
+    except (AttributeError, OSError):
+        return False
 
 
 def _user32() -> ctypes.WinDLL:  # pragma: no cover - trivial accessor
@@ -513,7 +555,16 @@ def current_snapshot() -> Snapshot:  # pragma: no cover - composed Win32 boundar
             observed,
             "Capture refused: Windows session is unknown or has no interactive desktop.",
         )
+    if _session_is_locked(session):
+        return build_snapshot(None, None, observed, WINDOWS_SESSION_LOCKED)
+    snapshot = _read_interactive_snapshot(observed)
+    # Foreground and browser reads can cross a lock transition.
+    if _session_is_locked(session):
+        return build_snapshot(None, None, observed, WINDOWS_SESSION_LOCKED)
+    return snapshot
 
+
+def _read_interactive_snapshot(observed: str) -> Snapshot:
     # A tab switch or a new foreground window can race either process identity
     # or the slower browser URL read. Re-sample the *new* foreground once;
     # never reuse the first attempt's identity, title, or URL for that window.

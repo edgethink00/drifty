@@ -73,6 +73,26 @@ function openPicker(name: string) {
 }
 
 describe("Chat page", () => {
+  it("shows one period as failed until that same lookup succeeds", async () => {
+    const { client, pending } = fakeClient();
+    render(<LocalizationTestProvider language="en"><ChatPage client={client} /></LocalizationTestProvider>);
+    const input = await screen.findByLabelText("Ask about your records…");
+    fireEvent.change(input, { target: { value: "Compare Monday and Tuesday" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).not.toHaveProperty("disabled", true));
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    act(() => {
+      const turn = pending[0];
+      turn.onLine(toolDone("monday", "summary", { day: "2026-11-23" }, "failed"));
+      turn.onLine(toolDone("tuesday", "summary", { day: "2026-11-24" }));
+      turn.onLine(message("answer", "Tuesday had three hours of recordings."));
+      turn.finish({ code: 0, cancelled: false, stderrTail: "" });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Partial records" }));
+    expect(screen.getByText("failed")).toBeTruthy();
+    expect(screen.queryByText("retried")).toBeNull();
+  });
+
   it("keeps completed and running temporary turns through verified renewal, but clears on revocation", async () => {
     vi.useFakeTimers();
     const lease = "11111111-1111-4111-8111-111111111111";
@@ -348,21 +368,21 @@ describe("Chat page", () => {
     await waitFor(() => expect(pending).toHaveLength(1));
     act(() => {
       pending[0].onLine(toolDone("t1", "search", { day: "2026-10-23", query: "" }, "failed"));
-      pending[0].onLine(toolDone("t2", "timeline", { day: "2026-10-23" }));
-      pending[0].onLine(message("m0", "타임라인으로 다시 볼게요."));
+      pending[0].onLine(toolDone("t2", "search", { day: "2026-10-23", query: "" }));
+      pending[0].onLine(message("m0", "검색으로 다시 확인할게요."));
       pending[0].onLine(message("m1", "Drifty에 **4시간** 썼어요."));
       pending[0].finish({ code: 0, cancelled: false, stderrTail: "" });
     });
     const toggle = await screen.findByRole("button", { name: /기록 확인 2회/ });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText("타임라인으로 다시 볼게요.")).toBeNull();
-    expect(screen.queryByText("10월 23일 타임라인")).toBeNull();
+    expect(screen.queryByText("검색으로 다시 확인할게요.")).toBeNull();
+    expect(screen.queryByRole("list", { name: "확인한 기록" })).toBeNull();
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     const steps = screen.getByRole("list", { name: "확인한 기록" });
     expect(within(steps).getByText("다시 확인함")).toBeTruthy();
     expect(within(steps).queryByText("실패")).toBeNull();
-    expect(screen.getByText("타임라인으로 다시 볼게요.")).toBeTruthy();
+    expect(screen.getByText("검색으로 다시 확인할게요.")).toBeTruthy();
   });
 
   it("names each slice of a day and folds a long live list behind its latest lookup", async () => {

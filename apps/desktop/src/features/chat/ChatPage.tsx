@@ -1,6 +1,6 @@
 import { CHAT_ATTEMPT_ERRORS } from "../../lib/analytics/eventTaxonomy";
 import { capturePostHogEvent } from "../../lib/analytics/posthog";
-import { chatAnswerMarker, chatLookupOutcome, chatRecoveryFor, type ChatGuide } from "./chatOutcome";
+import { chatAnswerMarker, chatLookupOutcome, chatRecoveryFor, recoveredChatLookups, type ChatGuide } from "./chatOutcome";
 import { ChatGuideCard, type ChatAutomaticClose } from "./ChatGuideCard";
 import { CHAT_RECOVERY_COPY } from "./chatRecoveryCopy";
 import { previousMonthOverview } from "./chatMonthSummary";
@@ -312,18 +312,20 @@ function turnSeconds(turn: ChatTurn): number | null {
   return Number.isFinite(elapsed) ? Math.max(1, Math.round(elapsed / 1000)) : null;
 }
 
-type ChatStepGroup = { readonly key: string; readonly label: string; readonly status: ChatToolStep["status"]; readonly count: number; readonly lastIndex: number };
+type ChatStepGroup = { readonly key: string; readonly label: string; readonly status: ChatToolStep["status"]; readonly count: number; readonly recovered: boolean };
 
 /** Back-to-back lookups with the same label (pages of one timeline) read as one step with a count. */
 export function groupChatSteps(steps: readonly ChatToolStep[], lang: ChatLanguage, copy: ChatCopy): ChatStepGroup[] {
   const groups: ChatStepGroup[] = [];
+  const recovered = recoveredChatLookups(steps);
   steps.forEach((step, index) => {
     const label = chatToolLabel(step, lang, copy);
     const previous = groups[groups.length - 1];
-    if (previous && previous.label === label && previous.status === step.status) {
-      groups[groups.length - 1] = { ...previous, count: previous.count + 1, lastIndex: index };
+    const wasRecovered = recovered.has(index);
+    if (previous && previous.label === label && previous.status === step.status && previous.recovered === wasRecovered) {
+      groups[groups.length - 1] = { ...previous, count: previous.count + 1 };
     } else {
-      groups.push({ key: step.id, label, status: step.status, count: 1, lastIndex: index });
+      groups.push({ key: step.id, label, status: step.status, count: 1, recovered: wasRecovered });
     }
   });
   return groups;
@@ -344,7 +346,6 @@ function ChatSteps({ turn, lang, copy }: { readonly turn: ChatTurn; readonly lan
     if (running) return <Notes notes={turn.notes} />;
     return scope ? <div className="chat-step"><ToolIcon status="failed" /><span>{scope}</span></div> : null;
   }
-  const recovered = (index: number) => steps.slice(index + 1).some((later) => later.status === "done");
   const groups = groupChatSteps(steps, lang, copy);
   const rows = (shown: readonly ChatStepGroup[], id?: string) => (
     <ul id={id} className="chat-steps" aria-label={copy.stepsLabel}>
@@ -354,7 +355,7 @@ function ChatSteps({ turn, lang, copy }: { readonly turn: ChatTurn; readonly lan
           <span>{group.label}</span>
           {group.count > 1 ? <span className="chat-step__state">{copy.stepRepeat(group.count)}</span> : null}
           {group.status === "running" ? <span className="chat-step__state">{copy.toolRunning}</span> : null}
-          {group.status === "failed" ? <span className="chat-step__state">{recovered(group.lastIndex) ? copy.toolRecovered : copy.toolFailed}</span> : null}
+          {group.status === "failed" ? <span className="chat-step__state">{group.recovered ? copy.toolRecovered : copy.toolFailed}</span> : null}
         </li>
       ))}
     </ul>
@@ -1058,7 +1059,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     const expectsRecords = Boolean(task?.expectsRecords && !task.requiresMemory);
     const answerOutcome = (raw: string, tools: readonly ChatToolStep[], completeMonth?: "available" | "empty") => {
       const marker = chatAnswerMarker(raw);
-      const lookup = completeMonth ?? chatLookupOutcome(tools, marker, expectsRecords);
+      const outcome = chatLookupOutcome(tools, completeMonth ? null : marker, expectsRecords);
+      const lookup = outcome === "available" || outcome === "empty" ? completeMonth ?? outcome : outcome;
       const guide = tools.length === 0 && (marker === "automatic_close" || marker === "export_records") ? marker : undefined;
       return { lookup, guide };
     };

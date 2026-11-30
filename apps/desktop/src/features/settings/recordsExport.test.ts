@@ -42,6 +42,18 @@ describe("recordsToCsv", () => {
     expect(csv).toContain('"https://example.com/a?b=1,2"');
     expect(csv).toContain(",workspace,Workspace,focus,\r\n");
   });
+
+  it.each(["=draft", "+notes", "-outline", "@home", "  =notes", "\tOutline", "＝draft"])(
+    "keeps a spreadsheet-sensitive title as literal CSV text",
+    (title) => {
+      const rows = exportRows([segment("a", "2026-11-01T09:00:00", { windowTitle: title, siteTitle: title })], () => "Workspace");
+      expect(recordsToCsv(rows).split("\r\n")[1].split(",")).toMatchObject({
+        2: "1800", 3: "Code Editor", 5: "'" + title, 8: "'" + title,
+      });
+      expect(JSON.parse(recordsToJson(rows, { start: "2026-11-01", end: "2026-11-01" }, "")).records[0])
+        .toMatchObject({ window_title: title, page_title: title });
+    },
+  );
 });
 
 describe("exportRows", () => {

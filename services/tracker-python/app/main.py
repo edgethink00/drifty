@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 import traceback
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
@@ -49,6 +49,7 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "browser-publ
 
 from app.capture_health import CaptureHealthPublisher, public_health
 from app.capture_watchdog import CaptureWatchdog
+from app.tracker.capture_contract import WINDOWS_SESSION_LOCKED
 from app.fs_safety import ensure_directory
 from app.daemon_maintenance import DaemonMaintenance
 from app import tracking_pause_gate
@@ -442,6 +443,45 @@ def database(*, daemon_bootstrap: bool = False, process_deadline: float | None =
         _DATABASE_CACHE = TrackerDatabase(DB_PATH, pin_request_file=not daemon_bootstrap)
     _require_cached_request_file(process_deadline=process_deadline)
     return _DATABASE_CACHE
+
+
+@contextmanager
+def _definition_read_database():
+    """Keep existing rules and projects readable when Windows cannot initialize WAL."""
+    try:
+        db = database()
+    except sqlite3.OperationalError as error:
+        if not _is_windows_sqlite_readonly(error):
+            raise
+        # These callers only query existing tables. Never cache this handle:
+        # restoring write access must let the next mutation open normally.
+        with closing(TrackerDatabase(DB_PATH, read_only=True, pin_request_file=True)) as read_only:
+            yield read_only
+            read_only.require_named_request_file()
+    else:
+        yield db
+
+
+def _is_windows_sqlite_readonly(error: Exception) -> bool:
+    code = getattr(error, "sqlite_errorcode", None)
+    return sys.platform == "win32" and isinstance(error, sqlite3.OperationalError) and (
+        code is not None and code == sqlite3.SQLITE_READONLY
+    )
+
+
+def _release_readonly_serve_handle(error: Exception) -> None:
+    global _DATABASE_CACHE
+    cached = _DATABASE_CACHE
+    if cached is None or cached.db_path != DB_PATH or not _is_windows_sqlite_readonly(error):
+        return
+    # SQLite can open an existing WAL database read-only without rejecting the
+    # open. That handle stays read-only after permissions change. Keep this
+    # request's failure and let the next request open a fresh connection.
+    _DATABASE_CACHE = None
+    try:
+        cached.close()
+    except sqlite3.Error:
+        print("[tracker] Could not close the read-only serve connection", file=sys.stderr)
 
 
 def _require_cached_request_file(*, process_deadline: float | None = None, verify_cold: bool = True) -> None:
@@ -1827,7 +1867,8 @@ def get_reusable_ai_classifications(payload: dict):
 
 
 def get_classification_rules(payload: dict):
-    return response(True, database().get_classification_rules())
+    with _definition_read_database() as db:
+        return response(True, db.get_classification_rules())
 
 
 def save_classification_rule(payload: dict):
@@ -2123,7 +2164,8 @@ def get_agent_concurrency_peak(payload: dict):
 
 
 def get_projects(payload: dict):
-    return response(True, database().get_projects())
+    with _definition_read_database() as db:
+        return response(True, db.get_projects())
 
 
 def save_project(payload: dict):
@@ -2180,7 +2222,8 @@ def save_project_assignments(payload: dict):
 
 def get_project_assignments(payload: dict):
     start, end = day_bounds(payload)
-    return response(True, database().get_project_assignments(start, end))
+    with _definition_read_database() as db:
+        return response(True, db.get_project_assignments(start, end))
 
 
 def save_project_window_assignments(payload: dict):
@@ -2192,7 +2235,8 @@ def save_project_window_assignments(payload: dict):
 
 def get_project_window_assignments(payload: dict):
     start, end = day_bounds(payload)
-    return response(True, database().get_project_window_assignments(start, end))
+    with _definition_read_database() as db:
+        return response(True, db.get_project_window_assignments(start, end))
 
 
 def get_activity_block_labels(payload: dict):
@@ -2853,6 +2897,11 @@ def _daemon_tick(
     # exited or cooperative Stop arrived while the OS resolved the snapshot.
     if capture_allowed is not None and not capture_allowed():
         return None
+    if snapshot.frontmost_capture_error == WINDOWS_SESSION_LOCKED:
+        if timeline is not None:
+            timeline.pending_capture_boundary = True
+        _capture_outcome(db, "suppressed")
+        return None
     if _failed_foreground_capture(snapshot):
         # A failed foreground read is a gap, not an app the user opened.
         _capture_outcome(db, "gap")
@@ -3288,6 +3337,7 @@ def serve():
             request_id = request.get("id")
             envelope = _dispatch(request)
         except Exception as exc:  # never let a single bad request kill the server
+            _release_readonly_serve_handle(exc)
             if _private_screen_deletion_request(request):
                 envelope = response(False, error="screen_activity_deletion_unavailable")
             else:
