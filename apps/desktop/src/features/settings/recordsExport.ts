@@ -103,7 +103,11 @@ export function exportRows(
 }
 
 function csvCell(value: string | number): string {
-  const text = String(value);
+  // Spreadsheet apps can treat imported titles and other text as formulas,
+  // even when the CSV field is quoted. Mark those values as literal text.
+  const text = typeof value === "string" && /^(?:[\t\r\n]|\s*[=+@＝＋－＠-])/u.test(value)
+    ? "'" + value
+    : String(value);
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
