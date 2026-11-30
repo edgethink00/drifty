@@ -6,7 +6,7 @@
  * member's own, so the team sees the number the member sees.
  */
 import {
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   isExcludedSegment,
   isFailedForegroundCaptureSegment,
   isPassiveSupportedSegment,
@@ -34,7 +34,7 @@ export function teamFocusDayTotals(
   preferences: Pick<ClassificationOptions, "categoryProductivity" | "deletedCategories"> = {},
 ): TeamFocusDayEntry[] {
   const publishable = segments.filter(
-    (segment) => !isBrowserHistoryImportSegment(segment)
+    (segment) => !isHistoricalImportSegment(segment)
       && !isExcludedSegment(segment)
       && !isFailedForegroundCaptureSegment(segment)
       && !isPassiveSupportedSegment(segment)

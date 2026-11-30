@@ -1,4 +1,4 @@
-import type { ActivitySegment } from "@drifty/domain";
+import { isExternalHistoryImportSegment, type ActivitySegment } from "@drifty/domain";
 
 /**
  * Site icons resolved to `data:` URLs, keyed by normalized domain. A `null`
@@ -29,7 +29,7 @@ export function collectMissingSiteIconRequests(
   const requests = new Set<string>();
 
   for (const segment of segments) {
-    if (!segment.siteDomain) continue;
+    if (!segment.siteDomain || isExternalHistoryImportSegment(segment)) continue;
     const domain = normalizeSiteIconDomain(segment.siteDomain);
     if (!domain) continue;
     if (hasIconEntry(currentIcons, domain)) continue;

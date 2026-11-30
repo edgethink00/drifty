@@ -158,7 +158,8 @@ function shouldMaterializeSegment(segment: ActivitySegment): boolean {
 }
 
 function isAuthoritativeStoredClassification(classification: StoredActivityClassification): boolean {
-  if (classification.source === "manual" || classification.source === "llm") return true;
+  // An imported row's classification came with its file, which Drifty does not keep.
+  if (classification.source === "manual" || classification.source === "llm" || classification.source === "import") return true;
   return classification.source === "rule" && (
     Boolean(classification.classificationRuleId)
     || classification.ruleSnapshotKind === "synced-rule"

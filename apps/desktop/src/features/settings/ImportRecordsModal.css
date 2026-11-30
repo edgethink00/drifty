@@ -1,0 +1,229 @@
+/* Settings › Privacy & Data › Import records. The shell, spacing, footer and
+   labelled rows come from the export and deletion dialogs beside it
+   (DeleteHistoryModal.css, styles/modal-chrome.css). Each step replaces the
+   body: choose the app, export and drop its file, check the preview, done. */
+.import-records-modal {
+  /* One frame for every step: the title, close button and footer actions stay
+     where they are while only the body changes. The app list sets the height. */
+  height: min(40rem, calc(100dvh - 48px));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.import-records-modal .modal-head__copy h2:focus {
+  outline: none;
+}
+
+.import-records__body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-height: 0;
+  overflow: auto;
+  margin: -2px;
+  padding: 2px;
+}
+
+.import-records__body > .auth-modal__error,
+.import-records__body > .auth-modal__success {
+  margin: 0;
+}
+
+/* The drop target takes the room the export steps leave. */
+.import-records-modal[data-step="file"] .import-records__body {
+  grid-template-rows: auto minmax(7.5rem, 1fr);
+  align-content: stretch;
+}
+
+.import-quiet {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-setting-desc-size);
+  line-height: 1.45;
+}
+
+.import-quiet p {
+  margin: 0;
+}
+
+/* Source list: the whole row is the choice and leads straight to its steps. */
+.import-sources {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+
+.import-sources li + li {
+  border-top: 1px solid var(--line);
+}
+
+.import-source {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) 0.875rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.import-source:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.import-source:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.import-source__copy {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.import-source__name {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.import-source__detail {
+  color: var(--text-soft);
+  font-size: var(--type-setting-desc-size);
+}
+
+.import-source__chevron {
+  flex-shrink: 0;
+  color: var(--text-faint);
+}
+
+/* Export steps as a plain numbered list, then the drop target. */
+.import-steps {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.import-steps li::marker {
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.import-drop {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-1);
+  min-height: 7.5rem;
+  padding: var(--space-4);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  text-align: center;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.import-drop[data-dragging="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.import-drop__icon {
+  margin-bottom: var(--space-1);
+  color: var(--text-soft);
+}
+
+.import-drop__hint {
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.import-drop__formats {
+  color: var(--text-muted);
+  font-size: var(--type-setting-desc-size);
+}
+
+/* Preview: the total, then a few labelled figures in the export dialog's
+   row recipe, ending with the file's time zone when it had none. */
+.import-preview__summary strong {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+.import-stats {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.import-stats > .modal-range-row {
+  min-height: var(--settings-control-height);
+}
+
+.import-stats dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-skipped {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  color: var(--text-muted);
+  font-size: var(--type-setting-desc-size);
+  line-height: 1.5;
+}
+
+/* Settings: each import is a row of its own, aligned with the rows around it. */
+.settings-row.imported-record {
+  flex-wrap: wrap;
+}
+
+.content--settings .imported-record__actions .settings-btn {
+  min-width: 7.5rem;
+}
+
+.imported-record__summary {
+  display: grid;
+  flex: 1 0 100%;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  font-size: var(--type-setting-desc-size);
+  list-style: none;
+}
+
+.imported-record__summary li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.imported-records__message.is-error {
+  color: var(--warn);
+}

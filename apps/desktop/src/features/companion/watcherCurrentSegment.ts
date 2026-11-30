@@ -1,4 +1,4 @@
-import { isBrowserHistoryImportSegment, isRemoteDeviceSegment, isYouTubeSite } from "@drifty/domain";
+import { isHistoricalImportSegment, isRemoteDeviceSegment, isYouTubeSite } from "@drifty/domain";
 import type { ActivitySegment, CurrentActivitySnapshot } from "@drifty/domain";
 
 /** Resolve only the latest local activity, never an older matching video or app. */
@@ -10,7 +10,7 @@ export function resolveWatcherCurrentSegment(
   let latest: ActivitySegment | null = null;
   let ambiguous = false;
   for (const segment of segments) {
-    if (isRemoteDeviceSegment(segment) || isBrowserHistoryImportSegment(segment)) continue;
+    if (isRemoteDeviceSegment(segment) || isHistoricalImportSegment(segment)) continue;
     const endedAt = Date.parse(segment.endedAt);
     const startedAt = Date.parse(segment.startedAt);
     if (!Number.isFinite(endedAt) || !Number.isFinite(startedAt)) continue;

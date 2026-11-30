@@ -2,7 +2,7 @@ import type { BrowserContentContext } from "./browserContentContext";
 import type { AdaptiveContentContext } from "./adaptiveContentContext";
 import { isLiveCustomActivityCategory, type LiveCustomActivityCategory } from "./liveClassificationPolicy";
 
-export type TrackerSource = "nsworkspace" | "accessibility" | "win32-foreground" | "win32-foreground-untitled" | "manual" | "browser-history-import" | "unknown";
+export type TrackerSource = "nsworkspace" | "accessibility" | "win32-foreground" | "win32-foreground-untitled" | "manual" | "browser-history-import" | "external-history-import" | "unknown";
 export type SiteSource = "applescript" | "applescript-front-window" | "accessibility-address-bar" | "browser-history-title" | "browser-history-import" | "windows-uia-document" | "browser-extension" | "window-title" | "unknown" | null;
 export type BrowserAutomationStatus = "granted" | "denied" | "unavailable" | "stale" | "empty_result" | "not_applicable";
 export type BrowserHistoryStatus = "unsupported" | "no_profile_root" | "no_readable_database" | "no_match" | "matched";
@@ -52,7 +52,7 @@ export interface ActivityClassification {
   productivity: ProductivityLabel;
 }
 
-export type StoredClassificationSource = "llm" | "manual" | "rule" | "fallback" | "system" | "unknown" | "app-db" | "domain-db" | "youtube" | "ai_review";
+export type StoredClassificationSource = "llm" | "manual" | "rule" | "fallback" | "system" | "unknown" | "app-db" | "domain-db" | "youtube" | "ai_review" | "import";
 
 export interface StoredActivityClassification extends ActivityClassification {
   source: StoredClassificationSource;
@@ -181,6 +181,14 @@ export function isFailedForegroundCaptureSegment(
 
 export function isBrowserHistoryImportSegment(segment: Pick<ActivitySegment, "siteSource" | "source">): boolean {
   return segment.source === "browser-history-import" || segment.siteSource === "browser-history-import";
+}
+
+export function isExternalHistoryImportSegment(segment: Pick<ActivitySegment, "source">): boolean {
+  return segment.source === "external-history-import";
+}
+
+export function isHistoricalImportSegment(segment: Pick<ActivitySegment, "siteSource" | "source">): boolean {
+  return isExternalHistoryImportSegment(segment) || isBrowserHistoryImportSegment(segment);
 }
 
 export function isPassiveSupportedSegment(segment: Pick<ActivitySegment, "engagementEvidence">): boolean {

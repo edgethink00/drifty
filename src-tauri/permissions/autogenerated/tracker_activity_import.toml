@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tracker-activity-import"
+description = "Enables the tracker_activity_import command without any pre-configured scope."
+commands.allow = ["tracker_activity_import"]
+
+[[permission]]
+identifier = "deny-tracker-activity-import"
+description = "Denies the tracker_activity_import command without any pre-configured scope."
+commands.deny = ["tracker_activity_import"]
