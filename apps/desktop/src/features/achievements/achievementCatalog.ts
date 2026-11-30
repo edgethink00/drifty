@@ -9,16 +9,24 @@ export const ACHIEVEMENT_IDS = [
   "firstFlow",
   "flow90",
   "flow180",
+  "flow300",
   "focusDay8h",
+  "focusDay12h",
+  "focusWeek50h",
   "earlyStart",
   "nightOwl",
   "weekendShift",
   "streak7",
   "streak30",
+  "streak100",
+  "eightHourWeek",
   "focus100h",
+  "focus1000h",
   "driftDay",
   "noDriftDay",
   "comeback",
+  "longHaul",
+  "allDayer",
 ] as const;
 
 export type AchievementId = typeof ACHIEVEMENT_IDS[number];
@@ -46,6 +54,12 @@ export type AchievementDefinition = {
   readonly repeatable: boolean;
   /** Lead order when several arrive together; higher is more notable. */
   readonly weight: number;
+  /**
+   * The step below this one. Until it is earned this one stays out of the
+   * goals under way, so the 7-, 30- and 100-day streaks, which all count the
+   * same days, never fill those places together.
+   */
+  readonly after?: AchievementId;
 };
 
 export type AchievementEvaluationContext = {
@@ -62,12 +76,19 @@ export const ACHIEVEMENT_THRESHOLDS = {
   firstFlowSeconds: 25 * MINUTE,
   flow90Seconds: 90 * MINUTE,
   flow180Seconds: 3 * HOUR,
+  flow300Seconds: 5 * HOUR,
   focusDaySeconds: 8 * HOUR,
+  focusDay12hSeconds: 12 * HOUR,
+  /** Focus in one week, Monday to Sunday. */
+  focusWeekSeconds: 50 * HOUR,
+  /** Days in a row with focusDaySeconds or more each. */
+  eightHourWeekDays: 7,
   rhythmFocusSeconds: 30 * MINUTE,
   weekendFocusSeconds: 2 * HOUR,
   /** A day counts toward a streak once it has this much recorded time. */
   streakDaySeconds: 30 * MINUTE,
   cumulativeFocusSeconds: 100 * HOUR,
+  cumulativeFocus1000hSeconds: 1000 * HOUR,
   /** Days below this much recorded time are too short to call a day of drifting or of no drift. */
   wholeDaySeconds: 4 * HOUR,
   driftDayFocusShare: 0.03,
@@ -82,22 +103,35 @@ export const ACHIEVEMENT_THRESHOLDS = {
   comebackFocusSeconds: 4 * HOUR,
   comebackLowFocusSeconds: HOUR,
   comebackLowDays: 3,
+  /** Recorded time, whatever it was spent on, on each of longHaulDays days in a row. */
+  longHaulTrackedSeconds: 15 * HOUR,
+  longHaulDays: 3,
+  /** Recorded time in one day for the all-dayer. */
+  allDayerTrackedSeconds: 20 * HOUR,
 } as const;
 
 export const ACHIEVEMENT_DEFINITIONS: readonly AchievementDefinition[] = [
   { id: "firstFlow", group: "focus", hidden: false, repeatable: false, weight: 1 },
   { id: "flow90", group: "focus", hidden: false, repeatable: true, weight: 3 },
   { id: "flow180", group: "focus", hidden: false, repeatable: true, weight: 6 },
+  { id: "flow300", group: "focus", hidden: false, repeatable: true, weight: 8, after: "flow180" },
   { id: "focusDay8h", group: "focus", hidden: false, repeatable: true, weight: 5 },
+  { id: "focusDay12h", group: "focus", hidden: false, repeatable: true, weight: 7, after: "focusDay8h" },
+  { id: "focusWeek50h", group: "focus", hidden: false, repeatable: true, weight: 6 },
   { id: "earlyStart", group: "rhythm", hidden: false, repeatable: true, weight: 3 },
   { id: "nightOwl", group: "rhythm", hidden: false, repeatable: true, weight: 3 },
   { id: "weekendShift", group: "rhythm", hidden: false, repeatable: true, weight: 4 },
   { id: "streak7", group: "consistency", hidden: false, repeatable: true, weight: 2 },
-  { id: "streak30", group: "consistency", hidden: false, repeatable: true, weight: 6 },
+  { id: "streak30", group: "consistency", hidden: false, repeatable: true, weight: 6, after: "streak7" },
+  { id: "streak100", group: "consistency", hidden: false, repeatable: true, weight: 8, after: "streak30" },
+  { id: "eightHourWeek", group: "consistency", hidden: false, repeatable: true, weight: 8, after: "focusDay8h" },
   { id: "focus100h", group: "consistency", hidden: false, repeatable: false, weight: 5 },
+  { id: "focus1000h", group: "consistency", hidden: false, repeatable: false, weight: 8, after: "focus100h" },
   { id: "driftDay", group: "unexpected", hidden: false, repeatable: true, weight: 7 },
   { id: "noDriftDay", group: "unexpected", hidden: true, repeatable: true, weight: 7 },
   { id: "comeback", group: "unexpected", hidden: true, repeatable: true, weight: 7 },
+  { id: "longHaul", group: "unexpected", hidden: true, repeatable: true, weight: 7 },
+  { id: "allDayer", group: "unexpected", hidden: true, repeatable: true, weight: 7 },
 ];
 
 export function achievementDefinition(id: AchievementId): AchievementDefinition {
@@ -120,17 +154,30 @@ export function evaluateAchievements(
   perDay("firstFlow", (day) => day.longestFocusRunSeconds >= t.firstFlowSeconds, seconds(bestRun, t.firstFlowSeconds));
   perDay("flow90", (day) => day.longestFocusRunSeconds >= t.flow90Seconds, seconds(bestRun, t.flow90Seconds));
   perDay("flow180", (day) => day.longestFocusRunSeconds >= t.flow180Seconds, seconds(bestRun, t.flow180Seconds));
-  perDay("focusDay8h", (day) => day.focusSeconds >= t.focusDaySeconds, seconds(maxOf(days, (day) => day.focusSeconds), t.focusDaySeconds));
+  perDay("flow300", (day) => day.longestFocusRunSeconds >= t.flow300Seconds, seconds(bestRun, t.flow300Seconds));
+  const bestFocusDay = maxOf(days, (day) => day.focusSeconds);
+  perDay("focusDay8h", (day) => day.focusSeconds >= t.focusDaySeconds, seconds(bestFocusDay, t.focusDaySeconds));
+  perDay("focusDay12h", (day) => day.focusSeconds >= t.focusDay12hSeconds, seconds(bestFocusDay, t.focusDay12hSeconds));
+  result.push(evaluateFocusWeek(days));
   perDay("earlyStart", (day) => day.earlyFocusSeconds >= t.rhythmFocusSeconds, seconds(maxOf(days, (day) => day.earlyFocusSeconds), t.rhythmFocusSeconds));
   perDay("nightOwl", (day) => day.lateFocusSeconds >= t.rhythmFocusSeconds, seconds(maxOf(days, (day) => day.lateFocusSeconds), t.rhythmFocusSeconds));
   result.push(evaluateWeekendShift(days));
-  result.push(evaluateStreak("streak7", days, 7, context.throughDay));
-  result.push(evaluateStreak("streak30", days, 30, context.throughDay));
-  result.push(evaluateCumulativeFocus(days, context.archivedFocusSeconds ?? 0));
+  const recorded = (day: AchievementDayFacts) => day.trackedSeconds >= t.streakDaySeconds;
+  result.push(evaluateStreak("streak7", days, 7, recorded, context.throughDay));
+  result.push(evaluateStreak("streak30", days, 30, recorded, context.throughDay));
+  result.push(evaluateStreak("streak100", days, 100, recorded, context.throughDay));
+  result.push(evaluateStreak("eightHourWeek", days, t.eightHourWeekDays, (day) => day.focusSeconds >= t.focusDaySeconds, context.throughDay));
+  result.push(evaluateCumulativeFocus("focus100h", days, context.archivedFocusSeconds ?? 0, t.cumulativeFocusSeconds));
+  result.push(evaluateCumulativeFocus("focus1000h", days, context.archivedFocusSeconds ?? 0, t.cumulativeFocus1000hSeconds));
   perDay("driftDay", isDriftDay, null);
   perDay("noDriftDay", (day) => day.trackedSeconds >= t.wholeDaySeconds && day.focusSeconds >= t.noDriftFocusSeconds && day.driftSeconds < t.noDriftSeconds, null);
   result.push(evaluateComeback(days));
-  return result;
+  // Rewards long hours in front of the screen, so these stay hidden and show no progress to chase.
+  result.push({ ...evaluateStreak("longHaul", days, t.longHaulDays, (day) => day.trackedSeconds >= t.longHaulTrackedSeconds, context.throughDay), progress: null });
+  perDay("allDayer", (day) => day.trackedSeconds >= t.allDayerTrackedSeconds, null);
+  // Catalogue order, so every list built from this reads the same way.
+  const order = new Map(ACHIEVEMENT_IDS.map((id, index) => [id, index]));
+  return result.sort((left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0));
 }
 
 /** Whoop's "1% Club" for attention: a full day recorded with almost no focus and mostly drift. */
@@ -158,16 +205,47 @@ function evaluateWeekendShift(days: readonly AchievementDayFacts[]): Achievement
 }
 
 /**
- * A streak is earned on the day it first reaches its length. Its progress is
- * the streak still going: the run of recorded days ending on the last finished
- * day, or nothing once a day has been missed, so what it says is left really is.
+ * Fifty hours of focus in one week, Monday to Sunday, earned on the day the
+ * week reaches it. Progress is the best week so far.
  */
-function evaluateStreak(id: AchievementId, days: readonly AchievementDayFacts[], length: number, throughDay?: string | null): AchievementEvaluation {
+function evaluateFocusWeek(days: readonly AchievementDayFacts[]): AchievementEvaluation {
+  const target = ACHIEVEMENT_THRESHOLDS.focusWeekSeconds;
+  const earnedDays: string[] = [];
+  let week: string | null = null;
+  let total = 0;
+  let best = 0;
+  for (const day of days) {
+    const monday = shiftIsoDate(day.day, -((weekdayOf(day.day) + 6) % 7));
+    if (monday !== week) {
+      week = monday;
+      total = 0;
+    }
+    const before = total;
+    total += day.focusSeconds;
+    best = Math.max(best, total);
+    if (before < target && total >= target) earnedDays.push(day.day);
+  }
+  return { id: "focusWeek50h", earnedDays, progress: seconds(best, target) };
+}
+
+/**
+ * A run of days in a row that each qualify (for a streak, enough recorded
+ * time) is earned on the day it first reaches its length. Its progress is the
+ * run still going: the qualifying days ending on the last finished day, or
+ * nothing once a day has been missed, so what it says is left really is.
+ */
+function evaluateStreak(
+  id: AchievementId,
+  days: readonly AchievementDayFacts[],
+  length: number,
+  qualifies: (day: AchievementDayFacts) => boolean,
+  throughDay?: string | null,
+): AchievementEvaluation {
   const earnedDays: string[] = [];
   let current = 0;
   let previous: string | null = null;
   for (const day of days) {
-    if (day.trackedSeconds < ACHIEVEMENT_THRESHOLDS.streakDaySeconds) {
+    if (!qualifies(day)) {
       current = 0;
       previous = null;
       continue;
@@ -182,15 +260,14 @@ function evaluateStreak(id: AchievementId, days: readonly AchievementDayFacts[],
   return { id, earnedDays, progress: { current: Math.min(going, length), target: length, unit: "days" } };
 }
 
-function evaluateCumulativeFocus(days: readonly AchievementDayFacts[], archivedFocusSeconds: number): AchievementEvaluation {
-  const target = ACHIEVEMENT_THRESHOLDS.cumulativeFocusSeconds;
+function evaluateCumulativeFocus(id: AchievementId, days: readonly AchievementDayFacts[], archivedFocusSeconds: number, target: number): AchievementEvaluation {
   let total = Math.max(0, archivedFocusSeconds);
   let reachedOn: string | null = total >= target && days[0] ? days[0].day : null;
   for (const day of days) {
     total += day.focusSeconds;
     if (reachedOn === null && total >= target) reachedOn = day.day;
   }
-  return { id: "focus100h", earnedDays: reachedOn ? [reachedOn] : [], progress: seconds(total, target) };
+  return { id, earnedDays: reachedOn ? [reachedOn] : [], progress: seconds(total, target) };
 }
 
 function evaluateComeback(days: readonly AchievementDayFacts[]): AchievementEvaluation {

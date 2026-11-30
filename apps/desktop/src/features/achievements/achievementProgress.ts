@@ -33,10 +33,21 @@ export function remainingText(item: AchievementItem, t: Translate, language: Dis
  * measures the best so far (the best day, run or weekend), which today's work
  * does not add to.
  */
-const CARRIES_ON: ReadonlySet<AchievementId> = new Set<AchievementId>(["focus100h", "streak7", "streak30"]);
+const CARRIES_ON: ReadonlySet<AchievementId> = new Set<AchievementId>(["focus100h", "focus1000h", "streak7", "streak30", "streak100", "eightHourWeek"]);
 
 export function carriesOn(item: AchievementItem): boolean {
   return CARRIES_ON.has(item.definition.id);
+}
+
+/**
+ * Goals that carry on but take a year or more for most people. They still
+ * say what is left, but do not lead the goals under way ahead of nearer ones.
+ */
+const FAR_OFF: ReadonlySet<AchievementId> = new Set<AchievementId>(["focus1000h"]);
+
+/** Whether a goal under way leads the others: it carries on and is not far off. */
+export function leadsGoals(item: AchievementItem): boolean {
+  return carriesOn(item) && !FAR_OFF.has(item.definition.id);
 }
 
 /** The word beside a bar: "38h to go" or "16 days to go" where progress carries on, "Best so far 6h 26m" for the rest. */
@@ -48,10 +59,15 @@ export function progressNote(item: AchievementItem, t: Translate, language: Disp
   return t("achievements.bestSoFar", { amount });
 }
 
-/** Locked achievements already under way, closest to done first. Hidden ones stay out until earned. */
+/**
+ * Locked achievements already under way, closest to done first. Hidden ones
+ * stay out until earned, and a next step stays out until the step below it is earned.
+ */
 export function closestAchievements(items: readonly AchievementItem[], limit = 2): AchievementItem[] {
+  const earned = new Set(items.filter((item) => item.earned).map((item) => item.definition.id));
   return items
     .filter((item) => !item.earned && !item.definition.hidden && item.progress !== null
+      && (!item.definition.after || earned.has(item.definition.after))
       && item.progress.current > 0 && item.progress.current < item.progress.target)
     .sort((left, right) => progressShare(right) - progressShare(left))
     .slice(0, limit);

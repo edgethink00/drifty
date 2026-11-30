@@ -41,7 +41,7 @@ describe("AchievementsPanel", () => {
     expect(tabpanel.textContent).not.toMatch(/achievements ·|Gold \d|Silver \d/);
     expect(tabpanel.textContent).not.toMatch(/of 13/);
     expect(within(tabpanel).queryByRole("heading", { name: "Unexpected" })).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Hidden achievement, not earned yet" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "4 hidden achievements, not earned yet" })).toHaveLength(1);
     const adrift = screen.getByRole("button", { name: "Adrift, earned" });
     expect(adrift.getAttribute("aria-haspopup")).toBe("dialog");
     expect(adrift.closest("li")?.getAttribute("data-new")).toBe("true");
@@ -78,9 +78,7 @@ describe("AchievementsPanel", () => {
     expect(screen.getByRole("tabpanel").textContent).not.toMatch(/Common|Uncommon|Rare|Legendary|of Drifty users|people have earned/);
     unmount();
     render(<AchievementsPanel snapshot={snapshot(true)} onRetry={vi.fn()} onOpenDay={vi.fn()} onSeen={vi.fn()} />);
-    for (const hidden of screen.getAllByRole("button", { name: "Hidden achievement, not earned yet" })) {
-      expect(hidden.textContent).not.toMatch(/%|rare|Common|Legendary/i);
-    }
+    expect(screen.getByRole("button", { name: "4 hidden achievements, not earned yet" }).textContent).not.toMatch(/%|rare|Common|Legendary/i);
     const detail = open("Adrift, earned", "Adrift");
     // Rarity reads as a plain share, never as tier names or head counts (counts come later).
     expect(within(detail).getByText("2.3% of Drifty users have earned this")).toBeTruthy();

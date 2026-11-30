@@ -14,7 +14,7 @@ const REVIEW_STORAGE_KEY = "drifty.achievements.designReview.v21";
  */
 export const ACHIEVEMENT_REVIEW_HOLDINGS = ["record", "none", "one", "three", "all"] as const;
 
-/** A named holding, or exactly this many earned in the order a newcomer tends to earn them ("count0" to "count13"). */
+/** A named holding, or exactly this many earned in the order a newcomer tends to earn them ("count0" to "count21"). */
 export type AchievementReviewHolding = (typeof ACHIEVEMENT_REVIEW_HOLDINGS)[number] | `count${number}`;
 
 export const ACHIEVEMENT_REVIEW_HOLDING_LABELS: Readonly<Record<(typeof ACHIEVEMENT_REVIEW_HOLDINGS)[number], string>> = {
@@ -38,19 +38,21 @@ export function isAchievementReviewHolding(value: unknown): value is Achievement
 export const ACHIEVEMENT_REVIEW_ARRIVALS = {
   common: { label: "흔한 업적만 새로 얻음", holding: "three", ids: ["firstFlow", "streak7", "flow90"] },
   mixed: { label: "흔한 업적과 드문 업적을 같이 얻음", holding: "all", ids: ["flow90", "noDriftDay"] },
+  next: { label: "새로 추가된 배지를 얻음", holding: "count13", ids: ["focusDay12h", "longHaul"] },
 } as const satisfies Record<string, { readonly label: string; readonly holding: AchievementReviewHolding; readonly ids: readonly AchievementId[] }>;
 
 export type AchievementReviewArrivalId = keyof typeof ACHIEVEMENT_REVIEW_ARRIVALS;
 export type AchievementReviewRule = "before" | "after";
 
 function isArrivalId(value: unknown): value is AchievementReviewArrivalId {
-  return value === "common" || value === "mixed";
+  return value === "common" || value === "mixed" || value === "next";
 }
 
 /** What a newcomer tends to earn, easiest first, with how many times by now; the hidden ones come last. */
 const FIRST_EARNED: readonly (readonly [AchievementId, number])[] = [
   ["firstFlow", 1], ["streak7", 1], ["flow90", 3], ["weekendShift", 2], ["focusDay8h", 2], ["earlyStart", 4], ["flow180", 2],
   ["nightOwl", 3], ["driftDay", 1], ["focus100h", 1], ["streak30", 1], ["comeback", 1], ["noDriftDay", 1],
+  ["focusWeek50h", 2], ["focusDay12h", 1], ["longHaul", 1], ["eightHourWeek", 1], ["allDayer", 1], ["streak100", 1], ["flow300", 1], ["focus1000h", 1],
 ];
 
 /** Design review only: the earned record and history of one of the first few, ending a few days before today's example. */
@@ -206,14 +208,22 @@ export const REVIEW_RARITY: Readonly<Record<AchievementId, AchievementRarity>> =
   firstFlow: { percent: 71, basisCount: 1240 },
   flow90: { percent: 34, basisCount: 1240 },
   flow180: { percent: 6.2, basisCount: 1240 },
+  flow300: { percent: 0.4, basisCount: 1240 },
   focusDay8h: { percent: 9, basisCount: 1240 },
+  focusDay12h: { percent: 1.8, basisCount: 1240 },
+  focusWeek50h: { percent: 3.1, basisCount: 1240 },
   earlyStart: { percent: 12, basisCount: 1240 },
   nightOwl: { percent: 8, basisCount: 1240 },
   weekendShift: { percent: 15, basisCount: 1240 },
   streak7: { percent: 41, basisCount: 1240 },
   streak30: { percent: 4.1, basisCount: 1240 },
+  streak100: { percent: 0.6, basisCount: 1240 },
+  eightHourWeek: { percent: 0.9, basisCount: 1240 },
   focus100h: { percent: 18, basisCount: 1240 },
+  focus1000h: { percent: 0.8, basisCount: 1240 },
   driftDay: { percent: 2.3, basisCount: 1240 },
   noDriftDay: { percent: 0.7, basisCount: 1240 },
   comeback: { percent: 3.4, basisCount: 1240 },
+  longHaul: { percent: 1.1, basisCount: 1240 },
+  allDayer: { percent: 0.3, basisCount: 1240 },
 };

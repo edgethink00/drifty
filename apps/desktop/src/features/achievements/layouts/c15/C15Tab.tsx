@@ -99,9 +99,31 @@ function C15Loading({ label }: { readonly label: string }) {
 }
 
 /**
+ * The hidden achievements not earned yet, as one medal: identical question
+ * marks side by side say nothing more than how many are left, so the count
+ * goes in the name. It opens the hidden achievement's popup.
+ */
+function HiddenTile({ items, onOpen }: { readonly items: readonly AchievementItem[]; readonly onOpen: OpenProps["onOpen"] }) {
+  const { t } = useLocalization();
+  const first = items[0]!;
+  const name = t("achievements.c15.hiddenMany", { count: items.length });
+  return (
+    <li className="c15-tile" data-state="locked" data-hidden-count={items.length}>
+      <button type="button" className="c15-tile__button" aria-haspopup="dialog" aria-label={t("achievements.tileLocked", { name })} onClick={() => onOpen(first.definition.id)}>
+        <span className="c15-tile__medal-box">
+          <C15Medal item={first} className="c15-medal c15-tile__medal" />
+        </span>
+        <span className="c15-tile__name">{name}</span>
+      </button>
+    </li>
+  );
+}
+
+/**
  * Insights › Achievements: up to three goals under way lead with their bars,
  * then the medals as a grid in two parts, earned (most often first) and not
- * yet (furthest along first, hidden ones last). Each opens its popup.
+ * yet (furthest along first, then the hidden ones, as one medal when several
+ * are left). Each opens its popup.
  */
 export function C15Tab({ model }: AchievementLayoutTabProps) {
   const { t } = useLocalization();
@@ -126,7 +148,8 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
   };
   const popupItem = popupId ? items.find((item) => item.definition.id === popupId) ?? null : null;
   const tile = (item: AchievementItem) => <Tile key={item.definition.id} item={item} isNew={isNew(item)} onOpen={open} />;
-  const later = [...parts.notYet, ...parts.hidden];
+  const hiddenTogether = parts.hidden.length > 1;
+  const later = hiddenTogether ? parts.notYet : [...parts.notYet, ...parts.hidden];
 
   return (
     <div className="c15">
@@ -165,10 +188,13 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
       ) : null}
 
 
-      {later.length > 0 ? (
+      {later.length > 0 || hiddenTogether ? (
         <section className="c15-part" aria-labelledby="c15-part-later">
           <h2 id="c15-part-later" className="c15-part__label">{t("achievements.c15.part.notYet")}</h2>
-          <ol className="c15-grid">{later.map(tile)}</ol>
+          <ol className="c15-grid">
+            {later.map(tile)}
+            {hiddenTogether ? <HiddenTile items={parts.hidden} onOpen={open} /> : null}
+          </ol>
         </section>
       ) : null}
 
