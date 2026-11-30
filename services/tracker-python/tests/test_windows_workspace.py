@@ -1056,6 +1056,34 @@ class BoundedBrowserSnapshotTests(unittest.TestCase):
 
 
 class SessionZeroRefusalTests(unittest.TestCase):
+    def test_locked_session_never_reads_the_foreground(self) -> None:
+        with (
+            patch.object(windows_workspace, "is_windows", return_value=True),
+            patch.object(windows_workspace, "process_session_id", return_value=4),
+            patch.object(windows_workspace, "_session_is_locked", return_value=True) as locked,
+            patch.object(windows_workspace, "read_foreground_window") as foreground,
+        ):
+            snapshot = windows_workspace.current_snapshot()
+        locked.assert_called_once_with(4)
+        foreground.assert_not_called()
+        self.assertEqual(snapshot.frontmost_capture_source, "unavailable")
+        self.assertEqual(snapshot.frontmost_capture_error, "Windows session is locked.")
+
+    def test_lock_during_capture_discards_the_candidate(self) -> None:
+        candidate = windows_workspace.build_snapshot(
+            windows_workspace.ForegroundWindow(1, "Fixture window", 1),
+            windows_workspace.ProcessIdentity(r"C:\Fixture.exe", "Fixture.exe", None),
+        )
+        with (
+            patch.object(windows_workspace, "is_windows", return_value=True),
+            patch.object(windows_workspace, "process_session_id", return_value=4),
+            patch.object(windows_workspace, "_session_is_locked", side_effect=[False, True]),
+            patch.object(windows_workspace, "_read_interactive_snapshot", return_value=candidate),
+        ):
+            snapshot = windows_workspace.current_snapshot()
+        self.assertIsNone(snapshot.window_title)
+        self.assertEqual(snapshot.frontmost_capture_error, "Windows session is locked.")
+
     def test_session_zero_refuses_capture(self) -> None:
         with (
             patch.object(windows_workspace, "is_windows", return_value=True),
