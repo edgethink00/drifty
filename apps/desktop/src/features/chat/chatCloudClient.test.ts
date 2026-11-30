@@ -46,3 +46,23 @@ describe("Drifty Cloud turns", () => {
     }
   });
 });
+
+it("reserves a fifth call for synthesis when a model keeps requesting lookups", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const runTool = vi.fn(async () => ({ text: '{"data":{"recordedSeconds":6000}}', isError: false }));
+  const result = await runChatCloudTurn({
+    turnId: "turn-budget-fixture", model: "sonnet", instructions: "Answer from records.", history: [], request: "Compare all records.",
+    detail: "safe", runTool, onProgress: vi.fn(), isCancelled: () => false,
+    invoke: async (body) => {
+      calls.push(body);
+      return body.finalize === true
+        ? { status: 200, data: { content: [{ type: "text", text: "The checked records show 100 minutes." }], stopReason: "end_turn", turnCharged: 12, finalized: true } }
+        : { status: 200, data: { content: [{ type: "tool_use", name: "summary", id: String(body.step), input: {} }], stopReason: "tool_use", charged: 2 } };
+    },
+  });
+  expect(calls).toHaveLength(5);
+  expect(runTool).toHaveBeenCalledTimes(4);
+  expect(calls[4].finalize).toBe(true);
+  expect(JSON.stringify(calls[4].messages)).toContain("Finish now from the results already available");
+  expect(result).toMatchObject({ charged: 12, limited: true, answer: "The checked records show 100 minutes." });
+});

@@ -32,7 +32,6 @@ const MENUS: ReadonlyArray<readonly [file: string, selector: string]> = [
   ["../features/memory/work-memory-page.css", ".work-memory-menu__list"],
   ["../features/chat/chat.css", ".chat-picker .settings-select-control__menu"],
   ["../features/chat/chat.css", ".chat-task-menu"],
-  ["../features/chat/chat.css", ".chat-feedback__menu"],
 ];
 
 /** The rule for an exact selector that sets the menu's corner. */

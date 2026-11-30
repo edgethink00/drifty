@@ -31,6 +31,7 @@ export const POSTHOG_EVENT_NAMES = [
   "github_star_prompt",
   "achievement_action",
   "day_review_notification",
+  "chat_attempt",
 ] as const;
 
 export type PostHogEventName = (typeof POSTHOG_EVENT_NAMES)[number];
@@ -138,6 +139,16 @@ export const STARTUP_REGISTRATION_PHASES = ["onboarding", "settings"] as const;
 export const LOCAL_MODEL_SETUP_PHASES = ["viewed", "download_started", "download_failed", "model_ready", "switched_to_cloud"] as const;
 export const LOCAL_MODEL_FITS = ["good", "tight", "insufficient", "unknown"] as const;
 export const MANAGED_MODEL_TIERS = ["economy", "default", "gemma", "smart", "unknown"] as const;
+export const CHAT_ATTEMPT_CONNECTIONS = ["cloud", "codex", "claude"] as const;
+export const CHAT_ATTEMPT_KINDS = ["first", "follow_up", "retry"] as const;
+export const CHAT_ATTEMPT_STAGES = ["started", "finished"] as const;
+export const CHAT_ATTEMPT_OUTCOMES = ["done", "error", "cancelled"] as const;
+export const CHAT_ATTEMPT_LOOKUPS = ["not_requested", "available", "empty", "unavailable", "partial"] as const;
+export const CHAT_ATTEMPT_ERRORS = [
+  "record_connection", "not_installed", "sign_in", "model", "organization", "provider",
+  "sign_in_required", "full_account_required", "plan_required", "model_not_in_plan", "credits_exhausted",
+  "credits_low_for_model", "model_unavailable", "turn_budget", "too_many_steps", "remote_error",
+] as const;
 export const CLOUD_AUTH_ACTIONS = ["sign_in_started", "sign_in_completed", "sign_out", "sign_up_completed"] as const;
 export const CLOUD_AUTH_METHODS = ["oauth", "email", "anonymous", "website", "unknown"] as const;
 export const BILLING_ACTIONS = [
@@ -475,6 +486,14 @@ export const POSTHOG_EVENT_PROPERTY_ALLOWLIST: {
     action: GITHUB_STAR_PROMPT_ACTIONS,
     placement: GITHUB_STAR_PROMPT_PLACEMENTS,
     method: GITHUB_STAR_PROMPT_METHODS,
+  },
+  chat_attempt: {
+    connection: CHAT_ATTEMPT_CONNECTIONS,
+    attempt: CHAT_ATTEMPT_KINDS,
+    stage: CHAT_ATTEMPT_STAGES,
+    outcome: CHAT_ATTEMPT_OUTCOMES,
+    lookup: CHAT_ATTEMPT_LOOKUPS,
+    error_code: CHAT_ATTEMPT_ERRORS,
   },
   day_review_notification: {
     outcome: DAY_REVIEW_NOTIFICATION_OUTCOMES,

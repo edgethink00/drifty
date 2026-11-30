@@ -1,3 +1,7 @@
+import { CHAT_ATTEMPT_ERRORS } from "../../lib/analytics/eventTaxonomy";
+import { capturePostHogEvent } from "../../lib/analytics/posthog";
+import { chatAnswerMarker, chatLookupOutcome, chatRecoveryFor, type ChatGuide } from "./chatOutcome";
+import { CHAT_RECOVERY_COPY } from "./chatRecoveryCopy";
 import { beginSupportOperation } from "../../lib/diagnostics/supportOperations";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
@@ -208,7 +212,7 @@ function cloudErrorMessage(error: ChatCloudError, copy: ChatCopy, modelLabel: st
     case "full_account_required": return copy.cloudSignIn;
     case "model_unavailable": return copy.cloudErrorModelBusy;
     case "too_many_steps": return copy.cloudErrorTooManySteps;
-    default: return error.message;
+    default: return copy.cloudUnavailable;
   }
 }
 
@@ -217,13 +221,6 @@ function errorMessage(error: unknown): string {
   return typeof error === "string" ? error : "";
 }
 
-function lastMeaningfulLine(text: string): string | null {
-  const lines = text.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("Reading additional input"));
-  return lines.length > 0 ? lines[lines.length - 1] : null;
-}
-
-/** What Claude Code and Codex print when their sign-in is missing or expired. */
-const CLI_SIGNED_OUT = /\b(?:oauth|authenticat\w*|unauthori[sz]ed|not logged in|logged out|login required|please (?:run \S+ )?log ?in)\b|\b401\b/i;
 
 function dayLabel(value: unknown, locale: string): string | null {
   if (typeof value !== "string") return null;
@@ -403,7 +400,6 @@ function ConnectionIcon({ connection }: { readonly connection: ChatConnection })
   );
 }
 
-const FEEDBACK_MENU_ROOM = 112;
 
 /** A thumb in a 24-unit box; the down thumb is the up thumb turned over. */
 function Thumb({ down = false, filled = false }: { readonly down?: boolean; readonly filled?: boolean }) {
@@ -423,115 +419,29 @@ function ThumbIcon({ down = false, filled = false }: { readonly down?: boolean; 
   );
 }
 
-/** Up and down thumbs in one glyph, as Codex shows before an answer is rated: drawn small, not scaled down. */
-function ThumbsIcon() {
-  const small = "M3 6.25 5.3 1.6a1.05 1.05 0 0 1 1.95.7L6.8 5.25H10a1.25 1.25 0 0 1 1.22 1.52l-1.07 4.98a1.25 1.25 0 0 1-1.22 1H3Zm0 0H.75a.5.5 0 0 0-.5.5v5.5a.5.5 0 0 0 .5.5H3";
-  return (
-    <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path vectorEffect="non-scaling-stroke" transform="translate(0.25 0.5)" d={small} />
-      <path vectorEffect="non-scaling-stroke" transform="rotate(180 12 12) translate(0.25 0.5)" d={small} />
-    </svg>
-  );
-}
-
-function scrollAreaTop(element: HTMLElement): number {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    const overflow = getComputedStyle(node).overflowY;
-    if (overflow === "auto" || overflow === "scroll") return node.getBoundingClientRect().top;
-  }
-  return 0;
-}
-
-/** One thumbs button that opens 좋아요 / 별로예요; choosing the current rating again withdraws it. */
-function ChatFeedbackButton({ rating, copy, onRate }: {
+function ChatFeedbackButtons({ rating, copy, onRate }: {
   readonly rating: ChatFeedback | null;
   readonly copy: ChatCopy;
   readonly onRate: (rating: ChatFeedback | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [below, setBelow] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const menuId = useId();
-
-  // The menu's own key handler closes on Escape and refocuses the button.
-  useDismissOnOutsidePress(open, () => setOpen(false), [rootRef], { escape: false });
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const trigger = triggerRef.current;
-    // Opens above the button like Codex, unless the answer sits too close to the top to fit.
-    if (trigger) setBelow(trigger.getBoundingClientRect().top - scrollAreaTop(trigger) < FEEDBACK_MENU_ROOM);
-    itemRefs.current[rating === "bad" ? 1 : 0]?.focus({ preventScroll: true });
-  }, [open, rating]);
-
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    if (refocus) triggerRef.current?.focus({ preventScroll: true });
-  };
-  const choose = (value: ChatFeedback) => {
-    onRate(value === rating ? null : value);
-    close(true);
-  };
-  const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const items = itemRefs.current.filter((item): item is HTMLButtonElement => item !== null);
-    const index = items.findIndex((item) => item === document.activeElement);
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      items[(index + step + items.length) % items.length]?.focus();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close(true);
-    } else if (event.key === "Tab") {
-      close(false);
-    }
-  };
-  const label = rating ? copy.feedbackGiven(rating) : copy.feedback;
-
-  return (
-    <div className="chat-feedback" ref={rootRef}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={"chat-icon-action" + (rating ? " is-rated" : "") + (open ? " is-open" : "")}
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={() => (open ? close(false) : setOpen(true))}
-      >
-        {rating ? <ThumbIcon down={rating === "bad"} filled /> : <ThumbsIcon />}
-        {open ? null : <ChatTip side="bottom">{label}</ChatTip>}
-      </button>
-      <AnchoredPresence>{open ? (
-        <div className="chat-feedback__menu" id={menuId} role="menu" aria-label={copy.feedback} data-side={below ? "below" : "above"} onKeyDown={onMenuKeyDown}>
-          {(["good", "bad"] as const).map((value, index) => (
-            <button
-              key={value}
-              ref={(element) => { itemRefs.current[index] = element; }}
-              type="button"
-              role="menuitemradio"
-              aria-checked={rating === value}
-              className="chat-feedback__item"
-              onClick={() => choose(value)}
-            >
-              <ThumbIcon down={value === "bad"} filled={rating === value} />
-              <span>{value === "good" ? copy.feedbackGood : copy.feedbackBad}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}</AnchoredPresence>
-    </div>
-  );
+  return (["good", "bad"] as const).map((value) => {
+    const label = value === "good" ? copy.feedbackGood : copy.feedbackBad;
+    return <button key={value} type="button" className={"chat-icon-action" + (rating === value ? " is-rated" : "")}
+      aria-label={label} aria-pressed={rating === value}
+      onClick={() => onRate(rating === value ? null : value)}>
+      <ThumbIcon down={value === "bad"} filled={rating === value} />
+      <ChatTip side="bottom">{rating === value ? copy.feedbackGiven(value) : label}</ChatTip>
+    </button>;
+  });
 }
 
-function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, turnRef, screenContextClient, onForgetMemory }: {
+function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, turnRef, screenContextClient, onForgetMemory, errorActions, onOpenGuide, onNarrow }: {
   readonly screenContextClient?: ScreenContextClient;
   readonly onForgetMemory: (recordId: string) => Promise<void>;
   readonly turn: ChatTurn;
+  readonly errorActions: ReactNode;
+  readonly onOpenGuide?: (guide: ChatGuide) => void;
+  readonly onNarrow: (turn: ChatTurn) => void;
   readonly lang: ChatLanguage;
   readonly copy: ChatCopy;
   readonly onRetry: (turn: ChatTurn) => void;
@@ -540,6 +450,19 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
   readonly isLast: boolean;
   readonly turnRef?: RefObject<HTMLElement>;
 }) {
+  const recoveryCopy = CHAT_RECOVERY_COPY[lang];
+  const recovery = turn.recovery ?? chatRecoveryFor(turn.connection, turn.error);
+  const cliErrorDetail = {
+    record_connection: recoveryCopy.recordConnection,
+    model: copy.codexModelUnavailable,
+    organization: copy.claudeOrganizationRestricted,
+    sign_in: turn.connection === "codex" ? copy.codexSignedOut : copy.claudeSignedOut,
+    not_installed: turn.connection === "codex" ? copy.missingCodex : copy.missingClaude,
+    provider: recoveryCopy.providerError,
+  };
+  const errorDetail = turn.memorySensitive || turn.connection === "cloud"
+    ? turn.error || recoveryCopy.providerError : cliErrorDetail[recovery];
+  const lookup = turn.lookup === "empty" || turn.lookup === "unavailable" || turn.lookup === "partial" ? turn.lookup : null;
   const running = turn.status === "running";
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -566,6 +489,14 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
       <div className="chat-answer" aria-busy={running}>
         <ChatSteps turn={turn} lang={lang} copy={copy} />
         {turn.answer ? <ChatAnswerText text={turn.answer} /> : null}
+        {turn.status === "done" && lookup && <p className="chat-answer__note chat-answer__scope">
+          {recoveryCopy[lookup]}
+          {lookup === "partial" && isLast && <button type="button" className="settings-inline-link" onClick={() => onNarrow(turn)}>{recoveryCopy.narrow}</button>}
+        </p>}
+        {turn.status === "done" && turn.guide && onOpenGuide && <button type="button" className="settings-inline-link chat-answer__guide"
+          onClick={() => turn.guide && onOpenGuide(turn.guide)}>
+          {turn.guide === "automatic_close" ? recoveryCopy.closeSettings : recoveryCopy.exportSettings}
+        </button>}
         {isMemoryTurn(turn) ? <><ChatMemorySources tools={turn.tools} client={screenContextClient} korean={lang === "ko"} onForgetMemory={onForgetMemory} /><p className="chat-answer__note">{lang === "ko" ? "기억을 사용하는 임시 대화예요. 대화 기록과 제품 분석에 저장하지 않아요." : "This temporary memory conversation is not saved in history or product analytics."}</p></> : null}
         {running && !turn.answer ? (
           <p className="chat-answer__pending"><span>{turn.tools.length > 0 ? copy.thinking : copy.checking}</span></p>
@@ -578,8 +509,10 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
         ) : null}
         {turn.status === "error" ? (
           <div className="chat-answer__error" role="alert">
-            <p>{copy.errorPrefix}{turn.error ? " " + turn.error : ""}</p>
-            {canRetry ? <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={() => onRetry(turn)}>{copy.retry}</button> : null}
+            <div><p>{errorDetail || copy.errorPrefix}</p>
+              {turn.connection === "cloud" && (turn.charged ?? 0) > 0 && <p className="chat-answer__meta">{recoveryCopy.creditsSpent} · {copy.creditsUsed(turn.charged ?? 0)}</p>}
+            </div>
+            {errorActions}
           </div>
         ) : null}
         {turn.status === "done" && turn.answer ? (
@@ -593,7 +526,7 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
               <ChatTip side="bottom">{copied ? copy.copied : copy.copyAnswer}</ChatTip>
             </button>
             <span className="chat-sr-only" aria-live="polite">{copied ? copy.copied : ""}</span>
-            <ChatFeedbackButton
+            <ChatFeedbackButtons
               rating={turn.feedback === "good" || turn.feedback === "bad" ? turn.feedback : null}
               copy={copy}
               onRate={(rating) => onRate(turn, rating)}
@@ -658,12 +591,13 @@ export function groupChatConversations(conversations: readonly ChatConversation[
 
 type RunningTurn = { readonly requestId: string; readonly conversationId: string; readonly turnId: string };
 
-export function ChatPage({ client: providedClient, now = () => new Date(), projectNames, projects, cloudInvoke, watchCloudAccount = watchChatCloudAccount, screenContextClient, initialDraft, memory = true }: {
+export function ChatPage({ client: providedClient, now = () => new Date(), projectNames, projects, cloudInvoke, watchCloudAccount = watchChatCloudAccount, screenContextClient, initialDraft, onOpenGuide, memory = true }: {
   readonly screenContextClient?: ScreenContextClient;
   /** Work memory is a Dev-mode beta; without it Chat never starts a memory session or offers memory tasks. */
   readonly memory?: boolean;
   /** A question handed over from another page (the Memory page); it starts a new chat unsent. */
   readonly initialDraft?: string;
+  readonly onOpenGuide?: (guide: ChatGuide) => void;
   readonly client?: ChatClient;
   readonly now?: () => Date;
   /** Active project names on this computer, used only to word a suggested task. */
@@ -936,11 +870,11 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     : cloudStatus?.kind === "ready" ? cloudStatus.defaultModel : "sonnet";
   const cloudModelLabel = cloudModels.find((model) => model.key === cloudModel)?.label ?? cloudModel;
   const cloudReady = cloudStatus?.kind === "ready" && cloudStatus.available;
-  const connectionReady = connection === "cloud" ? cloudReady : providerReady;
   // A CLI that is installed but signed out still answers "installed"; say so
   // before the question fails, and look again when the person comes back.
   const signedOut = (provider: ChatProvider) => availability(provider)?.installed === true && availability(provider)?.signedIn === false;
   const selectedSignedOut = selectedProvider !== null && signedOut(selectedProvider);
+  const connectionReady = connection === "cloud" ? cloudReady : providerReady && !selectedSignedOut;
   useEffect(() => {
     if (!selectedSignedOut) return undefined;
     const refresh = () => setStatusVersion((version) => version + 1);
@@ -949,7 +883,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
   }, [selectedSignedOut]);
 
   /** Ask a typed question, or run a suggested task (its title shows, its fuller prompt is sent). */
-  const ask = useCallback(async (questionText: string, task?: Pick<ChatTask, "title" | "prompt" | "requiresMemory"> & { readonly attachments?: readonly ChatAttachmentMeta[]; readonly requestWithoutDocuments?: string; readonly referenceTime?: string }) => {
+  const ask = useCallback(async (questionText: string, task?: Pick<ChatTask, "title" | "prompt" | "requiresMemory"> & { readonly attachments?: readonly ChatAttachmentMeta[]; readonly requestWithoutDocuments?: string; readonly referenceTime?: string; readonly retryConnection?: ChatConnection; readonly automatic?: boolean; readonly retry?: boolean; readonly expectsRecords?: boolean }) => {
+    const attemptConnection = task?.retryConnection ?? connection;
     const question = (task ? task.title : questionText).trim();
     const typedRequest = (task ? task.prompt : questionText).trim();
     if (!question || !typedRequest || running) return;
@@ -959,7 +894,9 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
       ? { prompt: typedRequest, attachments: [...task.attachments] }
       : composeChatRequest(typedRequest, pendingAttachments.flatMap((item) => (item.attachment ? [item.attachment] : [])));
     const request = composed.prompt;
-    if (connection === "cloud" && !cloudReady) return;
+    if (attemptConnection === "cloud" ? !cloudReady : status?.providers.some((provider) =>
+      provider.provider === attemptConnection && provider.signedIn === false
+    )) return;
     if (startingMemory.current) return;
     startingMemory.current = true;
     let memoryError: string | null = null;
@@ -985,10 +922,10 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     const history = existing?.turns ?? [];
     const startedAt = now().toISOString();
     const referenceTime = task?.referenceTime && Number.isFinite(Date.parse(task.referenceTime)) ? task.referenceTime : offsetTimestamp(now());
-    const cliChoice: ChatCliSelection | null = connection === "cloud" ? null : cliChoices[connection];
-    const automaticModel = connection === "codex" && cliChoice?.model === CODEX_AUTOMATIC_MODEL;
-    const cliChoiceLabel = connection === "cloud" || !cliChoice ? null : [
-      automaticModel ? copy.cliAutomaticModel : CHAT_CLI_MODELS[connection].find((option) => option.id === cliChoice.model)?.label ?? cliChoice.model,
+    const cliChoice: ChatCliSelection | null = attemptConnection === "cloud" ? null : cliChoices[attemptConnection];
+    const automaticModel = attemptConnection === "codex" && (task?.automatic === true || cliChoice?.model === CODEX_AUTOMATIC_MODEL);
+    const cliChoiceLabel = attemptConnection === "cloud" || !cliChoice ? null : [
+      automaticModel ? copy.cliAutomaticModel : CHAT_CLI_MODELS[attemptConnection].find((option) => option.id === cliChoice.model)?.label ?? cliChoice.model,
       CHAT_CLI_EFFORT_LABELS[cliChoice.effort],
     ].join(" · ");
     const turn: ChatTurn = {
@@ -997,8 +934,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
       ...(composed.attachments.length > 0 ? {
         attachments: composed.attachments,
         requestWithoutDocuments: task?.attachments ? task.requestWithoutDocuments ?? question : typedRequest,
-      } : {}), connection,
-      ...(connection === "cloud" ? { model: cloudModelLabel } : cliChoiceLabel ? { model: cliChoiceLabel } : {}), status: "running",
+      } : {}), connection: attemptConnection,
+      ...(attemptConnection === "cloud" ? { model: cloudModelLabel } : cliChoiceLabel ? { model: cliChoiceLabel } : {}), status: "running",
       notes: [], answer: "", tools: [], error: null, startedAt, referenceTime, finishedAt: null,
     };
     if (history.length === 0) composerStartTop.current = composerRef.current?.getBoundingClientRect().top ?? null;
@@ -1021,11 +958,21 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     const detail = readAiPrivacyRequestSettings().optional.windowTitle ? "titles" : "safe";
     // The latest state of this turn, kept here because state updaters run later
     // and the finished turn is what gets recorded.
-    const supportOperation = beginSupportOperation(connection);
+    const supportOperation = beginSupportOperation(attemptConnection);
     let supportError: string | null = null;
     let supportExitCode: number | null = null;
     let supportHttpStatus: number | null = null;
     let latest: ChatTurn = turn;
+    const attempt = task?.retry ? "retry" : history.length === 0 ? "first" : "follow_up";
+    const reportAttempt = client.kind === "native" && !turn.memorySensitive;
+    if (reportAttempt) capturePostHogEvent("chat_attempt", { connection: attemptConnection, attempt, stage: "started" });
+    const expectsRecords = Boolean(task?.expectsRecords && !task.requiresMemory);
+    const answerOutcome = (raw: string, tools: readonly ChatToolStep[], limited = false) => {
+      const marker = chatAnswerMarker(raw);
+      const lookup = chatLookupOutcome(tools, limited ? "partial" : marker, expectsRecords);
+      const guide = tools.length === 0 && (marker === "automatic_close" || marker === "export_records") ? marker : undefined;
+      return { lookup, guide };
+    };
     const progress = (patch: Partial<ChatTurn>) => {
       supportOperation.firstResponse();
       if (turn.memorySensitive && memoryGuard.invalidated) return;
@@ -1039,7 +986,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     };
     try {
       if (memoryError) throw new Error(memoryError);
-      if (connection === "cloud") {
+      if (attemptConnection === "cloud") {
         cancelledCloudRef.current = null;
         const result = await runChatCloudTurn({
           turnId: turn.id,
@@ -1052,7 +999,10 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
           runTool: (call) => client.runTool(call),
           isCancelled: () => cancelledCloudRef.current === requestId || (Boolean(memorySession) && memoryGuard.invalidated),
           invoke: cloudInvoke,
-          onProgress: (step) => progress({ notes: step.notes, tools: step.tools, charged: step.charged }),
+          onProgress: (step) => {
+            progress({ notes: step.notes, tools: step.tools, charged: step.charged });
+            if (step.credits) setCloudStatus((current) => current?.kind === "ready" && step.credits ? { ...current, credits: step.credits } : current);
+          },
         });
         const { answer, suggestions } = splitAnswerSuggestions(result.answer, recentSuggestions);
         const failed = !result.cancelled && !answer;
@@ -1065,11 +1015,12 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
           tools: result.tools.map((step) => (step.status === "running" ? { ...step, status: "failed" } : step)),
           charged: result.charged,
           status: result.cancelled ? "cancelled" : failed ? "error" : "done",
-          error: failed ? copy.errorPrefix : null,
+          error: failed ? copy.cloudUnavailable : null,
+          ...(!failed && !result.cancelled ? answerOutcome(result.answer, result.tools, result.limited) : {}),
           finishedAt: now().toISOString(),
         }));
       } else {
-        const provider: ChatProvider = connection;
+        const provider: ChatProvider = attemptConnection;
         const prompt = buildChatPrompt(history, request);
         let stream = EMPTY_CHAT_STREAM;
         const exit = await client.send({
@@ -1087,15 +1038,12 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
         const { notes, answer: rawAnswer } = chatStreamAnswer(stream);
         const { answer, suggestions } = splitAnswerSuggestions(rawAnswer, recentSuggestions);
         const failed = !exit.cancelled && (exit.code !== 0 || stream.terminalError || !answer);
-        let error = stream.error ?? lastMeaningfulLine(exit.stderrTail);
-        if (stream.organizationRestricted) {
-          error = copy.claudeOrganizationRestricted;
-        } else if (provider === "codex" && !automaticModel && error?.includes("model is not supported when using Codex with a ChatGPT account")) {
-          error = copy.codexModelUnavailable;
-        } else if (failed && error && CLI_SIGNED_OUT.test(error)) {
-          error = provider === "codex" ? copy.codexSignedOut : copy.claudeSignedOut;
-          setStatusVersion((version) => version + 1);
-        }
+        const streamReason = chatRecoveryFor(provider, stream.error, stream.organizationRestricted);
+        const reason = streamReason === "provider" ? chatRecoveryFor(provider, exit.stderrTail) : streamReason;
+        const error = reason === "model" ? copy.codexModelUnavailable : reason === "organization" ? copy.claudeOrganizationRestricted
+          : reason === "sign_in" ? (provider === "codex" ? copy.codexSignedOut : copy.claudeSignedOut) : null;
+        if (failed) supportError = reason;
+        if (failed && reason === "sign_in") setStatusVersion((version) => version + 1);
         // A stopped turn keeps what it had written as the progress notes it was
         // shown as; its last line is often only "I'll check…", never an answer.
         const unfinished = failed || exit.cancelled;
@@ -1107,12 +1055,15 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
           tools: stream.tools.map((step) => (step.status === "running" ? { ...step, status: failed || exit.cancelled ? "failed" : "done" } : step)),
           status: exit.cancelled ? "cancelled" : failed ? "error" : "done",
           error: failed ? error : null,
+          ...(failed ? { recovery: reason } : {}),
+          ...(!unfinished ? answerOutcome(rawAnswer, stream.tools) : {}),
           finishedAt: now().toISOString(),
         }));
       }
     } catch (error) {
       supportHttpStatus = error instanceof ChatCloudError ? error.httpStatus : null;
-      supportError = error instanceof ChatCloudError ? error.code : memoryError ? "memory_unavailable" : "provider";
+      const recovery = chatRecoveryFor(attemptConnection, errorMessage(error));
+      supportError = error instanceof ChatCloudError ? error.code : memoryError ? "memory_unavailable" : recovery;
       if (error instanceof ChatCloudError && error.credits) {
         const credits = error.credits;
         setCloudStatus((current) => (current?.kind === "ready" ? { ...current, credits } : current));
@@ -1120,11 +1071,22 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
       finish((current) => ({
         ...current,
         status: "error",
-        error: error instanceof ChatCloudError ? cloudErrorMessage(error, copy, cloudModelLabel) : errorMessage(error) || null,
+        recovery,
+        narrowQuestion: error instanceof ChatCloudError && (error.code === "too_many_steps" || error.code === "turn_budget"),
+        tools: current.tools.map((tool) => tool.status === "running" ? { ...tool, status: "failed" } : tool),
+        error: error instanceof ChatCloudError ? (error.code === "turn_budget" ? CHAT_RECOVERY_COPY[lang].budgetReached : cloudErrorMessage(error, copy, cloudModelLabel)) : memoryError
+          ?? (recovery === "sign_in" ? (attemptConnection === "codex" ? copy.codexSignedOut : copy.claudeSignedOut) : null),
         finishedAt: now().toISOString(),
       }));
     } finally {
       supportOperation.finish(latest.status === "done" ? "done" : latest.status === "cancelled" || memoryGuard.invalidated ? "cancelled" : "error", supportError ?? (latest.status === "error" ? "provider" : null), latest.tools.length, supportExitCode, supportHttpStatus);
+      if (reportAttempt && latest.status !== "running") {
+        capturePostHogEvent("chat_attempt", {
+          connection: attemptConnection, attempt, stage: "finished", outcome: latest.status,
+          lookup: latest.lookup ?? (latest.tools.length || latest.recovery === "record_connection" ? "unavailable" : "not_requested"),
+          error_code: CHAT_ATTEMPT_ERRORS.find((code) => code === supportError),
+        });
+      }
       setRunning(null);
       if (memorySession) void client.endMemory?.(memorySession).catch(() => undefined);
       // Kept for product improvement only while "Share chats to improve Drifty" is on.
@@ -1132,7 +1094,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
         savedTurnsRef.current.set(latest.id, recordChatTurn({ conversationId: conversation.id, turn: latest, language: lang, appVersion: BUILD_INFO.version || null }, cloudInvoke));
       }
     }
-  }, [activeId, beginMemory, cliChoices, client, pendingAttachments, cloudInvoke, cloudModel, cloudModelLabel, cloudReady, connection, conversations, copy, lang, now, running, screenContextClient, t, updateTurn]);
+  }, [activeId, beginMemory, cliChoices, client, pendingAttachments, cloudInvoke, cloudModel, cloudModelLabel, cloudReady, connection, conversations, copy, lang, now, running, screenContextClient, status?.providers, t, updateTurn]);
 
   const addFiles = (files: readonly ChatFileSource[]) => {
     if (files.length === 0) return;
@@ -1174,22 +1136,61 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     });
   }, [client]);
 
-  const retry = (turn: ChatTurn) => {
+  const retry = (turn: ChatTurn, route?: ChatConnection, automatic = false) => {
+    if (route) setConnection(route);
+    if (automatic) setCliChoices((current) => ({ ...current, codex: { ...current.codex, model: CODEX_AUTOMATIC_MODEL } }));
     void ask(turn.question, {
       title: turn.question, prompt: turn.prompt ?? turn.question, requiresMemory: isMemoryTurn(turn),
       referenceTime: turn.referenceTime ?? turn.startedAt,
       attachments: turn.attachments ?? [], requestWithoutDocuments: turn.requestWithoutDocuments ?? turn.question,
+      retry: true, retryConnection: route, automatic, expectsRecords: Boolean(turn.lookup && turn.lookup !== "not_requested"),
     });
+  };
+
+  const narrowQuestion = (turn: ChatTurn) => {
+    setDraft(turn.question);
+    inputRef.current?.focus();
+  };
+
+  const errorActions = (turn: ChatTurn) => {
+    const reason = turn.recovery ?? chatRecoveryFor(turn.connection, turn.error);
+    const ready = (route: ChatConnection) => route === "cloud" ? cloudReady : availability(route)?.installed === true
+      && !signedOut(route) && status?.toolsAvailable !== false;
+    const alternatives = (["codex", "claude", "cloud"] as const).filter((route) => route !== turn.connection && ready(route));
+    const alternative = reason === "record_connection" && status?.toolsAvailable === false ? undefined : alternatives[0];
+    const action = (label: string, onClick: () => void, checking = false) => (
+      <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={onClick} disabled={checking}>{label}</button>
+    );
+    const copyExtra = CHAT_RECOVERY_COPY[lang];
+    if (running) return null;
+    return <div className="chat-answer__recovery">
+      {turn.narrowQuestion ? action(copyExtra.narrow, () => narrowQuestion(turn))
+        : reason === "model" ? action(copyExtra.automatic, () => retry(turn, "codex", true), !ready("codex"))
+        : reason === "record_connection" || reason === "not_installed" || reason === "sign_in"
+          ? action(copy.checkAgain, recheckConnection, statusChecking) : null}
+      {!turn.narrowQuestion && reason !== "model" && reason !== "organization" && ready(turn.connection)
+        ? action(copy.retry, () => retry(turn, turn.connection)) : null}
+      {alternative && !turn.narrowQuestion && !turn.memorySensitive
+        && action(copyExtra.switchTo.replace("%s", copy[alternative]) + (alternative === "cloud" ? " (" + copy.connectionDescription("cloud") + ")" : ""), () => retry(turn, alternative))}
+    </div>;
   };
 
   // The rating stays with the chat on this computer; with chat sharing on it
   // also goes to the saved turn, after that turn's own save has finished.
+  const pendingRatings = useRef(new Map<string, Promise<void>>());
   const rate = (turn: ChatTurn, rating: ChatFeedback | null) => {
     if (!active) return;
     updateTurn(active.id, turn.id, (current) => ({ ...current, feedback: rating ?? undefined }));
     if (!readChatImprovementEnabled()) return;
     const saved = savedTurnsRef.current.get(turn.id) ?? Promise.resolve(true);
-    void saved.then(() => sendChatTurnFeedback(turn.id, rating, cloudInvoke));
+    const previous = pendingRatings.current.get(turn.id) ?? Promise.resolve();
+    const pending = previous.then(async () => {
+      if (await saved && readChatImprovementEnabled()) await sendChatTurnFeedback(turn.id, rating, cloudInvoke);
+    });
+    pendingRatings.current.set(turn.id, pending);
+    void pending.finally(() => {
+      if (pendingRatings.current.get(turn.id) === pending) pendingRatings.current.delete(turn.id);
+    });
   };
 
   const slashQuery = draft.startsWith("/") ? draft.slice(1) : null;
@@ -1201,7 +1202,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
   const runTask = (task: ChatTask) => {
     setTaskIndex(0);
     if (!connectionReady) return;
-    void ask(task.title, task);
+    void ask(task.title, { ...task, expectsRecords: true });
   };
 
   const closeMenu = () => {
@@ -1424,7 +1425,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
                             <span className="chat-list__title">{conversation.title}</span>
                             <span className="chat-list__date">{listWhen(group.key, conversation.updatedAt)}</span>
                           </button>
-                          <button type="button" className="chat-list__delete" aria-label={copy.deleteConversation} onClick={() => deleteConversation(conversation.id)} disabled={running?.conversationId === conversation.id}>
+                          <button type="button" className="chat-list__delete" aria-label={CHAT_RECOVERY_COPY[lang].deleteHere} title={CHAT_RECOVERY_COPY[lang].deleteHere} onClick={() => deleteConversation(conversation.id)} disabled={running?.conversationId === conversation.id}>
                             <svg viewBox="0 0 16 16" width={12} height={12} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
                           </button>
                         </li>
@@ -1433,6 +1434,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
                   </div>
                 ))}
               </div>
+              {conversations.length > 0 && <p className="chat-history__scope">{CHAT_RECOVERY_COPY[lang].deleteScope}</p>}
             </div>
           ) : null}</AnchoredPresence>
         </div>
@@ -1462,6 +1464,9 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
                         lang={lang}
                         copy={copy}
                         onRetry={retry}
+                        errorActions={turn.status === "error" ? errorActions(turn) : null}
+                        onOpenGuide={onOpenGuide}
+                        onNarrow={narrowQuestion}
                         onRate={rate}
                         canRetry={!running && connectionReady}
                         isLast={isLast}
@@ -1673,7 +1678,11 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
                 )}
               </div>
             </div>
-            {statusLine && !showConnectionRecovery ? <p className="chat-usage">{statusLine}</p> : null}
+            {statusLine && !showConnectionRecovery ? <p className="chat-usage">
+              {statusLine}
+              {selectedSignedOut && <button type="button" className="settings-inline-link" disabled={statusChecking}
+                onClick={recheckConnection}>{copy.checkAgain}</button>}
+            </p> : null}
           </form>
           {isEmpty && recommendationsReady ? (
             <ul className="chat-tasks" aria-label={copy.tasks}>

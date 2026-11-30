@@ -425,9 +425,16 @@ describe("Chat page", () => {
   });
 
   it("says a signed-out CLI needs a sign-in before anything is asked", async () => {
-    const { client } = fakeClient({ ...READY, providers: [{ provider: "codex", installed: true, version: "codex-cli 0.162.0", signedIn: false }, { provider: "claude", installed: true, version: "2.1.215", signedIn: true }] });
+    const { client, pending } = fakeClient({ ...READY, providers: [{ provider: "codex", installed: true, version: "codex-cli 0.162.0", signedIn: false }, { provider: "claude", installed: true, version: "2.1.215", signedIn: true }] });
     render(<LocalizationTestProvider language="en"><ChatPage client={client} /></LocalizationTestProvider>);
     expect(await screen.findByText(CHAT_COPY.en.codexSignedOut)).toBeTruthy();
+    const input = screen.getByRole<HTMLTextAreaElement>("textbox", { name: CHAT_COPY.en.placeholder });
+    fireEvent.change(input, { target: { value: "Keep my question" } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pending).toHaveLength(0);
+    expect(input.value).toBe("Keep my question");
+    expect(screen.getByRole("button", { name: "Check again", exact: true })).toBeTruthy();
     const menu = openPicker("Connection");
     expect(within(menu).getAllByText("Sign-in needed")).toHaveLength(1);
   });
@@ -528,8 +535,7 @@ describe("Chat page", () => {
     });
     expect(await screen.findByText(/Choose Automatic in the model menu and ask again/)).toBeTruthy();
     expect(pending).toHaveLength(1);
-    fireEvent.click(within(openPicker("Model")).getByRole("option", { name: "Automatic" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask with Automatic" }));
     await waitFor(() => expect(pending).toHaveLength(2));
     expect(pending[1].request).not.toHaveProperty("model");
     expect(pending[1].request.provider).toBe("codex");
@@ -538,6 +544,43 @@ describe("Chat page", () => {
       pending[1].finish({ code: 0, cancelled: false, stderrTail: "" });
     });
     expect(await screen.findByText("The records show 300 minutes of focus.")).toBeTruthy();
+  });
+
+  it("keeps a failed lookup's question and retries on an available connection", async () => {
+    const { client, pending } = fakeClient(BOTH_INSTALLED);
+    render(<LocalizationTestProvider language="en"><ChatPage client={client} /></LocalizationTestProvider>);
+    const chip = await screen.findByRole("button", { name: "Today so far" });
+    await waitFor(() => expect((chip as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(chip);
+    await waitFor(() => expect(pending).toHaveLength(1));
+    act(() => pending[0].finish({ code: 1, cancelled: false, stderrTail: "required MCP servers failed to initialize" }));
+    const error = await screen.findByRole("alert");
+    expect(error.textContent).toContain("Couldn't connect to your activity records.");
+    expect(error.textContent).not.toContain("MCP");
+    expect(within(error).getByRole("button", { name: "Check again" })).toBeTruthy();
+    fireEvent.click(within(error).getByRole("button", { name: "Ask with Claude Code" }));
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[1].request.provider).toBe("claude");
+    expect(pending[1].request.prompt).toBe(pending[0].request.prompt);
+  });
+
+  it("offers the actual settings destination when an answer matches a product guide", async () => {
+    const { client, pending } = fakeClient();
+    const onOpenGuide = vi.fn();
+    render(<LocalizationTestProvider language="en"><ChatPage client={client} onOpenGuide={onOpenGuide} /></LocalizationTestProvider>);
+    const input = await screen.findByLabelText("Ask about your records…");
+    await waitFor(() => expect((screen.getByRole("button", { name: "Today so far" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.change(input, { target: { value: "Can the pet close Instagram Reels?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0].request.instructions).toContain("Automatic close lives in Settings");
+    act(() => {
+      pending[0].onLine(message("guide", "Automatic close can close Reels when enabled.\n" + FENCE + "drifty-result\nautomatic_close\n" + FENCE));
+      pending[0].finish({ code: 0, cancelled: false, stderrTail: "" });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Open Companion & Alerts" }));
+    expect(onOpenGuide).toHaveBeenCalledWith("automatic_close");
+    expect(screen.queryByText("automatic_close")).toBeNull();
   });
 
   it("explains a Claude Code organization restriction even though the CLI is installed", async () => {
@@ -1001,20 +1044,17 @@ describe("Chat through Drifty Cloud", () => {
     expect(record.toolCalls).toEqual([{ name: "summary", arguments: { day: "2026-10-24" }, status: "done", result: "{\"ok\":true}" }]);
 
     // 좋아요 / 별로예요 rates the saved turn after its save; choosing it again withdraws the rating.
-    const rateAs = (name: string) => {
-      fireEvent.click(screen.getByRole("button", { name: /피드백 보내기|남겼어요/ }));
-      fireEvent.click(within(screen.getByRole("menu", { name: "피드백 보내기" })).getByRole("menuitemradio", { name }));
-    };
+    const rateAs = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
     rateAs("별로예요");
     await waitFor(() => expect(calls.filter((call) => call.action === "feedback")).toHaveLength(1));
     expect(calls.filter((call) => call.action === "feedback")[0]).toMatchObject({ turnId: record.turnId, rating: "bad" });
     expect(calls.findIndex((call) => call.action === "record")).toBeLessThan(calls.findIndex((call) => call.action === "feedback"));
-    expect(screen.getByRole("button", { name: "별로예요를 남겼어요" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "별로예요" }).getAttribute("aria-pressed")).toBe("true");
     expect(JSON.parse(window.localStorage.getItem("drifty.chat.conversations.v1") ?? "[]")[0].turns[0].feedback).toBe("bad");
     rateAs("별로예요");
     await waitFor(() => expect(calls.filter((call) => call.action === "feedback")).toHaveLength(2));
     expect(calls.filter((call) => call.action === "feedback")[1]).toMatchObject({ rating: null });
-    expect(screen.getByRole("button", { name: "피드백 보내기" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "별로예요" }).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("picks up a sign-in made while Chat is open", async () => {
@@ -1043,9 +1083,8 @@ describe("Chat through Drifty Cloud", () => {
     fireEvent.change(input, { target: { value: "어제 뭐 했어?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(screen.getByText("기록에 없어요.")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "피드백 보내기" }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "좋아요" }));
-    expect(screen.getByRole("button", { name: "좋아요를 남겼어요" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "좋아요" }));
+    expect(screen.getByRole("button", { name: "좋아요" }).getAttribute("aria-pressed")).toBe("true");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(calls.some((call) => call.action === "record" || call.action === "feedback")).toBe(false);
   });
@@ -1089,6 +1128,26 @@ describe("Chat through Drifty Cloud", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("이번 달 크레딧을 다 썼어요. 11월 15일에 다시 채워져요."));
     expect(screen.getByRole("alert").textContent).not.toContain("Haiku");
     expect(screen.getByText("Drifty Cloud 크레딧 3 남음 · 11월 15일 갱신")).toBeTruthy();
+  });
+
+  it("keeps the last Cloud charge visible and lets the user narrow the same question", async () => {
+    window.localStorage.setItem("drifty.chat.connection", "cloud");
+    const { client } = fakeClient();
+    const { invoke, calls } = cloud("active", [
+      { data: { content: [{ type: "tool_use", name: "summary", id: "first", input: {} }], stopReason: "tool_use", turnCharged: 20 } },
+      { status: 422, data: { code: "turn_budget", turnCharged: 30 } },
+    ]);
+    render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
+    const input = await screen.findByLabelText("기록에 대해 물어보세요…") as HTMLTextAreaElement;
+    await screen.findByText(/크레딧 742 남음/);
+    fireEvent.change(input, { target: { value: "지난달 활동을 전부 비교해줘" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("30 크레딧");
+    expect(calls.filter((call) => call.action === "step")[1].finalize).toBe(true);
+    fireEvent.click(within(alert).getByRole("button", { name: "질문 좁히기" }));
+    expect(input.value).toBe("지난달 활동을 전부 비교해줘");
+    expect(document.activeElement).toBe(input);
   });
 
   it("does not promise a refill when a trial's one-time credits run out", async () => {
@@ -1215,7 +1274,7 @@ describe("past chats", () => {
     } else {
       const item = within(history()).getByText(source).closest("li");
       if (!item) throw new Error("Missing source chat in history");
-      fireEvent.click(within(item).getByRole("button", { name: "대화 삭제" }));
+      fireEvent.click(within(item).getByRole("button", { name: "이 기기에서 대화 삭제" }));
       fireEvent.click(screen.getByRole("button", { name: "대화 기록" }));
     }
     await act(async () => { finishReading("ATLAS_R2_LATE_READ"); });
@@ -1271,7 +1330,7 @@ describe("past chats", () => {
     renderChat();
     fireEvent.click(await screen.findByRole("button", { name: "대화 기록" }));
     const panel = screen.getByRole("dialog", { name: "대화 기록" });
-    fireEvent.click(within(panel).getAllByRole("button", { name: "대화 삭제" })[1]);
+    fireEvent.click(within(panel).getAllByRole("button", { name: "이 기기에서 대화 삭제" })[1]);
     expect(within(panel).queryByText("이번 주 회고")).toBeNull();
     const kept = JSON.parse(window.localStorage.getItem("drifty.chat.conversations.v1") ?? "[]") as ChatConversation[];
     expect(kept.map((conversation) => conversation.id)).toEqual(["c1"]);

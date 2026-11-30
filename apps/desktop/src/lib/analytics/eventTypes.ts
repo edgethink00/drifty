@@ -33,6 +33,12 @@ import type {
   GITHUB_STAR_PROMPT_METHODS,
   GITHUB_STAR_PROMPT_PLACEMENTS,
   USAGE_MILESTONE_IDS,
+  CHAT_ATTEMPT_CONNECTIONS,
+  CHAT_ATTEMPT_KINDS,
+  CHAT_ATTEMPT_STAGES,
+  CHAT_ATTEMPT_OUTCOMES,
+  CHAT_ATTEMPT_LOOKUPS,
+  CHAT_ATTEMPT_ERRORS,
   CLOUD_AUTH_ACTIONS,
   CLOUD_AUTH_METHODS,
   COUNT_BUCKETS,
@@ -187,6 +193,14 @@ export type PostHogEventPropertiesByName = {
     readonly action: (typeof GITHUB_STAR_PROMPT_ACTIONS)[number];
     readonly placement: (typeof GITHUB_STAR_PROMPT_PLACEMENTS)[number];
     readonly method: (typeof GITHUB_STAR_PROMPT_METHODS)[number];
+  };
+  readonly chat_attempt: {
+    readonly connection: (typeof CHAT_ATTEMPT_CONNECTIONS)[number];
+    readonly attempt: (typeof CHAT_ATTEMPT_KINDS)[number];
+    readonly stage: (typeof CHAT_ATTEMPT_STAGES)[number];
+    readonly outcome?: (typeof CHAT_ATTEMPT_OUTCOMES)[number];
+    readonly lookup?: (typeof CHAT_ATTEMPT_LOOKUPS)[number];
+    readonly error_code?: (typeof CHAT_ATTEMPT_ERRORS)[number];
   };
   readonly day_review_notification: {
     readonly outcome: (typeof DAY_REVIEW_NOTIFICATION_OUTCOMES)[number];
