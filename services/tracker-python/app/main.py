@@ -2234,7 +2234,8 @@ def save_project_window_assignments(payload: dict):
 
 def get_project_window_assignments(payload: dict):
     start, end = day_bounds(payload)
-    return response(True, database().get_project_window_assignments(start, end))
+    with _definition_read_database() as db:
+        return response(True, db.get_project_window_assignments(start, end))
 
 
 def get_activity_block_labels(payload: dict):

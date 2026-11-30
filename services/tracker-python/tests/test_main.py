@@ -126,6 +126,23 @@ class TrackerMainTests(unittest.TestCase):
                 "targetKind": "app", "targetValue": "fixture.app",
                 "category": "Work", "productivity": "focus",
             })
+            started_at = "2026-11-30T09:00:00+00:00"
+            ended_at = "2026-11-30T09:05:00+00:00"
+            db.insert_segment({
+                "started_at": started_at, "ended_at": ended_at, "duration_seconds": 300, "app_name": "Fixture editor",
+            })
+            with db.connect() as connection:
+                segment_id = connection.execute("SELECT id FROM activity_segments").fetchone()["id"]
+            db.save_project_assignments([{"segmentId": segment_id, "projectId": project["id"]}])
+            db.save_project_window_assignments([{
+                "windowId": "fixture-window", "windowStartedAt": started_at, "windowEndedAt": ended_at,
+                "durationSeconds": 300, "projectId": project["id"],
+                "segmentOverlaps": [{"segmentId": str(segment_id), "durationSeconds": 300}],
+            }])
+            assignments = db.get_project_assignments()
+            window_assignments = db.get_project_window_assignments()
+            self.assertEqual(len(assignments), 1)
+            self.assertEqual(len(window_assignments), 1)
             db.close()
             with closing(sqlite3.connect(path)) as connection:
                 self.assertEqual(connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0], "delete")
@@ -136,7 +153,8 @@ class TrackerMainTests(unittest.TestCase):
                 try:
                     self.assertEqual(tracker_main.get_classification_rules({})["data"], [rule])
                     self.assertEqual(tracker_main.get_projects({})["data"], [project])
-                    self.assertEqual(tracker_main.get_project_assignments({})["data"], [])
+                    self.assertEqual(tracker_main.get_project_assignments({})["data"], assignments)
+                    self.assertEqual(tracker_main.get_project_window_assignments({})["data"], window_assignments)
                     self.assertIsNone(tracker_main._DATABASE_CACHE)
                     with self.assertRaises(sqlite3.OperationalError) as raised:
                         tracker_main.save_project({"name": "Must remain unwritten"})
