@@ -116,6 +116,38 @@ class BrowserContentSettingsFailureTests(unittest.TestCase):
 
 
 class TrackerMainTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "requires the Windows read-only file attribute")
+    def test_cold_rule_and_project_reads_work_on_readonly_database(self) -> None:
+        with temp_dir_closing_databases() as tmp:
+            path = Path(tmp) / "tracker.sqlite3"
+            db = TrackerDatabase(path, perform_maintenance=False)
+            project = db.save_project({"name": "Fixture project"})
+            rule = db.save_classification_rule({
+                "targetKind": "app", "targetValue": "fixture.app",
+                "category": "Work", "productivity": "focus",
+            })
+            db.close()
+            with closing(sqlite3.connect(path)) as connection:
+                self.assertEqual(connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0], "delete")
+            original_bytes = path.read_bytes()
+            original_inode = path.stat().st_ino
+            with patch.object(tracker_main, "DB_PATH", path), patch.object(tracker_main, "_DATABASE_CACHE", None):
+                path.chmod(stat.S_IREAD)
+                try:
+                    self.assertEqual(tracker_main.get_classification_rules({})["data"], [rule])
+                    self.assertEqual(tracker_main.get_projects({})["data"], [project])
+                    self.assertEqual(tracker_main.get_project_assignments({})["data"], [])
+                    self.assertIsNone(tracker_main._DATABASE_CACHE)
+                    with self.assertRaises(sqlite3.OperationalError) as raised:
+                        tracker_main.save_project({"name": "Must remain unwritten"})
+                    self.assertEqual(raised.exception.sqlite_errorcode, sqlite3.SQLITE_READONLY)
+                    self.assertEqual(path.read_bytes(), original_bytes)
+                    self.assertEqual(path.stat().st_ino, original_inode)
+                finally:
+                    path.chmod(stat.S_IREAD | stat.S_IWRITE)
+                self.assertTrue(tracker_main.save_project({"name": "Writable again"})["ok"])
+                self.assertEqual(path.stat().st_ino, original_inode)
+
     def test_requests_do_not_bootstrap_another_database_while_capture_is_unconfirmed(self) -> None:
         commands = (
             ("get_live_tail", {"day": "2026-11-08"}),

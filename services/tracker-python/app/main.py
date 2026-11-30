@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 import traceback
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
@@ -442,6 +442,23 @@ def database(*, daemon_bootstrap: bool = False, process_deadline: float | None =
         _DATABASE_CACHE = TrackerDatabase(DB_PATH, pin_request_file=not daemon_bootstrap)
     _require_cached_request_file(process_deadline=process_deadline)
     return _DATABASE_CACHE
+
+
+@contextmanager
+def _definition_read_database():
+    """Keep existing rules and projects readable when Windows cannot initialize WAL."""
+    try:
+        db = database()
+    except sqlite3.OperationalError as error:
+        if sys.platform != "win32" or getattr(error, "sqlite_errorcode", None) != sqlite3.SQLITE_READONLY:
+            raise
+        # These callers only query existing tables. Never cache this handle:
+        # restoring write access must let the next mutation open normally.
+        with closing(TrackerDatabase(DB_PATH, read_only=True, pin_request_file=True)) as read_only:
+            yield read_only
+            read_only.require_named_request_file()
+    else:
+        yield db
 
 
 def _require_cached_request_file(*, process_deadline: float | None = None, verify_cold: bool = True) -> None:
@@ -1827,7 +1844,8 @@ def get_reusable_ai_classifications(payload: dict):
 
 
 def get_classification_rules(payload: dict):
-    return response(True, database().get_classification_rules())
+    with _definition_read_database() as db:
+        return response(True, db.get_classification_rules())
 
 
 def save_classification_rule(payload: dict):
@@ -2123,7 +2141,8 @@ def get_agent_concurrency_peak(payload: dict):
 
 
 def get_projects(payload: dict):
-    return response(True, database().get_projects())
+    with _definition_read_database() as db:
+        return response(True, db.get_projects())
 
 
 def save_project(payload: dict):
@@ -2180,7 +2199,8 @@ def save_project_assignments(payload: dict):
 
 def get_project_assignments(payload: dict):
     start, end = day_bounds(payload)
-    return response(True, database().get_project_assignments(start, end))
+    with _definition_read_database() as db:
+        return response(True, db.get_project_assignments(start, end))
 
 
 def save_project_window_assignments(payload: dict):
