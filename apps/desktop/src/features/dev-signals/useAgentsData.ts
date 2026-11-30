@@ -153,7 +153,7 @@ function toDaySource(
           : (reposByKey.get(turn.cwdKey)?.split("/").filter(Boolean).pop() ?? ""))
       : "";
     if (span) {
-      turns.push([span[0], span[1], turn.provider, turnRepo, turn.model ?? "", turn.totalTokens ?? 0]);
+      turns.push([span[0], span[1], turn.provider, turnRepo, turn.model ?? "", turn.totalTokens ?? 0, turn.sessionKey]);
       // totalTokens is cumulative within a session; the session's figure is its max.
       tokensBySession.set(turn.sessionKey, Math.max(tokensBySession.get(turn.sessionKey) ?? 0, turn.totalTokens ?? 0));
     }

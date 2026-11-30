@@ -1,0 +1,762 @@
+/* Agents analysis page (AgentsPage.tsx, AgentsAnalysisViews.tsx).
+   The page fills the content panel like the Calendar Day: the header keeps
+   its size, the chart takes the rest of the main column, and the Breakdown
+   keeps to that height and scrolls inside. */
+
+.content--agents:has(.page--agents-view) {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  border-radius: var(--content-panel-radius);
+}
+
+.content--agents:has(.page--agents-view) > .page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.page--agents-view > .agents-view-grid {
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.agents-view-grid .day-split__main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.agents-view-grid .week-v2-side {
+  align-self: stretch;
+  contain: size;
+}
+
+.agents-view-grid.week-v2-grid--side-open .week-v2-side__content {
+  position: static;
+  height: 100%;
+  overflow-y: auto;
+  grid-auto-rows: max-content;
+}
+
+/* ── Shared frame ─────────────────────────────────────────────────────── */
+
+.agents-view {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.agents-view__frame {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* More columns to the right: a neutral edge, never a colour wash. */
+.agents-view__frame::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 28px;
+  border-radius: 0 var(--block-radius) var(--block-radius) 0;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--text) 7%, transparent));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.agents-view__frame--more::after {
+  opacity: 1;
+}
+
+.agents-view__scroller {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  border-radius: var(--block-radius);
+  background: var(--calendar-plot-surface);
+  overscroll-behavior: contain;
+}
+
+.agents-view__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: 6px;
+  color: var(--text-soft);
+  font-size: var(--type-caption-size);
+}
+
+.agents-view__key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agents-view__key-rail {
+  width: 3px;
+  height: 12px;
+  border-radius: 2px; /* token-exempt: a 3px rail keeps only a hint of rounding */
+  background: color-mix(in srgb, var(--text) 55%, var(--surface));
+}
+
+.agents-view__key-rail--gap {
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--text) 55%, var(--surface)) 0 3px, transparent 3px 9px, color-mix(in srgb, var(--text) 55%, var(--surface)) 9px);
+}
+
+.agents-view__dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* ── Day: runs side by side ───────────────────────────────────────────── */
+
+.agents-view__table {
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  width: max-content;
+}
+
+.agents-view__head-row {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  background: var(--calendar-plot-surface);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.agents-view__corner,
+.agents-view__axis {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  flex: 0 0 44px;
+  width: 44px;
+  background: var(--calendar-plot-surface);
+}
+
+.agents-view__corner {
+  z-index: 6;
+}
+
+.agents-view__col-head {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 12px;
+}
+
+.agents-view__col-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--type-caption-size);
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.agents-view__col-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-view__col-meta {
+  color: var(--text-soft);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+}
+
+.agents-view__body {
+  position: relative;
+  display: flex;
+  background-image: linear-gradient(to bottom, var(--line) 0 1px, transparent 1px);
+  background-size: 100% var(--agents-hour-px);
+}
+
+.agents-view__hour {
+  position: absolute;
+  right: 8px;
+  color: var(--calendar-axis-text);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.agents-view__hour:first-child {
+  transform: translateY(4px);
+}
+
+.agents-view__col {
+  position: relative;
+  box-shadow: inset 1px 0 0 var(--line);
+}
+
+/* A run follows the Week calendar's pastel face: no border, text in its own hue. */
+.agents-view__run {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  margin: 0;
+  overflow: hidden;
+  padding: 4px 8px 4px 12px;
+  border: 0;
+  border-radius: var(--week-calendar-event-radius);
+  background: color-mix(in srgb, var(--agents-tone) var(--week-event-surface-tint, 35%), var(--surface));
+  color: color-mix(in srgb, var(--agents-tone) 58%, var(--text));
+  container-type: inline-size;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.agents-view__run:hover,
+.agents-view__run.is-selected {
+  background: color-mix(in srgb, var(--agents-tone) calc(var(--week-event-surface-tint, 35%) + 10%), var(--surface));
+}
+
+.agents-view__run.is-selected {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--agents-tone) 70%, var(--text));
+}
+
+.agents-view__run:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.agents-view__run--short {
+  justify-content: center;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.agents-view__run--sliver {
+  padding: 0;
+}
+
+.agents-view__run--sliver > :not(.agents-view__rail) {
+  display: none;
+}
+
+:root[data-theme="dark"] .agents-view__run {
+  color: color-mix(in srgb, var(--agents-tone) 30%, var(--text));
+}
+
+/* The working stretches: a thin rail at the block's left edge, broken where the agent waited for a prompt. */
+.agents-view__rail {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 4px;
+  z-index: 0;
+  width: 3px;
+  pointer-events: none;
+}
+
+.agents-view__rail > span {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border-radius: 2px; /* token-exempt: a 3px rail keeps only a hint of rounding */
+  background: color-mix(in srgb, var(--agents-tone) 80%, var(--text));
+}
+
+.agents-view__run-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: var(--type-caption-size);
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.agents-view__wide,
+.agents-view__narrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+
+.agents-view__narrow {
+  display: none;
+}
+
+.agents-view__narrow .agents-view__dot {
+  flex-basis: 6px;
+  width: 6px;
+  height: 6px;
+}
+
+.agents-view__run-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
+}
+
+.agents-view__run-meta,
+.agents-view__run-length {
+  position: relative;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--agents-tone) 45%, var(--text-soft));
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+:root[data-theme="dark"] .agents-view__run-meta,
+:root[data-theme="dark"] .agents-view__run-length {
+  color: color-mix(in srgb, var(--text) 68%, var(--agents-tone));
+}
+
+.agents-view__run-length {
+  margin-left: auto;
+}
+
+/* Narrow blocks lose text in steps instead of cutting a name:
+   ≥ 88px tool icon + name (+ length from 112px) · 44–88px dot + start time · < 44px face and rail only. */
+@container (max-width: 112px) {
+  .agents-view__run-length { display: none; }
+}
+
+@container (max-width: 88px) {
+  .agents-view__wide,
+  .agents-view__run-meta { display: none; }
+  .agents-view__narrow { display: flex; }
+}
+
+@container (max-width: 44px) {
+  .agents-view__run-title { display: none; }
+}
+
+.agents-view__tool .agents-hover-card__tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agents-view__tool .agents-hover-card__tool-icon-frame {
+  display: block;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  overflow: hidden;
+}
+
+.agents-view__tool .agents-hover-card__tool-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+
+:root[data-theme="dark"] .agents-view__tool .agents-hover-card__tool-icon--monochrome {
+  filter: invert(1);
+}
+
+.agents-view__run .agents-hover-card__tool-label {
+  display: none;
+}
+
+/* The chosen or pointed run's time across the whole plot. */
+.agents-view__band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 0;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 10%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--text) 10%, transparent);
+  pointer-events: none;
+}
+
+.agents-view__band--hover {
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  box-shadow: none;
+}
+
+/* ── Week: half-hour chart ────────────────────────────────────────────── */
+
+.agents-week {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 16px 16px 0;
+}
+
+.agents-week__grid {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-rows: auto repeat(7, minmax(40px, 1fr));
+  row-gap: 6px;
+  min-height: 0;
+}
+
+.agents-week__hours {
+  display: grid;
+  grid-template-columns: repeat(var(--agents-week-hours), minmax(0, 1fr));
+  container-type: inline-size;
+  color: var(--calendar-axis-text);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.agents-week__hours > span {
+  padding-bottom: 2px;
+  white-space: nowrap;
+}
+
+@container (max-width: 520px) {
+  .agents-week__hours > span:nth-child(2n) { visibility: hidden; }
+}
+
+.agents-week__row {
+  display: contents;
+}
+
+.agents-week__day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  column-gap: 6px;
+  row-gap: 1px;
+  margin-right: 8px;
+  padding: 4px 8px 4px 16px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agents-week__day:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.agents-week__day:disabled {
+  cursor: default;
+  opacity: 0.52;
+}
+
+.agents-week__day-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35em;
+}
+
+.agents-week__day-name strong {
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.agents-week__day-name small,
+.agents-week__day-meta,
+.agents-week__day-peak {
+  color: var(--text-soft);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.agents-week__row.is-today .agents-week__day-name :is(strong, small) {
+  color: var(--accent-strong, var(--accent));
+}
+
+.agents-week__day-meta {
+  grid-column: 1;
+}
+
+.agents-week__day-peak {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.agents-week__cells {
+  display: grid;
+  grid-template-columns: repeat(var(--agents-week-slots), minmax(0, 1fr));
+  overflow: hidden;
+  border-radius: 4px; /* token-exempt: half-hour cells are too small for the corner scale */
+  background: color-mix(in srgb, var(--text) 2.5%, var(--surface));
+}
+
+.agents-week__row.is-empty .agents-week__cells {
+  background: color-mix(in srgb, var(--text) 1.5%, var(--surface));
+}
+
+.agents-week__cell {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.agents-week__cell:disabled {
+  cursor: default;
+}
+
+.agents-week__cell:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.agents-week__cell:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.agents-week__cell.is-pinned {
+  z-index: 1;
+  outline: 2px solid color-mix(in srgb, var(--text) 70%, transparent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.agents-week__stack {
+  display: flex;
+  flex-direction: column-reverse;
+  align-self: end;
+  width: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.agents-view__week-legend {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ── Hover card and run rows ──────────────────────────────────────────── */
+
+.agents-view__hovercard {
+  pointer-events: none;
+  gap: 8px;
+}
+
+.agents-view__hover-sub {
+  margin: -2px 0 0;
+  padding: 0 2px;
+  color: var(--text-soft);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.agents-view__rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agents-view__rows-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 26px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-caption-size);
+  text-align: left;
+}
+
+button.agents-view__rows-row {
+  cursor: pointer;
+}
+
+button.agents-view__rows-row:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.agents-view__rows-repo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-view__rows-time {
+  color: var(--text-soft);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.agents-view__rows-more {
+  padding: 4px 2px 0 18px;
+  color: var(--text-soft);
+  font-size: var(--text-2xs);
+}
+
+/* ── Breakdown selection and footer ───────────────────────────────────── */
+
+.agents-view__detail {
+  display: grid;
+  gap: 8px;
+}
+
+.agents-view__detail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.agents-view__detail-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-view__detail-head .agents-hover-card__tool-label {
+  display: none;
+}
+
+.agents-view__close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.agents-view__close:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+}
+
+.agents-view__close svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.5;
+}
+
+.agents-view__detail-meta {
+  margin: -4px 0 0;
+  color: var(--text-soft);
+  font-size: var(--type-caption-size);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
+.agents-view__detail-meta + .agents-view__detail-meta {
+  margin-top: -6px;
+}
+
+.agents-view__rail-footer {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.agents-view__ssh {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--type-caption-size);
+  cursor: pointer;
+}
+
+.agents-view__ssh:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* ── Empty state ──────────────────────────────────────────────────────── */
+
+.agents-view__empty {
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+
+.agents-view__empty-body {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  width: min(100%, 420px);
+}
+
+.agents-view__empty-title {
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.agents-view__empty-text {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--type-caption-size);
+  line-height: 18px;
+}
+
+.agents-view__empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 4px;
+}
+
+.agents-view__empty-hint {
+  color: var(--text-soft);
+  font-size: var(--text-2xs);
+}
+

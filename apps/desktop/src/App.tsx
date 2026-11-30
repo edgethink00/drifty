@@ -15,7 +15,7 @@ import type { ProjectSaveResult } from "./features/projects/projectSaveResult";
 import type { ProjectDeleteResult } from "./features/projects/ProjectDeleteConfirmation";
 import { listen } from "@tauri-apps/api/event";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { ActivityCategory, ActivitySegment, AppIconMap, ClassificationMetrics, ClassificationOptions, ClassificationRuleInput, CurrentActivitySnapshot, DeveloperDiagnosticsSettings, DeviceTimelineFilter, DriftAlarmTrayStatus, FlowIntervalMinutes, HourBucket, ProductivityLabel, ProductivityShareMix, ProjectAssignmentRecord, ProjectInput, ProjectWindowAssignmentRecord, SiteDuration, TimelinePageCursor, TrackerStatus, UnclassifiedSegmentsQuery } from "@drifty/domain";
+import type { ActivityCategory, ActivitySegment, AppIconMap, ClassificationMetrics, ClassificationOptions, ClassificationRuleInput, CurrentActivitySnapshot, DeveloperDiagnosticsSettings, DeviceTimelineFilter, DriftAlarmTrayStatus, HourBucket, ProductivityLabel, ProductivityShareMix, ProjectAssignmentRecord, ProjectInput, ProjectWindowAssignmentRecord, SiteDuration, TimelinePageCursor, TrackerStatus, UnclassifiedSegmentsQuery } from "@drifty/domain";
 import {
   aggregateDeviceElapsedTime,
   clipDeviceElapsedTimeSegment,
@@ -227,8 +227,6 @@ import { NO_PROJECT_COLOR, projectColorMap, type ProjectLegendEntry } from "./fe
 import {
   DASHBOARD_SUMMARY_FLOW_INTERVAL_MINUTES,
   YOUR_DAY_FLOW_INTERVAL_MINUTES,
-  persistDashboardFlowIntervalMinutes,
-  resolveInitialDashboardFlowIntervalMinutes,
 } from "./features/flow-chart/flowChartDetailPreference";
 
 import { buildDebugLogPayload, readRecentEnhancedContextDebugEvents, type AiDebugLogInput, type DeviceSyncDebugInput } from "./features/settings/debugLog";
@@ -921,10 +919,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [loading, setLoading] = useState(true);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [agentsFlowIntervalMinutes, setAgentsFlowIntervalMinutes] = useState<FlowIntervalMinutes>(resolveInitialDashboardFlowIntervalMinutes);
-  const handleAgentsFlowIntervalChange = useCallback((intervalMinutes: FlowIntervalMinutes) => {
-    setAgentsFlowIntervalMinutes(persistDashboardFlowIntervalMinutes(intervalMinutes));
-  }, []);
   const [classificationRange, setClassificationRange] = useState<ClassificationRange>("Day");
   const [trendsRange, setTrendsRange] = useState<InsightRange>("Week");
   const [weeklyChartMode, setWeeklyChartMode] = useState<WeeklyChartMode>("category");
@@ -12740,8 +12734,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         {/* Agents: local agent time and commit output. */}
         {activeTab === "agents" && canOpenAgents ? (
           <LazyAgentsPage
-            flowIntervalMinutes={agentsFlowIntervalMinutes}
-            onFlowIntervalChange={handleAgentsFlowIntervalChange}
             onSelectDay={selectDay}
             selectedDay={selectedDay}
             startOfDayMinutes={startOfDayMinutes}

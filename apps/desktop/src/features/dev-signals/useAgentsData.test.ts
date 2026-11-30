@@ -201,7 +201,7 @@ describe("Your Agents date ranges", () => {
     expect(trackerClient.getTimeline).toHaveBeenCalledWith(logicalRange);
     expect(hook.result.current.days[0]).toMatchObject({
       attention: [[15, 45]],
-      turns: [[30, 90, "codex", "", "gpt-5", 100]],
+      turns: [[30, 90, "codex", "", "gpt-5", 100, "session-1"]],
       commits: [[1_410, 12, 3, 2, "abc123", "repo-1"]],
       sessions: 1,
       tokens: 100,
@@ -245,7 +245,7 @@ describe("Your Agents date ranges", () => {
     await waitFor(() => expect(hook.result.current.loading).toBe(false));
 
     expect(hook.result.current.days[0]?.turns[0]).toEqual([
-      600, 660, "codex", "drifty_mac", "gpt-5", 200,
+      600, 660, "codex", "drifty_mac", "gpt-5", 200, "ssh:host:session-1",
     ]);
   });
 
