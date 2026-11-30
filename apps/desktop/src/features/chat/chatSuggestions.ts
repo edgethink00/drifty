@@ -1,3 +1,4 @@
+import { stripChatAnswerMarker } from "./chatOutcome";
 import type { ChatLanguage } from "./chatCopy";
 import { calendarDay, calendarWeek, dateRange, localDay, previousWeekAt, rangeDays, rangeLabel, type ChatDateRange } from "./chatDates";
 import { formatLocalizedDateRangeLabel } from "../../lib/formatting";
@@ -384,7 +385,7 @@ export function splitAnswerSuggestions(text: string, previouslyOffered: readonly
   const trimmed = text.trimEnd();
   const match = SUGGESTION_BLOCK.exec(trimmed);
   if (!match) return { answer: visibleAnswerText(text), suggestions: [] };
-  const answer = trimmed.slice(0, match.index).trimEnd();
+  const answer = stripChatAnswerMarker(trimmed.slice(0, match.index));
   let suggestions: string[] = [];
   try {
     const parsed: unknown = JSON.parse(match[1].trim());
@@ -408,7 +409,7 @@ export function splitAnswerSuggestions(text: string, previouslyOffered: readonly
 
 /** Text without a suggestions block, finished or still being written (even a half-typed fence). */
 export function visibleAnswerText(text: string): string {
-  const withoutBlock = text.replace(OPEN_SUGGESTION_FENCE, "").trimEnd();
+  const withoutBlock = stripChatAnswerMarker(text.replace(OPEN_SUGGESTION_FENCE, ""));
   const lastBreak = withoutBlock.lastIndexOf("\n");
   const lastLine = withoutBlock.slice(lastBreak + 1).trim().toLowerCase();
   if (lastLine.startsWith("\u0060") && "\u0060\u0060\u0060suggestions".startsWith(lastLine)) {

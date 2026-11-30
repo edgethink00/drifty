@@ -7,7 +7,7 @@
   grid-template-columns: var(--sidebar-expanded-width) minmax(0, 1fr);
   height: var(--app-vh, 100vh);
   overflow: visible;
-  padding-top: var(--window-chrome-height);
+  padding-top: var(--shell-top-inset);
   background: var(--shell-glass-bg);
   /* Desktop blur comes from the native window effect configured in
      tauri.conf.json (app.windows[].windowEffects). A CSS backdrop-filter on a
@@ -46,7 +46,9 @@
   left: 0;
   right: 0;
   z-index: 30;
-  height: var(--window-chrome-height);
+  /* A drag strip across the window top: the gap above the content panel plus
+     the panel's own top padding. The buttons are positioned on their own. */
+  height: calc(var(--shell-top-inset) + 12px);
   display: flex;
   align-items: stretch;
   padding-left: var(--window-nav-offset-x);
@@ -62,25 +64,27 @@
 .window-nav-controls {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--window-control-gap);
   padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
   position: absolute;
-  left: calc(var(--window-nav-offset-x) + 30px);
-  top: calc(var(--window-control-center-y) - 12px);
-  transition: left var(--sidebar-duration) var(--sidebar-ease);
+  /* Collapsed: second rail row, after the sidebar toggle. */
+  left: calc(var(--window-rail-controls-x) + var(--window-control-size) + var(--window-control-gap));
+  top: var(--window-rail-controls-top);
+  transition: left var(--sidebar-duration) var(--sidebar-ease), top var(--sidebar-duration) var(--sidebar-ease);
 }
 
 .app-shell:not(.app-shell--sidebar-collapsed) .window-nav-controls {
-  left: calc(var(--sidebar-expanded-width) + 16px);
+  left: var(--window-nav-expanded-left);
+  top: calc(var(--window-control-center-y) - var(--window-control-size) / 2);
 }
 
 .window-sidebar-toggle {
   --window-sidebar-toggle-shift: 0px;
-  width: 24px;
-  height: 24px;
+  width: var(--window-control-size);
+  height: var(--window-control-size);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -90,15 +94,18 @@
   background: transparent;
   color: var(--window-chrome-icon);
   position: fixed;
-  left: var(--window-nav-offset-x);
-  top: calc(var(--window-control-center-y) - 12px);
+  left: var(--window-rail-controls-x);
+  top: var(--window-rail-controls-top);
   z-index: 31;
   transform: translateX(var(--window-sidebar-toggle-shift));
-  transition: background var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--sidebar-duration) var(--sidebar-ease);
+  transition: background var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--sidebar-duration) var(--sidebar-ease), top var(--sidebar-duration) var(--sidebar-ease);
 }
 
 .app-shell:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle {
-  --window-sidebar-toggle-shift: calc(var(--sidebar-expanded-width) - 31.5px - var(--window-nav-offset-x));
+  /* Right after the traffic lights, as in Codex; back/forward take the
+     sidebar's right edge (--window-nav-expanded-left). */
+  --window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-controls-x));
+  top: calc(var(--window-control-center-y) - var(--window-control-size) / 2);
 }
 
 .window-sidebar-toggle:hover {
@@ -141,8 +148,8 @@
 }
 
 .window-nav-button {
-  width: 24px;
-  height: 24px;
+  width: var(--window-control-size);
+  height: var(--window-control-size);
   padding: 0;
   border: 0;
   border-radius: 7px;
@@ -360,6 +367,337 @@
 .window-theme-toggle svg {
   width: 14px;
   height: 14px;
+}
+
+/* macOS window status, just above the account row. With no title band, the
+   focus timer, update and AI connection live here (unless the corner AI
+   notice beta speaks for AI failures instead). */
+.sidebar-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sidebar-status > .topbar-update-button,
+.sidebar-status > .fs-titlebar {
+  align-self: stretch;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sidebar-status > .fs-titlebar .fs-titlebar__button {
+  width: 100%;
+  justify-content: center;
+}
+
+.sidebar-status__row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Without the corner AI notice beta (AiConnectionNotice), the AI connection
+   is here only when the person has to act (an error, a warning or setup;
+   sidebarAiStatus.ts). Open, it is a menu-height row on a
+   light wash of its status colour with a chevron, the dot on the menu icons'
+   centre and the status on the menu labels' edge. */
+.sidebar-status .ai-connection-status {
+  --sidebar-status-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: 0;
+  height: auto;
+  min-height: var(--nav-item-height);
+  max-width: none;
+  overflow: hidden;
+  padding: 6px 9px 6px calc(var(--sidebar-row-inline-padding) + var(--sidebar-nav-icon-size) / 2 - 4px);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--ai-connection-dot) 9%, transparent);
+  text-align: start;
+  transform: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: background var(--transition-fast);
+  /* Appearing is the signal: a short rise rather than a jump. */
+  animation: sidebar-status-in 220ms ease-out both;
+}
+
+.sidebar-status .ai-connection-status:hover {
+  background: color-mix(in srgb, var(--ai-connection-dot) 14%, transparent);
+  transform: none;
+}
+
+.sidebar-status .ai-connection-status::after {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-left: auto;
+  padding-left: 6px;
+  background: color-mix(in srgb, var(--ai-connection-dot) 70%, transparent);
+  -webkit-mask: var(--sidebar-status-chevron) center / 12px no-repeat;
+  mask: var(--sidebar-status-chevron) center / 12px no-repeat;
+}
+
+.sidebar-status .ai-connection-status__dot {
+  flex: none;
+  margin-right: calc(var(--sidebar-nav-icon-size) / 2 - 4px + var(--sidebar-nav-gap));
+}
+
+/* One status, no provider: the row says what needs doing, and the long
+   setup copy (es, fr, de) wraps to a second line instead of clipping. */
+.sidebar-status .ai-connection-status__label {
+  flex: 0 1 auto;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+.sidebar-status .ai-connection-status:is([data-tone="error"], [data-tone="warning"]):not([data-setup="true"]) .ai-connection-status__label {
+  color: var(--ai-connection-dot);
+}
+
+.sidebar-status .ai-connection-status__provider {
+  display: none;
+}
+
+/* Waiting out a rate limit keeps its countdown in view. */
+.sidebar-status .ai-connection-status[data-quota-wait="true"] .ai-connection-status__provider {
+  display: block;
+  margin-left: 6px;
+  font-size: var(--text-xs);
+}
+
+/* Local AI memory is a diagnostic; Settings › AI shows it. */
+.sidebar-status .ai-connection-status__memory--outside {
+  display: none;
+}
+
+/* Collapsed: the same row folds into a chip on the rail axis, as the menu
+   rows do, and still opens the recovery panel. */
+.sidebar--collapsed .sidebar-status .ai-connection-status {
+  justify-content: center;
+  width: var(--sidebar-collapsed-chip-size);
+  height: var(--sidebar-collapsed-chip-size);
+  min-height: var(--sidebar-collapsed-chip-size);
+  margin-inline: auto;
+  padding: 0;
+  border-radius: var(--sidebar-collapsed-chip-radius);
+  background: color-mix(in srgb, var(--ai-connection-dot) 12%, transparent);
+}
+
+.sidebar--collapsed .sidebar-status .ai-connection-status:hover {
+  background: color-mix(in srgb, var(--ai-connection-dot) 18%, transparent);
+}
+
+.sidebar--collapsed .sidebar-status .ai-connection-status::after,
+.sidebar--collapsed .sidebar-status .ai-connection-status__label,
+.sidebar--collapsed .sidebar-status .ai-connection-status__provider {
+  display: none;
+}
+
+.sidebar--collapsed .sidebar-status .ai-connection-status__dot {
+  margin: 0;
+}
+
+@keyframes sidebar-status-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-status .ai-connection-status {
+    animation: none;
+  }
+}
+/* Confirmation scrims cover the whole window once there is no title band. */
+:root:not([data-platform="windows"]) :is(.history-confirm, .cloud-device-confirm) {
+  inset: 0;
+}
+
+/* Group labels hold a fixed height in the open sidebar. */
+:root:not([data-platform="windows"]) .sidebar:not(.sidebar--settings) .nav-label {
+  height: var(--sidebar-group-label-height);
+  box-sizing: border-box;
+}
+
+/* ── Collapsed macOS rail ──
+   Every row is its icon over a short name, one even gap apart: the rail drops
+   the group labels. The square chip that marks hover and the current place is
+   drawn behind the icon, so the row can be as wide as the rail (less 4px a
+   side) and still hold the name. Windows keeps its icon-only rail. */
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-label {
+  display: none;
+}
+
+/* The centred menu has no top edge to rule off. */
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .brand {
+  border-bottom-color: transparent;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll {
+  /* Rows share the rail's height on a short window (see .nav-item below). */
+  container-type: size;
+  width: calc(100% + var(--sidebar-collapsed-gutter) * 2 - 8px);
+  margin-inline: calc(4px - var(--sidebar-collapsed-gutter));
+  padding-inline: 0;
+  gap: var(--sidebar-collapsed-chip-gap);
+}
+
+/* The menu sits a little above the middle of the space it has. */
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::before,
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::after {
+  content: "";
+  min-height: 0;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::before {
+  flex: var(--sidebar-rail-space-above) 1 0px;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll::after {
+  flex: var(--sidebar-rail-space-below) 1 0px;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item {
+  /* Full height while the rail has room, down to the minimum before the menu
+     scrolls; the space over the icon and before the name give back 40% and
+     30% of the squeeze so chip and name keep their relationship. */
+  --rail-row-height: clamp(
+    var(--sidebar-rail-item-min-height),
+    calc((100cqh - (var(--rail-item-count, 9) - 1) * var(--sidebar-collapsed-chip-gap) - 6px) / var(--rail-item-count, 9)),
+    var(--sidebar-rail-item-height)
+  );
+  --rail-row-squeeze: calc(var(--sidebar-rail-item-height) - var(--rail-row-height));
+  --rail-icon-top: calc(var(--sidebar-rail-icon-top) - var(--rail-row-squeeze) * 0.4);
+  position: relative;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  height: var(--rail-row-height);
+  min-height: var(--rail-row-height);
+  padding: var(--rail-icon-top) 0 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item,
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item:is(:hover, :focus-visible, .active) {
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--rail-icon-top) + var(--sidebar-nav-icon-size) / 2 - var(--sidebar-collapsed-chip-size) / 2);
+  left: calc(50% - var(--sidebar-collapsed-chip-size) / 2);
+  width: var(--sidebar-collapsed-chip-size);
+  height: var(--sidebar-collapsed-chip-size);
+  border-radius: var(--sidebar-collapsed-chip-radius);
+  background: transparent;
+  transition: background var(--transition-fast);
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item:hover::before {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item.active::before {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item:focus-visible::before {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item > svg {
+  position: relative;
+  z-index: 1;
+  transform: none;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item > span:not(.nav-item__hover-label):not(.status-badge) {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+  margin-top: calc(var(--sidebar-rail-label-gap) - var(--rail-row-squeeze) * 0.3);
+  color: color-mix(in srgb, var(--text) 64%, transparent);
+  font-size: var(--type-rail-label-size);
+  font-weight: 500;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings) .nav-item.active > span:not(.nav-item__hover-label):not(.status-badge) {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Folding and opening. Row heights change at once and useRailMotion.ts slides
+   each row from where it was, so the centred menu never re-centres frame by
+   frame. Opening, headings, names and Beta wait until the rows have nearly
+   arrived and the sidebar is wide, then fade in together; folding, the names
+   under the icons fade in once the rail has narrowed. */
+:root:not([data-platform="windows"]) .sidebar:not(.sidebar--settings) :is(.nav-item, .nav-label) {
+  transition:
+    opacity var(--sidebar-fade-duration) ease-out,
+    transform var(--sidebar-duration) var(--sidebar-ease),
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    color var(--transition-fast);
+}
+
+:root:not([data-platform="windows"]) .sidebar[data-rail-motion="opening"]:not(.sidebar--collapsed):not(.sidebar--settings) :is(.nav-label, .nav-item > span:not(.nav-item__hover-label)) {
+  animation: rail-names-open var(--sidebar-fade-duration) ease-out calc(var(--sidebar-duration) - 140ms) both;
+}
+
+:root:not([data-platform="windows"]) .sidebar[data-rail-motion="closing"].sidebar--collapsed:not(.sidebar--settings) .nav-item > span:not(.nav-item__hover-label):not(.status-badge) {
+  animation: rail-names-fold 200ms ease-out 140ms both;
+}
+
+@keyframes rail-names-open {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rail-names-fold {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-platform="windows"]) .sidebar[data-rail-motion] :is(.nav-label, .nav-item > span) {
+    animation: none;
+  }
 }
 
 /* Windows uses one client-drawn row for app navigation and caption controls.
@@ -667,7 +1005,7 @@
   position: relative;
   top: auto;
   height: var(--app-vh, 100vh);
-  margin-top: calc(-1 * var(--window-chrome-height));
+  margin-top: calc(-1 * var(--shell-top-inset));
   overflow-x: hidden;
   /* Scrolling happens inside .sidebar-scroll; the tracker pill + account foot stay pinned. */
   overflow-y: hidden;
@@ -695,7 +1033,7 @@
 .app-shell:not(.app-shell--sidebar-collapsed) .sidebar {
   top: auto;
   height: var(--app-vh, 100vh);
-  margin-top: calc(-1 * var(--window-chrome-height));
+  margin-top: calc(-1 * var(--shell-top-inset));
   padding-top: var(--window-chrome-height);
   padding-bottom: var(--content-panel-gap);
 }
@@ -749,6 +1087,16 @@
   pointer-events: none;
   filter: none;
   box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow) 10%, transparent);
+  transition: opacity var(--sidebar-fade-duration) ease-out;
+}
+
+/* The rail's window controls take the mark's place (macOS). */
+:root:not([data-platform="windows"]) .sidebar--collapsed .brand {
+  pointer-events: none;
+}
+
+:root:not([data-platform="windows"]) .sidebar--collapsed .brand__logo {
+  opacity: 0;
 }
 
 :root[data-theme="light"] .brand__logo {
@@ -944,7 +1292,7 @@
   --caps-tracking-scale: 0;
   display: flex;
   flex-direction: column;
-  height: calc(var(--app-vh, 100vh) - var(--window-chrome-height) - var(--content-panel-gap));
+  height: calc(var(--app-vh, 100vh) - var(--shell-top-inset) - var(--content-panel-gap));
   margin: 0 var(--content-panel-gap) var(--content-panel-gap) 0;
   overflow-x: hidden;
   overflow-y: auto;
@@ -1441,75 +1789,6 @@
    from the app button contract in `app-buttons.css`, which is imported last
    and therefore wins at equal specificity. The padding and quiet-colour rules
    that used to sit here never rendered. */
-
-.app-status-notice {
-  align-items: flex-start;
-  animation: floating-notice-enter 480ms var(--ease-float-in) both;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--float-card-radius);
-  box-shadow: var(--float-card-shadow);
-  color: var(--text);
-  display: grid;
-  gap: 2px;
-  bottom: auto;
-  height: auto;
-  left: auto;
-  margin: 0;
-  max-height: none;
-  max-width: min(20.5rem, calc(100vw - var(--space-4) * 2));
-  min-height: 0;
-  min-width: 13.5rem;
-  overflow: hidden;
-  padding: 0.78rem 0.9rem 0.82rem;
-  pointer-events: none;
-  position: fixed;
-  right: var(--space-4);
-  top: calc(var(--window-chrome-height) + var(--space-3));
-  width: max-content;
-  z-index: 40;
-}
-
-.app-status-notice--error {
-  background: color-mix(in srgb, var(--danger-soft) 72%, var(--surface));
-  border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
-}
-
-
-.app-status-notice strong {
-  color: var(--text);
-  font-family: var(--font-display);
-  font-size: var(--text-md);
-  font-weight: 700;
-  letter-spacing: 0;
-  line-height: 1.2;
-}
-
-.app-status-notice span {
-  color: var(--text);
-  flex: 0 1 auto;
-  font-family: var(--font-display);
-  font-size: var(--text-md);
-  font-weight: 650;
-  letter-spacing: 0;
-  line-height: 1.3;
-  min-width: 0;
-}
-
-.app-status-notice--error span {
-  color: var(--text-soft);
-  font-family: var(--font-mono);
-  font-size: var(--type-setting-desc-size);
-  font-weight: 500;
-  letter-spacing: 0;
-  line-height: 1.4;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app-status-notice {
-    animation: none;
-  }
-}
 
 /* Content blocks share one corner (was 10px from the 2026-07 redesign; the
    2026-11-06 block scale set 12px). */

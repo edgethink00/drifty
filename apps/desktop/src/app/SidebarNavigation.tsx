@@ -38,6 +38,7 @@ function SidebarNavButton({
   collapsed,
   icon,
   label,
+  railLabel,
   onClick,
   variant,
   badge,
@@ -46,6 +47,8 @@ function SidebarNavButton({
   readonly collapsed: boolean;
   readonly icon: NavIconType;
   readonly label: string;
+  /** Shown instead of the label on the collapsed rail, where it sits under the icon. */
+  readonly railLabel?: string;
   readonly onClick: () => void;
   readonly variant?: "period";
   /** A status word after the label, as Chat shows Beta. */
@@ -54,10 +57,19 @@ function SidebarNavButton({
   const className = ["nav-item", variant === "period" ? "nav-item--period" : null, active ? "active" : null]
     .filter(Boolean)
     .join(" ");
+  const shownLabel = collapsed && railLabel ? railLabel : label;
   return (
-    <button type="button" className={className} aria-current={active ? "page" : undefined} aria-description={badge} onClick={onClick}>
+    <button
+      type="button"
+      className={className}
+      aria-current={active ? "page" : undefined}
+      aria-description={badge}
+      // A shortened rail name still announces the full place name.
+      aria-label={shownLabel === label ? undefined : label}
+      onClick={onClick}
+    >
       <NavIcon type={icon} />
-      <span>{label}</span>
+      <span>{shownLabel}</span>
       {badge ? <span className="status-badge status-badge--beta nav-item__badge" aria-hidden="true">{badge}</span> : null}
       {collapsed ? <span className="nav-item__hover-label" aria-hidden="true">{label}</span> : null}
     </button>
@@ -88,6 +100,7 @@ function SocialNavigation({
         collapsed={collapsed}
         icon="leaderboard"
         label={t("nav.leaderboard")}
+        railLabel={t("nav.rail.leaderboard")}
         onClick={() => onNavigate("leaderboard")}
       />
     </nav>
@@ -146,6 +159,7 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
               collapsed={props.isCollapsed}
               icon={item.icon}
               label={props.t(item.labelKey)}
+              railLabel={item.railLabelKey ? props.t(item.railLabelKey) : undefined}
               onClick={() => props.onNavigate(item.id)}
             />
           ))}

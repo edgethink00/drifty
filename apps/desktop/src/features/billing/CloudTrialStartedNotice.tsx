@@ -1,11 +1,10 @@
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import { useFloatingNotice } from "../../components/useFloatingNotice";
-import { FloatingNoticePortal } from "../../components/FloatingNoticePortal";
+import { NoticeCard } from "../../components/NoticeCard";
 import type { BillingEntitlement } from "./billingService";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { LocalizationController } from "../localization/LocalizationContext";
 import { localeForDisplayLanguage } from "../../lib/formatting";
-import "./CloudTrialStartedNotice.css";
 
 const CLOUD_TRIAL_STARTED_NOTICE_STORAGE_PREFIX = "drifty:billing:trial-started-notice:v1";
 const CLOUD_TRIAL_STARTED_NOTICE_AUTO_DISMISS_MS = 5_000;
@@ -60,51 +59,18 @@ export function CloudTrialStartedNotice({
   onDismiss,
 }: CloudTrialStartedNoticeProps) {
   const { effectiveLanguage, t } = useLocalization();
-  const { rootRef, hasEntered, isLeaving, isTimerPaused, requestLeave, handlers } = useFloatingNotice(onDismiss, CLOUD_TRIAL_STARTED_NOTICE_AUTO_DISMISS_MS);
-
+  const floating = useFloatingNotice(onDismiss, CLOUD_TRIAL_STARTED_NOTICE_AUTO_DISMISS_MS);
   const isPromotion = notice.accessSource === "promotion";
-  const headline = t(isPromotion ? "billing.trialNotice.promoHeadline" : "billing.trialNotice.trialHeadline");
-  const detail = formatCloudTrialStartedDetail(notice.trialEndsAt, notice.accessSource, effectiveLanguage, t);
-  const className = [
-    "cloud-trial-started-notice",
-    isLeaving ? "is-leaving" : hasEntered ? "is-settled" : "is-entering",
-    isTimerPaused ? "is-paused" : "",
-  ].filter(Boolean).join(" ");
-
   return (
-    <FloatingNoticePortal><section
-      ref={rootRef}
-      className={className}
-      role="status"
-      aria-label={t(isPromotion ? "billing.trialNotice.promoAria" : "billing.trialNotice.trialAria")}
-      {...handlers}
-    >
-      <span className="cloud-trial-started-notice__copy">
-        <strong>{headline}</strong>
-        <span className="cloud-trial-started-notice__detail">{detail}</span>
-      </span>
-      <button
-        type="button"
-        className="cloud-trial-started-notice__dismiss"
-        aria-label={t("billing.trialNotice.dismiss")}
-        onClick={requestLeave}
-      >
-        <svg className="cloud-trial-started-notice__ring" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
-          <circle className="cloud-trial-started-notice__ring-track" cx="14" cy="14" r="11" />
-          <circle className="cloud-trial-started-notice__ring-progress" cx="14" cy="14" r="11" />
-        </svg>
-        <span className="cloud-trial-started-notice__dismiss-icon" aria-hidden="true">
-          <svg viewBox="0 0 16 16" focusable="false">
-            <path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" />
-          </svg>
-        </span>
-      </button>
-      <span
-        className="sr-only"
-        role="timer"
-        aria-label={t("billing.trialNotice.timerAria")}
-      />
-    </section></FloatingNoticePortal>
+    <NoticeCard
+      tone="info"
+      icon="spark"
+      title={t(isPromotion ? "billing.trialNotice.promoHeadline" : "billing.trialNotice.trialHeadline")}
+      ariaLabel={t(isPromotion ? "billing.trialNotice.promoAria" : "billing.trialNotice.trialAria")}
+      detail={formatCloudTrialStartedDetail(notice.trialEndsAt, notice.accessSource, effectiveLanguage, t)}
+      floating={floating}
+      timerLabel={t("billing.trialNotice.timerAria")}
+    />
   );
 }
 

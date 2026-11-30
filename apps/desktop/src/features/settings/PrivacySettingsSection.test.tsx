@@ -143,7 +143,7 @@ describe("PrivacySettingsSection", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("status", { name: "History deleted" }).textContent).toContain("1 activity segment · 2 YouTube metadata entries");
     expect(document.activeElement).toBe(trigger);
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss deletion result" }));
+    fireEvent.keyDown(screen.getByRole("status", { name: "History deleted" }), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     fireEvent.click(trigger);
     expect(screen.getByRole("dialog", { name: "Delete history" })).toBeTruthy();

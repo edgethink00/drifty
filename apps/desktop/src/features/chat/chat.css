@@ -129,6 +129,14 @@
   overflow-y: auto;
 }
 
+.chat-history__scope {
+  flex-shrink: 0;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--type-caption-size);
+}
+
 [data-anchored-presence] > .chat-history__panel {
   transform-origin: top right;
 }
@@ -603,9 +611,23 @@
   font-size: var(--type-caption-size);
 }
 
-.chat-answer__error p {
+.chat-answer__error-detail {
   flex: 1;
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-answer__error > button {
+  flex: none;
+}
+
+.chat-usage .settings-inline-link {
+  margin-inline-start: var(--space-2);
+}
+
+.chat-answer__guide {
+  align-self: flex-start;
 }
 
 .chat-composer {
