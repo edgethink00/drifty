@@ -1,0 +1,157 @@
+/* The app notice (components/NoticeCard.tsx). Its type, border, shadow,
+   notice button and entrance match the floating-notice family it replaces. */
+.notice-card {
+  --notice-tone: var(--text-soft);
+  /* token-exempt: the floating-notice family's detail size and weights, kept from the history deletion notice it replaces */
+  --notice-detail-size: 0.78rem; --notice-title-weight: 680; --notice-action-weight: 620;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--float-card-radius);
+  box-shadow: var(--float-card-shadow);
+  box-sizing: border-box;
+  color: var(--text);
+  overflow: hidden;
+  position: relative;
+  width: min(21rem, 100%);
+}
+
+.notice-card[data-notice-tone="ok"] { --notice-tone: var(--productivity-focus); }
+.notice-card[data-notice-tone="warn"] { --notice-tone: var(--warn); }
+.notice-card[data-notice-tone="info"] { --notice-tone: var(--accent); }
+
+.notice-card.is-entering { animation: floating-notice-enter 480ms var(--ease-float-in) both; }
+.notice-card.is-leaving { animation: floating-notice-leave 170ms var(--ease-float-out) forwards; pointer-events: none; }
+/* The entrance owns the transform while it runs, so the hover lift arms once it has landed. */
+.notice-card.is-settled:hover { box-shadow: var(--float-card-shadow-hover); transform: translateY(-1px); }
+
+.notice-card__head {
+  align-items: flex-start;
+  display: flex;
+  gap: 9px;
+  padding: 12px 16px 0;
+  transition: padding-bottom 240ms var(--ease-out-quart);
+}
+
+.notice-card--foldable .notice-card__head { cursor: pointer; padding-right: 44px; }
+.notice-card.is-folded .notice-card__head { padding-bottom: 12px; }
+.notice-card--title-only .notice-card__head { padding-bottom: 12px; }
+
+.notice-card__icon { color: var(--notice-tone); flex: none; height: 16px; margin-top: 1px; width: 16px; }
+.notice-card__icon svg { display: block; height: 16px; width: 16px; }
+
+.notice-card__title {
+  flex: 1;
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: var(--notice-title-weight);
+  letter-spacing: 0;
+  line-height: 1.25;
+  min-width: 0;
+  word-break: keep-all;
+}
+
+.notice-card__fold {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-soft);
+  cursor: pointer;
+  display: grid;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  position: absolute;
+  right: 8px;
+  top: 7px;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+  width: 28px;
+}
+
+.notice-card__fold:hover { background: var(--bg-2); color: var(--text); }
+.notice-card__fold svg { height: 14px; transition: transform 220ms var(--ease-out-quart); width: 14px; }
+.notice-card.is-folded .notice-card__fold svg { transform: rotate(180deg); }
+
+/* Folding animates the rows to nothing, so the card shrinks without a jump. */
+.notice-card__body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 240ms var(--ease-out-quart), opacity 180ms ease-out;
+}
+
+.notice-card.is-folded .notice-card__body { grid-template-rows: 0fr; opacity: 0; }
+.notice-card__body-inner { min-height: 0; overflow: hidden; }
+
+.notice-card__detail {
+  color: var(--text-soft);
+  font-size: var(--notice-detail-size);
+  line-height: 1.45;
+  margin: 0;
+  overflow-wrap: break-word;
+  padding: 3px 16px 12px;
+  word-break: keep-all;
+}
+
+.notice-card__detail:has(+ .notice-card__actions) { padding-bottom: 10px; }
+.notice-card__actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
+.notice-card__actions:first-child { padding-top: 10px; }
+
+/* The notice button: 28px, 0.78rem / 620 on the neutral fill. */
+.notice-card__action {
+  align-items: center;
+  appearance: none;
+  background: var(--bg-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--notice-detail-size);
+  font-weight: var(--notice-action-weight);
+  gap: 6px;
+  height: 28px;
+  letter-spacing: 0;
+  padding: 0 10px;
+  transition: background-color var(--transition-fast);
+  white-space: nowrap;
+}
+
+.notice-card__action:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 9%, var(--bg-2)); }
+.notice-card__action:disabled { cursor: default; opacity: 0.5; }
+.notice-card__action svg { height: 13px; width: 13px; }
+.notice-card__action--primary { background: var(--text); color: var(--canvas); }
+.notice-card__action--primary:hover:not(:disabled) { background: var(--text-muted); }
+
+.notice-card__fold:focus-visible,
+.notice-card__action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* The countdown: one accent line drained along the bottom edge. */
+.notice-card__timer {
+  animation: notice-card-countdown 5s linear forwards;
+  background: color-mix(in srgb, var(--accent) 68%, transparent);
+  bottom: 0;
+  height: 2px;
+  left: 0;
+  position: absolute;
+  transform-origin: left;
+  width: 100%;
+}
+
+.notice-card.is-paused .notice-card__timer {
+  animation-play-state: paused;
+  background: color-mix(in srgb, var(--text-soft) 40%, transparent);
+}
+
+@keyframes notice-card-countdown {
+  to { transform: scaleX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notice-card.is-entering,
+  .notice-card.is-leaving { animation: none; }
+  .notice-card__head,
+  .notice-card__body,
+  .notice-card__fold svg { transition: none; }
+  .notice-card__timer { animation: none; }
+}

@@ -1,6 +1,6 @@
 import type { LocalizationController } from "../localization/LocalizationContext";
 import { localizeUpdateMessage } from "../localization/settingsMessageTranslations";
-import { FloatingNoticePortal } from "../../components/FloatingNoticePortal";
+import { NoticeCard } from "../../components/NoticeCard";
 import type { PreReleaseUpdateStatus } from "./useDeveloperPreReleaseUpdateController";
 
 export const MANUAL_UPDATE_CHECK_FAILED_PREFIX = "Update check failed: ";
@@ -112,20 +112,20 @@ export function buildLatestBuildStatusNotice(
   }
 }
 
+/** An update check's outcome in the notice stack; a failed check stays, behind the short notices, until the next one. */
 export function AppStatusNotice({ notice }: { readonly notice: AppStatusNoticeModel }) {
-  const showTitle = !notice.compact;
-  if (typeof document === "undefined") return null;
-
-  return <FloatingNoticePortal>
-    <section
-      className={notice.role === "alert" ? "app-status-notice app-status-notice--error" : "app-status-notice"}
+  const failed = notice.role === "alert";
+  const label = notice.compact ? notice.detail : notice.title;
+  return (
+    <NoticeCard
+      tone={failed ? "warn" : "info"}
+      icon={failed ? "warn" : "info"}
       role={notice.role}
-      aria-label={showTitle ? notice.title : notice.detail}
-    >
-      {showTitle ? <strong>{notice.title}</strong> : null}
-      <span>{notice.detail}</span>
-    </section>
-  </FloatingNoticePortal>;
+      title={label}
+      detail={notice.compact ? undefined : notice.detail}
+      persistentRank={failed ? 20 : undefined}
+    />
+  );
 }
 
 function assertNever(value: never): never {
