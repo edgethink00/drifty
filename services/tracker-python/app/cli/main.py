@@ -120,6 +120,8 @@ def _parser() -> CliParser:
     # the call the cloud model asked for and sends back only its result.
     mcp.add_argument("--call", choices=("summary", "search", "timeline", "memory_search", "memory_source", "memory_recent", "memory_wiki"))
     mcp.add_argument("--memory-socket", type=Path, help=argparse.SUPPRESS)
+    # The app's Chat help, rendered in its language, for the help tool.
+    mcp.add_argument("--help-file", type=Path, help=argparse.SUPPRESS)
     mcp.add_argument("--arguments", default="{}")
     return parser
 
@@ -510,7 +512,7 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
 
         if parsed.call:
             return call_once(parsed.db, parsed.call, parsed.arguments, parsed.detail, memory_socket=parsed.memory_socket)
-        return serve(parsed.db, parsed.detail, memory_socket=parsed.memory_socket)
+        return serve(parsed.db, parsed.detail, memory_socket=parsed.memory_socket, help_file=parsed.help_file)
     result, exit_code = execute_arguments(arguments)
     print(json.dumps(result, ensure_ascii=False, indent=2 if pretty else None, separators=None if pretty else (",", ":")))
     return exit_code

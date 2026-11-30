@@ -585,7 +585,7 @@ describe("Chat page", () => {
     expect(pending[1].request.prompt).toBe(pending[0].request.prompt);
   });
 
-  it("offers the actual settings destination when an answer matches a product guide", async () => {
+  it("still offers the settings destination when an answer names a product guide without reading help", async () => {
     const { client, pending } = fakeClient();
     const onOpenGuide = vi.fn();
     render(<LocalizationTestProvider language="en"><ChatPage client={client} onOpenGuide={onOpenGuide} /></LocalizationTestProvider>);
@@ -594,7 +594,6 @@ describe("Chat page", () => {
     fireEvent.change(input, { target: { value: "Can the pet close Instagram Reels?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(pending).toHaveLength(1));
-    expect(pending[0].request.instructions).toContain("Automatic close lives in Settings");
     act(() => {
       pending[0].onLine(message("guide", "Automatic close can close Reels when enabled.\n" + FENCE + "drifty-result\nautomatic_close\n" + FENCE));
       pending[0].finish({ code: 0, cancelled: false, stderrTail: "" });
@@ -602,6 +601,30 @@ describe("Chat page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Open Companion & Alerts" }));
     expect(onOpenGuide).toHaveBeenCalledWith("automatic_close");
     expect(screen.queryByText("automatic_close")).toBeNull();
+  });
+
+  it("offers Drifty's help as a tool and shows the setting of the topic Chat read", async () => {
+    const { client, pending } = fakeClient();
+    const onOpenGuide = vi.fn();
+    render(<LocalizationTestProvider language="ko"><ChatPage client={client} onOpenGuide={onOpenGuide} /></LocalizationTestProvider>);
+    const input = await screen.findByLabelText("기록에 대해 물어보세요…");
+    fireEvent.change(input, { target: { value: "밤에는 알림 안 오게 할 수 있어?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0].request.instructions).toContain("- quiet-hours: ");
+    expect(pending[0].request.help).toContain("설정 → 컴패니언 및 알림 → 조용한 시간 사용");
+    act(() => {
+      pending[0].onLine(toolStarted("h1", "help", { topic: "quiet-hours" }));
+      pending[0].onLine(toolDone("h1", "help", { topic: "quiet-hours" }));
+      pending[0].onLine(message("answer", "네, 설정 → 컴패니언 및 알림 → 조용한 시간 사용에서 밤 시간을 정하면 돼요."));
+      pending[0].finish({ code: 0, cancelled: false, stderrTail: "" });
+    });
+    expect(await screen.findByText("조용한 시간 사용")).toBeTruthy();
+    // Reading help is not a record lookup.
+    expect(screen.getByText(/Drifty 도움말 확인/)).toBeTruthy();
+    expect(screen.queryByText(/기록 확인 1회/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "설정에서 보기" }));
+    expect(onOpenGuide).toHaveBeenCalledWith("setting:settings.quietHours.enabled");
   });
 
   it("shows the live setting under a product-help answer and changes it in place", async () => {
@@ -617,9 +640,10 @@ describe("Chat page", () => {
     fireEvent.change(input, { target: { value: "Will Reels close with my settings?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(pending).toHaveLength(1));
-    expect(pending[0].request.instructions).toContain("never say whether Automatic close is on for this person");
+    expect(pending[0].request.instructions).toContain("never say whether a setting is on for them");
     act(() => {
-      pending[0].onLine(message("guide", "Automatic close can close Reels. The setting below shows its current state.\n" + FENCE + "drifty-result\nautomatic_close\n" + FENCE));
+      pending[0].onLine(toolDone("h1", "help", { topic: "automatic-close" }));
+      pending[0].onLine(message("guide", "Automatic close can close Reels. The setting below shows its current state."));
       pending[0].finish({ code: 0, cancelled: false, stderrTail: "" });
     });
     expect(await screen.findByText("Not active now: no focus session is running")).toBeTruthy();
@@ -632,7 +656,8 @@ describe("Chat page", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(pending).toHaveLength(2));
     act(() => {
-      pending[1].onLine(message("export", "Choose a period and format to save a file.\n" + FENCE + "drifty-result\nexport_records\n" + FENCE));
+      pending[1].onLine(toolDone("h2", "help", { topic: "export-records" }));
+      pending[1].onLine(message("export", "Choose a period and format to save a file."));
       pending[1].finish({ code: 0, cancelled: false, stderrTail: "" });
     });
     fireEvent.click(await screen.findByRole("button", { name: "Export…" }));
@@ -1065,6 +1090,27 @@ describe("Chat through Drifty Cloud", () => {
     });
     return { invoke, calls };
   }
+
+  it("answers Drifty Cloud's help calls from the app's own help, without a record lookup", async () => {
+    window.localStorage.setItem("drifty.chat.connection", "cloud");
+    const { client } = fakeClient();
+    const { invoke, calls } = cloud("active", [
+      { data: { content: [{ type: "tool_use", id: "toolu_h", name: "help", input: { topic: "quiet-hours" } }], stopReason: "tool_use", charged: 1 } },
+      { data: { content: [{ type: "text", text: "네, 조용한 시간을 쓰면 밤에는 알림이 멈춰요." }], stopReason: "end_turn", charged: 1 } },
+    ]);
+    render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} onOpenGuide={vi.fn()} /></LocalizationTestProvider>);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Drifty Cloud 모델" })).toBeTruthy());
+    const input = screen.getByLabelText("기록에 대해 물어보세요…");
+    fireEvent.change(input, { target: { value: "밤에는 알림 안 오게 할 수 있어?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(await screen.findByText("조용한 시간 사용")).toBeTruthy();
+    expect(client.runTool).not.toHaveBeenCalledWith(expect.objectContaining({ name: "help" }));
+    const steps = calls.filter((call) => call.action === "step");
+    expect(steps[0].help).toBe(true);
+    const second = steps[1].messages as Array<{ role: string; content: Array<{ content: string }> }>;
+    expect(second[second.length - 1].content[0].content).toContain("설정 → 컴패니언 및 알림 → 조용한 시간 사용");
+  });
 
   it("answers with the cloud model, runs its record lookups on this computer and shows the credits used", async () => {
     window.localStorage.setItem("drifty.chat.connection", "cloud");

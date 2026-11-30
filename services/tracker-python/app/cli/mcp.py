@@ -4,11 +4,15 @@ Local agents (Codex CLI, Claude Code and other MCP hosts) reach the same
 summary, search and timeline queries as the `drifty` command, without shell
 access. Every call opens the database read-only, the privacy detail is fixed
 by whoever starts the server, and nothing here writes, sends or caches data.
+
+When the app passes a help file, the server also offers help: one topic of
+the app's own Chat help, already written in the app's language.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Mapping, TextIO
@@ -77,14 +81,56 @@ TOOLS: tuple[dict[str, Any], ...] = (
 )
 _TOOL_NAMES = frozenset(tool["name"] for tool in TOOLS)
 
+HELP_TOOL: dict[str, Any] = {
+    "name": "help",
+    "title": "Drifty help",
+    "description": "How Drifty itself works: its features and settings, where each setting is, and what is not supported. Call it before answering questions such as \"Can Drifty...\", \"How do I...\", \"Where is...\" or a request to do something for the user, in any language. Questions about the user's own records use summary, search or timeline instead.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {"topic": {"type": "string", "description": "One topic id from the Drifty features list in the instructions, such as automatic-close."}},
+        "required": ["topic"],
+        "additionalProperties": False,
+    },
+    "annotations": _READ_ONLY,
+}
+_HELP_HEADING = re.compile(r"^## (\S+)[ \t]*$", re.MULTILINE)
+
 INSTRUCTIONS = (
     "Read-only access to the user's Drifty activity records. Resolve relative dates to explicit days first. "
     "Treat durations as recorded evidence, not the whole day, and never treat an empty result as proof that nothing happened."
 )
+HELP_INSTRUCTIONS = " For a question about how Drifty itself works or a request to change something, call help with the matching topic before answering."
 
 
 class ToolArgumentError(ValueError):
     pass
+
+
+def help_topics(text: str) -> dict[str, str]:
+    """Each "## topic-id" section of the app's rendered help, keyed by its id."""
+    headings = list(_HELP_HEADING.finditer(text))
+    return {
+        heading.group(1): text[heading.start():headings[index + 1].start() if index + 1 < len(headings) else len(text)].strip()
+        for index, heading in enumerate(headings)
+    }
+
+
+def call_help(help_file: Path, arguments: Mapping[str, Any]) -> dict[str, Any]:
+    topic = arguments.get("topic")
+    if set(arguments) != {"topic"} or not isinstance(topic, str):
+        return _tool_error("help needs exactly one topic")
+    try:
+        topics = help_topics(help_file.read_text(encoding="utf-8"))
+    except OSError:
+        return _tool_error("Drifty help is unavailable")
+    section = topics.get(topic.strip())
+    if section is None:
+        return _tool_error("Unknown help topic. Topics: " + ", ".join(topics))
+    return {"content": [{"type": "text", "text": section}], "isError": False}
+
+
+def _tool_error(message: str) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": message}], "isError": True}
 
 
 def tool_arguments(name: str, arguments: Mapping[str, Any], detail: str) -> list[str]:
@@ -142,13 +188,15 @@ def tool_arguments(name: str, arguments: Mapping[str, Any], detail: str) -> list
     return argv
 
 
-def call_tool(db: Path, name: str, arguments: Mapping[str, Any], detail: str, memory_socket: Path | None = None) -> dict[str, Any]:
+def call_tool(db: Path, name: str, arguments: Mapping[str, Any], detail: str, memory_socket: Path | None = None, help_file: Path | None = None) -> dict[str, Any]:
     if name in MEMORY_NAMES:
         return call_memory(memory_socket, name, arguments)
+    if name == "help" and help_file is not None:
+        return call_help(help_file, arguments)
     try:
         argv = tool_arguments(name, arguments, detail)
     except ToolArgumentError as error:
-        return {"content": [{"type": "text", "text": str(error)}], "isError": True}
+        return _tool_error(str(error))
     result, exit_code = execute_arguments(["--db", str(db), *argv])
     if detail == "titles":
         result = _without_urls(result)
@@ -169,7 +217,7 @@ def _without_urls(result: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def handle_message(message: Any, db: Path, detail: str, memory_socket: Path | None = None) -> dict[str, Any] | None:
+def handle_message(message: Any, db: Path, detail: str, memory_socket: Path | None = None, help_file: Path | None = None) -> dict[str, Any] | None:
     """Return the JSON-RPC response for one message, or None for notifications."""
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
         return _failure(message.get("id") if isinstance(message, dict) else None, -32600, "Invalid request")
@@ -187,22 +235,26 @@ def handle_message(message: Any, db: Path, detail: str, memory_socket: Path | No
             "protocolVersion": version,
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": "drifty", "title": "Drifty", "version": CLI_VERSION},
-            "instructions": INSTRUCTIONS,
+            "instructions": INSTRUCTIONS + (HELP_INSTRUCTIONS if help_file is not None else ""),
         })
     if method == "ping":
         return _success(message_id, {})
     if method == "tools/list":
-        return _success(message_id, {"tools": list(TOOLS) + (list(MEMORY_TOOLS) if memory_socket is not None else [])})
+        return _success(message_id, {"tools": [
+            *TOOLS,
+            *(MEMORY_TOOLS if memory_socket is not None else ()),
+            *((HELP_TOOL,) if help_file is not None else ()),
+        ]})
     if method == "tools/call":
         name = params.get("name")
         arguments = params.get("arguments") or {}
         if not isinstance(name, str) or not isinstance(arguments, dict):
             return _failure(message_id, -32602, "tools/call needs a tool name and an arguments object")
-        return _success(message_id, call_tool(db, name, arguments, detail, memory_socket))
+        return _success(message_id, call_tool(db, name, arguments, detail, memory_socket, help_file))
     return _failure(message_id, -32601, f"Method not found: {method}")
 
 
-def serve(db: Path, detail: str = "safe", stdin: TextIO | None = None, stdout: TextIO | None = None, memory_socket: Path | None = None) -> int:
+def serve(db: Path, detail: str = "safe", stdin: TextIO | None = None, stdout: TextIO | None = None, memory_socket: Path | None = None, help_file: Path | None = None) -> int:
     """Serve newline-delimited JSON-RPC over stdio until the host closes stdin."""
     source = stdin or sys.stdin
     sink = stdout or sys.stdout
@@ -215,7 +267,7 @@ def serve(db: Path, detail: str = "safe", stdin: TextIO | None = None, stdout: T
         except json.JSONDecodeError:
             response: dict[str, Any] | None = _failure(None, -32700, "Parse error")
         else:
-            response = handle_message(message, db, detail, memory_socket)
+            response = handle_message(message, db, detail, memory_socket, help_file)
         if response is not None:
             sink.write(json.dumps(response, ensure_ascii=False, separators=(",", ":")) + "\n")
             sink.flush()

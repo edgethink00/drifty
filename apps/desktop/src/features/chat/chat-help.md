@@ -1,32 +1,34 @@
 <!--
-Chat help: how Drifty itself works.
+Chat help: how Drifty itself works, for Chat's help tool.
 
-The app sends this whole file with every Chat request, after the Chat
-instructions, on all three connections (Drifty Cloud, Codex, Claude Code).
-HTML comments are removed before sending. Nothing here is chosen per question.
+Each "## topic-id" section is one topic. Its first line goes into every Chat
+request as the topic index, so keep it to one sentence that also says what is
+not supported. The rest of the section reaches the model only when Chat calls
+help with that topic. HTML comments are removed before sending.
+
+- card: the setting shown under an answer that used this topic. Omit it when
+  no single setting fits.
+- sources: where each fact was checked, so a later change can be traced.
 
 Writing rules
 - Write what the current app does. When the manual and the app disagree,
   follow the app and fix the manual separately.
-- Refer to a setting as [[setting:ID]], using an ID from
-  SETTINGS_SEARCH_ENTRIES. The app replaces it with the menu path in the app's
-  language, and a test fails on an unknown ID. Never type a setting name by hand.
-- Say what Drifty does not do as plainly as what it does. Wrong "there is no
-  such feature" answers were the most common product-help failure.
+- Refer to a setting as [[setting:ID]] with an ID from SETTINGS_SEARCH_ENTRIES.
+  The app writes it as the menu path in the app's language. chatHelp.test.ts
+  fails on an unknown ID.
+- Refer to an option or button label as [[text:KEY]] with its translation key,
+  so the reply uses the name the app shows.
+- Say what Drifty does not do as plainly as what it does.
 - Chat cannot see this person's settings or act on their computer. Write about
-  the feature; the card under the answer shows their current state.
-- Keep each topic under about 300 words. Common questions come from real Chat
-  questions, reworded so nobody can be identified.
+  the feature. The card shows their current state.
+- Keep the index under about 800 tokens and each topic under about 600.
+  Common questions come from real Chat questions, reworded so nobody can be
+  identified.
 - When a feature changes, update its topic in the same pull request.
-- If this file grows past about 8,000 tokens, split it and add per-question
-  selection then.
 -->
 
-# How Drifty works
-
-Use this when someone asks how to do something in Drifty or whether a feature exists. Answer from it, name the setting with the path given, and say plainly when something is not supported. Questions about the person's own records still go to the record tools.
-
-## What Chat can do
+## chat
+Chat answers from this computer's records and explains Drifty. It cannot change settings or records, close tabs, quit apps or start a focus session.
 <!-- sources: app docs/architecture/chat-cloud.md, app translations settings.privacy.chatImprovement*, AGENTS.md Chat improvement storage exception -->
 
 ### What Chat does
@@ -51,9 +53,11 @@ The picker at the top of Chat chooses Drifty Cloud, Codex or Claude Code. With D
 
 ### Common questions
 
-- *Close the Instagram tab for me.* Chat cannot. Automatic close can, once the site is labeled Drift.
+- *Close the Instagram tab for me.* Chat cannot. Read automatic-close too, so the answer can say how Automatic close does it and the app can show that setting. For blocking a site, read block-sites.
 
-## Automatic close
+## automatic-close
+Closes a drifting browser tab or quits a drifting app when drift keeps coming back. Modes are [[text:autoClose.mode.off]], [[text:autoClose.mode.session]] and [[text:autoClose.mode.always]].
+<!-- card: settings.notifications.extreme -->
 <!-- sources: docs control/nudges.md, docs troubleshooting/tracking.md, app focusSessionTranslations.ts autoClose.mode.* -->
 
 ### What it does
@@ -62,9 +66,9 @@ When drift keeps coming back, Drifty closes the drifting browser tab or quits th
 
 It lives in [[setting:settings.notifications.extreme]]. The same setting also appears in Settings → Desktop pet.
 
-- **Off**: nothing closes. A focus session still shows drift alerts.
-- **During sessions**: closes only while a focus session is running.
-- **Always**: closes at any time and also turns on drift alerts.
+- **[[text:autoClose.mode.off]]**: nothing closes. A focus session still shows drift alerts.
+- **[[text:autoClose.mode.session]]**: closes only while a focus session is running.
+- **[[text:autoClose.mode.always]]**: closes at any time and also turns on drift alerts.
 
 ### When it acts
 
@@ -76,7 +80,11 @@ Only on drift, and only on the tab or app in front when the drift alert timing e
 
 ### When it does not act
 
-Anything labeled Focus or Neutral, including pages marked Not a drift; communication apps and pages; other tabs and windows; quiet hours; a paused tracker; a pomodoro break; and browsers Drifty cannot control.
+- Anything labeled Focus or Neutral, including pages marked [[text:companion.copy.manualCorrectionLabel]]
+- Communication apps and pages
+- Other tabs and windows
+- Quiet hours, a paused tracker or a pomodoro break
+- Browsers Drifty cannot control
 
 Supported browsers on Mac: Safari, Chrome, Edge, Arc, Brave, Chromium, Opera, Vivaldi, Whale, Aside, Firefox, Floorp, Zen. On Windows: Chrome (Beta, Dev, Canary), Edge, Brave, Firefox (Developer Edition), Floorp, Waterfox.
 
@@ -86,41 +94,48 @@ Supported browsers on Mac: Safari, Chrome, Edge, Arc, Brave, Chromium, Opera, Vi
 - *Why didn't it close?* Usually one of: the mode, the label (Unclassified or Focus), the tab was not in front, quiet hours or a session break, or the browser. Chat cannot see what happened at that moment.
 - *Can you close this tab for me now?* Chat cannot act on tabs or apps. Automatic close does that on its own.
 
-## Blocking sites and apps
-<!-- sources: docs control/nudges.md, docs ai-and-classification/correct-classifications.md, app translations settings.privacy.excludedItems* -->
+## focus-sessions
+Timed focus stretches and pomodoros. Drift alerts come sooner, and Automatic close set to [[text:autoClose.mode.session]] acts only then.
+<!-- card: settings.notifications.extreme -->
+<!-- sources: app src-tauri/src/focus_session.rs, app src-tauri/src/tray.rs, app focusSession.ts, app focusSessionTranslations.ts -->
 
-### What Drifty does instead
+### Start and end
 
-Drifty does not keep a URL block list, and it has no timers that lock an app after a set time. It reacts to drift instead:
+Open the Drifty icon in the Mac menu bar or the Windows system tray and choose **Start Focus Session** (the menu shows it in the app's language):
 
-1. Mark the site or app as **Drift** in [[setting:classification.rules.title]]. This works without an AI connection and applies to past and future records.
-2. Turn on [[setting:settings.notifications.extreme]] (Always, or During sessions) to close it when drift keeps coming back. Drift alerts alone show a card without closing anything.
-3. For a set stretch of time, start a focus session from the menu bar or system tray.
+- a single stretch of 30 minutes, 1, 2 or 4 hours, or a length you type
+- a pomodoro of 25 + 5 or 50 + 10 minutes for 4 rounds, or your own focus, break and rounds.
 
-### Easy to confuse
+The time left shows in the menu bar and in the Drifty window's title bar. End it early from the same menu or the title bar timer. A summary card shows when it ends.
 
-[[setting:settings.privacy.excludedApps]] does not block anything. It stops Drifty from saving the names, titles and addresses of those apps and sites; their time is still counted. Use it for things like password managers or banking.
+### What changes during a session
+
+- Drift alerts are on even when switched off in Settings, and come after at most 30 seconds of drift.
+- Quiet hours do not pause a focus stretch.
+- [[setting:settings.notifications.extreme]] set to **[[text:autoClose.mode.session]]** closes drift only now. The first session asks whether to turn this on.
+- During a pomodoro break there are no alerts or closes, and the pet rests.
 
 ### Common questions
 
-- *How do I make it close a site of my choice?* Mark the site as Drift, then turn on Automatic close.
-- *Can I set a daily limit for an app?* No. Drift alert timing sets how long drift continues before an alert or a close, not a daily allowance.
-- *Can Chat block a site for me?* No, Chat cannot change apps or browsers.
+- *How do I start one?* From the menu bar or system tray icon. There is no start button inside Chat.
+- *Does a session block apps?* No, it makes alerts sooner and lets Automatic close act if it is set to [[text:autoClose.mode.session]] or [[text:autoClose.mode.always]].
 
-## Drift alerts and the Companion card
+## drift-alerts
+A card near the menu bar or system tray when drift continues past the alert timing, with [[text:companion.copy.returnToFocusLabel]], [[text:companion.copy.takeBreakLabel]] and [[text:companion.copy.manualCorrectionLabel]].
+<!-- card: settings.notifications.showDriftAlerts -->
 <!-- sources: docs control/companion.md, docs control/nudges.md, app driftAlarmData.ts DRIFT_ALERT_DELAY_OPTIONS -->
 
 ### What it does
 
 With [[setting:settings.notifications.showDriftAlerts]] on, a Companion card appears near the Drifty icon in the menu bar or system tray when activity labeled drift continues. It offers:
 
-- **Return to focus**: back to the last focus app or page.
-- **Take a break**: counts the interruption as rest.
-- **Not a drift**: corrects the label so later alerts treat it as work.
+- **[[text:companion.copy.returnToFocusLabel]]**: back to the last focus app or page.
+- **[[text:companion.copy.takeBreakLabel]]**: counts the interruption as rest.
+- **[[text:companion.copy.manualCorrectionLabel]]**: corrects the label so later alerts treat it as work.
 
 ### Timing and repeats
 
-[[setting:settings.notifications.timing]]: Instant, 30 seconds (default), 1, 2, 5, 10, 15 or 30 minutes. After the first alert it reminds again at 3 and 5 minutes, then every 10 minutes. During a focus session alerts come after at most 30 seconds.
+[[setting:settings.notifications.timing]]: [[text:settings.notifications.delay0]], 30 seconds (default), 1, 2, 5, 10, 15 or 30 minutes. After the first alert it reminds again at 3 and 5 minutes, then every 10 minutes. During a focus session alerts come after at most 30 seconds.
 
 ### Other options
 
@@ -130,34 +145,12 @@ With [[setting:settings.notifications.showDriftAlerts]] on, a Companion card app
 
 ### Common questions
 
-- *Alerts are too frequent.* Choose a longer timing, mark work sites Not a drift, or turn alerts off.
+- *Alerts are too frequent.* Choose a longer timing, mark work sites [[text:companion.copy.manualCorrectionLabel]], or turn alerts off.
 - *Alerts never appear.* Check the switch, quiet hours, a paused tracker, and that the activity is labeled drift (Unclassified activity does not alert).
 
-## Focus sessions
-<!-- sources: app src-tauri/src/focus_session.rs, app src-tauri/src/tray.rs, app focusSession.ts, app focusSessionTranslations.ts -->
-
-### Start and end
-
-Open the Drifty icon in the Mac menu bar or the Windows system tray and choose **Start Focus Session**:
-
-- a single stretch of 30 minutes, 1, 2 or 4 hours, or a length you type;
-- a pomodoro of 25 + 5 or 50 + 10 minutes for 4 rounds, or your own focus, break and rounds.
-
-The time left shows in the menu bar and in the Drifty window's title bar. End it early from the same menu or the title bar timer. A summary card shows when it ends.
-
-### What changes during a session
-
-- Drift alerts are on even when switched off in Settings, and come after at most 30 seconds of drift.
-- Quiet hours do not pause a focus stretch.
-- [[setting:settings.notifications.extreme]] set to **During sessions** closes drift only now. The first session asks whether to turn this on.
-- During a pomodoro break there are no alerts or closes, and the pet rests.
-
-### Common questions
-
-- *How do I start one?* From the menu bar or system tray icon. There is no start button inside Chat.
-- *Does a session block apps?* No, it makes alerts sooner and lets Automatic close act if it is set to During sessions or Always.
-
-## Quiet hours
+## quiet-hours
+One daily window that pauses drift alerts, Automatic close, celebrations and the day review while tracking continues. Weekday and weekend hours cannot differ.
+<!-- card: settings.quietHours.enabled -->
 <!-- sources: docs control/companion.md, docs control/nudges.md, app translations settings.quietHours.*, app focusSession.ts quietHoursBypassed -->
 
 ### What it does
@@ -182,7 +175,32 @@ A drift that started during quiet hours is raised as soon as the window ends.
 - *Can it stay quiet at night but still track?* Yes, that is what quiet hours does.
 - *Why did an alert come right at 8 AM?* Drift that began during quiet hours is raised when the window ends.
 
-## Desktop pet
+## block-sites
+Drifty has no block list, daily limit or app timer. Marking a site or app as Drift lets alerts and Automatic close act on it.
+<!-- card: classification.rules.title -->
+<!-- sources: docs control/nudges.md, docs ai-and-classification/correct-classifications.md, app translations settings.privacy.excludedItems* -->
+
+### What Drifty does instead
+
+Drifty does not keep a URL block list, and it has no timers that lock an app after a set time. It reacts to drift instead:
+
+1. Mark the site or app as **Drift** in [[setting:classification.rules.title]]. This works without an AI connection and applies to past and future records.
+2. Turn on [[setting:settings.notifications.extreme]] ([[text:autoClose.mode.always]], or [[text:autoClose.mode.session]]) to close it when drift keeps coming back. Drift alerts alone show a card without closing anything.
+3. For a set stretch of time, start a focus session from the menu bar or system tray.
+
+### Easy to confuse
+
+[[setting:settings.privacy.excludedApps]] does not block anything. It stops Drifty from saving the names, titles and addresses of those apps and sites, while their time is still counted. Use it for things like password managers or banking.
+
+### Common questions
+
+- *How do I make it close a site of my choice?* Mark the site as Drift, then turn on Automatic close.
+- *Can I set a daily limit for an app?* No. Drift alert timing sets how long drift continues before an alert or a close, not a daily allowance.
+- *Can Chat block a site for me?* No, Chat cannot change apps or browsers.
+
+## desktop-pet
+An optional cat that sits on your windows, reacts to drift, and runs to close a drift tab when Automatic close is on. Off by default.
+<!-- card: settings.pet.show -->
 <!-- sources: docs control/nudges.md, app translations settings.pet.* -->
 
 ### What it is
@@ -198,18 +216,20 @@ An optional cat, off by default. Turn it on with [[setting:settings.pet.show]]. 
 
 ### Where it is
 
-[[setting:settings.pet.presence]] decides when it shows: **Always** keeps it on the desktop, with an occasional walk off screen ([[setting:settings.pet.allowOutings]]; a pet on a walk comes back). **When drifting** keeps it off screen until drift keeps coming back, and it leaves again once you are focused.
+[[setting:settings.pet.presence]] decides when it shows: **[[text:settings.pet.presenceAlways]]** keeps it on the desktop, with an occasional walk off screen ([[setting:settings.pet.allowOutings]], and a pet on a walk comes back). **[[text:settings.pet.presenceDriftOnly]]** keeps it off screen until drift keeps coming back, and it leaves again once you are focused.
 
 ### Look
 
-[[setting:settings.pet.coat]] has Ivory and Grey for free; other skins and custom colors come with Pro and the trial. [[setting:settings.pet.size]] has four sizes. You can name it.
+[[setting:settings.pet.coat]] has Ivory and Grey for free. Other skins and custom colors come with Pro and the trial. [[setting:settings.pet.size]] has four sizes. You can name it.
 
 ### Common questions
 
 - *Where is my cat?* Check that it is on, then When it appears and walks off screen.
-- *The pet isn't closing tabs.* Closing comes from Automatic close; see that guide.
+- *The pet isn't closing tabs.* Closing comes from Automatic close.
 
-## Correcting classifications
+## correct-classifications
+A wrong category or Focus/Neutral/Drift label can be corrected once for an app, site, window title or page.
+<!-- card: classification.rules.title -->
 <!-- sources: docs ai-and-classification/correct-classifications.md, docs ai-and-classification/privacy-boundary.mdx, app settingsSearchCatalog.ts -->
 
 ### Ways to correct
@@ -217,7 +237,7 @@ An optional cat, off by default. Turn it on with [[setting:settings.pet.show]]. 
 - **One stretch:** click a block or activity in Your Day or Your Week and change its category or productivity in the details on the right.
 - **An app or site everywhere:** in the Classification tab, pick the app or site and set its category and Focus, Neutral or Drift. This applies to matching past and future records.
 - **One window title or page:** a detail correction applies only to that window title or exact page address. Use this when one site holds both work and leisure.
-- **From an alert:** **Not a drift** on the Companion card teaches the same thing when the work was part of the task.
+- **From an alert:** **[[text:companion.copy.manualCorrectionLabel]]** on the Companion card teaches the same thing when the work was part of the task.
 
 Saved choices are in [[setting:classification.rules.title]]. Each can be edited, switched off or removed. Switching off or removing one clears the labels it gave existing records. One-time corrections stay.
 
@@ -231,7 +251,9 @@ In [[setting:settings.categories.title]] each category and productivity level ca
 - *Do corrections change past days?* App and site corrections do. Charts follow after the next classification pass.
 - *Does correcting need an AI connection?* No.
 
-## Choosing the AI connection
+## ai-connection
+Classification runs on Drifty Cloud, Local AI on this computer, an OpenAI, Anthropic or OpenRouter key, or a custom endpoint. Local AI has no charging-only option.
+<!-- card: settings.ai.modelBeingUsed -->
 <!-- sources: docs ai-and-classification/choose-your-ai.md, docs ai-and-classification/privacy-boundary.mdx, app translations ai.resources.localImpact -->
 
 ### The choices
@@ -257,7 +279,9 @@ Local AI has no battery or charging condition. It cannot be set to run only whil
 - *Is my activity sent anywhere?* Only with Cloud, an own key or a custom endpoint, and only minimized fields. The AI privacy settings choose which optional fields go.
 - *Does this AI answer Chat?* No. Chat has its own connection picker at the top of Chat.
 
-## Privacy and your data
+## privacy-data
+Records stay on this computer. Delete a time range, hide apps and sites, skip private windows, or record only during set hours.
+<!-- card: settings.privacy.deleteTitle -->
 <!-- sources: docs ai-and-classification/privacy-boundary.mdx, app translations settings.privacy.*, app feedbackRequestTranslations.ts settings.recordingHours.* settings.privacy.privateWindows* -->
 
 ### Where records live
@@ -274,7 +298,7 @@ Activity is stored on this computer. [[setting:settings.privacy.dataFolder]] sho
 
 ### Easy to confuse
 
-- Hiding an app does not block it. Blocking is not available; see Automatic close.
+- Hiding an app does not block it. Blocking is not available. Automatic close is the closest feature.
 - Quiet hours stops alerts but keeps recording. Recording hours stops recording.
 
 ### Common questions
@@ -283,7 +307,9 @@ Activity is stored on this computer. [[setting:settings.privacy.dataFolder]] sho
 - *Can Chat delete records?* No. Chat cannot change records or settings.
 - *Can I delete just one app's history?* Yes, add it to the hidden list and delete its existing records there.
 
-## Exporting records
+## export-records
+A period of activity can be saved as a CSV or JSON file.
+<!-- card: settings.privacy.exportTitle -->
 <!-- sources: app ExportRecordsModal.tsx, app translations settings.exportRecords.* -->
 
 ### What it does
@@ -305,7 +331,9 @@ With device sync on, rows from the person's other computers are included and lab
 - *Can I open it in Excel?* Yes, choose CSV.
 - *An export request is not a summary request.* When someone asks to export, open the dialog instead of summarizing records in Chat.
 
-## Appearance and colors
+## appearance
+Theme (System, Light, Dark), accent color, category and productivity colors, window size, and the Mac app icon can all be changed.
+<!-- card: settings.appearance.theme -->
 <!-- sources: app translations settings.appearance.*, app feedbackRequestTranslations.ts settings.appearance.zoom*, app settingsSearchCatalog.ts gates -->
 
 ### What can change

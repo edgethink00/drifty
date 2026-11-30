@@ -2,6 +2,7 @@ import { CHAT_ATTEMPT_ERRORS } from "../../lib/analytics/eventTaxonomy";
 import { capturePostHogEvent } from "../../lib/analytics/posthog";
 import { chatAnswerMarker, chatLookupOutcome, chatRecoveryFor, recoveredChatLookups, type ChatGuide } from "./chatOutcome";
 import { ChatGuideCard, type ChatAutomaticClose } from "./ChatGuideCard";
+import { chatHelpGuide, chatHelpToolResult, renderChatHelp } from "./chatHelp";
 import { CHAT_RECOVERY_COPY } from "./chatRecoveryCopy";
 import { previousMonthOverview } from "./chatMonthSummary";
 import { beginSupportOperation } from "../../lib/diagnostics/supportOperations";
@@ -269,6 +270,7 @@ export function chatToolLabel(step: ChatToolStep, lang: ChatLanguage, copy: Chat
   if (step.name === "memory_search") return lang === "ko" ? "업무 기억 찾기" : "Recalling work";
   if (step.name === "memory_source") return lang === "ko" ? "기억의 원본 확인" : "Checking original evidence";
   if (step.name === "memory_wiki") return lang === "ko" ? "업무 위키 읽기" : "Reading the work wiki";
+  if (step.name === "help") return copy.toolHelp;
   const range = toolRange(step, lang, copy);
   if (step.name === "summary") return copy.toolSummary(range);
   if (step.name === "timeline") return copy.toolTimeline(range);
@@ -340,6 +342,11 @@ function ChatSteps({ turn, lang, copy }: { readonly turn: ChatTurn; readonly lan
   const listId = useId();
   const running = turn.status === "running";
   const steps = turn.tools;
+  // Help reads Drifty's own guide, so it is not counted as a record lookup.
+  const recordSteps = steps.filter((step) => step.name !== "help").length;
+  const stepsSummary = (duration: string | null) => recordSteps > 0
+    ? copy.stepsSummary(recordSteps, duration)
+    : copy.toolHelp + (duration ? " · " + duration : "");
   const lookup = turn.status === "done" ? turn.lookup : null;
   const scope = lookup === "empty" || lookup === "unavailable" || lookup === "partial" ? CHAT_RECOVERY_COPY[lang][lookup] : null;
   if (steps.length === 0 && (running || turn.notes.length === 0)) {
@@ -372,7 +379,7 @@ function ChatSteps({ turn, lang, copy }: { readonly turn: ChatTurn; readonly lan
       <div className="chat-steps-summary">
         <button type="button" className="chat-steps-summary__toggle" aria-expanded={open} aria-controls={open ? listId : undefined} onClick={() => setOpen((value) => !value)}>
           <ToolIcon status="running" />
-          <span>{copy.stepsSummary(steps.length, null)}</span>
+          <span>{stepsSummary(null)}</span>
           <svg className="chat-steps-summary__chevron" viewBox="0 0 16 16" width={11} height={11} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
         </button>
         {open ? <div className="chat-steps-summary__body">{rows(groups, listId)}</div> : rows(groups.slice(-1))}
@@ -387,7 +394,7 @@ function ChatSteps({ turn, lang, copy }: { readonly turn: ChatTurn; readonly lan
     <div className="chat-steps-summary">
       <button type="button" className="chat-steps-summary__toggle" aria-expanded={expanded} aria-controls={steps.length > 0 ? listId : undefined} onClick={() => setOpen((value) => !value)}>
         <ToolIcon status={allFailed || lookup === "unavailable" ? "failed" : "done"} />
-        <span>{scope ?? (steps.length > 0 ? copy.stepsSummary(steps.length, seconds ? copy.duration(seconds) : null) : (seconds ? copy.duration(seconds) : copy.stepsRunning))}</span>
+        <span>{scope ?? (steps.length > 0 ? stepsSummary(seconds ? copy.duration(seconds) : null) : (seconds ? copy.duration(seconds) : copy.stepsRunning))}</span>
         <svg className="chat-steps-summary__chevron" viewBox="0 0 16 16" width={11} height={11} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
       </button>
       {expanded ? <div className="chat-steps-summary__body">{list}</div> : null}
@@ -1039,12 +1046,9 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     const recentSuggestions = history.flatMap((previous) => [previous.question, ...(previous.suggestions ?? [])]);
     const documents = composed.attachments.length > 0 || history.some((previous) => (previous.attachments?.length ?? 0) > 0);
     const productivityLabels = { focus: t("activity.productivity.focus"), neutral: t("activity.productivity.neutral"), drift: t("activity.productivity.drift") };
-    const settingNames = {
-      settings: t("common.settings"),
-      companionSection: t("settings.section.notifications"), automaticClose: t("settings.notifications.extreme"),
-      privacySection: t("settings.section.privacy"), exportRecords: t("settings.privacy.exportTitle"),
-    };
-    const instructions = buildChatInstructions({ now: new Date(referenceTime), timeZone, language: lang, productivityLabels, recentSuggestions, documents, referenceTime, memory: Boolean(memorySession), settingNames });
+    // Drifty's own help in the app's language, offered to the model as the help tool.
+    const help = renderChatHelp(t);
+    const instructions = buildChatInstructions({ now: new Date(referenceTime), timeZone, language: lang, productivityLabels, recentSuggestions, documents, referenceTime, memory: Boolean(memorySession), help: help.index });
     const detail = readAiPrivacyRequestSettings().optional.windowTitle ? "titles" : "safe";
     // The latest state of this turn, kept here because state updaters run later
     // and the finished turn is what gets recorded.
@@ -1059,9 +1063,10 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     const expectsRecords = Boolean(task?.expectsRecords && !task.requiresMemory);
     const answerOutcome = (raw: string, tools: readonly ChatToolStep[], completeMonth?: "available" | "empty") => {
       const marker = chatAnswerMarker(raw);
-      const outcome = chatLookupOutcome(tools, completeMonth ? null : marker, expectsRecords);
+      const recordTools = tools.filter((tool) => tool.name !== "help");
+      const outcome = chatLookupOutcome(recordTools, completeMonth ? null : marker, expectsRecords);
       const lookup = outcome === "available" || outcome === "empty" ? completeMonth ?? outcome : outcome;
-      const guide = tools.length === 0 && (marker === "automatic_close" || marker === "export_records") ? marker : undefined;
+      const guide = chatHelpGuide(tools) ?? (recordTools.length === 0 && (marker === "automatic_close" || marker === "export_records") ? marker : undefined);
       return { lookup, guide };
     };
     const progress = (patch: Partial<ChatTurn>) => {
@@ -1082,13 +1087,14 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
         const result = await runChatCloudTurn({
           turnId: turn.id,
           ...(memorySession ? { memorySession } : {}),
+          help: true,
           model: cloudModel,
           instructions,
           history,
           request,
           monthSummary: documents || memorySession ? undefined : previousMonthOverview(typedRequest, referenceTime),
           detail,
-          runTool: (call) => client.runTool(call),
+          runTool: (call) => (call.name === "help" ? Promise.resolve(chatHelpToolResult(help, call.arguments)) : client.runTool(call)),
           isCancelled: () => cancelledCloudRef.current === requestId || (Boolean(memorySession) && memoryGuard.invalidated),
           invoke: cloudInvoke,
           onProgress: (step) => {
@@ -1116,7 +1122,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
         const prompt = buildChatPrompt(history, request);
         let stream = EMPTY_CHAT_STREAM;
         const exit = await client.send({
-          requestId, provider, detail, instructions, prompt,
+          requestId, provider, detail, instructions, prompt, help: help.document,
           ...(memorySession ? { memorySession } : {}),
           ...(!automaticModel && cliChoice ? { model: cliChoice.model } : {}),
           ...(cliChoice ? { effort: cliChoice.effort } : {}),

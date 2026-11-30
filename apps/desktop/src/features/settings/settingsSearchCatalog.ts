@@ -410,6 +410,20 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     descriptionKey: "settings.privacy.deleteDescription",
   },
   {
+    id: "settings.privacy.exportTitle",
+    section: "privacy",
+    titleKey: "settings.privacy.exportTitle",
+    keywords: "내보내기 다운로드 백업 엑셀 csv json export download backup spreadsheet",
+    descriptionKey: "settings.privacy.exportDescription",
+  },
+  {
+    id: "settings.privacy.dataFolder",
+    section: "privacy",
+    titleKey: "settings.privacy.dataFolder",
+    keywords: "데이터 폴더 저장 위치 파일 위치 data folder location where stored finder",
+    descriptionKey: "settings.privacy.dataFolderDescription",
+  },
+  {
     id: "settings.memory",
     section: "memory",
     titleKey: "settings.ai.automaticMemory",

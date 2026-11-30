@@ -30,6 +30,8 @@ export type ChatSendRequest = {
   readonly model?: string;
   /** The reasoning effort to ask the CLI for; absent keeps the CLI's default. */
   readonly effort?: ChatCliEffort;
+  /** The app's Chat help in the reply language; the tool server offers it as the help tool. */
+  readonly help?: string;
 };
 
 /** One record lookup a Drifty Cloud model asked for, run on this computer. */

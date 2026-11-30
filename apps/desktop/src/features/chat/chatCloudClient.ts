@@ -200,6 +200,8 @@ function errorFrom(data: unknown, status: number): ChatCloudError {
 export async function runChatCloudTurn(options: {
   readonly turnId: string;
   readonly memorySession?: string;
+  /** Offer the help tool; the app answers its calls in runTool. */
+  readonly help?: boolean;
   readonly model: ChatCloudModelKey;
   readonly instructions: string;
   readonly history: readonly ChatTurn[];
@@ -234,7 +236,7 @@ export async function runChatCloudTurn(options: {
   const messages: CloudMessage[] = [...chatCloudHistory(options.history), question];
   for (let step = 0; step < MAX_STEPS; step += 1) {
     if (options.isCancelled()) return { notes, tools, charged, credits, answer: "", cancelled: true };
-    const { data, status } = await invoke({ action: "step", ...(options.memorySession ? { memory: true } : {}), model: options.model, turnId: options.turnId, step,
+    const { data, status } = await invoke({ action: "step", ...(options.memorySession ? { memory: true } : {}), ...(options.help ? { help: true } : {}), model: options.model, turnId: options.turnId, step,
       instructions: options.instructions, messages, recordToolsVersion: 2 });
     if (status !== 200 || !isRecord(data)) throw errorFrom(data, status);
     charged = Math.round((charged + (typeof data.charged === "number" ? data.charged : 0)) * 10) / 10;

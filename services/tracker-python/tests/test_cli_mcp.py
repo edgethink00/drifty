@@ -4,6 +4,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -17,8 +18,10 @@ if str(SERVICE_ROOT) not in sys.path:
 
 from app.cli.memory import MEMORY_TOOLS
 from app.cli.main import run_cli
-from app.cli.mcp import TOOLS, handle_message, serve, tool_arguments
+from app.cli.mcp import HELP_TOOL, TOOLS, handle_message, serve, tool_arguments
 import tests.test_cli as cli_fixture
+
+HELP_TEXT = "## automatic-close\nCloses drift tabs.\n\nOpen 설정 → 컴패니언 및 알림 → 딴짓 자동 닫기.\n\n## quiet-hours\nPauses alerts at night.\n"
 
 
 def request(method: str, params: dict | None = None, message_id: int = 1) -> dict:
@@ -136,6 +139,55 @@ class DriftyMcpTests(unittest.TestCase):
         serve(self.db_path, "safe", io.StringIO("not json\n\n"), output)
         self.assertEqual(json.loads(output.getvalue())["error"]["code"], -32700)
 
+    def help_file(self) -> Path:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "turn-1.help.md"
+        path.write_text(HELP_TEXT, encoding="utf-8")
+        return path
+
+    def test_help_is_offered_only_with_the_apps_help_file(self) -> None:
+        without = handle_message(request("tools/list"), self.db_path, "safe")
+        assert without is not None
+        self.assertNotIn("help", [tool["name"] for tool in without["result"]["tools"]])
+        with_help = handle_message(request("tools/list"), self.db_path, "safe", help_file=self.help_file())
+        assert with_help is not None
+        self.assertEqual([tool["name"] for tool in with_help["result"]["tools"]], ["summary", "search", "timeline", "help"])
+        self.assertTrue(HELP_TOOL["annotations"]["readOnlyHint"])
+        refused = handle_message(request("tools/call", {"name": "help", "arguments": {"topic": "quiet-hours"}}), self.db_path, "safe")
+        assert refused is not None
+        self.assertTrue(refused["result"]["isError"])
+
+    def test_help_returns_one_topic_as_the_app_wrote_it(self) -> None:
+        help_file = self.help_file()
+
+        def call(arguments: dict) -> dict:
+            response = handle_message(request("tools/call", {"name": "help", "arguments": arguments}), self.db_path, "safe", help_file=help_file)
+            assert response is not None
+            return response["result"]
+
+        topic = call({"topic": "automatic-close"})
+        self.assertFalse(topic["isError"])
+        self.assertEqual(topic["content"][0]["text"], "## automatic-close\nCloses drift tabs.\n\nOpen 설정 → 컴패니언 및 알림 → 딴짓 자동 닫기.")
+        unknown = call({"topic": "block-everything"})
+        self.assertTrue(unknown["isError"])
+        self.assertIn("automatic-close, quiet-hours", unknown["content"][0]["text"])
+        for arguments in ({}, {"topic": 3}, {"topic": "quiet-hours", "extra": True}):
+            with self.subTest(arguments=arguments):
+                self.assertTrue(call(arguments)["isError"])
+
+    def test_cli_mcp_command_serves_help_from_the_given_file(self) -> None:
+        lines = [
+            request("tools/call", {"name": "help", "arguments": {"topic": "quiet-hours"}}, 1),
+        ]
+        stdin = io.StringIO("".join(json.dumps(line) + "\n" for line in lines))
+        stdout = io.StringIO()
+        with patch.object(sys, "stdin", stdin), patch.object(sys, "stdout", stdout):
+            exit_code = run_cli(["--db", str(self.db_path), "mcp", "--help-file", str(self.help_file())])
+        self.assertEqual(exit_code, 0)
+        result = json.loads(stdout.getvalue())["result"]
+        self.assertEqual(result["content"][0]["text"], "## quiet-hours\nPauses alerts at night.")
+
     def test_one_call_runs_a_tool_with_the_server_detail_policy(self) -> None:
         before = self.db_path.read_bytes()
         output = io.StringIO()
@@ -166,7 +218,7 @@ class DriftyMcpTests(unittest.TestCase):
         cloud_tools = json.loads(shared.read_text(encoding="utf-8"))
         self.assertEqual(
             cloud_tools,
-            [{"name": tool["name"], "description": tool["description"], "input_schema": tool["inputSchema"]} for tool in (*TOOLS, *MEMORY_TOOLS)],
+            [{"name": tool["name"], "description": tool["description"], "input_schema": tool["inputSchema"]} for tool in (*TOOLS, *MEMORY_TOOLS, HELP_TOOL)],
         )
 
     def test_cli_mcp_command_serves_stdio_until_input_closes(self) -> None:

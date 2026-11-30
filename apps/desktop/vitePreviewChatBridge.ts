@@ -22,6 +22,7 @@ import type { ChatProvider, ChatToolDetail } from "./src/features/chat/chatTypes
 const MAX_REQUEST_BYTES = 400_000;
 const MAX_PROMPT_CHARS = 200_000;
 const MAX_INSTRUCTIONS_CHARS = 20_000;
+const MAX_HELP_CHARS = 64_000;
 const LOOKUP_TIMEOUT_MS = 8_000;
 const STDERR_TAIL_CHARS = 4_000;
 
@@ -36,6 +37,7 @@ type SendRequest = {
   readonly prompt: string;
   readonly model?: string;
   readonly effort?: ChatCliEffort;
+  readonly help?: string;
 };
 
 function run(file: string, args: readonly string[], env: NodeJS.ProcessEnv): Promise<string | null> {
@@ -149,7 +151,7 @@ export function parsePreviewChatSendRequest(raw: string): SendRequest {
   const value: unknown = JSON.parse(raw);
   if (!value || typeof value !== "object") throw new Error("Invalid Chat request.");
   const body = value as Record<string, unknown>;
-  const { requestId, provider, detail, instructions, prompt, model, effort, withoutTools } = body;
+  const { requestId, provider, detail, instructions, prompt, model, effort, withoutTools, help } = body;
   if (withoutTools !== undefined && typeof withoutTools !== "boolean") throw new Error("Invalid tool access.");
   if (typeof requestId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(requestId)) throw new Error("Chat request id is invalid.");
   if (provider !== "codex" && provider !== "claude") throw new Error("Unknown Chat connection.");
@@ -158,7 +160,8 @@ export function parsePreviewChatSendRequest(raw: string): SendRequest {
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > MAX_PROMPT_CHARS) throw new Error("Chat message is invalid.");
   if (model !== undefined && !isChatCliModelId(model)) throw new Error("Chat model is invalid.");
   if (effort !== undefined && !isChatCliEffort(effort)) throw new Error("Chat effort is invalid.");
-  return { requestId, provider, detail, instructions, prompt, ...(withoutTools ? { withoutTools: true } : {}), ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) };
+  if (help !== undefined && (typeof help !== "string" || help.length > MAX_HELP_CHARS)) throw new Error("Chat help is invalid.");
+  return { requestId, provider, detail, instructions, prompt, ...(withoutTools ? { withoutTools: true } : {}), ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}), ...(help !== undefined ? { help } : {}) };
 }
 
 type ToolRequest = { readonly name: "summary" | "search" | "timeline"; readonly arguments: Record<string, unknown>; readonly detail: ChatToolDetail };
@@ -248,6 +251,7 @@ async function handleSend(repoRoot: string, request: IncomingMessage, response: 
     features,
     { model: send.model, effort: send.effort },
     send.withoutTools,
+    send.help,
   );
   for (const file of turn.files) writeFileSync(file.path, file.content);
   const removeFiles = () => { for (const file of turn.files) rmSync(file.path, { force: true }); };
