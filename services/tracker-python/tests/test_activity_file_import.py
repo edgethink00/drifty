@@ -183,6 +183,14 @@ class ActivityFileStorageTests(unittest.TestCase):
         """).fetchall()
         self.assertEqual([tuple(row) for row in rows], [("workspace", "focus", "import", 0.6, 0, None)])
         self.assertEqual(self.db.get_sync_outbox(0)["items"], [])
+        # Drifty does not keep the file, so refreshing or a rule never discards it.
+        self.db.refresh_non_ai_classifications()
+        rule = self.db.save_classification_rule(dict(
+            targetKind="app", targetValue="Example Writer", category="learning", productivity="neutral",
+        ))
+        self.db.apply_classification_rules()
+        self.db.delete_classification_rule(rule["id"])
+        self.assertEqual(tuple(conn.execute("SELECT category, source FROM activity_classifications").fetchone()), ("workspace", "import"))
         activity_import(self.db, {"action": "remove", "batchId": result["batchId"]})
         self.assertEqual(conn.execute("SELECT count(*) FROM activity_classifications").fetchone()[0], 0)
 

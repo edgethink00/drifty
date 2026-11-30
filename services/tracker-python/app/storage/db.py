@@ -4205,7 +4205,7 @@ class TrackerDatabase:
                 ai_result = excluded.ai_result,
                 stale = excluded.stale,
                 classification_rule_id = excluded.classification_rule_id
-            WHERE activity_classifications.source != 'manual'
+            WHERE activity_classifications.source NOT IN ('manual', 'import')
         """
         if rows is None:
             bindings = {column: f"batch.{column}" for column in RULE_WRITE_COLUMNS}
@@ -5816,10 +5816,11 @@ class TrackerDatabase:
         return reusable
 
     def refresh_non_ai_classifications(self, start: str | None = None, end: str | None = None) -> int:
-        # Keep rules, user edits, and AI-review corrections. The AI review
+        # Keep rules, user edits, AI-review corrections and classifications that
+        # came with an imported file, which Drifty does not keep. The AI review
         # writer defaults ai_result to 0, but its correction is still an AI
         # result and has its own explicit Revert action.
-        query = "DELETE FROM activity_classifications WHERE ai_result != 1 AND source NOT IN ('rule', 'manual', 'ai_review')"
+        query = "DELETE FROM activity_classifications WHERE ai_result != 1 AND source NOT IN ('rule', 'manual', 'ai_review', 'import')"
         params: list[Any] = []
         filters: list[str] = []
         if start:
