@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { formatRarityPercent } from "./achievementRarity";
 import { shownRarity } from "./achievementCopy";
-import { ACHIEVEMENT_DEFINITIONS } from "./achievementCatalog";
+import { ACHIEVEMENT_DEFINITIONS, achievementDefinition } from "./achievementCatalog";
+import { achievementTier, difficultyTier, formatRarityPercent, rarityTier } from "./achievementRarity";
 
 describe("a share too small to round", () => {
   it("reads under 0.1% for an earned achievement, and 0% only for one nobody holds", () => {
@@ -13,8 +13,6 @@ describe("a share too small to round", () => {
     expect(formatRarityPercent(0.3, "en")).toBe("0.3");
   });
 });
-import { achievementDefinition } from "./achievementCatalog";
-import { achievementTier, difficultyTier, formatRarityPercent, rarityTier } from "./achievementRarity";
 
 describe("achievement rarity", () => {
   it("names tiers by how few people have the achievement", () => {
