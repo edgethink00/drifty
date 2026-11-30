@@ -56,8 +56,7 @@ export class ChatCloudError extends Error {
 }
 
 const MODEL_KEYS: readonly ChatCloudModelKey[] = ["sonnet", "haiku", "opus", "fable"];
-const FINAL_STEP = 4;
-const FINALIZE_AT_CREDITS: Record<ChatCloudModelKey, number> = { haiku: 8, sonnet: 20, opus: 40, fable: 70 };
+const MAX_STEPS = 8;
 const MAX_TOOL_RESULT_CHARS = 20_000;
 const FINAL_ANSWER = "Finish now from the results already available. Explain any gaps and give a narrower next question when useful.";
 
@@ -223,9 +222,9 @@ export async function runChatCloudTurn(options: {
   let tools: ChatToolStep[] = [];
   let charged = 0;
   let credits: ChatCloudCredits | null = null;
-  for (let step = 0; step <= FINAL_STEP; step += 1) {
+  for (let step = 0; step < MAX_STEPS; step += 1) {
     if (options.isCancelled()) return { notes, tools, charged, credits, answer: "", cancelled: true };
-    const finalize = step === FINAL_STEP || charged >= FINALIZE_AT_CREDITS[options.model];
+    const finalize = step === MAX_STEPS - 1;
     const { data, status } = await invoke({ action: "step", ...(options.memorySession ? { memory: true } : {}), model: options.model, turnId: options.turnId, step,
       instructions: options.instructions,
       messages: finalize ? [...messages.slice(0, -1), appendFinalInstruction(messages[messages.length - 1])] : messages,

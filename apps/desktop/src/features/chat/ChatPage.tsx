@@ -593,10 +593,7 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
         ) : null}
         {turn.status === "error" ? (
           <div className="chat-answer__error" role="alert">
-            <div className="chat-answer__error-detail">
-              <p>{turn.connection === "cloud" && turn.error ? turn.error : [copy.errorPrefix, turn.error].filter(Boolean).join(" ")}</p>
-              {turn.connection === "cloud" && (turn.charged ?? 0) > 0 && <span className="chat-answer__meta">{recoveryCopy.creditsSpent.replace("%s", copy.creditsUsed(turn.charged ?? 0))}</span>}
-            </div>
+            <p className="chat-answer__error-detail">{[copy.errorPrefix, turn.error].filter(Boolean).join(" ")}</p>
             {errorAction}
           </div>
         ) : null}
@@ -1248,7 +1245,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
       <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={onClick} disabled={disabled}>{label}</button>
     );
 
-    if (turn.narrowQuestion && sameConnection) return action(extra.narrow, () => narrowQuestion(turn));
+    if (turn.narrowQuestion && sameConnection) return action(copy.retry, () => narrowQuestion(turn));
     if (reason === "model" && sameConnection && connectionReady) return action(extra.automatic, () => retry(turn, true));
     if (sameConnection && connection !== "cloud" && (!connectionReady || (reason === "record_connection" && status?.toolsAvailable === false))) {
       return action(copy.checkAgain, recheckConnection, statusChecking);

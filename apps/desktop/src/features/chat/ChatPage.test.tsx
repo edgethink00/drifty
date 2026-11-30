@@ -1135,12 +1135,12 @@ describe("Chat through Drifty Cloud", () => {
     expect(screen.getByText("Drifty Cloud 크레딧 3 남음 · 11월 15일 갱신")).toBeTruthy();
   });
 
-  it("keeps the last Cloud charge visible and lets the user narrow the same question", async () => {
+  it("offers the usual retry after reaching a Cloud limit and restores the question before another charge", async () => {
     window.localStorage.setItem("drifty.chat.connection", "cloud");
     const { client } = fakeClient();
     const { invoke, calls } = cloud("active", [
       { data: { content: [{ type: "tool_use", name: "summary", id: "first", input: {} }], stopReason: "tool_use", turnCharged: 20 } },
-      { status: 422, data: { code: "turn_budget", turnCharged: 30 } },
+      { status: 422, data: { code: "turn_budget", turnCharged: 30, credits: { remaining: 712, granted: 1_000, renewsAt: null } } },
     ]);
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
     const input = await screen.findByLabelText("기록에 대해 물어보세요…") as HTMLTextAreaElement;
@@ -1148,11 +1148,13 @@ describe("Chat through Drifty Cloud", () => {
     fireEvent.change(input, { target: { value: "지난달 활동을 전부 비교해줘" } });
     fireEvent.keyDown(input, { key: "Enter" });
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("30 크레딧");
-    expect(calls.filter((call) => call.action === "step")[1].finalize).toBe(true);
-    fireEvent.click(within(alert).getByRole("button", { name: "질문 좁히기" }));
+    expect(alert.textContent).toContain("이 질문의 크레딧 한도에 도달했어요. 질문을 좁혀 보세요.");
+    expect(within(alert).getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByText("Drifty Cloud 크레딧 712 남음")).toBeTruthy();
+    fireEvent.click(within(alert).getByRole("button", { name: "다시 묻기" }));
     expect(input.value).toBe("지난달 활동을 전부 비교해줘");
     expect(document.activeElement).toBe(input);
+    expect(calls.filter((call) => call.action === "step")).toHaveLength(2);
   });
 
   it("does not promise a refill when a trial's one-time credits run out", async () => {
