@@ -12726,6 +12726,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 enabledNow: automaticCloseRuntimeEnabled,
                 quietHours: quietHoursActive && !focusCat.quietHoursBypassed,
                 trackingPaused: trackerPauseIntentRef.current,
+                onModeChange: handleAutomaticCloseModeChange,
+                petEnabled: petModeEnabled,
+                hostPlatform,
               }}
               projects={projectClassification.projects.filter((project) => project.status === "active").map(({ id, name }) => ({ id, name }))}
             />

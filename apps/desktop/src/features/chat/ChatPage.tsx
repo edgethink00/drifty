@@ -1,7 +1,7 @@
 import { CHAT_ATTEMPT_ERRORS } from "../../lib/analytics/eventTaxonomy";
 import { capturePostHogEvent } from "../../lib/analytics/posthog";
 import { chatAnswerMarker, chatLookupOutcome, chatRecoveryFor, type ChatGuide } from "./chatOutcome";
-import { answerChatProductIntent, chatProductIntent, type ChatAutomaticCloseStatus } from "./chatProductHelp";
+import { ChatGuideCard, type ChatAutomaticClose } from "./ChatGuideCard";
 import { CHAT_RECOVERY_COPY } from "./chatRecoveryCopy";
 import { previousMonthOverview } from "./chatMonthSummary";
 import { beginSupportOperation } from "../../lib/diagnostics/supportOperations";
@@ -538,12 +538,13 @@ function ChatFeedbackButton({ rating, copy, onRate }: {
   );
 }
 
-function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, turnRef, screenContextClient, onForgetMemory, errorAction, onOpenGuide }: {
+function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, turnRef, screenContextClient, onForgetMemory, errorAction, onOpenGuide, automaticClose }: {
   readonly screenContextClient?: ScreenContextClient;
   readonly onForgetMemory: (recordId: string) => Promise<void>;
   readonly turn: ChatTurn;
   readonly errorAction: ReactNode;
   readonly onOpenGuide?: (guide: ChatGuide) => void;
+  readonly automaticClose?: ChatAutomaticClose;
   readonly lang: ChatLanguage;
   readonly copy: ChatCopy;
   readonly onRetry: (turn: ChatTurn) => void;
@@ -552,7 +553,6 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
   readonly isLast: boolean;
   readonly turnRef?: RefObject<HTMLElement>;
 }) {
-  const recoveryCopy = CHAT_RECOVERY_COPY[lang];
   const running = turn.status === "running";
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -579,15 +579,8 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
       <div className="chat-answer" aria-busy={running}>
         <ChatSteps turn={turn} lang={lang} copy={copy} />
         {turn.answer ? <ChatAnswerText text={turn.answer} /> : null}
-        {turn.status === "done" && turn.guide && onOpenGuide && <button type="button" className="chat-suggestion chat-answer__guide"
-          aria-haspopup={turn.guide === "export_records" ? "dialog" : undefined}
-          onClick={(event) => {
-            if (turn.guide === "export_records") event.currentTarget.focus({ preventScroll: true });
-            if (turn.guide) onOpenGuide(turn.guide);
-          }}>
-          {turn.guide === "automatic_close" ? recoveryCopy.closeSettings : recoveryCopy.exportSettings}
-          <span className="chat-answer__guide-arrow" aria-hidden="true">→</span>
-        </button>}
+        {turn.status === "done" && turn.guide && onOpenGuide
+          ? <ChatGuideCard guide={turn.guide} lang={lang} automaticClose={automaticClose} onOpenGuide={onOpenGuide} /> : null}
         {isMemoryTurn(turn) ? <><ChatMemorySources tools={turn.tools} client={screenContextClient} korean={lang === "ko"} onForgetMemory={onForgetMemory} /><p className="chat-answer__note">{lang === "ko" ? "기억을 사용하는 임시 대화예요. 대화 기록과 제품 분석에 저장하지 않아요." : "This temporary memory conversation is not saved in history or product analytics."}</p></> : null}
         {running && !turn.answer ? (
           <p className="chat-answer__pending"><span>{turn.tools.length > 0 ? copy.thinking : copy.checking}</span></p>
@@ -687,7 +680,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
   /** A question handed over from another page (the Memory page); it starts a new chat unsent. */
   readonly initialDraft?: string;
   readonly onOpenGuide?: (guide: ChatGuide) => void;
-  readonly automaticClose?: ChatAutomaticCloseStatus;
+  /** This device's Automatic close, shown and changed in a product-help answer. */
+  readonly automaticClose?: ChatAutomaticClose;
   readonly client?: ChatClient;
   readonly now?: () => Date;
   /** Active project names on this computer, used only to word a suggested task. */
@@ -984,34 +978,10 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
       ? { prompt: typedRequest, attachments: [...task.attachments] }
       : composeChatRequest(typedRequest, pendingAttachments.flatMap((item) => (item.attachment ? [item.attachment] : [])));
     const request = composed.prompt;
-    if (startingMemory.current) return;
-    const stored = conversations.find((conversation) => conversation.id === activeId) ?? null;
-    const appendTurn = (turn: ChatTurn, existing: ChatConversation | null) => {
-      if (!existing?.turns.length) composerStartTop.current = composerRef.current?.getBoundingClientRect().top ?? null;
-      const conversation: ChatConversation = existing
-        ? { ...existing, updatedAt: turn.startedAt, turns: [...existing.turns, turn] }
-        : { id: newId(), title: chatConversationTitle(question), createdAt: turn.startedAt, updatedAt: turn.startedAt, turns: [turn] };
-      setConversations((list) => upsertChatConversation(list, conversation));
-      setActiveId(conversation.id);
-      setDraft("");
-      if (!task?.attachments) setPendingAttachments([]);
-      return conversation;
-    };
-    const productIntent = onOpenGuide && !task?.requiresMemory && !task?.expectsRecords && composed.attachments.length === 0
-      ? chatProductIntent(typedRequest, lang) : undefined;
-    if (productIntent) {
-      const at = now();
-      const { answer, guide } = answerChatProductIntent(productIntent, lang, automaticClose, at);
-      appendTurn({
-        id: newId(), question, connection: attemptConnection, localHelp: true, status: "done",
-        answer, guide, lookup: "not_requested", notes: [], tools: [], error: null,
-        startedAt: at.toISOString(), referenceTime: offsetTimestamp(at), finishedAt: at.toISOString(),
-      }, stored);
-      return;
-    }
     if (attemptConnection === "cloud" ? !cloudReady : status?.providers.some((provider) =>
       provider.provider === attemptConnection && provider.signedIn === false
     )) return;
+    if (startingMemory.current) return;
     startingMemory.current = true;
     let memoryError: string | null = null;
     const unavailable = lang === "ko" ? "기억 연결을 확인하지 못했어요. 다시 시도해 주세요." : "Memory is unavailable. Please try again.";
@@ -1031,6 +1001,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
       memoryError = lang === "ko" ? "업무 기억이 꺼져 있거나 연결할 수 없어요. 설정에서 기억 상태를 확인해 주세요." : "Work memory is off or unavailable. Check its status in Settings.";
     }
     if (memorySession && memoryGuard.invalidated) { void client.endMemory?.(memorySession); return; }
+    const stored = conversations.find((conversation) => conversation.id === activeId) ?? null;
     const existing = memorySession ? stored : stored ? withoutMemoryTurns([stored])[0] ?? null : null;
     const history = existing?.turns ?? [];
     const startedAt = now().toISOString();
@@ -1051,13 +1022,20 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
       ...(attemptConnection === "cloud" ? { model: cloudModelLabel } : cliChoiceLabel ? { model: cliChoiceLabel } : {}), status: "running",
       notes: [], answer: "", tools: [], error: null, startedAt, referenceTime, finishedAt: null,
     };
-    const conversation = appendTurn(turn, existing);
+    if (history.length === 0) composerStartTop.current = composerRef.current?.getBoundingClientRect().top ?? null;
+    const conversation: ChatConversation = existing
+      ? { ...existing, updatedAt: startedAt, turns: [...existing.turns, turn] }
+      : { id: newId(), title: chatConversationTitle(question), createdAt: startedAt, updatedAt: startedAt, turns: [turn] };
+    setConversations((list) => upsertChatConversation(list, conversation));
+    setActiveId(conversation.id);
+    setDraft("");
+    if (!task?.attachments) setPendingAttachments([]);
     const requestId = "turn-" + turn.id;
     memoryGuard.requestId = requestId;
     setRunning({ requestId, conversationId: conversation.id, turnId: turn.id });
 
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "local time";
-    const recentSuggestions = history.filter((previous) => !previous.localHelp).flatMap((previous) => [previous.question, ...(previous.suggestions ?? [])]);
+    const recentSuggestions = history.flatMap((previous) => [previous.question, ...(previous.suggestions ?? [])]);
     const documents = composed.attachments.length > 0 || history.some((previous) => (previous.attachments?.length ?? 0) > 0);
     const productivityLabels = { focus: t("activity.productivity.focus"), neutral: t("activity.productivity.neutral"), drift: t("activity.productivity.drift") };
     const instructions = buildChatInstructions({ now: new Date(referenceTime), timeZone, language: lang, productivityLabels, recentSuggestions, documents, referenceTime, memory: Boolean(memorySession) });
@@ -1069,7 +1047,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     let supportExitCode: number | null = null;
     let supportHttpStatus: number | null = null;
     let latest: ChatTurn = turn;
-    const attempt = task?.retry ? "retry" : history.some((previous) => !previous.localHelp) ? "follow_up" : "first";
+    const attempt = task?.retry ? "retry" : history.length === 0 ? "first" : "follow_up";
     const reportAttempt = client.kind === "native" && !turn.memorySensitive;
     if (reportAttempt) capturePostHogEvent("chat_attempt", { connection: attemptConnection, attempt, stage: "started" });
     const expectsRecords = Boolean(task?.expectsRecords && !task.requiresMemory);
@@ -1203,7 +1181,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
         savedTurnsRef.current.set(latest.id, recordChatTurn({ conversationId: conversation.id, turn: latest, language: lang, appVersion: BUILD_INFO.version || null }, cloudInvoke));
       }
     }
-  }, [activeId, automaticClose, beginMemory, cliChoices, client, pendingAttachments, cloudInvoke, cloudModel, cloudModelLabel, cloudReady, connection, conversations, copy, lang, now, onOpenGuide, running, screenContextClient, status?.providers, t, updateTurn]);
+  }, [activeId, beginMemory, cliChoices, client, pendingAttachments, cloudInvoke, cloudModel, cloudModelLabel, cloudReady, connection, conversations, copy, lang, now, running, screenContextClient, status?.providers, t, updateTurn]);
 
   const addFiles = (files: readonly ChatFileSource[]) => {
     if (files.length === 0) return;
@@ -1285,7 +1263,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
   const rate = (turn: ChatTurn, rating: ChatFeedback | null) => {
     if (!active) return;
     updateTurn(active.id, turn.id, (current) => ({ ...current, feedback: rating ?? undefined }));
-    if (turn.localHelp || !readChatImprovementEnabled()) return;
+    if (!readChatImprovementEnabled()) return;
     const saved = savedTurnsRef.current.get(turn.id) ?? Promise.resolve(true);
     const previous = pendingRatings.current.get(turn.id) ?? Promise.resolve();
     const pending = previous.then(async () => {
@@ -1446,8 +1424,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     disabled: !model.allowed,
   }));
 
-  const canAskLocally = onOpenGuide && pendingAttachments.length === 0 && chatProductIntent(draft, lang);
-  const canSend = Boolean(draft.trim()) && !running && Boolean(connectionReady || canAskLocally) && slashQuery === null
+  const canSend = Boolean(draft.trim()) && !running && connectionReady && slashQuery === null
     && !pendingAttachments.some((item) => item.status === "reading");
   const stop = () => {
     if (!running) return;
@@ -1573,8 +1550,9 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
                         onRetry={retry}
                         errorAction={isLast && turn.status === "error" ? errorAction(turn) : null}
                         onOpenGuide={onOpenGuide}
+                        automaticClose={automaticClose}
                         onRate={rate}
-                        canRetry={!running && (connectionReady || Boolean(turn.localHelp))}
+                        canRetry={!running && connectionReady}
                         isLast={isLast}
                         turnRef={isLast ? latestTurnRef : undefined}
                       />
