@@ -30,6 +30,7 @@ class CaptureMutation:
     # never the caller's original foreground observation.
     youtube_video_id: str | None = None
     site_url: str | None = None
+    excluded: bool = False
 
 
 @dataclass(frozen=True)

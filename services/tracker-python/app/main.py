@@ -49,6 +49,7 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "browser-publ
 
 from app.capture_health import CaptureHealthPublisher, public_health
 from app.capture_watchdog import CaptureWatchdog
+from app.tracker.chrome_capture_study import ChromeCaptureObservation, ChromeCaptureStudy
 from app.tracker.capture_contract import WINDOWS_SESSION_LOCKED
 from app.fs_safety import ensure_directory
 from app.daemon_maintenance import DaemonMaintenance
@@ -2905,9 +2906,16 @@ def _daemon_tick(
     # Both OS snapshot providers stamp observed_at at the start of inspection.
     # Pair it with monotonic time before a potentially blocking foreground read.
     snapshot_tick = time.monotonic() if timeline is not None else None
+    study = getattr(db, "chrome_capture_study", None)
+    study_session = study.active_session() if isinstance(study, ChromeCaptureStudy) else None
+    observation = ChromeCaptureObservation() if study_session is not None else None
     watchdog = getattr(db, "capture_watchdog", None)
     with watchdog.snapshot() if isinstance(watchdog, CaptureWatchdog) else nullcontext():
-        snapshot = current_snapshot(include_system_transient=False)
+        if observation is None:
+            snapshot = current_snapshot(include_system_transient=False)
+        else:
+            from app.tracker.macos_workspace import current_snapshot as read_macos_snapshot
+            snapshot = read_macos_snapshot(include_system_transient=False, chrome_study=observation)
     # Foreground inspection can block. Discard its result if the owning app
     # exited or cooperative Stop arrived while the OS resolved the snapshot.
     if capture_allowed is not None and not capture_allowed():
@@ -2978,6 +2986,11 @@ def _daemon_tick(
             interactive_merge_gap = min(interactive_merge_gap, 2 * SAMPLE_SECONDS)
         mutation = db.record_snapshot(snapshot, sample_seconds, max_merge_gap_seconds=interactive_merge_gap,
                                       **capture_options)
+    if (
+        observation is not None and observation.outcome is not None and not snapshot.private_window
+        and isinstance(mutation, CaptureMutation) and not mutation.excluded
+    ):
+        study.record(study_session, observation.outcome)
     health = _capture_health(db)
     if health is not None:
         health.recorded(snapshot.observed_at)
@@ -3161,6 +3174,8 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
                 if wait_for_next_tick() or not capture_allowed():
                     return
 
+        if sys.platform == "darwin" and isinstance(db, TrackerDatabase):
+            db.chrome_capture_study = ChromeCaptureStudy(db.db_path)
         health = CaptureHealthPublisher(db.db_path) if isinstance(db, TrackerDatabase) else None
         if health is not None:
             db.capture_health = health
@@ -3455,6 +3470,9 @@ def main():
         raise SystemExit(run_native_host(sys.argv[-1]))
 
     user_cli_args = sys.argv[1:]
+    if user_cli_args[:1] == ["chrome-capture-study"]:
+        from app.tracker.chrome_capture_study import run_cli
+        raise SystemExit(run_cli(user_cli_args[1:]))
     if _is_public_cli_invocation(user_cli_args):
         from app.cli import run_cli
 

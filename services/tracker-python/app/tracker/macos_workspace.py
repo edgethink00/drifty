@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Final, Literal
 
 from app.permissions.accessibility import read_front_window_title
+from app.tracker.chrome_capture_study import CHROME_BUNDLE_ID, STUDY_TIMEOUT_SECONDS, ChromeCaptureObservation
 from app.tracker.browser_content import ADDRESS_BAR_CONTENT_BUNDLES, capture_browser_content
 from app.tracker.browser_content_policy import policy_snapshot
 from app.tracker.macos_accessibility_tree import FIREFOX_FAMILY_BUNDLES, request_accessibility_tree
@@ -166,13 +167,19 @@ def _frontmost_via_fallback_capture() -> tuple[str | None, str | None, str | Non
     return app_name, bundle_id, window_title, frontmost_fallback_error, pid
 
 
-def current_snapshot(include_system_transient: bool = True) -> Snapshot:
+def current_snapshot(
+    include_system_transient: bool = True, *, chrome_study: ChromeCaptureObservation | None = None,
+) -> Snapshot:
     observed_at = utc_now_iso()
-    deadline = time.monotonic() + CAPTURE_TIMEOUT_SECONDS
+    started = time.monotonic()
+    baseline_deadline = started + CAPTURE_TIMEOUT_SECONDS
     native = (None if os.environ.get(FORCE_FRONTMOST_FALLBACK_CAPTURE_ENV) == "1"
               else read_frontmost_application())
     if native is None:
         return _capture_snapshot(include_system_transient=include_system_transient, observed_at=observed_at)
+
+    measuring = chrome_study is not None and native.bundle_id == CHROME_BUNDLE_ID
+    deadline = started + STUDY_TIMEOUT_SECONDS if measuring else baseline_deadline
 
     # Copy the small video-title memory: a timed-out job must not teach later
     # samples a URL or mutate any state used by the recording thread.
@@ -197,6 +204,12 @@ def current_snapshot(include_system_transient: bool = True) -> Snapshot:
         return snapshot
 
     snapshot = context_worker.read(capture, deadline=deadline, cancel=command_scope.close)
+    if measuring:
+        chrome_study.observe(
+            has_site=snapshot is not None and bool(snapshot.site_domain and snapshot.site_url),
+            denied=snapshot is not None and snapshot.browser_automation_status == "denied",
+            finished=time.monotonic(), baseline_deadline=baseline_deadline, study_deadline=deadline,
+        )
     if snapshot is not None:
         _youtube_video_id_memory.observe(
             snapshot.window_title, snapshot.site_domain, snapshot.site_url,
