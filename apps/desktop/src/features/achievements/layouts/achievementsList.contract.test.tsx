@@ -109,9 +109,13 @@ describe("achievements list", () => {
       expect(within(tabpanel).queryByRole("heading", { name: group })).toBeNull();
     }
     const rows = rowsOf(tabpanel);
-    expect(rows).toHaveLength(21);
+    // Seventeen achievements, then the four hidden ones not yet earned as one medal.
+    expect(rows).toHaveLength(18);
     for (const row of rows) expect(row.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(screen.getAllByRole("button", { name: "Hidden achievement, not earned yet" })).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Hidden achievement, not earned yet" })).toBeNull();
+    const hidden = screen.getByRole("button", { name: "4 hidden achievements, not earned yet" });
+    fireEvent.click(hidden);
+    expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "Hidden achievement" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Adrift, earned" })).toBeTruthy();
     expect(onSeen).toHaveBeenCalledWith(["driftDay"]);
   });
@@ -129,7 +133,7 @@ describe("achievements list", () => {
     expect(tabpanel.querySelector("[data-tier-summary]")).toBeNull();
     const rank = (node: HTMLElement) => {
       const label = node.getAttribute("aria-label") ?? "";
-      if (label.startsWith("Hidden achievement")) return 3;
+      if (/hidden achievement/i.test(label)) return 3;
       if (node.closest("[data-almost-there-id]")) return 0;
       return label.endsWith(", earned") ? 1 : 2;
     };
