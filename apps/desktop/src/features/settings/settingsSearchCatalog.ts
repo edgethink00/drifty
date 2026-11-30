@@ -398,9 +398,9 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   {
     id: "settings.importRecords.title",
     section: "privacy",
-    titleKey: "settings.importRecords.title",
+    titleKey: "settings.importRecords.rowTitle",
     keywords: "이전 기록 가져오기 파일 마이그레이션 import records CSV JSON Rize ActivityWatch Timing ManicTime RescueTime",
-    descriptionKey: "settings.importRecords.description",
+    descriptionKey: "settings.importRecords.rowDescription",
   },
   {
     id: "settings.privacy.deleteTitle",

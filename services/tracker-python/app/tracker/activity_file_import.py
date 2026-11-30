@@ -45,6 +45,8 @@ class ParsedImport:
     records: list[ImportedRecord]
     totals: list[UsageTotal]
     invalid: int = 0
+    # True when some times had no offset and were read in the given time zone.
+    zone_assumed: bool = False
 
 
 def _text(value: object, limit: int = 500) -> str:
@@ -67,7 +69,7 @@ def _domain(value: object) -> str:
         return ""
 
 
-def _stamp(value: object, zone: ZoneInfo | None, *, month_first: bool = False) -> int:
+def _stamp(value: object, zone: ZoneInfo | None, *, month_first: bool = False, naive: list[bool] | None = None) -> int:
     text = _text(value, 100)
     # CSVs can put a space before UTC offsets. Python 3.9 also requires the colon.
     text = re.sub(r"\s*([+-]\d{2}):?(\d{2})$", r"\1:\2", text).replace("Z", "+00:00")
@@ -88,6 +90,8 @@ def _stamp(value: object, zone: ZoneInfo | None, *, month_first: bool = False) -
     if dt.tzinfo is None:
         if zone is None:
             raise ImportErrorCode("timezone_required")
+        if naive is not None:
+            naive.append(True)
         candidates = set()
         for fold in (0, 1):
             aware = dt.replace(tzinfo=zone, fold=fold)
@@ -128,6 +132,7 @@ _APP_KEYS = ("appname", "applicationname", "application", "app", "program", "act
 def _parse_interval_rows(provider: str, rows: list[dict], zone: ZoneInfo | None) -> ParsedImport:
     records = []
     invalid = 0
+    naive: list[bool] = []
     now = int(datetime.now(timezone.utc).timestamp())
     for row in rows:
         try:
@@ -138,8 +143,8 @@ def _parse_interval_rows(provider: str, rows: list[dict], zone: ZoneInfo | None)
             # A date-only result is a report bucket, not an observed activity.
             if not all(re.search(r"\d:\d{2}", _text(value, 100)) for value in (start_text, end_text)):
                 raise ValueError("missing time")
-            start = _stamp(start_text, zone, month_first=True)
-            end = _stamp(end_text, zone, month_first=True)
+            start = _stamp(start_text, zone, month_first=True, naive=naive)
+            end = _stamp(end_text, zone, month_first=True, naive=naive)
             recorded = None
             if provider == "drifty":
                 # The measured time can differ from the wall-clock span. Use
@@ -161,7 +166,7 @@ def _parse_interval_rows(provider: str, rows: list[dict], zone: ZoneInfo | None)
             raise
         except (ValueError, TypeError, OverflowError):
             invalid += 1
-    return ParsedImport(records, [], invalid)
+    return ParsedImport(records, [], invalid, bool(naive))
 
 
 def _interval_rows(provider: str, data: str) -> list[dict]:
@@ -351,10 +356,11 @@ def _rescuetime(data: str, zone: ZoneInfo | None) -> ParsedImport:
         raise ImportErrorCode("wrong_format")
     totals = []
     invalid = 0
+    naive: list[bool] = []
     for row in rows:
         try:
             stamp, app, seconds = (row[index] for index in indices)
-            timestamp = _stamp(stamp, zone, month_first=True)
+            timestamp = _stamp(stamp, zone, month_first=True, naive=naive)
             seconds = int(seconds)
             app = _text(app, 250)
             if not 0 < seconds <= 2**31 - 1 or not app:
@@ -364,7 +370,7 @@ def _rescuetime(data: str, zone: ZoneInfo | None) -> ParsedImport:
             raise
         except (IndexError, ValueError, OverflowError):
             invalid += 1
-    return ParsedImport([], totals, invalid)
+    return ParsedImport([], totals, invalid, bool(naive))
 
 
 def parse_activity_file(provider: str, data: str, timezone_name: str | None) -> ParsedImport:

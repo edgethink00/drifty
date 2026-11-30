@@ -598,6 +598,13 @@ export type ActivityImportQuery =
   | { readonly action: "remove" | "report"; readonly batchId: string };
 
 export type ActivityImportPreview = {
+  /** Up to five apps with the most time. */
+  readonly apps: readonly { readonly app: string; readonly seconds: number }[];
+  /** Seconds per UTC hour, as [ISO hour, seconds]. */
+  readonly hours: readonly (readonly [string, number])[];
+  readonly first: { readonly start: string; readonly app: string } | null;
+  /** Some times had no offset and were read in the requested time zone. */
+  readonly zoneAssumed: boolean;
   readonly start: string | null;
   readonly end: string | null;
   readonly count: number;

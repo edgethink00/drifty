@@ -1,128 +1,429 @@
+/* Settings › Privacy & Data › Import records. One task per step: choose the
+   app, export and drop its file, check the preview, then open the imported day. */
 .import-records-modal {
+  width: min(540px, calc(100vw - 48px));
   max-height: calc(100dvh - 48px);
   display: flex;
   flex-direction: column;
 }
 
-.import-records__content {
+.import-records-modal .modal-head__copy h2:focus {
+  outline: none;
+}
+
+.import-records__body {
+  display: grid;
+  gap: var(--space-4);
   min-height: 0;
   overflow: auto;
-  padding: 2px;
   margin: -2px;
+  padding: 2px;
 }
 
-.import-records__hint {
-  margin: 6px 0 14px;
-  color: var(--text-soft);
-  font-size: var(--text-xs);
-  line-height: 1.5;
+.import-records__body > .auth-modal__error,
+.import-records__body > .auth-modal__success {
+  margin: 0;
 }
 
-.import-records__file,
-.import-records__batch-row,
-.import-records__timezone {
+/* Source list: the whole row is the choice and leads straight to its steps. */
+.import-sources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.import-sources li + li {
+  border-top: 1px solid var(--line);
+}
+
+.import-source {
+  appearance: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.import-records__file span,
-.import-records__batch-copy span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-soft);
-  font-size: var(--text-xs);
-}
-
-.import-records__timezone {
-  margin-top: 12px;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.import-records__timezone input {
-  max-width: 55%;
-  padding: 7px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  color: inherit;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
   background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.import-records__result {
+.import-source:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.import-source:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.import-source__copy {
   display: grid;
-  gap: 4px;
-  margin-top: 16px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
 }
 
-.import-records__result span,
-.import-records__result ul {
-  color: var(--text-soft);
+.import-source__name {
+  font-size: var(--text-md);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.import-source__detail {
   font-size: var(--text-xs);
+  color: var(--text-soft);
 }
 
-.import-records__result ul {
-  margin: 3px 0 0;
-  padding-inline-start: 18px;
+.import-source__chevron {
+  flex-shrink: 0;
+  color: var(--text-faint);
 }
 
-.import-records__batches {
-  margin-top: 20px;
-}
-
-.import-records__batches h3 {
-  margin: 0 0 6px;
+/* Export steps, then the drop target. */
+.import-steps {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: import-step;
   font-size: var(--text-sm);
-  font-weight: 600;
+  line-height: 1.45;
 }
 
-.import-records__batches ul {
+.import-steps li {
+  counter-increment: import-step;
+  display: grid;
+  grid-template-columns: 1.375rem minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.import-steps li::before {
+  content: counter(import-step);
+  display: grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text-soft);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.import-drop {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-2);
+  min-height: 168px;
+  padding: var(--space-5) var(--space-4);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  text-align: center;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.import-drop[data-dragging="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.import-drop__choose.modal-btn--ghost {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.import-drop__icon {
+  color: var(--text-soft);
+}
+
+.import-drop__hint {
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.import-drop__formats,
+.import-drop__status {
+  font-size: var(--text-xs);
+  color: var(--text-soft);
+}
+
+/* Preview: total, its spread over time, the busiest apps and the first record
+   for a quick time-zone check. */
+.import-preview__switched,
+.import-preview__empty {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-soft);
+}
+
+.import-preview__summary {
+  display: grid;
+  gap: 2px;
+}
+
+.import-preview__summary strong {
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.import-preview__summary span {
+  font-size: var(--text-sm);
+  color: var(--text-soft);
+}
+
+.import-chart {
+  margin: 0;
+}
+
+.import-chart__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 56px;
+  padding-bottom: 1px;
+  border-bottom: 1px solid var(--line);
+}
+
+.import-chart__bar {
+  flex: 1 1 0;
+  min-width: 2px;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: var(--accent);
+}
+
+.import-chart__axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--space-1);
+  font-size: var(--text-2xs);
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.import-apps h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-soft);
+}
+
+.import-apps ul {
+  display: grid;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.import-records__batch {
-  border-top: 1px solid var(--line);
-  padding: 7px 0;
-}
-
-.import-records__batch-copy {
-  flex: 1;
-  min-width: 0;
+.import-apps li {
   display: grid;
-  gap: 2px;
-}
-
-.import-records__batch-copy strong {
+  grid-template-columns: minmax(0, 1fr) 96px 4.5rem;
+  align-items: center;
+  gap: var(--space-3);
   font-size: var(--text-sm);
 }
 
-.import-records__batch .modal-btn {
-  min-width: 0;
-  font-size: var(--text-xs);
+.import-apps__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.import-records__report {
+.import-apps__meter {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  overflow: hidden;
+}
+
+.import-apps__meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.import-apps__time {
+  text-align: right;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.import-time {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
   border-radius: var(--radius-sm);
-  max-height: 220px;
-  overflow: auto;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--text-soft);
 }
 
-.import-records__report li {
+.import-time p {
+  margin: 0;
+}
+
+.import-time__zone {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 4px 8px;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.import-time__zone select {
+  min-width: 0;
+  max-width: 60%;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.import-time__zone select:focus {
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus-shadow);
+  outline: none;
+}
+
+.import-link {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.import-link:focus-visible {
+  border-radius: var(--radius-xs);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.import-skipped {
+  margin: 0;
+  padding-inline-start: 1.1rem;
   font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+
+.import-note {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--text-soft);
 }
 
 .import-records-modal .modal-foot {
-  justify-content: flex-end;
   flex-shrink: 0;
+}
+
+/* Settings: imports that can still be opened or undone. */
+.settings-row.imported-records {
+  display: block;
+}
+
+.imported-records__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-soft);
+}
+
+.imported-records__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.imported-record + .imported-record {
+  border-top: 1px solid var(--line);
+}
+
+.imported-record__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+
+.imported-record__copy {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.imported-record__copy strong {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.imported-record__copy span {
+  font-size: var(--type-setting-desc-size);
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.imported-record__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+}
+
+.imported-record__actions .settings-btn {
+  width: auto;
+  min-width: 0;
+  padding-inline: var(--space-3);
+}
+
+.imported-record__summary {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  list-style: none;
+  font-size: var(--text-xs);
+}
+
+.imported-record__summary li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.imported-records__message {
+  margin: var(--space-2) 0 0;
+  font-size: var(--type-setting-desc-size);
+  color: var(--text-soft);
+}
+
+.imported-records__message.is-error {
+  color: var(--danger, var(--text));
 }

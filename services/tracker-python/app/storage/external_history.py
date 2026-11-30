@@ -205,7 +205,26 @@ def _plan(db, conn: sqlite3.Connection, parsed) -> tuple[list[tuple], list[tuple
     for row in additions + totals:
         digest.update(json.dumps(row, ensure_ascii=True).encode())
         digest.update(b"\n")
+    # What the person checks before importing: the busiest apps, the first
+    # record (to catch a wrong time zone) and time per UTC hour, which the
+    # app groups into its own local days.
+    app_seconds: Counter = Counter()
+    app_labels: dict[str, str] = {}
+    hours: Counter = Counter()
+    for start, _end, seconds, app, *_rest in additions:
+        app_labels.setdefault(app.casefold(), app)
+        app_seconds[app.casefold()] += seconds
+        hours[start[:13] + ":00:00+00:00"] += seconds
+    for timestamp, app, seconds in totals:
+        app_labels.setdefault(app.casefold(), app)
+        app_seconds[app.casefold()] += seconds
+        hours[timestamp[:13] + ":00:00+00:00"] += seconds
+    first = additions[0] if additions else None
     preview = {
+        "apps": [{"app": app_labels[key], "seconds": seconds} for key, seconds in app_seconds.most_common(5)],
+        "hours": sorted(hours.items()),
+        "first": {"start": first[0], "app": first[3]} if first else None,
+        "zoneAssumed": parsed.zone_assumed,
         "start": additions[0][0] if additions else totals[0][0] if totals else None,
         "end": additions[-1][1] if additions else totals[-1][0] if totals else None,
         "count": len(additions) + len(totals),
