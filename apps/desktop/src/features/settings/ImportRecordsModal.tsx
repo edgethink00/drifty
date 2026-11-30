@@ -56,28 +56,6 @@ function timeZones(current: string): readonly string[] {
   return supported.includes(current) ? supported : [current, ...supported];
 }
 
-/** Daily time for up to two months, monthly time beyond that, in this computer's days. */
-function importBins(hours: readonly (readonly [string, number])[]) {
-  const days = new Map<string, number>();
-  for (const [hour, seconds] of hours) {
-    const key = localDateKey(new Date(hour));
-    days.set(key, (days.get(key) ?? 0) + seconds);
-  }
-  const keys = [...days.keys()].sort();
-  if (keys.length === 0) return { monthly: false, bins: [] as { key: string; seconds: number }[] };
-  const [firstYear, firstMonth, firstDay] = keys[0].split("-").map(Number);
-  const cursor = new Date(firstYear, firstMonth - 1, firstDay);
-  const span: string[] = [];
-  while (localDateKey(cursor) <= keys[keys.length - 1]) {
-    span.push(localDateKey(cursor));
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  if (span.length <= 62) return { monthly: false, bins: span.map((key) => ({ key, seconds: days.get(key) ?? 0 })) };
-  const months = new Map<string, number>();
-  for (const key of span) months.set(key.slice(0, 7), (months.get(key.slice(0, 7)) ?? 0) + (days.get(key) ?? 0));
-  return { monthly: true, bins: [...months].map(([key, seconds]) => ({ key, seconds })) };
-}
-
 export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRecordsModalProps) {
   const { t, effectiveLanguage } = useLocalization();
   const locale = localeForDisplayLanguage(effectiveLanguage);
@@ -235,11 +213,8 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
   }[step];
 
   const preview = checked?.preview;
-  const chart = preview ? importBins(preview.hours) : null;
-  const chartMax = chart ? Math.max(1, ...chart.bins.map((bin) => bin.seconds)) : 1;
-  const binLabel = (key: string, monthly: boolean) => monthly
-    ? new Intl.DateTimeFormat(locale, { year: "numeric", month: "short" }).format(new Date(key + "-01T12:00:00"))
-    : new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(key + "T12:00:00"));
+  // Days that hold imported time, in this computer's days.
+  const activeDays = new Set(preview?.hours.filter(([, seconds]) => seconds > 0).map(([hour]) => localDateKey(new Date(hour)))).size;
 
   const canOpenDate = source.timeline && Boolean(onOpenDate && imported?.start);
   function openImportedDate() {
@@ -349,7 +324,7 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
             </>
           ) : null}
 
-          {step === "preview" && checked && preview && chart ? (
+          {step === "preview" && checked && preview ? (
             <>
               {checked.switched ? (
                 <p className="import-quiet">{t("settings.importRecords.detected", { source: source.name })}</p>
@@ -357,65 +332,57 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
               {preview.count === 0 ? (
                 <p className="import-quiet">{t("settings.importRecords.nothing")}</p>
               ) : (
-                <>
-                  <div className="import-preview__summary">
-                    <strong>{duration(preview.seconds)}</strong>
-                    <span>
-                      {t("settings.importRecords.countRange", {
-                        count: preview.count.toLocaleString(locale),
-                        range: preview.start && preview.end ? dateRange(preview.start, preview.end) : "",
-                      })}
-                    </span>
-                  </div>
-                  {chart.bins.length > 1 ? (
-                    <figure className="import-chart" aria-hidden="true">
-                      <div className="import-chart__bars">
-                        {chart.bins.map((bin) => (
-                          <span
-                            key={bin.key}
-                            className="import-chart__bar"
-                            title={binLabel(bin.key, chart.monthly) + " · " + duration(bin.seconds)}
-                            style={{ height: (bin.seconds > 0 ? Math.max(4, (bin.seconds / chartMax) * 100) : 0) + "%" }}
-                          />
-                        ))}
-                      </div>
-                      <figcaption className="import-chart__axis">
-                        <span>{binLabel(chart.bins[0].key, chart.monthly)}</span>
-                        <span>{binLabel(chart.bins[chart.bins.length - 1].key, chart.monthly)}</span>
-                      </figcaption>
-                    </figure>
-                  ) : null}
-                  {preview.apps.length > 0 ? (
-                    <section className="import-apps" aria-labelledby="import-apps-title">
-                      <p id="import-apps-title" className="modal-range-row__label">{t("settings.importRecords.topApps")}</p>
-                      <ul>
-                        {preview.apps.map((app) => (
-                          <li key={app.app}>
-                            <span className="import-apps__name" title={app.app}>{app.app}</span>
-                            <span className="import-apps__meter" aria-hidden="true">
-                              <span style={{ width: (app.seconds / preview.apps[0].seconds) * 100 + "%" }} />
-                            </span>
-                            <span className="import-apps__time">{duration(app.seconds)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  ) : null}
-                </>
-              )}
-              {preview.zoneAssumed ? (
-                <div className="modal-range-row">
-                  <label className="modal-range-row__label" htmlFor="import-records-zone">{t("settings.importRecords.timezone")}</label>
-                  <select
-                    id="import-records-zone"
-                    className="settings-select modal-range-row__select"
-                    value={checked.timezone}
-                    disabled={busy !== null}
-                    onChange={(event) => changeZone(event.target.value)}
-                  >
-                    {timeZones(checked.timezone).map((zone) => <option key={zone} value={zone}>{zone}</option>)}
-                  </select>
+                <div className="import-preview__summary">
+                  <strong>{duration(preview.seconds)}</strong>
                 </div>
+              )}
+              {preview.count > 0 || preview.zoneAssumed ? (
+                <dl className="import-stats">
+                  {preview.count > 0 ? (
+                    <>
+                      {preview.start && preview.end ? (
+                        <div className="modal-range-row">
+                          <dt className="modal-range-row__label">{t("settings.deleteHistory.range")}</dt>
+                          <dd>{dateRange(preview.start, preview.end)}</dd>
+                        </div>
+                      ) : null}
+                      <div className="modal-range-row">
+                        <dt className="modal-range-row__label">{t("settings.importRecords.statRecords")}</dt>
+                        <dd>{t("settings.importRecords.recordCount", { count: preview.count.toLocaleString(locale) })}</dd>
+                      </div>
+                      {activeDays > 1 ? (
+                        <div className="modal-range-row">
+                          <dt className="modal-range-row__label">{t("settings.importRecords.dailyAverage")}</dt>
+                          <dd>{duration(Math.round(preview.seconds / activeDays))}</dd>
+                        </div>
+                      ) : null}
+                      {preview.apps.length > 0 ? (
+                        <div className="modal-range-row">
+                          <dt className="modal-range-row__label">{t("settings.importRecords.topApps")}</dt>
+                          <dd title={preview.apps.map((app) => app.app + " " + duration(app.seconds)).join("\n")}>
+                            {preview.apps.slice(0, 3).map((app) => app.app).join(", ")}
+                          </dd>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : null}
+                  {preview.zoneAssumed ? (
+                    <div className="modal-range-row">
+                      <dt><label className="modal-range-row__label" htmlFor="import-records-zone">{t("settings.importRecords.timezone")}</label></dt>
+                      <dd>
+                        <select
+                          id="import-records-zone"
+                          className="settings-select modal-range-row__select"
+                          value={checked.timezone}
+                          disabled={busy !== null}
+                          onChange={(event) => changeZone(event.target.value)}
+                        >
+                          {timeZones(checked.timezone).map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+                        </select>
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
               ) : null}
               {preview.first || preview.zoneAssumed ? (
                 <div className="import-quiet">

@@ -147,13 +147,8 @@
   font-size: var(--type-setting-desc-size);
 }
 
-/* Preview: total, its spread over time, the busiest apps, then the file's
-   time zone and the first record to check it against. */
-.import-preview__summary {
-  display: grid;
-  gap: 2px;
-}
-
+/* Preview: the total, then a few labelled figures in the export dialog's
+   row recipe, ending with the file's time zone when it had none. */
 .import-preview__summary strong {
   color: var(--text);
   font-family: var(--font-display);
@@ -163,84 +158,26 @@
   letter-spacing: -0.015em;
 }
 
-.import-preview__summary span {
-  color: var(--text-soft);
-  font-size: var(--type-setting-desc-size);
-}
-
-.import-chart {
-  margin: 0;
-}
-
-.import-chart__bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 56px;
-  border-bottom: 1px solid var(--line);
-}
-
-.import-chart__bar {
-  flex: 1 1 0;
-  min-width: 2px;
-  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
-  background: var(--accent);
-}
-
-.import-chart__axis {
-  display: flex;
-  justify-content: space-between;
-  margin-top: var(--space-1);
-  color: var(--text-muted);
-  font-size: var(--text-2xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.import-apps > .modal-range-row__label {
-  margin: 0 0 var(--space-2);
-}
-
-.import-apps ul {
+.import-stats {
   display: grid;
   gap: var(--space-2);
   margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.import-apps li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 7rem 4.75rem;
-  align-items: center;
-  gap: var(--space-3);
+.import-stats > .modal-range-row {
+  min-height: var(--settings-control-height);
+}
+
+.import-stats dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
   font-size: var(--text-sm);
-}
-
-.import-apps__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The dashboard's ranked-usage bar (features/dashboard/dashboard.css). */
-.import-apps__meter {
-  height: var(--space-1);
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--bg-2) 76%, transparent);
-}
-
-.import-apps__meter span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 62%, var(--gold)));
-}
-
-.import-apps__time {
-  color: var(--text-soft);
   font-variant-numeric: tabular-nums;
   text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .import-skipped {
