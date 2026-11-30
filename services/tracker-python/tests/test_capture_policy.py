@@ -339,7 +339,7 @@ class CapturePolicyTickTests(unittest.TestCase):
         before = self.rows()
         self.assertTrue(before)
         minute = self.wall.astimezone().hour * 60 + self.wall.astimezone().minute
-        request = {"command": "set_capture_policy", "payload": {
+        request = {"command": "persist_capture_policy", "payload": {
             "privateWindows": "skip", "recordingSchedule": {
                 "enabled": True, "mode": "pause-within", "startMinute": minute, "endMinute": (minute + 60) % 1440,
             },
@@ -352,6 +352,19 @@ class CapturePolicyTickTests(unittest.TestCase):
         for seconds in (5, 10, 15):
             self.capture(seconds)
         self.assertEqual(self.rows(), before)
+
+    def test_legacy_request_updates_both_before_a_staged_app_restarts(self) -> None:
+        save_capture_policy(self.db.path, {"privateWindows": "record"})
+        request = {"command": "set_capture_policy", "payload": {
+            "privateWindows": "skip",
+            "recordingSchedule": {"enabled": True, "mode": "record-within", "days": [5],
+                                  "startMinute": 960, "endMinute": 1020},
+        }}
+        with patch.object(main, "database", return_value=self.db):
+            self.assertTrue(main._dispatch(request)["ok"])
+        self.assertEqual(self.db.get_meta("capture_policy_private_windows"), "skip")
+        self.assertEqual(json.loads(self.db.get_meta("capture_policy_recording_schedule")), request["payload"]["recordingSchedule"])
+        self.assertEqual(load_capture_policy(self.db).schedule, RecordingSchedule("record-within", frozenset({5}), 960, 1020))
 
     def test_an_unreadable_independent_policy_does_not_resume_capture(self) -> None:
         policy = self.db.path.with_name(f"{self.db.path.name}.capture-policy.v1.json")

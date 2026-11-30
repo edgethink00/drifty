@@ -162,13 +162,24 @@ def load_capture_policy(db) -> CapturePolicy:
     return CapturePolicy(private_windows=private_windows, schedule=schedule)
 
 
-def save_capture_policy(database_path: Path, payload: dict) -> dict[str, object]:
+def save_capture_policy(database_path: Path, payload: dict, *, legacy_db=None) -> dict[str, object]:
     private_windows = private_policy_from_value(payload.get("privateWindows"))
     schedule = schedule_from_payload(payload.get("recordingSchedule"))
     value = {
         "privateWindows": private_windows,
         "recordingSchedule": schedule_to_payload(schedule),
     }
+    if legacy_db is not None:
+        # A staged updater can replace the request helper before the running
+        # app and sampler restart. Its old command still promises SQLite state.
+        with legacy_db.connect() as connection:
+            connection.executemany(
+                "INSERT OR REPLACE INTO tracker_meta(key, value) VALUES (?, ?)",
+                (
+                    (PRIVATE_WINDOW_POLICY_META_KEY, private_windows),
+                    (RECORDING_SCHEDULE_META_KEY, json.dumps(value["recordingSchedule"])),
+                ),
+            )
     path = _policy_path(database_path)
     ensure_directory(path.parent)
     temporary = None

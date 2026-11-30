@@ -2384,7 +2384,13 @@ def set_developer_diagnostics(payload: JsonObject):
 
 
 def set_capture_policy(payload: JsonObject):
-    """Private-window and recording-hours choices from Settings."""
+    """The original request used by an app awaiting an updater restart."""
+    db = database()
+    return response(True, save_capture_policy(db.path, payload, legacy_db=db))
+
+
+def persist_capture_policy(payload: JsonObject):
+    """Save the app's capture policy independently of request database readiness."""
     return response(True, save_capture_policy(DB_PATH, payload))
 
 
@@ -2807,6 +2813,7 @@ COMMANDS = {
     "get_browser_history_environment": get_browser_history_environment,
     "set_developer_diagnostics": set_developer_diagnostics,
     "set_capture_policy": set_capture_policy,
+    "persist_capture_policy": persist_capture_policy,
     "get_sync_outbox": get_sync_outbox,
     "get_sync_state": get_sync_state,
     "set_sync_state": set_sync_state,

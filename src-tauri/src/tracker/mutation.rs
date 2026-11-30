@@ -109,7 +109,7 @@ impl TrackerController {
         let raw = invoke_one_shot(
             &runtime,
             &resolve_db_path(app),
-            &json!({ "command": "set_capture_policy", "payload": policy }),
+            &json!({ "command": "persist_capture_policy", "payload": policy }),
         )?;
         parse_envelope(&raw)
     }
