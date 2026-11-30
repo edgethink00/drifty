@@ -119,6 +119,15 @@ describe("Your Agents date ranges", () => {
     expect(hook.result.current.days[0]?.turns.length).toBeGreaterThan(0);
   });
 
+  it("shows a sample date with the same runs in Day and Week", async () => {
+    trackerClient.getDevSignals.mockResolvedValue(null);
+    const day = renderHook(() => useAgentsData("2026-08-28", "2026-08-28"));
+    const week = renderHook(() => useAgentsData("2026-08-24", "2026-08-30"));
+    await waitFor(() => expect(day.result.current.loading).toBe(false));
+    await waitFor(() => expect(week.result.current.loading).toBe(false));
+    expect(week.result.current.days.find((entry) => entry.day === "2026-08-28")?.turns).toEqual(day.result.current.days[0]?.turns);
+  });
+
   it("does not substitute sample data when the desktop tracker returns no payload", async () => {
     runtime.native = true;
     trackerClient.getDevSignals.mockResolvedValue(null);

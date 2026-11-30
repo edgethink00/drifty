@@ -26,6 +26,8 @@ type CompactClassificationBarProps<TEntry extends CompactClassificationEntry> = 
   readonly appIcons: AppIconMap;
   readonly visibleLimit?: number;
   readonly language?: DisplayLanguage;
+  /** The hover card speaks of tracked time and apps; other figures keep only the segment's title. */
+  readonly hoverCard?: boolean;
 };
 
 export function CompactClassificationBar<TEntry extends CompactClassificationEntry>({
@@ -41,6 +43,7 @@ export function CompactClassificationBar<TEntry extends CompactClassificationEnt
   appIcons,
   visibleLimit = 3,
   language: languageOverride,
+  hoverCard = true,
 }: CompactClassificationBarProps<TEntry>) {
   const { effectiveLanguage } = useLocalization();
   const language = languageOverride ?? effectiveLanguage;
@@ -65,6 +68,7 @@ export function CompactClassificationBar<TEntry extends CompactClassificationEnt
   });
 
   function showSegmentHover(entry: TEntry, x: number, y: number) {
+    if (!hoverCard) return;
     setHoveredSegment({
       label: getLabel(entry),
       durationLabel: formatLocalizedShortDurationFromSeconds(entry.totalSeconds, language),

@@ -85,9 +85,10 @@ export function shouldAwaitBackfill(endDay: string, today = isoDayString(new Dat
 function sampleDaysFor(days: readonly string[]): readonly AgentsDaySource[] {
   const fallback = AGENTS_WEEK_FIXTURE[AGENTS_WEEK_FIXTURE.length - 1];
   if (!fallback) return days.map((day) => ({ day, attention: [], turns: [], commits: [] }));
-  const fixtureStart = Math.max(0, AGENTS_WEEK_FIXTURE.length - days.length);
-  return days.map((day, index) => ({
-    ...(AGENTS_WEEK_FIXTURE[fixtureStart + index] ?? fallback),
+  // Key the sample to the date, so a day shows the same runs in Day and Week.
+  const count = AGENTS_WEEK_FIXTURE.length;
+  return days.map((day) => ({
+    ...(AGENTS_WEEK_FIXTURE[((Math.floor(Date.parse(day + "T00:00:00Z") / 86_400_000) % count) + count) % count] ?? fallback),
     day,
   }));
 }

@@ -97,6 +97,25 @@ type DayColumn = {
   readonly commits: number;
 };
 
+/**
+ * Brings `offset` (from the top of the day grid) near the top of whatever
+ * scrolls it: the grid itself in a short window, the page when the day is
+ * taller than the window.
+ */
+function scrollToDayMinute(grid: HTMLElement, offset: number) {
+  let parent: HTMLElement | null = grid;
+  while (parent) {
+    const { overflowY } = getComputedStyle(parent);
+    if (/(auto|scroll)/.test(overflowY) && parent.scrollHeight > parent.clientHeight + 1) break;
+    parent = parent.parentElement;
+  }
+  const scroller = parent ?? (document.scrollingElement as HTMLElement | null);
+  if (!scroller) return;
+  const scrollerTop = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+  const gridTop = scroller === grid ? scrollerTop - grid.scrollTop : grid.getBoundingClientRect().top;
+  scroller.scrollTop = Math.max(0, scroller.scrollTop + gridTop - scrollerTop + offset);
+}
+
 export function AgentsDayColumns({ day, runs, commitsByRepo, grouping, onGroupingChange, selectedRunId, onSelectRun, scrollToMinute, startOfDayMinutes, language, t }: {
   readonly day: string;
   readonly runs: readonly PlacedRun[];
@@ -152,7 +171,7 @@ export function AgentsDayColumns({ day, runs, commitsByRepo, grouping, onGroupin
     setOverflowing(element.scrollWidth - element.clientWidth - element.scrollLeft > 4);
     if (!scrolled.current && scrollToMinute != null) {
       scrolled.current = true;
-      element.scrollTop = Math.max(0, y(scrollToMinute) - 48);
+      scrollToDayMinute(element, y(scrollToMinute) - 48);
     }
   };
 
@@ -196,7 +215,7 @@ export function AgentsDayColumns({ day, runs, commitsByRepo, grouping, onGroupin
                   <div key={column.key} className="agents-view__col-head" style={columnStyle(column)}>
                     <span className="agents-view__col-name">
                       <span className="agents-view__dot" style={{ background: agentsRepoColor(column.key) }} />
-                      <span className="agents-view__col-label">{repoName(column.key, t)}</span>
+                      <span className="agents-view__col-label" title={repoName(column.key, t)}>{repoName(column.key, t)}</span>
                     </span>
                     <span className="agents-view__col-meta">
                       {formatAgentMinutes(column.minutes, language)}
@@ -370,7 +389,11 @@ export function AgentsWeekChart({ days, color, onColorChange, pinned, onPin, onO
     return [{ key: "all", minutes: slot.average * WEEK_SLOT_MINUTES, fill: NEUTRAL_WORK_COLOR }];
   };
 
-  const hovered = hover ? { entry: days[hover.row]!, slot: slots[hover.row]![hover.index]! } : null;
+  const hoveredEntry = hover ? days[hover.row] : undefined;
+  const hoveredSlot = hover ? slots[hover.row]?.[hover.index] : undefined;
+  const hovered = hoveredEntry && hoveredSlot
+    ? { entry: hoveredEntry, slot: hoveredSlot, runs: runsInSlot(hoveredEntry.runs, hoveredSlot.start) }
+    : null;
 
   return (
     <section className="agents-view agents-view--week" aria-label={t("agentsView.weekAria")}>
@@ -458,8 +481,8 @@ export function AgentsWeekChart({ days, color, onColorChange, pinned, onPin, onO
             </div>
             <span className="focus-drift-hover-card__tracked">{t("agentsView.slotPeak", { count: hovered.slot.peak })}</span>
           </div>
-          <p className="agents-view__hover-sub">{t("agentsView.slotHover", { average: hovered.slot.average.toFixed(1), count: runsInSlot(hovered.entry.runs, hovered.slot.start).length })}</p>
-          <AgentsRunRows runs={runsInSlot(hovered.entry.runs, hovered.slot.start)} day={hovered.entry.day} limit={4} startOfDayMinutes={startOfDayMinutes} language={language} t={t} />
+          <p className="agents-view__hover-sub">{t(hovered.runs.length === 1 ? "agentsView.slotHoverOne" : "agentsView.slotHover", { average: hovered.slot.average.toFixed(1), count: hovered.runs.length })}</p>
+          <AgentsRunRows runs={hovered.runs} day={hovered.entry.day} limit={4} startOfDayMinutes={startOfDayMinutes} language={language} t={t} />
         </div>
       ) : null}
     </section>
@@ -530,6 +553,7 @@ function AgentsBar({ title, entries, language }: { readonly title: string; reado
       appIcons={{}}
       visibleLimit={5}
       language={language}
+      hoverCard={false}
     />
   );
 }
@@ -577,7 +601,7 @@ export function AgentsBreakdown({ summary, period, weekDays, peakWhen, language,
         <MetricTile label={t("agentsView.nextPrompt")} value={formatAgentMinutes(summary.medianWaitMinutes, language)} detail={t("agentsView.nextPromptDetail")} />
         <MetricTile label={t("agentsView.atOnce")} value={t("agentsView.atOnceValue", { value: summary.averageAtOnce.toFixed(1) })}
           detail={t("agentsView.atOnceDetail", { count: summary.peak, when: peakWhen })} />
-        <MetricTile label={t("agentsView.commits")} value={String(summary.commits)} detail={t("agentsView.commitsDetail", { count: summary.commitRepos })} />
+        <MetricTile label={t("agentsView.commits")} value={String(summary.commits)} detail={t(summary.commitRepos === 1 ? "agentsView.commitsDetailOne" : "agentsView.commitsDetail", { count: summary.commitRepos })} />
       </div>
       <AgentsBar title={t("agentsView.byRepo")} language={language} entries={barEntries(summary.byRepo.map((entry) => ({
         key: entry.key || "\u0000none", label: repoName(entry.key, t), color: agentsRepoColor(entry.key), minutes: entry.minutes,
@@ -656,7 +680,7 @@ export function AgentsRunDetail({ run, day, onClose, startOfDayMinutes, language
       <SelectionHead title={repoName(run.repo, t)} icon={run.tool} onClose={onClose} t={t} />
       <p className="agents-view__detail-meta">{run.tool} · {clockRange(day, run.start, run.end, language, startOfDayMinutes)}</p>
       <p className="agents-view__detail-meta">
-        {t("agentsView.runPrompts", { count: run.prompts })}{run.runCount > 1 ? " · " + t("agentsView.runCount", { count: run.runCount }) : ""}
+        {t(run.prompts === 1 ? "agentsView.runPromptsOne" : "agentsView.runPrompts", { count: run.prompts })}{run.runCount > 1 ? " · " + t("agentsView.runCount", { count: run.runCount }) : ""}
       </p>
       <AgentsBar title={t("agentsView.thisRun")} language={language} entries={barEntries([
         { key: "working", label: t("agentsView.legendWork"), color: NEUTRAL_WORK_COLOR, minutes: work },

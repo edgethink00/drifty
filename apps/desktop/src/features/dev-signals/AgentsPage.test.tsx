@@ -111,7 +111,7 @@ describe("AgentsPage", () => {
     fireEvent.click(run);
     expect(run.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("This run")).toBeTruthy();
-    expect(screen.getByText("1 prompts")).toBeTruthy();
+    expect(screen.getByText("1 prompt")).toBeTruthy();
 
     fireEvent.keyDown(run, { key: "Escape" });
     expect(screen.queryByText("This run")).toBeNull();
