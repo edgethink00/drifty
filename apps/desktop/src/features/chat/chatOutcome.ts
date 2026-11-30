@@ -43,6 +43,24 @@ function isEmptyRecordResult(result: string | undefined): boolean {
   }
 }
 
+/** A later success recovers only the same tool and query, including its filters. */
+export function recoveredChatLookups(steps: readonly ChatToolStep[]): ReadonlySet<number> {
+  const successfulQueries = new Set<string>();
+  const recoveredIndexes = new Set<number>();
+  for (let index = steps.length - 1; index >= 0; index--) {
+    const step = steps[index];
+    if (step.status === "running") continue;
+    const query = JSON.stringify([step.name, step.args], (_key, value: unknown) => {
+      if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+      const object = value as Record<string, unknown>;
+      return Object.fromEntries(Object.keys(object).sort().map((key) => [key, object[key]]));
+    });
+    if (step.status === "done") successfulQueries.add(query);
+    else if (successfulQueries.has(query)) recoveredIndexes.add(index);
+  }
+  return recoveredIndexes;
+}
+
 export function chatLookupOutcome(
   tools: readonly ChatToolStep[],
   marker: ReturnType<typeof chatAnswerMarker>,
@@ -52,7 +70,7 @@ export function chatLookupOutcome(
   const succeeded = tools.filter((tool) => tool.status === "done");
   if (succeeded.length === 0) return "unavailable";
   if (marker === "partial") return "partial";
-  // Match the lookup list: a later successful lookup can recover an earlier failure.
-  if (tools.some((tool, index) => tool.status === "failed" && !tools.slice(index + 1).some((later) => later.status === "done"))) return "partial";
+  const recovered = recoveredChatLookups(tools);
+  if (tools.some((tool, index) => tool.status === "failed" && !recovered.has(index))) return "partial";
   return succeeded.every((tool) => isEmptyRecordResult(tool.result)) ? "empty" : "available";
 }
