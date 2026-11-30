@@ -107,9 +107,10 @@ export async function sendDayReviewNotification(
     if (getCurrentWindow().label !== "main") return "unavailable";
     const content = buildDayReviewNotification(event, language);
     if (!commitPresentation()) return "cancelled";
+    const identifierPrefix = event.isMock ? DAY_REVIEW_PREVIEW_NOTIFICATION_PREFIX : DAY_REVIEW_NOTIFICATION_PREFIX;
     const native = await sendNativeNotification({
-      /* One per day: sending the same day again replaces it in Notification Center. */
-      identifier: DAY_REVIEW_NOTIFICATION_PREFIX + event.day,
+      /* Repeats replace the same kind of notification for that day. */
+      identifier: identifierPrefix + event.day,
       title: content.title,
       body: content.body,
     });
@@ -139,6 +140,7 @@ function reportDelivery<Outcome extends "sent" | "denied" | "failed" | "permissi
 }
 
 const DAY_REVIEW_NOTIFICATION_PREFIX = "drifty.day-review.";
+const DAY_REVIEW_PREVIEW_NOTIFICATION_PREFIX = "drifty.preview.day-review.";
 
 /** Reports a click on a Day Review notification (macOS posts the identifier it was sent with). */
 export function reportDayReviewNotificationOpened(identifier: string): void {

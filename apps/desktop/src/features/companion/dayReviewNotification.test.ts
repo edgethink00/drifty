@@ -147,6 +147,23 @@ describe("Day Review notification", () => {
     expect(capturePostHogEvent.mock.calls).toEqual([["day_review_notification", { outcome: "opened", route: "native" }]]);
   });
 
+  it("keeps a preview from replacing a real notification or counting as a click", async () => {
+    capturePostHogEvent.mockClear();
+    pluginMocks.invoke.mockResolvedValue("sent");
+    await sendDayReviewNotification(review, "en");
+    await sendDayReviewNotification({ ...review, isMock: true }, "en");
+
+    const [, real] = pluginMocks.invoke.mock.calls[0];
+    const [, preview] = pluginMocks.invoke.mock.calls[1];
+    expect(real.identifier).not.toBe(preview.identifier);
+    capturePostHogEvent.mockClear();
+    reportDayReviewNotificationOpened(preview.identifier);
+    reportDayReviewNotificationOpened(real.identifier);
+    expect(capturePostHogEvent.mock.calls).toEqual([
+      ["day_review_notification", { outcome: "opened", route: "native" }],
+    ]);
+  });
+
   it("cancels after module preparation without invoking the OS", async () => {
     const commit = vi.fn(() => false);
     await expect(sendDayReviewNotification(review, "en", commit)).resolves.toBe("cancelled");
