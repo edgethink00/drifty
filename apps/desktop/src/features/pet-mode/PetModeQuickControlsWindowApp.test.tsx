@@ -56,7 +56,7 @@ describe("PetModeQuickControlsWindowApp", () => {
     expect(screen.getByRole("button", { name: "펫 옵션 더 보기" })).toBeTruthy();
   });
 
-  it("follows the first preferred language while no manual choice is stored", () => {
+  it("follows the first preferred language while no manual choice is stored", async () => {
     let preferredLanguages = ["en-US"];
     const languagesSpy = vi.spyOn(window.navigator, "languages", "get").mockImplementation(() => preferredLanguages);
     try {
@@ -65,7 +65,7 @@ describe("PetModeQuickControlsWindowApp", () => {
 
       preferredLanguages = ["es-MX", "en-US"];
       act(() => window.dispatchEvent(new Event("languagechange")));
-      expect(screen.getByRole("button", { name: "Más opciones de la mascota" })).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Más opciones de la mascota" })).toBeTruthy();
       expect(window.localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY)).toBeNull();
 
       preferredLanguages = ["en-US"];

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { loadDisplayLanguage } from "../localization/translate";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -557,6 +558,7 @@ describe("Chat page", () => {
   });
 
   it("speaks the app's language beyond Korean and English: copy, task chips and the reply instructions", async () => {
+    await loadDisplayLanguage("ja");
     const { client, pending } = fakeClient();
     render(<LocalizationTestProvider language="ja"><ChatPage client={client} /></LocalizationTestProvider>);
     await screen.findByLabelText("記録について質問…");

@@ -2,6 +2,7 @@ import { formatLocalizedDuration } from "../../lib/formatting";
 import { formatLocalizedTimeLabel } from "../../lib/formatting";
 import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
 import { sendNativeNotification } from "../../lib/api/nativeNotificationClient";
+import { capturePostHogEvent } from "../../lib/analytics/posthogClient";
 import { isQuietCloudPause } from "../classification/classificationAvailability";
 import type { DisplayLanguage } from "../localization/languagePreference";
 import { translateFor } from "../localization/translate";
@@ -23,6 +24,9 @@ import type { EndOfDayReviewEvent, EndOfDayReviewPendingAssessment } from "./end
  * place: the scheduler tries once more within its presentation allowance and
  * then lets the evening pass. Windows and a Drifty process outside an app
  * bundle keep the notification plugin, which cannot read permission.
+ *
+ * Each real attempt is reported as an outcome only (no title, body or day), so
+ * product analytics can tell whether the evening review reaches people at all.
  */
 
 export type DayReviewNotificationResult = "sent" | "denied" | "unavailable" | "cancelled" | "failed";
@@ -105,19 +109,41 @@ export async function sendDayReviewNotification(
     if (!commitPresentation()) return "cancelled";
     const native = await sendNativeNotification({
       /* One per day: sending the same day again replaces it in Notification Center. */
-      identifier: "drifty.day-review." + event.day,
+      identifier: DAY_REVIEW_NOTIFICATION_PREFIX + event.day,
       title: content.title,
       body: content.body,
     });
-    if (native === "sent") return "sent";
-    if (native === "denied") return "denied";
-    if (native === "notDetermined") return "failed";
+    if (native === "sent") return reportDelivery(event, "sent", "native");
+    if (native === "denied") return reportDelivery(event, "denied", "native");
+    if (native === "notDetermined") {
+      reportDelivery(event, "permission_unanswered", "native");
+      return "failed";
+    }
     const { invoke } = await import("@tauri-apps/api/core");
     if (!commitPresentation()) return "cancelled";
     await invoke("plugin:notification|notify", { options: { title: content.title, body: content.body } });
-    return "sent";
+    return reportDelivery(event, "sent", "plugin");
   } catch {
-    return "failed";
+    return reportDelivery(event, "failed");
+  }
+}
+
+/** A preview from Dev settings is not a delivery and is never reported. */
+function reportDelivery<Outcome extends "sent" | "denied" | "failed" | "permission_unanswered">(
+  event: EndOfDayReviewEvent,
+  outcome: Outcome,
+  route?: "native" | "plugin",
+): Outcome {
+  if (!event.isMock) capturePostHogEvent("day_review_notification", { outcome, ...(route ? { route } : {}) });
+  return outcome;
+}
+
+const DAY_REVIEW_NOTIFICATION_PREFIX = "drifty.day-review.";
+
+/** Reports a click on a Day Review notification (macOS posts the identifier it was sent with). */
+export function reportDayReviewNotificationOpened(identifier: string): void {
+  if (identifier.startsWith(DAY_REVIEW_NOTIFICATION_PREFIX)) {
+    capturePostHogEvent("day_review_notification", { outcome: "opened", route: "native" });
   }
 }
 

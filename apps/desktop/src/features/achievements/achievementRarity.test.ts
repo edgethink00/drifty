@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { achievementDefinition } from "./achievementCatalog";
+import { shownRarity } from "./achievementCopy";
+import { ACHIEVEMENT_DEFINITIONS, achievementDefinition } from "./achievementCatalog";
 import { achievementTier, difficultyTier, formatRarityPercent, rarityTier } from "./achievementRarity";
+
+describe("a share too small to round", () => {
+  it("reads under 0.1% for an earned achievement, and 0% only for one nobody holds", () => {
+    const definition = ACHIEVEMENT_DEFINITIONS.find((entry) => entry.id === "allDayer")!;
+    const earned = { definition, earned: { firstDay: "2026-12-01", lastDay: "2026-12-01", count: 1 }, progress: null, rarity: { percent: 0, basisCount: 2400 } };
+    expect(formatRarityPercent(shownRarity(earned)!.percent, "en")).toBe("<0.1");
+    expect(formatRarityPercent(0.04, "ko")).toBe("<0.1");
+    expect(formatRarityPercent(0, "en")).toBe("0");
+    expect(formatRarityPercent(0.3, "en")).toBe("0.3");
+  });
+});
 
 describe("achievement rarity", () => {
   it("names tiers by how few people have the achievement", () => {

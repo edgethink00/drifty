@@ -8,6 +8,7 @@ import { FOCUS_SESSION_EN, FOCUS_SESSION_KO } from "./focusSessionTranslations";
 import { ACHIEVEMENTS_EN, ACHIEVEMENTS_KO } from "./achievementTranslations";
 import { PERSONAL_API_EN, PERSONAL_API_KO } from "./personalApiTranslations";
 import { DATE_NAVIGATOR_EN, DATE_NAVIGATOR_KO } from "./dateNavigatorTranslations";
+import { AGENTS_VIEW_EN, AGENTS_VIEW_KO } from "./agentsViewTranslations";
 import { CUSTOM_ENDPOINT_EN, CUSTOM_ENDPOINT_KO } from "./customEndpointTranslations";
 import { CLI_EN, CLI_KO } from "./cliTranslations";
 export const ENGLISH_TRANSLATIONS = {
@@ -39,6 +40,7 @@ export const ENGLISH_TRANSLATIONS = {
   ...ACHIEVEMENTS_EN,
   ...PERSONAL_API_EN,
   ...DATE_NAVIGATOR_EN,
+  ...AGENTS_VIEW_EN,
   ...CUSTOM_ENDPOINT_EN,
   "ai.connection.recoveryAria": "AI connection: {{status}}, {{provider}}{{memory}}. View recording and AI status",
   "ai.recovery.title": "Recording and AI",
@@ -3904,6 +3906,7 @@ export const KOREAN_TRANSLATIONS: Record<TranslationKey, string> = {
   ...ACHIEVEMENTS_KO,
   ...PERSONAL_API_KO,
   ...DATE_NAVIGATOR_KO,
+  ...AGENTS_VIEW_KO,
   ...CUSTOM_ENDPOINT_KO,
   "ai.connection.recoveryAria": "AI 연결: {{status}}, {{provider}}{{memory}}. 기록 및 AI 상태 보기",
   "ai.recovery.title": "기록 및 AI 상태",

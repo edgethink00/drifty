@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { shiftIsoDate } from "@drifty/domain";
 import type { AchievementDayFacts } from "./achievementFacts";
 import {
+  ACHIEVEMENT_RULES_REVISION,
+  ACHIEVEMENTS_ADDED_IN_REVISION_2,
   EMPTY_ACHIEVEMENT_STORE,
   forgetAchievementHistory,
   markAchievementsAnnounced,
@@ -98,7 +101,7 @@ describe("rules revisions", () => {
     const old = { ...EMPTY_ACHIEVEMENT_STORE, rulesRevision: 0, earned: earnedBefore };
     const next = mergeAchievementFacts(old, [unsortedDay], range);
     expect(next.earned.noDriftDay).toBeUndefined();
-    expect(next.rulesRevision).toBe(1);
+    expect(next.rulesRevision).toBe(ACHIEVEMENT_RULES_REVISION);
   });
 
   it("never takes back one the person has already seen", () => {
@@ -110,5 +113,28 @@ describe("rules revisions", () => {
     const storage = memoryStorage();
     storage.setItem(ACHIEVEMENT_STORE_KEY, JSON.stringify({ version: 1, facts: {}, archivedFocusSeconds: 0, evaluatedThroughDay: null, earned: {}, announced: [], firstLookPending: true }));
     expect(readAchievementStore(storage).rulesRevision).toBe(0);
+  });
+});
+
+describe("achievements added in revision 2", () => {
+  // A week of twelve-hour focus days, kept from before the new achievements existed.
+  const week = Array.from({ length: 7 }, (_, index) => day(shiftIsoDate("2026-11-09", index), { trackedSeconds: 13 * HOUR, focusSeconds: 12 * HOUR }));
+  const kept = mergeAchievementFacts(EMPTY_ACHIEVEMENT_STORE, week, { startDay: "2026-11-09", endDay: "2026-11-15" });
+  const added = (id: string) => (ACHIEVEMENTS_ADDED_IN_REVISION_2 as readonly string[]).includes(id);
+  // Everything the old rules earned has been shown.
+  const seenEverything = { ...kept, rulesRevision: 1, announced: unannouncedAchievements(kept).filter((id) => !added(id)), firstLookPending: false };
+  const nextDay = { startDay: "2026-11-16", endDay: "2026-11-16" };
+
+  it("shows what the kept days already earn of them together once", () => {
+    const old = { ...seenEverything, earned: Object.fromEntries(Object.entries(seenEverything.earned).filter(([id]) => !added(id))) };
+    const next = mergeAchievementFacts(old, [], nextDay);
+    expect(unannouncedAchievements(next)).toEqual(["focusDay12h", "focusWeek50h", "eightHourWeek"]);
+    expect(next.firstLookPending).toBe(true);
+    expect(next.rulesRevision).toBe(2);
+  });
+
+  it("leaves a store already on revision 2 to announce one at a time", () => {
+    const current = { ...seenEverything, rulesRevision: 2 };
+    expect(mergeAchievementFacts(current, [], nextDay).firstLookPending).toBe(false);
   });
 });

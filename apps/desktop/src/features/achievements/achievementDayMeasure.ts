@@ -4,21 +4,24 @@ import type { AchievementDayFacts } from "./achievementFacts";
 /**
  * What one day's summary says about an achievement: the figure that decided
  * it that day ("2h 4m unbroken focus"). Read-only, from the daily facts this
- * computer keeps; achievements judged over several days (streaks, the 100-hour
- * total, the comeback) have no single-day figure.
+ * computer keeps; achievements judged over several days (streaks, a week, the
+ * running totals, the comeback) have no single-day figure.
  */
-export type DayMeasureKind = "run" | "focus" | "early" | "late" | "noDrift" | "drift";
+export type DayMeasureKind = "run" | "focus" | "early" | "late" | "noDrift" | "drift" | "tracked";
 
 const KIND: Readonly<Partial<Record<AchievementId, DayMeasureKind>>> = {
   firstFlow: "run",
   flow90: "run",
   flow180: "run",
+  flow300: "run",
   focusDay8h: "focus",
+  focusDay12h: "focus",
   earlyStart: "early",
   nightOwl: "late",
   weekendShift: "focus",
   noDriftDay: "noDrift",
   driftDay: "drift",
+  allDayer: "tracked",
 };
 
 export function dayMeasureKind(id: AchievementId): DayMeasureKind | null {
@@ -33,6 +36,7 @@ export function dayMeasure(kind: DayMeasureKind, facts: AchievementDayFacts): nu
     case "early": return facts.earlyFocusSeconds;
     case "late": return facts.lateFocusSeconds;
     case "noDrift": return facts.trackedSeconds;
+    case "tracked": return facts.trackedSeconds;
     case "drift": return facts.trackedSeconds > 0 ? facts.driftSeconds / facts.trackedSeconds : 0;
   }
 }

@@ -9,6 +9,7 @@ import { FOCUS_SESSION_ZHHANS } from "../focusSessionTranslations";
 import { ACHIEVEMENTS_ZHHANS } from "../achievementTranslations";
 import { PERSONAL_API_ZHHANS } from "../personalApiTranslations";
 import { DATE_NAVIGATOR_ZHHANS } from "../dateNavigatorTranslations";
+import { AGENTS_VIEW_ZHHANS } from "../agentsViewTranslations";
 import { CUSTOM_ENDPOINT_ZHHANS } from "../customEndpointTranslations";
 import type { TranslationKey } from "../translations";
 import { SIMPLIFIED_CHINESE_PART_1 } from "./zhHansPart1";
@@ -51,6 +52,7 @@ export const SIMPLIFIED_CHINESE_TRANSLATIONS = {
   ...ACHIEVEMENTS_ZHHANS,
   ...PERSONAL_API_ZHHANS,
   ...DATE_NAVIGATOR_ZHHANS,
+  ...AGENTS_VIEW_ZHHANS,
   ...CUSTOM_ENDPOINT_ZHHANS,
   ...SIMPLIFIED_CHINESE_PART_1,
   ...SIMPLIFIED_CHINESE_PART_2,

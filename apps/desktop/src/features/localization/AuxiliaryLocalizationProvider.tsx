@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { LocalizationProvider, type LocalizationController } from "./LocalizationContext";
 import { DISPLAY_LANGUAGE_STORAGE_KEY, resolveInitialDisplayLanguage } from "./languagePreference";
 import { translateFor } from "./translate";
+import { useLoadedDisplayLanguage } from "./useLoadedDisplayLanguage";
 import { parseCategoryNameOverrideKey, withCategoryNameOverrides } from "./categoryNameOverrides";
 import { useCategoryNameOverrideKey, useCustomCategoryColorVariables, useProductivityLevelStyles } from "../settings/categoryCustomizationStore";
 
 /** Auxiliary windows follow the main window's preference without writing it back. */
 export function AuxiliaryLocalizationProvider({ children }: { readonly children: ReactNode }) {
-  const [language, setLanguage] = useState(resolveInitialDisplayLanguage);
+  const [language, setLanguage] = useLoadedDisplayLanguage();
   const categoryNameKey = useCategoryNameOverrideKey();
   useCustomCategoryColorVariables();
   useProductivityLevelStyles();
@@ -24,7 +25,7 @@ export function AuxiliaryLocalizationProvider({ children }: { readonly children:
       window.removeEventListener("storage", updateLanguage);
       window.removeEventListener("languagechange", followSystemLanguage);
     };
-  }, []);
+  }, [setLanguage]);
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dataset.locale = language;

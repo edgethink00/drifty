@@ -22,6 +22,7 @@ const JOURNALED_EVENTS: ReadonlySet<PostHogEventName> = new Set<PostHogEventName
   "app_launch_environment",
   "startup_registration",
   "local_model_setup",
+  "day_review_notification",
   "first_day_preparation",
   "first_day_backlog",
   "permission_action",

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { THEME_STORAGE_KEY } from "../settings/settingsStorage";
 import { useAppTheme } from "../settings/useAppTheme";
-import { DISPLAY_LANGUAGE_STORAGE_KEY, LEGACY_DISPLAY_LANGUAGE_STORAGE_KEY, resolveInitialDisplayLanguage, type DisplayLanguage } from "../localization/languagePreference";
+import { useLoadedDisplayLanguage } from "../localization/useLoadedDisplayLanguage";
+import { DISPLAY_LANGUAGE_STORAGE_KEY, LEGACY_DISPLAY_LANGUAGE_STORAGE_KEY, resolveInitialDisplayLanguage } from "../localization/languagePreference";
 import { EXTREME_NUDGE_STORAGE_KEY } from "../companion/extremeNudgeData";
 import { DRIFT_ALERTS_STORAGE_KEY } from "../companion/driftAlarmData";
 import {
@@ -54,7 +55,7 @@ function activeOverride(
 }
 
 export function PetModeQuickControlsWindowApp() {
-  const [language, setLanguage] = useState<DisplayLanguage>(resolveInitialDisplayLanguage);
+  const [language, setLanguage] = useLoadedDisplayLanguage();
   const [presenceMode] = usePetPresenceMode();
   const { theme, syncNativeTheme } = useAppTheme();
   const [automaticCloseSavedEnabled, setAutomaticCloseSavedEnabled] = useState(resolveAutomaticCloseEnabled);
@@ -196,7 +197,7 @@ export function PetModeQuickControlsWindowApp() {
       }
       clearPendingPauseTimer();
     };
-  }, [clearPendingPauseTimer, syncNativeTheme]);
+  }, [clearPendingPauseTimer, setLanguage, syncNativeTheme]);
 
   useEffect(() => {
     if (phase !== "acknowledging") {

@@ -34,8 +34,12 @@ export function achievementTier(definition: AchievementDefinition, rarity: Achie
   return rarity ? rarityTier(rarity.percent) : difficultyTier(definition);
 }
 
+/** Shares come rounded to a tenth of a percent; anything above zero below that reads "<0.1". */
+export const SMALLEST_SHOWN_PERCENT = 0.1;
+
 export function formatRarityPercent(percent: number, language: DisplayLanguage): string {
-  return new Intl.NumberFormat(localeForDisplayLanguage(language), { maximumFractionDigits: percent < 10 ? 1 : 0 }).format(percent);
+  const format = (value: number) => new Intl.NumberFormat(localeForDisplayLanguage(language), { maximumFractionDigits: value < 10 ? 1 : 0 }).format(value);
+  return percent > 0 && percent < SMALLEST_SHOWN_PERCENT ? "<" + format(SMALLEST_SHOWN_PERCENT) : format(percent);
 }
 
 export function formatRarityBasis(count: number, language: DisplayLanguage): string {

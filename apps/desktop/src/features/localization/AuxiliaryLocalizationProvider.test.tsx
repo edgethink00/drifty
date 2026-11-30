@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AuxiliaryLocalizationProvider } from "./AuxiliaryLocalizationProvider";
 import { useLocalization } from "./LocalizationContext";
@@ -25,7 +25,7 @@ it("follows cross-window changes and storage clearing without rewriting the pref
   expect(localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY)).toBeNull();
 });
 
-it("follows a system language change when no explicit preference is stored", () => {
+it("follows a system language change when no explicit preference is stored", async () => {
   let preferredLanguages = ["en-US"];
   vi.spyOn(window.navigator, "languages", "get").mockImplementation(() => preferredLanguages);
   render(<AuxiliaryLocalizationProvider><Probe /></AuxiliaryLocalizationProvider>);
@@ -33,6 +33,6 @@ it("follows a system language change when no explicit preference is stored", () 
 
   preferredLanguages = ["es-MX"];
   act(() => window.dispatchEvent(new Event("languagechange")));
-  expect(document.documentElement.lang).toBe("es");
+  await waitFor(() => expect(document.documentElement.lang).toBe("es"));
   expect(localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY)).toBeNull();
 });

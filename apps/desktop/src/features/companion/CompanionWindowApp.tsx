@@ -25,9 +25,9 @@ import {
 } from "./companionPillLayout";
 import { openNativeCompanionPillMenu } from "./companionPillNativeMenu";
 import { useLocalization } from "../localization/LocalizationContext";
-import { resolveInitialDisplayLanguage, type DisplayLanguage } from "../localization/languagePreference";
+import type { DisplayLanguage } from "../localization/languagePreference";
 import { buildFocusBreakCard, buildFocusRoundCard, buildFocusSummaryCard } from "../focus-session/focusSessionCards";
-import { translateFor } from "../localization/translate";
+import { resolveLoadedDisplayLanguage, translateFor } from "../localization/translate";
 import { resolveDriftAlarmCopy, resolveInitialDriftAlarmCopyOverrides } from "./driftAlarmCopyStorage";
 import {
   buildCompanionDayReviewPreview,
@@ -842,7 +842,7 @@ function resolveDevelopmentPreviewMoment(): CompanionPillMomentEvent | null {
   const correctionStatus = resolveDevelopmentCorrectionStatus();
   // Browser previews read the same wording the main window would send, so a
   // Korean review shows Korean cards.
-  const language = resolveInitialDisplayLanguage();
+  const language = resolveLoadedDisplayLanguage();
   const copy = { language, copySettings: resolveDriftAlarmCopy(resolveInitialDriftAlarmCopyOverrides(), language) };
   if (preview === "drift-alarm") {
     return {

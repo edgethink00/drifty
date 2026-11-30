@@ -2,7 +2,7 @@ import { localeForDisplayLanguage } from "../../lib/formatting";
 import type { DisplayLanguage } from "../localization/languagePreference";
 import type { Translate } from "../localization/translate";
 import type { TranslationKey } from "../localization/translations";
-import { formatRarityBasis, formatRarityPercent, type AchievementRarity } from "./achievementRarity";
+import { formatRarityBasis, formatRarityPercent, SMALLEST_SHOWN_PERCENT, type AchievementRarity } from "./achievementRarity";
 import type { AchievementItem } from "./useAchievements";
 
 export function achievementName(item: AchievementItem, t: Translate): string {
@@ -40,10 +40,16 @@ export function daysLabel(count: number, t: Translate): string {
   return count === 1 ? t("achievements.dayOne") : t("achievements.days", { count });
 }
 
-/** Rarity that may be shown: none without a share of users, and none for a hidden achievement until it is earned. */
+/**
+ * Rarity that may be shown: none without a share of users, and none for a
+ * hidden achievement until it is earned. The person reading holds what they
+ * earned, so a share rounded down to 0% (a new achievement before their own
+ * report is counted) reads as under 0.1% instead.
+ */
 export function shownRarity(item: AchievementItem): AchievementRarity | null {
   if (!item.rarity) return null;
-  return item.definition.hidden && !item.earned ? null : item.rarity;
+  if (item.definition.hidden && !item.earned) return null;
+  return item.earned && item.rarity.percent < SMALLEST_SHOWN_PERCENT ? { ...item.rarity, percent: SMALLEST_SHOWN_PERCENT / 2 } : item.rarity;
 }
 
 /**

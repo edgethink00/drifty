@@ -9,6 +9,7 @@ import { FOCUS_SESSION_PTBR } from "../focusSessionTranslations";
 import { ACHIEVEMENTS_PTBR } from "../achievementTranslations";
 import { PERSONAL_API_PTBR } from "../personalApiTranslations";
 import { DATE_NAVIGATOR_PTBR } from "../dateNavigatorTranslations";
+import { AGENTS_VIEW_PTBR } from "../agentsViewTranslations";
 import { CUSTOM_ENDPOINT_PTBR } from "../customEndpointTranslations";
 import type { TranslationKey } from "../translations";
 import { BRAZILIAN_PORTUGUESE_PART_1 } from "./ptBRPart1";
@@ -51,6 +52,7 @@ export const BRAZILIAN_PORTUGUESE_TRANSLATIONS = {
   ...ACHIEVEMENTS_PTBR,
   ...PERSONAL_API_PTBR,
   ...DATE_NAVIGATOR_PTBR,
+  ...AGENTS_VIEW_PTBR,
   ...CUSTOM_ENDPOINT_PTBR,
   ...BRAZILIAN_PORTUGUESE_PART_1,
   ...BRAZILIAN_PORTUGUESE_PART_2,
