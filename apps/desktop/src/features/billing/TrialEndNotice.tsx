@@ -87,6 +87,9 @@ export function TrialEndNotice({ planInactive = false, funnelEnabled, unclassifi
         className={`trial-end-notice${firstYearOffer ? " is-offer" : ""}${leaving ? " is-leaving" : ""}`}
         role="status"
         aria-label={title}
+        // It waits for a choice, behind the short notices in the stack.
+        data-notice-lane="persistent"
+        data-notice-rank={10}
         onAnimationEnd={onAnimationEnd}
       >
         <span className="trial-end-notice__copy">

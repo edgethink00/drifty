@@ -214,8 +214,14 @@ export function AiConnectionStatusBar({
       if (!anchor || !panel) return;
       const pad = 12;
       const width = Math.min(336, window.innerWidth - pad * 2);
-      const top = Math.max(pad, Math.min(anchor.bottom + 8, window.innerHeight - pad - panel.offsetHeight));
-      setPosition({ top, left: Math.max(pad, Math.min(anchor.right - width, window.innerWidth - width - pad)), width });
+      // Open below the trigger when it fits, otherwise above it (the macOS
+      // trigger sits at the foot of the sidebar). Align to the trigger's
+      // nearer window edge.
+      const below = anchor.bottom + 8;
+      const fitsBelow = below + panel.offsetHeight <= window.innerHeight - pad;
+      const top = fitsBelow ? below : Math.max(pad, anchor.top - 8 - panel.offsetHeight);
+      const preferredLeft = anchor.left < window.innerWidth / 2 ? anchor.left : anchor.right - width;
+      setPosition({ top, left: Math.max(pad, Math.min(preferredLeft, window.innerWidth - width - pad)), width });
     };
     place();
     const focusFrame = window.requestAnimationFrame(() => panelRef.current?.focus());

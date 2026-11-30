@@ -1,39 +1,58 @@
+/* The app's notice lane: bottom right, where no page keeps its own controls.
+   Notices sit on the corner and noticeStackLayout.ts places them through the
+   translate and scale properties, as a deck that opens into a column under the
+   pointer or keyboard focus. */
 .floating-notice-stack {
-  align-items: flex-end;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: calc(100vw - var(--space-4) * 2);
+  bottom: var(--space-4);
+  height: 0;
   pointer-events: none;
   position: fixed;
   right: var(--space-4);
-  top: calc(var(--window-chrome-height) + var(--space-3));
+  width: min(23rem, calc(100vw - var(--space-4) * 2));
   z-index: 950;
 }
 
-.floating-notice-stack > .cloud-trial-started-notice,
-.floating-notice-stack > .history-deletion-notice,
-.floating-notice-stack > .category-reclassify-notice,
-.floating-notice-stack > .app-status-notice {
-  bottom: auto;
-  flex-shrink: 0;
+/* While open, the column and its gaps hold the pointer so it can cross them. */
+.floating-notice-stack.is-open { pointer-events: auto; }
+
+/* Doubled class: wins over each notice's own fixed top-right placement. */
+.floating-notice-stack.floating-notice-stack > * {
+  bottom: 0;
   left: auto;
-  position: relative;
-  right: auto;
+  margin: 0;
+  max-width: 100%;
+  pointer-events: auto;
+  position: absolute;
+  right: 0;
   top: auto;
+  transition:
+    box-shadow 140ms ease-out,
+    transform 140ms ease-out,
+    background-color 240ms ease-out,
+    translate 360ms var(--ease-out-quart),
+    scale 360ms var(--ease-out-quart),
+    clip-path 360ms var(--ease-out-quart);
 }
 
-.floating-notice-stack > .cloud-trial-started-notice,
-.floating-notice-stack > .history-deletion-notice,
-.floating-notice-stack > .category-reclassify-notice { pointer-events: auto; }
+/* Behind the front notice only an edge shows: content hands over (a notice
+   stepping back clears quickly, one stepping forward fills in just after) and
+   the surface steps down one shade. */
+.floating-notice-stack > * > * { transition: opacity 220ms ease-out 80ms; }
+.floating-notice-stack > .is-stacked-behind { background-color: color-mix(in srgb, var(--text) 4%, var(--surface)); pointer-events: none; }
+.floating-notice-stack > .is-stacked-behind > * { opacity: 0; transition: opacity 120ms ease-out; }
+.floating-notice-stack > .is-stacked-hidden { opacity: 0; }
+.floating-notice-stack > .is-stacked-arriving:not(.is-leaving) { animation: notice-stack-arrive 260ms ease-out both; }
 
-:root[data-platform="windows"] .floating-notice-stack {
-  top: calc(var(--windows-titlebar-height) + var(--space-3));
+/* A notice whose height animates (a fold) is followed frame by frame. */
+.floating-notice-stack.is-sizing > * {
+  transition: box-shadow 140ms ease-out, transform 140ms ease-out, background-color 240ms ease-out;
 }
 
-@media (max-width: 680px) {
-  .floating-notice-stack { left: var(--space-3); max-width: none; right: var(--space-3); }
-  .floating-notice-stack > .cloud-trial-started-notice,
-  .floating-notice-stack > .history-deletion-notice,
-  .floating-notice-stack > .category-reclassify-notice { width: 100%; }
+@keyframes notice-stack-arrive {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-notice-stack > *,
+  .floating-notice-stack > * > * { transition: none; }
 }

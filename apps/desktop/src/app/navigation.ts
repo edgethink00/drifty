@@ -69,6 +69,8 @@ export type NavIconType = "home" | "calendar" | "agents" | "classification" | "p
 export type NavItem = {
   id: TabId;
   labelKey: TranslationKey;
+  /** A shorter name for the collapsed macOS rail, where the label sits under the icon. */
+  railLabelKey?: TranslationKey;
   icon: NavIconType;
 };
 
@@ -77,7 +79,7 @@ export const flowNav: NavItem[] = [
 ];
 
 export const reviewNav: NavItem[] = [
-  { id: "classification", labelKey: "nav.classification", icon: "classification" },
+  { id: "classification", labelKey: "nav.classification", railLabelKey: "nav.rail.classification", icon: "classification" },
   { id: "projects", labelKey: "nav.projects", icon: "projects" },
   { id: "trends", labelKey: "nav.trends", icon: "trends" },
   { id: "agents", labelKey: "nav.agents", icon: "agents" },

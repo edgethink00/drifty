@@ -17,9 +17,8 @@ import type { HistoryDeletionResult } from "./historyDeletion";
 import { describeActionError, type DescribedActionError } from "../../lib/actionErrors";
 import { trackerClient } from "../../lib/api/trackerClient";
 import { AppGlyph } from "../../components/AppGlyph";
-import { FloatingNoticePortal } from "../../components/FloatingNoticePortal";
+import { NoticeCard } from "../../components/NoticeCard";
 import { useFloatingNotice } from "../../components/useFloatingNotice";
-import "../settings/HistoryDeletionNotice.css";
 import { ExcludedAppHistoryConfirmation } from "../settings/ExcludedAppHistoryConfirmation";
 import { HistoryExcludeConfirmation } from "./HistoryExcludeConfirmation";
 import {
@@ -76,28 +75,20 @@ type ExclusionNoticeState = {
   readonly detail: string;
 };
 
-/** The short confirmation after a row's site or app was kept out, in the History deletion notice's frame. */
+/** The short confirmation after a row's site or app was kept out, as a five-second app notice. */
 function HistoryExclusionNotice({ notice, onDismiss }: { readonly notice: ExclusionNoticeState; readonly onDismiss: () => void }) {
   const { t } = useLocalization();
   const floating = useFloatingNotice(onDismiss);
-  const className = ["history-deletion-notice", floating.isLeaving ? "is-leaving" : floating.hasEntered ? "is-settled" : "is-entering", floating.isTimerPaused ? "is-paused" : ""].filter(Boolean).join(" ");
-  if (typeof document === "undefined") return null;
-  return <FloatingNoticePortal>
-    <section ref={floating.rootRef} className={className} role="status" aria-atomic="true" aria-label={notice.title} {...floating.handlers}>
-      <span className="history-deletion-notice__copy">
-        <strong>{notice.title}</strong>
-        <span>{notice.detail}</span>
-      </span>
-      <button className="history-deletion-notice__dismiss" type="button" aria-label={t("settings.deleteHistory.dismissNotice")} onClick={floating.requestLeave}>
-        <svg className="history-deletion-notice__ring" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
-          <circle className="history-deletion-notice__ring-track" cx="14" cy="14" r="11" />
-          <circle className="history-deletion-notice__ring-progress" cx="14" cy="14" r="11" />
-        </svg>
-        <span className="history-deletion-notice__dismiss-icon" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" /></svg></span>
-      </button>
-      <span className="sr-only" role="timer" aria-label={t("settings.deleteHistory.noticeTimer")} />
-    </section>
-  </FloatingNoticePortal>;
+  return (
+    <NoticeCard
+      tone="ok"
+      icon="hidden"
+      title={notice.title}
+      detail={notice.detail}
+      floating={floating}
+      timerLabel={t("settings.deleteHistory.noticeTimer")}
+    />
+  );
 }
 
 const HISTORY_RENDER_STEP = 200;

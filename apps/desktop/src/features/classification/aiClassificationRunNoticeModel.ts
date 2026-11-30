@@ -10,6 +10,8 @@ export type AiClassificationRunOutcome = AiClassificationSummary | { readonly st
 export type AiClassificationRunNoticeModel = {
   readonly key: number;
   readonly role: "status" | "alert";
+  /** ok: it ran; warn: it failed; soft: nothing ran (already running, AI not set up). */
+  readonly tone: "ok" | "warn" | "soft";
   readonly title: string;
   readonly detail: string;
 };
@@ -22,15 +24,16 @@ export function buildAiClassificationRunNotice(
 ): AiClassificationRunNoticeModel | null {
   switch (outcome.status) {
     case "busy":
-      return { key, role: "status", title: t("classification.runNotice.busyTitle"), detail: t("classification.runNotice.busyDetail") };
+      return { key, role: "status", tone: "soft", title: t("classification.runNotice.busyTitle"), detail: t("classification.runNotice.busyDetail") };
     case "disabled":
-      return { key, role: "status", title: t("classification.runNotice.setupTitle"), detail: t("classification.runNotice.setupDetail") };
+      return { key, role: "status", tone: "soft", title: t("classification.runNotice.setupTitle"), detail: t("classification.runNotice.setupDetail") };
     case "error":
       // Provider and transport errors stay in their original technical wording;
       // the one failure that tells the user what to change is translated.
       return {
         key,
         role: "alert",
+        tone: "warn",
         title: t("classification.runNotice.failedTitle"),
         detail: outcome.message === LOCAL_AI_SINGLE_ITEM_CONTEXT_BUDGET_MESSAGE ? t("classification.runNotice.contextBudgetDetail") : outcome.message,
       };
@@ -39,6 +42,7 @@ export function buildAiClassificationRunNotice(
       return {
         key,
         role: "status",
+        tone: "ok",
         title: t("classification.runNotice.finishedTitle"),
         detail: outcome.savedRecords > 0
           ? t(outcome.savedRecords === 1 ? "classification.runNotice.savedSingle" : "classification.runNotice.savedPlural", { count })
@@ -49,6 +53,7 @@ export function buildAiClassificationRunNotice(
       return {
         key,
         role: "status",
+        tone: "ok",
         title: t("classification.runNotice.finishedTitle"),
         detail: outcome.message === PROVIDER_PERSISTENCE_DEFERRED_MESSAGE
           ? t("classification.runNotice.waitingForProvider")

@@ -21,6 +21,9 @@ describe("HistoryDeletionNotice", () => {
     expect(container.contains(notice)).toBe(false);
     expect(notice.closest(".floating-notice-stack")).toBeTruthy();
     expect(within(notice).getByRole("timer", { name: "Closes in 5 seconds" })).toBeTruthy();
+    // It leaves on its own or with Escape; there is no close button.
+    expect(within(notice).queryByRole("button")).toBeNull();
+    expect(notice.querySelector(".notice-card__timer")).toBeTruthy();
   });
 
   it("does not restart the countdown when the parent refreshes or its dismissal callback changes", () => {
@@ -43,10 +46,10 @@ describe("HistoryDeletionNotice", () => {
     const notice = screen.getByRole("status", { name: "History deleted" });
     act(() => vi.advanceTimersByTime(2_000));
     fireEvent.mouseEnter(notice);
-    const dismiss = within(notice).getByRole("button", { name: "Dismiss deletion result" });
-    act(() => dismiss.focus()); fireEvent.mouseLeave(notice);
+    fireEvent.focus(notice); fireEvent.mouseLeave(notice);
+    expect(notice.classList.contains("is-paused")).toBe(true);
     act(() => vi.advanceTimersByTime(10_000)); expect(onDismiss).not.toHaveBeenCalled();
-    act(() => dismiss.blur()); act(() => vi.advanceTimersByTime(2_999)); expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.blur(notice); act(() => vi.advanceTimersByTime(2_999)); expect(onDismiss).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));
     act(() => vi.advanceTimersByTime(500)); expect(onDismiss).toHaveBeenCalledTimes(1);
   });
@@ -64,7 +67,7 @@ describe("HistoryDeletionNotice", () => {
     const { unmount } = render(<Notices />);
     expect(document.querySelectorAll(".floating-notice-stack")).toHaveLength(1);
     expect(document.querySelector(".floating-notice-stack")?.children).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss deletion result" }));
+    fireEvent.keyDown(screen.getByRole("status", { name: "History deleted" }), { key: "Escape" });
     act(() => vi.advanceTimersByTime(500));
     expect(screen.queryByRole("status", { name: "History deleted" })).toBeNull();
     expect(screen.getByRole("status", { name: /trial started/i })).toBeTruthy();
@@ -78,6 +81,6 @@ describe("HistoryDeletionNotice", () => {
     act(() => vi.advanceTimersByTime(3_000)); unmount(); act(() => vi.advanceTimersByTime(5_000)); expect(stale).not.toHaveBeenCalled();
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     const onDismiss = vi.fn(); render(<Receipt onDismiss={onDismiss} />);
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss deletion result" })); expect(onDismiss).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByRole("status", { name: "History deleted" }), { key: "Escape" }); expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });

@@ -487,6 +487,18 @@ describe("DevSettingsSection", () => {
     expect(screen.queryByRole("heading", { name: /^Debug logs$/ })).toBeNull();
   });
 
+  it("offers the corner AI notice beta on macOS only when the app passes its handler", () => {
+    const onAiNoticeBetaChange = vi.fn();
+    renderProductionDevSettings({ activeSubsection: "flags", onAiNoticeBetaChange });
+    expect(within(screen.getByText("AI notice in the corner")).getByText("Beta").classList.contains("status-badge--beta")).toBe(true);
+    fireEvent.click(screen.getByRole("switch", { name: "Toggle AI notice in the corner beta" }));
+    expect(onAiNoticeBetaChange).toHaveBeenCalledWith(true);
+
+    cleanup();
+    renderProductionDevSettings({ activeSubsection: "flags" });
+    expect(screen.queryByText("AI notice in the corner")).toBeNull();
+  });
+
 it("shows the local automatic close ledger in Diagnostics and refreshes it", () => {
     window.localStorage.setItem(INTERVENTION_LEDGER_STORAGE_KEY, JSON.stringify([
       { id: "e1", recordedAt: new Date().toISOString(), kind: "extreme_nudge_started", alertKey: "a", result: null, reason: null, message: null, browserName: "Aside", category: null, siteSource: null, hasSiteContext: null, deliveryMode: null },

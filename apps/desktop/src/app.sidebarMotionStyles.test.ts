@@ -248,9 +248,9 @@ describe("sidebar motion styles", () => {
     const navLabelBlock = cssBlock(styles, ".nav-label");
     const navListBlock = cssBlock(styles, ".sidebar-nav");
 
-    expect(styles).toContain("--sidebar-collapsed-chip-size: 36px;");
-    expect(styles).toContain("--sidebar-collapsed-chip-gap: 2px;");
-    expect(styles).toContain("--sidebar-collapsed-chip-radius: 10px;");
+    expect(styles).toContain("--sidebar-collapsed-chip-size: 32px;");
+    expect(styles).toContain("--sidebar-collapsed-chip-gap: 4px;");
+    expect(styles).toContain("--sidebar-collapsed-chip-radius: 9px;");
     expect(collapsedNavItemBlock).toContain("height: var(--sidebar-collapsed-chip-size);");
     expect(collapsedNavItemBlock).toContain("border-radius: var(--sidebar-collapsed-chip-radius);");
     expect(cssBlock(styles, ".sidebar--collapsed .sidebar-nav")).toContain("gap: var(--sidebar-collapsed-chip-gap);");
@@ -331,7 +331,9 @@ describe("sidebar motion styles", () => {
     expect(appShellBlock).toContain("grid-template-columns: var(--sidebar-expanded-width) minmax(0, 1fr);");
     expect(settingsShellBlock).toContain("grid-template-columns: var(--sidebar-expanded-width) minmax(0, 1fr);");
     expect(settingsShellBlock).not.toContain("calc(var(--sidebar-expanded-width) + var(--space-7))");
-    expect(settingsNavControlsBlock).toContain("left: calc(var(--sidebar-expanded-width) + 16px);");
+    // Settings keeps back/forward beside the traffic lights, as the open
+    // dashboard sidebar does.
+    expect(settingsNavControlsBlock).toContain("left: var(--window-nav-expanded-left);");
   });
 
   it("keeps main and Settings sidebar rows on one horizontal grid", () => {
@@ -396,5 +398,91 @@ describe("sidebar motion styles", () => {
     expect(settingsRowBlock).not.toContain("overflow: hidden;");
     expect(settingsRowBlock).not.toContain("text-overflow: ellipsis;");
     expect(settingsRowBlock).not.toContain("white-space: nowrap;");
+  });
+  describe("collapsed macOS rail", () => {
+    const rail = ':root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings)';
+    const mac = ':root:not([data-platform="windows"])';
+
+    it("names each icon underneath, one even gap apart, a little above the middle", () => {
+      const styles = readStyles();
+      const scrollBlock = cssBlock(styles, `${rail} .sidebar-scroll`);
+
+      expect(cssBlock(styles, `${rail} .nav-label`)).toContain("display: none;");
+      expect(styles).not.toContain("--sidebar-collapsed-group-gap");
+      expect(scrollBlock).toContain("gap: var(--sidebar-collapsed-chip-gap);");
+      expect(scrollBlock).toContain("container-type: size;");
+      expect(cssBlock(styles, `${rail} .sidebar-scroll::before`)).toContain("flex: var(--sidebar-rail-space-above) 1 0px;");
+      expect(cssBlock(styles, `${rail} .sidebar-scroll::after`, "last")).toContain("flex: var(--sidebar-rail-space-below) 1 0px;");
+      expect(styles).toContain("--sidebar-rail-space-above: 45;");
+      expect(styles).toContain("--sidebar-rail-space-below: 55;");
+      expect(cssBlock(styles, `${rail} .brand`)).toContain("border-bottom-color: transparent;");
+    });
+
+    it("keeps the owner-tuned row and lets a short window squeeze it", () => {
+      const styles = readStyles();
+      const itemBlock = cssBlock(styles, `${rail} .nav-item`);
+      const labelBlock = cssBlock(styles, `${rail} .nav-item > span:not(.nav-item__hover-label):not(.status-badge)`);
+
+      expect(styles).toContain("--sidebar-rail-item-height: 50px;");
+      expect(styles).toContain("--sidebar-rail-item-min-height: 42px;");
+      expect(styles).toContain("--sidebar-rail-icon-top: 7px;");
+      expect(styles).toContain("--sidebar-rail-label-gap: 10px;");
+      expect(styles).toContain("--type-rail-label-size: 0.65625rem;");
+      expect(itemBlock).toContain("flex-direction: column;");
+      expect(itemBlock).toContain("var(--sidebar-rail-item-min-height),");
+      expect(itemBlock).toContain("/ var(--rail-item-count, 9)");
+      expect(itemBlock).toContain("height: var(--rail-row-height);");
+      expect(itemBlock).toContain("--rail-icon-top: calc(var(--sidebar-rail-icon-top) - var(--rail-row-squeeze) * 0.4);");
+      expect(labelBlock).toContain("font-size: var(--type-rail-label-size);");
+      expect(labelBlock).toContain("font-weight: 500;");
+      expect(labelBlock).toContain("color: color-mix(in srgb, var(--text) 64%, transparent);");
+      expect(labelBlock).toContain("margin-top: calc(var(--sidebar-rail-label-gap) - var(--rail-row-squeeze) * 0.3);");
+    });
+
+    it("draws the hover and current-place chip behind the icon", () => {
+      const styles = readStyles();
+      const chipBlock = cssBlock(styles, `${rail} .nav-item::before`);
+
+      expect(chipBlock).toContain("width: var(--sidebar-collapsed-chip-size);");
+      expect(chipBlock).toContain("border-radius: var(--sidebar-collapsed-chip-radius);");
+      expect(cssBlock(styles, `${rail} .nav-item:hover::before`)).toContain("color-mix(in srgb, var(--text) 6%, transparent)");
+      expect(cssBlock(styles, `${rail} .nav-item.active::before`)).toContain("color-mix(in srgb, var(--text) 10%, transparent)");
+      expect(cssBlock(styles, `${rail} .nav-item:focus-visible::before`)).toContain("outline: 2px solid var(--focus-ring);");
+    });
+
+    it("changes row heights at once and times the names around the slide", () => {
+      const styles = readStyles();
+      const transitionBlock = cssBlock(styles, `${mac} .sidebar:not(.sidebar--settings) :is(.nav-item, .nav-label)`);
+
+      expect(transitionBlock).not.toMatch(/height|min-height|padding|margin/);
+      expect(styles).toContain('.sidebar[data-rail-motion="opening"]');
+      expect(styles).toContain("animation: rail-names-open var(--sidebar-fade-duration) ease-out calc(var(--sidebar-duration) - 140ms) both;");
+      expect(styles).toContain('.sidebar[data-rail-motion="closing"]');
+      expect(styles).toContain("animation: rail-names-fold 200ms ease-out 140ms both;");
+    });
+  });
+
+  it("puts the open sidebar's toggle after the traffic lights and back/forward at its right edge", () => {
+    const styles = readStyles();
+
+    expect(styles).toContain("--window-sidebar-toggle-expanded-left: 70px;");
+    expect(styles).toMatch(/--window-nav-expanded-left: calc\(\s*var\(--sidebar-expanded-width\) - 7\.5px - var\(--window-control-size\) \* 2 - var\(--window-control-gap\)\s*\);/);
+    expect(cssBlock(styles, ".app-shell:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle"))
+      .toContain("--window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-controls-x));");
+  });
+
+  it("shows the sidebar AI connection as a tinted row that folds into a rail chip", () => {
+    const styles = readStyles();
+    const rowBlock = cssBlock(styles, ".sidebar-status .ai-connection-status");
+    const chipBlock = cssBlock(styles, ".sidebar--collapsed .sidebar-status .ai-connection-status");
+
+    expect(rowBlock).toContain("min-height: var(--nav-item-height);");
+    expect(rowBlock).toContain("background: color-mix(in srgb, var(--ai-connection-dot) 9%, transparent);");
+    expect(rowBlock).toContain("animation: sidebar-status-in 220ms ease-out both;");
+    expect(cssBlock(styles, ".sidebar-status .ai-connection-status::after")).toContain("mask: var(--sidebar-status-chevron)");
+    expect(cssBlock(styles, ".sidebar-status .ai-connection-status__provider")).toContain("display: none;");
+    expect(chipBlock).toContain("width: var(--sidebar-collapsed-chip-size);");
+    expect(chipBlock).toContain("border-radius: var(--sidebar-collapsed-chip-radius);");
+    expect(styles).not.toContain(".sidebar-status .window-theme-toggle");
   });
 });

@@ -46,3 +46,22 @@ describe("Drifty Cloud turns", () => {
     }
   });
 });
+
+it("uses the original eight provider calls with their reported charges and no finalization flag", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const runTool = vi.fn(async () => ({ text: '{"data":{"recordedSeconds":6000}}', isError: false }));
+  const result = await runChatCloudTurn({
+    turnId: "turn-fixture", model: "sonnet", instructions: "Answer from records.", history: [], request: "Compare all records.",
+    detail: "safe", runTool, onProgress: vi.fn(), isCancelled: () => false,
+    invoke: async (body) => {
+      calls.push(body);
+      return body.step === 7
+        ? { status: 200, data: { content: [{ type: "text", text: "The checked records show 100 minutes." }], stopReason: "end_turn", charged: 5 } }
+        : { status: 200, data: { content: [{ type: "tool_use", name: "summary", id: String(body.step), input: {} }], stopReason: "tool_use", charged: 5 } };
+    },
+  });
+  expect(calls.map((call) => call.step)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  expect(calls.some((call) => "finalize" in call)).toBe(false);
+  expect(runTool).toHaveBeenCalledTimes(7);
+  expect(result).toMatchObject({ charged: 40, answer: "The checked records show 100 minutes." });
+});
