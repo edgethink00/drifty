@@ -225,7 +225,7 @@ An optional cat, off by default. Turn it on with [[setting:settings.pet.show]]. 
 ### Common questions
 
 - *Where is my cat?* Check that it is on, then When it appears and walks off screen.
-- *The pet isn't closing tabs.* Closing comes from Automatic close.
+- *The pet isn't closing tabs.* Closing comes from Automatic close. For any question about the pet closing something, read automatic-close too, so the answer can say when it acts and the app can show that setting.
 
 ## correct-classifications
 A wrong category or Focus/Neutral/Drift label can be corrected once for an app, site, window title or page.
@@ -332,13 +332,13 @@ With device sync on, rows from the person's other computers are included and lab
 - *An export request is not a summary request.* When someone asks to export, open the dialog instead of summarizing records in Chat.
 
 ## appearance
-Theme (System, Light, Dark), accent color, category and productivity colors, window size, and the Mac app icon can all be changed.
+Theme ([[text:settings.appearance.system]], [[text:settings.appearance.light]], [[text:settings.appearance.dark]]), accent color, category and productivity colors, window size, and the Mac app icon can all be changed.
 <!-- card: settings.appearance.theme -->
 <!-- sources: app translations settings.appearance.*, app feedbackRequestTranslations.ts settings.appearance.zoom*, app settingsSearchCatalog.ts gates -->
 
 ### What can change
 
-- [[setting:settings.appearance.theme]]: System follows the computer's appearance. Light and Dark stay fixed.
+- [[setting:settings.appearance.theme]]: [[text:settings.appearance.system]] follows the computer's appearance. [[text:settings.appearance.light]] and [[text:settings.appearance.dark]] stay fixed.
 - [[setting:settings.appearance.accent]]: the color for emphasis and the selected menu item. Pick one of 22 presets or choose your own color.
 - [[setting:settings.categories.colors]]: the colors of categories such as Work or Entertainment and of Focus, Neutral and Drift, used in the timeline and charts. They are changed in the category editor.
 - [[setting:settings.appearance.zoom]]: makes text and everything else in the Drifty window larger or smaller. ⌘+ and ⌘− do the same on a Mac, Ctrl + and Ctrl − on Windows, and ⌘0 or Ctrl 0 returns to the normal size.
@@ -350,6 +350,6 @@ Ask or infer which part bothers them, then point to one setting. The accent chan
 
 ### Common questions
 
-- *Is there a dark mode?* Yes, choose Dark or System in Theme.
+- *Is there a dark mode?* Yes, choose [[text:settings.appearance.dark]] or [[text:settings.appearance.system]] in Theme.
 - *Can I make the text bigger?* Yes, with window size or ⌘+.
 - *Can I change the desktop pet's color?* That is the pet's coat, in the pet settings.

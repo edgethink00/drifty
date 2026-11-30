@@ -62,10 +62,12 @@ describe("Chat help", () => {
     expect(chatHelpToolResult(help, { topic: "chat", extra: 1 }).isError).toBe(true);
   });
 
-  it("shows the setting of the first topic read that has one", () => {
+  it("shows a live control the answer read about first, otherwise the first topic's setting", () => {
     expect(chatHelpGuide([helpStep("automatic-close")])).toBe("automatic_close");
     expect(chatHelpGuide([helpStep("export-records")])).toBe("export_records");
     expect(chatHelpGuide([helpStep("chat"), helpStep("quiet-hours")])).toBe("setting:settings.quietHours.enabled");
+    expect(chatHelpGuide([helpStep("desktop-pet"), helpStep("automatic-close")])).toBe("automatic_close");
+    expect(chatHelpGuide([helpStep("desktop-pet"), helpStep("quiet-hours")])).toBe("setting:settings.pet.show");
     expect(chatHelpGuide([helpStep("quiet-hours", "failed")])).toBeUndefined();
     expect(chatHelpGuide([{ id: "s", name: "summary", args: { day: "2026-11-30" }, status: "done" }])).toBeUndefined();
   });

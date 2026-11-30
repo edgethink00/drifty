@@ -27,6 +27,8 @@ export type ChatHelp = {
 const COMMENT = /<!--[\s\S]*?-->\n?/g;
 const SETTING_REFERENCE = /\[\[setting:([^\]]+)\]\]/g;
 const TEXT_REFERENCE = /\[\[text:([^\]]+)\]\]/g;
+/** Ends every topic the help tool returns, since the model tends to mirror the guide's lists. */
+const REPLY_NOTE = "Reply note: answer only what was asked, in two or three short sentences without headings. The setting shown under the answer carries the details.";
 
 export function parseChatHelp(markdown: string): ChatHelpTopic[] {
   return markdown.split(/^(?=## )/m).filter((part) => part.startsWith("## ")).map((part) => {
@@ -65,7 +67,7 @@ export function renderChatHelp(t: (key: TranslationKey) => string, topics: reado
     ...topic,
     text: topic.text
       .replace(SETTING_REFERENCE, (_match, id: string) => chatHelpSettingPath(id, t))
-      .replace(TEXT_REFERENCE, (_match, key: string) => t(key as TranslationKey)),
+      .replace(TEXT_REFERENCE, (_match, key: string) => t(key as TranslationKey)) + "\n\n" + REPLY_NOTE,
   }));
   return {
     index: rendered.map((topic) => "- " + topic.id + ": " + topic.summary).join("\n"),
@@ -94,12 +96,15 @@ function guideForSetting(id: string): ChatGuide {
   return `setting:${id}`;
 }
 
-/** The card under an answer: the setting of the first topic Chat read with help. */
+/**
+ * The card under an answer: of the topics Chat read with help, a live control
+ * (Automatic close, Export) first, otherwise the first topic's setting.
+ */
 export function chatHelpGuide(steps: readonly ChatToolStep[], topics: readonly ChatHelpTopic[] = CHAT_HELP_TOPICS): ChatGuide | undefined {
-  for (const step of steps) {
-    if (step.name !== "help" || step.status !== "done") continue;
-    const card = topics.find((topic) => topic.id === step.args.topic)?.card;
-    if (card) return guideForSetting(card);
-  }
-  return undefined;
+  const guides = steps
+    .filter((step) => step.name === "help" && step.status === "done")
+    .map((step) => topics.find((topic) => topic.id === step.args.topic)?.card)
+    .filter((card): card is string => Boolean(card))
+    .map(guideForSetting);
+  return guides.find((guide) => !guide.startsWith("setting:")) ?? guides[0];
 }
