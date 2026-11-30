@@ -483,6 +483,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     section: "memory",
     titleKey: "classification.rules.title",
     keywords: "수동 분류 규칙 지정 수정 사이트 앱 custom manual classification rules",
+    descriptionKey: "classification.rules.description",
   },
   {
     id: "classification.rules.add",

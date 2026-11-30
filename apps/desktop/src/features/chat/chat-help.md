@@ -177,7 +177,7 @@ A drift that started during quiet hours is raised as soon as the window ends.
 
 ## block-sites
 Drifty has no block list, daily limit or app timer. Marking a site or app as Drift lets alerts and Automatic close act on it.
-<!-- card: classification.rules.title -->
+<!-- card: settings.notifications.extreme -->
 <!-- sources: docs control/nudges.md, docs ai-and-classification/correct-classifications.md, app translations settings.privacy.excludedItems* -->
 
 ### What Drifty does instead
