@@ -90,27 +90,19 @@ describe("CloudTrialStartedNotice", () => {
 
     render(<CloudTrialStartedNotice notice={notice} onDismiss={onDismiss} />);
     const trialNotice = screen.getByRole("status", { name: /drifty pro trial started/i });
-    const dismissButton = trialNotice.querySelector<HTMLButtonElement>(".cloud-trial-started-notice__dismiss");
-    if (!dismissButton) throw new Error("dismiss button did not render");
 
     act(() => {
       vi.advanceTimersByTime(2_000);
     });
-    act(() => {
-      dismissButton.focus();
-    });
+    fireEvent.focus(trialNotice);
     expect(trialNotice.classList.contains("is-paused")).toBe(true);
 
-    // Switching to another app blurs the button without moving focus out.
+    // Switching to another app blurs the notice without moving focus out.
     windowHasFocus.mockReturnValue(false);
-    act(() => {
-      dismissButton.blur();
-    });
+    fireEvent.blur(trialNotice);
     expect(trialNotice.classList.contains("is-paused")).toBe(true);
     windowHasFocus.mockReturnValue(true);
-    act(() => {
-      dismissButton.focus();
-    });
+    fireEvent.focus(trialNotice);
 
     // Hovering and leaving must not resume while focus is still inside.
     fireEvent.mouseEnter(trialNotice);
@@ -121,9 +113,7 @@ describe("CloudTrialStartedNotice", () => {
     expect(onDismiss).not.toHaveBeenCalled();
     expect(trialNotice.classList.contains("is-paused")).toBe(true);
 
-    act(() => {
-      dismissButton.blur();
-    });
+    fireEvent.blur(trialNotice);
     expect(trialNotice.classList.contains("is-paused")).toBe(false);
     act(() => {
       vi.advanceTimersByTime(2_999);
@@ -152,16 +142,17 @@ describe("CloudTrialStartedNotice", () => {
     expect(screen.queryByText(/1-week free trial/i)).toBeNull();
   });
 
-  it("plays the exit animation after the dismiss button is pressed", () => {
+  it("plays the exit animation after Escape, with no close button", () => {
     vi.useFakeTimers();
     const onDismiss = vi.fn();
 
     render(<CloudTrialStartedNotice notice={notice} onDismiss={onDismiss} />);
     const trialNotice = screen.getByRole("status", { name: /drifty pro trial started/i });
 
-    fireEvent.click(screen.getByRole("button", { name: /dismiss/i }));
+    expect(screen.queryByRole("button")).toBeNull();
+    fireEvent.keyDown(trialNotice, { key: "Escape" });
 
-    // The click only requests the leave; onDismiss lands when the exit
+    // Escape only requests the leave; onDismiss lands when the exit
     // animation (or its jsdom fallback) finishes, so the parent never unmounts
     // the card mid-motion.
     expect(trialNotice.classList.contains("is-leaving")).toBe(true);

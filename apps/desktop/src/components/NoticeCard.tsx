@@ -1,15 +1,16 @@
-import { useEffect, useId, useRef, type AnimationEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type AnimationEvent, type KeyboardEvent, type ReactNode } from "react";
 import { FloatingNoticePortal } from "./FloatingNoticePortal";
 import type { FloatingNotice } from "./useFloatingNotice";
 import "./NoticeCard.css";
 
 export type NoticeTone = "ok" | "warn" | "info" | "soft";
-export type NoticeIconName = "check" | "warn" | "info" | "trash" | "hidden" | "text" | "mail";
+export type NoticeIconName = "check" | "warn" | "info" | "spark" | "trash" | "hidden" | "text" | "mail";
 export type NoticeCardPhase = "entering" | "settled" | "leaving";
 
 const ICON_PATHS: Record<NoticeIconName, ReactNode> = {
   check: <><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></>,
   info: <><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></>,
+  spark: <><path d="M9.94 14.06A2 2 0 0 0 8.5 12.62L2.37 11.04a.5.5 0 0 1 0-.96L8.5 8.5A2 2 0 0 0 9.94 7.06l1.58-6.13a.5.5 0 0 1 .96 0l1.58 6.13a2 2 0 0 0 1.44 1.44l6.13 1.58a.5.5 0 0 1 0 .96L15.5 12.62a2 2 0 0 0-1.44 1.44l-1.58 6.13a.5.5 0 0 1-.96 0z" /></>,
   warn: <><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></>,
   trash: <><path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /></>,
   hidden: <><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" /><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" /><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" /><path d="m2 2 20 20" /></>,
@@ -38,7 +39,7 @@ type NoticeCardProps = {
   readonly floating?: FloatingNotice;
   /** Screen-reader name of the countdown, e.g. "Closes in 5 seconds". */
   readonly timerLabel?: string;
-  /** A long-lived notice drives its own entrance and leave. */
+  /** A long-lived notice may drive its own entrance and leave; without it the card plays its entrance once. */
   readonly phase?: NoticeCardPhase;
   readonly onAnimationEnd?: (event: AnimationEvent<HTMLElement>) => void;
   /** Notices that cannot be dismissed fold to their head instead. */
@@ -65,9 +66,10 @@ export function NoticeCard({
   const folded = fold?.folded ?? false;
   // React's DOM types have no inert prop; a folded body keeps its buttons out of reach.
   useEffect(() => { if (bodyRef.current) bodyRef.current.inert = folded; }, [folded]);
+  const [entered, setEntered] = useState(false);
   const resolvedPhase: NoticeCardPhase = floating
     ? floating.isLeaving ? "leaving" : floating.hasEntered ? "settled" : "entering"
-    : phase ?? "settled";
+    : phase ?? (entered ? "settled" : "entering");
   const classes = [
     "notice-card",
     "is-" + resolvedPhase,
@@ -91,7 +93,11 @@ export function NoticeCard({
         data-notice-lane={persistentRank === undefined ? undefined : "persistent"}
         data-notice-rank={persistentRank}
         {...handlers}
-        onAnimationEnd={(event) => { handlers?.onAnimationEnd(event); onAnimationEnd?.(event); }}
+        onAnimationEnd={(event) => {
+          handlers?.onAnimationEnd(event);
+          onAnimationEnd?.(event);
+          if (event.target === event.currentTarget && (event.animationName === "floating-notice-enter" || event.animationName === "notice-stack-arrive")) setEntered(true);
+        }}
         onKeyDown={floating ? (event: KeyboardEvent<HTMLElement>) => {
           if (event.key !== "Escape") return;
           event.stopPropagation();

@@ -13,7 +13,7 @@ export function useFloatingNotice(onDismiss: () => void, durationMs = 5_000) {
   const timeoutIdRef = useRef<number | null>(null);
   const timerStartedAtRef = useRef(performance.now());
   const remainingDismissMsRef = useRef(durationMs);
-  const pauseSourcesRef = useRef({ hover: false, focus: false });
+  const pauseSourcesRef = useRef({ hover: false, focus: false, stack: false });
 
   useEffect(() => { dismissRef.current = onDismiss; }, [onDismiss]);
 
@@ -38,10 +38,10 @@ export function useFloatingNotice(onDismiss: () => void, durationMs = 5_000) {
     setIsLeaving(true);
   }, [clearDismissTimer, finishDismiss]);
 
-  const setPauseSource = useCallback((source: "hover" | "focus", active: boolean) => {
+  const setPauseSource = useCallback((source: "hover" | "focus" | "stack", active: boolean) => {
     pauseSourcesRef.current = { ...pauseSourcesRef.current, [source]: active };
     if (leavingRef.current) return;
-    const paused = pauseSourcesRef.current.hover || pauseSourcesRef.current.focus;
+    const paused = pauseSourcesRef.current.hover || pauseSourcesRef.current.focus || pauseSourcesRef.current.stack;
     if (paused === isTimerPausedRef.current) return;
     isTimerPausedRef.current = paused;
     if (paused) {
@@ -50,6 +50,23 @@ export function useFloatingNotice(onDismiss: () => void, durationMs = 5_000) {
     }
     setIsTimerPaused(paused);
   }, [clearDismissTimer]);
+
+  // While the notice stack is open under the pointer or focus (noticeStackLayout),
+  // every notice in it holds still, so none leaves from under the person reading.
+  useEffect(() => {
+    let observer: MutationObserver | null = null;
+    let frame = 0;
+    const attach = () => {
+      const host = rootRef.current?.parentElement;
+      if (!host) { frame = requestAnimationFrame(attach); return; }
+      const update = () => setPauseSource("stack", host.classList.contains("is-open"));
+      observer = new MutationObserver(update);
+      observer.observe(host, { attributes: true, attributeFilter: ["class"] });
+      update();
+    };
+    attach();
+    return () => { cancelAnimationFrame(frame); observer?.disconnect(); };
+  }, [setPauseSource]);
 
   useEffect(() => {
     if (isTimerPaused || isLeaving) return undefined;
