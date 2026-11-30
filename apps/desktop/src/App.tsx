@@ -83,7 +83,8 @@ import { HISTORY_TIMELINE_PAGE_SIZE, mergeHistoryTimelinePages } from "./feature
 import type { HistoryRow as HistoryRowModel } from "./features/history/historyGroups";
 import type { HistoryRecordSurface } from "./features/history/HistoryRowMenu";
 import { AiConnectionStatusBar, resolveAiConnectionStatus, type AiConnectionStatus } from "./features/ai-connection/AiConnectionStatusBar";
-import { sidebarAiStatusVisible } from "./features/ai-connection/sidebarAiStatus";
+import { aiConnectionNoticeIssue, aiIssueKindOrNull, readAiNoticePreview } from "./features/ai-connection/aiConnectionNoticeIssue";
+import { AiConnectionNotice } from "./features/ai-connection/AiConnectionNotice";
 import { isUnpausedTrackerStop, resolveRecordingHealth, type RecordingRecoveryAction } from "./features/ai-connection/recordingHealth";
 import { isTrackerStorageFull, isTrackerStorageLow } from "./lib/trackerStorage";
 import { openSystemSettingsPane } from "./lib/api/systemSettingsClient";
@@ -3276,6 +3277,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     aiConnectionStatus,
     selectedManagedLocalAiStatus,
   );
+  // Dev-only sample failure for reviewing the AI notice (?aiNoticePreview=network);
+  // a drifty:ai-notice-preview event changes or clears it at runtime.
+  const [aiNoticePreview, setAiNoticePreview] = useState(readAiNoticePreview);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return undefined;
+    const onPreview = (event: Event) => setAiNoticePreview(aiIssueKindOrNull((event as CustomEvent<unknown>).detail));
+    window.addEventListener("drifty:ai-notice-preview", onPreview);
+    return () => window.removeEventListener("drifty:ai-notice-preview", onPreview);
+  }, []);
   const effectiveAiConnectionStatus = sidebarCtaPreviewInput
     ? applyManagedLocalAiRuntimeStatus(
       { ...sidebarCtaPreviewInput.aiStatus, memoryLabel: null },
@@ -9232,9 +9242,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const sidebarPhoneAppCtaSlot = isSidebarCtaPreviewActive || billingEntitlementLoading || !billingEntitlementKnown
     ? null
     : resolvePhoneAppCtaSlot({ dismissed: phoneAppCtaDismissed, now: new Date(), timeZone: currentTimeZone() });
+  // On macOS an AI failure the person has to act on speaks once, in the
+  // bottom-right notice; the sidebar's recovery card for it steps aside.
+  const aiNoticeIssue = hostPlatform === "windows" || onboardingOpen || isDashboardDemoReplayActive
+    ? null
+    : aiNoticePreview ?? aiConnectionNoticeIssue(effectiveAiConnectionStatus);
+  const sidebarCtaSlotShown = shouldShowSidebarCtaSlot && !(aiNoticeIssue !== null && sidebarCtaSlot?.kind === "ai");
   const visibleSidebarCtaSlot = isSettingsTab
     ? null
-    : sidebarTrackerCtaSlot ?? (shouldShowSidebarCtaSlot ? sidebarCtaSlot : null) ?? sidebarPhoneAppCtaSlot;
+    : sidebarTrackerCtaSlot ?? (sidebarCtaSlotShown ? sidebarCtaSlot : null) ?? sidebarPhoneAppCtaSlot;
   const phoneAppQrPhase = phoneAppQrOpen ? phoneAppPhase(new Date()) : "ended";
   // The avatar badge stands in for the card only where no card shows the
   // state: the collapsed rail hides the slot. Settings swaps out this sidebar.
@@ -12401,6 +12417,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         />
       ) : null}
       {shellStatusNotice ? <AppStatusNotice notice={shellStatusNotice} /> : null}
+      {hostPlatform !== "windows" ? (
+        <AiConnectionNotice
+          issue={aiNoticeIssue}
+          hidden={activeTab === "settings" && (settingsSection === "aiSetup" || settingsSection === "intelligence")}
+          onOpenSettings={openAiSetupSettings}
+        />
+      ) : null}
       {/* ── Sidebar ── */}
       {activeTab === "settings" ? (
         <SettingsSidebar
@@ -12526,9 +12549,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             />
           ) : null}
           {/* Without a title band on macOS, window-level status (focus timer,
-              update, AI connection) sits just above the account row. The AI
-              connection appears only when it needs the person; the theme is
-              chosen in Settings. */}
+              update) sits just above the account row. AI failures speak in the
+              bottom-right notice instead; the theme is chosen in Settings. */}
           {hostPlatform !== "windows" ? (
             <div className="sidebar-status">
               <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
@@ -12539,13 +12561,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                   status={updateLifecycleStatus}
                   version={titlebarUpdateVersion}
                 />
-              ) : null}
-              {sidebarAiStatusVisible(chromeAiStatus, { railCollapsed: isSidebarVisuallyCollapsed, cardKind: visibleSidebarCtaSlot?.kind ?? null }) ? (
-                <div className="sidebar-status__row">
-                  <AiConnectionStatusBar status={chromeAiStatus} onOpenSettings={openChromeAiStatus} ariaLabel={chromeAiStatusAria}
-                    recordingHealth={chromeRecordingHealth} onCheckRecordingStatus={handleCheckRecordingStatus}
-                    onRecordingAction={handleRecordingRecovery} navigationKey={`${activeTab}:${settingsSection}`} />
-                </div>
               ) : null}
             </div>
           ) : null}

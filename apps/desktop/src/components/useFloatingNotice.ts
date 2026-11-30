@@ -66,7 +66,8 @@ export function useFloatingNotice(onDismiss: () => void, durationMs = 5_000) {
 
   const onAnimationEnd = useCallback((event: AnimationEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
-    if (event.animationName === "floating-notice-enter") setHasEntered(true);
+    // A notice that arrives behind the front one fades in instead (noticeStackLayout).
+    if (event.animationName === "floating-notice-enter" || event.animationName === "notice-stack-arrive") setHasEntered(true);
     if (event.animationName === "floating-notice-leave") finishDismiss();
   }, [finishDismiss]);
 
@@ -77,7 +78,7 @@ export function useFloatingNotice(onDismiss: () => void, durationMs = 5_000) {
   }, [setPauseSource]);
 
   return {
-    rootRef, hasEntered, isLeaving, isTimerPaused, requestLeave,
+    rootRef, hasEntered, isLeaving, isTimerPaused, requestLeave, durationMs,
     handlers: {
       onAnimationEnd,
       onMouseEnter: () => setPauseSource("hover", true),
@@ -87,6 +88,8 @@ export function useFloatingNotice(onDismiss: () => void, durationMs = 5_000) {
     },
   };
 }
+
+export type FloatingNotice = ReturnType<typeof useFloatingNotice>;
 
 function isNoticeMotionReduced(): boolean {
   return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);

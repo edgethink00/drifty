@@ -121,6 +121,9 @@ export function AppStatusNotice({ notice }: { readonly notice: AppStatusNoticeMo
       className={notice.role === "alert" ? "app-status-notice app-status-notice--error" : "app-status-notice"}
       role={notice.role}
       aria-label={showTitle ? notice.title : notice.detail}
+      // A failed check stays until the next one, behind the short notices in the stack.
+      data-notice-lane={notice.role === "alert" ? "persistent" : undefined}
+      data-notice-rank={notice.role === "alert" ? 20 : undefined}
     >
       {showTitle ? <strong>{notice.title}</strong> : null}
       <span>{notice.detail}</span>

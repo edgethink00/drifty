@@ -926,8 +926,8 @@ describe("App AI classification controls", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    // The sidebar names the AI connection only when it needs the person, so a
-    // quota wait that is not a connection issue leaves it quiet.
+    // The macOS sidebar carries no AI status, and a quota wait is not a failure
+    // the bottom-right notice speaks for, so nothing names the connection.
     expect(screen.queryByRole("button", {
       name: /AI connection: Connection issue, Drifty Cloud\. View recording and AI status/i,
     })).toBeNull();

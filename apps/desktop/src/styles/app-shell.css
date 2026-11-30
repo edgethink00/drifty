@@ -370,7 +370,8 @@
 }
 
 /* macOS window status, just above the account row. With no title band, the
-   focus timer, update and AI connection live here. */
+   focus timer and update live here; AI failures speak in the bottom-right
+   notice (AiConnectionNotice). */
 .sidebar-status {
   display: flex;
   flex-direction: column;
@@ -391,133 +392,6 @@
   justify-content: center;
 }
 
-.sidebar-status__row {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-/* The AI connection is here only when the person has to act (an error, a
-   warning or setup; sidebarAiStatus.ts). Open, it is a menu-height row on a
-   light wash of its status colour with a chevron, the dot on the menu icons'
-   centre and the status on the menu labels' edge. */
-.sidebar-status .ai-connection-status {
-  --sidebar-status-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
-  display: flex;
-  align-items: center;
-  flex: 1 1 auto;
-  gap: 0;
-  height: auto;
-  min-height: var(--nav-item-height);
-  max-width: none;
-  overflow: hidden;
-  padding: 6px 9px 6px calc(var(--sidebar-row-inline-padding) + var(--sidebar-nav-icon-size) / 2 - 4px);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--ai-connection-dot) 9%, transparent);
-  text-align: start;
-  transform: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  transition: background var(--transition-fast);
-  /* Appearing is the signal: a short rise rather than a jump. */
-  animation: sidebar-status-in 220ms ease-out both;
-}
-
-.sidebar-status .ai-connection-status:hover {
-  background: color-mix(in srgb, var(--ai-connection-dot) 14%, transparent);
-  transform: none;
-}
-
-.sidebar-status .ai-connection-status::after {
-  content: "";
-  flex: none;
-  width: 12px;
-  height: 12px;
-  margin-left: auto;
-  padding-left: 6px;
-  background: color-mix(in srgb, var(--ai-connection-dot) 70%, transparent);
-  -webkit-mask: var(--sidebar-status-chevron) center / 12px no-repeat;
-  mask: var(--sidebar-status-chevron) center / 12px no-repeat;
-}
-
-.sidebar-status .ai-connection-status__dot {
-  flex: none;
-  margin-right: calc(var(--sidebar-nav-icon-size) / 2 - 4px + var(--sidebar-nav-gap));
-}
-
-/* One status, no provider: the row says what needs doing, and the long
-   setup copy (es, fr, de) wraps to a second line instead of clipping. */
-.sidebar-status .ai-connection-status__label {
-  flex: 0 1 auto;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  line-height: 1.25;
-  white-space: normal;
-}
-
-.sidebar-status .ai-connection-status:is([data-tone="error"], [data-tone="warning"]):not([data-setup="true"]) .ai-connection-status__label {
-  color: var(--ai-connection-dot);
-}
-
-.sidebar-status .ai-connection-status__provider {
-  display: none;
-}
-
-/* Waiting out a rate limit keeps its countdown in view. */
-.sidebar-status .ai-connection-status[data-quota-wait="true"] .ai-connection-status__provider {
-  display: block;
-  margin-left: 6px;
-  font-size: var(--text-xs);
-}
-
-/* Local AI memory is a diagnostic; Settings › AI shows it. */
-.sidebar-status .ai-connection-status__memory--outside {
-  display: none;
-}
-
-/* Collapsed: the same row folds into a chip on the rail axis, as the menu
-   rows do, and still opens the recovery panel. */
-.sidebar--collapsed .sidebar-status .ai-connection-status {
-  justify-content: center;
-  width: var(--sidebar-collapsed-chip-size);
-  height: var(--sidebar-collapsed-chip-size);
-  min-height: var(--sidebar-collapsed-chip-size);
-  margin-inline: auto;
-  padding: 0;
-  border-radius: var(--sidebar-collapsed-chip-radius);
-  background: color-mix(in srgb, var(--ai-connection-dot) 12%, transparent);
-}
-
-.sidebar--collapsed .sidebar-status .ai-connection-status:hover {
-  background: color-mix(in srgb, var(--ai-connection-dot) 18%, transparent);
-}
-
-.sidebar--collapsed .sidebar-status .ai-connection-status::after,
-.sidebar--collapsed .sidebar-status .ai-connection-status__label,
-.sidebar--collapsed .sidebar-status .ai-connection-status__provider {
-  display: none;
-}
-
-.sidebar--collapsed .sidebar-status .ai-connection-status__dot {
-  margin: 0;
-}
-
-@keyframes sidebar-status-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sidebar-status .ai-connection-status {
-    animation: none;
-  }
-}
 /* Confirmation scrims cover the whole window once there is no title band. */
 :root:not([data-platform="windows"]) :is(.history-confirm, .cloud-device-confirm) {
   inset: 0;
