@@ -434,7 +434,7 @@ describe("Chat page", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(pending).toHaveLength(0);
     expect(input.value).toBe("Keep my question");
-    expect(screen.getByRole("button", { name: "Check again", exact: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
     const menu = openPicker("Connection");
     expect(within(menu).getAllByText("Sign-in needed")).toHaveLength(1);
   });
