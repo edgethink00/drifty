@@ -36,7 +36,7 @@ describe("Chat CLI turn plan", () => {
     expect(codex.files).toEqual([help.file]);
     expect(codex.args).toContain("mcp_servers.drifty.args=[" + help.serverArgs.map((arg) => JSON.stringify(arg)).join(",") + "]");
     const claude = plan("claude", help.content);
-    expect(claude.files.at(-1)).toEqual(help.file);
+    expect(claude.files[claude.files.length - 1]).toEqual(help.file);
     expect(JSON.parse(claude.files[1].content).mcpServers.drifty.args).toEqual(help.serverArgs);
     expect(claude.args[claude.args.indexOf("--allowedTools") + 1]).toBe(help.claudeAllowedTools);
   });
