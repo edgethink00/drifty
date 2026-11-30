@@ -7,6 +7,8 @@ use tauri::{AppHandle, LogicalSize, Manager, State, Theme};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(target_os = "windows")]
 use std::time::Duration;
+#[cfg(target_os = "macos")]
+use tauri::{LogicalPosition, WebviewWindow};
 #[cfg(target_os = "windows")]
 use tauri::{PhysicalPosition, PhysicalSize, Runtime, WebviewWindow};
 
@@ -499,6 +501,44 @@ fn calibrated_main_window_size(work_area_width: f64, work_area_height: f64) -> L
     )
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn centered_window_origin(
+    work_origin: (f64, f64),
+    work_size: LogicalSize<f64>,
+    window_size: LogicalSize<f64>,
+) -> (f64, f64) {
+    (
+        work_origin.0 + (work_size.width - window_size.width).max(0.0) / 2.0,
+        work_origin.1 + (work_size.height - window_size.height).max(0.0) / 2.0,
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn resize_and_center_mac_window(
+    window: &WebviewWindow,
+    target: LogicalSize<f64>,
+) -> Result<(), String> {
+    let monitor = match window.current_monitor() {
+        Ok(Some(monitor)) => Some(monitor),
+        Ok(None) | Err(_) => window
+            .primary_monitor()
+            .map_err(|error| error.to_string())?,
+    };
+    window.set_size(target).map_err(|error| error.to_string())?;
+    let Some(monitor) = monitor else {
+        return window.center().map_err(|error| error.to_string());
+    };
+    let work_area = monitor.work_area();
+    let scale = monitor.scale_factor();
+    let origin = work_area.position.to_logical::<f64>(scale);
+    let size = work_area.size.to_logical::<f64>(scale);
+    // AppKit may still report the previous size just after a resize.
+    let (x, y) = centered_window_origin((origin.x, origin.y), size, target);
+    window
+        .set_position(LogicalPosition::new(x, y))
+        .map_err(|error| error.to_string())
+}
+
 /// Size the hidden main window before it is revealed. On macOS the frame the
 /// user last left it in comes back (see `main_window_frame`); otherwise, and
 /// on the first launch, the window fits the monitor's current safe work area.
@@ -542,7 +582,7 @@ pub(crate) fn calibrate_main_window_to_work_area(app: &AppHandle) -> Result<(), 
         if (current.width - target.width).abs() > 0.5
             || (current.height - target.height).abs() > 0.5
         {
-            window.set_size(target).map_err(|error| error.to_string())?;
+            resize_and_center_mac_window(&window, target)?;
         }
     }
 
@@ -761,13 +801,14 @@ pub fn window_set_onboarding_presentation(
                 ONBOARDING_CARD_HEIGHT,
             )))
             .map_err(|error| error.to_string())?;
-        window
-            .set_size(LogicalSize::new(
-                ONBOARDING_CARD_WIDTH,
-                ONBOARDING_CARD_HEIGHT,
-            ))
-            .map_err(|error| error.to_string())?;
-        window.center().map_err(|error| error.to_string())?;
+        let target = LogicalSize::new(ONBOARDING_CARD_WIDTH, ONBOARDING_CARD_HEIGHT);
+        #[cfg(target_os = "macos")]
+        resize_and_center_mac_window(&window, target)?;
+        #[cfg(not(target_os = "macos"))]
+        {
+            window.set_size(target).map_err(|error| error.to_string())?;
+            window.center().map_err(|error| error.to_string())?;
+        }
     } else if !active {
         let restore = saved_window_size().lock().ok().and_then(|mut s| s.take());
         window
@@ -792,8 +833,13 @@ pub fn window_set_onboarding_presentation(
                 )))
                 .map_err(|error| error.to_string())?;
             if let Some(size) = restore {
-                window.set_size(size).map_err(|error| error.to_string())?;
-                window.center().map_err(|error| error.to_string())?;
+                #[cfg(target_os = "macos")]
+                resize_and_center_mac_window(&window, size)?;
+                #[cfg(not(target_os = "macos"))]
+                {
+                    window.set_size(size).map_err(|error| error.to_string())?;
+                    window.center().map_err(|error| error.to_string())?;
+                }
             }
         }
         crate::main_window_frame::set_onboarding_card_active(false);
@@ -1086,6 +1132,26 @@ mod tests {
     fn compact_work_areas_use_the_safe_area_without_creating_avoidable_scroll() {
         assert_size(calibrated_main_window_size(1280.0, 800.0), 1209.0, 800.0);
         assert_size(calibrated_main_window_size(1100.0, 760.0), 1100.0, 760.0);
+    }
+
+    #[test]
+    fn centers_the_requested_onboarding_size_on_a_compact_display() {
+        let area = LogicalSize::new(1024.0, 689.0);
+        let onboarding = LogicalSize::new(900.0, 580.0);
+        assert_eq!(
+            centered_window_origin((0.0, 25.0), area, onboarding),
+            (62.0, 79.5)
+        );
+    }
+
+    #[test]
+    fn keeps_the_leading_edge_visible_when_a_window_exceeds_the_work_area() {
+        let area = LogicalSize::new(1024.0, 689.0);
+        let initial = LogicalSize::new(1209.0, 800.0);
+        assert_eq!(
+            centered_window_origin((-1024.0, 25.0), area, initial),
+            (-1024.0, 25.0)
+        );
     }
 
     #[test]
