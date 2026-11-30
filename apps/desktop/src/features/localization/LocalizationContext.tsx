@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { TranslationKey } from "./translations";
 import { translateFor, type TranslationParams } from "./translate";
+import { useLoadedDisplayLanguage } from "./useLoadedDisplayLanguage";
 import { parseCategoryNameOverrideKey, withCategoryNameOverrides } from "./categoryNameOverrides";
 import { useCategoryNameOverrideKey, useCustomCategoryColorVariables, useProductivityLevelStyles } from "../settings/categoryCustomizationStore";
 import {
@@ -38,19 +39,20 @@ export function useLocalization(): LocalizationController {
 }
 
 export function useLocalizationController(): LocalizationController {
-  const [effectiveLanguage, setEffectiveLanguage] = useState<DisplayLanguage>(resolveInitialDisplayLanguage);
+  const [effectiveLanguage, applyLanguage] = useLoadedDisplayLanguage();
   const hasLiveManualChoice = useRef(false);
 
   const setDisplayLanguage = useCallback((language: DisplayLanguage) => {
     hasLiveManualChoice.current = true;
-    try {
-      window.localStorage.setItem(DISPLAY_LANGUAGE_STORAGE_KEY, language);
-      window.localStorage.removeItem(LEGACY_KOREAN_LOCALIZATION_PREVIEW_STORAGE_KEY);
-    } catch {
-      // Keep the user's live choice even when preference storage is unavailable.
-    }
-    setEffectiveLanguage(language);
-  }, []);
+    applyLanguage(language, () => {
+      try {
+        window.localStorage.setItem(DISPLAY_LANGUAGE_STORAGE_KEY, language);
+        window.localStorage.removeItem(LEGACY_KOREAN_LOCALIZATION_PREVIEW_STORAGE_KEY);
+      } catch {
+        // Keep the user's live choice even when preference storage is unavailable.
+      }
+    });
+  }, [applyLanguage]);
   const categoryNameKey = useCategoryNameOverrideKey();
   useCustomCategoryColorVariables();
   useProductivityLevelStyles();
@@ -60,12 +62,12 @@ export function useLocalizationController(): LocalizationController {
     const followSystemLanguage = () => {
       if (!hasLiveManualChoice.current) {
         // Resolve stored and deliberate legacy choices even if migration could not write.
-        setEffectiveLanguage(resolveInitialDisplayLanguage(window.navigator));
+        applyLanguage(resolveInitialDisplayLanguage(window.navigator));
       }
     };
     window.addEventListener("languagechange", followSystemLanguage);
     return () => window.removeEventListener("languagechange", followSystemLanguage);
-  }, []);
+  }, [applyLanguage]);
 
   useEffect(() => {
     document.documentElement.lang = effectiveLanguage;

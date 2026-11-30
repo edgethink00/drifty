@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OAuthCallbackStatus } from "../../../auth/AuthContext";
 import {
@@ -107,21 +107,21 @@ describe("OnboardingEntryStep language policy", () => {
     expect(window.localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY)).toBeNull();
   });
 
-  it("keeps every supported language visible on non-Korean systems", () => {
+  it("keeps every supported language visible on non-Korean systems", async () => {
     render(<EntryHarness />);
 
     expect(screen.getByText("Welcome to drifty.")).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Language" })).toBeTruthy();
     expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("en");
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "es" } });
-    expect(screen.getByText("Te damos la bienvenida a drifty.")).toBeTruthy();
+    expect(await screen.findByText("Te damos la bienvenida a drifty.")).toBeTruthy();
     expect(window.localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY)).toBe("es");
   });
 
-  it("starts Spanish when it is the first preferred language without storing an automatic choice", () => {
+  it("starts Spanish when it is the first preferred language without storing an automatic choice", async () => {
     vi.spyOn(window.navigator, "languages", "get").mockReturnValue(["es-US", "en-US"]);
     render(<EntryHarness />);
-    expect(screen.getByText("Te damos la bienvenida a drifty.")).toBeTruthy();
+    expect(await screen.findByText("Te damos la bienvenida a drifty.")).toBeTruthy();
     expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("es");
     expect(document.querySelector(".onb-entry-demo")?.textContent).toContain("8 h");
     expect(document.querySelector(".onb-entry-demo")?.textContent).not.toMatch(/(?:8|11)am/);
@@ -142,7 +142,7 @@ describe("OnboardingEntryStep language policy", () => {
     expect(window.localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY)).toBe("ko");
   });
 
-  it("keeps all languages reachable without losing keyboard focus", () => {
+  it("keeps all languages reachable without losing keyboard focus", async () => {
     vi.spyOn(window.navigator, "languages", "get").mockReturnValue(["ko-KR", "en-US"]);
     window.localStorage.setItem(DISPLAY_LANGUAGE_STORAGE_KEY, "en");
 
@@ -152,7 +152,7 @@ describe("OnboardingEntryStep language policy", () => {
     picker.focus();
     expect(screen.getAllByRole("option")).toHaveLength(8);
     fireEvent.change(picker, { target: { value: "ja" } });
-    expect(picker.value).toBe("ja");
+    await waitFor(() => expect(picker.value).toBe("ja"));
     expect(document.activeElement).toBe(picker);
     fireEvent.change(picker, { target: { value: "en" } });
     expect(picker.value).toBe("en");

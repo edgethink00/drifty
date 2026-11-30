@@ -2,7 +2,6 @@
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import { supplementalText, isAdditionalDisplayLanguage } from "../localization/supplementalCopy";
 import { localeForDisplayLanguage, formatLocalizedDuration } from "../../lib/formatting";
-import { translateFor } from "../localization/translate";
 // Unified share-card lineup ported from qa-share-freedom.html.
 // Keeps Wispr-style chrome + per-card accent cycling (CARD_LOOKS).
 // It is intentionally kept as a self-contained SVG template while the beta
@@ -127,8 +126,12 @@ function minutesFromSeconds(seconds: number | null | undefined): number {
 }
 
 function localizedProductivityLabel(key: "focus" | "neutral" | "drift"): string {
-  return translateFor(selectedLanguage)(`activity.productivity.${key}`);
-
+  const labels = {
+    focus: ["Focus", "집중"],
+    neutral: ["Neutral", "중립"],
+    drift: ["Drift", "딴짓"],
+  } as const;
+  return localized(...labels[key]);
 }
 
 function productivityPercentages(data: Pick<ShareCardData | ShareWeekCardData, "productivitySlices" | "totalSeconds" | "focusPercent">) {

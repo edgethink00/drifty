@@ -107,10 +107,13 @@ function BootstrapLoader() {
       try {
         await waitForFirstFrameOrFallback();
         const nextSurface = await resolveBootstrapSurface();
+        const localeReady = import("./features/localization/translate").then(({ preloadDisplayLanguage }) => preloadDisplayLanguage());
+        const withLocale = async <T,>(component: Promise<T>): Promise<T> =>
+          (await Promise.all([component, localeReady]))[0];
 
         if (nextSurface === "watcher") {
           window.__DRIFTY_SET_BOOT_STATUS__?.("Importing watcher module…");
-          const mod = await import("./features/companion/WatcherWindowApp");
+          const mod = await withLocale(import("./features/companion/WatcherWindowApp"));
           window.__DRIFTY_SET_BOOT_STATUS__?.("Watcher module imported");
           setLoadedApp(() => mod.WatcherWindowApp);
           return;
@@ -118,7 +121,7 @@ function BootstrapLoader() {
 
         if (nextSurface === "companion") {
           window.__DRIFTY_SET_BOOT_STATUS__?.("Importing companion module…");
-          const mod = await import("./features/companion/CompanionWindowApp");
+          const mod = await withLocale(import("./features/companion/CompanionWindowApp"));
           window.__DRIFTY_SET_BOOT_STATUS__?.("Companion module imported");
           setLoadedApp(() => mod.CompanionWindowApp);
           return;
@@ -126,7 +129,7 @@ function BootstrapLoader() {
 
         if (nextSurface === "pet-mode") {
           window.__DRIFTY_SET_BOOT_STATUS__?.("Importing Pet Mode module…");
-          const mod = await import("./features/pet-mode/PetModeWindowApp");
+          const mod = await withLocale(import("./features/pet-mode/PetModeWindowApp"));
           window.__DRIFTY_SET_BOOT_STATUS__?.("Pet Mode module imported");
           setLoadedApp(() => mod.PetModeWindowApp);
           return;
@@ -134,7 +137,7 @@ function BootstrapLoader() {
 
         if (nextSurface === "pet-quick-controls") {
           window.__DRIFTY_SET_BOOT_STATUS__?.("Importing Pet controls module…");
-          const mod = await import("./features/pet-mode/PetModeQuickControlsWindowApp");
+          const mod = await withLocale(import("./features/pet-mode/PetModeQuickControlsWindowApp"));
           window.__DRIFTY_SET_BOOT_STATUS__?.("Pet controls module imported");
           setLoadedApp(() => mod.PetModeQuickControlsWindowApp);
           return;
@@ -142,7 +145,7 @@ function BootstrapLoader() {
 
         if (import.meta.env.DEV && nextSurface === "privacy-review-concepts") {
           window.__DRIFTY_SET_BOOT_STATUS__?.("Importing privacy review concepts…");
-          const mod = await import("./features/settings/AiPrivacyReviewConceptsApp");
+          const mod = await withLocale(import("./features/settings/AiPrivacyReviewConceptsApp"));
           window.__DRIFTY_SET_BOOT_STATUS__?.("Privacy review concepts imported");
           setLoadedApp(() => mod.AiPrivacyReviewConceptsApp);
           return;
@@ -152,6 +155,7 @@ function BootstrapLoader() {
         const [{ AuthProvider }, mod] = await Promise.all([
           import("./features/auth/AuthContext"),
           import("./App"),
+          localeReady,
         ]);
         window.__DRIFTY_SET_BOOT_STATUS__?.("App module imported");
         const App = mod.default;

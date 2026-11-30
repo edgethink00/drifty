@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { loadDisplayLanguage } from "../localization/translate";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { DeferredTabBodyFallback } from "./DeferredTabBodyFallback";
@@ -14,7 +15,8 @@ describe("DeferredTabBodyFallback", () => {
     expect(document.querySelectorAll(".history-row--skeleton").length).toBe(9);
   });
 
-  it("localizes the history and insights loading states before their content arrives", () => {
+  it("localizes the history and insights loading states before their content arrives", async () => {
+    await loadDisplayLanguage("es");
     const { rerender } = render(
       <LocalizationTestProvider language="es">
         <DeferredTabBodyFallback variant="history" />
