@@ -3,10 +3,112 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClassificationRule, ClassificationRuleInput } from "@drifty/domain";
 import { trackerClient } from "../../lib/api/trackerClient";
+import { TrackerInvokeError } from "../../lib/api/trackerErrors";
 import type { LocalizationController } from "../localization/LocalizationContext";
 import { useClassificationRulesController } from "./useClassificationRulesController";
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("classification rule read recovery", () => {
+  const unavailable = new TrackerInvokeError("get_classification_rules", "tracker_database_unavailable");
+  const storedRule: ClassificationRule = {
+    id: "stored-rule", targetKind: "site", targetValue: "example.com", matchScope: "surface",
+    detailKind: null, detailValue: null, category: "workspace", productivity: "focus",
+    confidence: 1, enabled: true, createdAt: "2026-10-01", updatedAt: "2026-10-01",
+  };
+
+  function renderRules() {
+    vi.useFakeTimers();
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    return renderHook(({ managerOpen }) => useClassificationRulesController({
+      managerOpen,
+      t: (key) => key,
+      onRefreshSelectedDay: refresh,
+    }), { initialProps: { managerOpen: false } });
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it("restores saved rules after the tracker becomes available without opening Settings", async () => {
+    const read = vi.spyOn(trackerClient, "getClassificationRules")
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValue([storedRule]);
+    const { result } = renderRules();
+    await act(async () => vi.advanceTimersByTimeAsync(14_999));
+    expect(read).toHaveBeenCalledOnce();
+    expect(result.current.classificationRulesLoading).toBe(false);
+    expect(result.current.classificationRulesError).toBe(unavailable.message);
+
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result.current.classificationRules).toEqual([storedRule]);
+    expect(result.current.classificationRulesError).toBeNull();
+  });
+
+  it.each([
+    { error: unavailable, attempts: 2 },
+    { error: new Error("Permission denied"), attempts: 1 },
+  ])("bounds automatic reads to $attempts for $error.message", async ({ error, attempts }) => {
+    const read = vi.spyOn(trackerClient, "getClassificationRules").mockRejectedValue(error);
+    const { result } = renderRules();
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(read).toHaveBeenCalledTimes(attempts);
+    expect(result.current.classificationRulesError).toBe(error.message);
+  });
+
+  it("cancels the pending retry when opening the rules manager already loaded the rules", async () => {
+    const read = vi.spyOn(trackerClient, "getClassificationRules")
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValue([storedRule]);
+    const { result, rerender } = renderRules();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    rerender({ managerOpen: true });
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result.current.classificationRules).toEqual([storedRule]);
+  });
+
+  it("drops an older response after a later read has loaded the rules", async () => {
+    let rejectFirstRead!: (error: Error) => void;
+    const firstRead = new Promise<ClassificationRule[]>((_, reject) => { rejectFirstRead = reject; });
+    const read = vi.spyOn(trackerClient, "getClassificationRules")
+      .mockReturnValueOnce(firstRead)
+      .mockResolvedValue([storedRule]);
+    const { result, rerender } = renderRules();
+    rerender({ managerOpen: true });
+    await act(async () => {
+      rejectFirstRead(unavailable);
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result.current.classificationRules).toEqual([storedRule]);
+    expect(result.current.classificationRulesError).toBeNull();
+  });
+
+  it("does not retry after unmount", async () => {
+    const read = vi.spyOn(trackerClient, "getClassificationRules").mockRejectedValue(unavailable);
+    const { unmount } = renderRules();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    unmount();
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the pending retry when a rule is deleted", async () => {
+    const read = vi.spyOn(trackerClient, "getClassificationRules")
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValue([]);
+    const remove = vi.spyOn(trackerClient, "deleteClassificationRule").mockResolvedValue({ deleted: 1 });
+    const { result } = renderRules();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    await act(() => result.current.handleDeleteClassificationRule(storedRule));
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(remove).toHaveBeenCalledExactlyOnceWith(storedRule.id);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result.current.classificationRules).toEqual([]);
+    expect(result.current.classificationRuleMessage).toBe("classification.rules.removed");
+  });
+});
 
 describe("saved rule toggle identity", () => {
   it.each([
