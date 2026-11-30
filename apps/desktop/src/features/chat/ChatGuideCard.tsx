@@ -2,6 +2,7 @@ import type { HostPlatform } from "../../lib/api/accessibilityClient";
 import type { AutoCloseMode } from "../focus-session/focusSession";
 import { useLocalization } from "../localization/LocalizationContext";
 import { AutomaticCloseSettingsRow } from "../settings/AutomaticCloseSettingsRow";
+import { SETTINGS_SEARCH_ENTRIES } from "../settings/settingsSearchCatalog";
 import type { ChatLanguage } from "./chatCopy";
 import type { ChatGuide } from "./chatOutcome";
 import { CHAT_RECOVERY_COPY } from "./chatRecoveryCopy";
@@ -32,7 +33,8 @@ function closeStatus(state: ChatAutomaticClose): CloseStatus | null {
 /**
  * The setting a product-help answer is about, shown under the answer the way
  * Settings shows it. The person can change it here; "View in Settings" lands on
- * the same row, and Export opens its dialog over the chat.
+ * the same row, and Export opens its dialog over the chat. Any other setting
+ * shows its name and description with a button to that row.
  */
 export function ChatGuideCard({ guide, lang, automaticClose, onOpenGuide }: {
   readonly guide: ChatGuide;
@@ -42,6 +44,25 @@ export function ChatGuideCard({ guide, lang, automaticClose, onOpenGuide }: {
 }) {
   const { t } = useLocalization();
   const copy = CHAT_RECOVERY_COPY[lang];
+  if (guide.startsWith("setting:")) {
+    const entry = SETTINGS_SEARCH_ENTRIES.find((candidate) => `setting:${candidate.id}` === guide);
+    if (!entry) return null;
+    return (
+      <div className="chat-guide-card">
+        <div className="settings-row chat-guide-card__row">
+          <div>
+            <div className="lbl">{t(entry.titleKey)}</div>
+            {entry.descriptionKey ? <div className="desc">{t(entry.descriptionKey)}</div> : null}
+          </div>
+          <div className="ctrl">
+            <button type="button" className="app-btn app-btn--secondary" onClick={() => onOpenGuide(guide)}>
+              {copy.viewInSettings}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (guide === "export_records") {
     return (
       <div className="chat-guide-card">

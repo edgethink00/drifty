@@ -21,6 +21,8 @@ use tauri::{AppHandle, State};
 
 const MAX_PROMPT_CHARS: usize = 200_000;
 const MAX_INSTRUCTIONS_CHARS: usize = 20_000;
+/// The app's rendered Chat help; the whole file is about 20,000 characters.
+const MAX_HELP_CHARS: usize = 64_000;
 const MAX_REQUEST_ID_CHARS: usize = 64;
 const STDERR_TAIL_BYTES: usize = 4_000;
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(8);
@@ -212,7 +214,8 @@ pub(crate) struct ChatCliTurn {
 /// 2026-10-26), and
 /// cmd.exe caps a whole command line at 8,191 characters. The question goes to
 /// stdin; Claude Code reads its instructions and MCP servers from files named
-/// after the request.
+/// after the request. The app's Chat help, when given, is a file named after
+/// the request too, and the tool server offers it as the help tool.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn plan_chat_cli_turn(
     provider: ChatCliProvider,
@@ -221,10 +224,20 @@ pub(crate) fn plan_chat_cli_turn(
     request_id: &str,
     instructions: &str,
     prompt: &str,
+    help: Option<&str>,
     codex_features: &[String],
     choice: ChatCliChoice,
 ) -> ChatCliTurn {
-    let server_args = server.args();
+    let mut server_args = server.args();
+    let mut files: Vec<(PathBuf, String)> = Vec::new();
+    if let Some(help) = help {
+        let help_file = working_directory.join(format!("{request_id}.help.md"));
+        server_args.extend([
+            "--help-file".to_string(),
+            help_file.to_string_lossy().into_owned(),
+        ]);
+        files.push((help_file, help.to_string()));
+    }
     let program = server.program.to_string_lossy().into_owned();
     match provider {
         ChatCliProvider::Codex => {
@@ -281,7 +294,7 @@ pub(crate) fn plan_chat_cli_turn(
             args.extend(["--".into(), "-".into()]);
             ChatCliTurn {
                 args,
-                files: Vec::new(),
+                files,
                 stdin: format!("{instructions}\n\n{prompt}"),
             }
         }
@@ -297,6 +310,11 @@ pub(crate) fn plan_chat_cli_turn(
                 .iter()
                 .chain(if server.memory.is_some() {
                     super::chat_memory::TOOLS.iter()
+                } else {
+                    [].iter()
+                })
+                .chain(if help.is_some() {
+                    ["help"].iter()
                 } else {
                     [].iter()
                 })
@@ -333,10 +351,13 @@ pub(crate) fn plan_chat_cli_turn(
             args.push("-p".into());
             ChatCliTurn {
                 args,
-                files: vec![
+                files: [
                     (system_prompt_file, instructions.to_string()),
                     (mcp_config_file, mcp_config.to_string()),
-                ],
+                ]
+                .into_iter()
+                .chain(files)
+                .collect(),
                 stdin: prompt.to_string(),
             }
         }
@@ -386,6 +407,9 @@ pub struct ChatCliSendRequest {
     pub effort: Option<String>,
     #[serde(default)]
     pub memory_session: Option<uuid::Uuid>,
+    /// The app's Chat help in the reply language, for the help tool.
+    #[serde(default)]
+    pub help: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -433,6 +457,13 @@ fn validate_request(request: &ChatCliSendRequest) -> Result<(), String> {
     }
     if request.instructions.chars().count() > MAX_INSTRUCTIONS_CHARS {
         return Err("Chat instructions are too long.".into());
+    }
+    if request
+        .help
+        .as_deref()
+        .is_some_and(|help| help.chars().count() > MAX_HELP_CHARS)
+    {
+        return Err("Chat help is too long.".into());
     }
     if request
         .model
@@ -870,6 +901,7 @@ fn start_run(
         &request.request_id,
         &request.instructions,
         &request.prompt,
+        request.help.as_deref().filter(|_| !request.without_tools),
         &codex_features,
         ChatCliChoice {
             model: request.model.as_deref(),
@@ -1131,9 +1163,61 @@ mod tests {
             input["requestId"].as_str().unwrap(),
             instructions,
             prompt,
+            None,
             &parse_codex_features(&strings(&input["codexFeaturesList"]).join("\n")),
             choice,
         )
+    }
+
+    #[test]
+    fn chat_help_reaches_the_tool_server_as_a_file_named_after_the_request() {
+        let contract = contract();
+        let input = &contract["input"];
+        let help = &contract["help"];
+        let plan = |provider| {
+            plan_chat_cli_turn(
+                provider,
+                &contract_server(),
+                Path::new(input["workingDirectory"].as_str().unwrap()),
+                input["requestId"].as_str().unwrap(),
+                input["instructions"].as_str().unwrap(),
+                input["prompt"].as_str().unwrap(),
+                Some(help["content"].as_str().unwrap()),
+                &[],
+                ChatCliChoice::default(),
+            )
+        };
+        let help_file = (
+            PathBuf::from(help["file"]["path"].as_str().unwrap()),
+            help["file"]["content"].as_str().unwrap().to_string(),
+        );
+        let server_args = strings(&help["serverArgs"]);
+
+        let codex = plan(ChatCliProvider::Codex);
+        assert_eq!(codex.files, vec![help_file.clone()]);
+        let expected_args = format!(
+            "mcp_servers.drifty.args=[{}]",
+            server_args
+                .iter()
+                .map(|arg| toml_string(arg))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        assert!(codex.args.contains(&expected_args));
+
+        let claude = plan(ChatCliProvider::Claude);
+        assert_eq!(claude.files.last(), Some(&help_file));
+        let config: serde_json::Value = serde_json::from_str(&claude.files[1].1).unwrap();
+        assert_eq!(strings(&config["mcpServers"]["drifty"]["args"]), server_args);
+        let tools = claude
+            .args
+            .iter()
+            .position(|arg| arg == "--allowedTools")
+            .unwrap();
+        assert_eq!(
+            claude.args[tools + 1],
+            help["claudeAllowedTools"].as_str().unwrap()
+        );
     }
 
     #[test]
@@ -1402,6 +1486,7 @@ mod tests {
             "turn-1",
             "i",
             "p",
+            None,
             &[],
             ChatCliChoice::default(),
         )
@@ -1423,6 +1508,7 @@ mod tests {
             model: None,
             effort: None,
             memory_session: None,
+            help: None,
         }
     }
 

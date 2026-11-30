@@ -5,7 +5,7 @@ export type ChatProvider = "codex" | "claude";
 export type ChatConnection = ChatProvider | "cloud";
 export type ChatToolDetail = "safe" | "titles";
 
-export type ChatToolName = "summary" | "search" | "timeline" | "memory_search" | "memory_source" | "memory_recent" | "memory_wiki";
+export type ChatToolName = "summary" | "search" | "timeline" | "help" | "memory_search" | "memory_source" | "memory_recent" | "memory_wiki";
 
 export type ChatToolStep = {
   readonly id: string;

@@ -6087,10 +6087,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       setChatExportOpen(true);
       return;
     }
+    const id = guide === "automatic_close" ? "settings.notifications.extreme" : guide.slice("setting:".length);
+    const setting = SETTINGS_SEARCH_ENTRIES.find((entry) => entry.id === id);
+    if (!setting) return;
     setChatOpen(false);
-    openCompanionNotificationSettings();
-    const setting = SETTINGS_SEARCH_ENTRIES.find((entry) => entry.id === "settings.notifications.extreme");
-    if (setting) settingsSearchNavigateRef.current?.(setting);
+    setSettingsSection(setting.section);
+    navigateToTab("settings");
+    setAccountMenuOpen(false);
+    settingsSearchNavigateRef.current?.(setting);
   };
   useEffect(() => {
     if (!chatVisible) setChatExportOpen(false);

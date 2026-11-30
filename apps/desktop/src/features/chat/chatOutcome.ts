@@ -3,7 +3,8 @@ const CLI_SIGNED_OUT = /\b(?:oauth|authenticat\w*|unauthori[sz]ed|not logged in|
 
 export type ChatRecovery = "record_connection" | "not_installed" | "sign_in" | "model" | "organization" | "provider";
 export type ChatLookup = "not_requested" | "available" | "empty" | "unavailable" | "partial";
-export type ChatGuide = "automatic_close" | "export_records";
+/** The setting shown under a help answer: the two live controls, or any other setting by its search id. */
+export type ChatGuide = "automatic_close" | "export_records" | `setting:${string}`;
 
 export function chatRecoveryFor(provider: ChatConnection, message: string | null, organizationRestricted = false): ChatRecovery {
   if (organizationRestricted) return "organization";
@@ -18,7 +19,7 @@ export function chatRecoveryFor(provider: ChatConnection, message: string | null
 const OUTCOME_FENCE = /(?:^|\n)[ \t]*```drifty-result[ \t]*\r?\n([a-z_]+)[ \t]*\r?\n[ \t]*```/i;
 const OPEN_OUTCOME_FENCE = /(?:^|\n)[ \t]*```drifty-result\b[\s\S]*$/i;
 
-export function chatAnswerMarker(text: string): "unavailable" | "partial" | ChatGuide | null {
+export function chatAnswerMarker(text: string): "unavailable" | "partial" | "automatic_close" | "export_records" | null {
   const value = OUTCOME_FENCE.exec(text)?.[1]?.toLowerCase();
   return value === "unavailable" || value === "partial" || value === "automatic_close" || value === "export_records" ? value : null;
 }

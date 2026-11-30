@@ -111,5 +111,23 @@
       "--effort",
       "high"
     ]
+  },
+  "help": {
+    "description": "The same turn with the app's Chat help: a file named after the request, passed to the tool server, and the help tool allowed for Claude Code.",
+    "content": "## quiet-hours\nPauses alerts at night.\n",
+    "serverArgs": [
+      "--db",
+      "/Users/me/Library/Application Support/so.drifty.mac/tracker.sqlite3",
+      "mcp",
+      "--detail",
+      "titles",
+      "--help-file",
+      "/tmp/drifty-chat/turn-1.help.md"
+    ],
+    "file": {
+      "path": "/tmp/drifty-chat/turn-1.help.md",
+      "content": "## quiet-hours\nPauses alerts at night.\n"
+    },
+    "claudeAllowedTools": "mcp__drifty__summary,mcp__drifty__search,mcp__drifty__timeline,mcp__drifty__help"
   }
 }

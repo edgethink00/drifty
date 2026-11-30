@@ -72,7 +72,8 @@ export type ChatCliTurn = {
  * test machine,
  * 2026-10-26), and cmd.exe caps a whole command line at 8,191 characters. The
  * question goes to stdin; Claude Code reads its instructions and MCP servers
- * from files named after the request.
+ * from files named after the request. The app's Chat help, when given, is a
+ * file named after the request too, and the tool server offers it as help.
  */
 export function planChatCliTurn(
   provider: ChatProvider,
@@ -84,8 +85,11 @@ export function planChatCliTurn(
   codexFeatures: readonly string[] = [],
   choice: ChatCliChoice = {},
   withoutTools = false,
+  help?: string,
 ): ChatCliTurn {
-  const serverArgs = toolServerArgs(server);
+  const helpFile = help !== undefined && !withoutTools ? { path: workingDirectory + "/" + requestId + ".help.md", content: help } : null;
+  const serverArgs = [...toolServerArgs(server), ...(helpFile ? ["--help-file", helpFile.path] : [])];
+  const tools = [...DRIFTY_TOOLS, ...(helpFile ? ["help"] : [])];
   if (provider === "codex") {
     const args = [
       "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
@@ -109,7 +113,7 @@ export function planChatCliTurn(
       }
       args.splice(args.length - 2, 0, "-c", "mcp_servers={}");
     }
-    return { args, files: [], stdin: instructions + "\n\n" + prompt };
+    return { args, files: helpFile ? [helpFile] : [], stdin: instructions + "\n\n" + prompt };
   }
   // Keys in sorted order, matching serde_json's map output in the native app.
   const mcpConfig = { mcpServers: { drifty: { args: serverArgs, command: server.program, type: "stdio" } } };
@@ -122,7 +126,7 @@ export function planChatCliTurn(
     "--strict-mcp-config",
     "--setting-sources", "local",
     "--mcp-config", mcpConfigFile,
-    "--allowedTools", withoutTools ? "" : DRIFTY_TOOLS.map((tool) => "mcp__drifty__" + tool).join(","),
+    "--allowedTools", withoutTools ? "" : tools.map((tool) => "mcp__drifty__" + tool).join(","),
     ...(choice.model ? ["--model", choice.model] : []),
     ...(choice.effort ? ["--effort", choice.effort] : []),
     // Print mode with no prompt argument reads the question from stdin.
@@ -130,7 +134,11 @@ export function planChatCliTurn(
   ];
   return {
     args,
-    files: [{ path: systemPromptFile, content: instructions }, { path: mcpConfigFile, content: JSON.stringify(withoutTools ? { mcpServers: {} } : mcpConfig) }],
+    files: [
+      { path: systemPromptFile, content: instructions },
+      { path: mcpConfigFile, content: JSON.stringify(withoutTools ? { mcpServers: {} } : mcpConfig) },
+      ...(helpFile ? [helpFile] : []),
+    ],
     stdin: prompt,
   };
 }
