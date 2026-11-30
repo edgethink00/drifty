@@ -137,7 +137,7 @@ describe("database availability boundary", () => {
       Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
     }
   });
-  it("preserves the native status issue and recognizes only the exact activity error code", async () => {
+  it("preserves the native status issue and recognizes only the exact database error code", async () => {
     Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
     try {
       const { trackerClient } = await import("./trackerClient");
@@ -147,6 +147,8 @@ describe("database availability boundary", () => {
       expect((await trackerClient.getStatus()).statusIssue).toBe("databaseUnavailable");
       invoke.mockRejectedValueOnce("tracker_database_unavailable");
       await expect(trackerClient.getTimeline({ day: "2026-11-09" }).catch(isTrackerDatabaseUnavailable)).resolves.toBe(true);
+      invoke.mockRejectedValueOnce("tracker_database_unavailable");
+      await expect(trackerClient.getClassificationRules().catch(isTrackerDatabaseUnavailable)).resolves.toBe(true);
       invoke.mockRejectedValueOnce("tracker_database_unavailable extra text");
       await expect(trackerClient.getLiveTail({}).catch(isTrackerDatabaseUnavailable)).resolves.toBe(false);
     } finally {

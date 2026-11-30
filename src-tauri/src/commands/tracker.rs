@@ -985,7 +985,7 @@ pub async fn tracker_get_classification_rules(
     async_runtime::spawn_blocking(move || {
         controller
             .get_classification_rules(&app)
-            .map_err(|error| error.to_string())
+            .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
     .map_err(|error| error.to_string())?
