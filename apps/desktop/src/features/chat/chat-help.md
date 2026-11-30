@@ -64,7 +64,7 @@ Closes a drifting browser tab or quits a drifting app when drift keeps coming ba
 
 When drift keeps coming back, Drifty closes the drifting browser tab or quits the drifting app, then takes you back to your work. Unsaved work in that tab or app can be lost, so turning it on asks for confirmation first.
 
-It lives in [[setting:settings.notifications.extreme]]. The same setting also appears in Settings → Desktop pet.
+It lives in [[setting:settings.notifications.extreme]]. The same setting also appears in the desktop pet settings.
 
 - **[[text:autoClose.mode.off]]**: nothing closes. A focus session still shows drift alerts.
 - **[[text:autoClose.mode.session]]**: closes only while a focus session is running.

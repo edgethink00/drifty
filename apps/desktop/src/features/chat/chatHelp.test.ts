@@ -43,6 +43,8 @@ describe("Chat help", () => {
     const help = renderChatHelp(korean);
     expect(help.document).not.toContain("[[setting:");
     expect(help.document).not.toContain("[[text:");
+    // Menu names come only from [[setting:]] and [[text:]], so none is typed in English by hand.
+    expect(help.document).not.toMatch(/Settings →/);
     expect(help.topics.get("quiet-hours")?.text).toContain("설정 → 컴패니언 및 알림 → 조용한 시간 사용");
     expect(help.topics.get("automatic-close")?.text).toContain("**세션 중에만**");
     expect(help.index).toContain("- automatic-close: ");
