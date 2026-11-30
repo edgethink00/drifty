@@ -199,13 +199,13 @@ Drifty does not keep a URL block list, and it has no timers that lock an app aft
 - *Can Chat block a site for me?* No, Chat cannot change apps or browsers.
 
 ## desktop-pet
-An optional cat that sits on your windows, reacts to drift, and runs to close a drift tab when Automatic close is on. Off by default.
+An optional cat that sits on your windows, reacts to drift, and runs to close a drift tab when Automatic close is on. Off by default. For a question about the pet closing or helping, also read automatic-close.
 <!-- card: settings.pet.show -->
 <!-- sources: docs control/nudges.md, app translations settings.pet.* -->
 
 ### What it is
 
-An optional cat, off by default. Turn it on with [[setting:settings.pet.show]]. It sits on window edges, the Mac menu bar or the Windows system tray while you work. It is decoration plus a messenger: it does not close anything on its own.
+An optional cat, off by default. Turn it on with [[setting:settings.pet.show]]. It sits on window edges, the Mac menu bar or the Windows system tray while you work. It is decoration plus a messenger: it does not close anything on its own. Whether it helps against drift depends on Automatic close, so read automatic-close too when the question is about closing or whether the pet helps.
 
 ### How it reacts
 
@@ -225,7 +225,7 @@ An optional cat, off by default. Turn it on with [[setting:settings.pet.show]]. 
 ### Common questions
 
 - *Where is my cat?* Check that it is on, then When it appears and walks off screen.
-- *The pet isn't closing tabs.* Closing comes from Automatic close. For any question about the pet closing something, read automatic-close too, so the answer can say when it acts and the app can show that setting.
+- *The pet isn't closing tabs.* Closing comes from Automatic close.
 
 ## correct-classifications
 A wrong category or Focus/Neutral/Drift label can be corrected once for an app, site, window title or page.
