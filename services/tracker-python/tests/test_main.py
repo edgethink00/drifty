@@ -148,6 +148,37 @@ class TrackerMainTests(unittest.TestCase):
                 self.assertTrue(tracker_main.save_project({"name": "Writable again"})["ok"])
                 self.assertEqual(path.stat().st_ino, original_inode)
 
+    @unittest.skipUnless(sys.platform == "win32", "requires the Windows read-only file attribute")
+    def test_serve_reopens_a_readonly_wal_connection_for_the_next_request(self) -> None:
+        with temp_dir_closing_databases() as tmp:
+            path = Path(tmp) / "tracker.sqlite3"
+            db = TrackerDatabase(path, perform_maintenance=False)
+            saved = db.save_project({"name": "Original project"})
+            db.close()
+            inode = path.stat().st_ino
+
+            def requests():
+                yield json.dumps({"id": 1, "command": "get_projects"})
+                yield json.dumps({"id": 2, "command": "save_project", "payload": {"name": "Rejected project"}})
+                path.chmod(stat.S_IREAD | stat.S_IWRITE)
+                yield json.dumps({"id": 3, "command": "save_project", "payload": {"name": "Explicit retry"}})
+                yield json.dumps({"id": 4, "command": "get_projects"})
+
+            output = io.StringIO()
+            with patch.object(tracker_main, "DB_PATH", path), patch.object(
+                tracker_main, "_DATABASE_CACHE", None
+            ), patch.object(sys, "stdin", requests()), patch.object(sys, "stdout", output):
+                path.chmod(stat.S_IREAD)
+                try:
+                    tracker_main.serve()
+                finally:
+                    path.chmod(stat.S_IREAD | stat.S_IWRITE)
+            replies = [json.loads(line) for line in output.getvalue().splitlines()]
+            self.assertEqual([reply["ok"] for reply in replies], [True, False, True, True])
+            self.assertEqual(replies[0]["data"], [saved])
+            self.assertEqual({project["name"] for project in replies[3]["data"]}, {"Original project", "Explicit retry"})
+            self.assertEqual(path.stat().st_ino, inode)
+
     def test_requests_do_not_bootstrap_another_database_while_capture_is_unconfirmed(self) -> None:
         commands = (
             ("get_live_tail", {"day": "2026-11-08"}),

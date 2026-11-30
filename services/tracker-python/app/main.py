@@ -450,7 +450,7 @@ def _definition_read_database():
     try:
         db = database()
     except sqlite3.OperationalError as error:
-        if sys.platform != "win32" or getattr(error, "sqlite_errorcode", None) != sqlite3.SQLITE_READONLY:
+        if not _is_windows_sqlite_readonly(error):
             raise
         # These callers only query existing tables. Never cache this handle:
         # restoring write access must let the next mutation open normally.
@@ -459,6 +459,28 @@ def _definition_read_database():
             read_only.require_named_request_file()
     else:
         yield db
+
+
+def _is_windows_sqlite_readonly(error: Exception) -> bool:
+    code = getattr(error, "sqlite_errorcode", None)
+    return sys.platform == "win32" and isinstance(error, sqlite3.OperationalError) and (
+        code is not None and code == sqlite3.SQLITE_READONLY
+    )
+
+
+def _release_readonly_serve_handle(error: Exception) -> None:
+    global _DATABASE_CACHE
+    cached = _DATABASE_CACHE
+    if cached is None or cached.db_path != DB_PATH or not _is_windows_sqlite_readonly(error):
+        return
+    # SQLite can open an existing WAL database read-only without rejecting the
+    # open. That handle stays read-only after permissions change. Keep this
+    # request's failure and let the next request open a fresh connection.
+    _DATABASE_CACHE = None
+    try:
+        cached.close()
+    except sqlite3.Error:
+        print("[tracker] Could not close the read-only serve connection", file=sys.stderr)
 
 
 def _require_cached_request_file(*, process_deadline: float | None = None, verify_cold: bool = True) -> None:
@@ -3308,6 +3330,7 @@ def serve():
             request_id = request.get("id")
             envelope = _dispatch(request)
         except Exception as exc:  # never let a single bad request kill the server
+            _release_readonly_serve_handle(exc)
             if _private_screen_deletion_request(request):
                 envelope = response(False, error="screen_activity_deletion_unavailable")
             else:
