@@ -1038,7 +1038,12 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     const recentSuggestions = history.flatMap((previous) => [previous.question, ...(previous.suggestions ?? [])]);
     const documents = composed.attachments.length > 0 || history.some((previous) => (previous.attachments?.length ?? 0) > 0);
     const productivityLabels = { focus: t("activity.productivity.focus"), neutral: t("activity.productivity.neutral"), drift: t("activity.productivity.drift") };
-    const instructions = buildChatInstructions({ now: new Date(referenceTime), timeZone, language: lang, productivityLabels, recentSuggestions, documents, referenceTime, memory: Boolean(memorySession) });
+    const settingNames = {
+      settings: t("common.settings"),
+      companionSection: t("settings.section.notifications"), automaticClose: t("settings.notifications.extreme"),
+      privacySection: t("settings.section.privacy"), exportRecords: t("settings.privacy.exportTitle"),
+    };
+    const instructions = buildChatInstructions({ now: new Date(referenceTime), timeZone, language: lang, productivityLabels, recentSuggestions, documents, referenceTime, memory: Boolean(memorySession), settingNames });
     const detail = readAiPrivacyRequestSettings().optional.windowTitle ? "titles" : "safe";
     // The latest state of this turn, kept here because state updaters run later
     // and the finished turn is what gets recorded.
