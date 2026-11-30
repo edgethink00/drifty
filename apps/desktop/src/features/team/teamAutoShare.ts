@@ -8,7 +8,7 @@
  */
 import {
   activityTimeBounds,
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   isExcludedSegment,
   isFailedForegroundCaptureSegment,
   isPassiveSupportedSegment,
@@ -81,7 +81,7 @@ export function teamSharedRecentSeconds(activity: readonly ActivitySegment[], to
   const first = shiftIsoDate(today, -(Math.max(1, days) - 1));
   let total = 0;
   for (const segment of activity) {
-    if (isBrowserHistoryImportSegment(segment) || isExcludedSegment(segment) || isFailedForegroundCaptureSegment(segment)
+    if (isHistoricalImportSegment(segment) || isExcludedSegment(segment) || isFailedForegroundCaptureSegment(segment)
       || isPassiveSupportedSegment(segment) || isRemoteDeviceSegment(segment)) continue;
     const bounds = activityTimeBounds(segment);
     if (!Number.isFinite(bounds.start) || !(bounds.end > bounds.start)) continue;

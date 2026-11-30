@@ -3,7 +3,7 @@ import {
   activityTimeBounds,
   aggregateDeviceElapsedTime,
   classifyActivity,
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   isExcludedSegment,
   isFailedForegroundCaptureSegment,
   logicalDayEndExclusiveMs,
@@ -77,7 +77,7 @@ export function buildAchievementDayFacts(
   const rangeEnd = logicalDayEndExclusiveMs(endDay, startOfDayMinutes);
   const counted = segments.filter((segment) => !isExcludedSegment(segment)
     && !isFailedForegroundCaptureSegment(segment)
-    && !isBrowserHistoryImportSegment(segment));
+    && !isHistoricalImportSegment(segment));
   const options: ClassificationOptions = { ...classificationOptions, fallbackCandidates: counted };
   const classified: ClassifiedSegment[] = [];
   for (const segment of aggregateDeviceElapsedTime(counted)) {
@@ -153,7 +153,7 @@ export function countedDayPieces(
   const pieces: { segment: ActivitySegment; day: string; seconds: number }[] = [];
   const counted = segments.filter((segment) => !isExcludedSegment(segment)
     && !isFailedForegroundCaptureSegment(segment)
-    && !isBrowserHistoryImportSegment(segment));
+    && !isHistoricalImportSegment(segment));
   for (const segment of aggregateDeviceElapsedTime(counted)) {
     const { start, end } = activityTimeBounds(segment);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;

@@ -1,4 +1,4 @@
-import { classifyActivityDetailed, isExcludedSegment, logicalDayIsoDateForDate, shiftIsoDate } from "@drifty/domain";
+import { classifyActivityDetailed, isExcludedSegment, isExternalHistoryImportSegment, logicalDayIsoDateForDate, shiftIsoDate } from "@drifty/domain";
 import type { ActivityCategory, ActivitySegment, ClassificationOptions, ExclusionSource, ProductivityLabel } from "@drifty/domain";
 import { categoryLabel, productivityLabel } from "../../lib/activityLabels";
 import type { DisplayLanguage } from "../localization/languagePreference";
@@ -26,6 +26,7 @@ export type HistoryRow = {
   readonly windowTitle?: string | null;
   readonly classification: HistoryClassification;
   readonly exclusionSource?: ExclusionSource | null;
+  readonly imported?: true;
   readonly searchText: string;
 };
 
@@ -63,6 +64,7 @@ type MutableHistoryRow = {
   windowTitle?: string | null;
   classification: HistoryClassification;
   exclusionSource?: ExclusionSource | null;
+  imported?: true;
   searchParts: string[];
 };
 
@@ -193,6 +195,7 @@ function startHistoryRow(segment: ActivitySegment, classification: HistoryClassi
     windowTitle: segment.windowTitle,
     classification,
     exclusionSource: segment.exclusionSource,
+    ...(isExternalHistoryImportSegment(segment) ? { imported: true } : {}),
     searchParts: [...historySearchParts(segment)],
   };
 }
@@ -215,6 +218,7 @@ function finishHistoryRow(row: MutableHistoryRow): HistoryRow {
     windowTitle: row.windowTitle,
     classification: row.classification,
     exclusionSource: row.exclusionSource,
+    ...(row.imported ? { imported: true } : {}),
     // Built here rather than per merge step so a row reads the same whether it
     // was assembled forward (search) or backward (the newest-first window).
     searchText: [...row.searchParts, row.classification.categoryLabel, row.classification.productivityLabel]
@@ -262,6 +266,7 @@ function prependIntoHistoryRow(row: MutableHistoryRow, segment: ActivitySegment,
  */
 function sameHistorySurface(row: MutableHistoryRow, segment: ActivitySegment, classification: HistoryClassification): boolean {
   return sameApp(row, segment) &&
+    Boolean(row.imported) === isExternalHistoryImportSegment(segment) &&
     (row.exclusionSource ?? null) === (segment.exclusionSource ?? null) &&
     (row.siteDomain ?? null) === (segment.siteDomain ?? null) &&
     historyRowTitle(row) === historyRowTitle(segment) &&

@@ -82,6 +82,15 @@ describe("formatDateRangeLabel", () => {
   it("returns the raw ISO pair when a day cannot be parsed", () => {
     expect(formatDateRangeLabel("not-a-day", "2026-08-30")).toBe("not-a-day–2026-08-30");
   });
+
+  it("names a shared year once when asked", () => {
+    expect(formatDateRangeLabel("2024-11-16", "2024-11-22", { withYear: true })).toBe("Nov 16–22, 2024");
+    expect(formatDateRangeLabel("2024-11-28", "2024-12-03", { withYear: true })).toBe("Nov 28 – Dec 3, 2024");
+    expect(formatDateRangeLabel("2024-11-16", "2024-11-16", { withYear: true })).toBe("Nov 16, 2024");
+    expect(formatLocalizedDateRangeLabel("2024-11-16", "2024-11-22", "ko", { withYear: true })).toBe("2024년 11월 16일–22일");
+    expect(formatLocalizedDateRangeLabel("2024-11-28", "2024-12-03", "es", { withYear: true })).toBe("28 de noviembre – 3 de diciembre de 2024");
+    expect(formatLocalizedDateRangeLabel("2024-11-16", "2024-11-22", "es", { withYear: true })).toBe("16–22 de noviembre de 2024");
+  });
 });
 
 describe("formatLocalizedCompactTimeRange", () => {

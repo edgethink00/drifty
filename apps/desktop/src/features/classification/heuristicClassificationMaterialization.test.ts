@@ -132,6 +132,7 @@ describe("materializeBuiltInHeuristicClassifications", () => {
       segment({ id: "custom-rule", appName: "Xcode", classification: storedClassification("rule", { classificationRuleId: "rule-1" }) }),
       segment({ id: "synced-rule", appName: "Xcode", classification: storedClassification("rule", { ruleSnapshotKind: "synced-rule" }) }),
       segment({ id: "stamped-rule", appName: "Xcode", classification: storedClassification("rule", { classificationRuleId: null }) }),
+      segment({ id: "imported", appName: "Xcode", source: "external-history-import", classification: storedClassification("import", { category: "learning", confidence: 1 }) }),
     ];
 
     const result = materializeBuiltInHeuristicClassifications({
@@ -147,6 +148,7 @@ describe("materializeBuiltInHeuristicClassifications", () => {
     expect(result.segments.find((item) => item.id === "ai")?.classification?.source).toBe("llm");
     expect(result.segments.find((item) => item.id === "custom-rule")?.classification?.source).toBe("rule");
     expect(result.segments.find((item) => item.id === "synced-rule")?.classification?.source).toBe("rule");
+    expect(result.segments.find((item) => item.id === "imported")?.classification?.category).toBe("learning");
   });
 
   it("reuses stored built-in sources without falling back to generic stored classification", () => {

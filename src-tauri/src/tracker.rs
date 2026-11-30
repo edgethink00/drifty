@@ -620,6 +620,24 @@ impl TrackerController {
         parse_current_snapshot_envelope(&raw)
     }
 
+    pub fn activity_import(&self, app: &AppHandle, query: Value) -> Result<Value, TrackerError> {
+        if query
+            .get("contents")
+            .and_then(Value::as_str)
+            .is_some_and(|contents| contents.len() > 32 * 1024 * 1024)
+        {
+            return Err(TrackerError::TrackerReturnedError("too_large".into()));
+        }
+        // A saved activity file can contain private text. Keep the request on
+        // stdin, including for preview, because one-shot arguments are visible
+        // to process inspection. Only the person can retry an ambiguous write.
+        let runtime = resolve_tracker_runtime(app)?;
+        let db_path = resolve_db_path(app);
+        let request = json!({ "command": "activity_import", "payload": query });
+        let raw = serve_request(&runtime, &db_path, &request, SidecarCommandRetrySafety::Mutation)?;
+        parse_envelope(raw.as_bytes())
+    }
+
     pub fn preview_browser_history_import(
         &self,
         app: &AppHandle,

@@ -73,7 +73,7 @@ export const HistoryRow = memo(function HistoryRow({
         </span>
         <div className="history-row__identity-copy">
           <strong>{pageUrl && !isExcluded ? <HistoryPageLink title={title} url={pageUrl} /> : title}</strong>
-          <span>{isExcluded ? t("settings.privacy.excludedAppsDesc") : pageUrl ? <>{new URL(pageUrl).host}<i className="history-page-path">{new URL(pageUrl).pathname === "/" ? "" : new URL(pageUrl).pathname}</i></> : (row.siteDomain ?? row.appName)}</span>
+          <span>{isExcluded ? t("settings.privacy.excludedAppsDesc") : pageUrl ? <>{new URL(pageUrl).host}<i className="history-page-path">{new URL(pageUrl).pathname === "/" ? "" : new URL(pageUrl).pathname}</i></> : (row.siteDomain ?? row.appName)}{row.imported ? ` · ${t("settings.importRecords.sourceBadge")}` : ""}</span>
         </div>
       </div>
       <div className="history-row__category" aria-label={t("history.categoryAria", { category })}>

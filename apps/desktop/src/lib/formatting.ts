@@ -401,11 +401,17 @@ export function filterSegmentsForRange(
   });
 }
 
-export function formatDateRangeLabel(startDay: string, endDay: string): string {
-  if (startDay === endDay) return formatDayLabel(endDay);
+export type DateRangeLabelOptions = {
+  /** Name the year even when both ends share it, for a range outside the current year. */
+  readonly withYear?: boolean;
+};
+
+export function formatDateRangeLabel(startDay: string, endDay: string, { withYear = false }: DateRangeLabelOptions = {}): string {
+  if (startDay === endDay && !withYear) return formatDayLabel(endDay);
   const start = parseLocalIsoDay(startDay);
   const end = parseLocalIsoDay(endDay);
   if (!start || !end) return `${startDay}–${endDay}`;
+  if (startDay === endDay) return new Intl.DateTimeFormat(UI_LOCALE, { month: "short", day: "numeric", year: "numeric" }).format(end);
 
   const sameYear = start.getFullYear() === end.getFullYear();
   const sameMonth = sameYear && start.getMonth() === end.getMonth();
@@ -419,38 +425,45 @@ export function formatDateRangeLabel(startDay: string, endDay: string): string {
     : sameYear
       ? { month: "short", day: "numeric" }
       : { month: "short", day: "numeric", year: "numeric" }).format(end);
-  return `${startLabel}${dash}${endLabel}`;
+  // A shared year is named once, after the end.
+  const year = withYear && sameYear ? `, ${end.getFullYear()}` : "";
+  return `${startLabel}${dash}${endLabel}${year}`;
 }
 
 export function formatLocalizedDateRangeLabel(
   startDay: string,
   endDay: string,
   language: DisplayLanguage,
+  options: DateRangeLabelOptions = {},
 ): string {
-  if (language === "en") return formatDateRangeLabel(startDay, endDay);
-  if (startDay === endDay) return formatLocalizedDayLabel(endDay, language);
+  if (language === "en") return formatDateRangeLabel(startDay, endDay, options);
+  const withYear = options.withYear ?? false;
+  if (startDay === endDay && !withYear) return formatLocalizedDayLabel(endDay, language);
   const start = parseLocalIsoDay(startDay);
   const end = parseLocalIsoDay(endDay);
   if (!start || !end) return `${startDay}–${endDay}`;
+  const locale = localeForDisplayLanguage(language);
+  if (startDay === endDay) return new Intl.DateTimeFormat(locale, { year: "numeric", month: "long", day: "numeric" }).format(end);
 
   const sameYear = start.getFullYear() === end.getFullYear();
   const sameMonth = sameYear && start.getMonth() === end.getMonth();
-  const locale = localeForDisplayLanguage(language);
   if (language !== "es" && language !== "ko") {
-    return formatIntlRange(new Intl.DateTimeFormat(locale, { year: sameYear ? undefined : "numeric", month: "short", day: "numeric" }), start, end);
+    return formatIntlRange(new Intl.DateTimeFormat(locale, { year: sameYear && !withYear ? undefined : "numeric", month: "short", day: "numeric" }), start, end);
   }
+  // A shared year is named once: before the start in Korean, after the end in Spanish.
+  const yearOnce = withYear && sameYear;
   if (language === "es" && sameMonth) {
     const month = new Intl.DateTimeFormat(locale, { month: "long" }).format(start);
-    return `${start.getDate()}–${end.getDate()} de ${month}`;
+    return `${start.getDate()}–${end.getDate()} de ${month}${yearOnce ? ` de ${end.getFullYear()}` : ""}`;
   }
-  const startLabel = new Intl.DateTimeFormat(locale, sameYear
-    ? { month: "long", day: "numeric" }
-    : { year: "numeric", month: "long", day: "numeric" }).format(start);
+  const startLabel = new Intl.DateTimeFormat(locale, !sameYear || (yearOnce && language === "ko")
+    ? { year: "numeric", month: "long", day: "numeric" }
+    : { month: "long", day: "numeric" }).format(start);
   const endLabel = new Intl.DateTimeFormat(locale, sameMonth
     ? { day: "numeric" }
-    : sameYear
-      ? { month: "long", day: "numeric" }
-      : { year: "numeric", month: "long", day: "numeric" }).format(end);
+    : !sameYear || (yearOnce && language === "es")
+      ? { year: "numeric", month: "long", day: "numeric" }
+      : { month: "long", day: "numeric" }).format(end);
   return `${startLabel}${sameMonth ? "–" : " – "}${endLabel}`;
 }
 

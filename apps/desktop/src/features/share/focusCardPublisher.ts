@@ -9,7 +9,7 @@ import {
   buildRollingFocusSeconds,
   CATEGORY_ORDER,
   classifyActivity,
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   isExcludedSegment,
   isFailedForegroundCaptureSegment,
   isPassiveSupportedSegment,
@@ -217,7 +217,7 @@ export async function buildFocusCardPayloadFromTracker(input: FocusCardInput): P
   // Same publish boundary as the leaderboard: imported estimates, passive-supported
   // time, and segments synced from other devices never feed this published card.
   const monthSegments = fetched.filter(
-    (segment) => !isBrowserHistoryImportSegment(segment)
+    (segment) => !isHistoricalImportSegment(segment)
       && !isExcludedSegment(segment)
       && !isFailedForegroundCaptureSegment(segment)
       && !isPassiveSupportedSegment(segment)

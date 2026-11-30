@@ -15,10 +15,13 @@ import "./PrivacySettingsSection.css";
 import type { ScreenContextClient } from "../screen-context/screenContextClient";
 import { ScreenRecordingDataRow } from "./ScreenContextSettings";
 import { DataFolderRow } from "./DataFolderRow";
+import { ImportRecordsSettingsRows } from "./ImportRecordsSettingsRows";
 import { ExportRecordsModal } from "./ExportRecordsModal";
 
 type PrivacySettingsSectionProps = {
   readonly onHistoryDeleted?: () => Promise<void> | void;
+  readonly onImportedRecordsChanged?: () => void;
+  readonly onOpenImportedDate?: (timestamp: string) => void;
   readonly deviceSyncEnabled?: boolean;
   readonly screenContextClient?: ScreenContextClient;
   /** Names of the user's other synced computers, for the export's device column. */
@@ -29,6 +32,8 @@ type PrivacySettingsSectionProps = {
  * preference live in the small footer details, without changing saved choices. */
 export function PrivacySettingsSection({
   onHistoryDeleted,
+  onImportedRecordsChanged,
+  onOpenImportedDate,
   deviceSyncEnabled = false,
   screenContextClient,
   deviceLabelById,
@@ -71,6 +76,7 @@ export function PrivacySettingsSection({
             </button>
           </div>
         </div>
+        <ImportRecordsSettingsRows onChanged={onImportedRecordsChanged} onOpenDate={onOpenImportedDate} />
         <div data-setting-id="settings.privacy.deleteTitle" className="settings-row">
           <div>
             <div className="lbl">{t("settings.privacy.deleteTitle")}</div>

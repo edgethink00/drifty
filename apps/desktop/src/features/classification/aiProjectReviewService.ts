@@ -1,3 +1,4 @@
+import { isExternalHistoryImportSegment } from "@drifty/domain";
 import {
   buildProjectPassPrompt,
   buildProjectPassSegmentUnits,
@@ -427,7 +428,7 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
   ]);
   // Older Windows builds stored failed foreground reads as activity. They
   // cannot contribute to an AI analysis window or a project assignment.
-  const segments = fetchedSegments.filter((segment) => !isFailedForegroundCaptureSegment(segment));
+  const segments = fetchedSegments.filter((segment) => !isFailedForegroundCaptureSegment(segment) && !isExternalHistoryImportSegment(segment));
   const activeProjects = projects.filter((project) => project.status === "active");
   // Classify once against the union of personal + subscribed team projects; team
   // assignments route to the local team mirror (below) and never touch the personal

@@ -6,7 +6,7 @@ import {
   activitySecondsWithinInterval,
   activityTimeBounds,
   classifyActivity,
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   isExcludedSegment,
   isFailedForegroundCaptureSegment,
   logicalDayEndExclusiveMs,
@@ -100,7 +100,7 @@ export function useDailyProductivitySeries(input: UseDailyProductivityInput): Da
         const startDay = getLeaderboardWindowStartDay(windowEndDay, "monthly");
         const fetched = await trackerClient.getCompactTimeline(getLogicalDayRange(startDay, windowEndDay, startOfDayMinutes));
         const segments = fetched.filter((segment) => (
-          !isBrowserHistoryImportSegment(segment)
+          !isHistoricalImportSegment(segment)
             && !isExcludedSegment(segment)
             && !isFailedForegroundCaptureSegment(segment)
         ));

@@ -7,7 +7,7 @@ import {
   buildProductivityDurations,
   classifyActivityDetailed,
   clipDeviceElapsedTimeSegment,
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   logicalDayEndExclusiveMs,
   logicalDayStartMs,
   shiftIsoDate,
@@ -143,7 +143,7 @@ export function buildEndOfDayReviewComparison({
 }): EndOfDayReviewComparison | undefined {
   const previousDay = shiftIsoDate(day, -1);
   const observed = selectEndOfDayReviewDaySegments(
-    previousDaySegments.filter((segment) => !isBrowserHistoryImportSegment(segment)), previousDay, startOfDayMinutes,
+    previousDaySegments.filter((segment) => !isHistoricalImportSegment(segment)), previousDay, startOfDayMinutes,
   );
   const observedSeconds = observed.reduce((total, segment) => total + Math.max(0, segment.durationSeconds), 0);
   if (observedSeconds < END_OF_DAY_REVIEW_COMPARISON_MIN_OBSERVED_SECONDS) return undefined;

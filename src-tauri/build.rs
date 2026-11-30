@@ -114,6 +114,7 @@ fn main() {
             "tracker_search_timeline",
             "tracker_get_current_snapshot",
             "tracker_set_capture_policy",
+            "tracker_activity_import",
             "tracker_get_hourly_summary",
             "tracker_get_raw_events",
             "tracker_get_top_sites",

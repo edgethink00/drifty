@@ -1,6 +1,6 @@
 import {
   classifyActivityDetailed,
-  isBrowserHistoryImportSegment,
+  isHistoricalImportSegment,
   isRemoteDeviceSegment,
   SUSTAINED_SOCIAL_DWELL_MINIMUM_SECONDS,
   type ActivityClassificationDetail,
@@ -23,7 +23,7 @@ export function buildExplicitVideoDwellCandidate(input: {
 
   const eligible = (segment: ActivitySegment): boolean => (
     !isRemoteDeviceSegment(segment)
-    && !isBrowserHistoryImportSegment(segment)
+    && !isHistoricalImportSegment(segment)
     && isExplicitVideoFeed(segment)
     && isUnclassified(classifyActivityDetailed(segment, input.classificationOptions))
   );

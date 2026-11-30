@@ -1,3 +1,4 @@
+import { isExternalHistoryImportSegment } from "@drifty/domain";
 import { activitySecondsWithinInterval, activityTimeBounds, aggregateDeviceElapsedTime, isExcludedSegment, isFailedForegroundCaptureSegment, type ActivitySegment, type ProductivityLabel } from "@drifty/domain";
 
 /**
@@ -137,7 +138,7 @@ export function trackedSecondsSince(segments: readonly ActivitySegment[], since:
 }
 
 function suggestionSegments(segments: readonly ActivitySegment[]): ActivitySegment[] {
-  return aggregateDeviceElapsedTime(segments.filter(segment => !isExcludedSegment(segment) && !isFailedForegroundCaptureSegment(segment)));
+  return aggregateDeviceElapsedTime(segments.filter(segment => !isExcludedSegment(segment) && !isExternalHistoryImportSegment(segment) && !isFailedForegroundCaptureSegment(segment)));
 }
 
 export function normalizeSuggestionTitle(value: string | null | undefined): string {

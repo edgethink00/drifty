@@ -1,3 +1,4 @@
+import { isExternalHistoryImportSegment } from "@drifty/domain";
 import {
   isExcludedSegment,
   type ActivitySegment,
@@ -33,6 +34,7 @@ export function buildRecentEpisodeContext(input: {
   const pointSeconds = capturedEndMs !== null
     && timestampMs(input.current.startedAt) === capturedEndMs
     && !isExcludedSegment(input.current)
+    && !isExternalHistoryImportSegment(input.current)
     ? boundedDurationSeconds(input.current)
     : 0;
   const windowStartMs = currentEndMs + pointSeconds * 1_000 - RECENT_EPISODE_WINDOW_MINUTES * 60 * 1000;
@@ -40,7 +42,7 @@ export function buildRecentEpisodeContext(input: {
   // Excluded apps and sites keep only their local time. In the provider's
   // context that span is unobserved, never a "[Redacted]" transition whose
   // position and length would describe the excluded activity.
-  const history = input.segments.filter((segment) => !isExcludedSegment(segment));
+  const history = input.segments.filter((segment) => !isExcludedSegment(segment) && !isExternalHistoryImportSegment(segment));
   const candidates = uniqueSegments([...history, input.current])
     .filter((segment) => {
       if (pointSeconds > 0 && segment.id === input.current.id) return false;

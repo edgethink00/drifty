@@ -13,7 +13,7 @@ import type {
   ProductivityLabel,
   SiteDuration,
 } from "./activity";
-import { isCustomActivityCategory, isExcludedSegment, isFailedForegroundCaptureSegment } from "./activity";
+import { isCustomActivityCategory, isExcludedSegment, isExternalHistoryImportSegment, isFailedForegroundCaptureSegment } from "./activity";
 import { aggregateDeviceElapsedTime, activitySecondsWithinInterval, activityTimeBounds } from "./deviceElapsedTime";
 import { canonicalizeClassificationRuleSiteUrl } from "./classificationRuleUrl";
 import {
@@ -1038,6 +1038,14 @@ function resolveActivityClassificationDetail(segment: ActivitySegment, options?:
       storedUsable.confidence,
       storedUsable.reason ?? "Stored built-in classification",
     );
+  }
+  // An imported row keeps a classification its file stated exactly (a Drifty
+  // export, confidence 1). A category read from another tracker's own names
+  // yields to the registry entry of an app or site Drifty knows.
+  if (isExternalHistoryImportSegment(segment) && storedUsable?.source === "import" && storedUsable.confidence < 1
+    && shouldIncludeBuiltInHeuristics(segment, options)) {
+    const registry = isBrowserActivity(segment) ? classifyBrowserActivity(segment) : classifyAppActivity(segment);
+    if (registry.category !== "unknown") return registry;
   }
   if (storedUsable && !stampedHeuristic) {
     const source: ClassificationSource = storedUsable.source === "llm" || storedUsable.source === "rule" || storedUsable.source === "app-db" || storedUsable.source === "domain-db" || storedUsable.source === "youtube" ? storedUsable.source : "stored";

@@ -1,4 +1,4 @@
-import { isExcludedSegment, type ActivitySegment } from "./activity";
+import { isExcludedSegment, isExternalHistoryImportSegment, type ActivitySegment } from "./activity";
 import {
   ACTIVITY_BLOCK_LABEL_MIN_EVIDENCE_SECONDS,
   activityBlockLabelEvidenceTitle,
@@ -126,7 +126,7 @@ type Timed = { readonly segment: ActivitySegment; readonly startMs: number; read
 function timedSegments(segments: readonly ActivitySegment[], startMs: number, endMs: number): Timed[] {
   const out: Timed[] = [];
   for (const segment of segments) {
-    if (isExcludedSegment(segment)) continue;
+    if (isExcludedSegment(segment) || isExternalHistoryImportSegment(segment)) continue;
     const seconds = activitySecondsWithinInterval(segment, startMs, endMs);
     if (!(seconds > 0)) continue;
     const s = Math.max(Date.parse(segment.startedAt), startMs);
