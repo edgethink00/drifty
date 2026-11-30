@@ -36,3 +36,16 @@ export function agentsSeriesColors(keys: readonly string[]): Map<string, string>
   keys.forEach((key, index) => colors.set(key, agentsSeriesColor(index)));
   return colors;
 }
+
+/**
+ * One colour per repository on every view. Day, week and the Breakdown load
+ * different ranges, so a ranking would give a repository a different colour
+ * on each; a name hash keeps it the same everywhere. An unresolved working
+ * directory ("") is grey.
+ */
+export function agentsRepoColor(repo: string): string {
+  if (!repo) return AGENTS_UNKNOWN_COLOR;
+  let hash = 0;
+  for (let index = 0; index < repo.length; index += 1) hash = (hash * 31 + repo.charCodeAt(index)) >>> 0;
+  return agentsSeriesColor(hash % AGENTS_SERIES_PALETTE.length);
+}

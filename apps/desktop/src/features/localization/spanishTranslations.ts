@@ -9,6 +9,7 @@ import { FOCUS_SESSION_ES } from "./focusSessionTranslations";
 import { ACHIEVEMENTS_ES } from "./achievementTranslations";
 import { PERSONAL_API_ES } from "./personalApiTranslations";
 import { DATE_NAVIGATOR_ES } from "./dateNavigatorTranslations";
+import { AGENTS_VIEW_ES } from "./agentsViewTranslations";
 import { CUSTOM_ENDPOINT_ES } from "./customEndpointTranslations";
 import type { TranslationKey } from "./translations";
 import { SPANISH_PART_1 } from "./spanishPart1";
@@ -40,6 +41,7 @@ export const SPANISH_TRANSLATIONS = {
   ...ACHIEVEMENTS_ES,
   ...PERSONAL_API_ES,
   ...DATE_NAVIGATOR_ES,
+  ...AGENTS_VIEW_ES,
   ...CUSTOM_ENDPOINT_ES,
   ...SPANISH_PART_1,
   ...SPANISH_PART_2,

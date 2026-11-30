@@ -22,12 +22,13 @@ import {
 
 /** [startMinute, endMinute], measured from the configured logical day start. */
 export type SpanTuple = readonly [number, number];
-/** [startMinute, endMinute, provider, repo?, model?, totalTokens?] — repo "" when the cwd did not resolve. */
+/** [startMinute, endMinute, provider, repo?, model?, totalTokens?, sessionKey?] — repo "" when the cwd did not resolve. */
 export type TurnTuple =
   | readonly [number, number, string]
   | readonly [number, number, string, string]
   | readonly [number, number, string, string, string]
-  | readonly [number, number, string, string, string, number];
+  | readonly [number, number, string, string, string, number]
+  | readonly [number, number, string, string, string, number, string];
 /** [minute, insertions, deletions, files, sha, repo] */
 export type CommitTuple = readonly [number, number, number, number, string, string];
 

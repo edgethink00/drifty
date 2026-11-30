@@ -9,6 +9,7 @@ import { FOCUS_SESSION_FR } from "../focusSessionTranslations";
 import { ACHIEVEMENTS_FR } from "../achievementTranslations";
 import { PERSONAL_API_FR } from "../personalApiTranslations";
 import { DATE_NAVIGATOR_FR } from "../dateNavigatorTranslations";
+import { AGENTS_VIEW_FR } from "../agentsViewTranslations";
 import { CUSTOM_ENDPOINT_FR } from "../customEndpointTranslations";
 import type { TranslationKey } from "../translations";
 import { FRENCH_PART_1 } from "./frPart1";
@@ -51,6 +52,7 @@ export const FRENCH_TRANSLATIONS = {
   ...ACHIEVEMENTS_FR,
   ...PERSONAL_API_FR,
   ...DATE_NAVIGATOR_FR,
+  ...AGENTS_VIEW_FR,
   ...CUSTOM_ENDPOINT_FR,
   ...FRENCH_PART_1,
   ...FRENCH_PART_2,
