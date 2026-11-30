@@ -487,6 +487,22 @@ describe("DevSettingsSection", () => {
     expect(screen.queryByRole("heading", { name: /^Debug logs$/ })).toBeNull();
   });
 
+  it("offers a separate, default-off switch for the macOS sidebar-only layout", () => {
+    const onSidebarOnlyLayoutBetaChange = vi.fn();
+    const onAiNoticeBetaChange = vi.fn();
+    renderProductionDevSettings({ activeSubsection: "flags", onSidebarOnlyLayoutBetaChange, onAiNoticeBetaChange });
+
+    const layoutSwitch = screen.getByRole("switch", { name: "Toggle sidebar-only window beta" });
+    expect(layoutSwitch.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(layoutSwitch);
+    expect(onSidebarOnlyLayoutBetaChange).toHaveBeenCalledWith(true);
+    expect(onAiNoticeBetaChange).not.toHaveBeenCalled();
+
+    cleanup();
+    renderProductionDevSettings({ activeSubsection: "flags", hostPlatform: "windows" });
+    expect(screen.queryByRole("switch", { name: "Toggle sidebar-only window beta" })).toBeNull();
+  });
+
   it("offers the corner AI notice beta on macOS only when the app passes its handler", () => {
     const onAiNoticeBetaChange = vi.fn();
     renderProductionDevSettings({ activeSubsection: "flags", onAiNoticeBetaChange });

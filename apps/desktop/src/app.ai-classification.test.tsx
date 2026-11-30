@@ -904,11 +904,14 @@ describe("App AI classification controls", () => {
     ));
   });
 
-  it("does not turn repeated Cloud quota denials into a connection issue", async () => {
+  it.each(["top bar", "sidebar-only"])("keeps repeated Cloud quota denials from appearing as a connection issue in the %s layout", async (layout) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-06-16T10:00:00+09:00"));
     const today = "2026-06-16";
     disableAiAvailabilityGateForSchedulerTest();
+    if (layout === "sidebar-only") {
+      window.localStorage.setItem("drifty.dev.sidebarOnlyLayoutBeta", "1");
+    }
     setRendererFocus(false);
     trackerClient.getUnclassifiedSegments.mockResolvedValue(createUnclassifiedSegments(AI_CLASSIFICATION_BACKGROUND_THRESHOLD, today));
     aiClassificationMocks.runAiClassificationForUnknownThreshold.mockRejectedValue(
@@ -926,12 +929,15 @@ describe("App AI classification controls", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    // The macOS sidebar carries no AI status, and a quota wait is not a failure
-    // the bottom-right notice speaks for, so nothing names the connection.
     expect(screen.queryByRole("button", {
       name: /AI connection: Connection issue, Drifty Cloud\. View recording and AI status/i,
     })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^AI connection:/i })).toBeNull();
+    const inlineStatus = screen.queryByRole("button", { name: /^AI connection:/i });
+    if (layout === "sidebar-only") {
+      expect(inlineStatus).toBeNull();
+    } else {
+      expect(inlineStatus?.getAttribute("data-tone")).toBe("ok");
+    }
   });
 
   it("runs live AI classification for current unknown drift alarm activity before the batch threshold", async () => {

@@ -399,9 +399,9 @@ describe("sidebar motion styles", () => {
     expect(settingsRowBlock).not.toContain("text-overflow: ellipsis;");
     expect(settingsRowBlock).not.toContain("white-space: nowrap;");
   });
-  describe("collapsed macOS rail", () => {
-    const rail = ':root:not([data-platform="windows"]) .sidebar--collapsed:not(.sidebar--settings)';
-    const mac = ':root:not([data-platform="windows"])';
+  describe("collapsed sidebar-only beta rail", () => {
+    const rail = ".app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings)";
+    const mac = ".app-shell--sidebar-only";
 
     it("names each icon underneath, one even gap apart, a little above the middle", () => {
       const styles = readStyles();
@@ -467,7 +467,7 @@ describe("sidebar motion styles", () => {
 
     expect(styles).toContain("--window-sidebar-toggle-expanded-left: 70px;");
     expect(styles).toMatch(/--window-nav-expanded-left: calc\(\s*var\(--sidebar-expanded-width\) - 7\.5px - var\(--window-control-size\) \* 2 - var\(--window-control-gap\)\s*\);/);
-    expect(cssBlock(styles, ".app-shell:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle"))
+    expect(cssBlock(styles, ".app-shell--sidebar-only:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle--chrome"))
       .toContain("--window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-controls-x));");
   });
 
