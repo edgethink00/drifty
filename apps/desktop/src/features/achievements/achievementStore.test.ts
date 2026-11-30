@@ -88,3 +88,27 @@ describe("achievement store", () => {
   });
 });
 
+
+describe("rules revisions", () => {
+  const unsortedDay = day("2026-11-20", { trackedSeconds: 5 * HOUR, focusSeconds: 0 });
+  const range = { startDay: "2026-11-20", endDay: "2026-11-20" };
+  const earnedBefore = { noDriftDay: { firstDay: "2026-11-20", lastDay: "2026-11-20", count: 1 } };
+
+  it("counts again a no-drift day earned under the first rules that the person was never shown", () => {
+    const old = { ...EMPTY_ACHIEVEMENT_STORE, rulesRevision: 0, earned: earnedBefore };
+    const next = mergeAchievementFacts(old, [unsortedDay], range);
+    expect(next.earned.noDriftDay).toBeUndefined();
+    expect(next.rulesRevision).toBe(1);
+  });
+
+  it("never takes back one the person has already seen", () => {
+    const seen = { ...EMPTY_ACHIEVEMENT_STORE, rulesRevision: 0, earned: earnedBefore, announced: ["noDriftDay" as const] };
+    expect(mergeAchievementFacts(seen, [unsortedDay], range).earned.noDriftDay).toEqual(earnedBefore.noDriftDay);
+  });
+
+  it("reads a store written before revisions as counted under the first rules", () => {
+    const storage = memoryStorage();
+    storage.setItem(ACHIEVEMENT_STORE_KEY, JSON.stringify({ version: 1, facts: {}, archivedFocusSeconds: 0, evaluatedThroughDay: null, earned: {}, announced: [], firstLookPending: true }));
+    expect(readAchievementStore(storage).rulesRevision).toBe(0);
+  });
+});

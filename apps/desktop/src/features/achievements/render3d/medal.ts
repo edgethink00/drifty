@@ -146,6 +146,10 @@ export function buildMedal({ id, group, state, tier }: AchievementArtProps): Bad
   group3d.add(mark);
 
   group3d.rotation.set(-0.08, 0.3, 0);
+  return medalStage(group3d, metal);
+}
+
+function medalStage(group3d: THREE.Group, metal: THREE.MeshPhysicalMaterial): BadgeStage {
   return {
     object: group3d,
     frame: 1.3,
@@ -154,4 +158,87 @@ export function buildMedal({ id, group, state, tier }: AchievementArtProps): Bad
     backFace: -(COIN.backDepth + COIN.backBevel) - 0.002,
     engraveColor: metal.color.clone().multiplyScalar(0.55).getHex(),
   };
+}
+
+/** The steps of focus with an app a medal is struck for. */
+export type AppMedalHours = 100 | 250 | 500 | 1000;
+
+/** Silver for the first step, rose gold after it, an inner band at the last. */
+function appMedalMetal(hours: AppMedalHours): { roseGold: boolean; band: boolean } {
+  return { roseGold: hours >= 250, band: hours >= 1000 };
+}
+
+/** The hours drawn in white on black: the numerals' shape and, blurred, their rise. */
+function numeralTexture(hours: AppMedalHours, blur: number): THREE.CanvasTexture {
+  const size = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, size, size);
+    if (blur > 0) ctx.filter = "blur(" + blur + "px)";
+    ctx.fillStyle = "#ffffff";
+    const label = String(hours);
+    const fontSize = label.length >= 4 ? 300 : 380;
+    ctx.font = "700 " + fontSize + "px 'Helvetica Neue', Helvetica, Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, size / 2, size / 2 + fontSize * 0.04);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** The enamel of each step, so the step reads before its number does: teal, ink blue, violet, plum. */
+const APP_STEP_ENAMEL: Readonly<Record<AppMedalHours, number>> = { 100: 0x3a9d93, 250: 0x4f78a3, 500: 0x7b62c6, 1000: 0xb14a68 };
+
+/**
+ * The medal for focus with an app: the achievements' round coin and metals,
+ * a guilloché enamel field in each step's own colour, and the step
+ * (100, 250, 500, 1000) struck across it in the rim's metal. No app's own
+ * mark is put on it; the app is named beside the medal. Until reached it is
+ * the matte grey blank with the numerals faint.
+ */
+export function buildAppMedal(hours: AppMedalHours, earned: boolean): BadgeStage {
+  const { roseGold, band } = appMedalMetal(hours);
+  const metal = earned ? metalMaterial(roseGold) : new THREE.MeshPhysicalMaterial({ color: 0xb6bac0, metalness: 0.45, roughness: 0.62 });
+  const color = new THREE.Color(APP_STEP_ENAMEL[hours]);
+  const hsl = { h: 0, s: 0, l: 0 };
+  color.getHSL(hsl);
+  color.setHSL(hsl.h, hsl.s * 0.5, Math.min(0.62, hsl.l * 0.88 + 0.05));
+  const enamel = new THREE.MeshPhysicalMaterial(earned
+    ? { color, emissive: color, emissiveIntensity: 0.16, roughness: 0.3, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, bumpMap: guilloche("focus"), bumpScale: 0.9, iridescence: 0.2, iridescenceIOR: 1.3 }
+    : { color: 0xd0d3d7, roughness: 0.82 });
+  const group3d = new THREE.Group();
+  const back = new THREE.Mesh(new THREE.ExtrudeGeometry(circle(0.98), { depth: COIN.backDepth, bevelEnabled: true, bevelThickness: COIN.backBevel, bevelSize: COIN.backBevel, bevelSegments: 10, curveSegments: 64 }), metal);
+  back.position.z = -COIN.backDepth;
+  group3d.add(back);
+  const ring = circle(0.98);
+  ring.holes.push(circle(0.98 * COIN.rimInner) as unknown as THREE.Path);
+  group3d.add(new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: COIN.rimDepth, bevelEnabled: true, bevelThickness: COIN.rimDepth * 0.5, bevelSize: (1 - COIN.rimInner) * 0.18, bevelSegments: 10, curveSegments: 64 }), metal));
+  const field = new THREE.Mesh(new THREE.ExtrudeGeometry(circle(0.98 * COIN.field), { depth: COIN.fieldDepth, bevelEnabled: true, bevelThickness: COIN.fieldBevel, bevelSize: COIN.fieldBevel, bevelSegments: 3, curveSegments: 64 }), enamel);
+  field.position.z = COIN.fieldZ;
+  group3d.add(field);
+  const fieldTop = COIN.fieldZ + COIN.fieldDepth + COIN.fieldBevel;
+  if (earned && band) {
+    const inner = circle(0.98 * (COIN.field - 0.06));
+    inner.holes.push(circle(0.98 * (COIN.field - 0.1)) as unknown as THREE.Path);
+    const bandMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(inner, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.008, bevelSegments: 3, curveSegments: 64 }), metal);
+    bandMesh.position.z = fieldTop - 0.015;
+    group3d.add(bandMesh);
+  }
+  // The numerals: a thin plate in the rim's metal cut to the figures' shape, its edges raised by a soft relief.
+  const numeralMaterial = earned ? metalMaterial(roseGold) : new THREE.MeshPhysicalMaterial({ color: 0xe6e8eb, roughness: 0.7 });
+  numeralMaterial.alphaMap = numeralTexture(hours, 0);
+  numeralMaterial.transparent = true;
+  numeralMaterial.bumpMap = numeralTexture(hours, 10);
+  numeralMaterial.bumpScale = earned ? 3 : 1.5;
+  const numerals = new THREE.Mesh(new THREE.PlaneGeometry(1.7 * COIN.field, 1.7 * COIN.field), numeralMaterial);
+  numerals.position.z = fieldTop + 0.004;
+  group3d.add(numerals);
+  group3d.rotation.set(-0.08, 0.3, 0);
+  return medalStage(group3d, metal);
 }

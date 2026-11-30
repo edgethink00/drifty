@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type { AchievementsTabModel } from "../useAchievementsTab";
 import type { AchievementItem } from "../useAchievements";
+import type { AppStepArrival } from "../appMilestones";
 
 /**
  * A layout's tab. AchievementsPanel already renders the tabpanel section
@@ -19,10 +20,12 @@ export type AchievementLayoutTabProps = {
 export type AchievementLayoutCardProps = {
   /** New achievements, most notable first. */
   readonly ordered: readonly AchievementItem[];
-  /** ordered[0], the one the card leads with. */
-  readonly lead: AchievementItem;
+  /** ordered[0], the one the card leads with; absent when only apps' steps arrived. */
+  readonly lead: AchievementItem | undefined;
   /** ordered without the lead. */
   readonly others: readonly AchievementItem[];
+  /** Apps' new steps of focus shown on the same card, after the achievements. */
+  readonly apps: readonly AppStepArrival[];
   /** The first look back found these together (and there are several). */
   readonly showFirstLook: boolean;
   /** Give the card's title heading this id: the dialog is labelled by it. */

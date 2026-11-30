@@ -15,6 +15,13 @@ export const ACHIEVEMENT_STORE_KEY = "drifty.achievements.v1";
 export const ACHIEVEMENT_KEPT_DAYS = 730;
 /** First look-back when no summary exists yet. */
 export const ACHIEVEMENT_BACKFILL_DAYS = 365;
+/**
+ * Rules changed since a store was written. 1: a day with no drift also needs
+ * two hours of focus; a no-drift day the person was never shown is counted
+ * again under it.
+ */
+export const ACHIEVEMENT_RULES_REVISION = 1;
+
 /** Recent days summarised again on each check so classification fixes still count. */
 export const ACHIEVEMENT_REFRESH_DAYS = 14;
 
@@ -37,6 +44,8 @@ export type AchievementStore = {
   readonly announced: readonly AchievementId[];
   /** True until the achievements found in the first look-back have been shown together. */
   readonly firstLookPending: boolean;
+  /** The rules revision the earned achievements were counted under. */
+  readonly rulesRevision: number;
 };
 
 export const EMPTY_ACHIEVEMENT_STORE: AchievementStore = {
@@ -47,6 +56,7 @@ export const EMPTY_ACHIEVEMENT_STORE: AchievementStore = {
   earned: {},
   announced: [],
   firstLookPending: true,
+  rulesRevision: ACHIEVEMENT_RULES_REVISION,
 };
 
 export function readAchievementStore(storage: Storage | null = safeLocalStorage()): AchievementStore {
@@ -107,12 +117,23 @@ export function mergeAchievementFacts(
   const evaluatedThroughDay = store.evaluatedThroughDay !== null && store.evaluatedThroughDay > range.endDay
     ? store.evaluatedThroughDay
     : range.endDay;
-  const next: AchievementStore = { ...store, facts: nextFacts, archivedFocusSeconds, evaluatedThroughDay };
-  const earned = mergeEarned(store.earned, evaluateAchievements(storedFacts(next), { archivedFocusSeconds, throughDay: evaluatedThroughDay }));
+  const next: AchievementStore = { ...store, facts: nextFacts, archivedFocusSeconds, evaluatedThroughDay, rulesRevision: ACHIEVEMENT_RULES_REVISION };
+  const earned = mergeEarned(recountedEarned(store), evaluateAchievements(storedFacts(next), { archivedFocusSeconds, throughDay: evaluatedThroughDay }));
   // The first look shows what it found together; with nothing found, later
   // achievements arrive one at a time.
   const firstLookPending = store.evaluatedThroughDay === null ? Object.keys(earned).length > 0 && store.firstLookPending : store.firstLookPending;
   return { ...next, earned, firstLookPending };
+}
+
+/**
+ * What earned achievements carry over into a check: everything, except under
+ * an older rules revision a no-drift day the person was never shown, which is
+ * counted again from the kept days. One the person has seen is never taken back.
+ */
+function recountedEarned(store: AchievementStore): AchievementStore["earned"] {
+  if (store.rulesRevision >= ACHIEVEMENT_RULES_REVISION || !store.earned.noDriftDay || store.announced.includes("noDriftDay")) return store.earned;
+  const { noDriftDay: _recounted, ...rest } = store.earned;
+  return rest;
 }
 
 /**
@@ -200,6 +221,8 @@ function parseAchievementStore(value: unknown): AchievementStore {
     earned,
     announced: ACHIEVEMENT_IDS.filter((id) => announcedRaw.includes(id)),
     firstLookPending: record.firstLookPending === true,
+    // Stores written before revisions were recorded were counted under the first rules.
+    rulesRevision: typeof record.rulesRevision === "number" ? record.rulesRevision : 0,
   };
 }
 

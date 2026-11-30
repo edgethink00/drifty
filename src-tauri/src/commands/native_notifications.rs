@@ -24,6 +24,10 @@
 use serde::Serialize;
 use tauri::AppHandle;
 
+/// Emitted to the renderer with the clicked notification's identifier.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const NOTIFICATION_OPENED_EVENT: &str = "native-notification-opened";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum NativeNotificationAuthorization {
@@ -139,6 +143,7 @@ mod platform {
     use super::{
         authorization_after_request, authorization_from_status, is_notifications_not_allowed,
         outcome_before_posting, NativeNotificationAuthorization, NativeNotificationSendOutcome,
+        NOTIFICATION_OPENED_EVENT,
     };
     use block2::RcBlock;
     use objc2::rc::Retained;
@@ -154,7 +159,7 @@ mod platform {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, OnceLock};
     use std::time::Duration;
-    use tauri::AppHandle;
+    use tauri::{AppHandle, Emitter};
 
     const SETTINGS_TIMEOUT: Duration = Duration::from_secs(5);
     const POST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -308,10 +313,13 @@ mod platform {
             fn did_receive(
                 &self,
                 _center: &UNUserNotificationCenter,
-                _response: &UNNotificationResponse,
+                response: &UNNotificationResponse,
                 completion_handler: &block2::DynBlock<dyn Fn()>,
             ) {
                 let app = self.ivars().app.clone();
+                // Only the identifier leaves this handler, so the renderer can count review clicks.
+                let identifier = response.notification().request().identifier().to_string();
+                let _ = app.emit(NOTIFICATION_OPENED_EVENT, identifier);
                 let main_thread_app = app.clone();
                 // A click brings Drifty forward, including a main window that was closed to the menu bar.
                 let _ = app.run_on_main_thread(move || crate::reveal_main_window(&main_thread_app));

@@ -54,6 +54,8 @@ import type {
   LEADERBOARD_PERIODS,
   LOCAL_MODEL_FITS,
   LOCAL_MODEL_SETUP_PHASES,
+  DAY_REVIEW_NOTIFICATION_OUTCOMES,
+  DAY_REVIEW_NOTIFICATION_ROUTES,
   LOCKED_REASONS,
   MANAGED_MODEL_TIERS,
   ENTRY_ACTIONS,
@@ -185,6 +187,11 @@ export type PostHogEventPropertiesByName = {
     readonly action: (typeof GITHUB_STAR_PROMPT_ACTIONS)[number];
     readonly placement: (typeof GITHUB_STAR_PROMPT_PLACEMENTS)[number];
     readonly method: (typeof GITHUB_STAR_PROMPT_METHODS)[number];
+  };
+  readonly day_review_notification: {
+    readonly outcome: (typeof DAY_REVIEW_NOTIFICATION_OUTCOMES)[number];
+    /** "native" is macOS UNUserNotificationCenter; "plugin" the notification plugin (Windows). */
+    readonly route?: (typeof DAY_REVIEW_NOTIFICATION_ROUTES)[number];
   };
   readonly achievement_action: {
     readonly action: (typeof ACHIEVEMENT_ACTIONS)[number];
