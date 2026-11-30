@@ -47,4 +47,20 @@ describe("capture policy", () => {
     await act(async () => { await Promise.resolve(); });
     expect(setCapturePolicy).toHaveBeenLastCalledWith({ privateWindows: "record", recordingSchedule: null });
   });
+
+  it("waits for an outstanding save and sends the latest recording choice", async () => {
+    let finish: () => void = () => {};
+    setCapturePolicy.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    renderHook(() => useCapturePolicySync());
+    act(() => updateCapturePolicy({ privateWindows: "record" }));
+    act(() => updateCapturePolicy({ recordingHours: { enabled: true, days: [1], startMinute: 540, endMinute: 720 } }));
+    expect(setCapturePolicy).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    expect(setCapturePolicy.mock.calls).toEqual([
+      [{ privateWindows: "skip", recordingSchedule: null }],
+      [{ privateWindows: "record", recordingSchedule: {
+        enabled: true, mode: "record-within", days: [1], startMinute: 540, endMinute: 720,
+      } }],
+    ]);
+  });
 });

@@ -109,16 +109,30 @@ export const CAPTURE_POLICY_RETRY_MS = 15_000;
 export function useCapturePolicySync(): void {
   const settings = useCapturePolicy();
   const sentRef = useRef<string | null>(null);
+  const pendingRef = useRef<Promise<void> | null>(null);
   const [attempt, setAttempt] = useState(0);
   const serialized = JSON.stringify(capturePolicyPayload(settings));
   useEffect(() => {
-    if (sentRef.current === serialized) return;
-    sentRef.current = serialized;
+    let cancelled = false;
     let retry: number | undefined;
-    void trackerClient.setCapturePolicy?.(JSON.parse(serialized) as CapturePolicyPayload).catch(() => {
-      sentRef.current = null;
-      retry = window.setTimeout(() => setAttempt((value) => value + 1), CAPTURE_POLICY_RETRY_MS);
-    });
-    return () => window.clearTimeout(retry);
+    const previous = pendingRef.current;
+    pendingRef.current = (async () => {
+      // A slow save must not replace a newer choice after that choice was saved.
+      if (previous) await previous;
+      if (cancelled || sentRef.current === serialized) return;
+      try {
+        await trackerClient.setCapturePolicy?.(JSON.parse(serialized) as CapturePolicyPayload);
+        sentRef.current = serialized;
+      } catch {
+        sentRef.current = null;
+        if (!cancelled) {
+          retry = window.setTimeout(() => setAttempt((value) => value + 1), CAPTURE_POLICY_RETRY_MS);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(retry);
+    };
   }, [attempt, serialized]);
 }

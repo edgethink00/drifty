@@ -1,6 +1,7 @@
 use super::{
-    build_browser_history_import_payload, build_period_payload, DeveloperDiagnosticsSettings,
-    TrackerController, TrackerError,
+    build_browser_history_import_payload, build_period_payload, ensure_serve_accepting_requests,
+    invoke_one_shot, parse_envelope, resolve_db_path, resolve_tracker_runtime,
+    DeveloperDiagnosticsSettings, TrackerController, TrackerError,
 };
 #[cfg(not(drifty_screen_context_excluded))]
 use drifty_screen_context_core::store::ActivityDeletionEffects;
@@ -100,10 +101,17 @@ impl TrackerController {
         )
     }
 
-    /// Private-window and recording-hours choices; the payload is validated
-    /// by the tracker, which falls back to recording everything.
+    /// Save the tracker configuration without waiting on the shared SQLite
+    /// request queue or running a database-dependent command.
     pub fn set_capture_policy(&self, app: &AppHandle, policy: Value) -> Result<Value, TrackerError> {
-        self.invoke::<Value>(app, "set_capture_policy", policy)
+        ensure_serve_accepting_requests()?;
+        let runtime = resolve_tracker_runtime(app)?;
+        let raw = invoke_one_shot(
+            &runtime,
+            &resolve_db_path(app),
+            &json!({ "command": "set_capture_policy", "payload": policy }),
+        )?;
+        parse_envelope(&raw)
     }
 
     pub fn set_sync_state(&self, app: &AppHandle, entries: Value) -> Result<Value, TrackerError> {

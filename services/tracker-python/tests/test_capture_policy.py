@@ -17,7 +17,7 @@ if str(SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(SERVICE_ROOT))
 
 from app import main
-from app.storage.db import ImportedActivitySegment, TrackerDatabase
+from app.storage.db import ImportedActivitySegment, TrackerDatabase, TrackerRequestFileUnavailable
 from app.tracker.browser_automation import (
     browser_metadata,
     private_window_from_mode,
@@ -307,7 +307,7 @@ class CapturePolicyTickTests(unittest.TestCase):
     def test_off_hours_record_nothing_and_the_live_snapshot_is_empty(self) -> None:
         local_now = self.wall.astimezone()
         minute = local_now.hour * 60 + local_now.minute
-        save_capture_policy(self.db, {"recordingSchedule": {
+        save_capture_policy(self.db.path, {"recordingSchedule": {
             "enabled": True, "mode": "pause-within", "startMinute": minute, "endMinute": (minute + 60) % 1440}})
         for second in (0, 5, 10):
             self.capture(second)
@@ -316,15 +316,58 @@ class CapturePolicyTickTests(unittest.TestCase):
             payload = main.get_current_snapshot()
         self.assertEqual(payload, {"ok": True, "data": None, "error": None})
 
-    def test_policy_round_trips_and_defaults_to_leaving_private_windows_out(self) -> None:
+    def test_independent_policy_takes_precedence_over_legacy_sqlite_settings(self) -> None:
         self.assertEqual(load_capture_policy(self.db), CapturePolicy())
-        saved = save_capture_policy(self.db, {"privateWindows": "record", "recordingSchedule": {
+        self.db.set_meta("capture_policy_recording_schedule", json.dumps({
+            "enabled": True, "mode": "record-within", "days": [5], "startMinute": 660, "endMinute": 720,
+        }))
+        self.assertEqual(
+            load_capture_policy(self.db).schedule,
+            RecordingSchedule("record-within", frozenset({5}), 660, 720),
+        )
+        saved = save_capture_policy(self.db.path, {"privateWindows": "record", "recordingSchedule": {
             "enabled": True, "mode": "record-within", "days": [1, 2, 3, 4, 5], "startMinute": 540, "endMinute": 1080}})
         self.assertEqual(saved["privateWindows"], "record")
-        self.assertEqual(json.loads(self.db.get_meta("capture_policy_recording_schedule"))["days"], [1, 2, 3, 4, 5])
         policy = load_capture_policy(self.db)
         self.assertEqual(policy.private_windows, "record")
         self.assertEqual(policy.schedule, RecordingSchedule("record-within", frozenset({1, 2, 3, 4, 5}), 540, 1080))
+        save_capture_policy(self.db.path, {"privateWindows": "skip", "recordingSchedule": None})
+        self.assertEqual(load_capture_policy(self.db), CapturePolicy())
+
+    def test_hours_apply_to_the_next_tick_even_when_request_database_is_guarded(self) -> None:
+        self.capture(0)
+        before = self.rows()
+        self.assertTrue(before)
+        minute = self.wall.astimezone().hour * 60 + self.wall.astimezone().minute
+        request = {"command": "set_capture_policy", "payload": {
+            "privateWindows": "skip", "recordingSchedule": {
+                "enabled": True, "mode": "pause-within", "startMinute": minute, "endMinute": (minute + 60) % 1440,
+            },
+        }}
+        with patch.object(main, "DB_PATH", self.db.path), patch.object(
+            main, "database", side_effect=TrackerRequestFileUnavailable()
+        ) as guarded:
+            self.assertTrue(main._dispatch(request)["ok"])
+            guarded.assert_not_called()
+        for seconds in (5, 10, 15):
+            self.capture(seconds)
+        self.assertEqual(self.rows(), before)
+
+    def test_an_unreadable_independent_policy_does_not_resume_capture(self) -> None:
+        policy = self.db.path.with_name(f"{self.db.path.name}.capture-policy.v1.json")
+        policy.write_text('{"privateWindows":"skip",', encoding="utf-8")
+        self.capture(0)
+        self.assertEqual(self.rows(), [])
+
+    def test_off_hours_policy_applies_to_live_capture_before_the_database_exists(self) -> None:
+        db_path = self.db.path.with_name("not-created.sqlite3")
+        minute = self.wall.astimezone().hour * 60 + self.wall.astimezone().minute
+        save_capture_policy(db_path, {"recordingSchedule": {
+            "enabled": True, "mode": "pause-within", "startMinute": minute, "endMinute": (minute + 60) % 1440,
+        }})
+        self.assertFalse(db_path.exists())
+        with patch.object(main, "DB_PATH", db_path), patch.object(main, "_apply_developer_diagnostics_defaults"):
+            self.assertEqual(main.get_current_snapshot(), {"ok": True, "data": None, "error": None})
 
     def test_imported_browsing_outside_recording_hours_is_left_out(self) -> None:
         def segment(key: str, start: datetime) -> ImportedActivitySegment:
@@ -336,7 +379,7 @@ class CapturePolicyTickTests(unittest.TestCase):
                 site_url="https://example.com/docs", youtube_video_id=None, youtube_playlist_id=None,
                 youtube_is_shorts=None, browser_name="Safari", site_source="browser-history", platform="macos",
                 source="browser-history-import", confidence=0.6, raw_context_json=None)
-        save_capture_policy(self.db, {"recordingSchedule": {
+        save_capture_policy(self.db.path, {"recordingSchedule": {
             "enabled": True, "mode": "record-within", "startMinute": 9 * 60, "endMinute": 18 * 60}})
         inside = datetime(2026, 10, 22, 10, 0).astimezone()
         outside = datetime(2026, 10, 22, 20, 0).astimezone()

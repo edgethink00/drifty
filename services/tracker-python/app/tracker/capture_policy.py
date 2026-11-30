@@ -13,10 +13,14 @@ as a normal window, so normal browsing is never lost to a guess.
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Final, Literal
 
+from app.fs_safety import ensure_directory
 from app.tracker.capture_contract import Snapshot
 
 PrivateWindowPolicy = Literal["skip", "record"]
@@ -27,6 +31,7 @@ RECORDING_SCHEDULE_META_KEY: Final = "capture_policy_recording_schedule"
 DEFAULT_PRIVATE_WINDOW_POLICY: Final[PrivateWindowPolicy] = "skip"
 MINUTES_PER_DAY: Final = 24 * 60
 ALL_DAYS: Final = frozenset(range(1, 8))
+MAX_POLICY_BYTES: Final = 4096
 
 
 @dataclass(frozen=True)  # noqa: SLOTS_OK - packaged sidecar still supports Python 3.9.
@@ -61,9 +66,12 @@ class RecordingSchedule:
 class CapturePolicy:
     private_windows: PrivateWindowPolicy = DEFAULT_PRIVATE_WINDOW_POLICY
     schedule: RecordingSchedule | None = None
+    recording_blocked: bool = False
 
     def allows_recording_at(self, moment: datetime) -> bool:
-        return self.schedule is None or self.schedule.allows_recording(moment)
+        return not self.recording_blocked and (
+            self.schedule is None or self.schedule.allows_recording(moment)
+        )
 
 
 def _minute(value: object) -> int | None:
@@ -112,8 +120,37 @@ def private_policy_from_value(value: object) -> PrivateWindowPolicy:
     return value if value in ("skip", "record") else DEFAULT_PRIVATE_WINDOW_POLICY  # type: ignore[return-value]
 
 
+def _policy_path(database_path: Path) -> Path:
+    return database_path.with_name(f"{database_path.name}.capture-policy.v1.json")
+
+
+def read_capture_policy(database_path: Path) -> CapturePolicy | None:
+    """Use the independent policy when present, even while SQLite is unavailable."""
+    try:
+        with _policy_path(database_path).open("rb") as stream:
+            raw = stream.read(MAX_POLICY_BYTES + 1)
+        if len(raw) > MAX_POLICY_BYTES:
+            raise ValueError("recording policy is too large")
+        value = json.loads(raw)
+        if not isinstance(value, dict) or value.get("privateWindows") not in ("skip", "record"):
+            raise ValueError("invalid recording policy")
+        raw_schedule = value["recordingSchedule"]
+        schedule = schedule_from_payload(raw_schedule)
+        if raw_schedule is not None and schedule is None:
+            raise ValueError("invalid recording schedule")
+        return CapturePolicy(private_windows=private_policy_from_value(value["privateWindows"]), schedule=schedule)
+    except FileNotFoundError:
+        # Installations that predate the independent policy still use SQLite.
+        return None
+    except (OSError, ValueError, KeyError, RecursionError):
+        # An unreadable current policy must not widen what the tracker can record.
+        return CapturePolicy(recording_blocked=True)
+
+
 def load_capture_policy(db) -> CapturePolicy:
-    """The saved choices; anything unreadable means the defaults."""
+    policy = read_capture_policy(db.path)
+    if policy is not None:
+        return policy
     private_windows = private_policy_from_value(db.get_meta(PRIVATE_WINDOW_POLICY_META_KEY))
     raw_schedule = db.get_meta(RECORDING_SCHEDULE_META_KEY)
     schedule = None
@@ -125,19 +162,29 @@ def load_capture_policy(db) -> CapturePolicy:
     return CapturePolicy(private_windows=private_windows, schedule=schedule)
 
 
-def save_capture_policy(db, payload: dict) -> dict[str, object]:
+def save_capture_policy(database_path: Path, payload: dict) -> dict[str, object]:
     private_windows = private_policy_from_value(payload.get("privateWindows"))
     schedule = schedule_from_payload(payload.get("recordingSchedule"))
-    db.set_meta(PRIVATE_WINDOW_POLICY_META_KEY, private_windows)
-    db.set_meta(RECORDING_SCHEDULE_META_KEY, json.dumps(schedule_to_payload(schedule)))
-    return capture_policy_response(CapturePolicy(private_windows=private_windows, schedule=schedule))
-
-
-def capture_policy_response(policy: CapturePolicy) -> dict[str, object]:
-    return {
-        "privateWindows": policy.private_windows,
-        "recordingSchedule": schedule_to_payload(policy.schedule),
+    value = {
+        "privateWindows": private_windows,
+        "recordingSchedule": schedule_to_payload(schedule),
     }
+    path = _policy_path(database_path)
+    ensure_directory(path.parent)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, prefix=".capture-policy-", delete=False
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(value, stream, separators=(",", ":"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return value
 
 
 CaptureDecision = Literal["record", "skip"]

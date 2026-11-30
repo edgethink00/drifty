@@ -3141,7 +3141,7 @@ class TrackerMainTests(unittest.TestCase):
     def test_daemon_resumes_with_default_sample_after_power_suppression(self) -> None:
         with temp_dir_closing_databases() as tmp:
             tracker_main.DB_PATH = Path(tmp) / "tracker.sqlite3"
-            mock_db = MagicMock()
+            mock_db = MagicMock(path=tracker_main.DB_PATH)
             suppressed = PowerStateSample(
                 observed_at=datetime(2026, 4, 6, 9, 5, tzinfo=timezone.utc),
                 should_capture=False,
@@ -3728,6 +3728,7 @@ class TrackerMainTests(unittest.TestCase):
             expected_evidence = "foreground-audio" if passive else None
             self.assertTrue(all(row["engagement_evidence"] == expected_evidence for row in rows))
 
+    @patch("app.tracker.capture_policy.read_capture_policy", new=lambda _: None)
     def test_daemon_tick_records_a_verified_app_named_unavailable(self) -> None:
         mock_db = MagicMock()
         power_state = PowerStateSample(
@@ -3878,7 +3879,7 @@ class TrackerMainTests(unittest.TestCase):
     def test_daemon_survives_tick_exception_and_keeps_sampling(self) -> None:
         with temp_dir_closing_databases() as tmp:
             tracker_main.DB_PATH = Path(tmp) / "tracker.sqlite3"
-            mock_db = MagicMock()
+            mock_db = MagicMock(path=tracker_main.DB_PATH)
             snapshot = Snapshot(
                 observed_at="2026-04-06T09:00:05+00:00",
                 app_name="cmux",
@@ -3918,7 +3919,7 @@ class TrackerMainTests(unittest.TestCase):
     def test_daemon_resets_capture_tick_after_failed_tick(self) -> None:
         with temp_dir_closing_databases() as tmp:
             tracker_main.DB_PATH = Path(tmp) / "tracker.sqlite3"
-            mock_db = MagicMock()
+            mock_db = MagicMock(path=tracker_main.DB_PATH)
             snapshot = Snapshot(
                 observed_at="2026-04-06T09:00:05+00:00",
                 app_name="cmux",
@@ -3987,6 +3988,7 @@ class TrackerMainTests(unittest.TestCase):
         mock_db.set_meta.assert_not_called()
         backfill.assert_not_called()
 
+    @patch("app.tracker.capture_policy.read_capture_policy", new=lambda _: None)
     def test_daemon_tick_records_snapshot_and_returns_capture_tick(self) -> None:
         mock_db = MagicMock()
         snapshot = Snapshot(
@@ -4016,6 +4018,7 @@ class TrackerMainTests(unittest.TestCase):
         mock_db.record_snapshot.assert_called_once()
         mock_db.set_meta.assert_any_call("last_event_at", snapshot.observed_at)
 
+    @patch("app.tracker.capture_policy.read_capture_policy", new=lambda _: None)
     def test_daemon_tick_records_supported_passive_segment_with_bounded_merge_gap(self) -> None:
         mock_db = MagicMock()
         mock_db.latest_local_engagement_evidence.return_value = None
@@ -4060,6 +4063,7 @@ class TrackerMainTests(unittest.TestCase):
         mock_db.trim_latest_segment.assert_not_called()
         mock_db.set_meta.assert_any_call("tracker_mode", "tracking")
 
+    @patch("app.tracker.capture_policy.read_capture_policy", new=lambda _: None)
     def test_daemon_tick_does_not_bridge_passive_capture_after_a_gap(self) -> None:
         mock_db = MagicMock()
         mock_db.latest_local_engagement_evidence.return_value = "foreground-audio"
