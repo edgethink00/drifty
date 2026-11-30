@@ -555,10 +555,11 @@ describe("Chat page", () => {
     await waitFor(() => expect(pending).toHaveLength(1));
     act(() => pending[0].finish({ code: 1, cancelled: false, stderrTail: "required MCP servers failed to initialize" }));
     const error = await screen.findByRole("alert");
-    expect(error.textContent).toContain("Couldn't connect to your activity records.");
-    expect(error.textContent).not.toContain("MCP");
-    expect(within(error).getByRole("button", { name: "Check again" })).toBeTruthy();
-    fireEvent.click(within(error).getByRole("button", { name: "Ask with Claude Code" }));
+    expect(error.textContent).toContain("required MCP servers failed to initialize");
+    expect(within(error).getAllByRole("button")).toHaveLength(1);
+    const picker = within(openPicker("Connection"));
+    fireEvent.click(picker.getByRole("option", { name: "Claude Code" }));
+    fireEvent.click(within(error).getByRole("button", { name: "Ask again" }));
     await waitFor(() => expect(pending).toHaveLength(2));
     expect(pending[1].request.provider).toBe("claude");
     expect(pending[1].request.prompt).toBe(pending[0].request.prompt);
@@ -1044,17 +1045,20 @@ describe("Chat through Drifty Cloud", () => {
     expect(record.toolCalls).toEqual([{ name: "summary", arguments: { day: "2026-10-24" }, status: "done", result: "{\"ok\":true}" }]);
 
     // 좋아요 / 별로예요 rates the saved turn after its save; choosing it again withdraws the rating.
-    const rateAs = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const rateAs = (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name: /피드백 보내기|남겼어요/ }));
+      fireEvent.click(within(screen.getByRole("menu", { name: "피드백 보내기" })).getByRole("menuitemradio", { name }));
+    };
     rateAs("별로예요");
     await waitFor(() => expect(calls.filter((call) => call.action === "feedback")).toHaveLength(1));
     expect(calls.filter((call) => call.action === "feedback")[0]).toMatchObject({ turnId: record.turnId, rating: "bad" });
     expect(calls.findIndex((call) => call.action === "record")).toBeLessThan(calls.findIndex((call) => call.action === "feedback"));
-    expect(screen.getByRole("button", { name: "별로예요" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "별로예요를 남겼어요" })).toBeTruthy();
     expect(JSON.parse(window.localStorage.getItem("drifty.chat.conversations.v1") ?? "[]")[0].turns[0].feedback).toBe("bad");
     rateAs("별로예요");
     await waitFor(() => expect(calls.filter((call) => call.action === "feedback")).toHaveLength(2));
     expect(calls.filter((call) => call.action === "feedback")[1]).toMatchObject({ rating: null });
-    expect(screen.getByRole("button", { name: "별로예요" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "피드백 보내기" })).toBeTruthy();
   });
 
   it("picks up a sign-in made while Chat is open", async () => {
@@ -1083,8 +1087,9 @@ describe("Chat through Drifty Cloud", () => {
     fireEvent.change(input, { target: { value: "어제 뭐 했어?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(screen.getByText("기록에 없어요.")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "좋아요" }));
-    expect(screen.getByRole("button", { name: "좋아요" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "피드백 보내기" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "피드백 보내기" })).getByRole("menuitemradio", { name: "좋아요" }));
+    expect(screen.getByRole("button", { name: "좋아요를 남겼어요" })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(calls.some((call) => call.action === "record" || call.action === "feedback")).toBe(false);
   });

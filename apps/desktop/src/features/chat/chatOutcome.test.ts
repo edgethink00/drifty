@@ -14,7 +14,7 @@ describe("chat outcomes", () => {
     expect(chatLookupOutcome([summary], null, true)).toBe("empty");
     expect(chatLookupOutcome([{ ...summary, status: "failed" }], null, true)).toBe("unavailable");
     expect(chatLookupOutcome([summary, { ...summary, name: "timeline", status: "failed" }], null, true)).toBe("partial");
-    expect(chatLookupOutcome([{ ...summary, status: "failed" }, summary], null, true)).toBe("empty");
+    expect(chatLookupOutcome([{ ...summary, name: "timeline", status: "failed" }, summary], null, true)).toBe("empty");
     expect(chatLookupOutcome([summary], "partial", true)).toBe("partial");
   });
 

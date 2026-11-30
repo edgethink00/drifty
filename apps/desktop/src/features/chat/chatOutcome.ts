@@ -52,9 +52,7 @@ export function chatLookupOutcome(
   const succeeded = tools.filter((tool) => tool.status === "done");
   if (succeeded.length === 0) return "unavailable";
   if (marker === "partial") return "partial";
-  // A failed call followed by the same successful request is a recovery.
-  if (tools.some((tool, index) => tool.status === "failed" && !tools.slice(index + 1).some((later) =>
-    later.status === "done" && later.name === tool.name && JSON.stringify(later.args) === JSON.stringify(tool.args)
-  ))) return "partial";
+  // Match the lookup list: a later successful lookup can recover an earlier failure.
+  if (tools.some((tool, index) => tool.status === "failed" && !tools.slice(index + 1).some((later) => later.status === "done"))) return "partial";
   return succeeded.every((tool) => isEmptyRecordResult(tool.result)) ? "empty" : "available";
 }

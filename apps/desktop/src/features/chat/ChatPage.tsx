@@ -212,7 +212,7 @@ function cloudErrorMessage(error: ChatCloudError, copy: ChatCopy, modelLabel: st
     case "full_account_required": return copy.cloudSignIn;
     case "model_unavailable": return copy.cloudErrorModelBusy;
     case "too_many_steps": return copy.cloudErrorTooManySteps;
-    default: return copy.cloudUnavailable;
+    default: return error.message;
   }
 }
 
@@ -221,6 +221,11 @@ function errorMessage(error: unknown): string {
   return typeof error === "string" ? error : "";
 }
 
+
+function lastMeaningfulLine(text: string): string | null {
+  const lines = text.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("Reading additional input"));
+  return lines.length > 0 ? lines[lines.length - 1] : null;
+}
 
 function dayLabel(value: unknown, locale: string): string | null {
   if (typeof value !== "string") return null;
@@ -331,7 +336,12 @@ function ChatSteps({ turn, lang, copy }: { readonly turn: ChatTurn; readonly lan
   const listId = useId();
   const running = turn.status === "running";
   const steps = turn.tools;
-  if (steps.length === 0 && (running || turn.notes.length === 0)) return running ? <Notes notes={turn.notes} /> : null;
+  const lookup = turn.status === "done" ? turn.lookup : null;
+  const scope = lookup === "empty" || lookup === "unavailable" || lookup === "partial" ? CHAT_RECOVERY_COPY[lang][lookup] : null;
+  if (steps.length === 0 && (running || turn.notes.length === 0)) {
+    if (running) return <Notes notes={turn.notes} />;
+    return scope ? <div className="chat-step"><ToolIcon status="failed" /><span>{scope}</span></div> : null;
+  }
   const recovered = (index: number) => steps.slice(index + 1).some((later) => later.status === "done");
   const groups = groupChatSteps(steps, lang, copy);
   const rows = (shown: readonly ChatStepGroup[], id?: string) => (
@@ -373,8 +383,8 @@ function ChatSteps({ turn, lang, copy }: { readonly turn: ChatTurn; readonly lan
   return (
     <div className="chat-steps-summary">
       <button type="button" className="chat-steps-summary__toggle" aria-expanded={expanded} aria-controls={steps.length > 0 ? listId : undefined} onClick={() => setOpen((value) => !value)}>
-        <ToolIcon status={allFailed ? "failed" : "done"} />
-        <span>{steps.length > 0 ? copy.stepsSummary(steps.length, seconds ? copy.duration(seconds) : null) : (seconds ? copy.duration(seconds) : copy.stepsRunning)}</span>
+        <ToolIcon status={allFailed || lookup === "unavailable" ? "failed" : "done"} />
+        <span>{scope ?? (steps.length > 0 ? copy.stepsSummary(steps.length, seconds ? copy.duration(seconds) : null) : (seconds ? copy.duration(seconds) : copy.stepsRunning))}</span>
         <svg className="chat-steps-summary__chevron" viewBox="0 0 16 16" width={11} height={11} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
       </button>
       {expanded ? <div className="chat-steps-summary__body">{list}</div> : null}
@@ -401,6 +411,8 @@ function ConnectionIcon({ connection }: { readonly connection: ChatConnection })
 }
 
 
+const FEEDBACK_MENU_ROOM = 112;
+
 /** A thumb in a 24-unit box; the down thumb is the up thumb turned over. */
 function Thumb({ down = false, filled = false }: { readonly down?: boolean; readonly filled?: boolean }) {
   return (
@@ -419,29 +431,117 @@ function ThumbIcon({ down = false, filled = false }: { readonly down?: boolean; 
   );
 }
 
-function ChatFeedbackButtons({ rating, copy, onRate }: {
+/** Up and down thumbs in one glyph, as Codex shows before an answer is rated: drawn small, not scaled down. */
+function ThumbsIcon() {
+  const small = "M3 6.25 5.3 1.6a1.05 1.05 0 0 1 1.95.7L6.8 5.25H10a1.25 1.25 0 0 1 1.22 1.52l-1.07 4.98a1.25 1.25 0 0 1-1.22 1H3Zm0 0H.75a.5.5 0 0 0-.5.5v5.5a.5.5 0 0 0 .5.5H3";
+  return (
+    <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path vectorEffect="non-scaling-stroke" transform="translate(0.25 0.5)" d={small} />
+      <path vectorEffect="non-scaling-stroke" transform="rotate(180 12 12) translate(0.25 0.5)" d={small} />
+    </svg>
+  );
+}
+
+function scrollAreaTop(element: HTMLElement): number {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return node.getBoundingClientRect().top;
+  }
+  return 0;
+}
+
+/** One thumbs button that opens 좋아요 / 별로예요; choosing the current rating again withdraws it. */
+function ChatFeedbackButton({ rating, copy, onRate }: {
   readonly rating: ChatFeedback | null;
   readonly copy: ChatCopy;
   readonly onRate: (rating: ChatFeedback | null) => void;
 }) {
-  return (["good", "bad"] as const).map((value) => {
-    const label = value === "good" ? copy.feedbackGood : copy.feedbackBad;
-    return <button key={value} type="button" className={"chat-icon-action" + (rating === value ? " is-rated" : "")}
-      aria-label={label} aria-pressed={rating === value}
-      onClick={() => onRate(rating === value ? null : value)}>
-      <ThumbIcon down={value === "bad"} filled={rating === value} />
-      <ChatTip side="bottom">{rating === value ? copy.feedbackGiven(value) : label}</ChatTip>
-    </button>;
-  });
+  const [open, setOpen] = useState(false);
+  const [below, setBelow] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const menuId = useId();
+
+  // The menu's own key handler closes on Escape and refocuses the button.
+  useDismissOnOutsidePress(open, () => setOpen(false), [rootRef], { escape: false });
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const trigger = triggerRef.current;
+    // Opens above the button like Codex, unless the answer sits too close to the top to fit.
+    if (trigger) setBelow(trigger.getBoundingClientRect().top - scrollAreaTop(trigger) < FEEDBACK_MENU_ROOM);
+    itemRefs.current[rating === "bad" ? 1 : 0]?.focus({ preventScroll: true });
+  }, [open, rating]);
+
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) triggerRef.current?.focus({ preventScroll: true });
+  };
+  const choose = (value: ChatFeedback) => {
+    onRate(value === rating ? null : value);
+    close(true);
+  };
+  const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const items = itemRefs.current.filter((item): item is HTMLButtonElement => item !== null);
+    const index = items.findIndex((item) => item === document.activeElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      items[(index + step + items.length) % items.length]?.focus();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    } else if (event.key === "Tab") {
+      close(false);
+    }
+  };
+  const label = rating ? copy.feedbackGiven(rating) : copy.feedback;
+
+  return (
+    <div className="chat-feedback" ref={rootRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={"chat-icon-action" + (rating ? " is-rated" : "") + (open ? " is-open" : "")}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => (open ? close(false) : setOpen(true))}
+      >
+        {rating ? <ThumbIcon down={rating === "bad"} filled /> : <ThumbsIcon />}
+        {open ? null : <ChatTip side="bottom">{label}</ChatTip>}
+      </button>
+      <AnchoredPresence>{open ? (
+        <div className="chat-feedback__menu" id={menuId} role="menu" aria-label={copy.feedback} data-side={below ? "below" : "above"} onKeyDown={onMenuKeyDown}>
+          {(["good", "bad"] as const).map((value, index) => (
+            <button
+              key={value}
+              ref={(element) => { itemRefs.current[index] = element; }}
+              type="button"
+              role="menuitemradio"
+              aria-checked={rating === value}
+              className="chat-feedback__item"
+              onClick={() => choose(value)}
+            >
+              <ThumbIcon down={value === "bad"} filled={rating === value} />
+              <span>{value === "good" ? copy.feedbackGood : copy.feedbackBad}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}</AnchoredPresence>
+    </div>
+  );
 }
 
-function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, turnRef, screenContextClient, onForgetMemory, errorActions, onOpenGuide, onNarrow }: {
+function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, turnRef, screenContextClient, onForgetMemory, errorAction, onOpenGuide }: {
   readonly screenContextClient?: ScreenContextClient;
   readonly onForgetMemory: (recordId: string) => Promise<void>;
   readonly turn: ChatTurn;
-  readonly errorActions: ReactNode;
+  readonly errorAction: ReactNode;
   readonly onOpenGuide?: (guide: ChatGuide) => void;
-  readonly onNarrow: (turn: ChatTurn) => void;
   readonly lang: ChatLanguage;
   readonly copy: ChatCopy;
   readonly onRetry: (turn: ChatTurn) => void;
@@ -451,18 +551,6 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
   readonly turnRef?: RefObject<HTMLElement>;
 }) {
   const recoveryCopy = CHAT_RECOVERY_COPY[lang];
-  const recovery = turn.recovery ?? chatRecoveryFor(turn.connection, turn.error);
-  const cliErrorDetail = {
-    record_connection: recoveryCopy.recordConnection,
-    model: copy.codexModelUnavailable,
-    organization: copy.claudeOrganizationRestricted,
-    sign_in: turn.connection === "codex" ? copy.codexSignedOut : copy.claudeSignedOut,
-    not_installed: turn.connection === "codex" ? copy.missingCodex : copy.missingClaude,
-    provider: recoveryCopy.providerError,
-  };
-  const errorDetail = turn.memorySensitive || turn.connection === "cloud"
-    ? turn.error || recoveryCopy.providerError : cliErrorDetail[recovery];
-  const lookup = turn.lookup === "empty" || turn.lookup === "unavailable" || turn.lookup === "partial" ? turn.lookup : null;
   const running = turn.status === "running";
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -489,10 +577,6 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
       <div className="chat-answer" aria-busy={running}>
         <ChatSteps turn={turn} lang={lang} copy={copy} />
         {turn.answer ? <ChatAnswerText text={turn.answer} /> : null}
-        {turn.status === "done" && lookup && <p className="chat-answer__note chat-answer__scope">
-          {recoveryCopy[lookup]}
-          {lookup === "partial" && isLast && <button type="button" className="settings-inline-link" onClick={() => onNarrow(turn)}>{recoveryCopy.narrow}</button>}
-        </p>}
         {turn.status === "done" && turn.guide && onOpenGuide && <button type="button" className="settings-inline-link chat-answer__guide"
           onClick={() => turn.guide && onOpenGuide(turn.guide)}>
           {turn.guide === "automatic_close" ? recoveryCopy.closeSettings : recoveryCopy.exportSettings}
@@ -509,10 +593,11 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
         ) : null}
         {turn.status === "error" ? (
           <div className="chat-answer__error" role="alert">
-            <div><p>{errorDetail || copy.errorPrefix}</p>
-              {turn.connection === "cloud" && (turn.charged ?? 0) > 0 && <p className="chat-answer__meta">{recoveryCopy.creditsSpent} · {copy.creditsUsed(turn.charged ?? 0)}</p>}
+            <div className="chat-answer__error-detail">
+              <p>{turn.connection === "cloud" && turn.error ? turn.error : [copy.errorPrefix, turn.error].filter(Boolean).join(" ")}</p>
+              {turn.connection === "cloud" && (turn.charged ?? 0) > 0 && <span className="chat-answer__meta">{recoveryCopy.creditsSpent.replace("%s", copy.creditsUsed(turn.charged ?? 0))}</span>}
             </div>
-            {errorActions}
+            {errorAction}
           </div>
         ) : null}
         {turn.status === "done" && turn.answer ? (
@@ -526,7 +611,7 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
               <ChatTip side="bottom">{copied ? copy.copied : copy.copyAnswer}</ChatTip>
             </button>
             <span className="chat-sr-only" aria-live="polite">{copied ? copy.copied : ""}</span>
-            <ChatFeedbackButtons
+            <ChatFeedbackButton
               rating={turn.feedback === "good" || turn.feedback === "bad" ? turn.feedback : null}
               copy={copy}
               onRate={(rating) => onRate(turn, rating)}
@@ -883,8 +968,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
   }, [selectedSignedOut]);
 
   /** Ask a typed question, or run a suggested task (its title shows, its fuller prompt is sent). */
-  const ask = useCallback(async (questionText: string, task?: Pick<ChatTask, "title" | "prompt" | "requiresMemory"> & { readonly attachments?: readonly ChatAttachmentMeta[]; readonly requestWithoutDocuments?: string; readonly referenceTime?: string; readonly retryConnection?: ChatConnection; readonly automatic?: boolean; readonly retry?: boolean; readonly expectsRecords?: boolean }) => {
-    const attemptConnection = task?.retryConnection ?? connection;
+  const ask = useCallback(async (questionText: string, task?: Pick<ChatTask, "title" | "prompt" | "requiresMemory"> & { readonly attachments?: readonly ChatAttachmentMeta[]; readonly requestWithoutDocuments?: string; readonly referenceTime?: string; readonly automatic?: boolean; readonly retry?: boolean; readonly expectsRecords?: boolean }) => {
+    const attemptConnection = connection;
     const question = (task ? task.title : questionText).trim();
     const typedRequest = (task ? task.prompt : questionText).trim();
     if (!question || !typedRequest || running) return;
@@ -1041,7 +1126,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
         const streamReason = chatRecoveryFor(provider, stream.error, stream.organizationRestricted);
         const reason = streamReason === "provider" ? chatRecoveryFor(provider, exit.stderrTail) : streamReason;
         const error = reason === "model" ? copy.codexModelUnavailable : reason === "organization" ? copy.claudeOrganizationRestricted
-          : reason === "sign_in" ? (provider === "codex" ? copy.codexSignedOut : copy.claudeSignedOut) : null;
+          : reason === "sign_in" ? (provider === "codex" ? copy.codexSignedOut : copy.claudeSignedOut)
+          : stream.error ?? lastMeaningfulLine(exit.stderrTail);
         if (failed) supportError = reason;
         if (failed && reason === "sign_in") setStatusVersion((version) => version + 1);
         // A stopped turn keeps what it had written as the progress notes it was
@@ -1075,7 +1161,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
         narrowQuestion: error instanceof ChatCloudError && (error.code === "too_many_steps" || error.code === "turn_budget"),
         tools: current.tools.map((tool) => tool.status === "running" ? { ...tool, status: "failed" } : tool),
         error: error instanceof ChatCloudError ? (error.code === "turn_budget" ? CHAT_RECOVERY_COPY[lang].budgetReached : cloudErrorMessage(error, copy, cloudModelLabel)) : memoryError
-          ?? (recovery === "sign_in" ? (attemptConnection === "codex" ? copy.codexSignedOut : copy.claudeSignedOut) : null),
+          ?? (recovery === "sign_in" ? (attemptConnection === "codex" ? copy.codexSignedOut : copy.claudeSignedOut)
+            : lastMeaningfulLine(errorMessage(error))),
         finishedAt: now().toISOString(),
       }));
     } finally {
@@ -1136,14 +1223,14 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     });
   }, [client]);
 
-  const retry = (turn: ChatTurn, route?: ChatConnection, automatic = false) => {
-    if (route) setConnection(route);
+  const retry = (turn: ChatTurn, automatic = false) => {
+    inputRef.current?.focus();
     if (automatic) setCliChoices((current) => ({ ...current, codex: { ...current.codex, model: CODEX_AUTOMATIC_MODEL } }));
     void ask(turn.question, {
       title: turn.question, prompt: turn.prompt ?? turn.question, requiresMemory: isMemoryTurn(turn),
       referenceTime: turn.referenceTime ?? turn.startedAt,
       attachments: turn.attachments ?? [], requestWithoutDocuments: turn.requestWithoutDocuments ?? turn.question,
-      retry: true, retryConnection: route, automatic, expectsRecords: Boolean(turn.lookup && turn.lookup !== "not_requested"),
+      retry: true, automatic, expectsRecords: Boolean(turn.lookup && turn.lookup !== "not_requested"),
     });
   };
 
@@ -1152,27 +1239,22 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     inputRef.current?.focus();
   };
 
-  const errorActions = (turn: ChatTurn) => {
-    const reason = turn.recovery ?? chatRecoveryFor(turn.connection, turn.error);
-    const ready = (route: ChatConnection) => route === "cloud" ? cloudReady : availability(route)?.installed === true
-      && !signedOut(route) && status?.toolsAvailable !== false;
-    const alternatives = (["codex", "claude", "cloud"] as const).filter((route) => route !== turn.connection && ready(route));
-    const alternative = reason === "record_connection" && status?.toolsAvailable === false ? undefined : alternatives[0];
-    const action = (label: string, onClick: () => void, checking = false) => (
-      <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={onClick} disabled={checking}>{label}</button>
-    );
-    const copyExtra = CHAT_RECOVERY_COPY[lang];
+  const errorAction = (turn: ChatTurn) => {
     if (running) return null;
-    return <div className="chat-answer__recovery">
-      {turn.narrowQuestion ? action(copyExtra.narrow, () => narrowQuestion(turn))
-        : reason === "model" ? action(copyExtra.automatic, () => retry(turn, "codex", true), !ready("codex"))
-        : reason === "record_connection" || reason === "not_installed" || reason === "sign_in"
-          ? action(copy.checkAgain, recheckConnection, statusChecking) : null}
-      {!turn.narrowQuestion && reason !== "model" && reason !== "organization" && ready(turn.connection)
-        ? action(copy.retry, () => retry(turn, turn.connection)) : null}
-      {alternative && !turn.narrowQuestion && !turn.memorySensitive
-        && action(copyExtra.switchTo.replace("%s", copy[alternative]) + (alternative === "cloud" ? " (" + copy.connectionDescription("cloud") + ")" : ""), () => retry(turn, alternative))}
-    </div>;
+    const reason = turn.recovery ?? chatRecoveryFor(turn.connection, turn.error);
+    const sameConnection = turn.connection === connection;
+    const extra = CHAT_RECOVERY_COPY[lang];
+    const action = (label: string, onClick: () => void, disabled = false) => (
+      <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={onClick} disabled={disabled}>{label}</button>
+    );
+
+    if (turn.narrowQuestion && sameConnection) return action(extra.narrow, () => narrowQuestion(turn));
+    if (reason === "model" && sameConnection && connectionReady) return action(extra.automatic, () => retry(turn, true));
+    if (sameConnection && connection !== "cloud" && (!connectionReady || (reason === "record_connection" && status?.toolsAvailable === false))) {
+      return action(copy.checkAgain, recheckConnection, statusChecking);
+    }
+    if (connectionReady && (!sameConnection || reason !== "organization")) return action(copy.retry, () => retry(turn));
+    return null;
   };
 
   // The rating stays with the chat on this computer; with chat sharing on it
@@ -1275,6 +1357,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
   // Below the composer, show Cloud credits or an issue with the active connection.
   // A missing CLI has its own recovery state inside the composer.
   const cloudNeedsSignIn = cloudStatus?.kind === "sign_in_required" || cloudStatus?.kind === "full_account_required";
+  const signInShownOnLatestError = selectedSignedOut && lastTurn?.status === "error"
+    && lastTurn.connection === connection && lastTurn.recovery === "sign_in";
   const statusLine = (() => {
     if (connection === "cloud") {
       if (!cloudStatus) return copy.cloudChecking;
@@ -1464,9 +1548,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
                         lang={lang}
                         copy={copy}
                         onRetry={retry}
-                        errorActions={turn.status === "error" ? errorActions(turn) : null}
+                        errorAction={isLast && turn.status === "error" ? errorAction(turn) : null}
                         onOpenGuide={onOpenGuide}
-                        onNarrow={narrowQuestion}
                         onRate={rate}
                         canRetry={!running && connectionReady}
                         isLast={isLast}
@@ -1678,7 +1761,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
                 )}
               </div>
             </div>
-            {statusLine && !showConnectionRecovery ? <p className="chat-usage">
+            {statusLine && !showConnectionRecovery && !signInShownOnLatestError ? <p className="chat-usage">
               {statusLine}
               {selectedSignedOut && <button type="button" className="settings-inline-link" disabled={statusChecking}
                 onClick={recheckConnection}>{copy.checkAgain}</button>}
