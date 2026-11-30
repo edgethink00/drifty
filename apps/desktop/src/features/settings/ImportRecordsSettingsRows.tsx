@@ -6,7 +6,7 @@ import { requestActivityImport } from "../../lib/api/activityImportClient";
 import { formatLocalizedDuration, localeForDisplayLanguage } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { TranslationKey } from "../localization/translations";
-import { activityImportErrorMessage, activityImportSource } from "./activityImportSources";
+import { activityImportDateRange, activityImportErrorMessage, activityImportSource } from "./activityImportSources";
 import { ImportRecordsModal } from "./ImportRecordsModal";
 
 type ImportRecordsSettingsRowsProps = {
@@ -14,7 +14,7 @@ type ImportRecordsSettingsRowsProps = {
   readonly onOpenDate?: (timestamp: string) => void;
 };
 
-/** Settings › Privacy & Data: the import entry and the imports that can still be undone. */
+/** Settings › Privacy & Data: the import entry, then one row per import that can still be undone. */
 export function ImportRecordsSettingsRows({ onChanged, onOpenDate }: ImportRecordsSettingsRowsProps) {
   const { t, effectiveLanguage } = useLocalization();
   const locale = localeForDisplayLanguage(effectiveLanguage);
@@ -48,19 +48,17 @@ export function ImportRecordsSettingsRows({ onChanged, onOpenDate }: ImportRecor
     }
   }
 
-  const formatter = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" });
-  function range(batch: ActivityImportBatch) {
-    const first = formatter.format(new Date(batch.start));
-    const last = formatter.format(new Date(batch.end));
-    return first === last ? first : first + " – " + last;
-  }
-
   return (
     <>
       <div data-setting-id="settings.importRecords.title" className="settings-row">
         <div>
           <div className="lbl">{t("settings.importRecords.rowTitle")}</div>
           <div className="desc">{t("settings.importRecords.rowDescription")}</div>
+          {message ? (
+            <div className={message.error ? "desc imported-records__message is-error" : "desc imported-records__message"} role={message.error ? "alert" : "status"}>
+              {t(message.key)}
+            </div>
+          ) : null}
         </div>
         <div className="ctrl">
           <button className="settings-btn" type="button" onClick={() => setOpen(true)}>
@@ -68,99 +66,85 @@ export function ImportRecordsSettingsRows({ onChanged, onOpenDate }: ImportRecor
           </button>
         </div>
       </div>
-      {batches.length > 0 ? (
-        <div className="settings-row imported-records">
-          <h4 className="imported-records__title">{t("settings.importRecords.past")}</h4>
-          <ul className="imported-records__list">
-            {batches.map((batch) => {
-              const source = activityImportSource(batch.provider);
-              const rowBusy = busy === batch.id;
-              return (
-                <li key={batch.id} className="imported-record">
-                  <div className="imported-record__row">
-                    <div className="imported-record__copy">
-                      <strong>{source.name}</strong>
-                      <span>
-                        {range(batch)} · {t("settings.importRecords.amount", {
-                          count: batch.count.toLocaleString(locale),
-                          time: formatLocalizedDuration(batch.seconds, effectiveLanguage),
+      {batches.map((batch) => {
+        const source = activityImportSource(batch.provider);
+        const rowBusy = busy === batch.id;
+        return (
+          <div key={batch.id} className="settings-row imported-record">
+            <div>
+              <div className="lbl">{t("settings.importRecords.batchTitle", { source: source.name })}</div>
+              <div className="desc">
+                {activityImportDateRange(batch.start, batch.end, effectiveLanguage)} · {t("settings.importRecords.amount", {
+                  count: batch.count.toLocaleString(locale),
+                  time: formatLocalizedDuration(batch.seconds, effectiveLanguage),
+                })}
+              </div>
+            </div>
+            <div className="ctrl settings-row__actions imported-record__actions">
+              {confirming === batch.id ? (
+                <>
+                  <button type="button" className="settings-btn" disabled={rowBusy} onClick={() => setConfirming(null)}>
+                    {t("settings.deleteHistory.cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    className="settings-btn danger"
+                    disabled={rowBusy}
+                    onClick={() => void act(batch.id, async () => {
+                      await requestActivityImport({ action: "remove", batchId: batch.id });
+                      setConfirming(null);
+                      if (summary?.id === batch.id) setSummary(null);
+                      setMessage({ key: "settings.importRecords.removed", error: false });
+                      onChanged?.();
+                      await refresh();
+                    })}
+                  >
+                    {t("settings.importRecords.confirmRemove", { count: batch.count.toLocaleString(locale) })}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {source.timeline ? (
+                    onOpenDate ? (
+                      <button type="button" className="settings-btn" disabled={busy !== null} onClick={() => onOpenDate(batch.start)}>
+                        {t("settings.importRecords.openDate")}
+                      </button>
+                    ) : null
+                  ) : (
+                    <button
+                      type="button"
+                      className="settings-btn"
+                      aria-expanded={summary?.id === batch.id}
+                      disabled={busy !== null}
+                      onClick={() => summary?.id === batch.id
+                        ? setSummary(null)
+                        : void act(batch.id, async () => {
+                          const result = await requestActivityImport({ action: "report", batchId: batch.id });
+                          if ("apps" in result) setSummary({ id: batch.id, apps: result.apps });
                         })}
-                      </span>
-                    </div>
-                    <div className="imported-record__actions">
-                      {confirming === batch.id ? (
-                        <>
-                          <button type="button" className="settings-btn" disabled={rowBusy} onClick={() => setConfirming(null)}>
-                            {t("settings.deleteHistory.cancel")}
-                          </button>
-                          <button
-                            type="button"
-                            className="settings-btn danger"
-                            disabled={rowBusy}
-                            onClick={() => void act(batch.id, async () => {
-                              await requestActivityImport({ action: "remove", batchId: batch.id });
-                              setConfirming(null);
-                              if (summary?.id === batch.id) setSummary(null);
-                              setMessage({ key: "settings.importRecords.removed", error: false });
-                              onChanged?.();
-                              await refresh();
-                            })}
-                          >
-                            {t("settings.importRecords.confirmRemove", { count: batch.count.toLocaleString(locale) })}
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          {source.timeline ? (
-                            onOpenDate ? (
-                              <button type="button" className="settings-btn" disabled={busy !== null} onClick={() => onOpenDate(batch.start)}>
-                                {t("settings.importRecords.openDate")}
-                              </button>
-                            ) : null
-                          ) : (
-                            <button
-                              type="button"
-                              className="settings-btn"
-                              aria-expanded={summary?.id === batch.id}
-                              disabled={busy !== null}
-                              onClick={() => summary?.id === batch.id
-                                ? setSummary(null)
-                                : void act(batch.id, async () => {
-                                  const result = await requestActivityImport({ action: "report", batchId: batch.id });
-                                  if ("apps" in result) setSummary({ id: batch.id, apps: result.apps });
-                                })}
-                            >
-                              {t(summary?.id === batch.id ? "settings.importRecords.hideSummary" : "settings.importRecords.summary")}
-                            </button>
-                          )}
-                          <button type="button" className="settings-btn" disabled={busy !== null} onClick={() => setConfirming(batch.id)}>
-                            {t("settings.importRecords.remove")}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  {summary?.id === batch.id ? (
-                    <ul className="imported-record__summary">
-                      {summary.apps.map((app) => (
-                        <li key={app.app}>
-                          <span>{app.app}</span>
-                          <span>{formatLocalizedDuration(app.seconds, effectiveLanguage)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-          {message ? (
-            <p className={message.error ? "imported-records__message is-error" : "imported-records__message"} role={message.error ? "alert" : "status"}>
-              {t(message.key)}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+                    >
+                      {t(summary?.id === batch.id ? "settings.importRecords.hideSummary" : "settings.importRecords.summary")}
+                    </button>
+                  )}
+                  <button type="button" className="settings-btn danger settings-btn--danger-entry" disabled={busy !== null} onClick={() => setConfirming(batch.id)}>
+                    {t("settings.importRecords.remove")}
+                  </button>
+                </>
+              )}
+            </div>
+            {summary?.id === batch.id ? (
+              <ul className="imported-record__summary">
+                {summary.apps.map((app) => (
+                  <li key={app.app}>
+                    <span>{app.app}</span>
+                    <span>{formatLocalizedDuration(app.seconds, effectiveLanguage)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        );
+      })}
       <ModalPresence>
         {open ? (
           <ImportRecordsModal

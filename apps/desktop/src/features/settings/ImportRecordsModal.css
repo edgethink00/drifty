@@ -1,10 +1,10 @@
-/* Settings › Privacy & Data › Import records. One task per step: choose the
-   app, export and drop its file, check the preview, then open the imported day. */
+/* Settings › Privacy & Data › Import records. The shell, spacing, footer and
+   labelled rows come from the export and deletion dialogs beside it
+   (DeleteHistoryModal.css, styles/modal-chrome.css). Each step replaces the
+   body: choose the app, export and drop its file, check the preview, done. */
 .import-records-modal {
-  width: min(540px, calc(100vw - 48px));
   max-height: calc(100dvh - 48px);
-  display: flex;
-  flex-direction: column;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 .import-records-modal .modal-head__copy h2:focus {
@@ -13,6 +13,7 @@
 
 .import-records__body {
   display: grid;
+  align-content: start;
   gap: var(--space-4);
   min-height: 0;
   overflow: auto;
@@ -25,14 +26,25 @@
   margin: 0;
 }
 
+.import-quiet {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-setting-desc-size);
+  line-height: 1.45;
+}
+
+.import-quiet p {
+  margin: 0;
+}
+
 /* Source list: the whole row is the choice and leads straight to its steps. */
 .import-sources {
   margin: 0;
   padding: 0;
-  list-style: none;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  overflow: hidden;
+  list-style: none;
 }
 
 .import-sources li + li {
@@ -45,7 +57,7 @@
   align-items: center;
   gap: var(--space-3);
   width: 100%;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) 0.875rem;
   border: 0;
   background: transparent;
   color: inherit;
@@ -71,14 +83,14 @@
 }
 
 .import-source__name {
-  font-size: var(--text-md);
-  font-weight: 500;
   color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
 .import-source__detail {
-  font-size: var(--text-xs);
   color: var(--text-soft);
+  font-size: var(--type-setting-desc-size);
 }
 
 .import-source__chevron {
@@ -86,36 +98,19 @@
   color: var(--text-faint);
 }
 
-/* Export steps, then the drop target. */
+/* Export steps as a plain numbered list, then the drop target. */
 .import-steps {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: import-step;
+  padding-inline-start: 1.25rem;
+  color: var(--text);
   font-size: var(--text-sm);
   line-height: 1.45;
 }
 
-.import-steps li {
-  counter-increment: import-step;
-  display: grid;
-  grid-template-columns: 1.375rem minmax(0, 1fr);
-  gap: var(--space-2);
-}
-
-.import-steps li::before {
-  content: counter(import-step);
-  display: grid;
-  place-items: center;
-  width: 1.375rem;
-  height: 1.375rem;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--text) 7%, transparent);
+.import-steps li::marker {
   color: var(--text-soft);
-  font-size: var(--text-2xs);
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -123,9 +118,9 @@
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: var(--space-2);
-  min-height: 168px;
-  padding: var(--space-5) var(--space-4);
+  gap: var(--space-1);
+  min-height: 7.5rem;
+  padding: var(--space-4);
   border: 1.5px dashed var(--line-strong);
   border-radius: var(--radius-md);
   text-align: center;
@@ -137,53 +132,40 @@
   background: var(--accent-soft);
 }
 
-.import-drop__choose.modal-btn--ghost {
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--text);
-}
-
 .import-drop__icon {
+  margin-bottom: var(--space-1);
   color: var(--text-soft);
 }
 
 .import-drop__hint {
-  font-size: var(--text-sm);
   color: var(--text);
-}
-
-.import-drop__formats,
-.import-drop__status {
-  font-size: var(--text-xs);
-  color: var(--text-soft);
-}
-
-/* Preview: total, its spread over time, the busiest apps and the first record
-   for a quick time-zone check. */
-.import-preview__switched,
-.import-preview__empty {
-  margin: 0;
   font-size: var(--text-sm);
-  color: var(--text-soft);
 }
 
+.import-drop__formats {
+  color: var(--text-muted);
+  font-size: var(--type-setting-desc-size);
+}
+
+/* Preview: total, its spread over time, the busiest apps, then the file's
+   time zone and the first record to check it against. */
 .import-preview__summary {
   display: grid;
   gap: 2px;
 }
 
 .import-preview__summary strong {
+  color: var(--text);
   font-family: var(--font-display);
   font-size: var(--text-3xl);
-  font-weight: 600;
-  letter-spacing: -0.015em;
   font-variant-numeric: tabular-nums;
-  color: var(--text);
+  font-weight: 500;
+  letter-spacing: -0.015em;
 }
 
 .import-preview__summary span {
-  font-size: var(--text-sm);
   color: var(--text-soft);
+  font-size: var(--type-setting-desc-size);
 }
 
 .import-chart {
@@ -195,7 +177,6 @@
   align-items: flex-end;
   gap: 2px;
   height: 56px;
-  padding-bottom: 1px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -210,16 +191,13 @@
   display: flex;
   justify-content: space-between;
   margin-top: var(--space-1);
+  color: var(--text-muted);
   font-size: var(--text-2xs);
-  color: var(--text-soft);
   font-variant-numeric: tabular-nums;
 }
 
-.import-apps h3 {
+.import-apps > .modal-range-row__label {
   margin: 0 0 var(--space-2);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--text-soft);
 }
 
 .import-apps ul {
@@ -232,7 +210,7 @@
 
 .import-apps li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px 4.5rem;
+  grid-template-columns: minmax(0, 1fr) 7rem 4.75rem;
   align-items: center;
   gap: var(--space-3);
   font-size: var(--text-sm);
@@ -244,186 +222,63 @@
   white-space: nowrap;
 }
 
+/* The dashboard's ranked-usage bar (features/dashboard/dashboard.css). */
 .import-apps__meter {
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--text) 7%, transparent);
+  height: var(--space-1);
   overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg-2) 76%, transparent);
 }
 
 .import-apps__meter span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 62%, var(--gold)));
 }
 
 .import-apps__time {
-  text-align: right;
   color: var(--text-soft);
   font-variant-numeric: tabular-nums;
-}
-
-.import-time {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-  font-size: var(--text-xs);
-  line-height: 1.45;
-  color: var(--text-soft);
-}
-
-.import-time p {
-  margin: 0;
-}
-
-.import-time__zone {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-top: var(--space-1);
-}
-
-.import-time__zone select {
-  min-width: 0;
-  max-width: 60%;
-  padding: 0.3rem 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-}
-
-.import-time__zone select:focus {
-  border-color: var(--field-focus-border);
-  box-shadow: var(--field-focus-shadow);
-  outline: none;
-}
-
-.import-link {
-  appearance: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-}
-
-.import-link:focus-visible {
-  border-radius: var(--radius-xs);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  text-align: right;
 }
 
 .import-skipped {
   margin: 0;
   padding-inline-start: 1.1rem;
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  color: var(--text-soft);
-}
-
-.import-note {
-  margin: 0;
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  color: var(--text-soft);
-}
-
-.import-records-modal .modal-foot {
-  flex-shrink: 0;
-}
-
-/* Settings: imports that can still be opened or undone. */
-.settings-row.imported-records {
-  display: block;
-}
-
-.imported-records__title {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--text-soft);
-}
-
-.imported-records__list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.imported-record + .imported-record {
-  border-top: 1px solid var(--line);
-}
-
-.imported-record__row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-}
-
-.imported-record__copy {
-  display: grid;
-  flex: 1;
-  gap: 2px;
-  min-width: 0;
-}
-
-.imported-record__copy strong {
-  font-size: var(--text-sm);
-  font-weight: 500;
-}
-
-.imported-record__copy span {
+  color: var(--text-muted);
   font-size: var(--type-setting-desc-size);
-  color: var(--text-soft);
-  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
 }
 
-.imported-record__actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--space-2);
+/* Settings: each import is a row of its own, aligned with the rows around it. */
+.settings-row.imported-record {
+  flex-wrap: wrap;
 }
 
-.imported-record__actions .settings-btn {
-  width: auto;
-  min-width: 0;
-  padding-inline: var(--space-3);
+.content--settings .imported-record__actions .settings-btn {
+  min-width: 7.5rem;
 }
 
 .imported-record__summary {
   display: grid;
+  flex: 1 0 100%;
   gap: var(--space-1);
-  margin: 0 0 var(--space-2);
+  margin: 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--text) 4%, transparent);
+  font-size: var(--type-setting-desc-size);
   list-style: none;
-  font-size: var(--text-xs);
 }
 
 .imported-record__summary li {
   display: flex;
   justify-content: space-between;
   gap: var(--space-3);
-}
-
-.imported-records__message {
-  margin: var(--space-2) 0 0;
-  font-size: var(--type-setting-desc-size);
-  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
 }
 
 .imported-records__message.is-error {
-  color: var(--danger, var(--text));
+  color: var(--warn);
 }

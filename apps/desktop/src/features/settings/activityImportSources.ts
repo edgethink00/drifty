@@ -1,5 +1,7 @@
 import type { ActivityImportProvider } from "@drifty/domain";
 
+import { formatLocalizedDateRangeLabel, localDateKey } from "../../lib/formatting";
+import type { DisplayLanguage } from "../localization/languagePreference";
 import type { TranslationKey } from "../localization/translations";
 
 /** Apps whose exports Drifty reads. `timeline` sources restore calendar records; others keep app totals. */
@@ -22,6 +24,16 @@ export type ActivityImportSource = (typeof ACTIVITY_IMPORT_SOURCES)[number];
 
 export function activityImportSource(id: ActivityImportProvider): ActivityImportSource {
   return ACTIVITY_IMPORT_SOURCES.find((source) => source.id === id) ?? ACTIVITY_IMPORT_SOURCES[0];
+}
+
+/** The days an import covers in the app's date-range notation, naming the year outside the current one. */
+export function activityImportDateRange(start: string, end: string, language: DisplayLanguage): string {
+  const first = localDateKey(new Date(start));
+  // The end is the moment the last record stops: one ending at midnight belongs to the day before.
+  const last = localDateKey(new Date(Math.max(Date.parse(start), Date.parse(end) - 1)));
+  const thisYear = localDateKey(new Date()).slice(0, 4);
+  const withYear = first.slice(0, 4) !== thisYear || last.slice(0, 4) !== thisYear;
+  return formatLocalizedDateRangeLabel(first, last, language, { withYear });
 }
 
 /**

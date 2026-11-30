@@ -4,17 +4,20 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { ActivityImportPreview, ActivityImportProvider } from "@drifty/domain";
 
 import { ActionLabel } from "../../components/ActionLabel";
+import { KeyHint } from "../../components/KeyHint";
 import { ModalCloseButton } from "../../components/ModalCloseButton";
 import { requestActivityImport } from "../../lib/api/activityImportClient";
 import { isTauriRuntime } from "../../lib/api/shareCardClient";
 import { formatLocalizedDuration, localDateKey, localeForDisplayLanguage } from "../../lib/formatting";
 import { useAnchoredDialog } from "../../lib/useAnchoredDialog";
 import { useModalDismiss } from "../../lib/useModalDismiss";
+import { useModalSubmitShortcut } from "../../lib/useModalSubmitShortcut";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { TranslationKey } from "../localization/translations";
 import {
   ACTIVITY_IMPORT_SOURCES,
+  activityImportDateRange,
   activityImportErrorCode,
   activityImportErrorMessage,
   activityImportSource,
@@ -86,7 +89,6 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
   const [error, setError] = useState<TranslationKey | null>(null);
   const [notice, setNotice] = useState<TranslationKey | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [zonePicker, setZonePicker] = useState(false);
   const busyRef = useRef(false);
   const dialogRef = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -135,7 +137,6 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
     void run("read", async () => {
       const contents = decodeActivityImportFile(await read());
       const detected = detectActivityImportProvider(contents);
-      setZonePicker(false);
       await checkFile({
         provider: detected ?? provider,
         contents,
@@ -221,13 +222,8 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
     });
   }
 
-  const dateFormatter = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" });
-  function dateRange(start: string, end: string) {
-    const first = dateFormatter.format(new Date(start));
-    const last = dateFormatter.format(new Date(end));
-    return first === last ? first : first + " – " + last;
-  }
   const duration = (seconds: number) => formatLocalizedDuration(seconds, effectiveLanguage);
+  const dateRange = (start: string, end: string) => activityImportDateRange(start, end, effectiveLanguage);
 
   const heading = {
     source: { title: t("settings.importRecords.title"), lead: t("settings.importRecords.chooseLead") },
@@ -245,6 +241,19 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
     ? new Intl.DateTimeFormat(locale, { year: "numeric", month: "short" }).format(new Date(key + "-01T12:00:00"))
     : new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(key + "T12:00:00"));
 
+  const canOpenDate = source.timeline && Boolean(onOpenDate && imported?.start);
+  function openImportedDate() {
+    const start = imported?.start;
+    onClose();
+    if (start) onOpenDate?.(start);
+  }
+  // The footer's filled button, which ⌘/Ctrl+Enter also presses.
+  const primaryAction = step === "file" ? () => inputRef.current?.click()
+    : step === "preview" && preview && preview.count > 0 ? applyImport
+      : step === "done" && canOpenDate ? openImportedDate
+        : null;
+  useModalSubmitShortcut(dialogRef, "modEnter", () => primaryAction?.(), { disabled: !primaryAction || busy !== null });
+
   return (
     <div className="auth-modal__overlay" {...overlayDismiss}>
       <section
@@ -252,14 +261,14 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
         aria-labelledby="import-records-title"
         aria-modal="true"
         aria-busy={busy !== null}
-        className="auth-modal modal-shell import-records-modal"
-        data-modal-variant="standard"
+        className="auth-modal modal-shell delete-history-modal import-records-modal"
+        data-modal-variant="compact"
         data-step={step}
         role="dialog"
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
       >
-        <ModalCloseButton disabled={busy !== null} label={t("settings.deleteHistory.close")} onClick={onClose} />
+        <ModalCloseButton disabled={busy !== null} label={t("settings.deleteHistory.cancel")} onClick={onClose} />
         <div className="modal-head">
           <div className="modal-head__copy">
             <h2 ref={headingRef} id="import-records-title" tabIndex={-1}>{heading.title}</h2>
@@ -303,7 +312,6 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
               <div
                 className="import-drop"
                 data-dragging={dragging ? "true" : undefined}
-                data-busy={busy === "read" ? "true" : undefined}
                 onDragOver={(event) => {
                   if (isTauriRuntime() || !event.dataTransfer.types.includes("Files")) return;
                   event.preventDefault();
@@ -320,20 +328,11 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
                   if (file) chooseFile(file);
                 }}
               >
-                {busy === "read" ? (
-                  <span className="import-drop__status" role="status">{t("settings.importRecords.reading")}</span>
-                ) : (
-                  <>
-                    <svg className="import-drop__icon" viewBox="0 0 24 24" width={22} height={22} aria-hidden="true">
-                      <path d="M12 15V4m0 0-4 4m4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                    <span className="import-drop__hint">{t("settings.importRecords.dropHint")}</span>
-                    <button className="modal-btn modal-btn--ghost import-drop__choose" type="button" onClick={() => inputRef.current?.click()}>
-                      {t("settings.importRecords.choose")}
-                    </button>
-                    <span className="import-drop__formats">{source.formats}</span>
-                  </>
-                )}
+                <svg className="import-drop__icon" viewBox="0 0 24 24" width={20} height={20} aria-hidden="true">
+                  <path d="M12 15V4m0 0-4 4m4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span className="import-drop__hint">{t("settings.importRecords.dropHint")}</span>
+                <span className="import-drop__formats">{source.formats}</span>
                 <input
                   hidden
                   ref={inputRef}
@@ -353,10 +352,10 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
           {step === "preview" && checked && preview && chart ? (
             <>
               {checked.switched ? (
-                <p className="import-preview__switched">{t("settings.importRecords.detected", { source: source.name })}</p>
+                <p className="import-quiet">{t("settings.importRecords.detected", { source: source.name })}</p>
               ) : null}
               {preview.count === 0 ? (
-                <p className="import-preview__empty">{t("settings.importRecords.nothing")}</p>
+                <p className="import-quiet">{t("settings.importRecords.nothing")}</p>
               ) : (
                 <>
                   <div className="import-preview__summary">
@@ -388,7 +387,7 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
                   ) : null}
                   {preview.apps.length > 0 ? (
                     <section className="import-apps" aria-labelledby="import-apps-title">
-                      <h3 id="import-apps-title">{t("settings.importRecords.topApps")}</h3>
+                      <p id="import-apps-title" className="modal-range-row__label">{t("settings.importRecords.topApps")}</p>
                       <ul>
                         {preview.apps.map((app) => (
                           <li key={app.app}>
@@ -404,8 +403,23 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
                   ) : null}
                 </>
               )}
+              {preview.zoneAssumed ? (
+                <div className="modal-range-row">
+                  <label className="modal-range-row__label" htmlFor="import-records-zone">{t("settings.importRecords.timezone")}</label>
+                  <select
+                    id="import-records-zone"
+                    className="settings-select modal-range-row__select"
+                    value={checked.timezone}
+                    disabled={busy !== null}
+                    onChange={(event) => changeZone(event.target.value)}
+                  >
+                    {timeZones(checked.timezone).map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+                  </select>
+                </div>
+              ) : null}
               {preview.first || preview.zoneAssumed ? (
-                <div className="import-time">
+                <div className="import-quiet">
+                  {preview.zoneAssumed ? <p>{t("settings.importRecords.zoneAssumed", { zone: checked.timezone })}</p> : null}
                   {preview.first ? (
                     <p>
                       {t("settings.importRecords.firstRecord", {
@@ -413,24 +427,6 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
                         app: preview.first.app,
                       })}
                     </p>
-                  ) : null}
-                  {preview.zoneAssumed ? (
-                    <p>
-                      {t("settings.importRecords.zoneAssumed", { zone: checked.timezone })}{" "}
-                      {zonePicker ? null : (
-                        <button type="button" className="import-link" disabled={busy !== null} onClick={() => setZonePicker(true)}>
-                          {t("settings.importRecords.zoneChange")}
-                        </button>
-                      )}
-                    </p>
-                  ) : null}
-                  {preview.zoneAssumed && zonePicker ? (
-                    <label className="import-time__zone">
-                      <span>{t("settings.importRecords.timezone")}</span>
-                      <select value={checked.timezone} disabled={busy !== null} onChange={(event) => changeZone(event.target.value)}>
-                        {timeZones(checked.timezone).map((zone) => <option key={zone} value={zone}>{zone}</option>)}
-                      </select>
-                    </label>
                   ) : null}
                 </div>
               ) : null}
@@ -442,7 +438,7 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
                 </ul>
               ) : null}
               {preview.count > 0 ? (
-                <p className="import-note">
+                <p className="import-quiet">
                   {source.timeline ? t("settings.importRecords.calendarNote") : t("settings.importRecords.summaryNote")}
                 </p>
               ) : null}
@@ -454,7 +450,7 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
               <div className="import-preview__summary">
                 <strong>{duration(imported.seconds)}</strong>
               </div>
-              <p className="import-note">
+              <p className="import-quiet">
                 {source.timeline ? t("settings.importRecords.calendarNote") : t("settings.importRecords.summaryNote")}
               </p>
             </>
@@ -464,66 +460,60 @@ export function ImportRecordsModal({ onClose, onChanged, onOpenDate }: ImportRec
           {notice ? <p className="auth-modal__success" role="status">{t(notice)}</p> : null}
         </div>
 
-        {step === "source" ? null : (
-          <div className="modal-foot">
-            {step === "file" || step === "preview" ? (
-              <span className="modal-foot__start">
-                <button
-                  type="button"
-                  className="modal-btn modal-btn--ghost"
-                  disabled={busy !== null}
-                  onClick={() => {
-                    setError(null);
-                    setStep(step === "preview" ? "file" : "source");
-                  }}
-                >
-                  {step === "preview" ? t("settings.importRecords.otherFile") : t("settings.importRecords.back")}
-                </button>
-              </span>
-            ) : null}
-            {step === "preview" && preview && preview.count > 0 ? (
-              <>
-                <button type="button" className="modal-btn modal-btn--primary" disabled={busy !== null} onClick={applyImport}>
-                  <ActionLabel busy={busy === "apply"} busyLabel={t("settings.importRecords.applying")}>
-                    {t("settings.importRecords.importCount", { count: preview.count.toLocaleString(locale) })}
-                  </ActionLabel>
-                </button>
-              </>
-            ) : null}
-            {step === "done" ? (
-              <>
-                <span className="modal-foot__start">
-                  <button type="button" className="modal-btn modal-btn--ghost" disabled={busy !== null} onClick={undoImport}>
-                    <ActionLabel busy={busy === "undo"} busyLabel={t("settings.importRecords.undo")}>{t("settings.importRecords.undo")}</ActionLabel>
-                  </button>
-                </span>
-                {source.timeline && onOpenDate && imported?.start ? (
-                  <>
-                    <button type="button" className="modal-btn modal-btn--ghost" disabled={busy !== null} onClick={onClose}>
-                      {t("settings.deleteHistory.close")}
-                    </button>
-                    <button
-                      type="button"
-                      className="modal-btn modal-btn--primary"
-                      disabled={busy !== null}
-                      onClick={() => {
-                        const start = imported.start;
-                        onClose();
-                        if (start) onOpenDate(start);
-                      }}
-                    >
-                      {t("settings.importRecords.openDate")}
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" className="modal-btn modal-btn--primary" disabled={busy !== null} onClick={onClose}>
-                    {t("settings.deleteHistory.close")}
-                  </button>
-                )}
-              </>
-            ) : null}
-          </div>
-        )}
+        <div className="modal-foot">
+          {step === "file" || step === "preview" ? (
+            <span className="modal-foot__start">
+              <button
+                type="button"
+                className="modal-btn modal-btn--ghost"
+                disabled={busy !== null}
+                onClick={() => {
+                  setError(null);
+                  setStep(step === "preview" ? "file" : "source");
+                }}
+              >
+                {step === "preview" ? t("settings.importRecords.otherFile") : t("settings.importRecords.back")}
+              </button>
+            </span>
+          ) : null}
+          {step === "done" ? (
+            <span className="modal-foot__start">
+              <button type="button" className="modal-btn modal-btn--ghost" disabled={busy !== null} onClick={undoImport}>
+                <ActionLabel busy={busy === "undo"} busyLabel={t("settings.importRecords.undo")}>{t("settings.importRecords.undo")}</ActionLabel>
+              </button>
+            </span>
+          ) : null}
+          {step === "source" ? <span className="modal-foot__note">{t("settings.importRecords.localOnly")}</span> : null}
+          <button
+            type="button"
+            className={primaryAction || step !== "done" ? "modal-btn modal-btn--ghost" : "modal-btn modal-btn--primary"}
+            disabled={busy !== null}
+            onClick={onClose}
+          >
+            {step === "done" ? t("settings.deleteHistory.close") : t("settings.deleteHistory.cancel")}
+            <KeyHint shortcut="escape" />
+          </button>
+          {step === "file" ? (
+            <button type="button" className="modal-btn modal-btn--primary" aria-busy={busy === "read"} disabled={busy !== null} onClick={() => inputRef.current?.click()}>
+              <ActionLabel busy={busy === "read"} busyLabel={t("settings.importRecords.reading")}>{t("settings.importRecords.choose")}</ActionLabel>
+              <KeyHint shortcut="modEnter" />
+            </button>
+          ) : null}
+          {step === "preview" && preview && preview.count > 0 ? (
+            <button type="button" className="modal-btn modal-btn--primary" aria-busy={busy === "apply"} disabled={busy !== null} onClick={applyImport}>
+              <ActionLabel busy={busy === "apply"} busyLabel={t("settings.importRecords.applying")}>
+                {t("settings.importRecords.importCount", { count: preview.count.toLocaleString(locale) })}
+              </ActionLabel>
+              <KeyHint shortcut="modEnter" />
+            </button>
+          ) : null}
+          {step === "done" && canOpenDate ? (
+            <button type="button" className="modal-btn modal-btn--primary" disabled={busy !== null} onClick={openImportedDate}>
+              {t("settings.importRecords.openDate")}
+              <KeyHint shortcut="modEnter" />
+            </button>
+          ) : null}
+        </div>
       </section>
     </div>
   );
