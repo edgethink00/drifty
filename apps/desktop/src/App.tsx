@@ -148,7 +148,7 @@ import { consumePostUpdateRelaunchFocusPending, fallbackUpdatePolicy } from "./f
 import { useDeveloperPreReleaseUpdateController } from "./features/updates/useDeveloperPreReleaseUpdateController";
 import { AppStatusNotice, buildLatestBuildStatusNotice, buildManualUpdateStatusNotice } from "./features/updates/AppUpdateStatusNotice";
 import { trackerClient } from "./lib/api/trackerClient";
-import { isTrackerDatabaseUnavailable } from "./lib/api/trackerErrors";
+import { isTrackerDatabaseUnavailable, retryTrackerDatabaseRead } from "./lib/api/trackerErrors";
 import { accessibilityClient } from "./lib/api/accessibilityClient";
 import type { HostPlatform } from "./lib/api/accessibilityClient";
 import { shouldUsePreviewData } from "./lib/api/previewData";
@@ -9676,10 +9676,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     }
 
     let cancelled = false;
-    void Promise.all([
-      trackerClient.getProjectAssignments?.(dashboardProjectRange) ?? Promise.resolve<ProjectAssignmentRecord[]>([]),
-      trackerClient.getProjectWindowAssignments?.(dashboardProjectRange) ?? Promise.resolve([]),
-    ]).then(([assignments, windowAssignments]) => {
+    void retryTrackerDatabaseRead(
+      () => Promise.all([
+        trackerClient.getProjectAssignments?.(dashboardProjectRange) ?? Promise.resolve<ProjectAssignmentRecord[]>([]),
+        trackerClient.getProjectWindowAssignments?.(dashboardProjectRange) ?? Promise.resolve([]),
+      ]),
+      () => !cancelled,
+    ).then(([assignments, windowAssignments]) => {
       if (cancelled) return;
       setDashboardProjectAssignmentLoad({
         key: dashboardProjectRangeKey,

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { compactTimelineMetadataKeys, trackerClientInvokeCommands, type ActivitySegment, type TrackerClientCommand, type CompactTimelineMetadata } from "@drifty/domain";
 import { buildLiveWatcherSnapshot, buildWatcherSnapshot } from "../../features/companion/watcherData";
-import { isTrackerDatabaseUnavailable } from "./trackerErrors";
+import { isTrackerDatabaseUnavailable, retryTrackerDatabaseRead, TrackerInvokeError } from "./trackerErrors";
 
 const { invoke } = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -124,6 +124,25 @@ const trackerClientInvokeCommandLiterals: readonly TrackerClientCommand[] = [
 ];
 
 describe("database availability boundary", () => {
+  it("gives a rejected read exactly one retry and leaves unrelated errors alone", async () => {
+    vi.useFakeTimers();
+    try {
+      const unavailable = new TrackerInvokeError("tracker_get_project_window_assignments", "tracker_database_unavailable");
+      const unexpected = new TrackerInvokeError("tracker_get_project_window_assignments", "database is locked");
+      const read = vi.fn<() => Promise<unknown>>().mockRejectedValue(unavailable);
+      const rejection = expect(retryTrackerDatabaseRead(read, () => true)).rejects.toBe(unavailable);
+      await vi.advanceTimersByTimeAsync(45_000);
+      await rejection;
+      expect(read).toHaveBeenCalledTimes(2);
+
+      read.mockClear().mockRejectedValue(unexpected);
+      await expect(retryTrackerDatabaseRead(read, () => true)).rejects.toBe(unexpected);
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("preserves only documented capture health and failure reasons", async () => {
     Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
     try {
@@ -150,6 +169,16 @@ describe("database availability boundary", () => {
       await expect(trackerClient.getTimeline({ day: "2026-11-09" }).catch(isTrackerDatabaseUnavailable)).resolves.toBe(true);
       invoke.mockRejectedValueOnce("tracker_database_unavailable");
       await expect(trackerClient.getClassificationRules().catch(isTrackerDatabaseUnavailable)).resolves.toBe(true);
+      const range = { day: "2026-11-09" };
+      for (const read of [
+        trackerClient.getActivityBlockLabels,
+        trackerClient.getActivityTimelineCards,
+        trackerClient.getProjectAssignments,
+        trackerClient.getProjectWindowAssignments,
+      ]) {
+        invoke.mockRejectedValueOnce("tracker_database_unavailable");
+        await expect(read!(range).catch(isTrackerDatabaseUnavailable)).resolves.toBe(true);
+      }
       invoke.mockRejectedValueOnce("tracker_database_unavailable extra text");
       await expect(trackerClient.getLiveTail({}).catch(isTrackerDatabaseUnavailable)).resolves.toBe(false);
     } finally {
