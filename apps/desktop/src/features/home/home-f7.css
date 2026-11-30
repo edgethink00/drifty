@@ -107,3 +107,38 @@ button.h7-part { appearance: none; width: 100%; border-left: 0; border-right: 0;
 :root[data-theme="dark"] .h7--t2 .hf-voice__open .hf-voice__body { color: var(--text-soft); }
 :root[data-theme="dark"] .h7--t2 .hf-voice__open .hf-voice__title { color: var(--text); }
 
+
+/* Content variations (owner review 2026-11-30). Same blocks, same spacing; only the parts differ. */
+.h7--t1 .h7-line, .h7--t2 .h7-line { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.h7-head--sub { margin-top: var(--space-3); margin-bottom: 0; }
+
+/* What the time went to: rows without a clock, a thin share bar under each title. */
+.h7-row--item { grid-template-columns: minmax(0, 1fr) auto; }
+.h7-row__what > .h7-row__stack { flex: 1 1 auto; width: auto; height: auto; display: grid; gap: var(--space-1); min-width: 0; }
+.h7-share { display: block; height: 3px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text) 6%, transparent); overflow: hidden; }
+.h7-share > span { display: block; height: 100%; border-radius: inherit; }
+.h7-share--focus > span { background: var(--flow-tone-focus); }
+.h7-share--drift > span { background: var(--flow-tone-drift); }
+
+/* Today hour by hour: focus under drift, the usual weekday as a short mark. */
+.h7-hours { position: relative; height: 7.5rem; margin-top: var(--space-3); }
+.h7-hours .wt-cols { height: 100%; }
+.h7-hours__zone { position: relative; }
+.h7-hours__bar { width: clamp(0.5rem, 62%, 1.5rem); min-height: 0; }
+.h7-usual { position: absolute; left: 50%; width: clamp(0.75rem, 80%, 1.9rem); transform: translateX(-50%); border-top: 2px solid color-mix(in srgb, var(--text-soft) 70%, transparent); }
+.h7-usual-key { display: inline-block; width: 10px; margin-right: var(--space-1); vertical-align: middle; border-top: 2px solid color-mix(in srgb, var(--text-soft) 70%, transparent); }
+
+/* The week inside the figures block. */
+.h7-week--part { gap: var(--space-4); }
+
+/* A medal and its bar, no words. */
+.h7-badge { appearance: none; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); width: 100%; cursor: pointer; }
+.h7-badge .h7-bar { margin: 0; }
+
+
+/* Item rows: a fixed duration column, so every share bar ends at the same x. */
+.h7-row--item { grid-template-columns: minmax(0, 1fr) 4.5rem; }
+.h7-row--item .h7-row__dur { text-align: right; }
+/* With a full day list (six rows) the two columns now end on one line. */
+.h7-plot { height: 9.5rem; }
+

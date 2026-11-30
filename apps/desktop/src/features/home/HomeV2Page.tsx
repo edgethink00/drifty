@@ -8,7 +8,7 @@ import type { AchievementItem } from "../achievements/useAchievements";
 import { BASELINE_WEEKS, buildHomeModel } from "./homeModel";
 import type { HomeLang } from "./homeCards";
 import { FlowDsHome } from "./homeFlowDs";
-import { F7Home, F7_TONES, type F7Tone } from "./homeF7";
+import { F7Home, F7_CONTENTS, F7_TONES, type F7Content, type F7Tone } from "./homeF7";
 import { VOICE_VARIANTS, type VoiceVariant } from "./homeVoice";
 import { STORY_VARIANTS, type StoryVariant } from "./homeStories";
 
@@ -53,6 +53,12 @@ function previewTone(): F7Tone {
   return tone && F7_TONES.includes(tone) ? tone : "t1";
 }
 
+function previewContent(): F7Content {
+  if (typeof window === "undefined") return "c1";
+  const content = new URLSearchParams(window.location.search).get("homeContent") as F7Content | null;
+  return content && F7_CONTENTS.includes(content) ? content : "c1";
+}
+
 function asOfFor(clock: string | null, today: string, startOfDayMinutes: number, nowMs: number): number {
   if (!clock) return nowMs;
   const [hours, minutes] = clock.split(":").map(Number);
@@ -84,6 +90,7 @@ export function HomeV2Page({ loadHistory, recentSegments, classificationOptions,
   const story = useMemo(previewStory, []);
   const layout = useMemo(previewLayout, []);
   const tone = useMemo(previewTone, []);
+  const content = useMemo(previewContent, []);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
@@ -111,7 +118,7 @@ export function HomeV2Page({ loadHistory, recentSegments, classificationOptions,
   if (!model) {
     return <div className="page hf"><p className="hf-sub">{failed === key ? COPY[lang].failed : COPY[lang].loading}</p></div>;
   }
-  if (layout === "flow7") return <F7Home tone={tone} model={model} lang={lang} appIcons={appIcons} achievements={achievements} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} onOpenAchievements={onOpenAchievements} onAsk={onAsk} />;
+  if (layout === "flow7") return <F7Home tone={tone} content={content} model={model} lang={lang} appIcons={appIcons} achievements={achievements} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} onOpenAchievements={onOpenAchievements} onAsk={onAsk} />;
   return <FlowDsHome voice={voice} story={story} model={model} lang={lang} appIcons={appIcons} achievements={achievements} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} onOpenAchievements={onOpenAchievements} onAsk={onAsk} />;
 }
 
