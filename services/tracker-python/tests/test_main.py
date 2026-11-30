@@ -116,6 +116,87 @@ class BrowserContentSettingsFailureTests(unittest.TestCase):
 
 
 class TrackerMainTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "requires the Windows read-only file attribute")
+    def test_cold_rule_and_project_reads_work_on_readonly_database(self) -> None:
+        with temp_dir_closing_databases() as tmp:
+            path = Path(tmp) / "tracker.sqlite3"
+            db = TrackerDatabase(path, perform_maintenance=False)
+            project = db.save_project({"name": "Fixture project"})
+            rule = db.save_classification_rule({
+                "targetKind": "app", "targetValue": "fixture.app",
+                "category": "Work", "productivity": "focus",
+            })
+            started_at = "2026-11-30T09:00:00+00:00"
+            ended_at = "2026-11-30T09:05:00+00:00"
+            db.insert_segment({
+                "started_at": started_at, "ended_at": ended_at, "duration_seconds": 300, "app_name": "Fixture editor",
+            })
+            with db.connect() as connection:
+                segment_id = connection.execute("SELECT id FROM activity_segments").fetchone()["id"]
+            db.save_project_assignments([{"segmentId": segment_id, "projectId": project["id"]}])
+            db.save_project_window_assignments([{
+                "windowId": "fixture-window", "windowStartedAt": started_at, "windowEndedAt": ended_at,
+                "durationSeconds": 300, "projectId": project["id"],
+                "segmentOverlaps": [{"segmentId": str(segment_id), "durationSeconds": 300}],
+            }])
+            assignments = db.get_project_assignments()
+            window_assignments = db.get_project_window_assignments()
+            self.assertEqual(len(assignments), 1)
+            self.assertEqual(len(window_assignments), 1)
+            db.close()
+            with closing(sqlite3.connect(path)) as connection:
+                self.assertEqual(connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0], "delete")
+            original_bytes = path.read_bytes()
+            original_inode = path.stat().st_ino
+            with patch.object(tracker_main, "DB_PATH", path), patch.object(tracker_main, "_DATABASE_CACHE", None):
+                path.chmod(stat.S_IREAD)
+                try:
+                    self.assertEqual(tracker_main.get_classification_rules({})["data"], [rule])
+                    self.assertEqual(tracker_main.get_projects({})["data"], [project])
+                    self.assertEqual(tracker_main.get_project_assignments({})["data"], assignments)
+                    self.assertEqual(tracker_main.get_project_window_assignments({})["data"], window_assignments)
+                    self.assertIsNone(tracker_main._DATABASE_CACHE)
+                    with self.assertRaises(sqlite3.OperationalError) as raised:
+                        tracker_main.save_project({"name": "Must remain unwritten"})
+                    self.assertEqual(raised.exception.sqlite_errorcode, sqlite3.SQLITE_READONLY)
+                    self.assertEqual(path.read_bytes(), original_bytes)
+                    self.assertEqual(path.stat().st_ino, original_inode)
+                finally:
+                    path.chmod(stat.S_IREAD | stat.S_IWRITE)
+                self.assertTrue(tracker_main.save_project({"name": "Writable again"})["ok"])
+                self.assertEqual(path.stat().st_ino, original_inode)
+
+    @unittest.skipUnless(sys.platform == "win32", "requires the Windows read-only file attribute")
+    def test_serve_reopens_a_readonly_wal_connection_for_the_next_request(self) -> None:
+        with temp_dir_closing_databases() as tmp:
+            path = Path(tmp) / "tracker.sqlite3"
+            db = TrackerDatabase(path, perform_maintenance=False)
+            saved = db.save_project({"name": "Original project"})
+            db.close()
+            inode = path.stat().st_ino
+
+            def requests():
+                yield json.dumps({"id": 1, "command": "get_projects"})
+                yield json.dumps({"id": 2, "command": "save_project", "payload": {"name": "Rejected project"}})
+                path.chmod(stat.S_IREAD | stat.S_IWRITE)
+                yield json.dumps({"id": 3, "command": "save_project", "payload": {"name": "Explicit retry"}})
+                yield json.dumps({"id": 4, "command": "get_projects"})
+
+            output = io.StringIO()
+            with patch.object(tracker_main, "DB_PATH", path), patch.object(
+                tracker_main, "_DATABASE_CACHE", None
+            ), patch.object(sys, "stdin", requests()), patch.object(sys, "stdout", output):
+                path.chmod(stat.S_IREAD)
+                try:
+                    tracker_main.serve()
+                finally:
+                    path.chmod(stat.S_IREAD | stat.S_IWRITE)
+            replies = [json.loads(line) for line in output.getvalue().splitlines()]
+            self.assertEqual([reply["ok"] for reply in replies], [True, False, True, True])
+            self.assertEqual(replies[0]["data"], [saved])
+            self.assertEqual({project["name"] for project in replies[3]["data"]}, {"Original project", "Explicit retry"})
+            self.assertEqual(path.stat().st_ino, inode)
+
     def test_requests_do_not_bootstrap_another_database_while_capture_is_unconfirmed(self) -> None:
         commands = (
             ("get_live_tail", {"day": "2026-11-08"}),
