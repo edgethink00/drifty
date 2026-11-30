@@ -628,6 +628,14 @@
 
 .chat-answer__guide {
   align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+}
+
+.chat-answer__guide-arrow {
+  color: var(--text-muted);
 }
 
 .chat-composer {

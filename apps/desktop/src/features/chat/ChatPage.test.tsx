@@ -571,7 +571,7 @@ describe("Chat page", () => {
     render(<LocalizationTestProvider language="en"><ChatPage client={client} onOpenGuide={onOpenGuide} /></LocalizationTestProvider>);
     const input = await screen.findByLabelText("Ask about your records…");
     await waitFor(() => expect((screen.getByRole("button", { name: "Today so far" }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.change(input, { target: { value: "Can the pet close Instagram Reels?" } });
+    fireEvent.change(input, { target: { value: "Can the pet close short videos in my browser?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(pending).toHaveLength(1));
     expect(pending[0].request.instructions).toContain("Automatic close lives in Settings");
@@ -579,9 +579,40 @@ describe("Chat page", () => {
       pending[0].onLine(message("guide", "Automatic close can close Reels when enabled.\n" + FENCE + "drifty-result\nautomatic_close\n" + FENCE));
       pending[0].finish({ code: 0, cancelled: false, stderrTail: "" });
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Open Companion & Alerts" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open Automatic close settings" }));
     expect(onOpenGuide).toHaveBeenCalledWith("automatic_close");
     expect(screen.queryByText("automatic_close")).toBeNull();
+  });
+
+  it.each(["cloud", "codex", "claude"])("answers a settings-state question locally with %s selected", async (connection) => {
+    window.localStorage.setItem(CHAT_CONNECTION_STORAGE_KEY, connection);
+    window.localStorage.setItem(CHAT_IMPROVEMENT_PREFERENCE_STORAGE_KEY, "1");
+    const { client, pending } = fakeClient(BOTH_INSTALLED);
+    const onOpenGuide = vi.fn();
+    const cloudInvoke = vi.fn(async (_body: Record<string, unknown>) => ({ status: 503, data: {} }));
+    render(<LocalizationTestProvider language="en">
+      <ChatPage client={client} cloudInvoke={cloudInvoke} onOpenGuide={onOpenGuide}
+        automaticClose={{ mode: "session", phase: null, enabledNow: false, quietHours: false, trackingPaused: false }} />
+    </LocalizationTestProvider>);
+    const input = await screen.findByLabelText("Ask about your records…");
+    fireEvent.change(input, { target: { value: "Is automatic close on right now?" } });
+    const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    fireEvent.click(send);
+    expect(await screen.findByText(/No focus session is running right now/)).toBeTruthy();
+    expect(pending).toHaveLength(0);
+    expect(cloudInvoke.mock.calls.every(([body]) => body?.action === "status")).toBe(true);
+    const guide = screen.getByRole("button", { name: "Open Automatic close settings" });
+    expect(onOpenGuide).not.toHaveBeenCalled();
+    fireEvent.click(guide);
+    expect(onOpenGuide).toHaveBeenCalledWith("automatic_close");
+    if (connection !== "codex") return;
+    fireEvent.change(input, { target: { value: "What did I do yesterday?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0].request.prompt).toBe("What did I do yesterday?");
+    expect(pending[0].request.instructions).not.toContain("Is automatic close on right now?");
+    act(() => pending[0].finish({ code: 0, cancelled: false, stderrTail: "" }));
   });
 
   it("explains a Claude Code organization restriction even though the CLI is installed", async () => {

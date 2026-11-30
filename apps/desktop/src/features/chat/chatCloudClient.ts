@@ -174,7 +174,7 @@ const HISTORY_QUESTION_CHARS = 20_000;
 /** Earlier finished turns as plain user/assistant text, the way the CLI prompt carries them. */
 export function chatCloudHistory(history: readonly ChatTurn[]): CloudMessage[] {
   return history
-    .filter((turn) => turn.status === "done" && turn.answer.trim())
+    .filter((turn) => !turn.localHelp && turn.status === "done" && turn.answer.trim())
     .slice(-6)
     .flatMap((turn): CloudMessage[] => [
       { role: "user", content: "Question time: " + (turn.referenceTime ?? turn.startedAt) + "\n" + (turn.prompt ?? turn.question).trim().slice(0, HISTORY_QUESTION_CHARS) },
@@ -300,7 +300,7 @@ export type ChatTurnRecordInput = {
  */
 export async function recordChatTurn(input: ChatTurnRecordInput, invoke: Invoke = defaultInvoke): Promise<boolean> {
   const { turn } = input;
-  if (turn.status === "running" || turn.memorySensitive || turn.tools.some((tool) => /^(?:mcp__drifty__)?memory_(search|source|recent|wiki)$/.test(tool.name))) return false;
+  if (turn.status === "running" || turn.localHelp || turn.memorySensitive || turn.tools.some((tool) => /^(?:mcp__drifty__)?memory_(search|source|recent|wiki)$/.test(tool.name))) return false;
   try {
     const { status } = await invoke({
       action: "record",

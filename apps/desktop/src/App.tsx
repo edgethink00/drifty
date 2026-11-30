@@ -398,6 +398,8 @@ import {
 import { usePendingActivityDeletion } from "./features/dashboard/pendingActivityDeletion";
 import { DeleteHistoryModal } from "./features/settings/DeleteHistoryModal";
 import { PrivacySettingsSection } from "./features/settings/PrivacySettingsSection";
+import { ExportRecordsModal } from "./features/settings/ExportRecordsModal";
+import type { ChatGuide } from "./features/chat/chatOutcome";
 import { useScreenContextAccount } from "./features/screen-context/useScreenContextAccount";
 import type { ScreenContextClient } from "./features/screen-context/screenContextClient";
 import { ScreenEvidenceContext } from "./features/screen-context/ScreenEvidenceContext";
@@ -3296,6 +3298,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const dayRecordVisible = isDailyRecordPreviewActive && dayRecordOpen && !dayNotePageOpen;
   const [chatOpen, setChatOpen] = useState(chatPreviewForced);
   const chatVisible = chatOpen && !dayNotePageOpen && !dayRecordVisible;
+  const [chatExportOpen, setChatExportOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState<string | null>(null);
   // Work memory lives with screen recording on macOS and opens only with its Dev-mode
   // beta. Browser review (preview data mode) uses a synthetic stand-in; dev links can
@@ -6075,6 +6078,19 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     }
     setChatOpen(true);
   }, [activeTab, navigateToTab]);
+  const openChatGuide = (guide: ChatGuide) => {
+    if (guide === "export_records") {
+      setChatExportOpen(true);
+      return;
+    }
+    setChatOpen(false);
+    openCompanionNotificationSettings();
+    const setting = SETTINGS_SEARCH_ENTRIES.find((entry) => entry.id === "settings.notifications.extreme");
+    if (setting) settingsSearchNavigateRef.current?.(setting);
+  };
+  useEffect(() => {
+    if (!chatVisible) setChatExportOpen(false);
+  }, [chatVisible]);
   const openMemorySettings = useCallback(() => {
     setMemoryOpen(false);
     setSettingsSection("memory");
@@ -12699,7 +12715,20 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         ) : null}
         {chatVisible ? (
           <Suspense fallback={null}>
-            <LazyChatPage screenContextClient={screenContextClient} memory={memoryClient !== null} initialDraft={chatDraft ?? undefined} onOpenGuide={(guide) => { setChatOpen(false); if (guide === "automatic_close") openCompanionNotificationSettings(); else { setSettingsSection("privacy"); navigateToTab("settings"); } }} projects={projectClassification.projects.filter((project) => project.status === "active").map(({ id, name }) => ({ id, name }))} />
+            <LazyChatPage
+              screenContextClient={screenContextClient}
+              memory={memoryClient !== null}
+              initialDraft={chatDraft ?? undefined}
+              onOpenGuide={openChatGuide}
+              automaticClose={{
+                mode: automaticCloseShownMode,
+                phase: focusCat.phase,
+                enabledNow: automaticCloseRuntimeEnabled,
+                quietHours: quietHoursActive && !focusCat.quietHoursBypassed,
+                trackingPaused: trackerPauseIntentRef.current,
+              }}
+              projects={projectClassification.projects.filter((project) => project.status === "active").map(({ id, name }) => ({ id, name }))}
+            />
           </Suspense>
         ) : null}
         {memoryVisible && memoryClient ? (
@@ -13569,6 +13598,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         />
       ) : null}</ModalPresence>
 
+      <ModalPresence>{chatVisible && chatExportOpen ? <ExportRecordsModal deviceLabelById={remoteDeviceLabelById} onClose={() => setChatExportOpen(false)} /> : null}</ModalPresence>
       <ModalPresence>{authModalOpen ? <AuthModal intent={authModalIntent} onClose={handleCloseAuthModal} showGoogleSignIn={authModalShowsGoogle} /> : null}</ModalPresence>
       <ModalPresence>{promoHandoffAccountDialog}</ModalPresence>
 
