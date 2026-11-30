@@ -62,7 +62,8 @@ it.each([false, true])("keeps the eight-call window and accepts an earlier final
   });
   expect(calls).toHaveLength(early ? 6 : 8);
   expect(runTool).toHaveBeenCalledTimes(early ? 5 : 7);
-  expect(calls.at(-1)?.finalize).toBe(early ? undefined : true);
-  if (!early) expect(JSON.stringify(calls.at(-1)?.messages)).toContain("Finish now from the results already available");
+  const finalCall = calls[calls.length - 1];
+  expect(finalCall.finalize).toBe(early ? undefined : true);
+  if (!early) expect(JSON.stringify(finalCall.messages)).toContain("Finish now from the results already available");
   expect(result).toMatchObject({ charged: 12, limited: true, answer: "The checked records show 100 minutes." });
 });
