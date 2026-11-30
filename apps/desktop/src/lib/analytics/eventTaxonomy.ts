@@ -147,7 +147,7 @@ export const CHAT_ATTEMPT_LOOKUPS = ["not_requested", "available", "empty", "una
 export const CHAT_ATTEMPT_ERRORS = [
   "record_connection", "not_installed", "sign_in", "model", "organization", "provider",
   "sign_in_required", "full_account_required", "plan_required", "model_not_in_plan", "credits_exhausted",
-  "credits_low_for_model", "model_unavailable", "turn_budget", "too_many_steps", "remote_error",
+  "credits_low_for_model", "model_unavailable", "too_many_steps", "remote_error",
 ] as const;
 export const CLOUD_AUTH_ACTIONS = ["sign_in_started", "sign_in_completed", "sign_out", "sign_up_completed"] as const;
 export const CLOUD_AUTH_METHODS = ["oauth", "email", "anonymous", "website", "unknown"] as const;

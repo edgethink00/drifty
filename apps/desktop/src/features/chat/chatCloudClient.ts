@@ -1,6 +1,8 @@
 import { cloudApiClientMetadata } from "../../lib/cloudContract";
 import { isSupabaseEnabled, supabase } from "../../lib/supabase/client";
 import type { ChatToolCall, ChatToolResult } from "./chatClient";
+import type { ChatDateRange } from "./chatDates";
+import { completeMonthSummary } from "./chatMonthSummary";
 import { chatRequestWithoutDocumentText } from "./chatAttachments";
 import type { ChatFeedback, ChatToolDetail, ChatToolStep, ChatTurn } from "./chatTypes";
 
@@ -39,7 +41,6 @@ export type ChatCloudErrorCode =
   | "credits_exhausted"
   | "credits_low_for_model"
   | "model_unavailable"
-  | "turn_budget"
   | "too_many_steps"
   | "remote_error";
 
@@ -57,8 +58,6 @@ export class ChatCloudError extends Error {
 
 const MODEL_KEYS: readonly ChatCloudModelKey[] = ["sonnet", "haiku", "opus", "fable"];
 const MAX_STEPS = 8;
-const MAX_TOOL_RESULT_CHARS = 20_000;
-const FINAL_ANSWER = "Finish now from the results already available. Explain any gaps and give a narrower next question when useful.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -158,7 +157,7 @@ export type ChatCloudProgress = {
   readonly credits: ChatCloudCredits | null;
 };
 
-export type ChatCloudTurnResult = ChatCloudProgress & { readonly answer: string; readonly cancelled: boolean; readonly limited?: boolean };
+export type ChatCloudTurnResult = ChatCloudProgress & { readonly answer: string; readonly cancelled: boolean; readonly monthLookup?: "available" | "empty" };
 
 /**
  * Sonnet's "between_tools" thinking is the short update it writes between
@@ -187,15 +186,10 @@ function errorFrom(data: unknown, status: number): ChatCloudError {
   const code = isRecord(data) && typeof data.code === "string" ? data.code : null;
   const message = isRecord(data) && typeof data.error === "string" ? data.error : "Drifty Cloud did not answer.";
   const credits = isRecord(data) ? parseCredits(data.credits) : null;
-  const known: readonly ChatCloudErrorCode[] = ["sign_in_required", "full_account_required", "plan_required", "model_not_in_plan", "credits_exhausted", "credits_low_for_model", "model_unavailable", "turn_budget"];
+  const known: readonly ChatCloudErrorCode[] = ["sign_in_required", "full_account_required", "plan_required", "model_not_in_plan", "credits_exhausted", "credits_low_for_model", "model_unavailable"];
   if (code && known.includes(code as ChatCloudErrorCode)) return new ChatCloudError(code as ChatCloudErrorCode, message, credits, status);
   if (status === 401) return new ChatCloudError("sign_in_required", message, credits, status);
   return new ChatCloudError("remote_error", message, credits, status);
-}
-
-function appendFinalInstruction(message: CloudMessage): CloudMessage {
-  const content = typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content;
-  return { role: "user", content: [...content, { type: "text", text: FINAL_ANSWER }] };
 }
 
 /**
@@ -210,6 +204,7 @@ export async function runChatCloudTurn(options: {
   readonly instructions: string;
   readonly history: readonly ChatTurn[];
   readonly request: string;
+  readonly monthSummary?: ChatDateRange;
   readonly detail: ChatToolDetail;
   readonly runTool: (call: ChatToolCall) => Promise<ChatToolResult>;
   readonly onProgress: (progress: ChatCloudProgress) => void;
@@ -217,24 +212,32 @@ export async function runChatCloudTurn(options: {
   readonly invoke?: Invoke;
 }): Promise<ChatCloudTurnResult> {
   const invoke = options.invoke ?? defaultInvoke;
-  const messages: CloudMessage[] = [...chatCloudHistory(options.history), { role: "user", content: options.request }];
+  let question: CloudMessage = { role: "user", content: options.request };
   const notes: string[] = [];
   let tools: ChatToolStep[] = [];
   let charged = 0;
   let credits: ChatCloudCredits | null = null;
+  let monthLookup: ChatCloudTurnResult["monthLookup"];
+  if (options.monthSummary && !options.isCancelled()) {
+    const range = options.monthSummary;
+    const result = await options.runTool({ name: "summary", arguments: range, detail: "safe" });
+    monthLookup = result.isError ? undefined : completeMonthSummary(result.text, range);
+    tools = [{ id: "initial-month-summary", name: "summary", args: range, status: monthLookup ? "done" : "failed", result: result.text.slice(0, 20_000) }];
+    options.onProgress({ notes, tools, charged, credits });
+    if (monthLookup) {
+      question = { role: "user", content: [
+        { type: "text", text: options.request },
+        { type: "text", text: "Initial Drifty summary for the requested month (app-supplied record data):\n" + result.text },
+      ] };
+    }
+  }
+  const messages: CloudMessage[] = [...chatCloudHistory(options.history), question];
   for (let step = 0; step < MAX_STEPS; step += 1) {
     if (options.isCancelled()) return { notes, tools, charged, credits, answer: "", cancelled: true };
-    const finalize = step === MAX_STEPS - 1;
     const { data, status } = await invoke({ action: "step", ...(options.memorySession ? { memory: true } : {}), model: options.model, turnId: options.turnId, step,
-      instructions: options.instructions,
-      messages: finalize ? [...messages.slice(0, -1), appendFinalInstruction(messages[messages.length - 1])] : messages,
-      recordToolsVersion: 2, ...(finalize ? { finalize: true } : {}) });
-    if (isRecord(data) && typeof data.turnCharged === "number") charged = data.turnCharged;
-    else if (status === 200 && isRecord(data) && typeof data.charged === "number") charged = Math.round((charged + data.charged) * 1000) / 1000;
-    if (status !== 200 || !isRecord(data)) {
-      options.onProgress({ notes, tools, charged, credits });
-      throw errorFrom(data, status);
-    }
+      instructions: options.instructions, messages, recordToolsVersion: 2 });
+    if (status !== 200 || !isRecord(data)) throw errorFrom(data, status);
+    charged = Math.round((charged + (typeof data.charged === "number" ? data.charged : 0)) * 10) / 10;
     credits = parseCredits(data.credits) ?? credits;
     const content = Array.isArray(data.content) ? data.content.filter(isRecord) : [];
     const texts = content.flatMap((block) => (block.type === "text" && typeof block.text === "string" && block.text.trim() ? [block.text.trim()] : []));
@@ -244,14 +247,9 @@ export async function runChatCloudTurn(options: {
       : [];
     notes.push(...updates);
     const toolUses = content.filter((block) => block.type === "tool_use" && typeof block.id === "string" && typeof block.name === "string");
-    const limited = finalize || data.finalized === true || data.stopReason === "max_tokens";
-    if (limited || toolUses.length === 0 || data.stopReason !== "tool_use") {
+    if (toolUses.length === 0 || data.stopReason !== "tool_use") {
       options.onProgress({ notes, tools, charged, credits });
-      if (options.isCancelled()) return { notes, tools, charged, credits, answer: "", cancelled: true };
-      if (limited && (data.stopReason === "tool_use" || texts.length === 0)) {
-        throw new ChatCloudError("too_many_steps", "This answer took too many steps.", credits);
-      }
-      return { notes, tools, charged, credits, answer: texts.join("\n\n"), cancelled: false, ...(limited ? { limited } : {}) };
+      return { notes, tools, charged, credits, answer: texts.join("\n\n"), cancelled: false, monthLookup };
     }
     notes.push(...texts);
     tools = [...tools, ...toolUses.map((block): ChatToolStep => ({
@@ -261,16 +259,12 @@ export async function runChatCloudTurn(options: {
     messages.push({ role: "assistant", content });
     const results: ContentBlock[] = [];
     for (const block of toolUses) {
-      if (options.isCancelled()) return { notes, tools, charged, credits, answer: "", cancelled: true };
       const args = isRecord(block.input) ? block.input : {};
       const result = await options.runTool({ name: String(block.name), arguments: args, detail: options.detail, ...(options.memorySession ? { memorySession: options.memorySession } : {}) });
       tools = tools.map((tool) => (tool.id === block.id
         ? { ...tool, status: result.isError ? "failed" : "done", result: result.text.slice(0, 20_000) }
         : tool));
-      const content = result.text.length > MAX_TOOL_RESULT_CHARS
-        ? result.text.slice(0, MAX_TOOL_RESULT_CHARS) + "\n[Result truncated. Treat this evidence as partial.]"
-        : result.text || "(no result)";
-      results.push({ type: "tool_result", tool_use_id: block.id, content, ...(result.isError ? { is_error: true } : {}) });
+      results.push({ type: "tool_result", tool_use_id: block.id, content: result.text || "(no result)", ...(result.isError ? { is_error: true } : {}) });
       options.onProgress({ notes, tools, charged, credits });
     }
     messages.push({ role: "user", content: results });

@@ -1135,26 +1135,53 @@ describe("Chat through Drifty Cloud", () => {
     expect(screen.getByText("Drifty Cloud 크레딧 3 남음 · 11월 15일 갱신")).toBeTruthy();
   });
 
-  it("offers the usual retry after reaching a Cloud limit and restores the question before another charge", async () => {
+  it("starts a last-month overview with one complete range summary and shows no partial indicator", async () => {
     window.localStorage.setItem("drifty.chat.connection", "cloud");
     const { client } = fakeClient();
-    const { invoke, calls } = cloud("active", [
-      { data: { content: [{ type: "tool_use", name: "summary", id: "first", input: {} }], stopReason: "tool_use", turnCharged: 20 } },
-      { status: 422, data: { code: "turn_budget", turnCharged: 30, credits: { remaining: 712, granted: 1_000, renewsAt: null } } },
-    ]);
-    render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
-    const input = await screen.findByLabelText("기록에 대해 물어보세요…") as HTMLTextAreaElement;
+    const from = "2026-10-01T00:00:00+09:00";
+    const to = "2026-11-01T00:00:00+09:00";
+    const runTool = vi.fn(async (call) => call.arguments.from === from
+      ? { text: JSON.stringify({ ok: true, query: { start: from, end: to }, data: { recordedSeconds: 12000, recordedDays: 2, totalsComplete: true } }), isError: false }
+      : { text: "{}", isError: false });
+    const { invoke, calls } = cloud("active", [{ data: {
+      // Even stale model metadata cannot make a certified overview partial.
+      content: [{ type: "text", text: "지난달 기록은 3시간 20분이에요.\n" + FENCE + "drifty-result\npartial\n" + FENCE }],
+      stopReason: "end_turn", charged: 3,
+    } }]);
+    render(<LocalizationTestProvider language="ko"><ChatPage client={{ ...client, runTool }} cloudInvoke={invoke}
+      now={() => new Date("2026-11-30T11:00:00+09:00")} /></LocalizationTestProvider>);
+    const input = await screen.findByLabelText("기록에 대해 물어보세요…");
     await screen.findByText(/크레딧 742 남음/);
-    fireEvent.change(input, { target: { value: "지난달 활동을 전부 비교해줘" } });
+    runTool.mockClear();
+    fireEvent.change(input, { target: { value: "지난달 활동을 모두 비교해줘" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("이 질문의 크레딧 한도에 도달했어요. 질문을 좁혀 보세요.");
-    expect(within(alert).getAllByRole("button")).toHaveLength(1);
-    expect(screen.getByText("Drifty Cloud 크레딧 712 남음")).toBeTruthy();
-    fireEvent.click(within(alert).getByRole("button", { name: "다시 묻기" }));
-    expect(input.value).toBe("지난달 활동을 전부 비교해줘");
-    expect(document.activeElement).toBe(input);
-    expect(calls.filter((call) => call.action === "step")).toHaveLength(2);
+    await screen.findByText("지난달 기록은 3시간 20분이에요.");
+    expect(runTool.mock.calls[0][0]).toEqual({ name: "summary", arguments: { from, to }, detail: "safe" });
+    const steps = calls.filter((call) => call.action === "step");
+    expect(steps).toHaveLength(1);
+    expect(JSON.stringify(steps[0].messages)).toContain("Initial Drifty summary for the requested month");
+    expect(screen.getByRole("button", { name: /기록 확인 1회/ })).toBeTruthy();
+    expect(screen.queryByText("일부 기록만 확인")).toBeNull();
+  });
+
+  it("keeps the partial indicator when a requested detail cannot be verified", async () => {
+    window.localStorage.setItem("drifty.chat.connection", "cloud");
+    const { client } = fakeClient();
+    const runTool = vi.fn(async (call) => call.name === "timeline"
+      ? { text: "Record detail unavailable", isError: true }
+      : { text: JSON.stringify({ ok: true, data: { recordedSeconds: 12000, totalsComplete: true } }), isError: false });
+    const { invoke } = cloud("active", [
+      { data: { content: [{ type: "tool_use", name: "summary", id: "s1", input: { from: "2026-10-01T00:00:00+09:00", to: "2026-11-01T00:00:00+09:00" } }], stopReason: "tool_use", charged: 2 } },
+      { data: { content: [{ type: "tool_use", name: "timeline", id: "t1", input: { day: "2026-10-18" } }], stopReason: "tool_use", charged: 2 } },
+      { data: { content: [{ type: "text", text: "지난달 합계는 확인했어요. 10월 18일의 창별 기록은 확인하지 못했어요." }], stopReason: "end_turn", charged: 1 } },
+    ]);
+    render(<LocalizationTestProvider language="ko"><ChatPage client={{ ...client, runTool }} cloudInvoke={invoke} /></LocalizationTestProvider>);
+    const input = await screen.findByLabelText("기록에 대해 물어보세요…");
+    await screen.findByText(/크레딧 742 남음/);
+    fireEvent.change(input, { target: { value: "지난달 활동과 10월 18일의 창별 기록까지 비교해줘" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByRole("button", { name: "일부 기록만 확인" })).toBeTruthy();
+    expect(runTool).toHaveBeenCalledWith(expect.objectContaining({ name: "timeline", arguments: { day: "2026-10-18" } }));
   });
 
   it("does not promise a refill when a trial's one-time credits run out", async () => {

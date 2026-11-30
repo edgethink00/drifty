@@ -47,23 +47,21 @@ describe("Drifty Cloud turns", () => {
   });
 });
 
-it.each([false, true])("keeps the eight-call window and accepts an earlier final answer from the server (early: %s)", async (early) => {
+it("uses the original eight provider calls with their reported charges and no finalization flag", async () => {
   const calls: Record<string, unknown>[] = [];
   const runTool = vi.fn(async () => ({ text: '{"data":{"recordedSeconds":6000}}', isError: false }));
   const result = await runChatCloudTurn({
-    turnId: "turn-budget-fixture", model: "sonnet", instructions: "Answer from records.", history: [], request: "Compare all records.",
+    turnId: "turn-fixture", model: "sonnet", instructions: "Answer from records.", history: [], request: "Compare all records.",
     detail: "safe", runTool, onProgress: vi.fn(), isCancelled: () => false,
     invoke: async (body) => {
       calls.push(body);
-      return body.finalize === true || (early && body.step === 5)
-        ? { status: 200, data: { content: [{ type: "text", text: "The checked records show 100 minutes." }], stopReason: "end_turn", turnCharged: 12, finalized: true } }
-        : { status: 200, data: { content: [{ type: "tool_use", name: "summary", id: String(body.step), input: {} }], stopReason: "tool_use", charged: 2 } };
+      return body.step === 7
+        ? { status: 200, data: { content: [{ type: "text", text: "The checked records show 100 minutes." }], stopReason: "end_turn", charged: 5 } }
+        : { status: 200, data: { content: [{ type: "tool_use", name: "summary", id: String(body.step), input: {} }], stopReason: "tool_use", charged: 5 } };
     },
   });
-  expect(calls).toHaveLength(early ? 6 : 8);
-  expect(runTool).toHaveBeenCalledTimes(early ? 5 : 7);
-  const finalCall = calls[calls.length - 1];
-  expect(finalCall.finalize).toBe(early ? undefined : true);
-  if (!early) expect(JSON.stringify(finalCall.messages)).toContain("Finish now from the results already available");
-  expect(result).toMatchObject({ charged: 12, limited: true, answer: "The checked records show 100 minutes." });
+  expect(calls.map((call) => call.step)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  expect(calls.some((call) => "finalize" in call)).toBe(false);
+  expect(runTool).toHaveBeenCalledTimes(7);
+  expect(result).toMatchObject({ charged: 40, answer: "The checked records show 100 minutes." });
 });

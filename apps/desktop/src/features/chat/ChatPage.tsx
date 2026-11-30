@@ -2,6 +2,7 @@ import { CHAT_ATTEMPT_ERRORS } from "../../lib/analytics/eventTaxonomy";
 import { capturePostHogEvent } from "../../lib/analytics/posthog";
 import { chatAnswerMarker, chatLookupOutcome, chatRecoveryFor, type ChatGuide } from "./chatOutcome";
 import { CHAT_RECOVERY_COPY } from "./chatRecoveryCopy";
+import { previousMonthOverview } from "./chatMonthSummary";
 import { beginSupportOperation } from "../../lib/diagnostics/supportOperations";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
@@ -1049,9 +1050,9 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     const reportAttempt = client.kind === "native" && !turn.memorySensitive;
     if (reportAttempt) capturePostHogEvent("chat_attempt", { connection: attemptConnection, attempt, stage: "started" });
     const expectsRecords = Boolean(task?.expectsRecords && !task.requiresMemory);
-    const answerOutcome = (raw: string, tools: readonly ChatToolStep[], limited = false) => {
+    const answerOutcome = (raw: string, tools: readonly ChatToolStep[], completeMonth?: "available" | "empty") => {
       const marker = chatAnswerMarker(raw);
-      const lookup = chatLookupOutcome(tools, limited ? "partial" : marker, expectsRecords);
+      const lookup = completeMonth ?? chatLookupOutcome(tools, marker, expectsRecords);
       const guide = tools.length === 0 && (marker === "automatic_close" || marker === "export_records") ? marker : undefined;
       return { lookup, guide };
     };
@@ -1077,6 +1078,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
           instructions,
           history,
           request,
+          monthSummary: documents || memorySession ? undefined : previousMonthOverview(typedRequest, referenceTime),
           detail,
           runTool: (call) => client.runTool(call),
           isCancelled: () => cancelledCloudRef.current === requestId || (Boolean(memorySession) && memoryGuard.invalidated),
@@ -1098,7 +1100,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
           charged: result.charged,
           status: result.cancelled ? "cancelled" : failed ? "error" : "done",
           error: failed ? copy.cloudUnavailable : null,
-          ...(!failed && !result.cancelled ? answerOutcome(result.answer, result.tools, result.limited) : {}),
+          ...(!failed && !result.cancelled ? answerOutcome(result.answer, result.tools, result.monthLookup) : {}),
           finishedAt: now().toISOString(),
         }));
       } else {
@@ -1155,9 +1157,9 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
         ...current,
         status: "error",
         recovery,
-        narrowQuestion: error instanceof ChatCloudError && (error.code === "too_many_steps" || error.code === "turn_budget"),
+        narrowQuestion: error instanceof ChatCloudError && error.code === "too_many_steps",
         tools: current.tools.map((tool) => tool.status === "running" ? { ...tool, status: "failed" } : tool),
-        error: error instanceof ChatCloudError ? (error.code === "turn_budget" ? CHAT_RECOVERY_COPY[lang].budgetReached : cloudErrorMessage(error, copy, cloudModelLabel)) : memoryError
+        error: error instanceof ChatCloudError ? cloudErrorMessage(error, copy, cloudModelLabel) : memoryError
           ?? (recovery === "sign_in" ? (attemptConnection === "codex" ? copy.codexSignedOut : copy.claudeSignedOut)
             : lastMeaningfulLine(errorMessage(error))),
         finishedAt: now().toISOString(),
