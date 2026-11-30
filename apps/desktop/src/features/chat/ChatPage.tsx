@@ -1,6 +1,7 @@
 import { CHAT_ATTEMPT_ERRORS } from "../../lib/analytics/eventTaxonomy";
 import { capturePostHogEvent } from "../../lib/analytics/posthog";
 import { chatAnswerMarker, chatLookupOutcome, chatRecoveryFor, recoveredChatLookups, type ChatGuide } from "./chatOutcome";
+import { ChatGuideCard, type ChatAutomaticClose } from "./ChatGuideCard";
 import { CHAT_RECOVERY_COPY } from "./chatRecoveryCopy";
 import { previousMonthOverview } from "./chatMonthSummary";
 import { beginSupportOperation } from "../../lib/diagnostics/supportOperations";
@@ -538,12 +539,13 @@ function ChatFeedbackButton({ rating, copy, onRate }: {
   );
 }
 
-function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, turnRef, screenContextClient, onForgetMemory, errorAction, onOpenGuide }: {
+function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, turnRef, screenContextClient, onForgetMemory, errorAction, onOpenGuide, automaticClose }: {
   readonly screenContextClient?: ScreenContextClient;
   readonly onForgetMemory: (recordId: string) => Promise<void>;
   readonly turn: ChatTurn;
   readonly errorAction: ReactNode;
   readonly onOpenGuide?: (guide: ChatGuide) => void;
+  readonly automaticClose?: ChatAutomaticClose;
   readonly lang: ChatLanguage;
   readonly copy: ChatCopy;
   readonly onRetry: (turn: ChatTurn) => void;
@@ -552,7 +554,6 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
   readonly isLast: boolean;
   readonly turnRef?: RefObject<HTMLElement>;
 }) {
-  const recoveryCopy = CHAT_RECOVERY_COPY[lang];
   const running = turn.status === "running";
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -579,10 +580,8 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
       <div className="chat-answer" aria-busy={running}>
         <ChatSteps turn={turn} lang={lang} copy={copy} />
         {turn.answer ? <ChatAnswerText text={turn.answer} /> : null}
-        {turn.status === "done" && turn.guide && onOpenGuide && <button type="button" className="settings-inline-link chat-answer__guide"
-          onClick={() => turn.guide && onOpenGuide(turn.guide)}>
-          {turn.guide === "automatic_close" ? recoveryCopy.closeSettings : recoveryCopy.exportSettings}
-        </button>}
+        {turn.status === "done" && turn.guide && onOpenGuide
+          ? <ChatGuideCard guide={turn.guide} lang={lang} automaticClose={automaticClose} onOpenGuide={onOpenGuide} /> : null}
         {isMemoryTurn(turn) ? <><ChatMemorySources tools={turn.tools} client={screenContextClient} korean={lang === "ko"} onForgetMemory={onForgetMemory} /><p className="chat-answer__note">{lang === "ko" ? "기억을 사용하는 임시 대화예요. 대화 기록과 제품 분석에 저장하지 않아요." : "This temporary memory conversation is not saved in history or product analytics."}</p></> : null}
         {running && !turn.answer ? (
           <p className="chat-answer__pending"><span>{turn.tools.length > 0 ? copy.thinking : copy.checking}</span></p>
@@ -675,13 +674,15 @@ export function groupChatConversations(conversations: readonly ChatConversation[
 
 type RunningTurn = { readonly requestId: string; readonly conversationId: string; readonly turnId: string };
 
-export function ChatPage({ client: providedClient, now = () => new Date(), projectNames, projects, cloudInvoke, watchCloudAccount = watchChatCloudAccount, screenContextClient, initialDraft, onOpenGuide, memory = true }: {
+export function ChatPage({ client: providedClient, now = () => new Date(), projectNames, projects, cloudInvoke, watchCloudAccount = watchChatCloudAccount, screenContextClient, initialDraft, onOpenGuide, automaticClose, memory = true }: {
   readonly screenContextClient?: ScreenContextClient;
   /** Work memory is a Dev-mode beta; without it Chat never starts a memory session or offers memory tasks. */
   readonly memory?: boolean;
   /** A question handed over from another page (the Memory page); it starts a new chat unsent. */
   readonly initialDraft?: string;
   readonly onOpenGuide?: (guide: ChatGuide) => void;
+  /** This device's Automatic close, shown and changed in a product-help answer. */
+  readonly automaticClose?: ChatAutomaticClose;
   readonly client?: ChatClient;
   readonly now?: () => Date;
   /** Active project names on this computer, used only to word a suggested task. */
@@ -1038,7 +1039,12 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     const recentSuggestions = history.flatMap((previous) => [previous.question, ...(previous.suggestions ?? [])]);
     const documents = composed.attachments.length > 0 || history.some((previous) => (previous.attachments?.length ?? 0) > 0);
     const productivityLabels = { focus: t("activity.productivity.focus"), neutral: t("activity.productivity.neutral"), drift: t("activity.productivity.drift") };
-    const instructions = buildChatInstructions({ now: new Date(referenceTime), timeZone, language: lang, productivityLabels, recentSuggestions, documents, referenceTime, memory: Boolean(memorySession) });
+    const settingNames = {
+      settings: t("common.settings"),
+      companionSection: t("settings.section.notifications"), automaticClose: t("settings.notifications.extreme"),
+      privacySection: t("settings.section.privacy"), exportRecords: t("settings.privacy.exportTitle"),
+    };
+    const instructions = buildChatInstructions({ now: new Date(referenceTime), timeZone, language: lang, productivityLabels, recentSuggestions, documents, referenceTime, memory: Boolean(memorySession), settingNames });
     const detail = readAiPrivacyRequestSettings().optional.windowTitle ? "titles" : "safe";
     // The latest state of this turn, kept here because state updaters run later
     // and the finished turn is what gets recorded.
@@ -1551,6 +1557,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
                         onRetry={retry}
                         errorAction={isLast && turn.status === "error" ? errorAction(turn) : null}
                         onOpenGuide={onOpenGuide}
+                        automaticClose={automaticClose}
                         onRate={rate}
                         canRetry={!running && connectionReady}
                         isLast={isLast}

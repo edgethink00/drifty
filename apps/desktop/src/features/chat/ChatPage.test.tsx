@@ -604,6 +604,41 @@ describe("Chat page", () => {
     expect(screen.queryByText("automatic_close")).toBeNull();
   });
 
+  it("shows the live setting under a product-help answer and changes it in place", async () => {
+    const { client, pending } = fakeClient();
+    const onOpenGuide = vi.fn();
+    const onModeChange = vi.fn();
+    render(<LocalizationTestProvider language="en">
+      <ChatPage client={client} onOpenGuide={onOpenGuide}
+        automaticClose={{ mode: "session", phase: null, enabledNow: false, quietHours: false, trackingPaused: false, onModeChange }} />
+    </LocalizationTestProvider>);
+    const input = await screen.findByLabelText("Ask about your records…");
+    await waitFor(() => expect((screen.getByRole("button", { name: "Today so far" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.change(input, { target: { value: "Will Reels close with my settings?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0].request.instructions).toContain("never say whether Automatic close is on for this person");
+    act(() => {
+      pending[0].onLine(message("guide", "Automatic close can close Reels. The setting below shows its current state.\n" + FENCE + "drifty-result\nautomatic_close\n" + FENCE));
+      pending[0].finish({ code: 0, cancelled: false, stderrTail: "" });
+    });
+    expect(await screen.findByText("Not active now: no focus session is running")).toBeTruthy();
+    fireEvent.click(within(openPicker("Automatic close")).getByRole("option", { name: "Always" }));
+    expect(onModeChange).toHaveBeenCalledWith("always");
+    fireEvent.click(screen.getByRole("button", { name: "View in Settings" }));
+    expect(onOpenGuide).toHaveBeenCalledWith("automatic_close");
+
+    fireEvent.change(input, { target: { value: "How do I export my records?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(pending).toHaveLength(2));
+    act(() => {
+      pending[1].onLine(message("export", "Choose a period and format to save a file.\n" + FENCE + "drifty-result\nexport_records\n" + FENCE));
+      pending[1].finish({ code: 0, cancelled: false, stderrTail: "" });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Export…" }));
+    expect(onOpenGuide).toHaveBeenLastCalledWith("export_records");
+  });
+
   it("explains a Claude Code organization restriction even though the CLI is installed", async () => {
     window.localStorage.setItem("drifty.chat.connection", "claude");
     const { client, pending } = fakeClient({ ...READY, providers: [{ provider: "claude", installed: true, version: "2.1.215" }] });
