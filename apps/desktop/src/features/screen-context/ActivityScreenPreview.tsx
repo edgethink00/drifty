@@ -57,7 +57,7 @@ export function ActivityScreenPreview({ client, selection, mode, buttonRef, onOp
   const { t } = useLocalization();
   const source = useMemo<ScreenEvidenceSource>(() => ({ kind: "activity", selection }), [selection]);
   const view = useScreenEvidenceRows(client, source);
-  const rows = view && view.status !== "loading" ? view.rows : null;
+  const rows = view?.rows;
   const playable = useMemo(() => rows?.filter((row) => row.frameRetained) ?? [], [rows]);
   const key = JSON.stringify(selection);
   // The detail this one replaces showed a replay: keep its space while this activity is asked
@@ -65,7 +65,9 @@ export function ActivityScreenPreview({ client, selection, mode, buttonRef, onOp
   const [held] = useState(() => (openSpaces.get(client) ?? 0) > 0
     && selection.windows.some(([, end]) => end > Date.now() - SCREEN_RETENTION_MS));
   let body: ReactNode = null;
-  if (view && rows && rows.length > 0) {
+  if (view?.status === "retrying") {
+    body = <div className="screen-preview-entry__meta" role="status">{t("screenRecording.preview.retrying")}</div>;
+  } else if (view && rows && rows.length > 0) {
     if (mode === "button" || playable.length === 0) {
       body = <button ref={buttonRef} type="button" className="app-btn app-btn--secondary week-activity-inspector__evidence-entry screen-preview-entry" onClick={() => onOpen(null)}>
         <span>{t("screenRecording.preview.open")}</span>

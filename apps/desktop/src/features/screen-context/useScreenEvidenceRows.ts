@@ -10,6 +10,7 @@ export type ScreenEvidenceSource =
   | { readonly kind: "recent" }
   | { readonly kind: "evidence"; readonly recordId: string };
 const MAX_PAGES = 12;
+const REPLAY_READ_RETRY_MS = [1_000, 2_000, 5_000, 10_000] as const;
 // An activity replays every screen it kept: up to 60 pages of 20 cover 3h20m at the 10-second
 // interval, longer than one timeline card (three hours).
 const MAX_ACTIVITY_PAGES = 60;
@@ -103,7 +104,7 @@ export async function loadScreenEvidenceRows(client: ScreenContextClient, source
  * or all of them. `remembered` marks rows from an earlier read, shown before they are read again.
  */
 export type ScreenEvidenceRowsView =
-  | { readonly status: "loading" }
+  | { readonly status: "loading" | "retrying"; readonly rows?: never }
   | { readonly status: "partial"; readonly rows: readonly ScreenEvidenceRow[] }
   | { readonly status: "complete"; readonly rows: readonly ScreenEvidenceRow[]; readonly remembered: boolean };
 
@@ -129,6 +130,7 @@ export function useScreenEvidenceRows(client: ScreenContextClient, source: Scree
   const snapshot = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [state, setState] = useState<Loaded | null>(null);
   const [failedWatchKey, setFailedWatchKey] = useState<string | null>(null);
+  const [failedRead, setFailedRead] = useState<{ key: string; generation: number } | null>(null);
   const key = source ? JSON.stringify(source) : null;
   const ready = snapshot.connection === "ready";
   // The inline replay owns its native visibility watch. Settings or an upgrade
@@ -162,19 +164,36 @@ export function useScreenEvidenceRows(client: ScreenContextClient, source: Scree
   useEffect(() => {
     if (!source || !key || failedWatchKey === key || !ready || !client.isDesktop()) return;
     let alive = true;
-    const known = recallScreenEvidenceRows(client, source);
-    void loadScreenEvidenceRows(client, source, (rows, generation) => {
-      if (alive) setState({ key, generation, rows: known && sameRows(known, rows) ? known : rows, complete: true, remembered: known !== null });
-    }, (rows, generation) => {
-      if (alive && !known) setState({ key, generation, rows, complete: false, remembered: false });
-    }).catch(() => {
-      if (alive) setState({ key, generation: client.getSnapshot().generation, rows: [], complete: true, remembered: false });
-    });
-    return () => { alive = false; };
+    let retry: number | undefined;
+    let failures = 0;
+    const generation = snapshot.generation;
+    const read = () => {
+      if (!alive || !client.canDisplay(generation)) return;
+      const known = failures === 0 ? recallScreenEvidenceRows(client, source) : null;
+      void loadScreenEvidenceRows(client, source, (rows, generation) => {
+        if (!alive) return;
+        setFailedRead(null);
+        setState({ key, generation, rows: known && sameRows(known, rows) ? known : rows, complete: true, remembered: known !== null });
+      }, (rows, generation) => {
+        if (!alive || known) return;
+        setFailedRead(null);
+        setState({ key, generation, rows, complete: false, remembered: false });
+      }).catch(() => {
+        if (!alive || !client.canDisplay(generation)) return;
+        setFailedRead({ key, generation });
+        setState(null);
+        retry = window.setTimeout(read, REPLAY_READ_RETRY_MS[Math.min(failures++, REPLAY_READ_RETRY_MS.length - 1)]);
+      });
+    };
+    read();
+    return () => { alive = false; window.clearTimeout(retry); };
     // The serialized key stands for the source; a new object with the same selection is the same request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, failedWatchKey, key, ready, snapshot.generation]);
-  if (!source || !key || failedWatchKey === key || !client.isDesktop()) return null;
+  if (!source || !key || !client.isDesktop()) return null;
+  if (ready && (failedWatchKey === key || (failedRead?.key === key && failedRead.generation === snapshot.generation))) {
+    return { status: "retrying" };
+  }
   if (state && state.key === key && client.isCurrent(state.generation)) {
     if (state.complete && state.rows.length === 0) return { status: "complete", rows: state.rows, remembered: state.remembered };
     if (client.canDisplay(state.generation)) {

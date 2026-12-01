@@ -60,6 +60,7 @@ struct RuntimeState {
     preferences_invalid: bool,
     lease: Option<AccountReadLease>,
     last_request: Option<Instant>,
+    resume_block: Option<&'static str>,
     #[cfg(target_os = "macos")]
     capture_session: mac_session::CaptureSession,
     retention: retention::RuntimeRetention,
@@ -458,6 +459,7 @@ impl ScreenContextRuntime {
             state.preferences = CapturePreferences::default();
             state.opened = false;
             state.preferences_invalid = false;
+            state.resume_block = None;
             state.last_request = None;
         }
         if let Some(service) = self.service.get() {
@@ -602,9 +604,10 @@ impl ScreenContextRuntime {
         let Ok(mut state) = self.state.try_lock() else {
             return;
         };
-        if !state.lease.as_ref().is_some_and(|lease| lease.is_current())
-            || !state.preferences.enabled
-        {
+        let Some(lease) = state.lease.clone().filter(|lease| lease.is_current()) else {
+            return;
+        };
+        if !state.preferences.enabled {
             return;
         }
         let input_recent = input_recent();
@@ -620,11 +623,55 @@ impl ScreenContextRuntime {
         }) {
             state.last_request = Some(now);
             drop(state);
-            if self.refresh_exclusions(app).is_ok() {
+            let exclusions_ready = self.refresh_exclusions(app).is_ok();
+            if cfg!(target_os = "macos")
+                && service.status().paused
+                && !self.recover_recording(app, service, &lease, exclusions_ready)
+            {
+                return;
+            }
+            if exclusions_ready {
                 service.request_sample();
             }
         }
     }
+
+    fn recover_recording(
+        &self,
+        app: &AppHandle,
+        service: &ScreenContextService,
+        lease: &AccountReadLease,
+        exclusions_ready: bool,
+    ) -> bool {
+        let blocked = if !exclusions_ready {
+            Some("exclusions")
+        } else if !screen_recording_permitted() {
+            Some("permission")
+        } else if !crate::tracker::screen_activity_producer_current(app) {
+            Some("tracker")
+        } else {
+            None
+        };
+        let Ok(mut state) = self.state.try_lock() else {
+            return false;
+        };
+        if !lease.is_current()
+            || state.scope.as_ref() != Some(lease.scope())
+            || !state.opened
+            || !state.preferences.enabled
+            || globally_paused(app)
+        {
+            return false;
+        }
+        state.resume_block = blocked.or_else(|| match service.recover_paused_capture() {
+            Ok(true) => None,
+            Ok(false) => Some("policy"),
+            Err(Error::ClockRollback) => Some("clock"),
+            Err(_) => Some("storage"),
+        });
+        state.resume_block.is_none()
+    }
+
     fn update_capture_suspension(
         &self,
         service: &ScreenContextService,
@@ -637,6 +684,7 @@ impl ScreenContextRuntime {
         if globally_paused {
             if !was {
                 service.invalidate_observations_now();
+                let _ = service.set_capture_suspended(true);
             }
             return false;
         }
@@ -805,6 +853,7 @@ impl ScreenContextRuntime {
             capture_enabled: current.enabled,
             global_paused: globally_paused(app),
             paused: current.paused,
+            resume_block: current.paused.then_some(state.resume_block).flatten(),
             running: current.running,
             preparing: current.preparing,
             accepted: current.accepted,
@@ -813,7 +862,6 @@ impl ScreenContextRuntime {
                 Some(CaptureRecoveryStatus::Permission) => Some("permission"),
                 Some(CaptureRecoveryStatus::Accessibility) => Some("accessibility_permission"),
                 Some(CaptureRecoveryStatus::Retrying) => Some("capture_retrying"),
-                Some(CaptureRecoveryStatus::Stopped) => Some("capture_stopped"),
                 None => current.last_failure.map(failure_code),
             },
             last_accepted_at_ms: current.last_accepted_at_ms,
@@ -944,6 +992,7 @@ pub struct RuntimeStatus {
     capture_enabled: bool,
     global_paused: bool,
     paused: bool,
+    resume_block: Option<&'static str>,
     running: bool,
     preparing: bool,
     accepted: u64,

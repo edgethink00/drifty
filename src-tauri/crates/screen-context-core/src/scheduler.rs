@@ -816,6 +816,33 @@ impl ScreenContextService {
         Ok(())
     }
 
+    /// The native runtime has checked the interactive session, tracker and
+    /// system permission. Keep the deletion fence and resume only a durable
+    /// pause with an enabled policy and current exclusions and account.
+    pub fn recover_paused_capture(&self) -> Result<bool, Error> {
+        let mut state = lock(&self.shared);
+        if state.closed
+            || self.shared.stopping.load(Ordering::Acquire)
+            || state.capture_suspended
+            || state.epoch != self.shared.fence.load(Ordering::Acquire)
+            || !state.policy.enabled
+            || state.global_exclusions.is_none()
+            || !authorized(&state)
+        {
+            return Ok(false);
+        }
+        let Some(store) = state.store.as_mut().filter(|store| store.capture_paused()) else {
+            return Ok(false);
+        };
+        store.resume_capture(unix_millis()?)?;
+        state.policy.paused = false;
+        // A previous OS refusal still requires a fresh permission check.
+        if let Some(recovery) = &mut state.recovery {
+            recovery.recheck_on_activation(Instant::now());
+        }
+        Ok(true)
+    }
+
     /// Called for account/profile replacement and sign-out, even if the new
     /// profile happens to use the same displayed identity. Old jobs cannot bind.
     pub fn replace_store(&self, store: Option<EvidenceStore>) -> Result<(), Error> {
@@ -875,6 +902,11 @@ impl ScreenContextService {
             return Err(Error::Invalidated);
         };
         state.capture_suspended = suspended;
+        if !suspended {
+            if let Some(recovery) = &mut state.recovery {
+                recovery.recheck_on_activation(Instant::now());
+            }
+        }
         state.capture_epoch = epoch;
         state.pending = None;
         if let Some(cancel) = &state.active {
@@ -903,7 +935,10 @@ impl ScreenContextService {
             || !state.policy.active()
             || state.global_exclusions.is_none()
             || !authorized(&state)
-            || state.store.is_none()
+            || state
+                .store
+                .as_ref()
+                .is_none_or(EvidenceStore::capture_paused)
         {
             return false;
         }
@@ -1750,6 +1785,47 @@ mod fence_tests {
             .pause_capture()
             .unwrap();
         assert!(service.status().paused);
+    }
+
+    #[test]
+    fn recovers_a_reopened_deletion_pause_only_with_a_current_enabled_policy() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("evidence");
+        let now = unix_millis().unwrap();
+        let mut store = crate::tests::open(&root, now);
+        store
+            .append(store.generation(), crate::tests::evidence(now), true, now)
+            .unwrap();
+        store.purge().unwrap();
+        drop(store);
+
+        let service = ScreenContextService::new(Arc::new(NoCapture)).unwrap();
+        service
+            .replace_store(Some(crate::tests::open(&root, unix_millis().unwrap())))
+            .unwrap();
+        assert!(!service.recover_paused_capture().unwrap());
+        service
+            .set_policy(CapturePolicy {
+                enabled: true,
+                ..CapturePolicy::default()
+            })
+            .unwrap();
+        service.set_global_exclusions(None).unwrap();
+        assert!(!service.recover_paused_capture().unwrap());
+        service
+            .set_global_exclusions(Some(BTreeSet::new()))
+            .unwrap();
+        service.set_capture_suspended(true).unwrap();
+        assert!(!service.recover_paused_capture().unwrap());
+        service.set_capture_suspended(false).unwrap();
+        assert!(!service.request_sample());
+        assert!(service.recover_paused_capture().unwrap());
+        assert!(!service.status().paused);
+        assert!(service.list_page(None, 20).unwrap().records.is_empty());
+
+        service.set_policy(CapturePolicy::default()).unwrap();
+        assert!(!service.recover_paused_capture().unwrap());
+        assert!(!service.request_sample());
     }
 
     #[test]

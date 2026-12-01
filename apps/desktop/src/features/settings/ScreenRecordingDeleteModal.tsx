@@ -27,7 +27,8 @@ function imageSize(bytes: number, locale: string): { readonly value: string; rea
  * shortcut (product decision 2026-10-13 "Dialog key hints"). Deletion stays disabled until
  * the estimate for the exact displayed interval has arrived and is non-empty.
  */
-export function ScreenRecordingDeleteModal({ range, onRangeChange, preview, busy, error, onClose, onConfirm }: {
+export function ScreenRecordingDeleteModal({ automaticResume, range, onRangeChange, preview, busy, error, onClose, onConfirm }: {
+  readonly automaticResume: boolean;
   readonly range: ScreenDeleteRange;
   readonly onRangeChange: (range: ScreenDeleteRange) => void;
   readonly preview: ScreenDeletionPreviewState;
@@ -81,7 +82,7 @@ export function ScreenRecordingDeleteModal({ range, onRangeChange, preview, busy
         <div className="modal-head">
           <div className="modal-head__copy">
             <h2 id="screen-recording-delete-title">{t("screenRecording.delete.title")}</h2>
-            <p>{t("screenRecording.delete.body")}</p>
+            <p>{t(automaticResume ? "screenRecording.delete.bodyMac" : "screenRecording.delete.body")}</p>
           </div>
         </div>
         <div className="modal-range-row">

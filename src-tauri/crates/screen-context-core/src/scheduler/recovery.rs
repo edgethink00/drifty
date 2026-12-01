@@ -1,23 +1,24 @@
 use super::CaptureFailure;
 use std::time::{Duration, Instant};
 
-const RETRY_DELAYS: [Duration; 3] = [
+const RETRY_DELAYS: [Duration; 4] = [
     Duration::from_secs(60),
     Duration::from_secs(120),
     Duration::from_secs(300),
+    Duration::from_secs(600),
 ];
 const PERMISSION_RECHECK_DELAYS: [Duration; 3] = [
     Duration::from_secs(5),
     Duration::from_secs(15),
     Duration::from_secs(30),
 ];
+const PERMISSION_RECHECK_LIMIT: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CaptureRecoveryStatus {
     Permission,
     Accessibility,
     Retrying,
-    Stopped,
 }
 
 #[derive(Default)]
@@ -46,9 +47,17 @@ impl CaptureRecovery {
 
     fn wait_for_permission(&mut self, now: Instant, status: CaptureRecoveryStatus) {
         self.status = Some(status);
-        self.retry_at = PERMISSION_RECHECK_DELAYS
+        let delay = PERMISSION_RECHECK_DELAYS
             .get(self.permission_checks)
-            .map(|delay| now + *delay);
+            .copied()
+            .unwrap_or(PERMISSION_RECHECK_LIMIT);
+        self.retry_at = Some(now + delay);
+    }
+
+    pub(super) fn recheck_on_activation(&mut self, now: Instant) {
+        if self.retry_at.is_some_and(|due| due > now) {
+            self.retry_at = Some(now);
+        }
     }
 
     pub(super) fn observe_permission_check(
@@ -58,7 +67,7 @@ impl CaptureRecovery {
     ) {
         // Keep the budget until capture succeeds. A positive status query
         // followed by another capture refusal must not restart it.
-        self.permission_checks += 1;
+        self.permission_checks = (self.permission_checks + 1).min(PERMISSION_RECHECK_DELAYS.len());
         match result {
             Ok(()) => {
                 self.status = None;
@@ -85,13 +94,9 @@ impl CaptureRecovery {
                 self.wait_for_permission(now, CaptureRecoveryStatus::Accessibility);
             }
             Err(CaptureFailure::CaptureService | CaptureFailure::Deadline) => {
-                self.retry_at = RETRY_DELAYS.get(self.failures).map(|delay| now + *delay);
-                self.status = Some(if self.retry_at.is_some() {
-                    self.failures += 1;
-                    CaptureRecoveryStatus::Retrying
-                } else {
-                    CaptureRecoveryStatus::Stopped
-                });
+                self.retry_at = Some(now + RETRY_DELAYS[self.failures]);
+                self.failures = (self.failures + 1).min(RETRY_DELAYS.len() - 1);
+                self.status = Some(CaptureRecoveryStatus::Retrying);
             }
             // Excluded windows, focus changes and cancellation say nothing
             // about the health of the system capture service.
@@ -162,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn worker_refusal_with_unavailable_checks_stays_paused_until_user_resume() {
+    fn worker_refusal_with_unavailable_checks_retries_without_capturing() {
         let (_directory, service) = active_service(Arc::new(MissingPermission));
         assert!(service.request_sample());
         wait_for(|| service.status().recovery.is_some());
@@ -190,8 +195,10 @@ mod tests {
         }
         assert!(!service.request_sample());
         assert!(service.list_page(None, 20).unwrap().records.is_empty());
-        service.resume_capture().unwrap();
+        make_permission_recheck_due(&service);
         assert!(service.request_sample());
+        wait_for(|| !service.status().running && !service.status().pending);
+        assert_eq!(service.status().dropped, 1);
     }
 
     #[derive(Default)]
@@ -273,7 +280,7 @@ mod tests {
     }
 
     #[test]
-    fn permission_checks_are_bounded_even_when_the_check_and_capture_disagree() {
+    fn permission_recheck_slows_down_when_the_check_and_capture_disagree() {
         let mut recovery = CaptureRecovery::default();
         let mut now = Instant::now();
         for delay in PERMISSION_RECHECK_DELAYS {
@@ -291,14 +298,15 @@ mod tests {
             recovery.status(),
             Some(CaptureRecoveryStatus::Accessibility)
         );
-        assert!(!recovery.allows_request(now + Duration::from_secs(3600)));
+        assert!(!recovery.allows_request(now + PERMISSION_RECHECK_LIMIT - Duration::from_millis(1)));
+        assert!(recovery.allows_request(now + PERMISSION_RECHECK_LIMIT));
     }
 
     #[test]
-    fn retries_only_after_each_delay_then_waits_for_explicit_resume() {
+    fn continues_retrying_at_the_max_delay_without_user_action() {
         let mut recover = CaptureRecovery::default();
         let mut now = Instant::now();
-        for delay in [60, 120, 300] {
+        for delay in [60, 120, 300, 600, 600] {
             assert!(recover.allows_request(now));
             recover.observe(now, Err(CaptureFailure::CaptureService));
             assert_eq!(recover.status(), Some(CaptureRecoveryStatus::Retrying));
@@ -307,8 +315,11 @@ mod tests {
         }
         assert!(recover.allows_request(now));
         recover.observe(now, Err(CaptureFailure::Deadline));
-        assert_eq!(recover.status(), Some(CaptureRecoveryStatus::Stopped));
-        assert!(!recover.allows_request(now + Duration::from_secs(3600)));
+        assert!(!recover.allows_request(now));
+        recover.recheck_on_activation(now);
+        assert!(recover.allows_request(now));
+        recover.observe(now, Ok(()));
+        assert_eq!(recover.status(), None);
     }
 
     #[test]

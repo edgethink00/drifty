@@ -5,7 +5,6 @@ import type { ScreenCapturePreferences, ScreenContextStatus } from "@drifty/doma
 import { ScreenRecordingDataRow, ScreenRecordingPermissionRow } from "./ScreenContextSettings";
 import { ScreenContextClient, type ScreenContextInvoke } from "../screen-context/screenContextClient";
 import { openSystemSettingsPane } from "../../lib/api/systemSettingsClient";
-import { accessibilityClient } from "../../lib/api/accessibilityClient";
 
 vi.mock("../../lib/api/systemSettingsClient", () => ({ openSystemSettingsPane: vi.fn(async () => undefined) }));
 
@@ -84,7 +83,7 @@ it("opens System Settings without prompting again after Screen Recording was tur
   const { client, calls } = fixture({ initial: ON, lastFailure: "permission" });
   render(<ScreenRecordingPermissionRow client={client} />);
   await screen.findByText("Screen recording was turned off in System Settings, so nothing is being saved.");
-  fireEvent.click(screen.getByRole("button", { name: "Reconnect screen recording" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open System Settings" }));
   await waitFor(() => expect(openSystemSettingsPane).toHaveBeenCalledWith("screenRecording", { guide: true }));
   expect(calls("screen_context_request_permission")).toHaveLength(0);
   expect(calls("screen_context_configure")).toHaveLength(0);
@@ -94,32 +93,23 @@ it("points to Accessibility when Screen Recording is still allowed but saving is
   const { client, calls } = fixture({ initial: ON, lastFailure: "accessibility_permission", screenAllowed: true });
   render(<ScreenRecordingPermissionRow client={client} accessibilityGranted={false} />);
   await screen.findByText("Accessibility is turned off in System Settings, so nothing is being saved.");
-  fireEvent.click(screen.getByRole("button", { name: "Reconnect screen recording" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open System Settings" }));
   // Accessibility is still off and Drifty is not listed yet: the drag-to-grant guide applies.
   await waitFor(() => expect(openSystemSettingsPane).toHaveBeenCalledWith("accessibility", { guide: true }));
   expect(calls("screen_context_request_permission")).toHaveLength(0);
   expect(calls("screen_context_configure")).toHaveLength(0);
 });
 
-it("explains how to reconnect when Accessibility is back but the capture helper still reports a refusal", async () => {
+it("waits for the helper to recheck Accessibility once access is back", async () => {
   const { client, calls } = fixture({ initial: ON, lastFailure: "accessibility_permission", screenAllowed: true });
   const view = render(<ScreenRecordingPermissionRow client={client} accessibilityGranted={false} />);
   await screen.findByText("Accessibility is turned off in System Settings, so nothing is being saved.");
 
   view.rerender(<ScreenRecordingPermissionRow client={client} accessibilityGranted />);
-  expect(await screen.findByText("Screen recording couldn’t verify Accessibility access. Reconnect to try again.")).toBeTruthy();
-  expect(screen.queryByText(/Accessibility is turned off/)).toBeNull();
+  await screen.findByText("Screen recording is checking Accessibility again.");
+  expect(screen.queryByRole("button", { name: "Open System Settings" })).toBeNull();
   expect(calls("screen_context_configure")).toHaveLength(0);
-
-  const status = vi.spyOn(accessibilityClient, "getStatus").mockResolvedValue({ granted: true, required: true, platform: "macos" });
-  try {
-    fireEvent.click(screen.getByRole("button", { name: "Reconnect screen recording" }));
-    await waitFor(() => expect(calls("screen_context_configure")[0]?.[1]).toMatchObject({ resume: true, preferences: ON }));
-    expect(calls("screen_context_request_permission")).toHaveLength(0);
-    expect(openSystemSettingsPane).not.toHaveBeenCalled();
-  } finally {
-    status.mockRestore();
-  }
+  expect(calls("screen_context_request_permission")).toHaveLength(0);
 });
 
 it.each([
@@ -151,7 +141,7 @@ it("explains that usage tracking continues before screen recording is enabled", 
 it("keeps Turn off available after a reconnect opens System Settings", async () => {
   const { client, calls } = fixture({ initial: ON, lastFailure: "permission", granted: false });
   render(<ScreenRecordingPermissionRow client={client} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Reconnect screen recording" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Open System Settings" }));
   await waitFor(() => expect(openSystemSettingsPane).toHaveBeenCalledTimes(1));
   const settingsCalls = vi.mocked(openSystemSettingsPane).mock.calls.length;
   fireEvent.click(screen.getByRole("button", { name: /Turn off/ }));
@@ -163,11 +153,13 @@ it("keeps Turn off available after a reconnect opens System Settings", async () 
   expect(openSystemSettingsPane).toHaveBeenCalledTimes(settingsCalls);
 });
 
-it("resumes with an existing grant after the retry limit without requesting permission", async () => {
+it("shows automatic recovery without asking for another app action", async () => {
   const { client, calls } = fixture({ initial: ON, lastFailure: "capture_stopped", screenAllowed: true });
   render(<ScreenRecordingPermissionRow client={client} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Reconnect screen recording" }));
-  await waitFor(() => expect(calls("screen_context_configure")[0]?.[1]).toMatchObject({ resume: true, preferences: ON }));
+  await screen.findByText("Screen recording will resume automatically when ready.");
+  expect(screen.queryByRole("button", { name: "Open System Settings" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+  expect(calls("screen_context_configure")).toHaveLength(0);
   expect(calls("screen_context_request_permission")).toHaveLength(0);
 });
 
@@ -205,7 +197,7 @@ it("keeps the saved-screens row out of Privacy until recording has been used", a
   expect(screen.queryByText("Saved screens")).toBeNull();
 });
 
-it("confirms a bounded screen-only deletion and reports that recording paused", async () => {
+it("confirms a bounded screen-only deletion and reports the deletion", async () => {
   const { client, calls } = fixture({ initial: ON });
   render(<ScreenRecordingDataRow client={client} />);
   fireEvent.click(await screen.findByRole("button", { name: "Delete…" }));
@@ -214,7 +206,7 @@ it("confirms a bounded screen-only deletion and reports that recording paused", 
   expect(calls("screen_context_delete_evidence")).toHaveLength(0);
   await waitFor(() => expect(deleteSummary()).toContain("Deletes 1 screen (2 KB)."));
   fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
-  await screen.findByText("Deleted 1. Screen recording is paused.");
+  await screen.findByText("Deleted 1 screen records.");
   const range = calls("screen_context_delete_evidence")[0]?.[1];
   expect(Number(range?.endMs) - Number(range?.startMs)).toBe(3_600_000);
   expect(calls("tracker_delete_segments")).toHaveLength(0);
@@ -231,7 +223,7 @@ it("deletes every saved screen only after a second press on All time", async () 
   // Like activity-history deletion, the full wipe is armed by the first press.
   expect(calls("screen_context_delete_evidence")).toHaveLength(0);
   fireEvent.click(screen.getByRole("button", { name: "Click again to confirm" }));
-  await screen.findByText("Deleted 1. Screen recording is paused.");
+  await screen.findByText("Deleted 1 screen records.");
   expect(calls("screen_context_delete_evidence")[0]?.[1]).toMatchObject({ startMs: null, endMs: null });
 });
 
@@ -253,7 +245,7 @@ it("waits for a successful estimate and deletes the exact reviewed interval", as
   await act(async () => finish({ leaseId: LEASE, value: { recordCount: 1, imageBytes: 2048 } }));
   expect(confirm.disabled).toBe(false);
   fireEvent.click(confirm);
-  await screen.findByText("Deleted 1. Screen recording is paused.");
+  await screen.findByText("Deleted 1 screen records.");
   const read = calls("screen_context_preview_deletion")[0][1]!;
   expect(calls("screen_context_delete_evidence")[0][1]).toMatchObject({ startMs: read.startMs, endMs: read.endMs });
 });
