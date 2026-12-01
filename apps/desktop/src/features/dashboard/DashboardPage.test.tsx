@@ -241,17 +241,26 @@ describe("DashboardPage demo replay empty data", () => {
     expect(screen.queryByRole("button", { name: /last 48 hours|add estimates/i })).toBeNull();
   });
 
-  it("shows Share for a measured day without a Dev settings gate", () => {
+  it("opens the Calendar command menu beside the date controls and restores trigger focus on Escape", () => {
     renderDashboardWithNoData({
       dashboardReplay: null,
       hasTimelineData: true,
       totalSeconds: 3_600,
     });
 
-    const shareButton = screen.getByRole("button", { name: "Share" });
-    expect(shareButton).toBeTruthy();
-    expect(document.querySelector(".dashboard-page-head__primary")?.contains(shareButton)).toBe(true);
-    expect(document.querySelector(".dashboard-page-head__side")?.contains(shareButton)).toBe(false);
+    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+    const trigger = screen.getByRole("button", { name: "More calendar actions" });
+    expect(trigger.closest(".dashboard-page-head__side")).toBeTruthy();
+
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    const share = screen.getByRole("menuitem", { name: "Share summary image" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(share);
+
+    fireEvent.keyDown(share, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("keeps Korean share controls localized while the exported card stays English", () => {
@@ -265,7 +274,8 @@ describe("DashboardPage demo replay empty data", () => {
 
     expect(screen.getByRole("heading", { name: "1시간 집중했습니다" })).toBeTruthy();
     expect(screen.getByLabelText("생산성 분류 차트")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "공유" }));
+    fireEvent.click(screen.getByRole("button", { name: "캘린더 더보기" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "요약 이미지 공유" }));
 
     expect(screen.getByRole("dialog", { name: "오늘 공유" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "이미지 복사" })).toBeTruthy();
@@ -473,7 +483,8 @@ describe("DashboardPage Focus hours contract", () => {
     expect(ring.textContent).not.toContain("5시간 29분");
     expect(ring.querySelector(".flow-compact-productivity-circle__center")?.textContent).toBe("88%");
 
-    fireEvent.click(screen.getByRole("button", { name: "공유" }));
+    fireEvent.click(screen.getByRole("button", { name: "캘린더 더보기" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "요약 이미지 공유" }));
     const preview = screen.getByRole("img", { name: /공유 카드 1/u }) as HTMLImageElement;
     const svg = decodeURIComponent(preview.src.split(",", 2)[1] ?? "");
     expect(svg).toContain("5h 15m");
@@ -568,7 +579,8 @@ describe("DashboardPage share card", () => {
       totalSeconds: 3_600,
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    fireEvent.click(screen.getByRole("button", { name: "More calendar actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Share summary image" }));
 
     expect(screen.getByRole("dialog", { name: "Share your day" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "LinkedIn" })).toBeTruthy();
@@ -587,9 +599,27 @@ describe("DashboardPage share card", () => {
     expect(screen.getByRole("radio", { name: "Rank Statement" }).getAttribute("aria-checked")).toBe("true");
   });
 
-  it("keeps Share hidden during replay and without measured activity", () => {
-    renderDashboardWithNoData();
-    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+  it("opens the weekly share card from the Calendar menu", () => {
+    renderDashboardWithNoData({
+      dashPeriod: "Week",
+      dashboardReplay: null,
+      totalSeconds: 3_600,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "More calendar actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Share summary image" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Share your week" })).toBeTruthy();
+  });
+
+  it.each([
+    { name: "replay", options: { hasTimelineData: true, totalSeconds: 3_600 } },
+    { name: "no measured activity", options: { dashboardReplay: null } },
+    { name: "initial loading", options: { dashboardReplay: null, initialDataLoading: true, hasTimelineData: true, totalSeconds: 3_600 } },
+    { name: "month", options: { dashboardReplay: null, dashPeriod: "Month" as const, hasTimelineData: true, totalSeconds: 3_600 } },
+  ])("hides the Calendar menu during $name", ({ options }) => {
+    renderDashboardWithNoData(options);
+    expect(screen.queryByRole("button", { name: "More calendar actions" })).toBeNull();
   });
 });
 

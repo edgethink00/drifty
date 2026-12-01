@@ -12,7 +12,7 @@ import { YourDayCardLane, YourDayLaneTitle } from "../../dashboard/YourDayCardLa
 import { BreakdownSidePanel } from "../../dashboard/BreakdownSidePanelChrome";
 import { CompactRingChart } from "../../dashboard/CompactRingChart";
 import { buildProductivityCenterPercent, buildProductivityRingEntries } from "../../dashboard/FlowCompactSplitChart";
-import { ShareIcon } from "../../dashboard/DashboardPage";
+import { DashboardShareMenu } from "../../dashboard/DashboardShareMenu";
 import { DashboardPageHeader } from "../../dashboard/DashboardPageHeader";
 import { TIMELINE_ZOOM_DEFAULT } from "../../dashboard/timelineZoom";
 import { FlowChartView } from "../../flow-chart/FlowChartView";
@@ -183,12 +183,7 @@ export function EntryDayDemo() {
                   initialDataLoading={false}
                   dateNavigator={null}
                   focusDuration={focusDuration}
-                  headerAction={(
-                    <span className="app-btn app-btn--secondary app-btn--header-action dashboard-share-button">
-                      <ShareIcon />
-                      <span className="dashboard-page-head__action-label">{t("dashboard.today.share")}</span>
-                    </span>
-                  )}
+                  toolbarAction={<DashboardShareMenu onShare={NOOP} />}
                 />
                 <div className="flow-breakdown-layout flow-breakdown-layout--full">
                   <div className="flow-breakdown-layout__chart">

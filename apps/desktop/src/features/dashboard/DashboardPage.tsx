@@ -40,6 +40,7 @@ import { DashboardDemoReplayBanner, type DashboardDemoReplayBannerState } from "
 import { BrowserHistoryBootstrapNotice, type BrowserHistoryBootstrapNoticeModel } from "./BrowserHistoryBootstrapPrompt";
 import { SettingsSelect } from "../settings/SettingsSelect";
 import { DashboardPageHeader } from "./DashboardPageHeader";
+import { DashboardShareMenu } from "./DashboardShareMenu";
 import { DayWeekToggle, type DayWeekPeriod } from "../../components/DayWeekToggle";
 import type { ActivityInspectorProjectOption, ActivityInspectorSaveHandler } from "./WeekActivityInspector";
 import { useLocalization } from "../localization/LocalizationContext";
@@ -377,12 +378,12 @@ export function DashboardPage({
   // has arrived, so loading never moves it. It stays interactive during loading
   // so view changes never wait on tracker data.
   const headInsideBlock = dashPeriod === "Week" || dashPeriod === "Today";
-  const showShareButton = !initialDataLoading && !isDashboardReplayActive && (
+  const canShare = !initialDataLoading && !isDashboardReplayActive && (
     (dashPeriod === "Today" && hasMeasuredActivity)
     || (dashPeriod === "Week" && totalSeconds > 0)
   );
   const shareComparisonWindowKey = `${logicalToday}:${startOfDayMinutes}`;
-  const prepareShareCard = useShareCardPreparation(showShareButton, shareAccountScope, shareComparisonWindowKey);
+  const prepareShareCard = useShareCardPreparation(canShare, shareAccountScope, shareComparisonWindowKey);
   // Share cards are assembled only after the modal opens. The shape is aggregate-only:
   // category/productivity totals and derived hourly/daily rhythm, never raw activity rows.
   // Exported card content stays English even when the surrounding app chrome is Korean.
@@ -448,26 +449,13 @@ export function DashboardPage({
         />
       ) : null}
       focusDuration={focusDuration}
-      headerAction={showShareButton ? (
-        <button
-          type="button"
-          className="app-btn app-btn--secondary app-btn--header-action dashboard-share-button"
+      toolbarAction={canShare ? (
+        <DashboardShareMenu
           disabled={Boolean(dayNavigationState)}
-          aria-haspopup="dialog"
-          onPointerEnter={prepareShareCard}
-          onFocus={prepareShareCard}
-          onClick={() => { prepareShareCard(); setShareCardOpen(true); }}
-        >
-          <ShareIcon />
-          <span className="dashboard-page-head__action-label">{dashPeriod === "Today" ? t("dashboard.today.share") : t("dashboard.week.share")}</span>
-        </button>
+          onShare={() => { prepareShareCard(); setShareCardOpen(true); }}
+        />
       ) : initialDataLoading && !isDashboardReplayActive && (dashPeriod === "Today" || dashPeriod === "Week") ? (
-        // Holds the Share button's place while the period loads, so the header
-        // keeps its loaded height and the blocks under it do not move.
-        <span className="app-btn app-btn--secondary app-btn--header-action header-action-placeholder" aria-hidden="true">
-          <ShareIcon />
-          <span className="dashboard-page-head__action-label">{dashPeriod === "Today" ? t("dashboard.today.share") : t("dashboard.week.share")}</span>
-        </span>
+        <span className="app-btn app-btn--quiet app-btn--compact app-btn--icon dashboard-share-menu__placeholder" aria-hidden="true" />
       ) : null}
     />
   );
@@ -746,15 +734,5 @@ export function DashboardPage({
       ) : null}</ModalPresence>
     </div>
     </ActivityInspectionProvider>
-  );
-}
-
-export function ShareIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 3v12" />
-      <path d="m8 6.5 4-3.5 4 3.5" />
-      <path d="M6.5 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-.5" />
-    </svg>
   );
 }

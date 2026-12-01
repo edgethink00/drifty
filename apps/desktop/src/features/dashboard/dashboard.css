@@ -443,14 +443,7 @@
 }
 
 .dashboard-page-head__primary {
-  align-items: center;
-  display: flex;
-  gap: var(--space-5);
   min-width: 0;
-}
-
-.dashboard-page-head__primary > .app-btn {
-  flex-shrink: 0;
 }
 
 /* Focus-only concepts intentionally use one readable sentence-sized line.
@@ -520,16 +513,10 @@
   text-transform: none;
 }
 
-/* Below 1080px with the Breakdown rail open, the title + Share + date nav no
-   longer share one line and the nav dropped under the title. A smaller title
-   and tighter gaps keep the head on one row at the 1024 review width. */
+/* A smaller title leaves room for the date controls with Breakdown open. */
 @media (max-width: 1080px) {
   .pg-head .dashboard-page-head__title {
     font-size: var(--text-3xl);
-  }
-
-  .dashboard-page-head__primary {
-    gap: var(--space-2);
   }
 
   .dashboard-page-head--today:has(.dashboard-page-head__side--period-toggle) .dashboard-page-head__row {
@@ -542,24 +529,62 @@
   }
 }
 
-/* When the labelled Share would push the date navigator off the summary's
-   row, Share gives way first: it folds to the round icon-only button the
-   Leaderboard uses at narrow widths. `DashboardPageHeader` sets the
-   attribute from a measurement of the labelled layout. The label stays in
-   the accessibility tree, so the button keeps its name. */
-.dashboard-page-head[data-header-action="icon"] .dashboard-page-head__primary > .app-btn {
-  width: var(--btn-h);
-  padding-inline: 0;
+.dashboard-share-menu {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
 }
 
-.dashboard-page-head[data-header-action="icon"] .dashboard-page-head__action-label {
+.dashboard-share-menu__placeholder {
+  flex: 0 0 auto;
+  visibility: hidden;
+}
+
+.dashboard-share-menu__trigger[aria-expanded="true"] {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+.dashboard-share-menu__popup {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-end: 0;
+  z-index: var(--z-settings-popover);
+  width: max-content;
+  padding: var(--menu-pad);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--menu-radius);
+  background: var(--menu-surface);
+  box-shadow: var(--float-card-shadow);
+}
+
+.dashboard-share-menu__popup > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.75rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--menu-item-radius);
+  background: transparent;
+  color: var(--text);
+  font: 400 var(--menu-item-size)/1.2 var(--font-sans);
+  cursor: pointer;
+}
+
+.dashboard-share-menu__popup > button:hover {
+  background: var(--bg-2);
+}
+
+.dashboard-share-menu__popup > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.dashboard-share-menu__popup svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
 }
 
 .dashboard-ai-recovery {
