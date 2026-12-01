@@ -38,6 +38,9 @@
 
 :root:has(.app-shell--sidebar-only) {
   --shell-top-inset: var(--content-panel-gap);
+  /* With no title band the controls line up with the traffic lights, whose
+     centre sits 17px below the window top (trafficLightPosition y 19). */
+  --window-control-center-y: 17px;
   --window-control-size: 20px;
   --window-control-gap: 2px;
   --sidebar-expanded-width: 11.5rem;
@@ -1132,7 +1135,9 @@
   pointer-events: none;
 }
 
-.app-shell--sidebar-only .sidebar--collapsed .brand__logo {
+/* :root outranks the light theme's opacity rule below, which otherwise left the
+   mark over the back button on the rail. */
+:root .app-shell--sidebar-only .sidebar--collapsed .brand__logo {
   opacity: 0;
 }
 
