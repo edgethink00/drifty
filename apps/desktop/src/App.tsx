@@ -3404,6 +3404,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const trackerMutationGenerationRef = useRef(0);
   const trackerStopInFlightRef = useRef(false);
   const lastFullDayRefreshAtRef = useRef(0);
+  const pendingFullDayRecoveryRef = useRef<string | null>(null);
   const historyRefreshRequestRef = useRef(0);
   const historyLoadMoreRequestRef = useRef(0);
   const historySearchRequestRef = useRef(0);
@@ -4754,6 +4755,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         }
       }
       if (ownsTimeline) {
+        pendingFullDayRecoveryRef.current = null;
         segmentsRef.current = materializedTimeline.segments;
         setSegments(materializedTimeline.segments);
         setSegmentsLoadedDay(day);
@@ -4824,8 +4826,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       if (refreshRequestRef.current !== requestId) return false;
       const message = toErrorMessage(nextError);
       if (dashboardWeekRefreshKey) setDashboardWeekRefreshState({ key: dashboardWeekRefreshKey, status: "error" });
-      // This known activity read failure already has its own recovery surface.
-      if (!isTrackerDatabaseUnavailable(nextError)) setError(message);
+      const databaseUnavailable = isTrackerDatabaseUnavailable(nextError);
+      pendingFullDayRecoveryRef.current = databaseUnavailable && segmentsLoadedDay !== day ? day : null;
+      if (!databaseUnavailable) setError(message);
       return false;
     } finally {
       // A refresh that failed or was superseded before applying its day never
@@ -5778,7 +5781,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       if (hostPlatform === "windows" && (!driftAlertsRuntimeEnabled || rendererFocusedRef.current)) {
         void refreshWindowsLiveSnapshotRef.current();
       }
-      if (tickAction === "reconcile") {
+      // A cursor tail can extend a loaded day, but cannot finish a full-day
+      // read that was deferred while the tracker database was unavailable.
+      const recoverFullDay = pendingFullDayRecoveryRef.current === selectedDay;
+      if (recoverFullDay && fullTimelineRefreshEpochRef.current !== null) return;
+      if (recoverFullDay || tickAction === "reconcile") {
         void refreshRef.current(selectedDay, { foreground: false });
         return;
       }

@@ -9,6 +9,7 @@ import type { AiClassificationSummary, AiClassificationUsageSummary } from "./fe
 import { BUILT_IN_HEURISTICS_UNAVAILABLE_SINCE_STORAGE_KEY } from "./features/settings/settingsStorage";
 import { beginClassificationRun, endClassificationRun } from "./features/classification/classificationActivity";
 import { localAiInvalidResponseError } from "./features/classification/localAiClassificationFailure";
+import { TrackerInvokeError } from "./lib/api/trackerErrors";
 
 // Browser fixtures have no native store. A keyless endpoint has a confirmed
 // absent key, rather than a failed OS read; failed reads are covered separately.
@@ -1310,6 +1311,46 @@ describe("App AI classification controls", () => {
       end: "2026-06-16T03:59:59",
     }));
     expect(trackerClient.getStatus).not.toHaveBeenCalled();
+  });
+
+  it("loads the full day after the tracker database becomes ready while the app stays focused", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-06-16T10:00:00+09:00"));
+    mockAutoAiClassificationEmpty();
+    const dayRange = { start: "2026-06-16T04:00:00", end: "2026-06-17T03:59:59" };
+    const recoveredSegment = { ...createSegmentForDay("2026-06-16"), appName: "Recovery Test Editor" };
+    let databaseReady = false;
+    trackerClient.getTimeline.mockImplementation(async (query: ClassificationQuery) => {
+      if (query.start !== dayRange.start || query.end !== dayRange.end) return [];
+      if (!databaseReady) throw new TrackerInvokeError("tracker_get_timeline", "tracker_database_unavailable");
+      return [recoveredSegment];
+    });
+    trackerClient.getStatus.mockResolvedValue({
+      running: true, accessibilityGranted: true, trackerMode: "tracking",
+    });
+    trackerClient.getLiveTail.mockResolvedValue({
+      running: true, trackerMode: "tracking", lastEventAt: null, segments: [],
+    });
+
+    render(<App />);
+    await waitFor(() => expect(trackerClient.getTimeline).toHaveBeenCalledWith(dayRange));
+    expect(screen.queryByText("Recovery Test Editor")).toBeNull();
+    trackerClient.getTimeline.mockClear();
+    databaseReady = true;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(APP_REFRESH_INTERVAL_MS);
+    });
+    expect(trackerClient.start).not.toHaveBeenCalled();
+    expect(trackerClient.getTimeline).toHaveBeenCalledWith(dayRange);
+    expect(screen.getAllByText("Recovery Test Editor").length).toBeGreaterThan(0);
+
+    trackerClient.getTimeline.mockClear();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(APP_REFRESH_INTERVAL_MS);
+    });
+    expect(trackerClient.getLiveTail).toHaveBeenCalledWith(expect.objectContaining(dayRange));
+    expect(trackerClient.getTimeline).not.toHaveBeenCalledWith(dayRange);
   });
 
   it("uses lightweight live tail instead of full refresh while the renderer is focused", async () => {
