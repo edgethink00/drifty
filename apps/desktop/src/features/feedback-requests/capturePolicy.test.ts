@@ -12,6 +12,7 @@ import {
   resetCapturePolicyForTests,
   updateCapturePolicy,
   useCapturePolicySync,
+  type CapturePolicyPayload,
 } from "./capturePolicy";
 
 describe("capture policy", () => {
@@ -34,6 +35,28 @@ describe("capture policy", () => {
     expect(capturePolicyPayload(normalizeCapturePolicy({ recordingHours: hours })).recordingSchedule)
       .toEqual({ enabled: true, mode: "record-within", days: [1, 2, 3, 4, 5], startMinute: 540, endMinute: 1080 });
     expect(capturePolicyPayload(normalizeCapturePolicy({ recordingHours: { ...hours, days: [] } })).recordingSchedule).toBeNull();
+  });
+
+  it("applies the latest choice even when an earlier save takes longer", async () => {
+    let finishFirst!: () => void;
+    let savedPolicy: CapturePolicyPayload | undefined;
+    const first = new Promise<void>((resolve) => { finishFirst = resolve; });
+    setCapturePolicy.mockImplementationOnce(async (policy: CapturePolicyPayload) => {
+      await first;
+      savedPolicy = policy;
+    }).mockImplementation(async (policy: CapturePolicyPayload) => {
+      savedPolicy = policy;
+    });
+
+    renderHook(() => useCapturePolicySync());
+    await act(async () => { await Promise.resolve(); });
+    expect(setCapturePolicy).toHaveBeenCalledTimes(1);
+    act(() => updateCapturePolicy({ privateWindows: "record" }));
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { finishFirst(); });
+
+    expect(setCapturePolicy).toHaveBeenCalledTimes(2);
+    expect(savedPolicy?.privateWindows).toBe("record");
   });
 
   it("retries a failed send so the tracker does not wait for the next launch", async () => {

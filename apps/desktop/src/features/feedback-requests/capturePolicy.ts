@@ -108,17 +108,27 @@ export const CAPTURE_POLICY_RETRY_MS = 15_000;
 /** Sends the policy to the tracker whenever it changes, and once per launch. */
 export function useCapturePolicySync(): void {
   const settings = useCapturePolicy();
-  const sentRef = useRef<string | null>(null);
+  const pendingSendRef = useRef(Promise.resolve());
   const [attempt, setAttempt] = useState(0);
   const serialized = JSON.stringify(capturePolicyPayload(settings));
   useEffect(() => {
-    if (sentRef.current === serialized) return;
-    sentRef.current = serialized;
+    let cancelled = false;
     let retry: number | undefined;
-    void trackerClient.setCapturePolicy?.(JSON.parse(serialized) as CapturePolicyPayload).catch(() => {
-      sentRef.current = null;
-      retry = window.setTimeout(() => setAttempt((value) => value + 1), CAPTURE_POLICY_RETRY_MS);
+    // An older native request can finish late. Send the current choice after
+    // it has settled, and skip choices that changed while they were queued.
+    pendingSendRef.current = pendingSendRef.current.then(async () => {
+      if (cancelled) return;
+      try {
+        await trackerClient.setCapturePolicy?.(JSON.parse(serialized) as CapturePolicyPayload);
+      } catch {
+        if (!cancelled) {
+          retry = window.setTimeout(() => setAttempt((value) => value + 1), CAPTURE_POLICY_RETRY_MS);
+        }
+      }
     });
-    return () => window.clearTimeout(retry);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(retry);
+    };
   }, [attempt, serialized]);
 }
