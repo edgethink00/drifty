@@ -27,6 +27,7 @@ import {
   type ActivityCardDetailRun,
   type ActivityTimelineWindow,
   type ActivityTimelineWindowRecord,
+  type ActivityTimelineWindowSaveInput,
   type ActivitySegment,
   type ClassificationOptions,
   type TrackerApi,
@@ -176,6 +177,8 @@ export function useActivityBlockLabels(args: UseActivityBlockLabelsArgs): Activi
   // windows are checked once again when the allowed evidence changes.
   const settledRef = useRef(new Set<string>());
   const backoffUntilRef = useRef(0);
+  const pendingSaveRef = useRef<{ evidence: string; input: ActivityTimelineWindowSaveInput } | null>(null);
+  const saveScopeRef = useRef(0);
   const nowRef = useRef(args.now);
   nowRef.current = args.now;
   const scope = [rangeKey, language, requestScopeKey, policy.windowTitle, policy.contentContext].join("|");
@@ -189,6 +192,11 @@ export function useActivityBlockLabels(args: UseActivityBlockLabelsArgs): Activi
   useEffect(() => {
     backoffUntilRef.current = 0;
   }, [requestScopeKey]);
+
+  useEffect(() => {
+    saveScopeRef.current += 1;
+    pendingSaveRef.current = null;
+  }, [analysisCloudRecovery, analysisConnected, analysisOwnerId, analysisSetup.provider, scope, tracker]);
 
   useEffect(() => {
     settledRef.current.clear();
@@ -301,7 +309,15 @@ export function useActivityBlockLabels(args: UseActivityBlockLabelsArgs): Activi
     // Too few titles, or only runs too short to list: nothing to ask about,
     // so the window is stored without cards and keeps its app display.
     const listed = listedActivityTimelineRecords(records);
-    if (listed.length > 0 && activityTimelineTitleCoverage(records) >= ACTIVITY_TIMELINE_MIN_WINDOW_TITLE_COVERAGE) {
+    const saveScope = saveScopeRef.current;
+    const pending = pendingSaveRef.current;
+    pendingSaveRef.current = null;
+    const evidence = listed.length > 0 && activityTimelineTitleCoverage(records) >= ACTIVITY_TIMELINE_MIN_WINDOW_TITLE_COVERAGE
+      ? JSON.stringify([input.windowKey, input.startedAt, input.endedAt, input.segmentIds, records])
+      : null;
+    if (pending && pending.evidence === evidence) {
+      input = pending.input;
+    } else if (evidence !== null) {
       if (!consumeActivityLabelRequest(analysisSetup.provider, localDay(Date.now()))) {
         backoffUntilRef.current = Date.now() + BUDGET_BACKOFF_MS;
         return "stop";
@@ -318,7 +334,14 @@ export function useActivityBlockLabels(args: UseActivityBlockLabelsArgs): Activi
       input = activityTimelineWindowSaveInput(window, cards, language, result.usage);
     }
     if (!isCurrent()) return "stop";
-    const result = await tracker.saveActivityTimelineWindow!(input);
+    const result = await tracker.saveActivityTimelineWindow!(input).catch((error: unknown) => {
+      // A thrown storage error leaves the model answer available for the next
+      // attempt. A declined save can mean a record was deleted while we waited.
+      if (evidence !== null && isCurrent() && saveScopeRef.current === saveScope) {
+        pendingSaveRef.current = { evidence, input };
+      }
+      throw error;
+    });
     if (result.saved !== 1) {
       backoffUntilRef.current = Date.now() + FAILURE_BACKOFF_MS;
       return "stop";
