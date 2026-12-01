@@ -219,6 +219,31 @@ function mockTracker(overrides: Partial<TrackerApi> = {}): { tracker: TrackerApi
 }
 
 describe("runProjectPass orchestration", () => {
+  it.each(["getTeamProjects", "getAiReviewEvents"] as const)(
+    "does not infer or save a project review when %s fails",
+    async (requiredRead) => {
+      const readError = new Error("Tracker database is unavailable at its expected location.");
+      const { tracker, spies } = mockTracker({
+        [requiredRead]: vi.fn(async () => { throw readError; }),
+      });
+      const inference: ProjectPassInference = vi.fn(async () => ({
+        output: {
+          assignments: [{ id: "w0", projectId: "p1", confidence: 0.9 }],
+          corrections: [{ id: "w0", category: "social_media", productivity: "focus", confidence: 0.95 }],
+        },
+        usage: {},
+      }));
+      await expect(runProjectPass({
+        range: { start: "2026-04-06T00:00:00Z", end: "2026-04-07T00:00:00Z" },
+        tracker, inference, trigger: "manual", contextPolicy: CONTEXT_POLICY, now: () => "2026-04-07T00:00:00Z",
+      })).rejects.toBe(readError);
+      expect(inference).not.toHaveBeenCalled();
+      expect(spies.saveProjectWindowAssignments).not.toHaveBeenCalled();
+      expect(spies.saveClassifications).not.toHaveBeenCalled();
+      expect(spies.recordProjectPass).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(["missing", "duplicate", "foreign", "unknown-project", "confidence", "foreign-correction"])("never caches a %s single-record answer as null", async variant => {
     const { tracker, spies } = mockTracker();
     const assignments = [{ id: "w0", projectId: "p1", confidence: 0.9 }];
