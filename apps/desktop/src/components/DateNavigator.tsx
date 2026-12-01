@@ -1,8 +1,6 @@
 import { NavChevronIcon } from "./NavChevronIcon";
 import { DateJumpCalendar, type DateJumpPicker } from "./DateJumpCalendar";
 import "./action-label.css";
-import "./date-nav-review.css";
-import "./dateNavReview";
 
 export function DateNavigator({
   ariaLabel,

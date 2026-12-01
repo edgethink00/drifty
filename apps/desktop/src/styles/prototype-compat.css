@@ -685,10 +685,10 @@ body:has(.account-popover) .sidebar:not(.sidebar--collapsed) .sidebar-cta-slot-w
 .day-nav {
   display: inline-flex;
   align-items: center;
-  /* Tightened from the prototype's 6px: the step glyph already carries ~7px
-     of inset inside its square hit area, so 2px keeps the cluster reading as
-     one control without shrinking any target. */
-  gap: 2px;
+  /* No gap (owner-chosen 2026-12-02, from the prototype's 6px and then 2px):
+     the step glyph already carries ~11px of air inside its square hit area,
+     so the cluster reads as one control without shrinking any target. */
+  gap: 0;
   flex-wrap: wrap;
 }
 /* The prototype's own mono/bordered step-button styling used to live here. It
