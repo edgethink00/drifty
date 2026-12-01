@@ -666,7 +666,7 @@ pub async fn tracker_get_dashboard_week_timeline(
     async_runtime::spawn_blocking(move || {
         controller
             .get_dashboard_week_timeline(&app, query.start, query.end)
-            .map_err(|error| error.to_string())
+            .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
     .map_err(|error| error.to_string())?

@@ -3483,6 +3483,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const acknowledgedNativeDriftAlarmStatusSignatureRef = useRef<string | null>(null);
   const pendingNativeDriftAlarmStatusSignatureRef = useRef<string | null>(null);
   const desiredNativeDriftAlarmStatusRef = useRef<{ signature: string; status: DriftAlarmTrayStatus } | null>(null);
+  const compactHistoryReadScopeRef = useRef<AbortSignal | null>(null);
+  useLayoutEffect(() => {
+    if (shouldBlockLocalTrackerAccess) return;
+    const scope = new AbortController();
+    compactHistoryReadScopeRef.current = scope.signal;
+    return () => scope.abort();
+  }, [shouldBlockLocalTrackerAccess]);
+
   const loadCompactHistoryRange = useCallback((historyTimelineRange: CompactHistoryRange): Promise<CompactHistoryLoad> => {
     const key = compactHistoryRangeKey(historyTimelineRange);
     const cached = findFreshCompactHistoryLoad(compactHistoryCacheRef.current, historyTimelineRange);
@@ -3497,7 +3505,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     }
 
     const generation = compactHistoryCacheGenerationRef.current;
-    const promise = trackerClient.getDashboardWeekTimeline(historyTimelineRange).then((archiveTimelines) => {
+    const readScope = compactHistoryReadScopeRef.current;
+    const promise = retryTrackerDatabaseRead(
+      () => trackerClient.getDashboardWeekTimeline(historyTimelineRange),
+      () => readScope?.aborted === false && compactHistoryCacheGenerationRef.current === generation,
+    ).then((archiveTimelines) => {
       const nextLoad: CompactHistoryLoad = {
         key,
         start: historyTimelineRange.start,

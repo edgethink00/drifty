@@ -1353,6 +1353,49 @@ describe("App AI classification controls", () => {
     expect(trackerClient.getTimeline).not.toHaveBeenCalledWith(dayRange);
   });
 
+  it.each([
+    ["restores archived records while Week stays open", false],
+    ["does not retry the archive after the app unmounts", true],
+  ] as const)("%s when the tracker database becomes ready", async (_description, unmountBeforeRetry) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-06-16T10:00:00"));
+    mockAutoAiClassificationEmpty();
+    const weekRange = { start: "2026-06-15T04:00:00", end: "2026-06-17T03:59:59" };
+    const archivedSegment = { ...createSegmentForDay("2026-06-15"), appName: "Archive Test Editor", bundleId: "test.archive.editor" };
+    let databaseReady = false;
+    const readWeek = vi.fn(async (query: ClassificationQuery) => {
+      if (query.start !== weekRange.start || query.end !== weekRange.end) {
+        throw new Error("Other fixture ranges have no compact archive");
+      }
+      if (!databaseReady) {
+        throw new TrackerInvokeError("tracker_get_dashboard_week_timeline", "tracker_database_unavailable");
+      }
+      return [archivedSegment];
+    });
+    trackerClient.getDashboardWeekTimeline.mockImplementation(readWeek);
+    trackerClient.getStatus.mockResolvedValue({
+      running: true, accessibilityGranted: true, trackerMode: "tracking",
+    });
+
+    try {
+      const app = render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Week" }));
+      await waitFor(() => expect(readWeek).toHaveBeenCalledWith(weekRange));
+      expect(screen.queryByText("Archive Test Editor")).toBeNull();
+      expect(readWeek.mock.calls.filter(([query]) => query.start === weekRange.start)).toHaveLength(1);
+
+      if (unmountBeforeRetry) app.unmount();
+      databaseReady = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      expect(readWeek.mock.calls.filter(([query]) => query.start === weekRange.start)).toHaveLength(unmountBeforeRetry ? 1 : 2);
+      if (!unmountBeforeRetry) expect(screen.getAllByText("Archive Test Editor").length).toBeGreaterThan(0);
+    } finally {
+      trackerClient.getDashboardWeekTimeline.mockResolvedValue([]);
+    }
+  });
+
   it("uses lightweight live tail instead of full refresh while the renderer is focused", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-06-16T10:00:00+09:00"));
