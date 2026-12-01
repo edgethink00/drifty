@@ -14,7 +14,7 @@ import { ACTIVITY_TIMELINE_CARD_PROMPT_VERSION, activityBlockLabelKey, activityT
 import { TrackerInvokeError } from "../../lib/api/trackerErrors";
 import { DEFAULT_ANALYSIS_AI_SETUP } from "../settings/analysisModelSetup";
 import { AI_PRIVACY_REQUEST_SETTINGS_CHANGED_EVENT, AI_PRIVACY_REQUEST_SETTINGS_STORAGE_KEY, DEFAULT_AI_PRIVACY_REQUEST_SETTINGS } from "../settings/aiPrivacyRequestSettings";
-import { ACTIVITY_LABEL_REQUEST_BUDGET_STORAGE_KEY } from "./activityLabelBudget";
+import { ACTIVITY_LABEL_DAILY_REQUEST_LIMIT, ACTIVITY_LABEL_REQUEST_BUDGET_STORAGE_KEY } from "./activityLabelBudget";
 import { useActivityBlockLabels, type UseActivityBlockLabelsArgs } from "./useActivityBlockLabels";
 import { noteMergedBlockTitleRequests, readMergedBlockTitles } from "./mergedBlockTitleStore";
 
@@ -238,7 +238,7 @@ describe("useActivityBlockLabels", () => {
     vi.setSystemTime(new Date(DAY + "T18:00:00"));
     const { tracker } = fakeTracker();
     tracker.getTimeline.mockResolvedValue(FULL_SEGMENTS.slice(0, 1));
-    if (failure === "throws") tracker.saveActivityTimelineWindow.mockRejectedValueOnce(new Error("Store temporarily unavailable"));
+    if (failure === "throws") tracker.saveActivityTimelineWindow.mockRejectedValueOnce(new Error("database or disk is full"));
     else tracker.saveActivityTimelineWindow.mockResolvedValueOnce({ saved: 0, replaced: 0, cards: 0 });
     const input = args(tracker, { segments: SEGMENTS.slice(0, 1), now: Date.now });
     const { result } = renderHook(() => useActivityBlockLabels(input));
@@ -247,9 +247,57 @@ describe("useActivityBlockLabels", () => {
     expect(tracker.saveActivityTimelineWindow).toHaveBeenCalledTimes(1);
     expect(blockFor(result.current, ["11"])?.display).toBeNull();
     await advanceGeneration(15 * 60_000);
+    expect(tracker.saveActivityTimelineWindow).toHaveBeenCalledTimes(2);
+    expect(inferenceCalls).toHaveLength(failure === "throws" ? 1 : 2);
+    if (failure === "throws") {
+      expect(tracker.saveActivityTimelineWindow.mock.calls[1][0]).toEqual(tracker.saveActivityTimelineWindow.mock.calls[0][0]);
+    }
+    expect(blockFor(result.current, ["11"])?.display?.title).toBe("Checkout retry review");
+  });
+
+  it.each([false, true])("stores the answered window after storage recovery at the model request limit (background=%s)", async (background) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(DAY + "T18:00:00"));
+    const { tracker, windows } = fakeTracker();
+    tracker.getTimeline.mockResolvedValue(FULL_SEGMENTS.slice(0, 1));
+    tracker.saveActivityTimelineWindow.mockRejectedValueOnce(new Error("database or disk is full"));
+    const requestLimit = ACTIVITY_LABEL_DAILY_REQUEST_LIMIT.other;
+    localStorage.setItem(ACTIVITY_LABEL_REQUEST_BUDGET_STORAGE_KEY, JSON.stringify({ day: DAY, requests: requestLimit - 1 }));
+
+    renderHook(() => useActivityBlockLabels(args(tracker, {
+      active: !background, background, segments: SEGMENTS.slice(0, 1), now: Date.now,
+    })));
+    await flushGeneration();
+    expect(inferenceCalls).toHaveLength(1);
+    expect(windows.size).toBe(0);
+
+    await advanceGeneration(20 * 60_000);
+    expect(inferenceCalls).toHaveLength(1);
+    expect([...windows.values()][0]?.cards[0].title).toBe("Checkout retry review");
+    expect(tracker.saveActivityTimelineWindow).toHaveBeenCalledTimes(2);
+    expect(tracker.saveActivityTimelineWindow.mock.calls[1][0]).toEqual(tracker.saveActivityTimelineWindow.mock.calls[0][0]);
+  });
+
+  it.each(["evidence", "analysis scope"] as const)("discards a pending save when the %s changes", async (change) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(DAY + "T18:00:00"));
+    const { tracker } = fakeTracker();
+    tracker.getTimeline.mockResolvedValue(FULL_SEGMENTS.slice(0, 1));
+    tracker.saveActivityTimelineWindow.mockRejectedValueOnce(new Error("database or disk is full"));
+    const input = args(tracker, { segments: SEGMENTS.slice(0, 1), now: Date.now });
+    const { rerender } = renderHook((value) => useActivityBlockLabels(value), { initialProps: input });
+    await flushGeneration();
+    expect(inferenceCalls).toHaveLength(1);
+    if (change === "evidence") {
+      tracker.getTimeline.mockResolvedValue([{ ...FULL_SEGMENTS[0], windowTitle: "pricing-guide.md — drifty" }]);
+      await advanceGeneration(15 * 60_000);
+    } else {
+      rerender({ ...input, requestScopeKey: "new-model" });
+      await flushGeneration();
+    }
     expect(inferenceCalls).toHaveLength(2);
     expect(tracker.saveActivityTimelineWindow).toHaveBeenCalledTimes(2);
-    expect(blockFor(result.current, ["11"])?.display?.title).toBe("Checkout retry review");
+    if (change === "evidence") expect(inferenceCalls[1]).toContain("pricing-guide");
   });
 
   it("discards an answer after date navigation and describes the unfinished date on return", async () => {
