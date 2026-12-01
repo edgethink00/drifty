@@ -1394,15 +1394,26 @@ class TrackerDatabase:
             row = conn.execute("SELECT value FROM tracker_meta WHERE key = ?", (key,)).fetchone()
             return row["value"] if row else default
 
-    def set_meta(self, key: str, value: str) -> None:
+    def get_meta_values(self, first_key: str, second_key: str) -> dict[str, str]:
         with self.connect() as conn:
-            conn.execute(
+            rows = conn.execute(
+                "SELECT key, value FROM tracker_meta WHERE key IN (?, ?)",
+                (first_key, second_key),
+            )
+            return {row["key"]: row["value"] for row in rows}
+
+    def set_meta(self, key: str, value: str) -> None:
+        self.set_meta_values({key: value})
+
+    def set_meta_values(self, values: dict[str, str]) -> None:
+        with self.connect() as conn:
+            conn.executemany(
                 """
                 INSERT INTO tracker_meta(key, value)
                 VALUES (?, ?)
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value
                 """,
-                (key, value),
+                values.items(),
             )
 
     def youtube_metadata_should_fetch(self, video_id: str, now: str | None = None) -> bool:

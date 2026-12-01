@@ -114,8 +114,9 @@ def private_policy_from_value(value: object) -> PrivateWindowPolicy:
 
 def load_capture_policy(db) -> CapturePolicy:
     """The saved choices; anything unreadable means the defaults."""
-    private_windows = private_policy_from_value(db.get_meta(PRIVATE_WINDOW_POLICY_META_KEY))
-    raw_schedule = db.get_meta(RECORDING_SCHEDULE_META_KEY)
+    values = db.get_meta_values(PRIVATE_WINDOW_POLICY_META_KEY, RECORDING_SCHEDULE_META_KEY)
+    private_windows = private_policy_from_value(values.get(PRIVATE_WINDOW_POLICY_META_KEY))
+    raw_schedule = values.get(RECORDING_SCHEDULE_META_KEY)
     schedule = None
     if isinstance(raw_schedule, str) and raw_schedule:
         try:
@@ -128,8 +129,10 @@ def load_capture_policy(db) -> CapturePolicy:
 def save_capture_policy(db, payload: dict) -> dict[str, object]:
     private_windows = private_policy_from_value(payload.get("privateWindows"))
     schedule = schedule_from_payload(payload.get("recordingSchedule"))
-    db.set_meta(PRIVATE_WINDOW_POLICY_META_KEY, private_windows)
-    db.set_meta(RECORDING_SCHEDULE_META_KEY, json.dumps(schedule_to_payload(schedule)))
+    db.set_meta_values({
+        PRIVATE_WINDOW_POLICY_META_KEY: private_windows,
+        RECORDING_SCHEDULE_META_KEY: json.dumps(schedule_to_payload(schedule)),
+    })
     return capture_policy_response(CapturePolicy(private_windows=private_windows, schedule=schedule))
 
 

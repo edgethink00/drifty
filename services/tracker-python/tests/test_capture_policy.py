@@ -88,6 +88,35 @@ class RecordingScheduleTests(unittest.TestCase):
             self.assertIsNone(schedule_from_payload(payload), payload)
 
 
+class CapturePolicyStorageTests(unittest.TestCase):
+    def test_failed_schedule_write_keeps_the_previous_private_window_policy(self) -> None:
+        with TemporaryDirectory() as folder, closing(
+            TrackerDatabase(Path(folder) / "tracker.sqlite3", perform_maintenance=False)
+        ) as db:
+            save_capture_policy(db, {
+                "privateWindows": "skip",
+                "recordingSchedule": {
+                    "enabled": True, "mode": "record-within", "days": [5],
+                    "startMinute": 540, "endMinute": 1080,
+                },
+            })
+            before = load_capture_policy(db)
+            with db.connect() as conn:
+                conn.execute("""
+                    CREATE TRIGGER reject_schedule BEFORE UPDATE ON tracker_meta
+                    WHEN NEW.key = 'capture_policy_recording_schedule'
+                    BEGIN SELECT RAISE(ABORT, 'fixture write interrupted'); END
+                """)
+            update = {"privateWindows": "record", "recordingSchedule": None}
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "fixture write interrupted"):
+                save_capture_policy(db, update)
+            self.assertEqual(load_capture_policy(db), before)
+            with db.connect() as conn:
+                conn.execute("DROP TRIGGER reject_schedule")
+            self.assertEqual(save_capture_policy(db, update), update)
+            self.assertEqual(load_capture_policy(db), CapturePolicy(private_windows="record"))
+
+
 class CaptureDecisionTests(unittest.TestCase):
     def snapshot(self, private_window: bool | None) -> Snapshot:
         return Snapshot(observed_at="2026-10-23T01:00:00+00:00", app_name="Google Chrome", bundle_id="com.google.Chrome",
