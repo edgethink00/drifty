@@ -475,7 +475,8 @@ describe("sidebar motion styles", () => {
     const styles = readStyles();
 
     expect(cssBlock(styles, ":root:has(.app-shell--sidebar-only)")).toContain("--window-control-center-y: 17px;");
-    expect(styles).toContain("--window-sidebar-toggle-expanded-left: 70px;");
+    expect(styles).toContain("--window-sidebar-toggle-expanded-left: 78px;");
+    expect(cssBlock(styles, ":root:has(.app-shell--sidebar-only)")).toContain("--sidebar-collapsed-width: 5rem;");
     expect(styles).toMatch(/--window-nav-expanded-left: calc\(\s*var\(--sidebar-expanded-width\) - 7\.5px - var\(--window-control-size\) \* 2 - var\(--window-control-gap\)\s*\);/);
     expect(cssBlock(styles, ".app-shell--sidebar-only:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle--chrome"))
       .toContain("--window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-controls-x));");

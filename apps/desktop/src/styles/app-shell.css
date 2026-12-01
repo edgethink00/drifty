@@ -44,11 +44,15 @@
   --window-control-size: 20px;
   --window-control-gap: 2px;
   --sidebar-expanded-width: 11.5rem;
-  --sidebar-collapsed-width: 4.5rem;
+  /* The real traffic lights span x 10-70 (14px circles 23px apart), wider
+     than the 12px/20px lights the layout was tuned with. The rail keeps the
+     tuned 10px between the lights and the content panel, and the open
+     sidebar's toggle the tuned 8px after them. */
+  --sidebar-collapsed-width: 5rem;
   --sidebar-collapsed-chip-size: 32px;
   --sidebar-collapsed-chip-gap: 4px;
   --sidebar-collapsed-chip-radius: 9px;
-  --window-sidebar-toggle-expanded-left: 70px;
+  --window-sidebar-toggle-expanded-left: 78px;
   --window-nav-expanded-left: calc(
     var(--sidebar-expanded-width) - 7.5px - var(--window-control-size) * 2 - var(--window-control-gap)
   );
