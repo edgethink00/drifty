@@ -65,6 +65,7 @@ from app.storage.screen_activity_deletions import collect_deletion_effects
 from app.storage.database_maintenance import initialize_closed_wal_sidecars
 from app.tracker.app_exclusion import match_exclusion, redact_snapshot
 from app.tracker.capture_policy import (
+    CapturePolicy,
     capture_decision,
     load_capture_policy,
     save_capture_policy,
@@ -2397,8 +2398,9 @@ def _failed_foreground_capture(snapshot: Snapshot) -> bool:
 
 
 def get_current_snapshot():
-    if DB_PATH.exists():
-        _apply_developer_diagnostics_env(database())
+    db = database() if DB_PATH.exists() else None
+    if db is not None:
+        _apply_developer_diagnostics_env(db)
     else:
         _apply_developer_diagnostics_defaults()
     snapshot = current_snapshot()
@@ -2407,17 +2409,22 @@ def get_current_snapshot():
         # loop. Limit this response change to Windows' unknown-source failure;
         # macOS frontmost reads retain their existing response contract.
         return response(True)
-    if DB_PATH.exists():
-        decision = capture_decision(snapshot, load_capture_policy(database()), datetime.now().astimezone())
-        if decision == "skip":
-            # A confirmed private window or an off-hours moment is invisible
-            # to the live views too, not only to history: nothing about it
-            # reaches the drift alarm, the companion or automatic close.
-            return response(True)
-        excluded_rules = database().get_excluded_app_rules()
+    if db is None and DB_PATH.exists():
+        db = database()
+    if db is not None:
+        db.require_named_request_file()
+    policy = load_capture_policy(db) if db is not None else CapturePolicy()
+    if capture_decision(snapshot, policy, datetime.now().astimezone()) == "skip":
+        # A confirmed private window or an off-hours moment is invisible
+        # to live views too. The default private-window choice applies even
+        # before a tracker database has been created.
+        return response(True)
+    if db is not None:
+        excluded_rules = db.get_excluded_app_rules()
         match = match_exclusion(snapshot.app_name, snapshot.bundle_id, snapshot.site_domain, snapshot.site_url, excluded_rules)
         if match:
             snapshot = redact_snapshot(snapshot, match.source)
+        db.require_named_request_file()
     return response(
         True,
         {

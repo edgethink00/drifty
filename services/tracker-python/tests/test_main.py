@@ -2194,6 +2194,43 @@ class TrackerMainTests(unittest.TestCase):
                 self.assertEqual(result["data"]["appName"], "Unavailable")
                 self.assertEqual(result["data"]["frontmostCaptureSource"], capture_source)
 
+    def test_get_current_snapshot_omits_a_private_window_without_a_database(self) -> None:
+        snapshot = Snapshot(
+            observed_at="2026-04-06T09:00:00+00:00", app_name="Fixture Browser",
+            bundle_id="test.browser", window_title="Private fixture",
+            source="accessibility", private_window=True,
+        )
+        with temp_dir_closing_databases() as tmp:
+            db_path = Path(tmp) / "tracker.sqlite3"
+            with patch.object(tracker_main, "DB_PATH", db_path), patch.object(
+                tracker_main, "current_snapshot", return_value=snapshot
+            ):
+                self.assertIsNone(tracker_main.get_current_snapshot()["data"])
+            self.assertFalse(db_path.exists())
+
+    @unittest.skipIf(sys.platform == "win32", "requires rename of an open database")
+    def test_get_current_snapshot_rejects_a_database_moved_during_capture(self) -> None:
+        snapshot = Snapshot(
+            observed_at="2026-04-06T09:00:00+00:00", app_name="Fixture Editor",
+            bundle_id="test.editor", window_title="Fixture project", source="nsworkspace",
+        )
+        with temp_dir_closing_databases() as tmp:
+            db_path = Path(tmp) / "tracker.sqlite3"
+            with closing(TrackerDatabase(db_path, perform_maintenance=False, pin_request_file=True)) as db:
+                moved = db_path.with_name("moved.sqlite3")
+
+                def capture():
+                    db_path.rename(moved)
+                    return snapshot
+
+                with patch.object(tracker_main, "DB_PATH", db_path), patch.object(
+                    tracker_main, "database", return_value=db
+                ), patch.object(tracker_main, "current_snapshot", side_effect=capture):
+                    with self.assertRaises(tracker_main.TrackerRequestFileUnavailable):
+                        tracker_main.get_current_snapshot()
+                self.assertTrue(moved.exists())
+                self.assertFalse(db_path.exists())
+
     def test_get_current_snapshot_does_not_initialize_missing_database(self) -> None:
         snapshot = Snapshot(
             observed_at="2026-04-06T09:00:00+00:00",
