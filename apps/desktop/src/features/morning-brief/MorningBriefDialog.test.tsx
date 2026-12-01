@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { LocalizationTestProvider } from "../localization/LocalizationContext";
+import { previewBriefDay } from "./briefFixture";
+import { MorningBriefDialog } from "./MorningBriefDialog";
+import type { BriefState } from "./briefTypes";
+import type { MorningBriefController } from "./useMorningBrief";
+
+afterEach(() => cleanup());
+
+function controller(state: Partial<BriefState>, overrides: Partial<MorningBriefController> = {}): MorningBriefController {
+  const full: BriefState = { consent: null, introShownOn: null, days: [], attempts: null, ...state };
+  return {
+    available: true, provider: "codex", state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
+    running: false, error: null, autoOpen: null,
+    enable: vi.fn(), later: vi.fn(), turnOff: vi.fn(), retry: vi.fn(), markOpened: vi.fn(), setFeedback: vi.fn(), reportCopy: vi.fn(), reportWhy: vi.fn(),
+    ...overrides,
+  };
+}
+
+describe("morning brief dialog", () => {
+  it("introduces what it reads and where it runs before it is turned on", () => {
+    const brief = controller({});
+    const onClose = vi.fn();
+    render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={onClose} /></LocalizationTestProvider>);
+    expect(screen.getByText(/최근 3일의 Codex·Claude Code 대화/)).toBeTruthy();
+    expect(screen.getByText(/내 Codex로 만들어요. Drifty 서버로는 아무것도 보내지 않아요/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "켜기" }));
+    expect(brief.enable).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "나중에" }));
+    expect(brief.later).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for a signed-in CLI instead of offering to turn on without one", () => {
+    render(<MorningBriefDialog controller={controller({}, { available: false, provider: null })} onClose={vi.fn()} />);
+    expect(screen.getByText("This needs Codex or Claude Code signed in on this computer.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
+  });
+
+  it("lists today's work with its evidence and records feedback", () => {
+    const today = previewBriefDay("2026-12-02", "2026-12-01");
+    const brief = controller({ consent: "on", days: [today] });
+    render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
+    expect(screen.getByText("Write the reminder copy and test it on a real calendar")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Why this" })[0]);
+    expect(screen.getByText("Left: the reminder copy and a test on a real calendar")).toBeTruthy();
+    expect(brief.reportWhy).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getAllByRole("button", { name: "Useful" })[1]);
+    expect(brief.setFeedback).toHaveBeenCalledWith("2026-12-02", 2, "useful");
+    fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+    expect(brief.turnOff).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Turned off/)).toBeTruthy();
+  });
+
+  it("says when the list could not be made and offers a retry", () => {
+    const brief = controller({ consent: "on" }, { error: "timeout" });
+    render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(brief.retry).toHaveBeenCalledTimes(1);
+  });
+});
+

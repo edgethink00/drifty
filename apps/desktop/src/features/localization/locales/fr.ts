@@ -11,6 +11,7 @@ import { PERSONAL_API_FR } from "../personalApiTranslations";
 import { DATE_NAVIGATOR_FR } from "../dateNavigatorTranslations";
 import { AGENTS_VIEW_FR } from "../agentsViewTranslations";
 import { CUSTOM_ENDPOINT_FR } from "../customEndpointTranslations";
+import { MORNING_BRIEF_FR } from "../morningBriefTranslations";
 import type { TranslationKey } from "../translations";
 import { FRENCH_PART_1 } from "./frPart1";
 import { FRENCH_PART_2 } from "./frPart2";
@@ -54,6 +55,7 @@ export const FRENCH_TRANSLATIONS = {
   ...DATE_NAVIGATOR_FR,
   ...AGENTS_VIEW_FR,
   ...CUSTOM_ENDPOINT_FR,
+  ...MORNING_BRIEF_FR,
   ...FRENCH_PART_1,
   ...FRENCH_PART_2,
   ...FRENCH_PART_3,

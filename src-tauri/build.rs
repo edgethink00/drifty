@@ -84,6 +84,7 @@ fn main() {
             "chat_cli_cancel",
             "chat_tool_call",
             "chat_read_dropped_file",
+            "agent_threads_recent",
             "github_repository_status",
             "github_star_status",
             "github_star_repository",

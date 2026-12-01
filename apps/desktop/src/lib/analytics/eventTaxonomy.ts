@@ -32,6 +32,7 @@ export const POSTHOG_EVENT_NAMES = [
   "achievement_action",
   "day_review_notification",
   "chat_attempt",
+  "morning_brief",
 ] as const;
 
 export type PostHogEventName = (typeof POSTHOG_EVENT_NAMES)[number];
@@ -39,6 +40,15 @@ export type PostHogEventName = (typeof POSTHOG_EVENT_NAMES)[number];
 /** How the evening Day Review notification went; "opened" is a click on it (macOS). */
 export const DAY_REVIEW_NOTIFICATION_OUTCOMES = ["sent", "denied", "permission_unanswered", "failed", "opened"] as const;
 export const DAY_REVIEW_NOTIFICATION_ROUTES = ["native", "plugin"] as const;
+/** The morning brief ("Pick up next"): what happened, with no item text. */
+export const MORNING_BRIEF_ACTIONS = [
+  "generated", "failed", "opened", "intro_enabled", "intro_later", "turned_off",
+  "marked_useful", "marked_not_useful", "marked_done", "prompt_copied", "why_opened",
+] as const;
+export const MORNING_BRIEF_SOURCES = ["automatic", "sidebar"] as const;
+export const MORNING_BRIEF_PROVIDERS = ["codex", "claude"] as const;
+export const MORNING_BRIEF_POSITIONS = ["1", "2", "3", "4", "5"] as const;
+export const MORNING_BRIEF_ERRORS = ["no_threads", "not_installed", "authentication", "rate_limited", "timeout", "invalid_response", "unavailable"] as const;
 
 export const APP_SURFACES = ["dashboard", "agents", "classification", "projects", "history", "trends", "leaderboard", "profile", "team", "settings", "onboarding", "billing", "auth"] as const;
 export const DASHBOARD_PERIODS = ["day", "week", "month"] as const;
@@ -498,6 +508,17 @@ export const POSTHOG_EVENT_PROPERTY_ALLOWLIST: {
   day_review_notification: {
     outcome: DAY_REVIEW_NOTIFICATION_OUTCOMES,
     route: DAY_REVIEW_NOTIFICATION_ROUTES,
+  },
+  morning_brief: {
+    action: MORNING_BRIEF_ACTIONS,
+    source: MORNING_BRIEF_SOURCES,
+    provider: MORNING_BRIEF_PROVIDERS,
+    item_count_bucket: COUNT_BUCKETS,
+    thread_count_bucket: COUNT_BUCKETS,
+    position: MORNING_BRIEF_POSITIONS,
+    error_code: MORNING_BRIEF_ERRORS,
+    has_activity: "boolean",
+    remote_sources: "boolean",
   },
   achievement_action: {
     action: ACHIEVEMENT_ACTIONS,

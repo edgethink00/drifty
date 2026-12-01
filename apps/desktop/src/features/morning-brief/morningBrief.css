@@ -1,0 +1,231 @@
+.morning-brief.modal-shell {
+  display: flex;
+  flex-direction: column;
+  width: min(38rem, calc(100vw - 2 * var(--space-6)));
+  /* A list of work needs more width than the auth-modal family's cap. */
+  max-width: none;
+  max-height: min(44rem, calc(100vh - 2 * var(--space-6)));
+  /* The list's own footer, or the introduction, carries the bottom inset. */
+  padding-bottom: 0;
+}
+
+.morning-brief__header {
+  margin-bottom: 0;
+  padding-right: var(--modal-close-gutter);
+}
+
+.morning-brief__header h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.morning-brief__badge {
+  font-size: var(--text-2xs);
+}
+
+.morning-brief__subtitle {
+  margin: var(--space-1) 0 0;
+  color: var(--text-soft);
+  font-size: var(--text-md);
+}
+
+.morning-brief__intro {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-bottom: var(--modal-shell-inset);
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+
+.morning-brief__intro p {
+  margin: 0;
+}
+
+.morning-brief__fine {
+  margin: var(--space-3) 0 0;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.morning-brief__intro .morning-brief__fine {
+  margin: 0;
+}
+
+.morning-brief__intro-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.morning-brief__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: var(--space-3) calc(var(--modal-shell-inset) * -1) 0;
+  padding: 0 var(--modal-shell-inset);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.morning-brief__items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.morning-brief__item {
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--line);
+}
+
+.morning-brief__item:first-child {
+  border-top: 0;
+}
+
+.morning-brief__item-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.morning-brief__item-why {
+  margin: var(--space-1) 0 0;
+  color: var(--text-soft);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+.morning-brief__evidence {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-strong);
+  font-size: var(--text-sm);
+}
+
+.morning-brief__evidence div {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.morning-brief__evidence dt {
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.morning-brief__evidence dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.morning-brief__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.morning-brief__feedback {
+  display: flex;
+  gap: var(--space-1);
+  margin-right: auto;
+}
+
+.morning-brief__chip {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.morning-brief__chip:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.morning-brief__chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--accent-strong);
+}
+
+.morning-brief__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.morning-brief__link:hover {
+  color: var(--text);
+}
+
+.morning-brief__copy {
+  font-size: var(--text-sm);
+}
+
+.morning-brief__status {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  color: var(--text-soft);
+  font-size: var(--text-md);
+}
+
+.morning-brief__status p {
+  margin: 0;
+}
+
+.morning-brief__earlier {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.morning-brief__earlier-day h3 {
+  margin: var(--space-4) 0 0;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.morning-brief__foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-3) 0 var(--modal-shell-inset);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.morning-brief__dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+

@@ -1,0 +1,223 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { shiftIsoDate } from "@drifty/domain";
+import { shouldUsePreviewData } from "../../lib/api/previewData";
+import { trackerClient } from "../../lib/api/trackerClient";
+import { capturePostHogEvent } from "../../lib/analytics/posthog";
+import type { COUNT_BUCKETS } from "../../lib/analytics/eventTaxonomy";
+import { logicalTodayIsoDate } from "../../lib/formatting";
+import { createChatClient, type ChatClient } from "../chat/chatClient";
+import type { ChatProvider, ChatRuntimeStatus } from "../chat/chatTypes";
+import { loadSshAgentSources } from "../dev-signals/sshAgentSourcesStorage";
+import { DISPLAY_LANGUAGES, type DisplayLanguage } from "../localization/languageCatalog";
+import { readRecentAgentThreads } from "./agentThreadsClient";
+import { previewBriefDay } from "./briefFixture";
+import { BriefRunError, generateMorningBrief, type BriefErrorCode } from "./briefRunner";
+import {
+  MAX_AUTOMATIC_ATTEMPTS, attemptsOn, briefForDay, loadBriefState, saveBriefState,
+  withAttempt, withBriefDay, withFeedback, withSeen,
+} from "./briefStore";
+import type { BriefDay, BriefFeedback, BriefState } from "./briefTypes";
+
+/** Chat's remembered connection (features/chat/ChatPage.tsx CHAT_CONNECTION_STORAGE_KEY). */
+export const CHAT_CONNECTION_KEY = "drifty.chat.connection";
+const STATUS_RECHECK_MS = 10 * 60_000;
+const TICK_MS = 30 * 60_000;
+
+type CountBucket = (typeof COUNT_BUCKETS)[number];
+
+export function countBucket(count: number): CountBucket {
+  if (count <= 0) return "none";
+  if (count === 1) return "1";
+  if (count <= 5) return "2_5";
+  if (count <= 20) return "6_20";
+  if (count <= 50) return "21_50";
+  return "50_plus";
+}
+
+/** The CLI the brief runs on: the one Chat uses when it is ready, else Codex, else Claude Code. */
+export function pickBriefProvider(status: ChatRuntimeStatus | null, preferred: string | null): ChatProvider | null {
+  if (!status) return null;
+  const ready = (provider: ChatProvider) => status.providers.some((entry) => entry.provider === provider && entry.installed && entry.signedIn !== false);
+  if ((preferred === "codex" || preferred === "claude") && ready(preferred)) return preferred;
+  if (ready("codex")) return "codex";
+  if (ready("claude")) return "claude";
+  return null;
+}
+
+function readPreferredConnection(): string | null {
+  try { return globalThis.localStorage?.getItem(CHAT_CONNECTION_KEY) ?? null; } catch { return null; }
+}
+
+function previewMode(): "intro" | "brief" | null {
+  if (!shouldUsePreviewData()) return null;
+  const value = new URLSearchParams(globalThis.location?.search ?? "").get("briefPreview");
+  return value === "intro" ? "intro" : "brief";
+}
+
+export function briefDayLabel(day: string, language: DisplayLanguage): string {
+  const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === language)?.locale ?? "en-US";
+  const [year, month, date] = day.split("-").map(Number);
+  return new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", weekday: "long" }).format(new Date(year, month - 1, date));
+}
+
+export type MorningBriefAutoOpen = "intro" | "brief" | null;
+
+export type MorningBriefController = {
+  /** A signed-in Codex or Claude Code CLI is on this computer. */
+  readonly available: boolean;
+  readonly provider: ChatProvider | null;
+  readonly state: BriefState;
+  readonly today: string;
+  readonly brief: BriefDay | null;
+  readonly running: boolean;
+  readonly error: BriefErrorCode | null;
+  /** What should open by itself the next time nothing else is on screen. */
+  readonly autoOpen: MorningBriefAutoOpen;
+  readonly enable: () => void;
+  readonly later: () => void;
+  readonly turnOff: () => void;
+  readonly retry: () => void;
+  readonly markOpened: (source: "automatic" | "sidebar") => void;
+  readonly setFeedback: (day: string, position: number, feedback: BriefFeedback | null) => void;
+  readonly reportCopy: (position: number) => void;
+  readonly reportWhy: (position: number) => void;
+};
+
+type Options = {
+  readonly startOfDayMinutes: number;
+  readonly language: DisplayLanguage;
+  readonly client?: ChatClient;
+};
+
+export function useMorningBrief({ startOfDayMinutes, language, client: injectedClient }: Options): MorningBriefController {
+  const preview = useMemo(previewMode, []);
+  const client = useMemo(() => injectedClient ?? createChatClient(), [injectedClient]);
+  const [today, setToday] = useState(() => logicalTodayIsoDate(startOfDayMinutes));
+  const [state, setState] = useState<BriefState>(() => {
+    if (preview === "intro") return { consent: null, introShownOn: null, days: [], attempts: null };
+    if (preview === "brief") {
+      const day = logicalTodayIsoDate(startOfDayMinutes);
+      return { consent: "on", introShownOn: day, days: [previewBriefDay(day, shiftIsoDate(day, -1), language)], attempts: null };
+    }
+    return loadBriefState();
+  });
+  const [status, setStatus] = useState<ChatRuntimeStatus | null>(null);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<BriefErrorCode | null>(null);
+  const checkedAt = useRef(0);
+  const runningRef = useRef(false);
+
+  const update = useCallback((change: (current: BriefState) => BriefState) => {
+    setState((current) => {
+      const next = change(current);
+      if (!preview) saveBriefState(next);
+      return next;
+    });
+  }, [preview]);
+
+  const refresh = useCallback(() => {
+    setToday(logicalTodayIsoDate(startOfDayMinutes));
+    if (preview || client.kind === "unavailable") return;
+    if (Date.now() - checkedAt.current < STATUS_RECHECK_MS) return;
+    checkedAt.current = Date.now();
+    void client.getStatus().then(setStatus).catch(() => setStatus(null));
+  }, [client, preview, startOfDayMinutes]);
+
+  useEffect(() => {
+    refresh();
+    const onFocus = () => refresh();
+    window.addEventListener("focus", onFocus);
+    const timer = window.setInterval(() => { checkedAt.current = 0; refresh(); }, TICK_MS);
+    return () => { window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
+  }, [refresh]);
+
+  const provider = preview ? "codex" : pickBriefProvider(status, readPreferredConnection());
+  const brief = briefForDay(state, today);
+
+  const run = useCallback((force: boolean) => {
+    if (preview || !provider || runningRef.current) return;
+    if (!force && attemptsOn(state, today) >= MAX_AUTOMATIC_ATTEMPTS) return;
+    runningRef.current = true;
+    setRunning(true);
+    setError(null);
+    update((current) => withAttempt(current, today));
+    const sshHosts = loadSshAgentSources().map((source) => source.host);
+    void generateMorningBrief(
+      { today, startOfDayMinutes, provider, language, sourceDayLabel: briefDayLabel(shiftIsoDate(today, -1), language), sshHosts },
+      { client, getTimeline: (range) => trackerClient.getTimeline(range), readThreads: readRecentAgentThreads },
+    ).then((made) => {
+      update((current) => withBriefDay(current, made));
+      capturePostHogEvent("morning_brief", made.status === "no_threads"
+        ? { action: "failed", provider, error_code: "no_threads", remote_sources: sshHosts.length > 0 }
+        : {
+          action: "generated", provider, item_count_bucket: countBucket(made.items.length), thread_count_bucket: countBucket(made.threadCount),
+          has_activity: made.hasActivity, remote_sources: sshHosts.length > 0,
+        });
+    }).catch((reason: unknown) => {
+      const code: BriefErrorCode = reason instanceof BriefRunError ? reason.code : "unavailable";
+      setError(code);
+      capturePostHogEvent("morning_brief", { action: "failed", provider, error_code: code, remote_sources: sshHosts.length > 0 });
+    }).finally(() => {
+      runningRef.current = false;
+      setRunning(false);
+    });
+  }, [client, language, preview, provider, startOfDayMinutes, state, today, update]);
+
+  useEffect(() => {
+    if (state.consent === "on" && !brief && !error) run(false);
+  }, [brief, error, run, state.consent]);
+
+  const autoOpen: MorningBriefAutoOpen = !provider
+    ? null
+    : state.consent === null && state.introShownOn === null
+      ? "intro"
+      : state.consent === "on" && brief?.status === "ready" && brief.items.length > 0 && !brief.seenAt
+        ? "brief"
+        : null;
+
+  return {
+    available: provider !== null,
+    provider,
+    state,
+    today,
+    brief,
+    running,
+    error,
+    autoOpen,
+    enable: () => {
+      update((current) => ({ ...current, consent: "on", introShownOn: current.introShownOn ?? today }));
+      setError(null);
+      capturePostHogEvent("morning_brief", { action: "intro_enabled", ...(provider ? { provider } : {}) });
+    },
+    later: () => {
+      update((current) => ({ ...current, consent: current.consent === "on" ? "on" : null, introShownOn: current.introShownOn ?? today }));
+      capturePostHogEvent("morning_brief", { action: "intro_later" });
+    },
+    turnOff: () => {
+      update((current) => ({ ...current, consent: "off" }));
+      capturePostHogEvent("morning_brief", { action: "turned_off" });
+    },
+    retry: () => run(true),
+    markOpened: (source) => {
+      if (state.consent === null) update((current) => ({ ...current, introShownOn: current.introShownOn ?? today }));
+      if (brief) update((current) => withSeen(current, today, new Date().toISOString()));
+      capturePostHogEvent("morning_brief", { action: "opened", source, ...(brief ? { item_count_bucket: countBucket(brief.items.length) } : {}) });
+    },
+    setFeedback: (day, position, feedback) => {
+      update((current) => withFeedback(current, day, position, feedback));
+      if (feedback && position >= 1 && position <= 5) {
+        capturePostHogEvent("morning_brief", {
+          action: feedback === "useful" ? "marked_useful" : feedback === "not_useful" ? "marked_not_useful" : "marked_done",
+          position: String(position) as "1" | "2" | "3" | "4" | "5",
+        });
+      }
+    },
+    reportCopy: (position) => {
+      if (position >= 1 && position <= 5) capturePostHogEvent("morning_brief", { action: "prompt_copied", position: String(position) as "1" | "2" | "3" | "4" | "5" });
+    },
+    reportWhy: (position) => {
+      if (position >= 1 && position <= 5) capturePostHogEvent("morning_brief", { action: "why_opened", position: String(position) as "1" | "2" | "3" | "4" | "5" });
+    },
+  };
+}
+

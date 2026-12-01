@@ -62,6 +62,11 @@ import type {
   LOCAL_MODEL_SETUP_PHASES,
   DAY_REVIEW_NOTIFICATION_OUTCOMES,
   DAY_REVIEW_NOTIFICATION_ROUTES,
+  MORNING_BRIEF_ACTIONS,
+  MORNING_BRIEF_ERRORS,
+  MORNING_BRIEF_POSITIONS,
+  MORNING_BRIEF_PROVIDERS,
+  MORNING_BRIEF_SOURCES,
   LOCKED_REASONS,
   MANAGED_MODEL_TIERS,
   ENTRY_ACTIONS,
@@ -206,6 +211,17 @@ export type PostHogEventPropertiesByName = {
     readonly outcome: (typeof DAY_REVIEW_NOTIFICATION_OUTCOMES)[number];
     /** "native" is macOS UNUserNotificationCenter; "plugin" the notification plugin (Windows). */
     readonly route?: (typeof DAY_REVIEW_NOTIFICATION_ROUTES)[number];
+  };
+  readonly morning_brief: {
+    readonly action: (typeof MORNING_BRIEF_ACTIONS)[number];
+    readonly source?: (typeof MORNING_BRIEF_SOURCES)[number];
+    readonly provider?: (typeof MORNING_BRIEF_PROVIDERS)[number];
+    readonly item_count_bucket?: (typeof COUNT_BUCKETS)[number];
+    readonly thread_count_bucket?: (typeof COUNT_BUCKETS)[number];
+    readonly position?: (typeof MORNING_BRIEF_POSITIONS)[number];
+    readonly error_code?: (typeof MORNING_BRIEF_ERRORS)[number];
+    readonly has_activity?: boolean;
+    readonly remote_sources?: boolean;
   };
   readonly achievement_action: {
     readonly action: (typeof ACHIEVEMENT_ACTIONS)[number];

@@ -69,6 +69,7 @@
     "allow-chat-cli-cancel",
     "allow-chat-tool-call",
     "allow-chat-read-dropped-file",
+    "allow-agent-threads-recent",
     "allow-github-repository-status",
     "allow-github-star-status",
     "allow-github-star-repository",

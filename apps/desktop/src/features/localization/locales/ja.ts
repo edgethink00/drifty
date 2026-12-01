@@ -11,6 +11,7 @@ import { PERSONAL_API_JA } from "../personalApiTranslations";
 import { DATE_NAVIGATOR_JA } from "../dateNavigatorTranslations";
 import { AGENTS_VIEW_JA } from "../agentsViewTranslations";
 import { CUSTOM_ENDPOINT_JA } from "../customEndpointTranslations";
+import { MORNING_BRIEF_JA } from "../morningBriefTranslations";
 import type { TranslationKey } from "../translations";
 import { JAPANESE_PART_1 } from "./jaPart1";
 import { JAPANESE_PART_2 } from "./jaPart2";
@@ -54,6 +55,7 @@ export const JAPANESE_TRANSLATIONS = {
   ...DATE_NAVIGATOR_JA,
   ...AGENTS_VIEW_JA,
   ...CUSTOM_ENDPOINT_JA,
+  ...MORNING_BRIEF_JA,
   ...JAPANESE_PART_1,
   ...JAPANESE_PART_2,
   ...JAPANESE_PART_3,

@@ -1,0 +1,117 @@
+import type { ActivitySegment } from "@drifty/domain";
+import { logicalDayStartMs, shiftIsoDate } from "@drifty/domain";
+import { getLogicalDayRange } from "../../lib/formatting";
+import { isCliNotInstalledMessage } from "../../lib/cliFailure";
+import type { ChatClient } from "../chat/chatClient";
+import { CHAT_CLI_DEFAULTS, CODEX_AUTOMATIC_MODEL } from "../chat/chatCliModels";
+import { EMPTY_CHAT_STREAM, chatStreamAnswer, reduceChatStreamLine } from "../chat/chatStream";
+import type { ChatProvider } from "../chat/chatTypes";
+import type { DisplayLanguage } from "../localization/languageCatalog";
+import { summarizeBriefActivity } from "./briefActivity";
+import { BRIEF_INSTRUCTIONS, buildBriefPrompt, buildThreadBlock, parseBriefAnswer } from "./briefPrompt";
+import type { AgentThreadsResult, BriefDay } from "./briefTypes";
+
+/** Threads from the three logical days ending yesterday, and today so far. */
+export const BRIEF_LOOKBACK_DAYS = 3;
+const RUN_TIMEOUT_MS = 5 * 60_000;
+
+export type BriefErrorCode = "not_installed" | "authentication" | "rate_limited" | "timeout" | "invalid_response" | "unavailable";
+
+export class BriefRunError extends Error {
+  constructor(readonly code: BriefErrorCode) {
+    super(code);
+    this.name = "BriefRunError";
+  }
+}
+
+export type BriefRunDeps = {
+  readonly client: ChatClient;
+  readonly getTimeline: (range: { start: string; end: string }) => Promise<readonly ActivitySegment[]>;
+  readonly readThreads: (sinceMs: number, sshHosts: readonly string[]) => Promise<AgentThreadsResult>;
+  readonly now?: () => Date;
+  readonly requestId?: () => string;
+};
+
+export type BriefRunInput = {
+  readonly today: string;
+  readonly startOfDayMinutes: number;
+  readonly provider: ChatProvider;
+  readonly language: DisplayLanguage;
+  readonly sourceDayLabel: string;
+  readonly sshHosts: readonly string[];
+};
+
+function failureCode(text: string): BriefErrorCode {
+  if (isCliNotInstalledMessage(text)) return "not_installed";
+  if (/not logged|not signed|log.?in|sign.?in|authenticat|oauth|invalid.*token|expired.*token/i.test(text)) return "authentication";
+  if (/rate.?limit|usage.?limit|quota|too many|limit.*reached|out of.*credits/i.test(text)) return "rate_limited";
+  return "unavailable";
+}
+
+function randomId(): string {
+  return "brief-" + (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : String(Date.now()));
+}
+
+/** Makes today's list: reads yesterday and the recent threads, asks the person's CLI once. */
+export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunDeps): Promise<BriefDay> {
+  const now = deps.now ?? (() => new Date());
+  const sourceDay = shiftIsoDate(input.today, -1);
+  const sinceMs = logicalDayStartMs(shiftIsoDate(input.today, -BRIEF_LOOKBACK_DAYS), input.startOfDayMinutes);
+  const [segments, threadResult] = await Promise.all([
+    deps.getTimeline(getLogicalDayRange(sourceDay, sourceDay, input.startOfDayMinutes)).catch(() => [] as readonly ActivitySegment[]),
+    deps.readThreads(sinceMs, input.sshHosts),
+  ]);
+  const failedHosts = threadResult.sources.filter((source) => !source.ok).map((source) => source.host);
+  const activity = summarizeBriefActivity(segments);
+  const base = {
+    day: input.today,
+    sourceDay,
+    provider: input.provider,
+    threadCount: threadResult.threads.length,
+    hasActivity: activity.text.length > 0,
+    failedHosts,
+    feedback: {},
+    seenAt: null,
+  } as const;
+  if (threadResult.threads.length === 0) {
+    return { ...base, generatedAt: now().toISOString(), status: "no_threads", items: [] };
+  }
+  const block = buildThreadBlock(threadResult.threads);
+  const prompt = buildBriefPrompt({ language: input.language, sourceDayLabel: input.sourceDayLabel, activityText: activity.text, threadText: block.text });
+  const defaults = CHAT_CLI_DEFAULTS[input.provider];
+  const requestId = (deps.requestId ?? randomId)();
+  let stream = EMPTY_CHAT_STREAM;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      void deps.client.cancel(requestId).catch(() => undefined);
+      reject(new BriefRunError("timeout"));
+    }, RUN_TIMEOUT_MS);
+  });
+  try {
+    const exit = await Promise.race([
+      deps.client.send({
+        requestId,
+        provider: input.provider,
+        detail: "safe",
+        withoutTools: true,
+        effort: "medium",
+        ...(defaults.model !== CODEX_AUTOMATIC_MODEL ? { model: defaults.model } : {}),
+        instructions: BRIEF_INSTRUCTIONS,
+        prompt,
+      }, (line) => { stream = reduceChatStreamLine(stream, input.provider, line); }).catch((error: unknown) => {
+        throw new BriefRunError(failureCode(error instanceof Error ? error.message : String(error ?? "")));
+      }),
+      timeout,
+    ]);
+    if (exit.cancelled || exit.code !== 0 || stream.terminalError) {
+      throw new BriefRunError(failureCode((stream.error ?? "") + " " + exit.stderrTail));
+    }
+    const items = parseBriefAnswer(chatStreamAnswer(stream).answer, activity.contexts, block.index);
+    if (!items) throw new BriefRunError("invalid_response");
+    return { ...base, generatedAt: now().toISOString(), status: "ready", items };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+

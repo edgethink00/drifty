@@ -1,0 +1,85 @@
+import type { ChatProvider } from "../chat/chatTypes";
+
+/** One turn of an agent thread, as the native reader returns it: already cut short. */
+export type AgentTurn = {
+  readonly ts: string;
+  readonly user: string;
+  readonly agent: string;
+};
+
+/** A Codex or Claude Code thread the person worked in, newest turns last. */
+export type AgentThread = {
+  readonly app: "codex" | "claude";
+  readonly id: string;
+  readonly title: string;
+  readonly folder: string;
+  /** "local" or the SSH host it was read from. */
+  readonly host: string;
+  readonly turns: readonly AgentTurn[];
+};
+
+export type AgentThreadSource = {
+  readonly host: string;
+  readonly ok: boolean;
+  readonly threads: number;
+  readonly message: string | null;
+};
+
+export type AgentThreadsResult = {
+  readonly threads: readonly AgentThread[];
+  readonly sources: readonly AgentThreadSource[];
+};
+
+export type BriefItemThread = {
+  readonly app: "codex" | "claude";
+  readonly title: string;
+  readonly folder: string;
+  readonly host: string;
+};
+
+/** One piece of work to pick up, with what showed it was left open. */
+export type BriefItem = {
+  readonly title: string;
+  readonly why: string;
+  readonly openSignal: string;
+  readonly prompt: string;
+  readonly threads: readonly BriefItemThread[];
+  /** Titles of yesterday's activity it cites. */
+  readonly activity: readonly string[];
+};
+
+export type BriefFeedback = "useful" | "not_useful" | "done";
+
+/** "ready" has items or found nothing open; "no_threads" never asked a model. */
+export type BriefStatus = "ready" | "no_threads";
+
+/** The list made for one logical day, and what the person did with it. */
+export type BriefDay = {
+  /** The logical day the list is for (made in its morning). */
+  readonly day: string;
+  /** The logical day whose activity it read. */
+  readonly sourceDay: string;
+  readonly generatedAt: string;
+  readonly provider: ChatProvider;
+  readonly status: BriefStatus;
+  readonly items: readonly BriefItem[];
+  readonly threadCount: number;
+  readonly hasActivity: boolean;
+  /** SSH hosts whose threads could not be read. */
+  readonly failedHosts: readonly string[];
+  readonly feedback: Readonly<Record<string, BriefFeedback>>;
+  readonly seenAt: string | null;
+};
+
+/** "on" and "off" are the person's choice; null means they have not chosen yet. */
+export type BriefConsent = "on" | "off" | null;
+
+export type BriefState = {
+  readonly consent: BriefConsent;
+  /** The day the introduction opened by itself, so it does so only once. */
+  readonly introShownOn: string | null;
+  /** Newest first. */
+  readonly days: readonly BriefDay[];
+  readonly attempts: { readonly day: string; readonly count: number } | null;
+};
+

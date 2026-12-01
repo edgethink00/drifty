@@ -586,6 +586,7 @@ import { achievementAnnouncement, withAppArrivals } from "./features/achievement
 import { achievementCardAnalytics, reportAchievementCard, type AchievementCardAnalytics } from "./features/achievements/achievementAnalytics";
 import { isAchievementDesignReview } from "./features/achievements/achievementDesignReview";
 import { useAchievements } from "./features/achievements/useAchievements";
+import { useMorningBrief } from "./features/morning-brief/useMorningBrief";
 import type { AchievementId } from "./features/achievements/achievementCatalog";
 import type { InsightsTabRequest } from "./features/insights/TrendsPage";
 import {
@@ -763,6 +764,8 @@ const LazyChatNavItem = lazy(async () => ({ default: (await import("./features/c
 // Work memory (macOS): the work wiki with a graph of its pages. Browser review uses synthetic data.
 const LazyMemoryPage = lazy(async () => ({ default: (await import("./features/memory/MemoryPage")).MemoryPage }));
 const LazyMemoryNavItem = lazy(async () => ({ default: (await import("./features/memory/MemoryPage")).MemoryNavItem }));
+const LazyMorningBriefNavItem = lazy(async () => ({ default: (await import("./features/morning-brief/MorningBriefDialog")).MorningBriefNavItem }));
+const LazyMorningBriefDialog = lazy(async () => ({ default: (await import("./features/morning-brief/MorningBriefDialog")).MorningBriefDialog }));
 const LazyMemorySettings = lazy(async () => ({ default: (await import("./features/settings/MemorySettings")).MemorySettings }));
 const DayNoteDevBarPreview = import.meta.env.DEV
   ? lazy(async () => ({ default: (await import("./features/day-note/DayNotePreview")).DayNoteDevBar }))
@@ -1865,6 +1868,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   /** Achievements not shown before; the card opens on the dashboard at most once per day. */
   const [achievementDialog, setAchievementDialog] = useState<{ readonly ids: readonly AchievementId[]; readonly firstLook: boolean; readonly apps: readonly string[] } | null>(null);
   const [achievementSheetShownDay, setAchievementSheetShownDay] = useState<string | null>(null);
+  /** The morning brief ("Pick up next"), opened by itself once a morning or from the sidebar. */
+  const [morningBriefOpen, setMorningBriefOpen] = useState<"automatic" | "sidebar" | null>(null);
   const [insightsTabRequest, setInsightsTabRequest] = useState<InsightsTabRequest | null>(null);
   /** The Pro sheet opened on its own after a trial ended (reported as trial_end_sheet). */
   const [trialEndSheetAuto, setTrialEndSheetAuto] = useState(false);
@@ -8391,6 +8396,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     () => ({ includeAiClassifications: showAiClassificationImpact, includeBuiltInHeuristics: allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, categoryProductivity, deletedCategories }),
     [categoryProductivity, deletedCategories, allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, showAiClassificationImpact],
   );
+  const morningBrief = useMorningBrief({ startOfDayMinutes, language: localization.effectiveLanguage });
   const achievements = useAchievements({
     enabled: hasLoadedOnce && !shouldBlockLocalTrackerAccess && !preparingFirstDay,
     todayDay,
@@ -11858,6 +11864,24 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [achievementDialog, markAppsAnnounced, navigateToTab]);
   // Dev design review only: an arrival scenario starts on the dashboard, where the card greets people.
   const openDashboardForAchievementReview = useCallback(() => navigateToTab("dashboard"), [navigateToTab]);
+  // The morning brief greets the person like Dayflow's daily brief: its introduction once,
+  // then each new day's list once, on the dashboard when no other sheet or card is up.
+  const morningBriefCanOpen = morningBrief.autoOpen !== null && morningBriefOpen === null
+    && activeTab === "dashboard" && hasLoadedOnce && !onboardingOpen && !preparingFirstDay && !isDashboardDemoReplayActive
+    && !authModalOpen && !feedbackModalOpen && !upgradePlanModalOpen && !accountDeletionModalOpen && !aiSetupDialogOpen
+    && !cmdOpen && !deleteHistoryModalOpen && !whatsNewOpen && !trialEndSheetCanOpen && visibleUpdate === null
+    && achievementDialog === null && !achievementSheetCanOpen;
+  useEffect(() => {
+    if (!morningBriefCanOpen) return;
+    setMorningBriefOpen("automatic");
+    morningBrief.markOpened("automatic");
+    // markOpened records the introduction or the list as shown, which clears autoOpen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [morningBriefCanOpen]);
+  const openMorningBrief = useCallback(() => {
+    setMorningBriefOpen("sidebar");
+    morningBrief.markOpened("sidebar");
+  }, [morningBrief]);
   useEffect(() => {
     if (activeTab === "trends" && insightsTabRequest) setInsightsTabRequest(null);
   }, [activeTab, insightsTabRequest]);
@@ -12411,6 +12435,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                   <LazyDayRecordNavItem active={dayRecordVisible} collapsed={isSidebarVisuallyCollapsed} onOpen={() => { setChatOpen(false); setMemoryOpen(false); setDayRecordOpen(true); }} />
                 ) : null}
                 {memoryClient ? <LazyMemoryNavItem active={memoryVisible} collapsed={isSidebarVisuallyCollapsed} onOpen={openMemoryPage} /> : null}
+                {morningBrief.available || morningBrief.state.consent === "on" ? (
+                  <LazyMorningBriefNavItem active={morningBriefOpen !== null} collapsed={isSidebarVisuallyCollapsed} unseen={morningBrief.autoOpen === "brief"} onOpen={openMorningBrief} />
+                ) : null}
                 <LazyChatNavItem active={chatVisible} collapsed={isSidebarVisuallyCollapsed} onOpen={() => { setDayRecordOpen(false); setMemoryOpen(false); setChatDraft(null); setChatOpen(true); }} />
               </Suspense>
             )}
@@ -13595,6 +13622,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           onClose={closeAchievementDialog}
           onView={viewAchievementsFromDialog}
         />
+      ) : null}</ModalPresence>
+      <ModalPresence>{morningBriefOpen ? (
+        <Suspense fallback={null}>
+          <LazyMorningBriefDialog controller={morningBrief} onClose={() => setMorningBriefOpen(null)} />
+        </Suspense>
       ) : null}</ModalPresence>
       {LazyAchievementReviewBridge && isAchievementDesignReview() ? (
         <Suspense fallback={null}>
