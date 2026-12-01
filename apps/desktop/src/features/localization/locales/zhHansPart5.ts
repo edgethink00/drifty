@@ -13,7 +13,6 @@ export const SIMPLIFIED_CHINESE_PART_5 = {
   "dashboard.today.insightSummary": "洞察汇总",
   "dashboard.today.trackedShare": "记录占比 {{percent}}%",
   "dashboard.today.noAppBreakdown": "暂无应用明细",
-  "dashboard.week.share": "分享",
   "dashboard.week.dateSelector": "周日期选择器",
   "dashboard.week.openDay": "在日视图中打开 {{date}}",
   "dashboard.week.current": "本周",

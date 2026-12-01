@@ -29,10 +29,7 @@ import { WeekDashboard } from "./WeekDashboard";
 import type { WeekCalendarEvent, WeekDayRow } from "./weekCalendar";
 import { MonthDashboardLoadingSkeleton } from "./DashboardPeriodLoadingSkeletons";
 import { BreakdownLoadingRail } from "./DashboardLoadingParts";
-import { persistDashboardBreakdownOpen, resolveInitialDashboardBreakdownOpen, type ThemeMode } from "../settings/settingsStorage";
-import { ShareCardModal, type ShareCardModalCard } from "../share/ShareCardModal";
-import { useShareCardPreparation } from "../share/useShareCardPreparation";
-import { buildShareCardData, buildShareWeekCardData } from "../share/shareCard";
+import { persistDashboardBreakdownOpen, resolveInitialDashboardBreakdownOpen } from "../settings/settingsStorage";
 import { useTimelineZoomPreference } from "./timelineZoom";
 import type { DashboardAiUnavailableState } from "./dashboardAiUnavailableState";
 import { DashboardAiRecoveryOverlay } from "./DashboardAiRecoveryOverlay";
@@ -66,7 +63,6 @@ type DashboardPageProps = {
   readonly funnelEnabled?: boolean;
   readonly funnelResultEnabled?: boolean;
   readonly appIcons: AppIconMap;
-  readonly appTheme: ThemeMode;
   readonly billingCheckoutLoadingInterval: BillingInterval | null;
   readonly billingPlansDisabled?: boolean;
   readonly billingPortalLoading?: boolean;
@@ -102,7 +98,6 @@ type DashboardPageProps = {
   readonly flowProjectCenterPercent?: number;
   readonly focusDriftSection: ReactNode;
   readonly dayBreakdownTiles: ReactNode;
-  readonly dayFocusDeltaSeconds: number | null;
   readonly hasTimelineData: boolean;
   readonly historyClassificationOptions: ClassificationOptions;
   readonly historySegments: ActivitySegment[];
@@ -121,7 +116,6 @@ type DashboardPageProps = {
   readonly weekCalendarEvents: Map<string, WeekCalendarEvent[]>;
   readonly googleCalendarWeekEvents?: Map<string, GoogleCalendarWeekEvent[]>;
   readonly googleCalendarWeekStatus?: GoogleCalendarWeekStatus;
-  readonly weekFocusDeltaSeconds: number | null;
   readonly weekRefreshStatus: "idle" | "loading" | "error";
   readonly weekRows: WeekDayRow[];
   readonly weekCurrentCalendarDay: string | null;
@@ -129,7 +123,6 @@ type DashboardPageProps = {
   readonly onDismissDashboardAiRecovery: () => void;
   readonly onOpenDashboardAiSetup: () => void;
   readonly shareAccountScope?: string | null;
-  readonly onJoinLeaderboard?: () => Promise<void>;
   readonly onManageCloudBilling?: () => void;
   readonly onSelectBillingPlan: (billingInterval: BillingInterval) => void;
   readonly onPeriodChange: (period: DayWeekPeriod) => void;
@@ -160,7 +153,6 @@ export function DashboardPage({
   funnelEnabled = false,
   funnelResultEnabled = false,
   appIcons,
-  appTheme,
   billingCheckoutLoadingInterval,
   billingPlansDisabled = false,
   billingPortalLoading = false,
@@ -192,7 +184,6 @@ export function DashboardPage({
   flowProjectCenterPercent,
   focusDriftSection,
   dayBreakdownTiles,
-  dayFocusDeltaSeconds,
   hasTimelineData,
   historyClassificationOptions,
   historySegments,
@@ -211,7 +202,6 @@ export function DashboardPage({
   weekCalendarEvents,
   googleCalendarWeekEvents,
   googleCalendarWeekStatus,
-  weekFocusDeltaSeconds,
   weekRefreshStatus,
   weekRows,
   weekCurrentCalendarDay,
@@ -219,7 +209,6 @@ export function DashboardPage({
   onDismissDashboardAiRecovery,
   onOpenDashboardAiSetup,
   shareAccountScope = null,
-  onJoinLeaderboard,
   onManageCloudBilling,
   onSelectBillingPlan,
   onPeriodChange,
@@ -248,7 +237,6 @@ export function DashboardPage({
   const weekZoom = useTimelineZoomPreference("week");
   const yourDayZoomPercent = dayZoom.percent;
   const [flowColorMode, setFlowColorMode] = useState<FlowColorMode>("category");
-  const [shareCardOpen, setShareCardOpen] = useState(false);
   // Shared by the Day view and WeekDashboard: the Breakdown side panel is one
   // surface across both dashboards, so its collapse state lives here (and in
   // localStorage) instead of per view.
@@ -265,7 +253,7 @@ export function DashboardPage({
   );
   const resultRef = useProFunnelExposure<HTMLDivElement>(funnelEnabled,
     funnelResultEnabled && !initialDataLoading && !dashboardReplay && !dashboardAiRecoveryState
-      && !shareCardOpen && dashPeriod !== "Month" && (dashPeriod !== "Week" || weekRefreshStatus === "idle") && classifiedResultIds.size > 0
+      && dashPeriod !== "Month" && (dashPeriod !== "Week" || weekRefreshStatus === "idle") && classifiedResultIds.size > 0
       ? { step: "classified_result_viewed", dashboard_period: dashPeriod === "Week" ? "week" : "day" }
       : null,
   );
@@ -377,50 +365,6 @@ export function DashboardPage({
   // has arrived, so loading never moves it. It stays interactive during loading
   // so view changes never wait on tracker data.
   const headInsideBlock = dashPeriod === "Week" || dashPeriod === "Today";
-  const showShareButton = !initialDataLoading && !isDashboardReplayActive && (
-    (dashPeriod === "Today" && hasMeasuredActivity)
-    || (dashPeriod === "Week" && totalSeconds > 0)
-  );
-  const shareComparisonWindowKey = `${logicalToday}:${startOfDayMinutes}`;
-  const prepareShareCard = useShareCardPreparation(showShareButton, shareAccountScope, shareComparisonWindowKey);
-  // Share cards are assembled only after the modal opens. The shape is aggregate-only:
-  // category/productivity totals and derived hourly/daily rhythm, never raw activity rows.
-  // Exported card content stays English even when the surrounding app chrome is Korean.
-  const shareCard = useMemo<ShareCardModalCard | null>(() => {
-    if (!shareCardOpen) return null;
-    if (dashPeriod === "Week") {
-      return {
-        kind: "week",
-        data: buildShareWeekCardData({
-          language: effectiveLanguage === "ko" ? "en" : effectiveLanguage,
-          startDay: dashboardRange.startDay,
-          endDay: dashboardRange.endDay,
-          totalSeconds,
-          categoryTotals: dashboardCategoryTotals,
-          productivityTotals: dashboardProductivityTotals,
-          weekRows,
-          calendarEvents: weekCalendarEvents,
-          deltaSeconds: weekFocusDeltaSeconds,
-          comparisonDay: logicalToday,
-          isCurrentPeriod: logicalToday >= dashboardRange.startDay && logicalToday <= dashboardRange.endDay,
-        }),
-      };
-    }
-    if (dashPeriod !== "Today") return null;
-    return {
-      kind: "day",
-      data: buildShareCardData({
-        language: effectiveLanguage === "ko" ? "en" : effectiveLanguage,
-        day: selectedDay,
-        totalSeconds,
-        categoryTotals: dashboardCategoryTotals,
-        productivityTotals: dashboardProductivityTotals,
-        flowBlocks: summaryFlowBlocks,
-        deltaSeconds: dayFocusDeltaSeconds,
-        isCurrentPeriod: selectedDay === logicalToday,
-      }),
-    };
-  }, [effectiveLanguage, dashPeriod, dashboardCategoryTotals, dashboardProductivityTotals, dashboardRange.endDay, dashboardRange.startDay, dayFocusDeltaSeconds, logicalToday, selectedDay, shareCardOpen, summaryFlowBlocks, totalSeconds, weekCalendarEvents, weekFocusDeltaSeconds, weekRows]);
   const pageHead = (
     <DashboardPageHeader
       dashPeriod={dashPeriod}
@@ -448,27 +392,6 @@ export function DashboardPage({
         />
       ) : null}
       focusDuration={focusDuration}
-      headerAction={showShareButton ? (
-        <button
-          type="button"
-          className="app-btn app-btn--secondary app-btn--header-action dashboard-share-button"
-          disabled={Boolean(dayNavigationState)}
-          aria-haspopup="dialog"
-          onPointerEnter={prepareShareCard}
-          onFocus={prepareShareCard}
-          onClick={() => { prepareShareCard(); setShareCardOpen(true); }}
-        >
-          <ShareIcon />
-          <span className="dashboard-page-head__action-label">{dashPeriod === "Today" ? t("dashboard.today.share") : t("dashboard.week.share")}</span>
-        </button>
-      ) : initialDataLoading && !isDashboardReplayActive && (dashPeriod === "Today" || dashPeriod === "Week") ? (
-        // Holds the Share button's place while the period loads, so the header
-        // keeps its loaded height and the blocks under it do not move.
-        <span className="app-btn app-btn--secondary app-btn--header-action header-action-placeholder" aria-hidden="true">
-          <ShareIcon />
-          <span className="dashboard-page-head__action-label">{dashPeriod === "Today" ? t("dashboard.today.share") : t("dashboard.week.share")}</span>
-        </span>
-      ) : null}
     />
   );
 
@@ -732,29 +655,7 @@ export function DashboardPage({
           </BreakdownSidePanel>
         </div>
       )}
-
-      <ModalPresence>{shareCardOpen && shareCard ? (
-        <ShareCardModal
-          key={shareAccountScope ?? "signed-out"}
-          accountScope={shareAccountScope}
-          comparisonWindowKey={shareComparisonWindowKey}
-          card={shareCard}
-          defaultTheme={appTheme}
-          onJoinLeaderboard={onJoinLeaderboard}
-          onClose={() => setShareCardOpen(false)}
-        />
-      ) : null}</ModalPresence>
     </div>
     </ActivityInspectionProvider>
-  );
-}
-
-export function ShareIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 3v12" />
-      <path d="m8 6.5 4-3.5 4 3.5" />
-      <path d="M6.5 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-.5" />
-    </svg>
   );
 }
