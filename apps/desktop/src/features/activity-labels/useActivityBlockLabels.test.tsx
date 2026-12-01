@@ -11,6 +11,7 @@ import type {
   TrackerApi,
 } from "@drifty/domain";
 import { ACTIVITY_TIMELINE_CARD_PROMPT_VERSION, activityBlockLabelKey, activityTimelineWindowSaveInput, buildActivityTimelineWindows } from "@drifty/domain";
+import { TrackerInvokeError } from "../../lib/api/trackerErrors";
 import { DEFAULT_ANALYSIS_AI_SETUP } from "../settings/analysisModelSetup";
 import { AI_PRIVACY_REQUEST_SETTINGS_CHANGED_EVENT, AI_PRIVACY_REQUEST_SETTINGS_STORAGE_KEY, DEFAULT_AI_PRIVACY_REQUEST_SETTINGS } from "../settings/aiPrivacyRequestSettings";
 import { ACTIVITY_LABEL_REQUEST_BUDGET_STORAGE_KEY } from "./activityLabelBudget";
@@ -157,6 +158,41 @@ async function advanceGeneration(milliseconds: number) {
 }
 
 describe("useActivityBlockLabels", () => {
+  it("restores a saved label after a database readiness failure without changing the view", async () => {
+    vi.useFakeTimers();
+    const { tracker, store } = fakeTracker();
+    const record = SEGMENTS[0];
+    const blockKey = activityBlockLabelKey(DAY, [record.id]);
+    store.set(blockKey, {
+      blockKey, logicalDay: DAY, source: "user", status: "user", title: "Saved work", description: "",
+      segmentIds: [record.id], blockStartedAt: record.startedAt, blockEndedAt: record.endedAt,
+    });
+    tracker.getActivityBlockLabels.mockRejectedValueOnce(
+      new TrackerInvokeError("tracker_get_activity_block_labels", "tracker_database_unavailable"),
+    );
+    const input = args(tracker, { analysisConnected: false, segments: [record] });
+    const hook = renderHook(() => useActivityBlockLabels(input));
+    await flushGeneration();
+    expect(tracker.getActivityBlockLabels).toHaveBeenCalledTimes(1);
+    await advanceGeneration(15_000);
+    expect(tracker.getActivityBlockLabels).toHaveBeenCalledTimes(2);
+    expect(blockFor(hook.result.current, [record.id])?.display?.title).toBe("Saved work");
+  });
+
+  it("does not retry a database readiness failure after leaving the activity view", async () => {
+    vi.useFakeTimers();
+    const { tracker } = fakeTracker();
+    tracker.getActivityBlockLabels.mockRejectedValueOnce(
+      new TrackerInvokeError("tracker_get_activity_block_labels", "tracker_database_unavailable"),
+    );
+    const input = args(tracker, { analysisConnected: false });
+    const hook = renderHook(props => useActivityBlockLabels(props), { initialProps: input });
+    await flushGeneration();
+    hook.rerender({ ...input, active: false });
+    await advanceGeneration(15_000);
+    expect(tracker.getActivityBlockLabels).toHaveBeenCalledTimes(1);
+  });
+
   it.each([false, true])("retries the new model immediately after an old scoped request rejects (background=%s)", async background => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(DAY + "T18:00:00"));

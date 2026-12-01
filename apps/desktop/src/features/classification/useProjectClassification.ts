@@ -1,5 +1,6 @@
 import { useOrderedProjects } from "../settings/categoryCustomizationStore";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { retryTrackerDatabaseRead } from "../../lib/api/trackerErrors";
 import { normalizeProjectColor } from "../../lib/colorPalette";
 import { subscribeTeamProjectMirrorChanged } from "../../lib/teamProjectMirrorEvents";
 import { PROJECT_RULE_DEFINITIONS_SYNCED_EVENT, type ProjectRuleDefinitionsSyncedDetail } from "../device-sync/projectRuleSyncEvent";
@@ -237,7 +238,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
     }
   }, [tracker]);
 
-  const loadAssignments = useCallback(async () => {
+  const loadAssignments = useCallback(async (retryUnavailable = false) => {
     const requestId = ++assignmentsRequestRef.current;
     const isCurrentRequest = () => (
       isMountedRef.current && assignmentsRequestRef.current === requestId
@@ -253,10 +254,13 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
 
     try {
       const range = { start: selectedDayRangeStart, end: selectedDayRangeEnd };
-      const [nextAssignments, nextWindowAssignments] = await Promise.all([
+      const read = () => Promise.all([
         tracker.getProjectAssignments?.(range),
         tracker.getProjectWindowAssignments(range),
       ]);
+      const [nextAssignments, nextWindowAssignments] = await (
+        retryUnavailable ? retryTrackerDatabaseRead(read, isCurrentRequest) : read()
+      );
       if (isCurrentRequest()) {
         setAssignments(nextAssignments ?? []);
         setWindowAssignments(nextWindowAssignments ?? []);
@@ -271,7 +275,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
 
   // Keyed on primitive range bounds so an inline range object from the caller
   // neither re-fires every render nor validates an older request.
-  const loadInsightAssignments = useCallback(async () => {
+  const loadInsightAssignments = useCallback(async (retryUnavailable = false) => {
     const requestId = ++insightAssignmentsRequestRef.current;
     const isCurrentRequest = () => (
       isMountedRef.current && insightAssignmentsRequestRef.current === requestId
@@ -287,10 +291,13 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
 
     try {
       const range = { start: insightRangeStart, end: insightRangeEnd };
-      const [nextAssignments, nextWindowAssignments] = await Promise.all([
+      const read = () => Promise.all([
         tracker.getProjectAssignments?.(range),
         tracker.getProjectWindowAssignments(range),
       ]);
+      const [nextAssignments, nextWindowAssignments] = await (
+        retryUnavailable ? retryTrackerDatabaseRead(read, isCurrentRequest) : read()
+      );
       if (isCurrentRequest()) {
         setInsightAssignments(nextAssignments ?? []);
         setInsightWindowAssignments(nextWindowAssignments ?? []);
@@ -369,12 +376,12 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
   }, [loadProjects, loadAssignments, loadInsightAssignments]);
 
   useEffect(() => {
-    void loadAssignments();
+    void loadAssignments(true);
     void loadReviewEvents();
   }, [loadAssignments, loadReviewEvents]);
 
   useEffect(() => {
-    void loadInsightAssignments();
+    void loadInsightAssignments(true);
   }, [loadInsightAssignments]);
 
   const displayProjects = useOrderedProjects(projects);

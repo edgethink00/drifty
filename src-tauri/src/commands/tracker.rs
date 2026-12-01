@@ -1373,7 +1373,7 @@ pub async fn tracker_get_project_assignments(
     async_runtime::spawn_blocking(move || {
         controller
             .get_project_assignments(&app, query.day, query.start, query.end)
-            .map_err(|error| error.to_string())
+            .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1405,7 +1405,7 @@ pub async fn tracker_get_project_window_assignments(
     async_runtime::spawn_blocking(move || {
         controller
             .get_project_window_assignments(&app, query.day, query.start, query.end)
-            .map_err(|error| error.to_string())
+            .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1421,7 +1421,7 @@ pub async fn tracker_get_activity_block_labels(
     async_runtime::spawn_blocking(move || {
         controller
             .get_activity_block_labels(&app, query.day, query.start, query.end)
-            .map_err(|error| error.to_string())
+            .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1437,7 +1437,7 @@ pub async fn tracker_get_activity_timeline_cards(
     async_runtime::spawn_blocking(move || {
         controller
             .get_activity_timeline_cards(&app, query.day, query.start, query.end)
-            .map_err(|error| error.to_string())
+            .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
     .map_err(|error| error.to_string())?

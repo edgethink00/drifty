@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { retryTrackerDatabaseRead } from "../../lib/api/trackerErrors";
 import { pendingMergedBlockTitleRequests, saveMergedBlockTitle, subscribeMergedBlockTitleRequests, useMergedBlockTitles } from "./mergedBlockTitleStore";
 import { createMergedBlockTitleInference } from "./mergedBlockTitleInference";
 import {
@@ -206,24 +207,22 @@ export function useActivityBlockLabels(args: UseActivityBlockLabelsArgs): Activi
     return () => window.clearInterval(interval);
   }, [active]);
 
-  const reload = useCallback(async () => {
-    if (!supported || !tracker.getActivityBlockLabels || !tracker.getActivityTimelineCards) return;
-    const key = rangeKey;
-    const query = { start: range.start, end: range.end };
-    try {
-      const [labels, windows] = await Promise.all([tracker.getActivityBlockLabels(query), tracker.getActivityTimelineCards(query)]);
-      if (mountedRef.current) setLabelState({ key, labels, windows });
-    } catch {
-      if (mountedRef.current) setLabelState({ key, labels: EMPTY_LABELS, windows: EMPTY_WINDOWS });
-    }
-  }, [range.end, range.start, rangeKey, supported, tracker]);
-
   // Record deletion removes labels in the tracker, so a changed record set reloads them.
   const segmentCount = segments.length;
   useEffect(() => {
-    if (!active) return;
-    void reload();
-  }, [active, reload, segmentCount, revision]);
+    if (!active || !supported || !tracker.getActivityBlockLabels || !tracker.getActivityTimelineCards) return;
+    let cancelled = false;
+    const query = { start: range.start, end: range.end };
+    void retryTrackerDatabaseRead(
+      () => Promise.all([tracker.getActivityBlockLabels!(query), tracker.getActivityTimelineCards!(query)]),
+      () => !cancelled,
+    ).then(([labels, windows]) => {
+      if (!cancelled) setLabelState({ key: rangeKey, labels, windows });
+    }).catch(() => {
+      if (!cancelled) setLabelState({ key: rangeKey, labels: EMPTY_LABELS, windows: EMPTY_WINDOWS });
+    });
+    return () => { cancelled = true; };
+  }, [active, range.end, range.start, rangeKey, revision, segmentCount, supported, tracker]);
 
   const segmentsById = useMemo(() => new Map(segments.map((segment) => [segment.id, segment])), [segments]);
   const eventsByDay = useMemo<ReadonlyMap<string, readonly WeekCalendarEvent[]>>(() => {

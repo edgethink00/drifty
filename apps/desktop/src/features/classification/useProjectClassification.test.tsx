@@ -2,13 +2,14 @@ import { writeProjectOrder } from "../settings/settingsStorage";
 // @vitest-environment jsdom
 
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { AiReviewEvent, ProjectAssignmentRecord, TrackerApi } from "@drifty/domain";
+import type { AiReviewEvent, ProjectAssignmentRecord, ProjectWindowAssignmentRecord, TrackerApi } from "@drifty/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useProjectClassification, type ScheduledProjectPassOutcome, type UseProjectClassificationArgs } from "./useProjectClassification";
 import { runProjectPass, type ProjectPassSummary } from "./aiProjectReviewService";
 import { DEFAULT_ANALYSIS_AI_SETUP } from "../settings/analysisModelSetup";
 import { notifyTeamProjectMirrorChanged } from "../../lib/teamProjectMirrorEvents";
+import { TrackerInvokeError } from "../../lib/api/trackerErrors";
 
 vi.mock("./aiProjectReviewService", () => ({
   runProjectPass: vi.fn(),
@@ -87,6 +88,31 @@ const reviewEventA: AiReviewEvent = { id: 1, segmentId: "segment-a", passId: 1, 
 const reviewEventB: AiReviewEvent = { id: 2, segmentId: "segment-b", passId: 2, createdAt: "2026-07-02T00:00:00.000Z" };
 
 describe("useProjectClassification request ownership", () => {
+  it.each([
+    ["selectedDayRange", "windowAssignments"],
+    ["insightRange", "insightWindowAssignments"],
+  ] as const)("restores saved project windows after a database readiness failure in %s", async (range, field) => {
+    vi.useFakeTimers();
+    try {
+      const stored: ProjectWindowAssignmentRecord = {
+        windowId: "window-a", windowStartedAt: rangeA.start, windowEndedAt: rangeA.end,
+        durationSeconds: 180, segmentOverlaps: [], projectId: "project-a", teamProjectId: null, source: "ai",
+      };
+      const getProjectWindowAssignments = vi.fn().mockRejectedValueOnce(
+        new TrackerInvokeError("tracker_get_project_window_assignments", "tracker_database_unavailable"),
+      ).mockResolvedValue([stored]);
+      const tracker = { getProjectWindowAssignments } as unknown as TrackerApi;
+      const { hook } = renderClassification(tracker, { [range]: rangeA });
+      await act(async () => {});
+      expect(getProjectWindowAssignments).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      expect(getProjectWindowAssignments).toHaveBeenCalledTimes(2);
+      expect(hook.result.current[field]).toEqual([stored]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the latest selected-day assignments and review events when range A resolves after range B", async () => {
     const { tracker, assignmentRequests, reviewEventRequests, getProjectAssignments, getAiReviewEvents } = createTracker();
     const { hook, initialProps } = renderClassification(tracker, { selectedDayRange: rangeA });
