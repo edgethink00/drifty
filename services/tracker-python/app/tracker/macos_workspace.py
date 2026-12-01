@@ -66,6 +66,7 @@ from app.tracker.zen_url import refine_zen_url
 _youtube_video_id_memory = YouTubeVideoIdMemory()
 
 OSASCRIPT_TIMEOUT_SECONDS: Final = 3.0
+CHROME_CONTEXT_TIMEOUT_SECONDS: Final = 4.0
 # Bounds occasional native helper or automation stalls while keeping capture responsive.
 COMMAND_TIMEOUT_SECONDS: Final = 5.0
 FORCE_FRONTMOST_FALLBACK_CAPTURE_ENV: Final = "DRIFTY_FORCE_FRONTMOST_FALLBACK_CAPTURE"
@@ -168,11 +169,14 @@ def _frontmost_via_fallback_capture() -> tuple[str | None, str | None, str | Non
 
 def current_snapshot(include_system_transient: bool = True) -> Snapshot:
     observed_at = utc_now_iso()
-    deadline = time.monotonic() + CAPTURE_TIMEOUT_SECONDS
+    started = time.monotonic()
     native = (None if os.environ.get(FORCE_FRONTMOST_FALLBACK_CAPTURE_ENV) == "1"
               else read_frontmost_application())
     if native is None:
         return _capture_snapshot(include_system_transient=include_system_transient, observed_at=observed_at)
+
+    budget = CHROME_CONTEXT_TIMEOUT_SECONDS if native.bundle_id == "com.google.Chrome" else CAPTURE_TIMEOUT_SECONDS
+    deadline = started + budget
 
     # Copy the small video-title memory: a timed-out job must not teach later
     # samples a URL or mutate any state used by the recording thread.

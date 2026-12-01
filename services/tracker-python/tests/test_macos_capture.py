@@ -487,6 +487,23 @@ class NativeSnapshotTests(unittest.TestCase):
         self.assertEqual(result.browser_automation_status, 'denied')
         self.fallback.assert_not_called()
 
+    def test_longer_context_budget_is_scoped_to_stable_chrome(self):
+        for identity, budget in (
+            (self.native, 4.0),
+            (FrontmostApplication('Google Chrome Canary', 'com.google.Chrome.canary', 42), 3.0),
+            (FrontmostApplication('Safari', 'com.apple.Safari', 42), 3.0),
+            (FrontmostApplication('Finder', 'com.apple.finder', 42), 3.0),
+        ):
+            with self.subTest(bundle=identity.bundle_id):
+                self.identity.return_value = identity
+                with patch.object(workspace.time, 'monotonic', return_value=100.0), patch.object(
+                    self.worker, 'read', return_value=None,
+                ) as read:
+                    result = workspace.current_snapshot(False)
+                self.assertEqual(read.call_args.kwargs['deadline'], 100.0 + budget)
+                self.assertEqual(result.bundle_id, identity.bundle_id)
+                self.assertIsNone(result.site_url)
+
     def test_late_enrichment_cannot_teach_video_memory_and_next_sample_stays_fresh(self):
         # Prepare the lazy thread outside the 50ms sample. This test needs an
         # enrichment that actually started and then expired, not a cold thread
@@ -501,7 +518,7 @@ class NativeSnapshotTests(unittest.TestCase):
             release.wait(1)
             return None
         self.adaptive.side_effect = slow
-        with patch.object(workspace, 'CAPTURE_TIMEOUT_SECONDS', 0.05):
+        with patch.object(workspace, 'CHROME_CONTEXT_TIMEOUT_SECONDS', 0.05):
             result = workspace.current_snapshot(False)
         self.assertTrue(entered.is_set())
         self.assertIsNone(result.site_url)
