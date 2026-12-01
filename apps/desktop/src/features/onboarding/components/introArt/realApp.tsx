@@ -22,7 +22,7 @@ export type RealLabels = {
   readonly total: string; readonly sessions: string; readonly topApp: string; readonly focusRate: string; readonly title: string;
   readonly dayShort: string; readonly weekShort: string; readonly now: string;
   /** Today header exactly as DashboardPageHeader renders it: ko "5시간 15분 집중했습니다", en "Focused for 5h 15m". */
-  readonly focusValue: string; readonly focusWord: string; readonly focusValueFirst: boolean; readonly share: string; readonly date: string; readonly hours: readonly string[]; readonly cancel: string; readonly apply: string;
+  readonly focusValue: string; readonly focusWord: string; readonly focusValueFirst: boolean; readonly date: string; readonly hours: readonly string[]; readonly cancel: string; readonly apply: string;
   readonly settings: string; readonly aiSettings: string; readonly language: string; readonly languageValue: string; readonly darkMode: string; readonly pet: string;
   readonly update: string; readonly feedback: string; readonly signIn: string; readonly recording: string;
   readonly workspace: string; readonly learning: string; readonly communication: string; readonly music: string; readonly game: string;
@@ -180,21 +180,10 @@ function textAdvance(text: string, size: number) {
   return width;
 }
 const TITLE_SIZE = 24;
-function titleEnd(labels: RealLabels) {
-  return 229 + textAdvance(labels.focusValue, TITLE_SIZE) + textAdvance(labels.focusWord, TITLE_SIZE) + TITLE_SIZE * 0.3;
-}
 function FocusTitle({ x, y, labels }: { x: number; y: number; labels: RealLabels }) {
   const value = <tspan fontWeight={720} fill="var(--text)" letterSpacing={-0.7}>{labels.focusValue}</tspan>;
   const word = <tspan fontWeight={560} fill="var(--text-muted)" letterSpacing={-0.4}>{labels.focusWord}</tspan>;
   return <T x={x} y={y} size={TITLE_SIZE}>{labels.focusValueFirst ? <>{value} {word}</> : <>{word} {value}</>}</T>;
-}
-function ShareButton({ x, y, label }: { x: number; y: number; label: string }) {
-  const w = 44 + textAdvance(label, 13.5);
-  return <g transform={"translate(" + x + " " + y + ")"}>
-    <rect width={w} height={32} rx={16} fill="var(--surface)" stroke="var(--line-strong)" />
-    <g fill="none" stroke="var(--text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M17 17v4.5h11V17M22.5 10.5v8M19.5 13l3-3 3 3" /></g>
-    <T x={34} y={21} size={13.5} weight={600}>{label}</T>
-  </g>;
 }
 /** The default Day: hours down, minute cells across, time-aligned activity names and Breakdown. */
 export function TodayPage({ labels, theme, muted = false, recolor }: { labels: RealLabels; theme: ArtTheme; muted?: boolean; recolor?: (s: Seg) => string }) {
@@ -207,7 +196,6 @@ export function TodayPage({ labels, theme, muted = false, recolor }: { labels: R
     [10.5, 11.5, CAT.workspace], [11.73, 12.4, CAT.entertainment], [12.6, 14.13, CAT.workspace]] as const;
   return <g opacity={muted ? .55 : 1} data-day-layout="hours-down">
     <FocusTitle x={229} y={82} labels={labels} />
-    <ShareButton x={titleEnd(labels) + 18} y={57} label={labels.share} />
     <DateNavR x={725} y={62} labels={labels} />
     <ChipRow x={241} y={106} labels={labels} />
     <Segmented x={685} y={109} w={163} items={[labels.category, labels.productivity, labels.project]} selected={0} />

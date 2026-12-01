@@ -443,14 +443,7 @@
 }
 
 .dashboard-page-head__primary {
-  align-items: center;
-  display: flex;
-  gap: var(--space-5);
   min-width: 0;
-}
-
-.dashboard-page-head__primary > .app-btn {
-  flex-shrink: 0;
 }
 
 /* Focus-only concepts intentionally use one readable sentence-sized line.
@@ -520,16 +513,10 @@
   text-transform: none;
 }
 
-/* Below 1080px with the Breakdown rail open, the title + Share + date nav no
-   longer share one line and the nav dropped under the title. A smaller title
-   and tighter gaps keep the head on one row at the 1024 review width. */
+/* A smaller title keeps the date controls beside it with Breakdown open. */
 @media (max-width: 1080px) {
   .pg-head .dashboard-page-head__title {
     font-size: var(--text-3xl);
-  }
-
-  .dashboard-page-head__primary {
-    gap: var(--space-2);
   }
 
   .dashboard-page-head--today:has(.dashboard-page-head__side--period-toggle) .dashboard-page-head__row {
@@ -540,26 +527,6 @@
   .dashboard-page-head--today .dashboard-page-head__side--period-toggle {
     margin-left: auto;
   }
-}
-
-/* When the labelled Share would push the date navigator off the summary's
-   row, Share gives way first: it folds to the round icon-only button the
-   Leaderboard uses at narrow widths. `DashboardPageHeader` sets the
-   attribute from a measurement of the labelled layout. The label stays in
-   the accessibility tree, so the button keeps its name. */
-.dashboard-page-head[data-header-action="icon"] .dashboard-page-head__primary > .app-btn {
-  width: var(--btn-h);
-  padding-inline: 0;
-}
-
-.dashboard-page-head[data-header-action="icon"] .dashboard-page-head__action-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .dashboard-ai-recovery {

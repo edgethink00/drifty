@@ -25,7 +25,6 @@ import {
   buildFlowBlocksForIntervals,
   filterSegmentsByDevice,
   isFailedForegroundCaptureSegment,
-  buildRollingFocusSeconds,
   buildCategoryDurations,
   buildProductivityDurations,
   classifyActivity,
@@ -625,7 +624,7 @@ import { useStickyDuringLoad } from "./features/dashboard/useStickyDuringLoad";
 import { useDayNavigationSnapshot } from "./features/dashboard/useDayNavigationSnapshot";
 import type { CompactRingEntry } from "./features/dashboard/CompactRingChart";
 import { selectDashboardSegments, type DashboardHistoryRange, type DashboardSegmentSource } from "./features/dashboard/dashboardWeekData";
-import { DASHBOARD_PREVIOUS_WEEK_FOCUS_DELAY_MS, resolveAppRefreshTickAction, resolveDashboardRefreshMode, shouldRefreshHistoryData, shouldRollSelectedDayToToday, type DashboardPreviousWeekFocusLoad, type DashboardRefreshInputs, type DashboardWeekRefreshState, type DashboardWeekRefreshStatus } from "./features/dashboard/dashboardRefreshPolicy";
+import { resolveAppRefreshTickAction, resolveDashboardRefreshMode, shouldRefreshHistoryData, shouldRollSelectedDayToToday, type DashboardRefreshInputs, type DashboardWeekRefreshState, type DashboardWeekRefreshStatus } from "./features/dashboard/dashboardRefreshPolicy";
 import { DeferredTabBodyFallback } from "./features/loading/DeferredTabBodyFallback";
 import { DeferredPageImportFallback } from "./features/loading/DeferredPageImportFallback";
 import { TrendsPage } from "./features/insights/TrendsPage";
@@ -913,8 +912,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [historyReturn, setHistoryReturn] = useState<HistoryReturnPoint | null>(null);
   const normalizedHistorySearchQuery = historySearchQuery.trim();
   const isHistorySearchActive = normalizedHistorySearchQuery.length > 0;
-  const [dashboardPreviousWeekFocusLoad, setDashboardPreviousWeekFocusLoad] = useState<DashboardPreviousWeekFocusLoad | null>(null);
-  const [dashboardPreviousDayFocusLoad, setDashboardPreviousDayFocusLoad] = useState<DashboardPreviousWeekFocusLoad | null>(null);
   const [dashboardWeekRefreshState, setDashboardWeekRefreshState] = useState<DashboardWeekRefreshState>({ key: null, status: "idle" });
   const [hourly, setHourly] = useState<HourBucket[]>([]);
   const [insightHourly, setInsightHourly] = useState<HourBucket[]>([]);
@@ -8149,24 +8146,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const dashboardWeekCompactHistoryLoad = dashPeriod === "Week"
     ? findDisplayableCompactHistoryLoad(compactHistoryCacheRef.current, dashboardWeekHistoryRange)
     : null;
-  const dashboardPreviousWeekRange = useMemo(() => {
-    const startDay = shiftIsoDate(dashboardWeekRange.startDay, -7);
-    const endDay = shiftIsoDate(dashboardWeekRange.startDay, -1);
-    return {
-      startDay,
-      endDay,
-      ...getLogicalDayRange(startDay, endDay, startOfDayMinutes),
-    };
-  }, [dashboardWeekRange.startDay, startOfDayMinutes]);
-  const dashboardPreviousWeekFocusKey = `${dashboardPreviousWeekRange.start}:${dashboardPreviousWeekRange.end}:${showAiClassificationImpact}:${allowBuiltInHeuristics}:${builtInHeuristicsUnavailableSince ?? "ready"}`;
-  const dashboardPreviousDayRange = useMemo(() => {
-    const day = shiftIsoDate(selectedDay, -1);
-    return {
-      day,
-      ...getLogicalDayRange(day, day, startOfDayMinutes),
-    };
-  }, [selectedDay, startOfDayMinutes]);
-  const dashboardPreviousDayFocusKey = `${dashboardPreviousDayRange.start}:${dashboardPreviousDayRange.end}:${showAiClassificationImpact}:${allowBuiltInHeuristics}:${builtInHeuristicsUnavailableSince ?? "ready"}`;
   const dashboardWeekCompactSource = useMemo<DashboardSegmentSource | null>(() => (
     dashboardWeekCompactHistoryLoad
       ? {
@@ -8432,125 +8411,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     () => ({ fallbackCandidates: weekDashboardPrewarmSegments, includeAiClassifications: showAiClassificationImpact, includeBuiltInHeuristics: allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, categoryProductivity, deletedCategories }),
     [categoryProductivity, deletedCategories, allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, showAiClassificationImpact, weekDashboardPrewarmSegments],
   );
-  useEffect(() => {
-    if (activeTab !== "dashboard" || dashPeriod !== "Week") return undefined;
-    if (shouldBlockLocalTrackerAccess) return undefined;
-    if (dashboardPreviousWeekFocusLoad?.key === dashboardPreviousWeekFocusKey) return undefined;
-
-    let cancelled = false;
-    let cancelIdleWork: (() => void) | null = null;
-    const timeout = window.setTimeout(() => {
-      if (cancelled) return;
-      cancelIdleWork = scheduleIdleWork(() => {
-        void loadCompactHistoryRange({
-          start: dashboardPreviousWeekRange.start,
-          end: dashboardPreviousWeekRange.end,
-        }).then((load) => {
-          if (cancelled) return;
-          const previousWeekClassificationOptions: ClassificationOptions = {
-            fallbackCandidates: load.materialized.segments,
-            includeAiClassifications: showAiClassificationImpact,
-            includeBuiltInHeuristics: allowBuiltInHeuristics,
-            builtInHeuristicsUnavailableSince,
-            categoryProductivity,
-            deletedCategories,
-          };
-          setDashboardPreviousWeekFocusLoad({
-            key: dashboardPreviousWeekFocusKey,
-            focusSeconds: buildRollingFocusSeconds(
-              load.materialized.segments,
-              dashboardPreviousWeekRange.startDay,
-              dashboardPreviousWeekRange.endDay,
-              previousWeekClassificationOptions,
-              startOfDayMinutes,
-            ),
-          });
-        }).catch(() => undefined);
-      });
-    }, DASHBOARD_PREVIOUS_WEEK_FOCUS_DELAY_MS);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-      cancelIdleWork?.();
-    };
-  }, [
-    categoryProductivity,
-    deletedCategories,
-    activeTab,
-    allowBuiltInHeuristics,
-    builtInHeuristicsUnavailableSince,
-    dashPeriod,
-    dashboardPreviousWeekFocusKey,
-    dashboardPreviousWeekFocusLoad?.key,
-    dashboardPreviousWeekRange.end,
-    dashboardPreviousWeekRange.endDay,
-    dashboardPreviousWeekRange.start,
-    dashboardPreviousWeekRange.startDay,
-    loadCompactHistoryRange,
-    shouldBlockLocalTrackerAccess,
-    showAiClassificationImpact,
-    startOfDayMinutes,
-  ]);
-  useEffect(() => {
-    if (activeTab !== "dashboard" || dashPeriod !== "Today") return undefined;
-    if (shouldBlockLocalTrackerAccess) return undefined;
-    if (dashboardPreviousDayFocusLoad?.key === dashboardPreviousDayFocusKey) return undefined;
-
-    let cancelled = false;
-    let cancelIdleWork: (() => void) | null = null;
-    const timeout = window.setTimeout(() => {
-      if (cancelled) return;
-      cancelIdleWork = scheduleIdleWork(() => {
-        void loadCompactHistoryRange({
-          start: dashboardPreviousDayRange.start,
-          end: dashboardPreviousDayRange.end,
-        }).then((load) => {
-          if (cancelled) return;
-          const previousDayClassificationOptions: ClassificationOptions = {
-            fallbackCandidates: load.materialized.segments,
-            includeAiClassifications: showAiClassificationImpact,
-            includeBuiltInHeuristics: allowBuiltInHeuristics,
-            builtInHeuristicsUnavailableSince,
-            categoryProductivity,
-            deletedCategories,
-          };
-          setDashboardPreviousDayFocusLoad({
-            key: dashboardPreviousDayFocusKey,
-            focusSeconds: buildRollingFocusSeconds(
-              load.materialized.segments,
-              dashboardPreviousDayRange.day,
-              dashboardPreviousDayRange.day,
-              previousDayClassificationOptions,
-              startOfDayMinutes,
-            ),
-          });
-        }).catch(() => undefined);
-      });
-    }, DASHBOARD_PREVIOUS_WEEK_FOCUS_DELAY_MS);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-      cancelIdleWork?.();
-    };
-  }, [
-    categoryProductivity,
-    deletedCategories,
-    activeTab,
-    allowBuiltInHeuristics,
-    builtInHeuristicsUnavailableSince,
-    dashPeriod,
-    dashboardPreviousDayFocusKey,
-    dashboardPreviousDayFocusLoad?.key,
-    dashboardPreviousDayRange.day,
-    dashboardPreviousDayRange.end,
-    dashboardPreviousDayRange.start,
-    loadCompactHistoryRange,
-    shouldBlockLocalTrackerAccess,
-    showAiClassificationImpact,
-    startOfDayMinutes,
-  ]);
   const weekDashboardDayModelCacheRef = useRef(new WeekDashboardDayModelCache());
   const weekDashboardDayModelCacheSettingsRef = useRef<WeekDashboardDayModelCacheSettings | null>(null);
   const weekDashboardDayModelCache = weekDashboardDayModelCacheRef.current;
@@ -10211,15 +10071,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       : EMPTY_DAY_PATTERN_METRICS),
     [dashPeriod, dashboardClassificationOptions, effectiveDashboardSegments],
   );
-  const dashboardFocusSeconds = dashboardProductivityTotals.find((entry) => entry.productivity === "focus")?.totalSeconds ?? 0;
-  const previousWeekFocusSeconds = dashPeriod === "Week" && dashboardPreviousWeekFocusLoad?.key === dashboardPreviousWeekFocusKey
-    ? dashboardPreviousWeekFocusLoad.focusSeconds
-    : null;
-  const weekFocusDeltaSeconds = previousWeekFocusSeconds !== null ? dashboardFocusSeconds - previousWeekFocusSeconds : null;
-  const previousDayFocusSeconds = dashPeriod === "Today" && dashboardPreviousDayFocusLoad?.key === dashboardPreviousDayFocusKey
-    ? dashboardPreviousDayFocusLoad.focusSeconds
-    : null;
-  const dayFocusDeltaSeconds = previousDayFocusSeconds !== null ? dashboardFocusSeconds - previousDayFocusSeconds : null;
   const weekDashboardModel = useMemo(() => {
     if (dashPeriod !== "Week") return emptyWeekDashboardModel();
     return buildWeekDashboardModel({
@@ -11866,7 +11717,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       flowProjectRingEntries: dashboardProjectRing.entries,
       flowProjectCenterPercent: dashboardProjectRing.centerPercent,
       dayBreakdownTiles: stickyDayBreakdownTiles,
-      dayFocusDeltaSeconds: isPreviewSurface ? 48 * 60 : dayFocusDeltaSeconds,
       hasTimelineData,
       selectedDay,
       selectedDayLabel,
@@ -12813,7 +12663,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             funnelEnabled={funnelEnabled}
             funnelResultEnabled={!loading && !upgradePlanModalOpen && !onboardingOpen && !preparingFirstDay}
             appIcons={appIcons}
-            appTheme={theme}
             billingCheckoutLoadingInterval={billingCheckoutLoadingInterval}
             billingPlansDisabled={billingCheckoutAwaitingConfirmation || individualPricingQuoteLoading}
             billingPortalLoading={billingPortalLoading}
@@ -12844,7 +12693,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             weekCalendarEvents={weekCalendarEvents}
             googleCalendarWeekEvents={googleCalendarWeek.events}
             googleCalendarWeekStatus={googleCalendarWeek.status}
-            weekFocusDeltaSeconds={isPreviewSurface ? 3 * 3600 + 5 * 60 : weekFocusDeltaSeconds}
             weekRefreshStatus={weekRefreshStatus}
             weekRows={weekRows}
             weekCurrentCalendarDay={isDashboardDemoReplayActive && dashPeriod === "Week" ? effectiveTodayDayForWeekModel : null}
@@ -12852,7 +12700,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             onDismissDashboardAiRecovery={handleDismissDashboardAiRecovery}
             onOpenDashboardAiSetup={openDashboardAiSetup}
             shareAccountScope={shareAccountScope}
-            onJoinLeaderboard={handleLeaderboardOptIn}
             onManageCloudBilling={() => {
               // Same preview guard as checkout: the overlay is synthetic and must
               // not open Polar against the signed-in account.
@@ -13059,6 +12906,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             insightDateLabel={insightDateLabel}
             insightSegments={activeInsightSegments}
             isTodaySelected={isTodaySelected}
+            shareTheme={theme}
+            shareAccountScope={shareAccountScope}
+            onJoinLeaderboard={handleLeaderboardOptIn}
             trendsRange={trendsRange}
             weeklyBreakdown={weeklyBreakdown}
             weeklyProjectSeries={weeklyProjectChart.series}

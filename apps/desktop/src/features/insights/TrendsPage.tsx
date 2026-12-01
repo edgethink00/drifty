@@ -1,9 +1,12 @@
 import type { ActivitySegment, AppIconMap, CategoryDuration, ClassificationOptions, ProductivityDuration } from "@drifty/domain";
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { OpenInsightEvidence } from "./insightEvidence";
 import { DateNavigator } from "../../components/DateNavigator";
+import { ModalPresence } from "../../components/ModalPresence";
+import { logicalTodayIsoDate } from "../../lib/formatting";
 import type { AlarmFollowThrough } from "./alarmFollowThrough";
-import { INSIGHT_RANGE_OPTIONS, type InsightRange } from "../dashboard/dashboardPeriods";
+import { INSIGHT_RANGE_OPTIONS, getInsightPeriodRange, type InsightRange } from "../dashboard/dashboardPeriods";
+import { buildWeekDashboardModel, WeekDashboardDayModelCache } from "../dashboard/weekDashboardModel";
 import type { AttentionRhythmCell, InsightSourceLists, WeeklyBreakdownDay } from "./insightData";
 import { InsightsTabs, INSIGHTS_TABS, type InsightsTabId } from "./InsightsTabs";
 import { isInsightsReadTabEnabled } from "./insightsReadTab";
@@ -14,6 +17,11 @@ import { FocusCalendarCard, type FocusCalendarCardProps } from "./FocusCalendarC
 import { AchievementsPanel } from "../achievements/AchievementsPanel";
 import type { AchievementsSnapshot } from "../achievements/useAchievements";
 import type { AchievementId } from "../achievements/achievementCatalog";
+import type { ThemeMode } from "../settings/settingsStorage";
+import { ShareCardModal, type ShareCardModalCard } from "../share/ShareCardModal";
+import { ShareIcon } from "../share/ShareIcon";
+import { buildShareWeekCardData } from "../share/shareCard";
+import { useShareCardPreparation } from "../share/useShareCardPreparation";
 
 const TrendsPageBody = lazy(async () => ({
   default: (await import("./TrendsPageBody")).TrendsPageBody,
@@ -60,6 +68,9 @@ type TrendsPageProps = {
   readonly onOpenAchievementDay?: (day: string) => void;
   /** Opens a tab from elsewhere, such as the new-achievement card. */
   readonly tabRequest?: InsightsTabRequest | null;
+  readonly shareTheme: ThemeMode;
+  readonly shareAccountScope?: string | null;
+  readonly onJoinLeaderboard?: () => Promise<void>;
 };
 
 export function TrendsPage({
@@ -98,6 +109,9 @@ export function TrendsPage({
   onAchievementsSeen,
   onOpenAchievementDay,
   tabRequest,
+  shareTheme,
+  shareAccountScope = null,
+  onJoinLeaderboard,
 }: TrendsPageProps) {
   const { effectiveLanguage, t } = useLocalization();
   const readTabEnabled = isInsightsReadTabEnabled();
@@ -132,12 +146,66 @@ export function TrendsPage({
   const periodEmpty = visibleTab === "usage" && bodyReady && insightSegments.length === 0
     && productivityTotals.focus + productivityTotals.neutral + productivityTotals.drift === 0;
 
+  // Sharing moved here from Calendar (2026-12-02). Week is the rolling seven
+  // days that the weekly leaderboard also ranks, so the existing weekly card
+  // fits it as is. Month and 90 days have no card. The card is aggregate-only
+  // and is assembled only once the sheet opens.
+  const [shareOpen, setShareOpen] = useState(false);
+  const canShare = visibleTab === "usage" && trendsRange === "Week" && bodyReady
+    && productivityTotals.focus + productivityTotals.neutral + productivityTotals.drift > 0;
+  const shareComparisonWindowKey = `${logicalTodayIsoDate(calendarStartOfDayMinutes)}:${calendarStartOfDayMinutes}`;
+  const prepareShareCard = useShareCardPreparation(canShare, shareAccountScope, shareComparisonWindowKey);
+  const shareCard = useMemo<ShareCardModalCard | null>(() => {
+    if (!shareOpen) return null;
+    const range = getInsightPeriodRange(calendarEndDay, "Week", calendarStartOfDayMinutes);
+    const todayDay = logicalTodayIsoDate(calendarStartOfDayMinutes);
+    const week = buildWeekDashboardModel({
+      cache: new WeekDashboardDayModelCache(),
+      classificationOptions: insightClassificationOptions,
+      startDay: range.startDay,
+      endDay: range.endDay,
+      segments: insightSegments,
+      startOfDayMinutes: calendarStartOfDayMinutes,
+      todayDay,
+    });
+    return {
+      kind: "week",
+      data: buildShareWeekCardData({
+        // Exported card content stays English even when the app chrome is Korean.
+        language: effectiveLanguage === "ko" ? "en" : effectiveLanguage,
+        startDay: range.startDay,
+        endDay: range.endDay,
+        totalSeconds: week.rows.reduce((sum, row) => sum + row.totalSeconds, 0),
+        categoryTotals: activeInsightCategoryTotals,
+        productivityTotals: activeInsightProductivityTotals,
+        weekRows: week.rows,
+        calendarEvents: week.calendarEvents,
+        deltaSeconds: null,
+        comparisonDay: todayDay,
+        isCurrentPeriod: isTodaySelected,
+      }),
+    };
+  }, [activeInsightCategoryTotals, activeInsightProductivityTotals, calendarEndDay, calendarStartOfDayMinutes, effectiveLanguage, insightClassificationOptions, insightSegments, isTodaySelected, shareOpen]);
+
   return (
     <div className={periodEmpty ? "page insights-page insights-page--period-empty" : "page insights-page"}>
       <div className="pg-head insights-page__head">
         <div>
           <h1>{t("trends.title")}</h1>
         </div>
+        {canShare ? (
+          <button
+            type="button"
+            className="app-btn app-btn--secondary app-btn--header-action"
+            aria-haspopup="dialog"
+            onPointerEnter={prepareShareCard}
+            onFocus={prepareShareCard}
+            onClick={() => { prepareShareCard(); setShareOpen(true); }}
+          >
+            <ShareIcon />
+            <span>{t(isTodaySelected ? "trends.shareThisWeek" : "trends.share")}</span>
+          </button>
+        ) : null}
       </div>
 
       {/* Tabs and the window controls share one rule: the range only ever
@@ -230,6 +298,18 @@ export function TrendsPage({
           />
         </Suspense>
       ) : bodyFallback}
+
+      <ModalPresence>{shareOpen && shareCard ? (
+        <ShareCardModal
+          key={shareAccountScope ?? "signed-out"}
+          accountScope={shareAccountScope}
+          comparisonWindowKey={shareComparisonWindowKey}
+          card={shareCard}
+          defaultTheme={shareTheme}
+          onJoinLeaderboard={onJoinLeaderboard}
+          onClose={() => setShareOpen(false)}
+        />
+      ) : null}</ModalPresence>
     </div>
   );
 }

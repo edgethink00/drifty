@@ -19,10 +19,6 @@ afterEach(() => {
 
 vi.mock("../../lib/analytics/useProFunnelExposure", () => ({ useProFunnelExposure: vi.fn(() => ({ current: null })) }));
 
-vi.mock("../share/useShareCardCommunityModels", () => ({
-  useShareCardCommunityModels: () => ({ models: { daily: null, weekly: null }, loading: false }),
-}));
-
 const noop = vi.fn();
 
 type DashboardPageFixtureOptions = {
@@ -68,7 +64,6 @@ function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
       deviceTimelineFilter={options.deviceTimelineFilter}
       onDeviceTimelineFilterChange={options.onDeviceTimelineFilterChange}
       appIcons={{}}
-      appTheme="light"
       billingCheckoutLoadingInterval={null}
       currentMinuteOfDay={options.currentMinuteOfDay === undefined ? 4 * 60 : options.currentMinuteOfDay}
       dashboardAiRecoveryState={null}
@@ -86,7 +81,6 @@ function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
       summaryFlowBlocks={options.summaryFlowBlocks ?? []}
       focusDriftSection={<div data-testid="focus-drift-placeholder" />}
       dayBreakdownTiles={<div data-testid="day-breakdown-tiles-placeholder" />}
-      dayFocusDeltaSeconds={null}
       hasTimelineData={options.hasTimelineData ?? false}
       historyClassificationOptions={{ fallbackCandidates: [], includeAiClassifications: false }}
       historySegments={[]}
@@ -102,7 +96,6 @@ function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
       weekCalendarEvents={new Map()}
       weekCurrentCalendarDay={null}
       weekCurrentMinuteOfDay={null}
-      weekFocusDeltaSeconds={null}
       weekRefreshStatus={options.weekRefreshStatus ?? "idle"}
       weekRows={options.weekRows ?? []}
       onDismissDashboardAiRecovery={noop}
@@ -241,40 +234,6 @@ describe("DashboardPage demo replay empty data", () => {
     expect(screen.queryByRole("button", { name: /last 48 hours|add estimates/i })).toBeNull();
   });
 
-  it("shows Share for a measured day without a Dev settings gate", () => {
-    renderDashboardWithNoData({
-      dashboardReplay: null,
-      hasTimelineData: true,
-      totalSeconds: 3_600,
-    });
-
-    const shareButton = screen.getByRole("button", { name: "Share" });
-    expect(shareButton).toBeTruthy();
-    expect(document.querySelector(".dashboard-page-head__primary")?.contains(shareButton)).toBe(true);
-    expect(document.querySelector(".dashboard-page-head__side")?.contains(shareButton)).toBe(false);
-  });
-
-  it("keeps Korean share controls localized while the exported card stays English", () => {
-    renderDashboardWithNoData({
-      dashboardReplay: null,
-      language: "ko",
-      hasTimelineData: true,
-      totalSeconds: 3_600,
-      dashboardProductivityTotals: [{ productivity: "focus", totalSeconds: 3_600, segments: 1, ratio: 1 }],
-    });
-
-    expect(screen.getByRole("heading", { name: "1시간 집중했습니다" })).toBeTruthy();
-    expect(screen.getByLabelText("생산성 분류 차트")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "공유" }));
-
-    expect(screen.getByRole("dialog", { name: "오늘 공유" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "이미지 복사" })).toBeTruthy();
-    const preview = screen.getByRole("img", { name: /공유 카드 1/u }) as HTMLImageElement;
-    const svg = decodeURIComponent(preview.src.split(",", 2)[1] ?? "");
-    expect(svg).toContain("Focus time");
-    expect(svg).not.toContain("집중 시간");
-    expect(svg).not.toContain("Estimated focus percentile");
-  });
 });
 
 describe("DashboardPage empty day tracking guidance", () => {
@@ -453,7 +412,7 @@ describe("DashboardPage day metrics without measured activity", () => {
 });
 
 describe("DashboardPage Focus hours contract", () => {
-  it("uses direct classified Focus for the Day header, productivity ring, and share card", () => {
+  it("uses direct classified Focus for the Day header and productivity ring", () => {
     const classifiedSeconds = (5 * 3600 + 15 * 60) + (14 * 60) + (30 * 60);
     renderDashboardWithNoData({
       dashboardReplay: null,
@@ -472,12 +431,6 @@ describe("DashboardPage Focus hours contract", () => {
     expect(ring.textContent).toContain("5시간 15분");
     expect(ring.textContent).not.toContain("5시간 29분");
     expect(ring.querySelector(".flow-compact-productivity-circle__center")?.textContent).toBe("88%");
-
-    fireEvent.click(screen.getByRole("button", { name: "공유" }));
-    const preview = screen.getByRole("img", { name: /공유 카드 1/u }) as HTMLImageElement;
-    const svg = decodeURIComponent(preview.src.split(",", 2)[1] ?? "");
-    expect(svg).toContain("5h 15m");
-    expect(svg).not.toContain("5h 29m");
   });
 });
 
@@ -559,40 +512,18 @@ describe("DashboardPage header concepts", () => {
   });
 });
 
-describe("DashboardPage share card", () => {
-  it("opens the aggregate share card from a measured day", () => {
+describe("DashboardPage share", () => {
+  it.each(["Today", "Week"] as const)("leaves sharing to Insights on a measured %s", (dashPeriod) => {
     renderDashboardWithNoData({
       dashboardReplay: null,
-      dashboardProductivityTotals: [{ productivity: "focus", totalSeconds: 3_600, segments: 1, ratio: 1 }],
+      dashPeriod,
       hasTimelineData: true,
       totalSeconds: 3_600,
+      dashboardProductivityTotals: [{ productivity: "focus", totalSeconds: 3_600, segments: 1, ratio: 1 }],
     });
-
-    fireEvent.click(screen.getByRole("button", { name: "Share" }));
-
-    expect(screen.getByRole("dialog", { name: "Share your day" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "LinkedIn" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "X" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Copy image" })).toBeTruthy();
-    expect(screen.getByRole("img", { name: /Share card preview/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Previous share card" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Next share card" })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Curve Card" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.queryByRole("radio", { name: "Weekly Curve" })).toBeNull();
-    expect(screen.getByRole("radio", { name: "Productivity" })).toBeTruthy();
-    expect(screen.queryByRole("radiogroup", { name: "Card accent color" })).toBeNull();
-    expect(screen.queryByRole("group", { name: "Card theme" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Next share card" }));
-    expect(screen.getByRole("radio", { name: "Rank Statement" }).getAttribute("aria-checked")).toBe("true");
-  });
-
-  it("keeps Share hidden during replay and without measured activity", () => {
-    renderDashboardWithNoData();
-    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Share/ })).toBeNull();
   });
 });
-
 
 describe("DashboardPage billing recovery overlay", () => {
   const billingState: DashboardAiUnavailableState = {
@@ -609,7 +540,6 @@ describe("DashboardPage billing recovery overlay", () => {
     render(
       <DashboardPage
         appIcons={{}}
-        appTheme="light"
         billingCheckoutLoadingInterval={null}
         currentMinuteOfDay={4 * 60}
         dashboardAiRecoveryState={billingState}
@@ -627,7 +557,6 @@ describe("DashboardPage billing recovery overlay", () => {
         summaryFlowBlocks={[]}
         focusDriftSection={<div data-testid="focus-drift-placeholder" />}
         dayBreakdownTiles={<div data-testid="day-breakdown-tiles-placeholder" />}
-        dayFocusDeltaSeconds={null}
         hasTimelineData={true}
         historyClassificationOptions={{ fallbackCandidates: [], includeAiClassifications: false }}
         historySegments={[]}
@@ -640,7 +569,6 @@ describe("DashboardPage billing recovery overlay", () => {
         weekCalendarEvents={new Map()}
         weekCurrentCalendarDay={null}
         weekCurrentMinuteOfDay={null}
-        weekFocusDeltaSeconds={null}
         weekRefreshStatus="idle"
         weekRows={[]}
         onDismissDashboardAiRecovery={noop}

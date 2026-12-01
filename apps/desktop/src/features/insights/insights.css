@@ -36,6 +36,13 @@
 }
 
 .page.insights-page > .insights-page__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  /* Holds the Share button's height in Month and 90 days, so the tabs below
+     stay put when the range changes. */
+  min-height: 2rem;
   /* The grid already contributes its section gap below the header. */
   margin-bottom: calc(var(--page-header-gap) - var(--block-gap));
 }

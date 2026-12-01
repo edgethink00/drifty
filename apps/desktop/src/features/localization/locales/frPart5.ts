@@ -13,7 +13,6 @@ export const FRENCH_PART_5 = {
   "dashboard.today.insightSummary": "Synthèse des analyses",
   "dashboard.today.trackedShare": "Part suivie {{percent}}%",
   "dashboard.today.noAppBreakdown": "Pas encore de répartition par application",
-  "dashboard.week.share": "Partager",
   "dashboard.week.dateSelector": "Sélecteur de dates de la semaine",
   "dashboard.week.openDay": "Afficher {{date}} dans la vue Journée",
   "dashboard.week.current": "Cette semaine",
