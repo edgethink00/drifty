@@ -167,6 +167,52 @@ class TrackerMainTests(unittest.TestCase):
                 self.assertEqual(path.stat().st_ino, original_inode)
 
     @unittest.skipUnless(sys.platform == "win32", "requires the Windows read-only file attribute")
+    def test_serve_reads_day_timeline_from_a_readonly_database(self) -> None:
+        with temp_dir_closing_databases() as tmp:
+            path = Path(tmp) / "tracker.sqlite3"
+            db = TrackerDatabase(path, perform_maintenance=False)
+            start = "2026-11-30T09:00:00+00:00"
+            end = "2026-11-30T09:05:00+00:00"
+            db.insert_segment({
+                "started_at": start, "ended_at": end,
+                "duration_seconds": 300, "app_name": "Fixture editor",
+            })
+            expected = json.loads(db.encoded_timeline(start, end).json)
+            self.assertEqual(len(expected), 1)
+            db.close()
+            with closing(sqlite3.connect(path)) as connection:
+                self.assertEqual(connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0], "delete")
+            original_bytes = path.read_bytes()
+            inode = path.stat().st_ino
+
+            def requests():
+                yield json.dumps({"id": 1, "command": "get_timeline", "payload": {"start": start, "end": end}})
+                day = datetime.fromisoformat(start).astimezone().date().isoformat()
+                yield json.dumps({"id": 2, "command": "get_timeline", "payload": {"day": day}})
+                yield json.dumps({"id": 3, "command": "save_project", "payload": {"name": "Rejected fixture"}})
+                self.assertIsNone(tracker_main._DATABASE_CACHE)
+                self.assertEqual(path.read_bytes(), original_bytes)
+                self.assertEqual(path.stat().st_ino, inode)
+                path.chmod(stat.S_IREAD | stat.S_IWRITE)
+                yield json.dumps({"id": 4, "command": "save_project", "payload": {"name": "Writable fixture"}})
+
+            output = io.StringIO()
+            with patch.object(tracker_main, "DB_PATH", path), patch.object(
+                tracker_main, "_DATABASE_CACHE", None
+            ), patch.object(sys, "stdin", requests()), patch.object(sys, "stdout", output):
+                path.chmod(stat.S_IREAD)
+                try:
+                    tracker_main.serve()
+                finally:
+                    path.chmod(stat.S_IREAD | stat.S_IWRITE)
+            replies = [json.loads(line) for line in output.getvalue().splitlines()]
+            self.assertEqual([reply["ok"] for reply in replies], [True, True, False, True], replies)
+            self.assertIn("readonly database", replies[2]["error"])
+            self.assertEqual(replies[0]["data"], expected)
+            self.assertEqual(replies[1]["data"], expected)
+            self.assertEqual(path.stat().st_ino, inode)
+
+    @unittest.skipUnless(sys.platform == "win32", "requires the Windows read-only file attribute")
     def test_serve_reopens_a_readonly_wal_connection_for_the_next_request(self) -> None:
         with temp_dir_closing_databases() as tmp:
             path = Path(tmp) / "tracker.sqlite3"
