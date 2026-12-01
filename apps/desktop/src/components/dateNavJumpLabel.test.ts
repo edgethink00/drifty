@@ -23,12 +23,17 @@ describe("date-nav jump label", () => {
     }
   });
 
-  it("keeps the day-nav cluster on a 2px gap in both layout sheets", () => {
+  // Owner-chosen 2026-12-02: arrows and Today sit edge to edge, with 7px
+  // beside the Today word, so the cluster reads as one control and needs
+  // about 20px less width before the page head wraps.
+  it("keeps the day-nav cluster edge to edge with a 7px Today inset", () => {
     const shell = readFileSync(join(sourceRoot, "styles/app-shell.css"), "utf8");
     const prototype = readFileSync(join(sourceRoot, "styles/prototype-compat.css"), "utf8");
+    const buttons = readFileSync(join(sourceRoot, "styles/app-buttons.css"), "utf8");
 
-    expect(shell).toMatch(/\.day-nav \{[\s\S]*?gap:\s*2px;/);
-    expect(prototype).toMatch(/\.day-nav \{[\s\S]*?gap:\s*2px;/);
+    expect(shell).toMatch(/\.day-nav \{[\s\S]*?gap:\s*0;/);
+    expect(prototype).toMatch(/\.day-nav \{[\s\S]*?gap:\s*0;/);
+    expect(buttons).toMatch(/\.day-nav \.day-nav__today \{[^}]*padding-inline:\s*7px;/);
   });
 
   it("keeps the dashboard date caption on one column width across day and week", () => {

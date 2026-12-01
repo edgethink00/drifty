@@ -1735,7 +1735,11 @@
      Latest controls keep the 28px compact hit area (macOS's own minimum for a
      clickable control); only the marks inside them grow, to a 16px chevron
      box. Chevron stroke is in viewBox units, so 1.75 at 16px draws a 1.75px
-     line. */
+     line.
+
+     The controls sit edge to edge (owner-chosen 2026-12-02): each 28px
+     chevron box already leaves ~11px of air beside its mark, so a gap on top
+     of that pulled the arrows away from Today. */
   --day-nav-label-size: 0.84375rem;
   --day-nav-label-weight: 600;
   --day-nav-control-h: 1.75rem;
@@ -1744,7 +1748,7 @@
   --day-nav-chevron-stroke: 1.75;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   background: transparent;
 }
 
