@@ -9,10 +9,11 @@ import type { BriefDay, BriefFeedback, BriefItem } from "./briefTypes";
 /**
  * v2.0 review candidates, one per narrative taken from the reference research:
  * hand-off (Dayflow, Agent HQ), morning ritual (Sunsama, Notion, Slack),
- * resume where you stopped (Recall, Chrome, Word) and project pulse (Linear).
+ * resume where you stopped (Recall, Chrome, Word), project pulse (Linear) and
+ * review a proposed plan (Sunsama's Review Plan with its agent's explanation).
  * Dev server only (?briefLayout=v2-*), like the v1 candidates.
  */
-export const BRIEF_V2_LAYOUTS = ["v2-handoff", "v2-ritual", "v2-resume", "v2-pulse"] as const;
+export const BRIEF_V2_LAYOUTS = ["v2-handoff", "v2-ritual", "v2-resume", "v2-pulse", "v2-review"] as const;
 export type BriefV2Layout = (typeof BRIEF_V2_LAYOUTS)[number];
 
 const V2_COPY = {
@@ -59,6 +60,25 @@ const V2_COPY = {
     pulseSub: "에이전트 대화가 끝난 자리를 프로젝트별로 모았어요.",
     status: { decide: "결정 기다림", check: "확인 필요", open: "이어서 할 일" },
     groups: { morning: "어제 오전", afternoon: "어제 오후", evening: "어제 저녁", unknown: "어제" },
+    reviewTitle: "오늘 이어갈 계획",
+    reviewSub: (count: number) => "어제 대화에서 남은 일 " + count + "가지를 오늘 계획에 넣었어요. 빼거나 되돌릴 수 있어요.",
+    reviewProposed: "Drifty가 넣은 것",
+    reviewAdded: (count: number) => count + "가지 넣음",
+    undoAll: "모두 되돌리기",
+    replan: "다시 만들기",
+    reviewEmpty: "오늘 계획이 비었어요. 왼쪽에서 다시 넣을 수 있어요.",
+    explainTitle: "왜 이렇게 짰나요",
+    explainHide: "설명 닫기",
+    explainRead: (threads: number, items: number) => "어제 에이전트 대화 " + threads + "개를 읽었어요. 끝나지 않고 멈춘 곳이 " + items + "군데 있어서 오늘 계획에 넣었어요.",
+    explainOrder: "순서",
+    explainStatus: { decide: "대화가 질문으로 끝나서 답을 기다리고 있어요. 그래서 맨 앞에 뒀어요.", check: "에이전트가 한 번 확인해 달라고 했어요.", open: "에이전트가 남은 일을 정리해 뒀어요." },
+    explainStopped: (when: string) => when + "에 멈췄어요.",
+    explainEvidence: "근거",
+    explainWeak: (title: string) => "‘" + title + "’ — 대화에만 근거가 있고, 어제 화면 기록에서는 확인되지 않았어요.",
+    explainAllGood: "모두 에이전트 대화와 어제 화면 기록 양쪽에서 확인됐어요.",
+    explainNoTime: "걸리는 시간은 알 수 없어서 넣지 않았어요.",
+    ask: "이 계획에 대해 묻거나 고쳐 달라고 하기",
+    askSent: "시안에서는 여기서 멈춰요. 실제로는 Drifty 채팅으로 이어져요.",
   },
   en: {
     yesterday: (threads: number, items: number) => "Read " + threads + " agent threads from yesterday and found " + items + " things to pick up.",
@@ -103,6 +123,25 @@ const V2_COPY = {
     pulseSub: "Where your agent threads ended, grouped by project.",
     status: { decide: "Waiting on you", check: "Needs a check", open: "Next step" },
     groups: { morning: "Yesterday morning", afternoon: "Yesterday afternoon", evening: "Yesterday evening", unknown: "Yesterday" },
+    reviewTitle: "Today's plan to pick up",
+    reviewSub: (count: number) => "Put " + count + " things left open in yesterday's threads on today's plan. Take any out, or undo it all.",
+    reviewProposed: "Added by Drifty",
+    reviewAdded: (count: number) => count + " added",
+    undoAll: "Undo all",
+    replan: "Make again",
+    reviewEmpty: "Today's plan is empty. Add items back from the left.",
+    explainTitle: "Why this plan",
+    explainHide: "Hide",
+    explainRead: (threads: number, items: number) => "Read " + threads + " agent threads from yesterday. " + items + " stopped before they were finished, so they are on today's plan.",
+    explainOrder: "Order",
+    explainStatus: { decide: "The thread ended on a question, so it is waiting on you. That's why it comes first.", check: "The agent asked you to check something.", open: "The agent wrote down what was left." },
+    explainStopped: (when: string) => "Stopped " + when.toLowerCase() + ".",
+    explainEvidence: "Evidence",
+    explainWeak: (title: string) => "“" + title + "” comes from the thread only; yesterday's screen recording does not show it.",
+    explainAllGood: "Each one shows in both an agent thread and yesterday's screen recording.",
+    explainNoTime: "How long each takes is unknown, so no times are set.",
+    ask: "Ask about this plan or ask to change it",
+    askSent: "The review stops here. In the app this continues in Drifty Chat.",
   },
 };
 
@@ -490,11 +529,121 @@ function PulseLayout({ brief, items, controller, extras, icons }: BriefLayoutPro
   );
 }
 
+const STATUS_ORDER: Record<Status, number> = { decide: 0, check: 1, open: 2 };
+
+const PLUS = <svg viewBox="0 0 24 24" width={12} height={12} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
+const CHECK = <svg viewBox="0 0 24 24" width={12} height={12} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
+
+/** The plan's reasoning in one place, like Sunsama's planning agent: conditions, order, evidence, and what it left out. */
+function Explanation({ brief, entries, onHide }: { readonly brief: BriefDay; readonly entries: readonly { readonly item: BriefItem; readonly status: Status }[]; readonly onHide: () => void }) {
+  const c = useV2Copy();
+  const when = useWhen();
+  const [ask, setAsk] = useState("");
+  const [sent, setSent] = useState(false);
+  const weak = entries.filter((entry) => entry.item.activity.length === 0);
+  return (
+    <aside className="v2-explain" aria-label={c.explainTitle}>
+      <header className="v2-explain__head">
+        <strong>{c.explainTitle}</strong>
+        <button type="button" className="morning-brief__link" onClick={onHide}>{c.explainHide}</button>
+      </header>
+      <div className="v2-explain__body">
+        <p>{c.explainRead(brief.threadCount, entries.length)}</p>
+        <p className="v2-explain__h">{c.explainOrder}</p>
+        <ol>
+          {entries.map(({ item, status }, index) => {
+            const at = when(item);
+            return <li key={index}><b>{item.title}</b> {c.explainStatus[status]}{at ? " " + c.explainStopped(at) : ""}</li>;
+          })}
+        </ol>
+        <p className="v2-explain__h">{c.explainEvidence}</p>
+        {weak.length ? weak.map((entry, index) => <p key={index}>{c.explainWeak(entry.item.title)}</p>) : <p>{c.explainAllGood}</p>}
+        <p className="v2-explain__note">{c.explainNoTime}</p>
+      </div>
+      <form className="v2-explain__ask" onSubmit={(event) => { event.preventDefault(); if (ask.trim()) setSent(true); }}>
+        {sent ? <p className="v2-explain__sent" role="status">{c.askSent}</p> : null}
+        <input type="text" value={ask} placeholder={c.ask} aria-label={c.ask} onChange={(event) => { setAsk(event.target.value); setSent(false); }} />
+      </form>
+    </aside>
+  );
+}
+
+/** 5. Review a proposed plan: what Drifty added (undoable), today's plan beside it, and why. Sunsama's Review Plan. */
+function ReviewLayout({ brief, items, controller, extras, icons }: BriefLayoutProps) {
+  const c = useV2Copy();
+  const when = useWhen();
+  const entries = items
+    .map((item, index) => ({ item, index, status: statusOf(item) }))
+    .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || (lastAt(b.item) ?? "").localeCompare(lastAt(a.item) ?? ""));
+  const [added, setAdded] = useState<readonly number[]>(() => entries.map((entry) => entry.index));
+  const [explain, setExplain] = useState(true);
+  const toggle = (index: number) => setAdded(added.includes(index) ? added.filter((value) => value !== index) : [...added, index]);
+  const today = entries.filter((entry) => added.includes(entry.index));
+  return (
+    <div className="v2 v2-review" data-explain={explain || undefined}>
+      <header className="v2-head">
+        <Kicker today={controller.today} />
+        <h2 className="v2-title">{c.reviewTitle}</h2>
+        <p className="v2-sub">{c.reviewSub(items.length)}</p>
+      </header>
+      <CadenceCard />
+      <div className="v2-review__grid">
+        <section className="v2-review__proposals" aria-label={c.reviewProposed}>
+          <p className="v2-label">{c.reviewProposed} · {entries.length}</p>
+          <ul className="v2-proposals">
+            {entries.map(({ item, index }, position) => {
+              const on = added.includes(index);
+              return (
+                <li key={index}>
+                  <button type="button" className={"v2-proposal" + (position === 0 ? " morning-brief__initial" : "")} aria-pressed={on} onClick={() => toggle(index)}>
+                    <span className="v2-proposal__mark">{on ? CHECK : PLUS}</span>
+                    <span className="v2-proposal__title">{item.title}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="v2-review__undo">
+            <span>{c.reviewAdded(added.length)}</span>
+            <span className="morning-brief__spacer" />
+            <button type="button" className="morning-brief__link" onClick={controller.retry} disabled={controller.running}>{c.replan}</button>
+            <button type="button" className="morning-brief__link" onClick={() => setAdded([])} disabled={added.length === 0}>{c.undoAll}</button>
+          </div>
+        </section>
+        <section className="v2-review__today" aria-label={c.ritualToday}>
+          <div className="v2-review__today-head">
+            <p className="v2-label">{c.ritualToday}</p>
+            {!explain ? <button type="button" className="morning-brief__link" onClick={() => setExplain(true)}>{c.explainTitle}</button> : null}
+          </div>
+          {today.length === 0 ? <p className="v2-review__empty">{c.reviewEmpty}</p> : (
+            <ol className="v2-review__cards">
+              {today.map(({ item, index, status }) => (
+                <li key={index} className="v2-card v2-review__card" data-status={status} data-feedback={brief.feedback[String(index + 1)] ?? undefined}>
+                  <div className="v2-card__head"><ItemLead item={item} position={index + 1} icons={icons} /><strong>{item.title}</strong></div>
+                  <p className="v2-post__meta"><span className="v2-status" data-status={status}>{c.status[status]}</span><ThreadMeta item={item} when={when(item)} /></p>
+                  <div className="v2-actions">
+                    <ResumeButton item={item} onCopied={() => controller.reportCopy(index + 1)} />
+                    <span className="morning-brief__spacer" />
+                    <SkipControl brief={brief} position={index + 1} controller={controller} />
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+        {explain ? <Explanation brief={brief} entries={entries} onHide={() => setExplain(false)} /> : null}
+      </div>
+      {extras}
+    </div>
+  );
+}
+
 export function BriefV2View({ layout, ...props }: BriefLayoutProps & { readonly layout: BriefV2Layout }): ReactNode {
   switch (layout) {
     case "v2-handoff": return <HandoffLayout {...props} />;
     case "v2-ritual": return <RitualLayout {...props} />;
     case "v2-resume": return <ResumeLayout {...props} />;
     case "v2-pulse": return <PulseLayout {...props} />;
+    case "v2-review": return <ReviewLayout {...props} />;
   }
 }
