@@ -6,7 +6,7 @@ import { useModalFocusTrap } from "../../lib/useModalFocusTrap";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { localeForDisplayLanguage } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
-import type { ScreenContextClient } from "./screenContextClient";
+import { isTemporaryScreenReadFailure, type ScreenContextClient } from "./screenContextClient";
 import { decodeScreenDeletion, decodeScreenStatus } from "./screenContextWire";
 import { loadScreenEvidenceRows, type ScreenEvidenceRow, type ScreenEvidenceSource } from "./useScreenEvidenceRows";
 import { readReplayFrame, useScreenFrameCache } from "./screenFrameCache";
@@ -15,7 +15,7 @@ import { PauseIcon, PlayIcon } from "./ScreenPlaybackIcons";
 import "../../styles/modal-chrome.css";
 import "./activity-screen-evidence.css";
 
-type Bound<T> = { readonly generation: number; readonly value: T };
+type Bound<T> = { readonly generation: number; readonly sourceKey: string; readonly value: T };
 const MAX_TICKS = 60;
 const PREFETCH_AHEAD = 4;
 
@@ -58,7 +58,9 @@ export function ScreenReplayViewer({ client, source, title, subtitle, initialRec
   const [speed, setSpeed] = useState<ScreenPlaybackSpeed>(readPlaybackSpeed);
   const playingRef = useRef(false); playingRef.current = playing;
   const autoplay = useRef(initialPlaying);
-  const cache = useScreenFrameCache(client, source.kind === "activity" ? source.selection : undefined);
+  const [visibilityRevision, setVisibilityRevision] = useState(0);
+  const cache = useScreenFrameCache(client, source.kind === "activity" ? source.selection : undefined, visibilityRevision);
+  const heldFrame = useRef<Bound<string> | null>(null);
   const mutationGeneration = useRef<number | null>(null);
   const dialog = useRef<HTMLElement | null>(null);
   const alive = useRef(true);
@@ -67,6 +69,10 @@ export function ScreenReplayViewer({ client, source, title, subtitle, initialRec
   const readTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const invalidateRef = useRef(onInvalidated); invalidateRef.current = onInvalidated;
   const sourceRef = useRef(source); sourceRef.current = source;
+  const sourceKey = JSON.stringify(source);
+  const currentSourceKey = useRef(sourceKey); currentSourceKey.current = sourceKey;
+  const currentRecord = useRef<string | null>(null);
+  const reloadAfterStatus = useRef<Bound<string | null> | null>(null);
 
   const cancelDelete = () => { const target = confirmDelete === "memory" ? ".screen-replay__forget" : ".screen-replay__delete"; setConfirmDelete(null); window.requestAnimationFrame(() => dialog.current?.querySelector<HTMLButtonElement>(target)?.focus()); };
   const askDelete = (kind: "screen" | "memory") => { setPlaying(false); setConfirmDelete(kind); };
@@ -84,32 +90,43 @@ export function ScreenReplayViewer({ client, source, title, subtitle, initialRec
 
   const read = useCallback(async (frame: ScreenEvidenceRow) => {
     const issued = ++readRequest.current; setReading(true); setFailed(false);
-    const current = () => alive.current && issued === readRequest.current;
+    const current = () => alive.current && issued === readRequest.current && sourceKey === currentSourceKey.current;
     const activity = sourceRef.current;
     try {
       await readReplayFrame(client, frame, activity.kind === "activity" ? activity.selection : undefined, () => current() && !playingRef.current, (value, generation) => {
-        if (current()) setDetail({ value, generation });
+        if (current()) setDetail({ value, generation, sourceKey });
       });
     } catch { if (current()) setFailed(true); }
     finally { if (current()) setReading(false); }
-  }, [client]);
-  const load = useCallback(async (preferId: string | null) => {
-    const issued = ++listRequest.current; setLoading(true); setFailed(false);
+  }, [client, sourceKey]);
+  const load = useCallback(async (preferId: string | null, retry = true) => {
+    const issued = ++listRequest.current;
+    const generation = client.getSnapshot().generation;
+    const current = () => alive.current && issued === listRequest.current && sourceKey === currentSourceKey.current;
+    reloadAfterStatus.current = null;
+    setLoading(true); setFailed(false);
     readRequest.current += 1;
     if (readTimer.current) clearTimeout(readTimer.current);
     setReading(false);
     try {
       await loadScreenEvidenceRows(client, sourceRef.current, (value, generation) => {
-        if (!alive.current || issued !== listRequest.current) return;
-        setRows({ value, generation });
+        if (!current()) return;
+        setRows({ value, generation, sourceKey });
         const preferred = preferId ? value.findIndex((row) => row.id === preferId) : -1;
         const next = preferred >= 0 ? preferred : sourceRef.current.kind === "recent" ? value.length - 1 : 0;
         setIndex(Math.max(0, next));
         if (value[next]) void read(value[next]); else setDetail(null);
-      });
-    } catch { if (alive.current && issued === listRequest.current) setFailed(true); }
-    finally { if (alive.current && issued === listRequest.current) setLoading(false); }
-  }, [client, read]);
+      }, undefined, generation);
+    } catch (error) {
+      if (!current()) return;
+      if (retry && isTemporaryScreenReadFailure(error) && client.canDisplay(generation)) {
+        reloadAfterStatus.current = { value: preferId, generation, sourceKey };
+      }
+      setFailed(true);
+    } finally {
+      if (current()) setLoading(false);
+    }
+  }, [client, read, sourceKey]);
   useEffect(() => {
     // A replayed or immediately cancelled mount must not start a second native
     // proof read that competes with the viewer that remains on screen.
@@ -122,19 +139,45 @@ export function ScreenReplayViewer({ client, source, title, subtitle, initialRec
   useEffect(() => {
     let stopped = false; let inFlight = false;
     const poll = async () => {
-      if (inFlight || stopped || mutationGeneration.current !== null) return; inFlight = true;
-      try { await client.consume("screen_context_get_status", {}, decodeScreenStatus, () => {}); }
-      catch { if (!stopped) { setDetail(null); setRows(null); setFailed(true); } }
-      finally { inFlight = false; }
+      if (inFlight || stopped || mutationGeneration.current !== null) return;
+      const generation = initialGeneration.current;
+      if (!client.isCurrent(generation)) return;
+      inFlight = true;
+      const current = () => !stopped && sourceKey === currentSourceKey.current
+        && mutationGeneration.current === null && client.isCurrent(generation);
+      try {
+        await client.consume("screen_context_get_status", {}, decodeScreenStatus, () => {}, generation);
+        const pending = reloadAfterStatus.current;
+        if (current() && client.canDisplay(generation) && pending?.generation === generation && pending.sourceKey === sourceKey) {
+          void load(pending.value, false);
+        }
+      } catch (error) {
+        if (!current()) return;
+        const pending = reloadAfterStatus.current;
+        const preferId = currentRecord.current ?? pending?.value ?? null;
+        reloadAfterStatus.current = isTemporaryScreenReadFailure(error) && client.canDisplay(generation)
+          ? { value: preferId, generation, sourceKey }
+          : null;
+        // Hide content immediately and discard any response or cached frame
+        // from before the failed visibility check.
+        listRequest.current += 1;
+        readRequest.current += 1;
+        if (readTimer.current) clearTimeout(readTimer.current);
+        heldFrame.current = null;
+        setVisibilityRevision((revision) => revision + 1);
+        setPlaying(false); setLoading(false); setReading(false);
+        setDetail(null); setRows(null); setFailed(true);
+      } finally { inFlight = false; }
     };
     const timer = setInterval(() => { void poll(); }, 2000);
     return () => { stopped = true; clearInterval(timer); };
-  }, [client]);
+  }, [client, load, sourceKey]);
 
-  const visibleRows = rows && client.canDisplay(rows.generation) ? rows.value : null;
+  const visibleRows = rows?.sourceKey === sourceKey && client.canDisplay(rows.generation) ? rows.value : null;
   const current = visibleRows?.[index] ?? null;
-  const visible = detail && client.canDisplay(detail.generation) && detail.value && detail.value.expiresAtMs > Date.now() ? detail.value : null;
+  const visible = detail?.sourceKey === sourceKey && client.canDisplay(detail.generation) && detail.value && detail.value.expiresAtMs > Date.now() ? detail.value : null;
   const currentId = current?.id ?? null;
+  currentRecord.current = currentId;
   const togglePlay = () => {
     if (playingRef.current) { setPlaying(false); return; }
     const count = visibleRows?.length ?? 0;
@@ -163,11 +206,11 @@ export function ScreenReplayViewer({ client, source, title, subtitle, initialRec
   }, [playing, current, read]);
   useEffect(() => { if (currentId) onRecordChange?.(currentId); }, [currentId, onRecordChange]);
   useEffect(() => {
-    const expiries = [...(rows?.value.map((row) => row.expiresAtMs) ?? []), ...(detail?.value ? [detail.value.expiresAtMs] : [])];
+    const expiries = [...(visibleRows?.map((row) => row.expiresAtMs) ?? []), ...(visible ? [visible.expiresAtMs] : [])];
     if (!expiries.length) return;
     const timer = setTimeout(() => { setDetail(null); void load(currentId); }, Math.max(0, Math.min(...expiries) - Date.now()));
     return () => clearTimeout(timer);
-  }, [rows, detail, load, currentId]);
+  }, [visibleRows, visible, load, currentId]);
 
   const goTo = (next: number) => {
     if (!visibleRows || next < 0 || next >= visibleRows.length || next === index) return;
@@ -226,10 +269,9 @@ export function ScreenReplayViewer({ client, source, title, subtitle, initialRec
   const tickCount = Math.min(total, MAX_TICKS);
   // While playing, screens come from the read-ahead cache; the last one stays up until the next arrives.
   const playingFrame = playing && current ? cache.get(current.id) : undefined;
-  const heldFrame = useRef<{ readonly url: string; readonly generation: number } | null>(null);
-  if (playingFrame?.url) heldFrame.current = { url: playingFrame.url, generation: cache.displayGeneration() };
-  else if (!playing && visible?.frameUrl && detail) heldFrame.current = { url: visible.frameUrl, generation: detail.generation };
-  const held = heldFrame.current && client.canDisplay(heldFrame.current.generation) ? heldFrame.current.url : null;
+  if (playingFrame?.url) heldFrame.current = { value: playingFrame.url, generation: cache.displayGeneration(), sourceKey };
+  else if (!playing && visible?.frameUrl && detail) heldFrame.current = { value: visible.frameUrl, generation: detail.generation, sourceKey };
+  const held = heldFrame.current?.sourceKey === sourceKey && client.canDisplay(heldFrame.current.generation) ? heldFrame.current.value : null;
   const stageImage = playing ? (playingFrame ? playingFrame.url : held) : visible?.frameUrl ?? null;
   // A screen kept without its image has only its text to show.
   const textOpen = !playing && Boolean(visible) && (showText || !visible?.frameUrl);
@@ -248,7 +290,7 @@ export function ScreenReplayViewer({ client, source, title, subtitle, initialRec
       <div className="screen-replay__body">
         <div className="screen-replay__stage" aria-busy={loading || reading}>
           {failed ? <div className="screen-replay__state" role="alert"><p>{t("screenRecording.viewer.failed")}</p>
-            <button type="button" className="modal-btn" disabled={busy} onClick={() => void load(currentId)}>{t("screenRecording.viewer.retry")}</button></div>
+            <button type="button" className="modal-btn" disabled={busy} onClick={() => void load(reloadAfterStatus.current?.value ?? currentId)}>{t("screenRecording.viewer.retry")}</button></div>
             : !visibleRows ? <div className="screen-replay__state" role="status">{t("screenRecording.preview.loading")}</div>
             : total === 0 ? <div className="screen-replay__state" role="status">{deleted ? <p>{t("screenRecording.viewer.deleted")}</p> : null}<p>{t(source.kind === "recent" ? "screenRecording.viewer.emptyRecent" : "screenRecording.viewer.empty")}</p></div>
             : playing ? (stageImage ? <img className="screen-replay__image" src={stageImage} alt={t("screenContext.savedWindow")} />
