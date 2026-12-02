@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ScreenEvidencePage } from "@drifty/domain";
-import type { ScreenContextClient } from "./screenContextClient";
+import { isTemporaryScreenReadFailure, type ScreenContextClient } from "./screenContextClient";
 import type { ActivityEvidenceSelection } from "./activityEvidenceSelection";
 import { decodeScreenDetail, decodeScreenPage, decodeScreenStatus } from "./screenContextWire";
 
@@ -62,14 +62,14 @@ export function recallScreenEvidenceRows(client: ScreenContextClient, source: Sc
  */
 export async function loadScreenEvidenceRows(client: ScreenContextClient, source: ScreenEvidenceSource,
   accept: (rows: ScreenEvidenceRow[], generation: number) => void,
-  first?: (rows: ScreenEvidenceRow[], generation: number) => void): Promise<void> {
+  first?: (rows: ScreenEvidenceRow[], generation: number) => void, expectedGeneration?: number): Promise<void> {
   if (source.kind === "evidence") {
     // A citation names one original. Never substitute a nearby saved screen.
     await client.consume("screen_context_read_evidence", { recordId: source.recordId, includeFrame: false }, decodeScreenDetail, (value, generation) => {
       if (!value || value.id !== source.recordId) throw new Error("screen_context_unavailable");
       accept([{ id: value.id, observedAtMs: value.observedAtMs, expiresAtMs: value.expiresAtMs,
         textSource: value.textEvidence.source, textState: value.textEvidence.state, frameRetained: false }], generation);
-    });
+    }, expectedGeneration);
     return;
   }
   const rows: ScreenEvidenceRow[] = [];
@@ -85,7 +85,7 @@ export async function loadScreenEvidenceRows(client: ScreenContextClient, source
       : { cursor: page.cursor };
     await client.consume(command, args, decodeScreenPage, (value, generation) => {
       rows.push(...value.records); reply.next = value.nextCursor; reply.generation = generation;
-    });
+    }, page.generation ?? expectedGeneration);
     if (page.generation === null) page.generation = reply.generation;
     else if (page.generation !== reply.generation) throw new Error(CHANGED);
     if (!reply.next) break;
@@ -104,7 +104,7 @@ export async function loadScreenEvidenceRows(client: ScreenContextClient, source
  * or all of them. `remembered` marks rows from an earlier read, shown before they are read again.
  */
 export type ScreenEvidenceRowsView =
-  | { readonly status: "loading" | "retrying"; readonly rows?: never }
+  | { readonly status: "loading" | "retrying" | "failed"; readonly rows?: never }
   | { readonly status: "partial"; readonly rows: readonly ScreenEvidenceRow[] }
   | { readonly status: "complete"; readonly rows: readonly ScreenEvidenceRow[]; readonly remembered: boolean };
 
@@ -130,7 +130,7 @@ export function useScreenEvidenceRows(client: ScreenContextClient, source: Scree
   const snapshot = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const [state, setState] = useState<Loaded | null>(null);
   const [failedWatchKey, setFailedWatchKey] = useState<string | null>(null);
-  const [failedRead, setFailedRead] = useState<{ key: string; generation: number } | null>(null);
+  const [failedRead, setFailedRead] = useState<{ key: string; generation: number; retrying: boolean } | null>(null);
   const key = source ? JSON.stringify(source) : null;
   const ready = snapshot.connection === "ready";
   // The inline replay owns its native visibility watch. Settings or an upgrade
@@ -178,11 +178,14 @@ export function useScreenEvidenceRows(client: ScreenContextClient, source: Scree
         if (!alive || known) return;
         setFailedRead(null);
         setState({ key, generation, rows, complete: false, remembered: false });
-      }).catch(() => {
+      }, generation).catch((error: unknown) => {
         if (!alive || !client.canDisplay(generation)) return;
-        setFailedRead({ key, generation });
+        const retrying = isTemporaryScreenReadFailure(error);
+        setFailedRead({ key, generation, retrying });
         setState(null);
-        retry = window.setTimeout(read, REPLAY_READ_RETRY_MS[Math.min(failures++, REPLAY_READ_RETRY_MS.length - 1)]);
+        if (retrying) {
+          retry = window.setTimeout(read, REPLAY_READ_RETRY_MS[Math.min(failures++, REPLAY_READ_RETRY_MS.length - 1)]);
+        }
       });
     };
     read();
@@ -191,8 +194,9 @@ export function useScreenEvidenceRows(client: ScreenContextClient, source: Scree
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, failedWatchKey, key, ready, snapshot.generation]);
   if (!source || !key || !client.isDesktop()) return null;
-  if (ready && (failedWatchKey === key || (failedRead?.key === key && failedRead.generation === snapshot.generation))) {
-    return { status: "retrying" };
+  if (ready && failedWatchKey === key) return { status: "retrying" };
+  if (ready && failedRead?.key === key && failedRead.generation === snapshot.generation) {
+    return { status: failedRead.retrying ? "retrying" : "failed" };
   }
   if (state && state.key === key && client.isCurrent(state.generation)) {
     if (state.complete && state.rows.length === 0) return { status: "complete", rows: state.rows, remembered: state.remembered };
