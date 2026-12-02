@@ -1,10 +1,9 @@
 import { isLookPending } from "../pro-looks/proLooks";
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModalPresence } from "../../components/ModalPresence";
-import { PET_MODE_QUICK_COATS, createPetModeCustomCoat, getPetModeCoatSpec } from "../pet-mode/petModeCoats";
+import { PET_MODE_QUICK_COATS, createPetModeCustomCoat } from "../pet-mode/petModeCoats";
 import { PetSkinDialog, PetSkinSwatch, petSkinRadioKey } from "./PetSkinDialog";
-import { PetCoatSwatchCat } from "./PetCoatSwatchCat";
 import { Toggle } from "../../components/Toggle";
 import { SettingsSelect } from "./SettingsSelect";
 import {
@@ -13,7 +12,7 @@ import {
   type PetModeSize,
 } from "../pet-mode/petModeData";
 import { usePetPresenceMode, type PetPresenceMode } from "../pet-mode/petPresenceMode";
-import { usePetAccessory, type PetAccessoryId } from "../pet-mode/petAccessories";
+import { petAccessoryChipImage, usePetAccessory, type PetAccessoryId } from "../pet-mode/petAccessories";
 import { clipPetName, normalizePetName, usePetName } from "../pet-mode/petName";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { TranslationKey } from "../localization/translations";
@@ -92,7 +91,7 @@ export function PetSettings({
       </div>
       {/* Keep appearance editable so the dormant preview can still be dressed. */}
       <PetCoatPicker value={coat} onChange={onCoatChange} />
-      <PetAccessoryRow coat={coat} />
+      <PetAccessoryRow />
       <PetSizePicker value={size} onChange={onSizeChange} />
     </>
   );
@@ -106,11 +105,12 @@ const PET_ACCESSORY_LABEL_KEYS: Readonly<Record<PetAccessoryId, TranslationKey>>
 export const PET_ACCESSORY_QUICK_SLOTS = 4;
 
 /**
- * Items sit right under the skin they are worn over and use the same chips:
- * the cat in the current skin, bare for None and dressed for each item. The
+ * Items sit right under the skin they are worn over, on the same chips and
+ * grey plate, but each chip shows the item alone: the Skin row answers which
+ * cat, this row which item, and the preview above shows them together. The
  * row exists only while something can be worn.
  */
-function PetAccessoryRow({ coat }: { readonly coat: PetModeCoat }) {
+function PetAccessoryRow() {
   const { t } = useLocalization();
   const [{ shown, available }, setAccessory] = usePetAccessory();
   if (available.length === 0) return null;
@@ -139,11 +139,12 @@ function PetAccessoryRow({ coat }: { readonly coat: PetModeCoat }) {
                 title={label}
                 tabIndex={selected ? 0 : -1}
                 className={`pet-coat-swatch${selected ? " is-selected" : ""}`}
-                style={{ "--pet-coat-fur": getPetModeCoatSpec(coat).fur, "--pet-coat-ink": getPetModeCoatSpec(coat).ink } as CSSProperties}
                 data-accessory-option={id ?? "none"}
                 onClick={() => setAccessory(id)}
               >
-                <PetCoatSwatchCat coat={coat} accessory={id} />
+                <span className="pet-coat-swatch__cat pet-accessory-chip__art" aria-hidden="true">
+                  {id ? <img src={petAccessoryChipImage(id)} alt="" draggable={false} /> : <PetAccessoryNoneMark />}
+                </span>
                 <span className="pet-coat-swatch__label">{label}</span>
               </button>
             );
@@ -151,6 +152,15 @@ function PetAccessoryRow({ coat }: { readonly coat: PetModeCoat }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function PetAccessoryNoneMark() {
+  return (
+    <svg viewBox="0 0 40 40" className="pet-accessory-chip__none">
+      <circle cx="20" cy="20" r="11" fill="none" stroke="currentColor" strokeWidth="2.4" />
+      <path d="M12.5 27.5 27.5 12.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+    </svg>
   );
 }
 

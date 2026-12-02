@@ -20,11 +20,17 @@ type PetAccessoryItem = {
   readonly id: PetAccessoryId;
   /** Offered and worn by default only during this season. */
   readonly season: PetAccessorySeasonKind;
+  /** The item alone, shown on its Settings chip. */
+  readonly chipImage: string;
 };
 
 export const PET_ACCESSORY_ITEMS: readonly PetAccessoryItem[] = [
-  { id: "santa-hat", season: "christmas" },
+  { id: "santa-hat", season: "christmas", chipImage: "/pet-mode/accessories/santa-hat/hat.png" },
 ];
+
+export function petAccessoryChipImage(id: PetAccessoryId): string {
+  return PET_ACCESSORY_ITEMS.find((item) => item.id === id)?.chipImage ?? "";
+}
 
 /** December in the person's own time zone. */
 export function petAccessorySeasonAt(now: Date): string | null {

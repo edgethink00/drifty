@@ -1420,13 +1420,22 @@
   stroke: var(--pet-coat-ink);
 }
 
-/* An accessory chip dresses the same masked cat; the item keeps its own colours. */
-.content--settings .pet-coat-swatch__accessory {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
+/* Accessory chips keep the skin chip's grey plate and show the item alone. */
+.content--settings .pet-accessory-chip__art {
+  display: grid;
+  place-items: center;
+}
+
+.content--settings .pet-accessory-chip__art img {
+  width: 74%;
+  height: 74%;
+  object-fit: contain;
+}
+
+.content--settings .pet-accessory-chip__none {
+  width: 46%;
+  height: 62%;
+  color: #e3e2dd; /* token-exempt: a fixed light mark on the chip's fixed grey plate, same in both themes */
 }
 
 .content--settings .pet-coat-swatch__label {

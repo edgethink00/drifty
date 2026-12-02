@@ -135,9 +135,10 @@ describe("PetSettingsSection", () => {
       const row = screen.getByRole("radiogroup", { name: "액세서리" });
       expect(container.querySelector("[data-setting-id='settings.pet.coat'] + [data-setting-id='settings.pet.accessory']")).not.toBeNull();
       expect(screen.getByRole("radio", { name: "산타 모자" }).getAttribute("aria-checked")).toBe("true");
-      // Same chips as the skin row: the cat in the current skin, dressed only on the item chip.
-      expect(screen.getByRole("radio", { name: "산타 모자" }).querySelector(".pet-coat-swatch__cat .pet-coat-swatch__accessory image[href$='hat.png']")).not.toBeNull();
-      expect(screen.getByRole("radio", { name: "없음" }).querySelector(".pet-coat-swatch__accessory")).toBeNull();
+      // Skin-style chips that show the item alone; None shows no item.
+      expect(screen.getByRole("radio", { name: "산타 모자" }).querySelector(".pet-accessory-chip__art img")?.getAttribute("src"))
+        .toBe("/pet-mode/accessories/santa-hat/hat.png");
+      expect(screen.getByRole("radio", { name: "없음" }).querySelector(".pet-accessory-chip__art img")).toBeNull();
       fireEvent.click(screen.getByRole("radio", { name: "없음" }));
       expect(JSON.parse(window.localStorage.getItem(PET_ACCESSORY_STORAGE_KEY) ?? "null")).toEqual({ id: null, season: "christmas-2026" });
       expect(row.querySelector("[aria-checked='true']")?.textContent).toBe("없음");
