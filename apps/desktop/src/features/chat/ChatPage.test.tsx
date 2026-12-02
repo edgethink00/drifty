@@ -1017,6 +1017,28 @@ describe("grounded task delivery", () => {
     expect(pending).toHaveLength(0);
   });
 
+  it("shows the tasks from the local summary without waiting for the connection check", async () => {
+    const { client } = fakeClient();
+    const runTool = vi.fn(async () => ({ isError: false, text: JSON.stringify({ ok: true, data: {
+      days: [{ day: "2026-11-26", recordedSeconds: 900, focusSeconds: 0, driftSeconds: 0 }], projects: [],
+    } }) }));
+    // The agent CLI checks have not answered yet.
+    const getStatus = vi.fn(() => new Promise<ChatRuntimeStatus>(() => {}));
+    const tasksClient: ChatClient = { ...client, getStatus, runTool };
+    const now = () => new Date(2026, 10, 26, 16);
+    const { unmount } = render(<LocalizationTestProvider language="ko"><ChatPage client={tasksClient} now={now} /></LocalizationTestProvider>);
+
+    const list = await screen.findByRole("list", { name: CHAT_COPY.ko.tasks });
+    expect(within(list).getAllByRole("button").length).toBeGreaterThan(0);
+    expect(runTool).toHaveBeenCalledWith(expect.objectContaining({ name: "summary", detail: "safe" }));
+    unmount();
+
+    // Opening Chat again the same day shows the remembered tasks at once.
+    runTool.mockImplementation(() => new Promise(() => {}));
+    render(<LocalizationTestProvider language="ko"><ChatPage client={tasksClient} now={now} /></LocalizationTestProvider>);
+    expect(screen.getByRole("list", { name: CHAT_COPY.ko.tasks })).toBeTruthy();
+  });
+
   it("keeps a useful recorded-day recommendation when previous weeks are empty, without a model call", async () => {
     const { client, pending } = fakeClient();
     const runTool = vi.fn(async () => ({ isError: false, text: JSON.stringify({ ok: true, data: {
