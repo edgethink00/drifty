@@ -123,6 +123,54 @@ mod tests {
     }
 
     #[test]
+    fn rolled_back_resume_can_be_retried_without_reopening_or_restoring_deleted_screens() {
+        let temp = tempfile::tempdir().unwrap();
+        let now = crate::unix_millis().unwrap();
+        let mut store = crate::tests::open(&temp.path().join("evidence"), now);
+        store
+            .append(store.generation(), crate::tests::evidence(now), true, now)
+            .unwrap();
+        store.purge().unwrap();
+        store.db.execute_batch(
+            "CREATE TEMP TRIGGER fail_resume BEFORE UPDATE OF capture_paused ON control
+             WHEN NEW.capture_paused = 0
+             BEGIN SELECT RAISE(ABORT, 'fixture resume write failure'); END;",
+        ).unwrap();
+        assert!(store.resume_capture(now).is_err());
+        assert!(store.capture_paused());
+        store.db.execute_batch("DROP TRIGGER fail_resume").unwrap();
+        store.resume_capture(now).unwrap();
+        assert!(!store.capture_paused());
+        assert!(store.list_page(None, 20, now).unwrap().records.is_empty());
+        store
+            .append(store.generation(), crate::tests::evidence(now + 1), true, now + 1)
+            .unwrap();
+        assert_eq!(store.list_page(None, 20, now + 1).unwrap().records.len(), 1);
+    }
+
+    #[test]
+    fn rolled_back_explicit_resume_retains_the_user_stop() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("evidence");
+        let now = crate::unix_millis().unwrap();
+        let mut store = crate::tests::open(&root, now);
+        store.save_preferences(&preferences(), now, &|| true).unwrap();
+        store.stop_capture_by_user().unwrap();
+        store.db.execute_batch(
+            "CREATE TEMP TRIGGER fail_resume BEFORE UPDATE OF capture_paused ON control
+             WHEN NEW.capture_paused = 0
+             BEGIN SELECT RAISE(ROLLBACK, 'fixture resume write failure'); END;",
+        ).unwrap();
+        assert!(store.resume_capture(now).is_err());
+        assert!(store.capture_stopped_by_user());
+        assert!(!store.read_preferences(now).unwrap().enabled);
+        drop(store);
+        let store = crate::tests::open(&root, now + 1);
+        assert!(store.capture_stopped_by_user());
+        assert!(store.capture_paused());
+    }
+
+    #[test]
     fn interrupted_turn_off_stays_off_after_reopen_until_explicit_resume() {
         struct NoCapture;
         impl crate::CaptureBackend for NoCapture {

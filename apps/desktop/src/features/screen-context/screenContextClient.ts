@@ -17,6 +17,9 @@ const NATIVE_ERRORS = [CHANGED, UNAVAILABLE, "memory_unavailable", "memory_crede
 function nativeError(raw: unknown): Error {
   return new Error(typeof raw === "string" && NATIVE_ERRORS.includes(raw) ? raw : UNAVAILABLE);
 }
+export function isTemporaryScreenReadFailure(error: unknown): boolean {
+  return error instanceof Error && error.message === "screen_context_unavailable";
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // A failed bind (network still down after wake, a verification that timed out)
 // must not leave recording and memory stopped until something else reconnects.
