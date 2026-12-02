@@ -1991,7 +1991,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   } = useAuth();
   const screenContextClient = useScreenContextAccount(authStatus, user?.id ?? null);
   const screenRecordingAvailable = useScreenRecordingAvailable();
-  useScreenRecordingStartup(screenContextClient, { mac: hostPlatform === "macos", trackingRunning: status?.running === true && !onboardingOpen });
+  useScreenRecordingStartup(screenContextClient, { mac: hostPlatform === "macos", trackingRunning: status?.running === true && !onboardingOpen, accountKey: user?.id ?? null });
   // Screen text joins classification through the main window's recording grant (owner decision 2026-11-12).
   useEffect(() => setClassificationScreenTextReader(createActivityScreenTextReader(screenContextClient)), [screenContextClient]);
   useEffect(() => setClassificationVisualReader(isDevModeActive ? createActivityVisualReader(screenContextClient) : null), [screenContextClient, isDevModeActive]);
@@ -12628,6 +12628,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               memory={memoryClient !== null}
               initialDraft={chatDraft ?? undefined}
               onOpenGuide={openChatGuide}
+              onSignIn={openDefaultAuthModal}
+              onViewPlans={handleOpenUpgradePlanModal}
+              onViewCredits={openAccountSettings}
               automaticClose={{
                 mode: automaticCloseShownMode,
                 phase: focusCat.phase,

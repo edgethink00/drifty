@@ -35,6 +35,7 @@ export interface ScreenContextStatus {
   readonly helperInstalled: boolean;
   readonly ocrSupported: boolean;
   readonly generalCaptureSupported?: boolean;
+  readonly screenRecordingGranted?: boolean;
   readonly supportedApps: readonly { readonly id: string; readonly name: string }[];
   readonly paused: boolean;
   readonly resumeBlock?: "permission" | "tracker" | "exclusions" | "policy" | "clock" | "storage";

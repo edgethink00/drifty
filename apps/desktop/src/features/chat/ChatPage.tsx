@@ -683,13 +683,19 @@ export function groupChatConversations(conversations: readonly ChatConversation[
 
 type RunningTurn = { readonly requestId: string; readonly conversationId: string; readonly turnId: string };
 
-export function ChatPage({ client: providedClient, now = () => new Date(), projectNames, projects, cloudInvoke, watchCloudAccount = watchChatCloudAccount, screenContextClient, initialDraft, onOpenGuide, automaticClose, memory = true }: {
+export function ChatPage({ client: providedClient, now = () => new Date(), projectNames, projects, cloudInvoke, watchCloudAccount = watchChatCloudAccount, screenContextClient, initialDraft, onOpenGuide, onSignIn, onViewPlans, onViewCredits, automaticClose, memory = true }: {
   readonly screenContextClient?: ScreenContextClient;
   /** Work memory is a Dev-mode beta; without it Chat never starts a memory session or offers memory tasks. */
   readonly memory?: boolean;
   /** A question handed over from another page (the Memory page); it starts a new chat unsent. */
   readonly initialDraft?: string;
   readonly onOpenGuide?: (guide: ChatGuide) => void;
+  /** Opens sign-in from the Drifty Cloud line under the composer. */
+  readonly onSignIn?: () => void;
+  /** Opens the trial or Pro plans from the same line. */
+  readonly onViewPlans?: () => void;
+  /** Opens Settings › Account, where the credits are, from the same line. */
+  readonly onViewCredits?: () => void;
   /** This device's Automatic close, shown and changed in a product-help answer. */
   readonly automaticClose?: ChatAutomaticClose;
   readonly client?: ChatClient;
@@ -1376,19 +1382,23 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
   const cloudNeedsSignIn = cloudStatus?.kind === "sign_in_required" || cloudStatus?.kind === "full_account_required";
   const signInShownOnLatestError = selectedSignedOut && lastTurn?.status === "error"
     && lastTurn.connection === connection && lastTurn.recovery === "sign_in";
-  const statusLine = (() => {
+  // Each line ends with what the person can do about it, as an inline link.
+  type StatusAction = { readonly label: string; readonly run?: () => void; readonly busy?: boolean };
+  const statusLine = ((): { readonly text: string; readonly action?: StatusAction } | null => {
     if (connection === "cloud") {
       if (!cloudStatus) return null;
-      if (cloudNeedsSignIn) return copy.cloudSignIn;
-      if (cloudStatus.kind !== "ready") return copy.cloudUnavailable;
-      if (!cloudStatus.available) return copy.cloudPlanRequired;
+      if (cloudNeedsSignIn) return { text: copy.cloudSignIn, action: { label: copy.signIn, run: onSignIn } };
+      if (cloudStatus.kind !== "ready") return { text: copy.cloudUnavailable, action: { label: copy.checkAgain, run: recheckCloud, busy: cloudStatusChecking } };
+      if (!cloudStatus.available) return { text: copy.cloudPlanRequired, action: { label: copy.viewPlans, run: onViewPlans } };
       const { credits } = cloudStatus;
       const modelMinimum = cloudModels.find((model) => model.key === cloudModel)?.minimumCredits ?? 0;
       const runningLow = chatCreditsShare(credits) < CHAT_CREDITS_LOW_SHARE || credits.remaining < modelMinimum;
-      return runningLow ? copy.cloudCredits(credits.remaining, credits.renewsAt) : null;
+      if (!runningLow) return null;
+      return { text: copy.cloudCredits(credits.remaining, credits.renewsAt), action: { label: copy.viewCredits, run: onViewCredits } };
     }
-    if (status && !status.toolsAvailable && status.providers.length > 0 && client.kind === "native") return copy.toolsMissing;
-    if (signedOut(connection)) return connection === "codex" ? copy.codexSignedOut : copy.claudeSignedOut;
+    const recheck = selectedSignedOut ? { label: copy.checkAgain, run: recheckConnection, busy: statusChecking } : undefined;
+    if (status && !status.toolsAvailable && status.providers.length > 0 && client.kind === "native") return { text: copy.toolsMissing, action: recheck };
+    if (signedOut(connection)) return { text: connection === "codex" ? copy.codexSignedOut : copy.claudeSignedOut, action: recheck };
     return null;
   })();
 
@@ -1783,9 +1793,9 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
               </div>
             </div>
             {statusLine && !showConnectionRecovery && !signInShownOnLatestError ? <p className="chat-usage">
-              {statusLine}
-              {selectedSignedOut && <button type="button" className="settings-inline-link" disabled={statusChecking}
-                onClick={recheckConnection}>{copy.checkAgain}</button>}
+              {statusLine.text}
+              {statusLine.action?.run && <button type="button" className="settings-inline-link" disabled={statusLine.action.busy}
+                onClick={statusLine.action.run}>{statusLine.action.label}</button>}
             </p> : null}
           </form>
           {isEmpty && recommendationsReady ? (
