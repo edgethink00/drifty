@@ -264,7 +264,9 @@
     "On a break": "休憩中",
     "Focusing": "集中中",
     "ends at {{time}}": "{{time}}に終了",
-    "Pomodoro {{round}}": "ポモドーロ {{round}}"
+    "Pomodoro {{round}}": "ポモドーロ {{round}}",
+    "Take Off Santa Hat": "サンタ帽を外す",
+    "Put On Santa Hat": "サンタ帽をかぶせる"
   },
   "pt-BR": {
     " Top drift source: {{v0}}, {{v1}} across {{v2}} {{v3}}.": " Principal fonte de distração: {{v0}}, {{v1}} em {{v2}} {{v3}}.",
@@ -531,7 +533,9 @@
     "On a break": "Em pausa",
     "Focusing": "Em foco",
     "ends at {{time}}": "termina às {{time}}",
-    "Pomodoro {{round}}": "Pomodoro {{round}}"
+    "Pomodoro {{round}}": "Pomodoro {{round}}",
+    "Take Off Santa Hat": "Tirar o gorro de Papai Noel",
+    "Put On Santa Hat": "Pôr o gorro de Papai Noel"
   },
   "zh-Hans": {
     " Top drift source: {{v0}}, {{v1}} across {{v2}} {{v3}}.": " 主要分心来源：{{v0}}，在{{v2}} {{v3}}中累计{{v1}}。",
@@ -798,7 +802,9 @@
     "On a break": "休息中",
     "Focusing": "专注中",
     "ends at {{time}}": "{{time}} 结束",
-    "Pomodoro {{round}}": "番茄钟 {{round}}"
+    "Pomodoro {{round}}": "番茄钟 {{round}}",
+    "Take Off Santa Hat": "摘下圣诞帽",
+    "Put On Santa Hat": "戴上圣诞帽"
   },
   "fr": {
     " Top drift source: {{v0}}, {{v1}} across {{v2}} {{v3}}.": " Principale source de distraction : {{v0}}, {{v1}} sur {{v2}} {{v3}}.",
@@ -1065,7 +1071,9 @@
     "On a break": "En pause",
     "Focusing": "Concentration",
     "ends at {{time}}": "se termine à {{time}}",
-    "Pomodoro {{round}}": "Pomodoro {{round}}"
+    "Pomodoro {{round}}": "Pomodoro {{round}}",
+    "Take Off Santa Hat": "Retirer le bonnet de Père Noël",
+    "Put On Santa Hat": "Mettre le bonnet de Père Noël"
   },
   "de": {
     " Top drift source: {{v0}}, {{v1}} across {{v2}} {{v3}}.": " Hauptquelle für Ablenkung: {{v0}}, {{v1}} in {{v2}} {{v3}}.",
@@ -1332,6 +1340,8 @@
     "On a break": "In der Pause",
     "Focusing": "Im Fokus",
     "ends at {{time}}": "endet um {{time}}",
-    "Pomodoro {{round}}": "Pomodoro {{round}}"
+    "Pomodoro {{round}}": "Pomodoro {{round}}",
+    "Take Off Santa Hat": "Weihnachtsmütze abnehmen",
+    "Put On Santa Hat": "Weihnachtsmütze aufsetzen"
   }
 }

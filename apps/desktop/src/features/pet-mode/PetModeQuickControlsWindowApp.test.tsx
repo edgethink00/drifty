@@ -7,6 +7,7 @@ import { AUTOMATIC_CLOSE_OVERRIDE_STORAGE_KEY } from "../companion/automaticClos
 import { DISPLAY_LANGUAGE_STORAGE_KEY } from "../localization/languagePreference";
 import { THEME_STORAGE_KEY } from "../settings/settingsStorage";
 import { PetModeQuickControlsWindowApp } from "./PetModeQuickControlsWindowApp";
+import { petAccessoryMenuState } from "./petAccessories";
 
 const bridge = vi.hoisted(() => ({
   listenToNativePetQuickControlsState: vi.fn().mockResolvedValue(vi.fn()),
@@ -104,6 +105,8 @@ describe("PetModeQuickControlsWindowApp", () => {
     expect(nativeMenu.openNativePetModeMenu.mock.calls[0][1]).toEqual({
       language: "ko",
       presenceMode: "always",
+      // The seasonal item offered when the menu opened (none outside December).
+      accessory: petAccessoryMenuState(),
     });
     const overflowActions = nativeMenu.openNativePetModeMenu.mock.calls[0][0];
     act(() => {

@@ -609,6 +609,25 @@
   animation: pet-mode-paw-arrival-bridge var(--pet-paw-arrival-duration) cubic-bezier(.16, 1, .3, 1) both;
 }
 
+/* A worn item (PetModeAccessory) covers its host layer exactly like the
+   rasters do, so a class shared with a raster transforms both about the same
+   origin. Its placement table already includes every static transform; only
+   the paw's run-arrival offsets live on the raster itself and are repeated. */
+.pet-mode-cat__accessory {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.pet-mode-cat.is-fast-run-paw-grounded .pet-mode-cat__accessory--paw {
+  transform: translateY(var(--pet-paw-ground-offset-y));
+}
+.pet-mode-cat.is-fast-run-paw-arrival .pet-mode-cat__accessory--paw {
+  animation: pet-mode-paw-arrival-bridge var(--pet-paw-arrival-duration) cubic-bezier(.16, 1, .3, 1) both;
+}
+
 /* Flow life-motion frames include a transparent 36/12/20/20 source-pixel
    gutter. Map the original 797×581 idle canvas back onto the exact approved
    position while letting tails and stretched paws use the surrounding native

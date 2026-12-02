@@ -3,6 +3,8 @@ import type {
   ACHIEVEMENT_ACTIONS,
   ACHIEVEMENT_CARD_KINDS,
   ACHIEVEMENT_RARITY_BANDS,
+  PET_ACCESSORY_CHANGE_SOURCES,
+  PET_ACCESSORY_ITEMS,
   ONBOARDING_INTRO_ACTIONS,
   ONBOARDING_INTRO_SEQUENCES,
   ONBOARDING_INTRO_STEPS,
@@ -211,6 +213,17 @@ export type PostHogEventPropertiesByName = {
     readonly action: (typeof ACHIEVEMENT_ACTIONS)[number];
     readonly card_kind?: (typeof ACHIEVEMENT_CARD_KINDS)[number];
     readonly rarity_band?: (typeof ACHIEVEMENT_RARITY_BANDS)[number];
+  };
+  /** The cat put an accessory on or took it off. Nothing about activity is sent. */
+  readonly pet_accessory_changed: {
+    readonly item: (typeof PET_ACCESSORY_ITEMS)[number];
+    readonly worn: boolean;
+    readonly source: (typeof PET_ACCESSORY_CHANGE_SOURCES)[number];
+  };
+  /** Once per computer and season, while the pet is on: the denominator for how many take it off. */
+  readonly pet_accessory_season_started: {
+    readonly item: (typeof PET_ACCESSORY_ITEMS)[number];
+    readonly worn: boolean;
   };
   readonly usage_milestone: {
     readonly milestone: (typeof USAGE_MILESTONE_IDS)[number];

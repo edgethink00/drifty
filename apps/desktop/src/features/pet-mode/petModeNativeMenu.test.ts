@@ -97,6 +97,29 @@ describe("openNativePetModeMenu", () => {
     expect(actions.onPresenceModeChange).toHaveBeenCalledWith("drift_only");
   });
 
+  it("offers the seasonal item right after Pet Settings and flips it with one click", async () => {
+    const onAccessoryChange = vi.fn();
+    const actions = {
+      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHideForOneHour: vi.fn(),
+      onPresenceModeChange: vi.fn(), onTurnOffPet: vi.fn(), onAccessoryChange,
+    };
+    await openNativePetModeMenu(actions, { language: "ko", accessory: { id: "santa-hat", worn: true } });
+    let items = nativeMenu.create.mock.calls[0][0].items;
+    expect(items[2].text).toBe("산타 모자 벗기기");
+    items[2].action();
+    expect(onAccessoryChange).toHaveBeenLastCalledWith(null);
+
+    await openNativePetModeMenu(actions, { language: "en", accessory: { id: "santa-hat", worn: false } });
+    items = nativeMenu.create.mock.calls[1][0].items;
+    expect(items[2].text).toBe("Put On Santa Hat");
+    items[2].action();
+    expect(onAccessoryChange).toHaveBeenLastCalledWith("santa-hat");
+
+    // Out of season the menu keeps its usual shape.
+    await openNativePetModeMenu(actions, { language: "en", accessory: null });
+    expect(nativeMenu.create.mock.calls[2][0].items[2].item).toBe("Separator");
+  });
+
   it("retains action resources until native selection and releases them after dismissal", async () => {
     const actions = {
       onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHideForOneHour: vi.fn(),

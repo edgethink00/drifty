@@ -574,6 +574,7 @@ import { resolveSidebarTeamReviewVariant, SidebarNavigation } from "./app/Sideba
 import { CollapsedRailTooltip } from "./app/CollapsedRailTooltip";
 import { useRailMotion } from "./app/useRailMotion";
 import { useFeatureNewBadges } from "./features/discovery/useFeatureNewBadges";
+import { usePetAccessoryAnalytics } from "./features/pet-mode/petAccessoryAnalytics";
 import { WhatsNewDialog } from "./features/whats-new/WhatsNewDialog";
 import { historyShortcutDirection, isEditableShortcutTarget } from "./app/historyShortcut";
 import { GitHubStarCard } from "./features/github-star/GitHubStarCard";
@@ -2067,6 +2068,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [deviceSyncAccountId]);
   const onboardingCompletedAt = readUserOnboardingState(user?.id ?? "local", ["local"])?.completedAt ?? null;
   const featureNewBadges = useFeatureNewBadges(onboardingCompletedAt, petModeEnabled);
+  usePetAccessoryAnalytics(petModeEnabled);
   const openWhatsNew = useCallback(() => setWhatsNewOpen(true), []);
   const authMetadataAvatarUrl = getAuthMetadataAvatarUrl(user);
   const isEffectiveAuthRequired = isAuthRequired;

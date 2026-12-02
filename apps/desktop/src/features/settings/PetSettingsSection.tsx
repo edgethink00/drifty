@@ -4,6 +4,7 @@ import { FeatureNewBadge } from "../discovery/FeatureNewBadge";
 import { type PetModeCoat, type PetModeSize } from "../pet-mode/petModeData";
 import { usePetOutingPreference } from "../pet-mode/petOutingPreference";
 import { usePetPresenceMode } from "../pet-mode/petPresenceMode";
+import { usePetAccessoryNewBadge } from "../pet-mode/petAccessories";
 import { useProLooks } from "../pro-looks/useProLooksController";
 import { PetSettings } from "./PetCoatPicker";
 import "./PetSettingsSection.css";
@@ -37,13 +38,15 @@ export function PetSettingsSection({
   // A locked coat being tried on dresses the preview too, not only the desktop pet.
   const looks = useProLooks();
   const shownCoat = looks?.preview?.kind === "coat" ? looks.preview.id : coat;
+  // A new seasonal accessory marks the section and its row until this visit.
+  const accessoryNew = usePetAccessoryNewBadge();
 
   return (
     <div className="settings-section settings-section--pet">
       <div className="settings-block">
-        <h3 className="settings-block__title-with-badge">{t("settings.pet.title")}{showNewBadge ? <FeatureNewBadge /> : null}</h3>
+        <h3 className="settings-block__title-with-badge">{t("settings.pet.title")}{showNewBadge || accessoryNew ? <FeatureNewBadge /> : null}</h3>
         <PetSettingsPreview enabled={enabled} coat={shownCoat} size={size} />
-        <PetSettings enabled={enabled} coat={coat} size={size}
+        <PetSettings enabled={enabled} coat={coat} size={size} accessoryNew={accessoryNew}
           onEnabledChange={onEnabledChange} onCoatChange={onCoatChange} onSizeChange={onSizeChange} />
       </div>
       <div className="settings-block">

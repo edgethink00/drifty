@@ -9,6 +9,7 @@ import { resolveInitialDriftAlertsEnabled, resolveInitialExtremeNudgeEnabled } f
 import { automaticClosePausedStateLabel, copyFor } from "./petModeQuickControlsCopy";
 import { getNativePetQuickControlsState, triggerNativePetQuickControlsAction } from "./petModeBridge";
 import type { PetPresenceMode } from "./petPresenceMode";
+import type { PetAccessoryId } from "./petAccessories";
 import type {
   PetQuickControlsAction,
   PetQuickControlsAutomaticCloseOverridePayload,
@@ -20,11 +21,15 @@ export type PetModeNativeMenuActions = {
   readonly onHideForOneHour: () => void;
   readonly onPresenceModeChange: (mode: PetPresenceMode) => void;
   readonly onTurnOffPet: () => void;
+  /** Puts the item on (an id) or takes it off (null). */
+  readonly onAccessoryChange?: (id: PetAccessoryId | null) => void;
 };
 
 export type PetModeNativeMenuState = {
   readonly language?: DisplayLanguage;
   readonly presenceMode?: PetPresenceMode;
+  /** The item offered right now and whether the cat is wearing it. */
+  readonly accessory?: { readonly id: PetAccessoryId; readonly worn: boolean } | null;
 };
 
 export type PetModeAutomaticCloseMenuState = {
@@ -84,6 +89,8 @@ function legacyPetModeMenuCopy(language: "en" | "ko" | "es") {
     return {
       openDashboard: "Drifty 열기",
       openSettings: "펫 설정…",
+      takeOffSantaHat: "산타 모자 벗기기",
+      putOnSantaHat: "산타 모자 씌우기",
       hideOneHour: "펫 1시간 숨기기",
       showOnlyOnDrift: "딴짓할 때만 나타나기",
       stayAlways: "항상 함께 있기",
@@ -97,6 +104,8 @@ function legacyPetModeMenuCopy(language: "en" | "ko" | "es") {
     return {
       openDashboard: "Abrir Drifty",
       openSettings: "Configuración de la mascota…",
+      takeOffSantaHat: "Quitar el gorro de Papá Noel",
+      putOnSantaHat: "Poner el gorro de Papá Noel",
       hideOneHour: "Ocultar la mascota 1 hora",
       showOnlyOnDrift: "Mostrar solo al distraerme",
       stayAlways: "Mantener en pantalla",
@@ -109,6 +118,8 @@ function legacyPetModeMenuCopy(language: "en" | "ko" | "es") {
   return {
     openDashboard: "Open Drifty",
     openSettings: "Pet Settings…",
+    takeOffSantaHat: "Take Off Santa Hat",
+    putOnSantaHat: "Put On Santa Hat",
     hideOneHour: "Hide Pet for 1 Hour",
     showOnlyOnDrift: "Show Only When Drifting",
     stayAlways: "Stay On Screen",
@@ -222,6 +233,8 @@ export async function openNativePetModeMenu(
   const language = state.language ?? resolveInitialDisplayLanguage();
   const copy = petModeMenuCopy(language);
   const presenceMode = state.presenceMode ?? "always";
+  const accessory = state.accessory && actions.onAccessoryChange ? state.accessory : null;
+  const onAccessoryChange = actions.onAccessoryChange;
   return popupPetMenu([
     {
       id: "pet-open-dashboard",
@@ -233,6 +246,12 @@ export async function openNativePetModeMenu(
       text: copy.openSettings,
       action: actions.onOpenSettings,
     },
+    // A seasonal item comes and goes with one click, without opening Settings.
+    ...(accessory && onAccessoryChange ? [{
+      id: "pet-accessory",
+      text: accessory.worn ? copy.takeOffSantaHat : copy.putOnSantaHat,
+      action: () => onAccessoryChange(accessory.worn ? null : accessory.id),
+    }] : []),
     { item: "Separator" },
     await automaticCloseSubmenu(language),
     {
