@@ -472,11 +472,14 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
   if (visiblePages) startShown.current = hasPages ? null : { status: currentStatus ?? startShown.current?.status ?? null };
   const keepStart = !visiblePages && !failed && startShown.current !== null;
   const engineUpdate = !visiblePages && currentStatus !== null && currentStatus.preferences.enabled && !currentStatus.supported;
+  const canExplainFailedStart = failed && enabled && !hasPages && !currentStatus?.wikiPages;
   let body;
   if (engineUpdate) {
     body = <MemoryEngineUpdate copy={copy} installer={installer} onReady={load} />;
-  } else if (keepStart || (visiblePages && !hasPages)) {
-    body = <MemoryStart client={client} installer={installer} status={currentStatus ?? startShown.current?.status ?? null} copy={copy} onOpenAiSettings={onOpenAiSettings} onChanged={load} />;
+  } else if (keepStart || (visiblePages && !hasPages) || canExplainFailedStart) {
+    body = <MemoryStart client={client} installer={installer} status={currentStatus ?? startShown.current?.status ?? null} copy={copy}
+      readIssue={failed ? recordingStopped ? "recording" : "wiki" : null}
+      onOpenAiSettings={onOpenAiSettings} onOpenScreenRecording={onOpenScreenRecording} onChanged={load} />;
   } else if (!visiblePages) {
     body = failed && recordingStopped
       ? <div className="work-memory-state" role="alert"><p>{copy.recordingStopped}</p>

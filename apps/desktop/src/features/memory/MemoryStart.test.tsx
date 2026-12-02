@@ -7,13 +7,17 @@ import { MEMORY_MAY_BE_ON_STORAGE_KEY } from "./memoryBeta";
 import { MEMORY_START_PENDING_STORAGE_KEY, memoryStartReopens } from "./memoryInstaller";
 import { MemoryPage } from "./MemoryPage";
 
-const runtime = vi.hoisted(() => ({ invoke: vi.fn() }));
+const runtime = vi.hoisted(() => ({ invoke: vi.fn(), openPane: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: runtime.invoke }));
+vi.mock("../../lib/api/systemSettingsClient", () => ({ openSystemSettingsPane: runtime.openPane }));
 
 const lease = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 const MB = 1024 * 1024;
 type Keys = { anthropic: boolean; cloud: boolean };
-type Options = { supported?: boolean; keys?: Keys | (() => Keys); recording?: boolean; permitted?: boolean; sources?: number; trackerLate?: boolean };
+type Options = {
+  supported?: boolean; keys?: Keys | (() => Keys); recording?: boolean; permitted?: boolean; sources?: number; trackerLate?: boolean;
+  enabled?: boolean; capture?: () => Record<string, unknown>; worker?: () => Record<string, unknown>; wikiError?: string;
+};
 
 /** The native downloads: each starts missing (or ready) and finishes when installed. */
 function downloads({ engine = "ready", models = "ready", fail }: { engine?: string; models?: string; fail?: string } = {}) {
@@ -31,9 +35,9 @@ function downloads({ engine = "ready", models = "ready", fail }: { engine?: stri
   return order;
 }
 
-function setup({ supported = true, keys = { anthropic: false, cloud: true }, recording = false, permitted = true, sources = 0, trackerLate = false }: Options = {}) {
+function setup({ supported = true, keys = { anthropic: false, cloud: true }, recording = false, permitted = true, sources = 0, trackerLate = false, enabled = false, capture, worker, wikiError }: Options = {}) {
   let lateLeft = trackerLate ? 1 : 0;
-  let memory = { enabled: false, retentionHours: 24, workSites: ["github.com"], apps: [] as string[] };
+  let memory = { enabled, retentionHours: 24, workSites: ["github.com"], apps: [] as string[] };
   let recordingOn = recording;
   const invoke = vi.fn(async (command: string, args?: Record<string, unknown>) => {
     let value: unknown;
@@ -41,12 +45,16 @@ function setup({ supported = true, keys = { anthropic: false, cloud: true }, rec
     if (command === "screen_context_permission_status") return { granted: permitted };
     if (command === "screen_context_bind_account") value = { mode: "local", expiresAtMs: Date.now() + 900000 };
     else if (command === "memory_get_status") value = { supported, preferences: memory, ...(args?.includeCredentials ? { credentials: typeof keys === "function" ? keys() : keys } : {}),
-      status: memory.enabled ? { active: true, sources, remembered_groups: 0, route: { kind: "cloud", error: null, embedding: "ready" } } : null };
-    else if (command === "memory_wiki_pages") value = { pages: [] };
+      status: memory.enabled ? { active: true, sources, remembered_groups: 0, route: { kind: "cloud", error: null, embedding: "ready" },
+        diagnostics: diagnostic(), ...worker?.() } : null };
+    else if (command === "memory_wiki_pages") {
+      if (wikiError) throw wikiError;
+      value = { pages: [] };
+    }
     else if (command === "screen_context_get_status") value = {
       preferences: { scope: "active_display_scene", enabled: recordingOn, replayEnabled: true, visibleTextEnabled: false, ocrEnabled: true, allowedApps: [], intervalSeconds: 10 },
       preferencesInvalid: false, captureEnabled: recordingOn, generalCaptureSupported: true, helperInstalled: true, globalPaused: false, ocrSupported: true,
-      supportedApps: [{ id: "slack", name: "Slack" }], paused: false, running: true, preparing: false, accepted: 0, dropped: 0, lastFailure: null, lastAcceptedAtMs: null,
+      supportedApps: [{ id: "slack", name: "Slack" }], paused: false, running: true, preparing: false, accepted: 0, dropped: 0, lastFailure: null, lastAcceptedAtMs: null, ...capture?.(),
     };
     else if (command === "screen_context_configure") { if (lateLeft > 0) { lateLeft -= 1; throw new Error("screen_context_tracker_not_ready"); } recordingOn = true; value = (await invoke("screen_context_get_status") as { value: unknown }).value; }
     else if (command === "screen_context_request_permission") value = { granted: false };
@@ -57,14 +65,26 @@ function setup({ supported = true, keys = { anthropic: false, cloud: true }, rec
   const client = new ScreenContextClient(invoke, true);
   client.setAccount(null);
   const onOpenAiSettings = vi.fn();
-  render(<LocalizationTestProvider language="en"><MemoryPage client={client} onOpenSettings={vi.fn()} onOpenAiSettings={onOpenAiSettings} /></LocalizationTestProvider>);
-  return { invoke, onOpenAiSettings };
+  const onOpenScreenRecording = vi.fn();
+  render(<LocalizationTestProvider language="en"><MemoryPage client={client} onOpenSettings={vi.fn()}
+    onOpenAiSettings={onOpenAiSettings} onOpenScreenRecording={onOpenScreenRecording} /></LocalizationTestProvider>);
+  return { invoke, onOpenAiSettings, onOpenScreenRecording };
 }
+function diagnostic(overrides: Record<string, unknown> = {}) {
+  const now = Date.now();
+  return {
+    phase: "waiting_for_source", as_of_ms: now, last_source_at_ms: null, last_extracted_at_ms: null, next_attempt_at_ms: null,
+    facts: 0, running: 0, waiting: 0, exhausted: 0, errors: 0, writes_hour: 0, writes_day: 0, queries_hour: 0,
+    writes_hour_limit: 12, writes_day_limit: 60, queries_hour_limit: 30, hour_resets_at_ms: now + 1000, day_resets_at_ms: now + 1000,
+    ...overrides,
+  };
+}
+
 const calls = (invoke: ReturnType<typeof setup>["invoke"], name: string) => invoke.mock.calls.filter(([command]) => command === name).map(([, args]) => args);
 const steps = (name = "Start automatic memory") => within(screen.getByRole("list", { name })).getAllByRole("listitem").map((item) => item.className.replace("memory-setup__row is-", "") + ":" + item.querySelector(".memory-setup__label")?.textContent);
 const pending = () => JSON.parse(window.localStorage.getItem(MEMORY_START_PENDING_STORAGE_KEY) ?? "null") as Record<string, unknown> | null;
 
-beforeEach(() => { window.localStorage.clear(); runtime.invoke.mockReset(); });
+beforeEach(() => { window.localStorage.clear(); runtime.invoke.mockReset(); runtime.openPane.mockReset().mockResolvedValue(true); });
 afterEach(cleanup);
 
 describe("Memory page start", () => {
@@ -89,8 +109,9 @@ describe("Memory page start", () => {
     expect(runtime.invoke).not.toHaveBeenCalledWith("memory_runtime_install");
     expect(runtime.invoke).not.toHaveBeenCalledWith("memory_models_install");
     // Until the first screen is read it says what starts it.
-    expect(steps("Memory is on")).toEqual(["wait:Read screens", "todo:First memory"]);
-    expect(screen.getByText("Starts when you use another app")).toBeTruthy();
+    expect(steps("First memory progress")).toEqual(["wait:Read screens", "todo:Extract memories", "todo:Save first page"]);
+    expect(screen.getByText("Open a document with visible text in another app and work as usual.")).toBeTruthy();
+    expect(screen.queryByText(/1–2 minutes/)).toBeNull();
   });
 
   it("downloads the engine and then the search model back to back, and asks for screen recording last", async () => {
@@ -230,3 +251,70 @@ describe("Memory page start", () => {
   });
 });
 
+
+describe("First memory progress", () => {
+  it("offers recording settings when macOS denies recording even if memory is enabled", async () => {
+    downloads();
+    const { onOpenScreenRecording } = setup({ enabled: true, recording: true, capture: () => ({ screenRecordingGranted: false }) });
+    await screen.findByRole("heading", { name: "Screen recording permission is needed" });
+    fireEvent.click(screen.getByRole("button", { name: "Screen recording settings" }));
+    expect(onOpenScreenRecording).toHaveBeenCalledOnce();
+    expect(steps("First memory progress")[0]).toBe("stopped:Read screens");
+  });
+
+  it("opens the accessibility settings reported by the capture helper", async () => {
+    downloads();
+    const { invoke } = setup({ enabled: true, recording: true, capture: () => ({ lastFailure: "accessibility_permission" }) });
+    await screen.findByRole("heading", { name: "Drifty needs permission to read windows" });
+    fireEvent.click(screen.getByRole("button", { name: "Accessibility settings" }));
+    expect(runtime.openPane).toHaveBeenCalledWith("accessibility", { guide: true });
+    expect(calls(invoke, "screen_context_request_permission")).toHaveLength(0);
+  });
+
+  it("distinguishes saved but unreadable screens and updates on focus", async () => {
+    downloads();
+    let saved = false;
+    setup({ enabled: true, recording: true, capture: () => saved ? { accepted: 1, lastAcceptedAtMs: Date.now() } : {} });
+    await screen.findByRole("heading", { name: "Memory is on" });
+    saved = true;
+    await act(async () => { fireEvent(window, new Event("focus")); });
+    await screen.findByRole("heading", { name: "Drifty hasn’t found text it can remember yet" });
+    expect(steps("First memory progress")).toEqual(["wait:Read screens", "todo:Extract memories", "todo:Save first page"]);
+  });
+
+  it("opens AI connection settings for a rejected key", async () => {
+    downloads();
+    const { onOpenAiSettings } = setup({ enabled: true, recording: true, sources: 1,
+      worker: () => ({ route: { kind: "own", error: "key_rejected", embedding: "ready" } }) });
+    await screen.findByRole("heading", { name: "Anthropic rejected the key" });
+    fireEvent.click(screen.getByRole("button", { name: "AI connection settings" }));
+    expect(onOpenAiSettings).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["Extracting memories from a screen", "extracting", 0, { waiting: 0, running: 0, errors: 0 }, ["done:Read screens", "active:Extract memories", "todo:Save first page"]],
+    ["Drifty didn’t find anything to remember on the screen", "ready", 0, { waiting: 0, running: 0, errors: 0 }, ["done:Read screens", "wait:Extract memories", "todo:Save first page"]],
+    ["Writing your first memory page", "ready", 1, { waiting: 0, running: 1, errors: 1 }, ["done:Read screens", "done:Extract memories", "active:Save first page"]],
+    ["Drifty couldn’t save the first memory page", "ready", 1, { waiting: 0, running: 0, errors: 2 }, ["done:Read screens", "done:Extract memories", "stopped:Save first page"]],
+  ] as const)("shows %s", async (name, phase, facts, wiki, expected) => {
+    downloads();
+    const { invoke } = setup({ enabled: true, recording: true, sources: 1, worker: () => ({
+      diagnostics: diagnostic({ phase, facts }), wiki: { pages: 0, ...wiki },
+    }) });
+    await screen.findByRole("heading", { name });
+    expect(steps("First memory progress")).toEqual(expected);
+    if (wiki.errors === 2) {
+      const reads = calls(invoke, "memory_get_status").length;
+      fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+      await waitFor(() => expect(calls(invoke, "memory_get_status")).toHaveLength(reads + 1));
+      expect(calls(invoke, "memory_configure")).toHaveLength(0);
+    }
+  });
+
+  it("shows that recording stopped when the first wiki read fails", async () => {
+    downloads();
+    setup({ enabled: true, recording: true, wikiError: "memory_recording_required" });
+    await screen.findByRole("heading", { name: "Screen recording has stopped" });
+    expect(screen.getByRole("button", { name: "Screen recording settings" })).toBeTruthy();
+  });
+});

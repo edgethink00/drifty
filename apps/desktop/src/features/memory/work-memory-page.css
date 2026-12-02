@@ -1614,6 +1614,8 @@
   margin-top: var(--space-5);
 }
 
+.memory-start__action { margin-top: var(--space-4); }
+
 .memory-start__caption {
   min-height: 1.25rem;
   margin: var(--space-2) 0 0;

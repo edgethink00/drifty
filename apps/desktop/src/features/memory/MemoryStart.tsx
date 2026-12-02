@@ -7,6 +7,7 @@ import type { MemoryStatus } from "../screen-context/memoryWire";
 import { requestScreenRecordingPermission, turnOnScreenRecording } from "../screen-context/useScreenRecording";
 import { noteMemoryMayBeOn } from "./memoryBeta";
 import type { MemoryCopy } from "./memoryCopy";
+import { memoryStartProgress, type StartReadIssue } from "./memoryStartProgress";
 import { nativeMemoryInstaller, notePendingStart, noteReopenAfterGrant, readPendingStart, type InstallProgress, type MemoryInstaller } from "./memoryInstaller";
 
 type Step = "engine" | "models";
@@ -80,12 +81,16 @@ function SetupList({ rows, label }: { rows: readonly Row[]; label: string }) {
  * reopen Drifty; the reopened app returns here and finishes turning memory on. The button
  * becomes the list of those steps, and the block stays centred in the pane as it grows.
  */
-export function MemoryStart({ client, status, copy, installer = nativeMemoryInstaller, onOpenAiSettings, onChanged }: {
+export function MemoryStart({
+  client, status, copy, installer = nativeMemoryInstaller, readIssue = null, onOpenAiSettings, onOpenScreenRecording, onChanged,
+}: {
   readonly client: ScreenContextClient;
   readonly status: MemoryStatus | null;
   readonly copy: MemoryCopy;
   readonly installer?: MemoryInstaller;
+  readonly readIssue?: StartReadIssue;
   readonly onOpenAiSettings?: () => void;
+  readonly onOpenScreenRecording?: () => void;
   readonly onChanged: () => Promise<void> | void;
 }) {
   const pending = useRef(readPendingStart());
@@ -96,6 +101,8 @@ export function MemoryStart({ client, status, copy, installer = nativeMemoryInst
   const [current, setCurrent] = useState<Step | null>(null);
   const [failed, setFailed] = useState<Step | null>(null);
   const [permitted, setPermitted] = useState<boolean | null>(null);
+  const [recording, setRecording] = useState<{ value: ScreenContextStatus; generation: number } | null>(null);
+  const checkingRecording = useRef(false);
   const [, setTick] = useState(0);
   const pace = useRef<{ at: number; bytes: number } | null>(null);
   const running = useRef(false);
@@ -106,6 +113,28 @@ export function MemoryStart({ client, status, copy, installer = nativeMemoryInst
   const enabled = status?.preferences.enabled === true;
   const keys = status?.credentials ?? null;
   const keysMissing = keys !== null && !keys.cloud && !keys.anthropic;
+
+  const refreshRecording = useCallback(async () => {
+    if (checkingRecording.current) return;
+    checkingRecording.current = true;
+    try {
+      await client.consume("screen_context_get_status", { passive: true }, decodeScreenStatus, (value, generation) => {
+        if (alive.current) setRecording({ value, generation });
+      });
+    } catch {
+      if (alive.current) setRecording(null);
+    } finally {
+      checkingRecording.current = false;
+    }
+  }, [client]);
+  useEffect(() => {
+    if (!enabled) return;
+    const check = () => void refreshRecording();
+    check();
+    const timer = setInterval(check, 10_000);
+    window.addEventListener("focus", check);
+    return () => { clearInterval(timer); window.removeEventListener("focus", check); };
+  }, [enabled, refreshRecording]);
 
   // What the start will download, whether this Mac can run memory, and whether macOS will be asked.
   useEffect(() => {
@@ -265,18 +294,37 @@ export function MemoryStart({ client, status, copy, installer = nativeMemoryInst
   let body = copy.startBody;
   let slot: ReactNode = null;
   let caption: ReactNode = null;
+  let progressAction: ReactNode = null;
   if (phase === "unsupported") {
     title = copy.startUnsupportedTitle;
     body = copy.startUnsupportedBody;
   } else if (enabled) {
-    title = copy.startOnTitle;
-    body = copy.startOnBody;
-    const seen = status?.sources ?? 0;
-    slot = <SetupList label={copy.startOnTitle} rows={[
-      { key: "read", label: copy.onRead, state: seen > 0 ? "done" : "wait", detail: seen > 0 ? copy.onReadCount(seen) : copy.onReadWaiting },
-      { key: "first", label: copy.onFirst, state: seen > 0 ? "active" : "todo", detail: seen > 0 ? copy.onFirstActive : "" },
-    ]} />;
-    caption = status?.route?.embedding === "loading" ? copy.startModelLoading : null;
+    const capture = recording && client.canDisplay(recording.generation) ? recording.value : null;
+    const progress = memoryStartProgress(status, capture, readIssue, Date.now());
+    const [heading, guidance] = copy.onProgress[progress.message];
+    title = heading;
+    body = [guidance];
+    const stage = ["capture", "extract", "page"].indexOf(progress.stage);
+    const detail = progress.state === "stopped" ? copy.onStopped : progress.state === "active" ? copy.onWorking : copy.onWaiting;
+    const rows = [
+      { key: "capture", label: copy.onRead, done: status.sources > 0 ? copy.onReadCount(status.sources) : undefined, complete: status.sources > 0 || stage === 2 },
+      { key: "extract", label: copy.onExtract, done: copy.onFacts(status.diagnostics?.facts ?? 0), complete: stage === 2 },
+      { key: "page", label: copy.onPage, done: "", complete: false },
+    ];
+    slot = <SetupList label={copy.onProgressLabel} rows={rows.map((row, index) => ({
+      key: row.key, label: row.label,
+      state: index === stage ? progress.state : index < stage && row.complete ? "done" : "todo",
+      detail: index === stage ? detail : index < stage && row.complete ? row.done : undefined,
+    }))} />;
+
+    const check = () => { void refreshRecording(); void onChanged(); };
+    const action = progress.action === "recording" && onOpenScreenRecording ? [copy.openRecording, onOpenScreenRecording] as const
+      : progress.action === "accessibility" ? [copy.onOpenAccessibility, () => {
+        void openSystemSettingsPane("accessibility", { guide: true }).catch(check);
+      }] as const
+      : progress.action === "ai" && onOpenAiSettings ? [copy.onOpenAi, onOpenAiSettings] as const
+      : progress.action ? [copy.onCheck, check] as const : null;
+    if (action) progressAction = <button type="button" className="app-btn app-btn--secondary app-btn--compact memory-start__action" onClick={action[1]}>{action[0]}</button>;
   } else if ((phase === "start" || phase === "error") && !needs) {
     slot = <button type="button" className="app-btn app-btn--primary" disabled={!status} onClick={() => void start()}>{copy.startAction}</button>;
     const bytes = (engineNeeded ? engine?.total ?? 0 : 0) + (modelsNeeded ? models?.total ?? 0 : 0);
@@ -311,12 +359,13 @@ export function MemoryStart({ client, status, copy, installer = nativeMemoryInst
   return (
     <div className="memory-start-frame">
       <section ref={glide} className="memory-start" aria-labelledby="memory-start-title">
-        <h2 id="memory-start-title" className="memory-start__title">{title}</h2>
+        <h2 id="memory-start-title" className="memory-start__title" aria-live={enabled ? "polite" : undefined}>{title}</h2>
         <p className="memory-start__body">{lines(body)}</p>
         {slot || caption ? (
           <div className="memory-start__slot">
             {slot}
-            <p className={"memory-start__caption" + (phase === "error" ? " is-alert" : "")} role="status">{caption}</p>
+            {progressAction}
+            {!enabled || caption ? <p className={"memory-start__caption" + (phase === "error" ? " is-alert" : "")} role="status">{caption}</p> : null}
           </div>
         ) : null}
       </section>

@@ -28,6 +28,8 @@ export type MemoryStatus = {
   diagnostics: MemoryDiagnostics | null;
   /** Unknown while memory is off: pages persist but no engine reports them. */
   wikiPages: number | null;
+  /** Older workers and preview fixtures may report only the page count. */
+  wikiProgress: { waiting: number; running: number; errors: number } | null;
   error: "memory_credentials_required" | "memory_unavailable" | null;
   /**
    * How memory can reach its model, only when asked for (Settings): a Drifty
@@ -92,10 +94,13 @@ export function decodeMemoryStatus(raw: unknown): MemoryStatus {
   const credentials = value.credentials === undefined || value.credentials === null ? null : object(value.credentials);
   if (credentials && (typeof credentials.anthropic !== "boolean" || typeof credentials.cloud !== "boolean")) throw new Error("memory_unavailable");
   if (prefs.ownKey !== undefined && typeof prefs.ownKey !== "boolean") throw new Error("memory_unavailable");
+  const wiki = status.wiki === undefined ? null : object(status.wiki);
   return { supported: value.supported, trackingPaused: value.tracking_paused === true, preferences: { enabled: prefs.enabled, retentionHours: prefs.retentionHours, workSites: workSites as string[], apps: apps as string[], ...(prefs.ownKey ? { ownKey: true as const } : {}) },
     active: status.active === true, screenImages: status.screen_images === true,
     sources: count(status.sources ?? 0), groups: count(status.remembered_groups ?? 0), diagnostics: diagnostics(status.diagnostics),
-    wikiPages: status.wiki === undefined ? null : count(object(status.wiki).pages),
+    wikiPages: wiki ? count(wiki.pages) : null,
+    wikiProgress: wiki && wiki.waiting !== undefined && wiki.running !== undefined && wiki.errors !== undefined
+      ? { waiting: count(wiki.waiting), running: count(wiki.running), errors: count(wiki.errors) } : null,
     error: status.error === undefined ? null : status.error === "memory_credentials_required" ? status.error : "memory_unavailable",
     credentials: credentials ? { anthropic: credentials.anthropic as boolean, cloud: credentials.cloud as boolean } : null,
     route: route(status.route) };

@@ -16,7 +16,7 @@ describe("feature health without evidence or remembered content", () => {
   });
   it("preserves memory route, limits and ages while excluding chosen sites and apps", () => {
     const health = memoryHealth({ supported: true, active: true, preferences: { enabled: true, retentionHours: 24, workSites: ["private.example"], apps: ["private.app"] },
-      sources: 4, groups: 2, wikiPages: 3, error: null, route: { kind: "cloud", error: "credits_exhausted", embedding: "ready" },
+      sources: 4, groups: 2, wikiPages: 3, wikiProgress: null, error: null, route: { kind: "cloud", error: "credits_exhausted", embedding: "ready" },
       diagnostics: { phase: "limited", last_source_at_ms: 5_000, last_extracted_at_ms: 10_000, next_attempt_at_ms: 30_000,
         running: 0, waiting: 2, exhausted: 1, errors: 1, facts: 8, writes_hour: 3, writes_day: 6, queries_hour: 2,
         writes_hour_limit: 3, writes_day_limit: 100, queries_hour_limit: 10 } } as MemoryStatus, 15_000);
