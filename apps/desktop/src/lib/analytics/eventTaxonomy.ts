@@ -39,7 +39,7 @@ export const POSTHOG_EVENT_NAMES = [
 export type PostHogEventName = (typeof POSTHOG_EVENT_NAMES)[number];
 
 /** Items the desktop cat can wear; pet-mode/petAccessories.ts keeps the same list. */
-export const PET_ACCESSORY_ITEMS = ["santa-hat", "blue-earmuffs", "jazz-sunglasses", "amber-glasses", "bee-wings", "gingerbread-pin"] as const;
+export const PET_ACCESSORY_ITEMS = ["santa-hat", "blue-earmuffs", "bee-wings", "jazz-sunglasses", "amber-glasses", "gingerbread-pin"] as const;
 /** Where an accessory was put on or taken off. */
 export const PET_ACCESSORY_CHANGE_SOURCES = ["menu", "settings"] as const;
 

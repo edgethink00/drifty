@@ -615,6 +615,9 @@
    the paw's run-arrival offsets live on the raster itself and are repeated. */
 .pet-mode-cat__accessory {
   position: absolute;
+  /* Above the face erase (z-index 1) that expressions paint over the drawn
+     face, so glasses stay whole while the cat smiles or blinks. */
+  z-index: 2;
   inset: 0;
   width: 100%;
   height: 100%;

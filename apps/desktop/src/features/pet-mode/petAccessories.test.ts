@@ -26,13 +26,13 @@ describe("pet accessories", () => {
 
   it("wears the santa hat from December 1 through January 6 in local time and nothing outside it", () => {
     expect(availablePetAccessories(december)).toEqual([
-      "santa-hat", "blue-earmuffs", "jazz-sunglasses", "amber-glasses", "bee-wings", "gingerbread-pin",
+      "santa-hat", "blue-earmuffs", "bee-wings", "jazz-sunglasses", "amber-glasses", "gingerbread-pin",
     ]);
     expect(resolvePetAccessory(null, december)).toBe("santa-hat");
     expect(resolvePetAccessory(null, newYear)).toBe("santa-hat");
     expect(resolvePetAccessory(null, new Date(2027, 0, 6, 23, 59))).toBe("santa-hat");
     // Everyday items stay on offer; the seasonal ones leave with the season.
-    expect(availablePetAccessories(afterSeason)).toEqual(["blue-earmuffs", "jazz-sunglasses", "amber-glasses", "bee-wings"]);
+    expect(availablePetAccessories(afterSeason)).toEqual(["blue-earmuffs", "bee-wings", "jazz-sunglasses", "amber-glasses"]);
     expect(resolvePetAccessory(null, afterSeason)).toBeNull();
     expect(resolvePetAccessory(null, new Date(2026, 10, 30, 23, 59))).toBeNull();
   });

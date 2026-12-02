@@ -3,10 +3,10 @@
  "slot": "head",
  "sprite": {
   "href": "/pet-mode/accessories/amber-glasses/item.png",
-  "x": 99.0,
-  "y": 80.0,
-  "width": 33,
-  "height": 13
+  "x": 98.0,
+  "y": 79.0,
+  "width": 34,
+  "height": 14
  },
  "frames": {
   "gaze": {
@@ -995,8 +995,8 @@
     0.092,
     -0.092,
     0.8752,
-    -8.7129,
-    -54.9056
+    -8.3673,
+    -54.3364
    ]
   },
   "sit:d-lifted-tail-live": {

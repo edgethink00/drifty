@@ -4,9 +4,9 @@
  "sprite": {
   "href": "/pet-mode/accessories/jazz-sunglasses/item.png",
   "x": 98.0,
-  "y": 82.0,
+  "y": 81.0,
   "width": 32,
-  "height": 9
+  "height": 10
  },
  "frames": {
   "gaze": {
@@ -995,8 +995,8 @@
     0.092,
     -0.092,
     0.8752,
-    -7.2161,
-    -55.11
+    -7.3081,
+    -54.5868
    ]
   },
   "sit:d-lifted-tail-live": {

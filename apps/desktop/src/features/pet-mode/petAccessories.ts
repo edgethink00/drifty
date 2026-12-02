@@ -13,9 +13,9 @@ import { useEffect, useState } from "react";
 export const PET_ACCESSORY_IDS = [
   "santa-hat",
   "blue-earmuffs",
+  "bee-wings",
   "jazz-sunglasses",
   "amber-glasses",
-  "bee-wings",
   "gingerbread-pin",
 ] as const;
 export type PetAccessoryId = (typeof PET_ACCESSORY_IDS)[number];
@@ -36,9 +36,9 @@ type PetAccessoryItem = {
 export const PET_ACCESSORY_ITEMS: readonly PetAccessoryItem[] = [
   { id: "santa-hat", season: "christmas", chipImage: "/pet-mode/accessories/santa-hat/hat.png" },
   { id: "blue-earmuffs", chipImage: "/pet-mode/accessories/blue-earmuffs/item.png" },
+  { id: "bee-wings", chipImage: "/pet-mode/accessories/bee-wings/item.png" },
   { id: "jazz-sunglasses", chipImage: "/pet-mode/accessories/jazz-sunglasses/item.png" },
   { id: "amber-glasses", chipImage: "/pet-mode/accessories/amber-glasses/item.png" },
-  { id: "bee-wings", chipImage: "/pet-mode/accessories/bee-wings/item.png" },
   { id: "gingerbread-pin", season: "christmas", chipImage: "/pet-mode/accessories/gingerbread-pin/item.png" },
 ];
 
