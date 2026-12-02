@@ -151,8 +151,12 @@
   --btn-h: var(--day-nav-control-h);
 }
 
+/* Today keeps 7px beside its word instead of the compact rank's 12px, so the
+   word sits close to the arrows while its hover shape still clears the
+   letters (owner-chosen 2026-12-02 after comparing 4, 6 and 7px). */
 .day-nav .day-nav__today {
   font-size: var(--day-nav-latest-size);
+  padding-inline: 7px;
 }
 
 .day-nav .day-nav__step > svg {

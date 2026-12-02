@@ -38,14 +38,21 @@
 
 :root:has(.app-shell--sidebar-only) {
   --shell-top-inset: var(--content-panel-gap);
+  /* With no title band the controls line up with the traffic lights, whose
+     centre sits 17px below the window top (trafficLightPosition y 19). */
+  --window-control-center-y: 17px;
   --window-control-size: 20px;
   --window-control-gap: 2px;
   --sidebar-expanded-width: 11.5rem;
-  --sidebar-collapsed-width: 4.5rem;
+  /* The real traffic lights span x 10-70 (14px circles 23px apart), wider
+     than the 12px/20px lights the layout was tuned with. The rail keeps the
+     tuned 10px between the lights and the content panel, and the open
+     sidebar's toggle the tuned 8px after them. */
+  --sidebar-collapsed-width: 5rem;
   --sidebar-collapsed-chip-size: 32px;
   --sidebar-collapsed-chip-gap: 4px;
   --sidebar-collapsed-chip-radius: 9px;
-  --window-sidebar-toggle-expanded-left: 70px;
+  --window-sidebar-toggle-expanded-left: 78px;
   --window-nav-expanded-left: calc(
     var(--sidebar-expanded-width) - 7.5px - var(--window-control-size) * 2 - var(--window-control-gap)
   );
@@ -1132,7 +1139,9 @@
   pointer-events: none;
 }
 
-.app-shell--sidebar-only .sidebar--collapsed .brand__logo {
+/* :root outranks the light theme's opacity rule below, which otherwise left the
+   mark over the back button on the rail. */
+:root .app-shell--sidebar-only .sidebar--collapsed .brand__logo {
   opacity: 0;
 }
 
@@ -1726,7 +1735,11 @@
      Latest controls keep the 28px compact hit area (macOS's own minimum for a
      clickable control); only the marks inside them grow, to a 16px chevron
      box. Chevron stroke is in viewBox units, so 1.75 at 16px draws a 1.75px
-     line. */
+     line.
+
+     The controls sit edge to edge (owner-chosen 2026-12-02): each 28px
+     chevron box already leaves ~11px of air beside its mark, so a gap on top
+     of that pulled the arrows away from Today. */
   --day-nav-label-size: 0.84375rem;
   --day-nav-label-weight: 600;
   --day-nav-control-h: 1.75rem;
@@ -1735,7 +1748,7 @@
   --day-nav-chevron-stroke: 1.75;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   background: transparent;
 }
 
