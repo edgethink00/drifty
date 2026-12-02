@@ -35,6 +35,8 @@ export type BriefItemThread = {
   readonly title: string;
   readonly folder: string;
   readonly host: string;
+  /** The end of the thread's last answer, where agents say what is left. */
+  readonly lastAgent?: string;
 };
 
 /** One piece of work to pick up, with what showed it was left open. */

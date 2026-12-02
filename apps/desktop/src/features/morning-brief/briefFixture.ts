@@ -23,7 +23,7 @@ const KOREAN_ITEMS: BriefDay["items"] = [
     why: "알림 기능은 끝났지만, 문구와 실제 캘린더 시험이 남았다고 에이전트가 정리했다.",
     openSignal: "알림 문구와 실제 캘린더 시험이 남았어요",
     prompt: "garden-planner에서 물 주기 알림 문구를 앱 말투에 맞게 쓰고, 실제 캘린더에 알림을 만드는 시험을 추가해줘. 문구와 시험 결과를 알려줘.",
-    threads: [{ app: "codex", title: "가든 플래너 알림", folder: "garden-planner", host: "local" }],
+    threads: [{ app: "codex", title: "가든 플래너 알림", folder: "garden-planner", host: "local", lastAgent: "…알림 모델과 설정 줄을 추가했어요. 남은 건 알림 문구와 실제 캘린더에서 알림이 만들어지는지 시험하는 일이에요." }],
     activity: ["알림 설정 — Garden Planner"],
   },
   {
@@ -31,7 +31,7 @@ const KOREAN_ITEMS: BriefDay["items"] = [
     why: "A, B, C 세 시안을 만들었고, 대화는 어느 것을 남길지 묻는 데서 끝났다.",
     openSignal: "A, B, C 중 어느 걸로 갈까요?",
     prompt: "가든 플래너 가격 페이지 시안 A, B, C를 비교해서 하나를 추천하고, 가장 큰 이유 두 가지를 알려줘.",
-    threads: [{ app: "claude", title: "가격 페이지 시안", folder: "garden-site", host: "local" }],
+    threads: [{ app: "claude", title: "가격 페이지 시안", folder: "garden-site", host: "local", lastAgent: "…세 시안 모두 리뷰 페이지에 올렸어요. A, B, C 중 어느 걸로 갈까요?" }],
     activity: ["Pricing — Figma"],
   },
   {
@@ -39,7 +39,7 @@ const KOREAN_ITEMS: BriefDay["items"] = [
     why: "동기화 충돌 답장 초안을 쓰다가 보내지 않았다.",
     openSignal: "초안 저장, 아직 안 보냄",
     prompt: "동기화 뒤 같은 식물이 두 개 보였다는 베타 테스터에게 짧고 친절한 답장 초안을 써줘. 무슨 일이 있었고 무엇을 바꿨는지 설명해줘.",
-    threads: [{ app: "codex", title: "동기화 충돌 제보", folder: "garden-planner", host: "home-mini" }],
+    threads: [{ app: "codex", title: "동기화 충돌 제보", folder: "garden-planner", host: "home-mini", lastAgent: "…답장 초안을 저장해 뒀어요. 보내기 전에 한 번 확인해 주세요." }],
     activity: [],
   },
 ];

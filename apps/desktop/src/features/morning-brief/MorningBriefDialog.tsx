@@ -1,98 +1,138 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { ModalCloseButton } from "../../components/ModalCloseButton";
 import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
-import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
-import type { BriefDay, BriefFeedback, BriefItem } from "./briefTypes";
+import { AgentMark, BriefHeader, BriefIntro, FeedbackButtons, PROVIDER_NAMES, SourceChip } from "./MorningBriefParts";
+import type { MorningBriefController } from "./useMorningBrief";
+import type { BriefDay, BriefItem } from "./briefTypes";
 import "./morningBrief.css";
 
-const PROVIDER_NAMES = { codex: "Codex", claude: "Claude Code" } as const;
-
-function BriefItemCard({ day, item, position, feedback, controller }: {
-  readonly day: string;
-  readonly item: BriefItem;
-  readonly position: number;
-  readonly feedback: BriefFeedback | undefined;
-  readonly controller: MorningBriefController;
-}) {
-  const { t } = useLocalization();
-  const [open, setOpen] = useState(false);
+function useCopy(onCopied: () => void) {
   const [copied, setCopied] = useState(false);
-  const choices: readonly [BriefFeedback, string][] = [
-    ["useful", t("brief.useful")],
-    ["not_useful", t("brief.notUseful")],
-    ["done", t("brief.done")],
-  ];
+  return {
+    copied,
+    copy: (text: string) => {
+      void navigator.clipboard?.writeText(text).then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      }).catch(() => undefined);
+      onCopied();
+    },
+  };
+}
+
+function Evidence({ item }: { readonly item: BriefItem }) {
+  const { t } = useLocalization();
+  const said = item.threads.find((thread) => thread.lastAgent);
   return (
-    <li className="morning-brief__item" data-feedback={feedback ?? undefined}>
-      <p className="morning-brief__item-title">{item.title}</p>
-      <p className="morning-brief__item-why">{item.why}</p>
-      {open ? (
-        <dl className="morning-brief__evidence">
-          {item.openSignal ? (<div><dt>{t("brief.openSignal")}</dt><dd>{item.openSignal}</dd></div>) : null}
-          {item.threads.map((thread, index) => (
-            <div key={"t" + index}>
-              <dt>{t("brief.thread")}</dt>
-              <dd>{PROVIDER_NAMES[thread.app]} · {thread.title}{thread.folder ? " · " + thread.folder : ""}{thread.host && thread.host !== "local" ? " · " + thread.host : ""}</dd>
-            </div>
-          ))}
-          {item.activity.map((title, index) => (<div key={"c" + index}><dt>{t("brief.onScreen")}</dt><dd>{title}</dd></div>))}
-        </dl>
-      ) : null}
-      <div className="morning-brief__actions">
-        <div className="morning-brief__feedback" role="group">
-          {choices.map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className="morning-brief__chip"
-              aria-pressed={feedback === value}
-              onClick={() => controller.setFeedback(day, position, feedback === value ? null : value)}
-            >
-              {label}
-            </button>
-          ))}
+    <div className="morning-brief__evidence">
+      {item.openSignal ? (
+        <div className="morning-brief__evidence-block">
+          <p className="morning-brief__label">{t("brief.openSignal")}</p>
+          <p className="morning-brief__quote">{item.openSignal}</p>
         </div>
-        <button
-          type="button"
-          className="morning-brief__link"
-          aria-expanded={open}
-          onClick={() => { if (!open) controller.reportWhy(position); setOpen(!open); }}
-        >
-          {open ? t("brief.hideWhy") : t("brief.showWhy")}
-        </button>
-        {item.prompt ? (
-          <button
-            type="button"
-            className="modal-btn modal-btn--secondary morning-brief__copy"
-            onClick={() => {
-              void navigator.clipboard?.writeText(item.prompt).then(() => {
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 1500);
-              }).catch(() => undefined);
-              controller.reportCopy(position);
-            }}
-          >
-            {copied ? t("brief.copied") : t("brief.copyPrompt")}
-          </button>
-        ) : null}
-      </div>
-    </li>
+      ) : null}
+      {said ? (
+        <div className="morning-brief__evidence-block">
+          <p className="morning-brief__label">{t("brief.detail.lastWords")}</p>
+          <p className="morning-brief__said"><AgentMark app={said.app} /><span>{said.lastAgent}</span></p>
+        </div>
+      ) : null}
+      {item.threads.length > 0 || item.activity.length > 0 ? (
+        <div className="morning-brief__evidence-block">
+          <p className="morning-brief__label">{t("brief.detail.sources")}</p>
+          <div className="morning-brief__sources">
+            {item.threads.map((thread, index) => <SourceChip key={"t" + index} thread={thread} />)}
+            {item.activity.map((title, index) => (
+              <span key={"c" + index} className="morning-brief__source">
+                <span className="morning-brief__source-screen" aria-hidden="true" />
+                <span className="morning-brief__source-title">{title}</span>
+                <span className="morning-brief__source-meta">{t("brief.onScreen")}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
-function BriefList({ brief, controller }: { readonly brief: BriefDay; readonly controller: MorningBriefController }) {
+function Detail({ day, item, position, total, controller }: { readonly day: BriefDay; readonly item: BriefItem; readonly position: number; readonly total: number; readonly controller: MorningBriefController }) {
   const { t } = useLocalization();
-  if (brief.status === "no_threads") return <p className="morning-brief__status">{t("brief.noThreads")}</p>;
-  if (brief.items.length === 0) return <p className="morning-brief__status">{t("brief.empty")}</p>;
+  const { copied, copy } = useCopy(() => controller.reportCopy(position));
   return (
-    <ol className="morning-brief__items">
-      {brief.items.map((item, index) => (
-        <BriefItemCard key={brief.day + index} day={brief.day} item={item} position={index + 1} feedback={brief.feedback[String(index + 1)]} controller={controller} />
-      ))}
-    </ol>
+    <article className="morning-brief__detail" aria-live="polite">
+      <p className="morning-brief__detail-count">{position} / {total}</p>
+      <h3 className="morning-brief__detail-title">{item.title}</h3>
+      <p className="morning-brief__detail-why">{item.why}</p>
+      <Evidence item={item} />
+      {item.prompt ? (
+        <div className="morning-brief__prompt">
+          <div className="morning-brief__prompt-head">
+            <p className="morning-brief__label">{t("brief.detail.prompt")}</p>
+            <button type="button" className="modal-btn modal-btn--primary morning-brief__copy" onClick={() => copy(item.prompt)}>
+              {copied ? t("brief.copied") : t("brief.copyPrompt")}
+            </button>
+          </div>
+          <p className="morning-brief__prompt-text">{item.prompt}</p>
+        </div>
+      ) : null}
+      <div className="morning-brief__detail-feedback">
+        <p className="morning-brief__label">{t("brief.feedback.question")}</p>
+        <FeedbackButtons showLabels value={day.feedback[String(position)]} onChange={(next) => controller.setFeedback(day.day, position, next)} />
+      </div>
+    </article>
+  );
+}
+
+function Status({ controller }: { readonly controller: MorningBriefController }) {
+  const { t } = useLocalization();
+  const { brief } = controller;
+  if (brief?.status === "no_threads") return <p className="morning-brief__status">{t("brief.noThreads")}</p>;
+  if (brief && brief.items.length === 0) return <p className="morning-brief__status">{t("brief.empty")}</p>;
+  if (controller.error) {
+    return (
+      <div className="morning-brief__status" role="alert">
+        <p>{t("brief.failed")}</p>
+        <button type="button" className="modal-btn modal-btn--secondary" onClick={controller.retry} disabled={controller.running}>{t("brief.retry")}</button>
+      </div>
+    );
+  }
+  return (
+    <p className="morning-brief__status morning-brief__status--waiting" role="status">
+      {controller.available ? t("brief.preparing") : t("brief.needsCli")}
+    </p>
+  );
+}
+
+function Notice({ controller, providerName, onTurnOff }: { readonly controller: MorningBriefController; readonly providerName: string; readonly onTurnOff: () => void }) {
+  const { t } = useLocalization();
+  return (
+    <div className="morning-brief__notice" role="note">
+      <p>{t("brief.notice", { provider: providerName })}</p>
+      <div className="morning-brief__notice-actions">
+        <button type="button" className="modal-btn modal-btn--secondary" onClick={controller.dismissNotice}>{t("brief.noticeOk")}</button>
+        <button type="button" className="morning-brief__link" onClick={onTurnOff}>{t("brief.turnOff")}</button>
+      </div>
+    </div>
+  );
+}
+
+function Foot({ brief, onTurnOff }: { readonly brief: BriefDay | null; readonly onTurnOff: (() => void) | null }) {
+  const { effectiveLanguage, t } = useLocalization();
+  const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
+  return (
+    <div className="morning-brief__foot">
+      {brief ? (
+        <span>{t("brief.madeWith", {
+          provider: PROVIDER_NAMES[brief.provider],
+          time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(brief.generatedAt)),
+        })}</span>
+      ) : <span />}
+      {onTurnOff ? <button type="button" className="morning-brief__link" onClick={onTurnOff}>{t("brief.turnOff")}</button> : null}
+    </div>
   );
 }
 
@@ -101,7 +141,7 @@ export type MorningBriefDialogProps = {
   readonly onClose: () => void;
 };
 
-/** The morning brief: the introduction until it is turned on, then today's list. */
+/** The morning brief: the introduction until it is on, then today's list beside the chosen task. */
 export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogProps) {
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
@@ -113,20 +153,33 @@ export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogPr
   useModalDismiss(close);
   const overlayDismiss = useOverlayDismiss(close);
   const [turnedOff, setTurnedOff] = useState(false);
-  const [showEarlier, setShowEarlier] = useState(false);
-  const showNotice = controller.noticePending && controller.state.consent !== "off";
+  const [selected, setSelected] = useState(0);
   const { brief, provider, state } = controller;
   const providerName = provider ? PROVIDER_NAMES[provider] : "Codex";
   const intro = state.consent !== "on" && !controller.defaultOn;
-  const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
-  const earlier = state.days.filter((day) => day.day !== controller.today && day.items.length > 0).slice(0, 6);
+  const showNotice = controller.noticePending && state.consent !== "off" && !turnedOff;
+  const items = brief?.status === "ready" && !turnedOff ? brief.items : [];
+  const turnOff = () => { controller.turnOff(); setTurnedOff(true); };
+  const sourceDay = brief?.sourceDay ?? controller.today;
+  const position = Math.min(selected, Math.max(items.length - 1, 0));
+  useEffect(() => {
+    if (!intro && items.length > 0) controller.reportWhy(position + 1);
+  }, [position]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onListKey = (event: KeyboardEvent<HTMLOListElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const next = Math.max(0, Math.min(items.length - 1, position + (event.key === "ArrowDown" ? 1 : -1)));
+    setSelected(next);
+    (event.currentTarget.querySelectorAll("button")[next] as HTMLButtonElement | undefined)?.focus();
+  };
 
   return (
     <div className="auth-modal__overlay" {...overlayDismiss}>
       <section
         className="auth-modal modal-shell morning-brief"
         data-modal-variant="standard"
-        data-mode={intro ? "intro" : "list"}
+        data-modal-initial-selector=".morning-brief__initial"
+        data-layout={intro ? "intro" : "sheet"}
         lang={effectiveLanguage}
         role="dialog"
         aria-modal="true"
@@ -134,68 +187,42 @@ export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogPr
         onClick={(event) => event.stopPropagation()}
       >
         <ModalCloseButton label={t("brief.close")} onClick={close} />
-        <div className="auth-modal__header morning-brief__header">
-          <h2 id={titleId}>
-            {intro ? t("brief.intro.title") : t("brief.title")}
-            <span className="status-badge status-badge--beta morning-brief__badge">{t("common.beta")}</span>
-          </h2>
-          {!intro ? <p className="morning-brief__subtitle">{t("brief.subtitle", { date: briefDayLabel(brief?.sourceDay ?? controller.today, effectiveLanguage) })}</p> : null}
-        </div>
+        <span id={titleId} className="morning-brief__sr-title">{intro ? t("brief.intro.title") : t("brief.title")}</span>
         {intro ? (
-          <div className="morning-brief__intro">
-            <p>{t("brief.intro.what")}</p>
-            <p>{t("brief.intro.where", { provider: providerName })}</p>
-            <p className="morning-brief__fine">{t("brief.intro.limits")}</p>
-            {controller.available ? (
-              <div className="morning-brief__intro-actions">
-                <button type="button" className="modal-btn modal-btn--primary" onClick={controller.enable}>{t("brief.intro.enable")}</button>
-                <button type="button" className="modal-btn modal-btn--ghost" onClick={() => { controller.later(); close(); }}>{t("brief.intro.later")}</button>
-              </div>
-            ) : (
-              <p className="morning-brief__status" role="status">{t("brief.needsCli")}</p>
-            )}
-          </div>
-        ) : turnedOff ? (
-          <p className="morning-brief__status" role="status">{t("brief.turnedOff")}</p>
+          <BriefIntro available={controller.available} providerName={providerName} onEnable={controller.enable} onLater={() => { controller.later(); close(); }} />
         ) : (
-          <div className="morning-brief__body">
-            {showNotice ? (
-              <div className="morning-brief__notice" role="note">
-                <p>{t("brief.notice", { provider: providerName })}</p>
-                <div className="morning-brief__notice-actions">
-                  <button type="button" className="modal-btn modal-btn--secondary" onClick={controller.dismissNotice}>{t("brief.noticeOk")}</button>
-                  <button type="button" className="morning-brief__link" onClick={() => { controller.turnOff(); setTurnedOff(true); }}>{t("brief.turnOff")}</button>
-                </div>
-              </div>
-            ) : null}
-            {brief ? <BriefList brief={brief} controller={controller} /> : controller.error ? (
-              <div className="morning-brief__status" role="alert">
-                <p>{t("brief.failed")}</p>
-                <button type="button" className="modal-btn modal-btn--ghost" onClick={controller.retry} disabled={controller.running}>{t("brief.retry")}</button>
-              </div>
-            ) : (
-              <p className="morning-brief__status" role="status">{controller.available ? t("brief.preparing") : t("brief.needsCli")}</p>
-            )}
-            {brief?.failedHosts.map((host) => <p key={host} className="morning-brief__fine">{t("brief.sshFailed", { host })}</p>)}
-            {earlier.length > 0 ? (
-              <div className="morning-brief__earlier">
-                <button type="button" className="morning-brief__link" aria-expanded={showEarlier} onClick={() => setShowEarlier(!showEarlier)}>{t("brief.earlier")}</button>
-                {showEarlier ? earlier.map((day) => (
-                  <section key={day.day} className="morning-brief__earlier-day">
-                    <h3>{briefDayLabel(day.day, effectiveLanguage)}</h3>
-                    <BriefList brief={day} controller={controller} />
-                  </section>
-                )) : null}
-              </div>
-            ) : null}
-            <div className="morning-brief__foot">
-              {brief ? (
-                <span>{t("brief.madeWith", {
-                  provider: PROVIDER_NAMES[brief.provider],
-                  time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(brief.generatedAt)),
-                })}</span>
-              ) : <span />}
-              <button type="button" className="morning-brief__link" onClick={() => { controller.turnOff(); setTurnedOff(true); }}>{t("brief.turnOff")}</button>
+          <div className="morning-brief__sheet">
+            <aside className="morning-brief__rail">
+              <BriefHeader today={controller.today} sourceDay={sourceDay} count={brief?.status === "ready" && !turnedOff ? items.length : null} />
+              {items.length > 0 && brief ? (
+                <ol className="morning-brief__rail-list" onKeyDown={onListKey}>
+                  {items.map((item, index) => (
+                    <li key={brief.day + index}>
+                      <button
+                        type="button"
+                        className={"morning-brief__rail-item" + (index === position ? " morning-brief__initial" : "")}
+                        aria-current={index === position || undefined}
+                        data-feedback={brief.feedback[String(index + 1)] ?? undefined}
+                        onClick={() => setSelected(index)}
+                      >
+                        <span className="morning-brief__num">{index + 1}</span>
+                        <span className="morning-brief__rail-title">{item.title}</span>
+                        {item.threads[0] ? <AgentMark app={item.threads[0].app} /> : null}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+              {showNotice ? <Notice controller={controller} providerName={providerName} onTurnOff={turnOff} /> : null}
+              {turnedOff ? null : <Foot brief={brief} onTurnOff={showNotice ? null : turnOff} />}
+            </aside>
+            <div className="morning-brief__pane">
+              {turnedOff ? (
+                <p className="morning-brief__status" role="status">{t("brief.turnedOff")}</p>
+              ) : items.length > 0 && brief ? (
+                <Detail key={position} day={brief} item={items[position]} position={position + 1} total={items.length} controller={controller} />
+              ) : <Status controller={controller} />}
+              {turnedOff ? null : brief?.failedHosts.map((host) => <p key={host} className="morning-brief__fine">{t("brief.sshFailed", { host })}</p>)}
             </div>
           </div>
         )}
@@ -215,11 +242,11 @@ export function MorningBriefNavItem({ collapsed, active, unseen, onOpen }: {
   return (
     <button type="button" className={"nav-item" + (active ? " active" : "")} aria-description={t("common.beta")} onClick={onOpen}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={18} height={18} aria-hidden="true">
-        <path d="M4 18h10" />
-        <path d="M4 12h7" />
-        <path d="M4 6h12" />
-        <path d="m15 13 3 3-3 3" />
-        <path d="M18 16h-3.5" />
+        <path d="M3 18h18" />
+        <path d="M7 18a5 5 0 0 1 10 0" />
+        <path d="M12 6v3" />
+        <path d="m5.6 10.6 1.4 1.4" />
+        <path d="m18.4 10.6-1.4 1.4" />
       </svg>
       <span>{label}</span>
       {unseen ? <span className="morning-brief__dot" aria-hidden="true" /> : null}
@@ -228,4 +255,3 @@ export function MorningBriefNavItem({ collapsed, active, unseen, onOpen }: {
     </button>
   );
 }
-

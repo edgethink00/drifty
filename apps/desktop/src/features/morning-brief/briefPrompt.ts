@@ -92,6 +92,14 @@ export function buildBriefPrompt(input: {
   ].join("\n");
 }
 
+/** The last 220 characters of an answer, starting at a word. */
+function answerEnd(text: string): string {
+  if (text.length <= 220) return text;
+  const tail = text.slice(text.length - 220);
+  const space = tail.indexOf(" ");
+  return "…" + (space > 0 && space < 40 ? tail.slice(space + 1) : tail);
+}
+
 function field(value: unknown, limit: number): string {
   if (typeof value !== "string") return "";
   const trimmed = value.replace(/\s+/g, " ").trim();
@@ -126,7 +134,9 @@ export function parseBriefAnswer(
       prompt: field(entry.prompt, 1200),
       threads: cited.filter((ref) => ref in threads).map((ref) => {
         const thread = threads[ref];
-        return { app: thread.app, title: thread.title, folder: thread.folder, host: thread.host };
+        const answered = [...thread.turns].reverse().find((turn) => turn.agent);
+        const lastAgent = answered ? answerEnd(answered.agent) : "";
+        return { app: thread.app, title: thread.title, folder: thread.folder, host: thread.host, ...(lastAgent ? { lastAgent } : {}) };
       }),
       activity: cited.filter((ref) => ref in contexts).map((ref) => contexts[ref].title).slice(0, 4),
     });

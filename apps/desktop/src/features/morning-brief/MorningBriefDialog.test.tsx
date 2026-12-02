@@ -25,9 +25,18 @@ describe("morning brief dialog", () => {
     const onClose = vi.fn();
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={onClose} /></LocalizationTestProvider>);
     expect(screen.getByText(/최근 3일의 Codex·Claude Code 대화/)).toBeTruthy();
-    expect(screen.getByText(/내 Codex로 만들어요. Drifty 서버로는 아무것도 보내지 않아요/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "켜기" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "다음" }));
+    expect(screen.getByText("이 컴퓨터에서 내 Codex로 만들어요")).toBeTruthy();
+    expect(screen.getByText("Drifty 서버로는 아무것도 보내지 않아요")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "켜기" }));
     expect(brief.enable).toHaveBeenCalledTimes(1);
+  });
+
+  it("can be put off from the first step", () => {
+    const brief = controller({});
+    const onClose = vi.fn();
+    render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={onClose} /></LocalizationTestProvider>);
     fireEvent.click(screen.getByRole("button", { name: "나중에" }));
     expect(brief.later).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -35,19 +44,21 @@ describe("morning brief dialog", () => {
 
   it("asks for a signed-in CLI instead of offering to turn on without one", () => {
     render(<MorningBriefDialog controller={controller({}, { available: false, provider: null })} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("This needs Codex or Claude Code signed in on this computer.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
   });
 
-  it("lists today's work with its evidence and records feedback", () => {
+  it("lists today's work beside the chosen task's evidence and records feedback", () => {
     const today = previewBriefDay("2026-12-02", "2026-12-01");
     const brief = controller({ consent: "on", days: [today] });
     render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
-    expect(screen.getByText("Write the reminder copy and test it on a real calendar")).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: "Why this" })[0]);
+    expect(screen.getAllByText("Write the reminder copy and test it on a real calendar").length).toBeGreaterThan(0);
     expect(screen.getByText("Left: the reminder copy and a test on a real calendar")).toBeTruthy();
     expect(brief.reportWhy).toHaveBeenCalledWith(1);
-    fireEvent.click(screen.getAllByRole("button", { name: "Useful" })[1]);
+    fireEvent.click(screen.getAllByRole("listitem")[1].querySelector("button") as HTMLButtonElement);
+    expect(brief.reportWhy).toHaveBeenCalledWith(2);
+    fireEvent.click(screen.getByRole("button", { name: "Useful" }));
     expect(brief.setFeedback).toHaveBeenCalledWith("2026-12-02", 2, "useful");
     fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
     expect(brief.turnOff).toHaveBeenCalledTimes(1);
@@ -69,7 +80,7 @@ describe("morning brief dialog on by default", () => {
     const brief = controller({ days: [today] }, { defaultOn: true, noticePending: true, provider: "claude" });
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={vi.fn()} /></LocalizationTestProvider>);
     expect(screen.queryByRole("button", { name: "켜기" })).toBeNull();
-    expect(screen.getByText("알림 문구 쓰고 실제 캘린더에서 시험하기")).toBeTruthy();
+    expect(screen.getAllByText("알림 문구 쓰고 실제 캘린더에서 시험하기").length).toBeGreaterThan(0);
     expect(screen.getByRole("note").textContent).toContain("최근 3일의 Claude Code 대화로, 이 컴퓨터에서 내 Claude Code가 만들었어요");
     fireEvent.click(screen.getByRole("button", { name: "알겠어요" }));
     expect(brief.dismissNotice).toHaveBeenCalledTimes(1);
