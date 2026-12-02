@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { decodeScreenDetail, decodeScreenPage, decodeScreenDeletionPreview, decodeScreenPreferences } from "./screenContextWire";
+import { decodeScreenDetail, decodeScreenPage, decodeScreenDeletionPreview, decodeScreenPreferences, decodeScreenStatus } from "./screenContextWire";
+
+it("decodes current recovery and the latest drop independently from the legacy status", () => {
+  const status = { preferences: { enabled: true, replayEnabled: true, visibleTextEnabled: true, ocrEnabled: true,
+    allowedApps: [], intervalSeconds: 30 }, preferencesInvalid: false, captureEnabled: true, helperInstalled: true,
+    globalPaused: false, paused: false, running: false, preparing: false, ocrSupported: true,
+    lastFailure: "capture_retrying", dropped: 2, accepted: 0, lastAcceptedAtMs: null, supportedApps: [] };
+  expect(decodeScreenStatus(status)).not.toHaveProperty("lastDrop");
+  const latest = { recovery: "capture_retrying", lastDrop: { reason: "capture_service", stage: "capture" } };
+  expect(decodeScreenStatus({ ...status, ...latest })).toMatchObject(latest);
+  expect(() => decodeScreenStatus({ ...status, lastDrop: { reason: "capture_retrying", stage: "capture" } })).toThrow();
+  expect(() => decodeScreenStatus({ ...status, lastDrop: { reason: "capture_service", stage: "not_known" } })).toThrow();
+});
 
 const cursor = {
   instance: "5c1c587e-6327-4da4-8290-663195343c62",

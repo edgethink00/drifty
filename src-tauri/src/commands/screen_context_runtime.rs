@@ -7,8 +7,9 @@ use drifty_screen_context_core::{
     lease::{AccountLeaseId, AccountReadLease, AccountReply},
     store::{EvidencePage, EvidenceStore, PageCursor},
     unix_millis, ActivityPreparation, ActivityReadReply, Cancellation, CaptureBackend,
-    CaptureFailure, CapturePolicy, CapturePreferences, CaptureRecoveryStatus, Error, NativeActivityPreparer,
-    NativeCapture, ObservationReply, Retention, ScopeId, ScreenContextService, TextEvidence,
+    CaptureFailure, CapturePolicy, CapturePreferences, CaptureRecoveryStatus, CaptureStage, Error,
+    NativeActivityPreparer, NativeCapture, ObservationReply, Retention, ScopeId, ScreenContextService,
+    TextEvidence,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -375,7 +376,7 @@ fn failure_code(reason: CaptureFailure) -> &'static str {
     match reason {
         CaptureFailure::Permission => "permission",
         CaptureFailure::AccessibilityPermission => "accessibility_permission",
-        CaptureFailure::CaptureService => "unavailable",
+        CaptureFailure::CaptureService => "capture_service",
         CaptureFailure::Excluded => "excluded",
         CaptureFailure::Visibility => "visibility",
         CaptureFailure::Protected => "protected",
@@ -388,6 +389,13 @@ fn failure_code(reason: CaptureFailure) -> &'static str {
         CaptureFailure::NoText => "no_text",
         CaptureFailure::TextDeadline => "text_deadline",
         CaptureFailure::TextUnavailable => "text_unavailable",
+    }
+}
+fn recovery_code(status: CaptureRecoveryStatus) -> &'static str {
+    match status {
+        CaptureRecoveryStatus::Permission => "permission",
+        CaptureRecoveryStatus::Accessibility => "accessibility_permission",
+        CaptureRecoveryStatus::Retrying => "capture_retrying",
     }
 }
 fn error_code(error: Error) -> String {
@@ -844,6 +852,7 @@ impl ScreenContextRuntime {
     ) -> Result<RuntimeStatus, String> {
         self.ensure_store(app, state, lease, false)?;
         let current = self.service(app, lease)?.status();
+        let recovery = current.recovery.map(recovery_code);
         Ok(RuntimeStatus {
             activity_cleanup_pending: drifty_screen_context_core::store::InactiveProfileMaintenance::activity_deletion_pending(
                 &app.path().app_local_data_dir().map_err(|_| UNAVAILABLE.to_owned())?.join("screen-evidence-v1"),
@@ -863,12 +872,20 @@ impl ScreenContextRuntime {
             preparing: current.preparing,
             accepted: current.accepted,
             dropped: current.dropped,
-            last_failure: match current.recovery {
-                Some(CaptureRecoveryStatus::Permission) => Some("permission"),
-                Some(CaptureRecoveryStatus::Accessibility) => Some("accessibility_permission"),
-                Some(CaptureRecoveryStatus::Retrying) => Some("capture_retrying"),
-                None => current.last_failure.map(failure_code),
-            },
+            // Existing recording UI uses this combined state.
+            last_failure: recovery.or_else(|| current.last_failure.map(|reason| match reason {
+                CaptureFailure::CaptureService => "unavailable",
+                reason => failure_code(reason),
+            })),
+            recovery,
+            last_drop: current.last_drop.map(|drop| RuntimeCaptureDrop {
+                reason: failure_code(drop.reason),
+                stage: match drop.stage {
+                    CaptureStage::Preparation => "preparation",
+                    CaptureStage::Capture => "capture",
+                    CaptureStage::Saving => "saving",
+                },
+            }),
             last_accepted_at_ms: current.last_accepted_at_ms,
             stored_bytes: state.opened.then(|| self.service(app, lease).ok()?.stored_bytes().ok()).flatten(),
         })
@@ -993,6 +1010,11 @@ pub struct SupportedApp {
     name: &'static str,
 }
 #[derive(Serialize)]
+struct RuntimeCaptureDrop {
+    reason: &'static str,
+    stage: &'static str,
+}
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeStatus {
     activity_cleanup_pending: bool,
@@ -1012,6 +1034,8 @@ pub struct RuntimeStatus {
     accepted: u64,
     dropped: u64,
     last_failure: Option<&'static str>,
+    recovery: Option<&'static str>,
+    last_drop: Option<RuntimeCaptureDrop>,
     last_accepted_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     stored_bytes: Option<u64>,

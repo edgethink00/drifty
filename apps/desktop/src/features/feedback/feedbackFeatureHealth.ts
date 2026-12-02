@@ -46,6 +46,11 @@ export function screenHealth(status: ScreenContextStatus | null, now: number) {
     paused: status.paused, running: status.running, preparing: status.preparing, ocrSupported: status.ocrSupported,
     preferencesInvalid: status.preferencesInvalid, activityCleanupPending: status.activityCleanupPending ?? false,
     accepted: status.accepted, dropped: status.dropped, lastFailure: status.lastFailure,
+    ...(status.screenRecordingGranted === undefined ? {} : { screenRecordingGranted: status.screenRecordingGranted }),
+    ...(status.recovery === undefined ? {} : { recovery: status.recovery }),
+    ...(status.lastDrop === undefined ? {} : {
+      lastDrop: status.lastDrop ? { reason: status.lastDrop.reason, stage: status.lastDrop.stage } : null,
+    }),
     lastAcceptedAgeSeconds: age(status.lastAcceptedAtMs, now),
   } : null;
 }

@@ -107,7 +107,7 @@ impl CaptureRecovery {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{lock, CAPTURE_DEADLINE};
+    use super::super::{lock, CaptureDrop, CaptureStage, CAPTURE_DEADLINE};
     use super::*;
     use crate::{
         unix_millis, Cancellation, CaptureBackend, CapturePolicy, NativeCapture,
@@ -162,7 +162,7 @@ mod tests {
         }
     }
 
-    fn make_permission_recheck_due(service: &ScreenContextService) {
+    fn make_retry_due(service: &ScreenContextService) {
         lock(&service.shared).recovery.as_mut().unwrap().retry_at = Some(Instant::now());
     }
 
@@ -177,7 +177,7 @@ mod tests {
         );
         assert!(!service.request_sample());
         for expected in 1..=PERMISSION_RECHECK_DELAYS.len() {
-            make_permission_recheck_due(&service);
+            make_retry_due(&service);
             assert!(service.request_sample());
             wait_for(|| {
                 lock(&service.shared)
@@ -195,10 +195,71 @@ mod tests {
         }
         assert!(!service.request_sample());
         assert!(service.list_page(None, 20).unwrap().records.is_empty());
-        make_permission_recheck_due(&service);
+        make_retry_due(&service);
         assert!(service.request_sample());
         wait_for(|| !service.status().running && !service.status().pending);
         assert_eq!(service.status().dropped, 1);
+        assert_eq!(
+            service.status().last_drop,
+            Some(CaptureDrop {
+                reason: CaptureFailure::Permission,
+                stage: CaptureStage::Capture,
+            }),
+        );
+    }
+
+    #[derive(Default)]
+    struct PreparationTimeout(AtomicUsize);
+
+    impl CaptureBackend for PreparationTimeout {
+        fn prepare(&self, _: &CapturePolicy, _: &Cancellation) -> Result<(), CaptureFailure> {
+            match self.0.fetch_add(1, Ordering::Relaxed) {
+                0 => Err(CaptureFailure::Deadline),
+                _ => Ok(()),
+            }
+        }
+
+        fn capture(
+            &self,
+            _: &CapturePolicy,
+            _: &Cancellation,
+        ) -> Result<NativeCapture, CaptureFailure> {
+            Err(CaptureFailure::Excluded)
+        }
+    }
+
+    #[test]
+    fn retrying_preserves_the_actual_drop_and_its_stage() {
+        let (_directory, service) = active_service(Arc::new(PreparationTimeout::default()));
+        assert!(service.request_sample());
+        wait_for(|| service.status().dropped == 1);
+        let status = service.status();
+        assert_eq!(status.recovery, Some(CaptureRecoveryStatus::Retrying));
+        assert_eq!(
+            status.last_drop,
+            Some(CaptureDrop {
+                reason: CaptureFailure::Deadline,
+                stage: CaptureStage::Preparation,
+            }),
+        );
+
+        make_retry_due(&service);
+        assert!(service.request_sample());
+        wait_for(|| service.status().dropped == 2);
+        let status = service.status();
+        assert_eq!(status.recovery, Some(CaptureRecoveryStatus::Retrying));
+        assert_eq!(
+            status.last_drop,
+            Some(CaptureDrop {
+                reason: CaptureFailure::Excluded,
+                stage: CaptureStage::Capture,
+            }),
+        );
+        service.resume_capture().unwrap();
+        assert_eq!(service.status().recovery, None);
+        assert_eq!(service.status().last_drop, status.last_drop);
+        service.replace_store(None).unwrap();
+        assert_eq!(service.status().last_drop, None);
     }
 
     #[derive(Default)]
@@ -226,7 +287,7 @@ mod tests {
         assert!(service.request_sample());
         wait_for(|| service.status().recovery == Some(CaptureRecoveryStatus::Accessibility));
         assert!(!service.request_sample());
-        make_permission_recheck_due(&service);
+        make_retry_due(&service);
         service.set_capture_suspended(true).unwrap();
         assert!(!service.request_sample());
         service.set_capture_suspended(false).unwrap();
