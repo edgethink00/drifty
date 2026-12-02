@@ -6,7 +6,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { BriefHeader, BriefIntro, Evidence, FeedbackButtons, PROVIDER_NAMES, PromptBox } from "./MorningBriefParts";
 import type { MorningBriefController } from "./useMorningBrief";
-import { BriefLayoutView, resolveBriefLayout } from "./MorningBriefLayouts";
+import { BriefLayoutView, ItemLead, ScreenShot, resolveBriefLayout, type AppIconLookup } from "./MorningBriefLayouts";
 import type { BriefDay, BriefItem } from "./briefTypes";
 import "./morningBrief.css";
 
@@ -17,6 +17,7 @@ function Detail({ day, item, position, total, controller }: { readonly day: Brie
       <p className="morning-brief__detail-count">{position} / {total}</p>
       <h3 className="morning-brief__detail-title">{item.title}</h3>
       <p className="morning-brief__detail-why">{item.why}</p>
+      <ScreenShot item={item} wide />
       <PromptBox item={item} onCopied={() => controller.reportCopy(position)} />
       <Evidence item={item} />
       <div className="morning-brief__detail-feedback">
@@ -79,10 +80,12 @@ function Foot({ brief, onTurnOff }: { readonly brief: BriefDay | null; readonly 
 export type MorningBriefDialogProps = {
   readonly controller: MorningBriefController;
   readonly onClose: () => void;
+  /** App icons the dashboard already loaded, keyed by bundle id or app name. */
+  readonly appIcons?: AppIconLookup;
 };
 
 /** The morning brief: the introduction until it is on, then today's list beside the chosen task. */
-export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogProps) {
+export function MorningBriefDialog({ controller, onClose, appIcons = {} }: MorningBriefDialogProps) {
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
   // Closing the list counts as reading its one-time note.
@@ -139,6 +142,7 @@ export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogPr
             items={items}
             controller={controller}
             onClose={close}
+            icons={appIcons}
             extras={<>{showNotice ? <Notice controller={controller} providerName={providerName} onTurnOff={turnOff} /> : null}<Foot brief={brief} onTurnOff={showNotice ? null : turnOff} /></>}
           />
         ) : (
@@ -156,7 +160,7 @@ export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogPr
                         data-feedback={brief.feedback[String(index + 1)] ?? undefined}
                         onClick={() => setSelected(index)}
                       >
-                        <span className="morning-brief__num">{index + 1}</span>
+                        <ItemLead item={item} position={index + 1} icons={appIcons} />
                         <span className="morning-brief__rail-title">{item.title}</span>
                       </button>
                     </li>

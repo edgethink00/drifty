@@ -13634,7 +13634,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       ) : null}</ModalPresence>
       <ModalPresence>{morningBriefOpen ? (
         <Suspense fallback={null}>
-          <LazyMorningBriefDialog controller={morningBrief} onClose={() => setMorningBriefOpen(null)} />
+          <LazyMorningBriefDialog controller={morningBrief} appIcons={appIcons} onClose={() => setMorningBriefOpen(null)} />
         </Suspense>
       ) : null}</ModalPresence>
       {LazyAchievementReviewBridge && isAchievementDesignReview() ? (

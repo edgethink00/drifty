@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { AppGlyph } from "../../components/AppGlyph";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { BriefHeader, Evidence, FeedbackButtons, MorningCat, PromptBox, SourceChip, useCopy } from "./MorningBriefParts";
@@ -6,7 +7,7 @@ import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import type { BriefDay, BriefItem } from "./briefTypes";
 
 /** Review candidates for the brief's list. Dev server only (?briefLayout=); production shows the sheet. */
-export const BRIEF_LAYOUTS = ["sheet", "deck", "letter", "timeline", "drawer", "chat", "list"] as const;
+export const BRIEF_LAYOUTS = ["sheet", "deck", "letter", "timeline", "drawer", "chat", "list", "gallery"] as const;
 export type BriefLayout = (typeof BRIEF_LAYOUTS)[number];
 
 export function resolveBriefLayout(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefLayout {
@@ -34,6 +35,7 @@ const REVIEW_COPY = {
     chatDone: "오늘은 여기까지",
     chatWhy: "왜 남았어?",
     signature: "Drifty가",
+    screenCaption: "어제 멈춘 화면",
   },
   en: {
     greeting: "Good morning.",
@@ -53,6 +55,7 @@ const REVIEW_COPY = {
     chatDone: "That's it for today",
     chatWhy: "Why is it open?",
     signature: "From Drifty",
+    screenCaption: "Where you stopped",
   },
 };
 
@@ -68,7 +71,35 @@ export type BriefLayoutProps = {
   /** The one-time note and the made-with line, placed where each layout ends. */
   readonly extras: ReactNode;
   readonly onClose: () => void;
+  readonly icons: AppIconLookup;
 };
+
+export type AppIconLookup = Readonly<Record<string, string | null>>;
+
+/** The item's main app icon, or its number when no app was cited. */
+export function ItemLead({ item, position, icons }: { readonly item: BriefItem; readonly position: number; readonly icons: AppIconLookup }) {
+  const app = item.apps?.[0];
+  if (!app) return <span className="morning-brief__num">{position}</span>;
+  return (
+    <span className="mb-app" title={app}>
+      <AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" />
+    </span>
+  );
+}
+
+/** Where the work stopped, from the person's own screen recording. */
+export function ScreenShot({ item, wide = false }: { readonly item: BriefItem; readonly wide?: boolean }) {
+  const c = useReviewCopy();
+  const timeOf = useTimeLabel();
+  if (!item.screen) return null;
+  const time = timeOf(item);
+  return (
+    <figure className={"mb-shot" + (wide ? " mb-shot--wide" : "")}>
+      <img src={item.screen.url} alt="" />
+      <figcaption><span>{c.screenCaption}</span>{time ? <span>{time}</span> : null}<span className="mb-shot__window">{item.screen.window}</span></figcaption>
+    </figure>
+  );
+}
 
 function Kicker({ today }: { readonly today: string }) {
   const { effectiveLanguage, t } = useLocalization();
@@ -338,7 +369,7 @@ function ChatLayout({ brief, items, controller, extras, onClose }: BriefLayoutPr
 }
 
 /** G. Every item visible at once; one opens in place with its prompt, evidence on request. */
-function ListLayout({ brief, items, controller, extras }: BriefLayoutProps) {
+function ListLayout({ brief, items, controller, extras, icons }: BriefLayoutProps) {
   const c = useReviewCopy();
   const timeOf = useTimeLabel();
   const [open, setOpen] = useState(0);
@@ -358,7 +389,7 @@ function ListLayout({ brief, items, controller, extras }: BriefLayoutProps) {
                 aria-expanded={open === index}
                 onClick={() => { setOpen(open === index ? -1 : index); setEvidence(false); if (open !== index) controller.reportWhy(index + 1); }}
               >
-                <span className="morning-brief__num">{index + 1}</span>
+                <ItemLead item={item} position={index + 1} icons={icons} />
                 <span className="mb-drawer__titles">
                   <strong>{item.title}</strong>
                   <span>{item.why}</span>
@@ -368,7 +399,10 @@ function ListLayout({ brief, items, controller, extras }: BriefLayoutProps) {
               </button>
               {open === index ? (
                 <div className="mb-drawer__body">
-                  <PromptBox item={item} compact onCopied={() => controller.reportCopy(index + 1)} />
+                  <div className={"mb-list__work" + (item.screen ? " mb-list__work--shot" : "")}>
+                    <ScreenShot item={item} />
+                    <PromptBox item={item} compact onCopied={() => controller.reportCopy(index + 1)} />
+                  </div>
                   <div className="mb-list__foot">
                     <button type="button" className="morning-brief__link" aria-expanded={evidence} onClick={() => setEvidence(!evidence)}>{evidence ? c.hideEvidence : c.showEvidence}</button>
                     <span className="morning-brief__spacer" />
@@ -386,6 +420,36 @@ function ListLayout({ brief, items, controller, extras }: BriefLayoutProps) {
   );
 }
 
+/** H. Picture cards: each item led by the screen where it stopped, all at once. */
+function GalleryLayout({ brief, items, controller, extras, icons }: BriefLayoutProps) {
+  const c = useReviewCopy();
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <div className="mb-gallery">
+      <BriefHeader today={controller.today} sourceDay={brief.sourceDay} count={items.length} />
+      <ol className="mb-gallery__grid">
+        {items.map((item, index) => (
+          <li key={index} className="mb-gallery__card" data-feedback={brief.feedback[String(index + 1)] ?? undefined}>
+            {item.screen ? <ScreenShot item={item} /> : <div className="mb-gallery__blank"><ItemLead item={item} position={index + 1} icons={icons} /></div>}
+            <div className="mb-gallery__body">
+              <div className="mb-gallery__title"><ItemLead item={item} position={index + 1} icons={icons} /><h3>{item.title}</h3></div>
+              <p className="mb-gallery__why">{item.why}</p>
+              <button type="button" className="morning-brief__link mb-gallery__more" aria-expanded={open === index} onClick={() => { setOpen(open === index ? null : index); if (open !== index) controller.reportWhy(index + 1); }}>{open === index ? c.hideEvidence : c.showEvidence}</button>
+              {open === index ? <Evidence item={item} /> : null}
+              <div className="mb-gallery__actions">
+                <CopyButton item={item} onCopied={() => controller.reportCopy(index + 1)} />
+                <span className="morning-brief__spacer" />
+                <Feedback brief={brief} position={index + 1} controller={controller} labels={false} />
+              </div>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {extras}
+    </div>
+  );
+}
+
 export function BriefLayoutView({ layout, ...props }: BriefLayoutProps & { readonly layout: Exclude<BriefLayout, "sheet"> }) {
   switch (layout) {
     case "deck": return <DeckLayout {...props} />;
@@ -394,5 +458,6 @@ export function BriefLayoutView({ layout, ...props }: BriefLayoutProps & { reado
     case "drawer": return <DrawerLayout {...props} />;
     case "chat": return <ChatLayout {...props} />;
     case "list": return <ListLayout {...props} />;
+    case "gallery": return <GalleryLayout {...props} />;
   }
 }

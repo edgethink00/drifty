@@ -140,6 +140,7 @@ export function parseBriefAnswer(
         return { app: thread.app, title: thread.title, folder: thread.folder, host: thread.host, ...(lastAgent ? { lastAgent } : {}), ...(lastAt ? { lastAt } : {}) };
       }),
       activity: cited.filter((ref) => ref in contexts).map((ref) => contexts[ref].title).slice(0, 4),
+      apps: [...new Set(cited.filter((ref) => ref in contexts).map((ref) => contexts[ref].app))].slice(0, 3),
     });
     if (items.length === MAX_BRIEF_ITEMS) break;
   }

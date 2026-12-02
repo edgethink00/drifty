@@ -41,6 +41,13 @@ export type BriefItemThread = {
   readonly lastAt?: string;
 };
 
+/** A frame from the person's own screen recording, near where the work stopped. Shown on this computer only. */
+export type BriefScreen = {
+  readonly url: string;
+  readonly at: string;
+  readonly window: string;
+};
+
 /** One piece of work to pick up, with what showed it was left open. */
 export type BriefItem = {
   readonly title: string;
@@ -50,6 +57,9 @@ export type BriefItem = {
   readonly threads: readonly BriefItemThread[];
   /** Titles of yesterday's activity it cites. */
   readonly activity: readonly string[];
+  /** Apps of the cited activity, for their icons. */
+  readonly apps?: readonly string[];
+  readonly screen?: BriefScreen;
 };
 
 export type BriefFeedback = "useful" | "not_useful" | "done";

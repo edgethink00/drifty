@@ -51,13 +51,56 @@ export function previewBriefDay(today: string, sourceDay: string, language: stri
   return { ...english, items: withPreviewTimes(items, sourceDay) };
 }
 
-/** Where each preview thread last moved on the source day, for the time-based layouts. */
+/** Drawn stand-ins for Drifty's screen recording in the browser preview: not real captures. */
+function previewScreen(kind: "settings" | "design" | "mail", title: string): string {
+  const frame = (body: string) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" font-family="-apple-system,Helvetica,sans-serif">'
+    + '<rect width="640" height="400" rx="14" fill="#f4f3ef"/><rect width="640" height="40" rx="14" fill="#e7e5df"/><rect y="26" width="640" height="14" fill="#e7e5df"/>'
+    + '<circle cx="22" cy="20" r="6" fill="#ef6a5e"/><circle cx="42" cy="20" r="6" fill="#f4be4f"/><circle cx="62" cy="20" r="6" fill="#61c454"/>'
+    + '<text x="320" y="25" font-size="13" text-anchor="middle" fill="#55544e">' + title + '</text>' + body + '</svg>';
+  const bodies = {
+    settings: '<rect x="0" y="40" width="150" height="360" fill="#ebeae5"/>'
+      + [70, 104, 138, 172].map((y, i) => '<rect x="20" y="' + y + '" width="' + (i === 1 ? 104 : 86) + '" height="12" rx="6" fill="' + (i === 1 ? "#5f7f31" : "#cfcdc6") + '"/>').join("")
+      + '<text x="180" y="86" font-size="20" font-weight="600" fill="#1c1c19">Reminders</text>'
+      + [120, 172, 224].map((y) => '<rect x="180" y="' + y + '" width="420" height="40" rx="10" fill="#fff"/><rect x="196" y="' + (y + 14) + '" width="180" height="12" rx="6" fill="#d9d7d0"/><rect x="548" y="' + (y + 10) + '" width="36" height="20" rx="10" fill="#5f7f31"/>').join("")
+      + '<rect x="180" y="290" width="420" height="70" rx="10" fill="#fff" stroke="#e0ded7" stroke-dasharray="6 5"/><text x="196" y="331" font-size="14" fill="#a3a199">Reminder copy: TODO</text>',
+    design: '<rect x="0" y="40" width="120" height="360" fill="#2c2c2c"/>' + [70, 100, 130].map((y) => '<rect x="16" y="' + y + '" width="80" height="10" rx="5" fill="#555"/>').join("")
+      + ["A", "B", "C"].map((label, i) => {
+        const x = 150 + i * 160;
+        return '<rect x="' + x + '" y="90" width="140" height="250" rx="12" fill="#fff" stroke="' + (i === 1 ? "#7b61ff" : "#e5e3dc") + '" stroke-width="' + (i === 1 ? 2 : 1) + '"/>'
+          + '<text x="' + (x + 16) + '" y="122" font-size="16" font-weight="700" fill="#1c1c19">' + label + '</text>'
+          + '<rect x="' + (x + 16) + '" y="140" width="70" height="22" rx="4" fill="#ecebe6"/>'
+          + [180, 200, 220].map((y) => '<rect x="' + (x + 16) + '" y="' + y + '" width="100" height="8" rx="4" fill="#dcdad3"/>').join("")
+          + '<rect x="' + (x + 16) + '" y="290" width="108" height="30" rx="8" fill="' + (i === 1 ? "#7b61ff" : "#1c1c19") + '"/>';
+      }).join(""),
+    mail: '<rect x="0" y="40" width="200" height="360" fill="#ebeae5"/>'
+      + [64, 112, 160, 208].map((y, i) => '<rect x="14" y="' + y + '" width="172" height="40" rx="8" fill="' + (i === 0 ? "#fff" : "#ebeae5") + '"/><rect x="26" y="' + (y + 10) + '" width="110" height="9" rx="4" fill="#b9b7b0"/><rect x="26" y="' + (y + 24) + '" width="140" height="7" rx="3" fill="#d4d2cb"/>').join("")
+      + '<text x="226" y="86" font-size="18" font-weight="600" fill="#1c1c19">Re: Two copies after sync</text>'
+      + '<rect x="226" y="100" width="90" height="20" rx="10" fill="#f4be4f"/><text x="271" y="114" font-size="11" text-anchor="middle" fill="#5b4708">Draft</text>'
+      + [146, 166, 186, 216, 236].map((y, i) => '<rect x="226" y="' + y + '" width="' + [380, 350, 300, 360, 200][i] + '" height="9" rx="4" fill="#cfcdc6"/>').join("")
+      + '<rect x="226" y="320" width="84" height="30" rx="8" fill="#1c1c19"/>',
+  };
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(frame(bodies[kind]));
+}
+
+const PREVIEW_LOOKS: readonly { readonly apps: readonly string[]; readonly screen: "settings" | "design" | "mail"; readonly window: string }[] = [
+  { apps: ["Garden Planner", "Visual Studio Code"], screen: "settings", window: "Garden Planner — Reminders" },
+  { apps: ["Figma"], screen: "design", window: "Pricing — Figma" },
+  { apps: ["Mail"], screen: "mail", window: "Mail — Drafts" },
+];
+
+/** Where each preview thread last moved on the source day, its apps and a drawn screen, for the visual layouts. */
 function withPreviewTimes(items: BriefDay["items"], sourceDay: string): BriefDay["items"] {
   const hours = ["15:40", "11:05", "21:20"];
-  return items.map((item, index) => ({
-    ...item,
-    threads: item.threads.map((thread) => ({ ...thread, lastAt: new Date(sourceDay + "T" + hours[index % hours.length] + ":00").toISOString() })),
-  }));
+  return items.map((item, index) => {
+    const at = new Date(sourceDay + "T" + hours[index % hours.length] + ":00").toISOString();
+    const look = PREVIEW_LOOKS[index % PREVIEW_LOOKS.length];
+    return {
+      ...item,
+      apps: look.apps,
+      screen: { url: previewScreen(look.screen, look.window), at, window: look.window },
+      threads: item.threads.map((thread) => ({ ...thread, lastAt: at })),
+    };
+  });
 }
 
 function englishPreviewDay(today: string, sourceDay: string): BriefDay {
