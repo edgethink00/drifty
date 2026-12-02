@@ -15,40 +15,27 @@ export function resolveBriefLayout(search = typeof window === "undefined" ? "" :
   return dev && (BRIEF_LAYOUTS as readonly string[]).includes(value ?? "") ? value as BriefLayout : "sheet";
 }
 
-/** Review candidates for the container the list opens in (?briefFrame=, dev server only). */
-export const BRIEF_FRAMES = ["modal", "modal-large", "cover-content", "cover-window", "drawer", "side", "popover"] as const;
-export type BriefFrame = (typeof BRIEF_FRAMES)[number];
-
-export function resolveBriefFrame(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefFrame {
-  const value = new URLSearchParams(search).get("briefFrame");
-  return dev && (BRIEF_FRAMES as readonly string[]).includes(value ?? "") ? value as BriefFrame : "modal";
-}
-
-/** Frames that sit over a part of the window take that part's place on screen. */
-export function useBriefFrameStyle(frame: BriefFrame): CSSProperties | undefined {
+/**
+ * The list covers the content panel, as Dayflow's brief does: the sidebar stays visible
+ * and usable, and the brief takes the panel's place until it is closed.
+ */
+export function useContentPanelRect(active: boolean): CSSProperties | undefined {
   const [style, setStyle] = useState<CSSProperties | undefined>(undefined);
   useLayoutEffect(() => {
+    if (!active) { setStyle(undefined); return; }
     const measure = () => {
-      if (frame === "cover-content" || frame === "side") {
-        const target = document.querySelector(frame === "side" ? ".week-v2-side" : ".content");
-        if (!target) return setStyle(undefined);
-        const rect = target.getBoundingClientRect();
-        setStyle({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
-      } else if (frame === "popover") {
-        const button = document.querySelector(".morning-brief__entry");
-        if (!button) return setStyle(undefined);
-        const rect = button.getBoundingClientRect();
-        const width = Math.min(440, window.innerWidth - 16);
-        const left = Math.max(8, Math.min(rect.left - 12, window.innerWidth - width - 8));
-        setStyle({ top: rect.bottom + 8, left, width, maxHeight: window.innerHeight - rect.bottom - 16 });
-      } else {
-        setStyle(undefined);
-      }
+      const panel = document.querySelector(".content");
+      if (!panel) return setStyle(undefined);
+      const rect = panel.getBoundingClientRect();
+      setStyle({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
     };
     measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    const panel = document.querySelector(".content");
+    if (observer && panel) observer.observe(panel);
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [frame]);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [active]);
   return style;
 }
 
@@ -303,7 +290,7 @@ function LetterLayout({ brief, items, controller, extras }: BriefLayoutProps) {
 }
 
 /** D. Yesterday as a timeline: each item pinned where its thread stopped. */
-function TimelineLayout({ brief, items, controller, extras }: BriefLayoutProps) {
+function TimelineLayout({ brief, items, controller, extras, icons }: BriefLayoutProps) {
   const c = useReviewCopy();
   const timeOf = useTimeLabel();
   const order = items.map((item, index) => ({ index, at: latest(item.threads.map((thread) => thread.lastAt ?? "")) ?? "" }))
@@ -341,6 +328,7 @@ function TimelineLayout({ brief, items, controller, extras }: BriefLayoutProps) 
           <p className="morning-brief__detail-count">{time ? c.stoppedAt(time) : c.noTime}</p>
           <h3 className="morning-brief__detail-title">{item.title}</h3>
           <p className="morning-brief__detail-why">{item.why}</p>
+          <ScreenShot item={item} icons={icons} wide />
           <PromptBox item={item} onCopied={() => controller.reportCopy(selected + 1)} />
           <Evidence item={item} />
           <div className="morning-brief__detail-feedback"><Feedback brief={brief} position={selected + 1} controller={controller} /></div>
@@ -385,7 +373,7 @@ function DrawerLayout({ brief, items, controller, extras }: BriefLayoutProps) {
 }
 
 /** F. Drifty says it: the list arrives as a short conversation, one item at a time. */
-function ChatLayout({ brief, items, controller, extras, onClose }: BriefLayoutProps) {
+function ChatLayout({ brief, items, controller, extras, onClose, icons }: BriefLayoutProps) {
   const c = useReviewCopy();
   const [shown, setShown] = useState(1);
   const [why, setWhy] = useState<number | null>(null);
@@ -404,6 +392,7 @@ function ChatLayout({ brief, items, controller, extras, onClose }: BriefLayoutPr
               <p className="morning-brief__detail-count">{index + 1} / {items.length}</p>
               <h3 className="mb-chat__title">{item.title}</h3>
               <p className="mb-chat__why">{item.why}</p>
+              <ScreenShot item={item} icons={icons} wide />
               <div className="mb-chat__actions">
                 <CopyButton item={item} onCopied={() => controller.reportCopy(index + 1)} />
                 <button type="button" className="morning-brief__link" aria-expanded={why === index} onClick={() => setWhy(why === index ? null : index)}>{c.chatWhy}</button>

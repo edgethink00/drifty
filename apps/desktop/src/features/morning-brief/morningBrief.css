@@ -1704,138 +1704,70 @@
   white-space: normal;
 }
 
-/* ---- Review candidates for the container (?briefFrame=) ---- */
+/* ---- The list covers the content panel (Dayflow-style) ---- */
 
-/* Frames over part of the window leave the rest visible and usable. */
-.auth-modal__overlay[data-brief-frame="cover-content"],
-.auth-modal__overlay[data-brief-frame="drawer"],
-.auth-modal__overlay[data-brief-frame="side"],
-.auth-modal__overlay[data-brief-frame="popover"] {
+/* The sidebar and the window around the panel stay visible and usable. */
+.auth-modal__overlay[data-brief-frame="cover"] {
+  padding: 0;
   background: transparent;
   pointer-events: none;
 }
 
-.auth-modal__overlay[data-brief-frame] > .morning-brief[data-frame] {
-  pointer-events: auto;
-}
-
-.morning-brief[data-frame="modal-large"] {
-  width: min(64rem, calc(100vw - 2 * var(--space-6)));
-  height: calc(100vh - 2 * var(--space-6));
-  max-height: none;
-}
-
-.auth-modal__overlay > .morning-brief[data-frame="cover-content"],
-.auth-modal__overlay > .morning-brief[data-frame="side"],
-.auth-modal__overlay > .morning-brief[data-frame="popover"] {
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"] {
   position: fixed;
   margin: 0;
   max-width: none;
   max-height: none;
-}
-
-.morning-brief[data-frame="cover-content"] {
   border: 1px solid var(--line);
   border-radius: var(--content-panel-radius);
   box-shadow: none;
+  background: linear-gradient(to bottom, var(--brief-morning), var(--surface) 16rem);
+  pointer-events: auto;
 }
 
-.auth-modal__overlay[data-brief-frame="cover-window"] {
-  padding: 0;
+.morning-brief[data-frame="cover"] .mb-list .morning-brief__hero,
+.morning-brief[data-frame="cover"] .mb-gallery .morning-brief__hero,
+.morning-brief[data-frame="cover"] .mb-letter,
+.morning-brief[data-frame="cover"] .mb-chat__log {
+  background: none;
 }
 
-.auth-modal__overlay > .morning-brief[data-frame="cover-window"] {
-  width: 100vw;
-  height: 100vh;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  border-radius: 0;
-}
-
-.auth-modal__overlay > .morning-brief[data-frame="drawer"] {
-  position: fixed;
-  top: var(--space-2);
-  right: var(--space-2);
-  bottom: var(--space-2);
-  width: min(26rem, calc(100vw - 2 * var(--space-4)));
-  max-height: none;
-  margin: 0;
-  box-shadow: var(--shadow);
-}
-
-.morning-brief[data-frame="side"] {
-  border: 1px solid var(--line);
-  border-radius: var(--breakdown-radius);
-  box-shadow: none;
-}
-
-.morning-brief[data-frame="popover"] {
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-}
-
-/* Wide frames keep the list at a readable width in the middle. */
-.morning-brief[data-frame="cover-content"] .mb-list > *,
-.morning-brief[data-frame="cover-window"] .mb-list > *,
-.morning-brief[data-frame="modal-large"] .mb-list > * {
+/* Single-column layouts keep a readable width in the middle of the panel. */
+.morning-brief[data-frame="cover"] .mb-list > * {
   width: min(52rem, 100%);
   margin-inline: auto;
 }
 
-.morning-brief[data-frame="cover-content"] .mb-list,
-.morning-brief[data-frame="cover-window"] .mb-list {
+.morning-brief[data-frame="cover"] .mb-list {
   padding-top: var(--space-5);
 }
 
-/* Narrow frames stack the screen above the prompt. */
-.morning-brief[data-frame="drawer"] .mb-list__work--shot,
-.morning-brief[data-frame="side"] .mb-list__work--shot,
-.morning-brief[data-frame="popover"] .mb-list__work--shot {
-  grid-template-columns: minmax(0, 1fr);
+.morning-brief[data-frame="cover"] .mb-letter__paper {
+  max-width: 44rem;
+  margin-inline: auto;
 }
 
-.morning-brief[data-frame="side"] .morning-brief__cat,
-.morning-brief[data-frame="popover"] .morning-brief__cat {
-  display: none;
+.morning-brief[data-frame="cover"] .mb-chat__head,
+.morning-brief[data-frame="cover"] .mb-chat__log,
+.morning-brief[data-frame="cover"] .mb-chat__replies,
+.morning-brief[data-frame="cover"] .mb-chat > .morning-brief__foot,
+.morning-brief[data-frame="cover"] .mb-chat > .morning-brief__notice {
+  padding-inline: max(var(--space-6), calc((100% - 46rem) / 2));
 }
 
-.morning-brief[data-frame="side"] .morning-brief__hero {
-  padding: var(--space-4) var(--modal-close-gutter) var(--space-2) var(--space-4);
+.morning-brief[data-frame="cover"] .mb-chat > .morning-brief__foot,
+.morning-brief[data-frame="cover"] .mb-chat > .morning-brief__notice {
+  margin-inline: 0;
 }
 
-.morning-brief[data-frame="side"] .morning-brief__headline,
-.morning-brief[data-frame="popover"] .morning-brief__headline {
-  font-size: var(--text-xl);
+.morning-brief[data-frame="cover"] .mb-gallery {
+  padding-top: var(--space-3);
 }
 
-.morning-brief[data-frame="side"] .mb-drawer__list {
-  padding: var(--space-1) var(--space-2);
+.morning-brief[data-frame="cover"] .morning-brief__sheet {
+  height: 100%;
 }
 
-.morning-brief[data-frame="side"] .mb-drawer__body {
-  padding-left: var(--space-3);
-}
-
-.morning-brief[data-frame="side"] .morning-brief__feedback--labeled .morning-brief__feedback-button span {
-  display: none;
-}
-
-.morning-brief[data-frame="drawer"] .mb-drawer__body,
-.morning-brief[data-frame="popover"] .mb-drawer__body {
-  padding-left: var(--space-3);
-}
-
-/* Wide frames tint the whole top instead of a box around the header. */
-.morning-brief[data-frame="cover-content"],
-.morning-brief[data-frame="cover-window"],
-.morning-brief[data-frame="modal-large"] {
-  background: linear-gradient(to bottom, var(--brief-morning), var(--surface) 16rem);
-}
-
-.morning-brief[data-frame="cover-content"] .morning-brief__hero,
-.morning-brief[data-frame="cover-window"] .morning-brief__hero,
-.morning-brief[data-frame="modal-large"] .morning-brief__hero {
-  background: none;
+.morning-brief[data-frame="cover"] .morning-brief__rail {
+  background: transparent;
 }

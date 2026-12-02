@@ -11878,6 +11878,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     // markOpened records the introduction or the list as shown, which clears autoOpen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [morningBriefCanOpen]);
+  // The brief covers the Calendar panel, so leaving Calendar closes it (as Dayflow's does).
+  useEffect(() => {
+    if (activeTab !== "dashboard" && morningBriefOpen !== null) setMorningBriefOpen(null);
+  }, [activeTab, morningBriefOpen]);
   const openMorningBrief = useCallback(() => {
     setMorningBriefOpen("header");
     morningBrief.markOpened("header");
