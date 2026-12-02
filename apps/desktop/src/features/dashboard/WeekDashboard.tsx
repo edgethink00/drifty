@@ -298,10 +298,11 @@ type WeekDashboardProps = {
   /** Opens the category editor from the legend, the breakdown, and the activity inspector. */
   readonly onEditCategories?: (target: CategoryEditorTarget) => void;
   /**
-   * A record opened from History: scroll to the block that holds it and open
-   * that block's card once the week has loaded.
+   * A record opened from another surface: scroll to the block that holds it
+   * and open that block's card once the week has loaded.
    */
   readonly revealSegmentId?: string | null;
+  readonly selectRevealedProjectRecord?: boolean;
   /** Called once the card opens, or when the week holds no such record. */
   readonly onRevealSettled?: () => void;
 };
@@ -318,6 +319,7 @@ type WeekActivityInspectorState = {
   readonly anchorElement: HTMLElement;
   readonly restoreFocusTarget: HTMLElement | null;
   readonly initialView: ActivityInspectorView;
+  readonly initialProjectRecordId: string | null;
 };
 
 /** The day's blocks that hold any of the selected records, with how many each holds. */
@@ -380,6 +382,7 @@ export function WeekDashboard({
   onDeleteActivity,
   onEditCategories,
   revealSegmentId = null,
+  selectRevealedProjectRecord = false,
   onRevealSettled,
 }: WeekDashboardProps) {
   const inspection = useActivityInspection();
@@ -733,6 +736,7 @@ export function WeekDashboard({
     event: WeekCalendarEvent,
     target: HTMLElement,
     initialView: ActivityInspectorView = "overview",
+    initialProjectRecordId: string | null = null,
   ) => {
     const eventElement = target.closest<HTMLElement>(".week-v2-calendar__event") ?? target;
     const sourceDay = eventElement.closest<HTMLElement>(".week-v2-calendar__day-column")?.dataset.weekDay;
@@ -753,6 +757,7 @@ export function WeekDashboard({
       anchorElement: eventElement,
       restoreFocusTarget,
       initialView,
+      initialProjectRecordId,
     });
   }, [displayCalendarEvents, projectBySegmentId, projectsById, segmentsById, startOfDayMinutes]);
 
@@ -800,7 +805,7 @@ export function WeekDashboard({
     });
   }, [displayCalendarEvents, endDay, projectBySegmentId, projectsById, refreshStatus, segmentsById, startDay]);
 
-  // Open the card of a record sent from History once its block has rendered;
+  // Open the card of a linked record once its block has rendered;
   // the scroll above has already brought the block into view.
   const onRevealSettledRef = useRef(onRevealSettled);
   onRevealSettledRef.current = onRevealSettled;
@@ -817,12 +822,17 @@ export function WeekDashboard({
     const element = Array.from(calendarBodyElement?.querySelectorAll<HTMLElement>(".week-v2-calendar__event[data-event-id]") ?? [])
       .find((candidate) => candidate.dataset.eventId === revealTarget.eventId);
     if (!event || !element) return;
-    // Acknowledging History clears the request. Keep its short block in this
+    // Acknowledging the link clears the request. Keep its short block in this
     // visible week so the inspector retains its anchor and close restores focus.
     setRetainedHistoryReveal({ segmentId: revealSegmentId, range: historyRevealRange });
-    openActivityInspector(event, element.querySelector<HTMLElement>(".week-v2-calendar__event-open") ?? element);
+    openActivityInspector(
+      event,
+      element.querySelector<HTMLElement>(".week-v2-calendar__event-open") ?? element,
+      "overview",
+      selectRevealedProjectRecord ? revealSegmentId : null,
+    );
     onRevealSettledRef.current?.();
-  }, [calendarBodyElement, displayCalendarEvents, historyRevealRange, openActivityInspector, revealSegmentId, revealTarget]);
+  }, [calendarBodyElement, displayCalendarEvents, historyRevealRange, openActivityInspector, revealSegmentId, revealTarget, selectRevealedProjectRecord]);
   const activityActionsDisabledReason = useMemo(() => {
     if (!activityInspector) return null;
     return resolveActivityActionsDisabledReason(
@@ -1210,6 +1220,7 @@ export function WeekDashboard({
             actionsDisabledReason={activityActionsDisabledReason}
             projectOptions={projectOptions}
             initialView={activityInspector.initialView}
+            initialProjectRecordId={activityInspector.initialProjectRecordId}
             anchorRefreshing={refreshStatus === "loading" && activityInspector.sourceDay >= startDay && activityInspector.sourceDay <= endDay}
             regroupedBlockCount={activityInspector.regroupedBlockCount}
             onClose={(restoreFocus) => closeActivityInspector(activityInspector.sessionId, restoreFocus)}

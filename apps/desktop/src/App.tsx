@@ -907,8 +907,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [historySearchError, setHistorySearchError] = useState<DescribedActionError | null>(null);
   // The record to mark when History opens again after showing it in a calendar.
   const [historyLocateSegmentId, setHistoryLocateSegmentId] = useState<string | null>(null);
-  // A record sent from History to Your Day or Your Week, whose block card opens there.
-  const [historyRecordReveal, setHistoryRecordReveal] = useState<string | null>(null);
+  const [calendarRecordReveal, setCalendarRecordReveal] = useState<{
+    readonly segmentId: string;
+    readonly source: "history" | "project";
+  } | null>(null);
   // Where History and the selected day were when a record was opened elsewhere, restored on the way back.
   const [historyReturn, setHistoryReturn] = useState<HistoryReturnPoint | null>(null);
   const normalizedHistorySearchQuery = historySearchQuery.trim();
@@ -3622,7 +3624,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setHistorySearchQuery(nextQuery);
   }, []);
   const clearHistoryLocate = useCallback(() => setHistoryLocateSegmentId(null), []);
-  const clearHistoryRecordReveal = useCallback(() => setHistoryRecordReveal(null), []);
+  const clearCalendarRecordReveal = useCallback(() => setCalendarRecordReveal(null), []);
 
   // Assigned next to the navigation helpers below; a stable wrapper keeps the
   // History rows from re-rendering on every app tick.
@@ -3650,7 +3652,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [activeTab, historyReturn, startOfDayMinutes]);
 
   useEffect(() => {
-    if (activeTab !== "dashboard") setHistoryRecordReveal(null);
+    if (activeTab !== "dashboard") setCalendarRecordReveal(null);
   }, [activeTab]);
 
   useEffect(() => {
@@ -10220,6 +10222,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const handleSaveDashboardActivityValues = useCallback(async (
     field: ActivityInspectorAttribute,
     targetValues: readonly ActivityInspectorSegmentValues[],
+    options?: { readonly singleProjectRecord: true },
   ) => {
     if (targetValues.length === 0) throw new Error("No source activity records are available.");
     if (isDashboardDemoReplayActive || (!isPreviewSurface && shouldBlockLocalTrackerAccess)) {
@@ -10229,6 +10232,29 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setError(null);
     try {
       if (field === "project") {
+        if (options?.singleProjectRecord && targetValues.length === 1) {
+          const { segment, projectId } = targetValues[0]!;
+          const result = await trackerClient.correctProjectAssignment({ action: "apply", segmentId: segment.id, projectId });
+          const undo = result.undo;
+          if (result.saved !== 1 || !undo) throw new Error("The project assignment could not be saved.");
+
+          const updateRecord = async (assignment: ProjectAssignmentRecord | null) => {
+            setDashboardProjectAssignmentLoad((current) => current.key === dashboardProjectRangeKey ? {
+              ...current,
+              assignments: [...current.assignments.filter((row) => row.segmentId !== segment.id), ...(assignment ? [assignment] : [])],
+            } : current);
+            await projectClassification.reload().catch(() => undefined);
+          };
+          await updateRecord({
+            segmentId: undo.segmentId, projectId: undo.projectId, source: "manual",
+            confidence: 1, reason: "Manual project correction.", assignedAt: undo.assignedAt,
+          });
+          return async () => {
+            const restored = await trackerClient.correctProjectAssignment({ action: "undo", undo });
+            if (restored.saved !== 1) throw new Error("The project assignment could not be restored.");
+            await updateRecord(undo.previous);
+          };
+        }
         const assignedAt = new Date().toISOString();
         const assignments: ProjectAssignmentRecord[] = targetValues.map(({ projectId, segment }) => ({
           segmentId: segment.id,
@@ -11373,7 +11399,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       wasToday: selectedDay === logicalTodayIsoDate(startOfDayMinutes),
       userSelectedDay: userSelectedDayRef.current,
     });
-    setHistoryRecordReveal(segmentId);
+    setCalendarRecordReveal({ segmentId, source: "history" });
     selectDay(logicalDayIsoDateForDate(new Date(row.startedAt), startOfDayMinutes));
     navigateToTab("dashboard", surface === "week" ? "Week" : "Today");
   };
@@ -12722,8 +12748,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             onDeleteDashboardActivity={handleDeleteDashboardActivity}
             onSelectDay={selectDay}
             onEditCategories={setCategoryEditorTarget}
-            revealSegmentId={historyRecordReveal}
-            onRevealSettled={clearHistoryRecordReveal}
+            revealSegmentId={calendarRecordReveal?.segmentId}
+            selectRevealedProjectRecord={calendarRecordReveal?.source === "project"}
+            onRevealSettled={clearCalendarRecordReveal}
             {...dayPresentation.value.props}
           />
           </ScreenEvidenceContext.Provider>
@@ -12877,6 +12904,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               setSettingsSection(projectClassificationFeatureEnabled ? "intelligence" : "aiSetup");
             }}
             onOpenTrends={openProjectTrends}
+            onOpenSessionRecord={(segment) => {
+              setCalendarRecordReveal({
+                segmentId: projectsTrendProjection.sourceSegmentIdBySliceId.get(segment.id) ?? segment.id,
+                source: "project",
+              });
+              selectDay(logicalDayIsoDateForDate(new Date(segment.startedAt), startOfDayMinutes));
+              navigateToTab("dashboard", "Week");
+            }}
             onEditProject={(project) => setCategoryEditorTarget({ group: "project", key: project?.id ?? NEW_PROJECT_KEY })}
             onRunAnalysis={() => requestProjectPassRun()}
             intelligenceLocked={editorIntelligenceLocked}

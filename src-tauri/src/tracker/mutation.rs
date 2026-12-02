@@ -313,12 +313,13 @@ impl TrackerController {
         &self,
         app: &AppHandle,
         assignments: Value,
+        correction: Option<Value>,
     ) -> Result<Value, TrackerError> {
-        self.invoke::<Value>(
-            app,
-            "save_project_assignments",
-            json!({ "assignments": assignments }),
-        )
+        let payload = match correction {
+            Some(correction) => json!({ "correction": correction }),
+            None => json!({ "assignments": assignments }),
+        };
+        self.invoke::<Value>(app, "save_project_assignments", payload)
     }
 
     pub fn save_project_window_assignments(

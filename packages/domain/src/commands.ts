@@ -182,7 +182,7 @@ export type TrackerCommandMap = {
     result: { deleted: number };
   };
   tracker_save_project_assignments: {
-    args: { query: { assignments: ProjectAssignmentRecord[] } };
+    args: { query: { assignments: ProjectAssignmentRecord[] } | { correction: ProjectAssignmentCorrection } };
     result: ProjectAssignmentsSaveResult;
   };
   tracker_get_project_assignments: { args: { query: TimelineQuery }; result: ProjectAssignmentRecord[] };
@@ -785,9 +785,21 @@ export interface ProjectWindowAssignmentRecord {
   stale?: boolean | null;
 }
 
+export interface ProjectAssignmentUndo {
+  segmentId: string;
+  projectId: string | null;
+  assignedAt: string;
+  previous: ProjectAssignmentRecord | null;
+}
+
+export type ProjectAssignmentCorrection =
+  | { action: "apply"; segmentId: string; projectId: string | null }
+  | { action: "undo"; undo: ProjectAssignmentUndo };
+
 export interface ProjectAssignmentsSaveResult {
   saved: number;
   skippedManual: number;
+  undo?: ProjectAssignmentUndo;
 }
 
 export interface TeamProject {
@@ -1055,6 +1067,7 @@ export interface TrackerApi {
   saveProjectAnchors(projectId: string, anchors: ProjectAnchor[]): Promise<ProjectAnchor[]>;
   deleteProjectAnchor(projectId: string, kind: ProjectAnchorKind, value: string): Promise<{ deleted: number }>;
   saveProjectAssignments(assignments: ProjectAssignmentRecord[]): Promise<ProjectAssignmentsSaveResult>;
+  correctProjectAssignment(correction: ProjectAssignmentCorrection): Promise<ProjectAssignmentsSaveResult>;
   getProjectAssignments(query: TimelineQuery): Promise<ProjectAssignmentRecord[]>;
   saveProjectWindowAssignments(assignments: ProjectWindowAssignmentRecord[]): Promise<ProjectAssignmentsSaveResult>;
   getProjectWindowAssignments(query: TimelineQuery): Promise<ProjectWindowAssignmentRecord[]>;

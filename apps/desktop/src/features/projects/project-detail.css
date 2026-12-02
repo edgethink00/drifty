@@ -197,3 +197,10 @@
   }
 }
 
+
+.pd-session-records { border-top: 1px solid var(--line); padding-top: 0.65rem; font-size: var(--text-sm); }
+.pd-session-records summary { cursor: pointer; font-weight: 600; }
+.pd-session-records ul { display: grid; gap: 0.25rem; list-style: none; padding: 0; margin: 0.45rem 0 0; }
+.pd-session-records button { display: grid; justify-items: start; gap: 0.1rem; text-align: left; width: 100%; }
+.pd-session-records button span { overflow-wrap: anywhere; min-width: 0; }
+.pd-session-records time { font-size: var(--text-xs); color: var(--text-muted); }

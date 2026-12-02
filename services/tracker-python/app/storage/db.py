@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 from app.fs_safety import ensure_directory
 from app.storage.compact_timeline import CompactTimelineBuilder
 from app.storage.activity_segment_serialization import serialize_youtube_metadata
+from app.storage.project_assignment_correction import correct_project_assignment, project_assignment_from_row
 from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
     EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge,
@@ -4701,6 +4702,10 @@ class TrackerDatabase:
                         skipped_manual += 1
         return {"saved": saved, "skippedManual": skipped_manual}
 
+    def correct_project_assignment(self, correction: Any) -> dict[str, Any]:
+        with self.connect() as conn:
+            return correct_project_assignment(conn, correction)
+
     def get_project_assignments(self, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
         query = """
             SELECT
@@ -4722,20 +4727,7 @@ class TrackerDatabase:
         query += " ORDER BY datetime(s.started_at) ASC, a.segment_id ASC"
         with self.connect() as conn:
             rows = conn.execute(query, params).fetchall()
-        return [
-            {
-                "segmentId": str(row["segment_id"]),
-                "projectId": row["project_id"],
-                "source": row["source"],
-                "confidence": row["confidence"],
-                "reason": row["reason"],
-                "passId": row["pass_id"],
-                "chunkFingerprint": row["chunk_fingerprint"],
-                "assignedAt": row["assigned_at"],
-                "stale": bool(row["stale"]),
-            }
-            for row in rows
-        ]
+        return [project_assignment_from_row(row) for row in rows]
 
     def save_project_window_assignments(self, assignments: list[dict[str, Any]]) -> dict[str, int]:
         saved = 0
