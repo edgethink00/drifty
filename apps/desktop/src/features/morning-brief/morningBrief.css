@@ -877,6 +877,23 @@
   background: var(--surface-strong);
 }
 
+/* Shapes: the switch's 8px corners by default; a circle at the row's 28px,
+   the earlier 32px circle, or tighter 4px corners. With a number beside the
+   icon the circles become pills. */
+.morning-brief__entry[data-shape="circle"],
+.morning-brief__entry[data-shape="circle32"] {
+  border-radius: var(--radius-pill);
+}
+
+.morning-brief__entry[data-shape="circle32"] {
+  min-width: 32px;
+  height: 32px;
+}
+
+.morning-brief__entry[data-shape="square"] {
+  border-radius: calc(var(--radius-xs) - 2px);
+}
+
 /* At the end, past the date steps, a little more room sets it apart. */
 .morning-brief__entry[data-place="end"] {
   order: 1;

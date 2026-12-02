@@ -42,6 +42,7 @@ export function MorningBriefEntry({ look, active, unseen, brief, onOpen }: {
       data-chrome={look.chrome}
       data-count={look.count}
       data-place={look.place}
+      data-shape={look.shape}
       data-inline={look.count === "inline" && left > 0 ? true : undefined}
       aria-label={accessible}
       aria-pressed={active}
