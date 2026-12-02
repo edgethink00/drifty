@@ -48,6 +48,7 @@ export function screenHealth(status: ScreenContextStatus | null, now: number) {
     accepted: status.accepted, dropped: status.dropped, lastFailure: status.lastFailure,
     ...(status.screenRecordingGranted === undefined ? {} : { screenRecordingGranted: status.screenRecordingGranted }),
     ...(status.recovery === undefined ? {} : { recovery: status.recovery }),
+    ...(status.retryCause === undefined ? {} : { retryCause: status.retryCause }),
     ...(status.lastDrop === undefined ? {} : {
       lastDrop: status.lastDrop ? { reason: status.lastDrop.reason, stage: status.lastDrop.stage } : null,
     }),

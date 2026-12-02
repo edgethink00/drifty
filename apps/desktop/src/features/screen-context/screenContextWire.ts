@@ -1,4 +1,4 @@
-import { SCREEN_CAPTURE_DROP_REASONS, SCREEN_CAPTURE_RECOVERY_CODES, SCREEN_CAPTURE_STAGES } from "@drifty/domain";
+import { SCREEN_CAPTURE_DROP_REASONS, SCREEN_CAPTURE_RECOVERY_CODES, SCREEN_CAPTURE_RETRY_CAUSES, SCREEN_CAPTURE_STAGES } from "@drifty/domain";
 import type {
   ScreenCapturePreferences, ScreenContextFailure, ScreenContextStatus, ScreenEvidenceCursor,
   ScreenEvidencePage, ScreenEvidenceDetail, ScreenEvidenceDeletion, ScreenDeletionPreview, ScreenTextSource, ScreenTextState,
@@ -58,6 +58,7 @@ export function decodeScreenStatus(raw: unknown): ScreenContextStatus {
     running: bool(v.running), preparing: bool(v.preparing), accepted: integer(v.accepted),
     dropped: integer(v.dropped), lastFailure: v.lastFailure === null ? null : choice(v.lastFailure, FAILURES),
     ...(v.recovery === undefined ? {} : { recovery: v.recovery === null ? null : choice(v.recovery, SCREEN_CAPTURE_RECOVERY_CODES) }),
+    ...(v.retryCause === undefined ? {} : { retryCause: v.retryCause === null ? null : choice(v.retryCause, SCREEN_CAPTURE_RETRY_CAUSES) }),
     ...(v.lastDrop === undefined ? {} : { lastDrop: v.lastDrop === null ? null : decodeDrop(v.lastDrop) }),
     lastAcceptedAtMs: v.lastAcceptedAtMs === null ? null : integer(v.lastAcceptedAtMs),
     ...(v.storedBytes === undefined || v.storedBytes === null ? {} : { storedBytes: integer(v.storedBytes) }) };

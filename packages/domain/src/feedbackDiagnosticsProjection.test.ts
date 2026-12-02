@@ -11,7 +11,8 @@ describe("screen capture feedback diagnostics", () => {
       ["capture_retrying", "capture_service", "capture"],
       ["capture_retrying", "excluded", "capture"],
     ]) {
-      const screen = { accepted: 0, dropped: 18, lastFailure: recovery, recovery, lastDrop: { reason, stage } };
+      const retryCause = recovery === "capture_retrying" ? "deadline" : null;
+      const screen = { accepted: 0, dropped: 18, lastFailure: recovery, recovery, retryCause, lastDrop: { reason, stage } };
       const desktop = projectFeedbackDiagnostics({ screen });
       expect(desktop?.screen).toEqual(screen);
       expect(projectFeedbackDiagnostics(desktop)?.screen).toEqual(screen);

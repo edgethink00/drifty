@@ -45,6 +45,7 @@ export interface ScreenContextStatus {
   readonly dropped: number;
   readonly lastFailure: ScreenContextFailure | null;
   readonly recovery?: ScreenCaptureRecovery | null;
+  readonly retryCause?: typeof SCREEN_CAPTURE_RETRY_CAUSES[number] | null;
   /** Latest counted drop since the capture store opened. */
   readonly lastDrop?: ScreenCaptureDrop | null;
   readonly lastAcceptedAtMs: number | null;
@@ -55,6 +56,7 @@ export const SCREEN_CAPTURE_DROP_REASONS = ["permission", "accessibility_permiss
   "excluded", "visibility", "protected", "unsupported", "cancelled", "deadline", "unavailable",
   "invalidated", "storage", "no_text", "text_deadline", "text_unavailable"] as const;
 export const SCREEN_CAPTURE_RECOVERY_CODES = ["permission", "accessibility_permission", "capture_retrying"] as const;
+export const SCREEN_CAPTURE_RETRY_CAUSES = ["deadline", "capture_service"] as const;
 export const SCREEN_CAPTURE_STAGES = ["preparation", "capture", "saving"] as const;
 export type ScreenCaptureRecovery = typeof SCREEN_CAPTURE_RECOVERY_CODES[number];
 export interface ScreenCaptureDrop {

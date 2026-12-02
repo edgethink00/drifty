@@ -24,6 +24,7 @@ pub enum CaptureRecoveryStatus {
 #[derive(Default)]
 pub(super) struct CaptureRecovery {
     status: Option<CaptureRecoveryStatus>,
+    retry_cause: Option<CaptureFailure>,
     retry_at: Option<Instant>,
     failures: usize,
     permission_checks: usize,
@@ -32,6 +33,10 @@ pub(super) struct CaptureRecovery {
 impl CaptureRecovery {
     pub(super) fn status(&self) -> Option<CaptureRecoveryStatus> {
         self.status
+    }
+
+    pub(super) fn retry_cause(&self) -> Option<CaptureFailure> {
+        self.retry_cause
     }
 
     pub(super) fn allows_request(&self, now: Instant) -> bool {
@@ -47,6 +52,7 @@ impl CaptureRecovery {
 
     fn wait_for_permission(&mut self, now: Instant, status: CaptureRecoveryStatus) {
         self.status = Some(status);
+        self.retry_cause = None;
         let delay = PERMISSION_RECHECK_DELAYS
             .get(self.permission_checks)
             .copied()
@@ -93,7 +99,8 @@ impl CaptureRecovery {
             Err(CaptureFailure::AccessibilityPermission) => {
                 self.wait_for_permission(now, CaptureRecoveryStatus::Accessibility);
             }
-            Err(CaptureFailure::CaptureService | CaptureFailure::Deadline) => {
+            Err(cause @ (CaptureFailure::CaptureService | CaptureFailure::Deadline)) => {
+                self.retry_cause = Some(cause);
                 self.retry_at = Some(now + RETRY_DELAYS[self.failures]);
                 self.failures = (self.failures + 1).min(RETRY_DELAYS.len() - 1);
                 self.status = Some(CaptureRecoveryStatus::Retrying);
@@ -248,6 +255,7 @@ mod tests {
         wait_for(|| service.status().dropped == 2);
         let status = service.status();
         assert_eq!(status.recovery, Some(CaptureRecoveryStatus::Retrying));
+        assert_eq!(status.retry_cause, Some(CaptureFailure::Deadline));
         assert_eq!(
             status.last_drop,
             Some(CaptureDrop {
@@ -257,6 +265,7 @@ mod tests {
         );
         service.resume_capture().unwrap();
         assert_eq!(service.status().recovery, None);
+        assert_eq!(service.status().retry_cause, None);
         assert_eq!(service.status().last_drop, status.last_drop);
         service.replace_store(None).unwrap();
         assert_eq!(service.status().last_drop, None);

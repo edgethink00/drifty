@@ -878,6 +878,7 @@ impl ScreenContextRuntime {
                 reason => failure_code(reason),
             })),
             recovery,
+            retry_cause: current.retry_cause.map(failure_code),
             last_drop: current.last_drop.map(|drop| RuntimeCaptureDrop {
                 reason: failure_code(drop.reason),
                 stage: match drop.stage {
@@ -1035,6 +1036,7 @@ pub struct RuntimeStatus {
     dropped: u64,
     last_failure: Option<&'static str>,
     recovery: Option<&'static str>,
+    retry_cause: Option<&'static str>,
     last_drop: Option<RuntimeCaptureDrop>,
     last_accepted_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -7,7 +7,7 @@ it("decodes current recovery and the latest drop independently from the legacy s
     globalPaused: false, paused: false, running: false, preparing: false, ocrSupported: true,
     lastFailure: "capture_retrying", dropped: 2, accepted: 0, lastAcceptedAtMs: null, supportedApps: [] };
   expect(decodeScreenStatus(status)).not.toHaveProperty("lastDrop");
-  const latest = { recovery: "capture_retrying", lastDrop: { reason: "capture_service", stage: "capture" } };
+  const latest = { recovery: "capture_retrying", retryCause: "deadline", lastDrop: { reason: "excluded", stage: "capture" } };
   expect(decodeScreenStatus({ ...status, ...latest })).toMatchObject(latest);
   expect(() => decodeScreenStatus({ ...status, lastDrop: { reason: "capture_retrying", stage: "capture" } })).toThrow();
   expect(() => decodeScreenStatus({ ...status, lastDrop: { reason: "capture_service", stage: "not_known" } })).toThrow();

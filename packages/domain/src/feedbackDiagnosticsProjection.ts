@@ -1,5 +1,5 @@
 import { SUPPORT_EVENTS, SUPPORT_PROPERTY_RULES } from "./feedbackSupportEvents";
-import { SCREEN_CAPTURE_DROP_REASONS, SCREEN_CAPTURE_RECOVERY_CODES, SCREEN_CAPTURE_STAGES } from "./screenContext";
+import { SCREEN_CAPTURE_DROP_REASONS, SCREEN_CAPTURE_RECOVERY_CODES, SCREEN_CAPTURE_RETRY_CAUSES, SCREEN_CAPTURE_STAGES } from "./screenContext";
 
 /** Content-free diagnostic schema shared by desktop and Edge. Unknown fields
  * and unrecognized error text never pass through, including older reports. */
@@ -455,7 +455,7 @@ const projection = object({
   screen: object({ ...fields("enabled replayEnabled ocrEnabled helperInstalled captureEnabled globalPaused paused running preparing ocrSupported preferencesInvalid activityCleanupPending screenRecordingGranted", bool),
     accepted: num, dropped: num, lastAcceptedAgeSeconds: num,
     lastFailure: fixedCode([...SCREEN_CAPTURE_DROP_REASONS, ...SCREEN_CAPTURE_RECOVERY_CODES, "capture_stopped"]),
-    recovery: fixedCode(SCREEN_CAPTURE_RECOVERY_CODES),
+    recovery: fixedCode(SCREEN_CAPTURE_RECOVERY_CODES), retryCause: fixedCode(SCREEN_CAPTURE_RETRY_CAUSES),
     lastDrop: object({ reason: fixedCode(SCREEN_CAPTURE_DROP_REASONS), stage: fixedCode(SCREEN_CAPTURE_STAGES) }) }),
   memory: object({ ...fields("supported enabled active", bool), ...fields("sources groups wikiPages", num), error: code,
     route: object(fields("kind error embedding", code)), diagnostics: object({ phase: code,

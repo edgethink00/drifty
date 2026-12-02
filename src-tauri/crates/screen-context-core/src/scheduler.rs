@@ -439,6 +439,7 @@ pub struct CaptureStatus {
     /// The newest counted drop in this store session, even after recovery.
     pub last_drop: Option<CaptureDrop>,
     pub recovery: Option<CaptureRecoveryStatus>,
+    pub retry_cause: Option<CaptureFailure>,
     pub last_accepted_at_ms: Option<i64>,
 }
 
@@ -1002,6 +1003,7 @@ impl ScreenContextService {
             running: state.active.is_some(),
             pending: state.pending.is_some(),
             recovery: state.recovery.as_ref().and_then(CaptureRecovery::status),
+            retry_cause: state.recovery.as_ref().and_then(CaptureRecovery::retry_cause),
             ..state.status.clone()
         }
     }
