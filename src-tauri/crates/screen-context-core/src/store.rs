@@ -227,6 +227,14 @@ pub struct EvidenceStore {
     clock_recovery: Option<Removal>,
     poisoned: bool,
     capture_paused: bool,
+    capture_stopped_by_user: bool,
+}
+
+#[derive(Clone, Copy)]
+enum CapturePause {
+    Unchanged,
+    Paused,
+    UserStop,
 }
 
 fn regular(path: &Path) -> Result<bool, Error> {
@@ -631,6 +639,13 @@ impl EvidenceStore {
             [],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
+        // The optional table is a per-profile stop record. Older catalogs
+        // have only the pause bit, which also covers ordinary deletion.
+        let capture_stopped_by_user: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='capture_user_stop')",
+            [],
+            |row| row.get(0),
+        )?;
         let generation = u64::try_from(generation).map_err(|_| Error::Authentication)?;
         if check.len() > MAX_HEADER_BYTES + 64 {
             return Err(Error::Authentication);
@@ -705,7 +720,8 @@ impl EvidenceStore {
             clock_adjusted,
             clock_recovery: None,
             poisoned: false,
-            capture_paused,
+            capture_paused: capture_paused || capture_stopped_by_user,
+            capture_stopped_by_user,
         };
         // A different process cannot reuse an adjusted session's elapsed proof.
         // Purge through the ordinary authenticated ownership barrier before any
@@ -755,16 +771,32 @@ impl EvidenceStore {
         Ok(())
     }
 
+    pub(crate) fn stop_capture_by_user(&mut self) -> Result<(), Error> {
+        self.remove_ids_and_pause(&[], true, CapturePause::UserStop)?;
+        Ok(())
+    }
+
+    pub(crate) fn capture_stopped_by_user(&self) -> bool {
+        self.capture_stopped_by_user
+    }
+
     pub(crate) fn resume_capture(&mut self, now_ms: i64) -> Result<(), Error> {
         self.maintenance(now_ms)?;
-        if let Err(error) = self
-            .db
-            .execute("UPDATE control SET capture_paused=0 WHERE id=1", [])
-        {
+        let result = (|| -> Result<(), Error> {
+            let tx = self.db.transaction()?;
+            if self.capture_stopped_by_user {
+                tx.execute("DROP TABLE capture_user_stop", [])?;
+            }
+            tx.execute("UPDATE control SET capture_paused=0 WHERE id=1", [])?;
+            tx.commit()?;
+            Ok(())
+        })();
+        if let Err(error) = result {
             self.poisoned = true;
-            return Err(error.into());
+            return Err(error);
         }
         self.capture_paused = false;
+        self.capture_stopped_by_user = false;
         Ok(())
     }
 
@@ -1408,7 +1440,7 @@ impl EvidenceStore {
         } else {
             Vec::new()
         };
-        self.remove_ids_and_pause(&ids, true, false)
+        self.remove_ids_and_pause(&ids, true, CapturePause::Unchanged)
     }
 
     pub fn purge(&mut self) -> Result<Removal, Error> {
@@ -1417,14 +1449,19 @@ impl EvidenceStore {
     }
 
     fn remove_ids(&mut self, ids: &[Uuid], invalidate: bool) -> Result<Removal, Error> {
-        self.remove_ids_and_pause(ids, invalidate, invalidate)
+        let pause = if invalidate {
+            CapturePause::Paused
+        } else {
+            CapturePause::Unchanged
+        };
+        self.remove_ids_and_pause(ids, invalidate, pause)
     }
 
     fn remove_ids_and_pause(
         &mut self,
         ids: &[Uuid],
         invalidate: bool,
-        pause: bool,
+        pause: CapturePause,
     ) -> Result<Removal, Error> {
         if self.poisoned {
             return Err(Error::Storage);
@@ -1461,6 +1498,8 @@ impl EvidenceStore {
                 }
             }
         }
+        let paused = !matches!(pause, CapturePause::Unchanged);
+        let user_stop = matches!(pause, CapturePause::UserStop);
         let result = (|| -> Result<(), Error> {
             let tx = self.db.transaction()?;
             for id in ids {
@@ -1472,7 +1511,10 @@ impl EvidenceStore {
                     params![frame_id.to_string(), proof],
                 )?;
             }
-            tx.execute("UPDATE control SET generation=?1, capture_paused=CASE WHEN ?2 THEN 1 ELSE capture_paused END WHERE id=1", params![next as i64, pause])?;
+            if user_stop && !self.capture_stopped_by_user {
+                tx.execute("CREATE TABLE capture_user_stop (id INTEGER PRIMARY KEY CHECK(id=1))", [])?;
+            }
+            tx.execute("UPDATE control SET generation=?1, capture_paused=CASE WHEN ?2 THEN 1 ELSE capture_paused END WHERE id=1", params![next as i64, paused])?;
             tx.commit()?;
             Ok(())
         })();
@@ -1481,7 +1523,8 @@ impl EvidenceStore {
             return Err(error);
         }
         self.generation = next;
-        self.capture_paused |= pause;
+        self.capture_paused |= paused;
+        self.capture_stopped_by_user |= user_stop;
         if invalidate || !ids.is_empty() {
             self.revision = self.revision.checked_add(1).ok_or(Error::Storage)?;
         }

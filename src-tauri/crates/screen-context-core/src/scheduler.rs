@@ -701,7 +701,16 @@ impl ScreenContextService {
         Ok(())
     }
 
-    pub fn set_policy(&self, mut policy: CapturePolicy) -> Result<(), Error> {
+    pub fn set_policy(&self, policy: CapturePolicy) -> Result<(), Error> {
+        self.apply_policy(policy, false)
+    }
+
+    /// Persist a user's OFF choice before replacing the remaining preferences.
+    pub fn stop_recording(&self) -> Result<(), Error> {
+        self.apply_policy(CapturePolicy::default(), true)
+    }
+
+    fn apply_policy(&self, mut policy: CapturePolicy, user_stop: bool) -> Result<(), Error> {
         let valid = policy.validate();
         policy.site_gate = if policy.work_sites.is_empty() && !policy.all_apps {
             None
@@ -727,7 +736,9 @@ impl ScreenContextService {
         // retaining an earlier active policy behind a newly current fence.
         state.policy = CapturePolicy::default();
         if let Some(store) = state.store.as_mut() {
-            if !policy.enabled || policy.paused {
+            if user_stop {
+                store.stop_capture_by_user()?;
+            } else if !policy.enabled || policy.paused {
                 store.pause_capture()?;
             }
             policy.paused |= store.capture_paused();
@@ -793,8 +804,7 @@ impl ScreenContextService {
         }
     }
 
-    /// Explicit resume after a user pause/deletion. Reapplying a saved enabled
-    /// policy cannot clear a durable pause left by deletion or a clock failure.
+    /// Explicit resume can clear the user's durable stop request.
     pub fn resume_capture(&self) -> Result<(), Error> {
         begin_change(&self.shared);
         let mut state = lock(&self.shared);
@@ -831,7 +841,11 @@ impl ScreenContextService {
         {
             return Ok(false);
         }
-        let Some(store) = state.store.as_mut().filter(|store| store.capture_paused()) else {
+        let Some(store) = state
+            .store
+            .as_mut()
+            .filter(|store| store.capture_paused() && !store.capture_stopped_by_user())
+        else {
             return Ok(false);
         };
         store.resume_capture(unix_millis()?)?;

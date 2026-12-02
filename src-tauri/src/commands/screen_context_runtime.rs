@@ -939,7 +939,12 @@ impl ScreenContextRuntime {
             }
             let mut policy = policy_for(&preferences)?;
             self.every_app_policy(&mut policy, app, lease);
-            service.set_policy(policy).map_err(error_code)?;
+            if preferences.enabled {
+                service.set_policy(policy).map_err(error_code)?;
+            } else {
+                service.stop_recording().map_err(error_code)?;
+                state.preferences.enabled = false;
+            }
             if let Err(error) = service.save_preferences(&preferences) {
                 let _ = service.set_policy(CapturePolicy::default());
                 return Err(error_code(error));
