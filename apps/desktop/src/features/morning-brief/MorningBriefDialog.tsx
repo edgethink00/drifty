@@ -10,14 +10,14 @@ import { BriefLayoutView, ItemLead, ScreenShot, resolveBriefLayout, type AppIcon
 import type { BriefDay, BriefItem } from "./briefTypes";
 import "./morningBrief.css";
 
-function Detail({ day, item, position, total, controller }: { readonly day: BriefDay; readonly item: BriefItem; readonly position: number; readonly total: number; readonly controller: MorningBriefController }) {
+function Detail({ day, item, position, total, controller, icons }: { readonly day: BriefDay; readonly item: BriefItem; readonly position: number; readonly total: number; readonly controller: MorningBriefController; readonly icons: AppIconLookup }) {
   const { t } = useLocalization();
   return (
     <article className="morning-brief__detail" aria-live="polite">
       <p className="morning-brief__detail-count">{position} / {total}</p>
       <h3 className="morning-brief__detail-title">{item.title}</h3>
       <p className="morning-brief__detail-why">{item.why}</p>
-      <ScreenShot item={item} wide />
+      <ScreenShot item={item} icons={icons} wide />
       <PromptBox item={item} onCopied={() => controller.reportCopy(position)} />
       <Evidence item={item} />
       <div className="morning-brief__detail-feedback">
@@ -174,7 +174,7 @@ export function MorningBriefDialog({ controller, onClose, appIcons = {} }: Morni
               {turnedOff ? (
                 <p className="morning-brief__status" role="status">{t("brief.turnedOff")}</p>
               ) : items.length > 0 && brief ? (
-                <Detail key={position} day={brief} item={items[position]} position={position + 1} total={items.length} controller={controller} />
+                <Detail key={position} day={brief} item={items[position]} position={position + 1} total={items.length} controller={controller} icons={appIcons} />
               ) : <Status controller={controller} />}
               {turnedOff ? null : brief?.failedHosts.map((host) => <p key={host} className="morning-brief__fine">{t("brief.sshFailed", { host })}</p>)}
             </div>

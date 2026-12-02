@@ -36,6 +36,7 @@ const REVIEW_COPY = {
     chatWhy: "왜 남았어?",
     signature: "Drifty가",
     screenCaption: "어제 멈춘 화면",
+    screenOff: "화면 기록을 켜면 그때 화면이 보여요",
   },
   en: {
     greeting: "Good morning.",
@@ -56,6 +57,7 @@ const REVIEW_COPY = {
     chatWhy: "Why is it open?",
     signature: "From Drifty",
     screenCaption: "Where you stopped",
+    screenOff: "Turn on screen recording to see the screen from then",
   },
 };
 
@@ -87,16 +89,35 @@ export function ItemLead({ item, position, icons }: { readonly item: BriefItem; 
   );
 }
 
-/** Where the work stopped, from the person's own screen recording. */
-export function ScreenShot({ item, wide = false }: { readonly item: BriefItem; readonly wide?: boolean }) {
+/**
+ * Where the work stopped: a frame from the person's own screen recording, or, with
+ * recording off, a card of the app and window it was in.
+ */
+export function ScreenShot({ item, icons, wide = false }: { readonly item: BriefItem; readonly icons: AppIconLookup; readonly wide?: boolean }) {
   const c = useReviewCopy();
   const timeOf = useTimeLabel();
-  if (!item.screen) return null;
   const time = timeOf(item);
+  if (item.screen) {
+    return (
+      <figure className={"mb-shot" + (wide ? " mb-shot--wide" : "")}>
+        <img src={item.screen.url} alt="" />
+        <figcaption><span>{c.screenCaption}</span>{time ? <span>{time}</span> : null}<span className="mb-shot__window">{item.screen.window}</span></figcaption>
+      </figure>
+    );
+  }
+  const app = item.apps?.[0];
+  const windowTitle = item.activity[0] ?? item.threads[0]?.title;
+  if (!app && !windowTitle) return null;
   return (
-    <figure className={"mb-shot" + (wide ? " mb-shot--wide" : "")}>
-      <img src={item.screen.url} alt="" />
-      <figcaption><span>{c.screenCaption}</span>{time ? <span>{time}</span> : null}<span className="mb-shot__window">{item.screen.window}</span></figcaption>
+    <figure className={"mb-shot mb-shot--card" + (wide ? " mb-shot--wide" : "")}>
+      <div className="mb-window">
+        {app ? <span className="mb-window__icon"><AppGlyph appName={app} iconSrc={icons[app] ?? null} size="lg" /></span> : null}
+        <div className="mb-window__text">
+          {windowTitle ? <strong>{windowTitle}</strong> : null}
+          <span>{[app, time ? c.stoppedAt(time) : null].filter(Boolean).join(" · ")}</span>
+        </div>
+      </div>
+      <figcaption className="mb-window__hint">{c.screenOff}</figcaption>
     </figure>
   );
 }
@@ -399,8 +420,8 @@ function ListLayout({ brief, items, controller, extras, icons }: BriefLayoutProp
               </button>
               {open === index ? (
                 <div className="mb-drawer__body">
-                  <div className={"mb-list__work" + (item.screen ? " mb-list__work--shot" : "")}>
-                    <ScreenShot item={item} />
+                  <div className="mb-list__work mb-list__work--shot">
+                    <ScreenShot item={item} icons={icons} />
                     <PromptBox item={item} compact onCopied={() => controller.reportCopy(index + 1)} />
                   </div>
                   <div className="mb-list__foot">
@@ -430,9 +451,9 @@ function GalleryLayout({ brief, items, controller, extras, icons }: BriefLayoutP
       <ol className="mb-gallery__grid">
         {items.map((item, index) => (
           <li key={index} className="mb-gallery__card" data-feedback={brief.feedback[String(index + 1)] ?? undefined}>
-            {item.screen ? <ScreenShot item={item} /> : <div className="mb-gallery__blank"><ItemLead item={item} position={index + 1} icons={icons} /></div>}
+            <ScreenShot item={item} icons={icons} />
             <div className="mb-gallery__body">
-              <div className="mb-gallery__title"><ItemLead item={item} position={index + 1} icons={icons} /><h3>{item.title}</h3></div>
+              <div className="mb-gallery__title">{item.screen ? <ItemLead item={item} position={index + 1} icons={icons} /> : null}<h3>{item.title}</h3></div>
               <p className="mb-gallery__why">{item.why}</p>
               <button type="button" className="morning-brief__link mb-gallery__more" aria-expanded={open === index} onClick={() => { setOpen(open === index ? null : index); if (open !== index) controller.reportWhy(index + 1); }}>{open === index ? c.hideEvidence : c.showEvidence}</button>
               {open === index ? <Evidence item={item} /> : null}

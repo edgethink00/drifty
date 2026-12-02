@@ -1643,3 +1643,63 @@
   align-self: flex-start;
   margin-top: var(--space-2);
 }
+
+/* With screen recording off: the app and window the work was in. */
+.mb-shot--card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  aspect-ratio: 16 / 10;
+  padding: var(--space-4);
+  background: linear-gradient(to bottom, var(--surface-strong), var(--surface));
+}
+
+.mb-shot--wide.mb-shot--card {
+  aspect-ratio: auto;
+  min-height: 8rem;
+}
+
+.mb-window {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.mb-window__icon {
+  flex: none;
+}
+
+.mb-window__text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.mb-window__text strong {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.mb-window__text span {
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+}
+
+.mb-shot--card .mb-window__hint {
+  position: static;
+  display: block;
+  max-width: none;
+  margin-top: var(--space-3);
+  padding: 0;
+  background: none;
+  color: var(--text-faint);
+  font-size: var(--text-2xs);
+  white-space: normal;
+}
