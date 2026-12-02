@@ -760,6 +760,7 @@ const LazyDayRecordNavItem = lazy(async () => ({ default: (await import("./featu
 // Dev mode's Chat preview (all builds, off by default): ask about this computer's records through an agent CLI.
 const LazyChatPage = lazy(async () => ({ default: (await import("./features/chat/ChatPage")).ChatPage }));
 const LazyChatNavItem = lazy(async () => ({ default: (await import("./features/chat/ChatPage")).ChatNavItem }));
+const LazyChatCreditsMenuItem = lazy(async () => ({ default: (await import("./features/chat/ChatCreditsMenuItem")).ChatCreditsMenuItem }));
 // Work memory (macOS): the work wiki with a graph of its pages. Browser review uses synthetic data.
 const LazyMemoryPage = lazy(async () => ({ default: (await import("./features/memory/MemoryPage")).MemoryPage }));
 const LazyMemoryNavItem = lazy(async () => ({ default: (await import("./features/memory/MemoryPage")).MemoryNavItem }));
@@ -12583,6 +12584,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 setError(toErrorMessage(nextError));
               });
             }}
+            creditsItem={user ? (
+              <Suspense fallback={null}>
+                <LazyChatCreditsMenuItem
+                  accountKey={user.id}
+                  expectCredits={effectiveBillingEntitlement?.status === "trialing" || effectiveBillingEntitlement?.status === "active"}
+                  onOpen={openAccountSettings}
+                />
+              </Suspense>
+            ) : null}
           />
         </div>
         <CollapsedRailTooltip active={isSidebarVisuallyCollapsed && !sidebarOnlyLayout} />
