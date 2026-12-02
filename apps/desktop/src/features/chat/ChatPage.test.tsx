@@ -1226,6 +1226,36 @@ describe("Chat through Drifty Cloud", () => {
     await waitFor(() => expect(screen.getByText("Drifty Cloud 크레딧 80 남음 · 11월 15일 갱신")).toBeTruthy());
   });
 
+  it("ends each Drifty Cloud line under the composer with what to do about it", async () => {
+    window.localStorage.setItem("drifty.chat.connection", "cloud");
+    const { client } = fakeClient();
+    const actions = { onSignIn: vi.fn(), onViewPlans: vi.fn(), onViewCredits: vi.fn() };
+    const show = async (invoke: (body: Record<string, unknown>) => Promise<{ status: number; data: unknown }>, line: string, link: string) => {
+      cleanup();
+      render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} {...actions} /></LocalizationTestProvider>);
+      await waitFor(() => expect(screen.getByText(line)).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: link }));
+    };
+
+    await show(cloud("active", [], { remaining: 80, granted: 1000, renewsAt: RENEWS_AT }).invoke, "Drifty Cloud 크레딧 80 남음 · 11월 15일 갱신", "설정에서 보기");
+    expect(actions.onViewCredits).toHaveBeenCalledTimes(1);
+
+    await show(vi.fn(async () => ({ status: 401, data: { code: "sign_in_required" } })), "Drifty Cloud는 로그인하면 쓸 수 있어요.", "로그인");
+    expect(actions.onSignIn).toHaveBeenCalledTimes(1);
+
+    const locked = { available: false, plan: "locked", defaultModel: "sonnet", credits: { remaining: 0, granted: 0, renewsAt: null }, models: [] };
+    await show(vi.fn(async () => ({ status: 200, data: locked })), "Drifty Cloud 채팅은 체험이나 Pro에 포함돼요.", "플랜 보기");
+    expect(actions.onViewPlans).toHaveBeenCalledTimes(1);
+
+    const ready = cloud("active", []).invoke;
+    // Only the first status read fails; 다시 확인 reads it again.
+    let statusReads = 0;
+    const flaky = vi.fn(async (body: Record<string, unknown>) => (body.action === "status" && ++statusReads === 1 ? { status: 503, data: { error: "down" } } : ready(body)));
+    await show(flaky, "지금은 Drifty Cloud에 연결할 수 없어요.", "다시 확인");
+    await cloudReady();
+    expect(screen.queryByText("지금은 Drifty Cloud에 연결할 수 없어요.")).toBeNull();
+  });
+
   it("shows the credits below the composer when they cannot cover the chosen model", async () => {
     window.localStorage.setItem("drifty.chat.connection", "cloud");
     const { client } = fakeClient();

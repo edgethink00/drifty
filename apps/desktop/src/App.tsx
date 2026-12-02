@@ -12628,6 +12628,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               memory={memoryClient !== null}
               initialDraft={chatDraft ?? undefined}
               onOpenGuide={openChatGuide}
+              onSignIn={openDefaultAuthModal}
+              onViewPlans={handleOpenUpgradePlanModal}
+              onViewCredits={openAccountSettings}
               automaticClose={{
                 mode: automaticCloseShownMode,
                 phase: focusCat.phase,
