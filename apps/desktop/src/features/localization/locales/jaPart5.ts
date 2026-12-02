@@ -13,7 +13,6 @@ export const JAPANESE_PART_5 = {
   "dashboard.today.insightSummary": "インサイトの要約",
   "dashboard.today.trackedShare": "記録時間の割合 {{percent}}%",
   "dashboard.today.noAppBreakdown": "アプリ別の内訳はまだありません",
-  "dashboard.week.share": "共有",
   "dashboard.week.dateSelector": "週の日付を選択",
   "dashboard.week.openDay": "{{date}}を日表示で開く",
   "dashboard.week.current": "今週",

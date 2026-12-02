@@ -19,7 +19,6 @@
 .your-day-usage__icon-loading,
 .app-usage-panel--loading .app-usage-feature__meter span,
 .app-usage-panel--loading .app-usage-row__bar span,
-.header-action-placeholder,
 .drift-time-trend__sources-icon--loading,
 .drift-source-bar--loading,
 .pt-swatch--loading,
@@ -176,17 +175,6 @@
   width: 38%;
 }
 
-/* The Share button's footprint: same box, no outline or contents. */
-.header-action-placeholder {
-  border-color: transparent;
-  box-shadow: none;
-  pointer-events: none;
-}
-
-.header-action-placeholder > * {
-  visibility: hidden;
-}
-
 .dashboard-loading-skeleton--week .week-v2-calendar__board,
 .dashboard-loading-skeleton--week .week-v2-calendar__scroller {
   pointer-events: none;
@@ -289,7 +277,6 @@
   .your-day-usage__icon-loading,
   .app-usage-panel--loading .app-usage-feature__meter span,
   .app-usage-panel--loading .app-usage-row__bar span,
-  .header-action-placeholder,
   .drift-time-trend__sources-icon--loading,
   .drift-source-bar--loading,
   .pt-swatch--loading,

@@ -96,11 +96,6 @@ export function resolveAppRefreshTickAction({
   return nowMs - lastFullDayRefreshAtMs >= BACKGROUND_RECONCILE_INTERVAL_MS ? "reconcile" : "live-tail";
 }
 
-export type DashboardPreviousWeekFocusLoad = {
-  readonly key: string;
-  readonly focusSeconds: number;
-};
-
 export type DashboardWeekRefreshStatus = "idle" | "loading" | "error";
 
 export type DashboardWeekRefreshState = {
@@ -108,4 +103,3 @@ export type DashboardWeekRefreshState = {
   readonly status: DashboardWeekRefreshStatus;
 };
 
-export const DASHBOARD_PREVIOUS_WEEK_FOCUS_DELAY_MS = 4000;

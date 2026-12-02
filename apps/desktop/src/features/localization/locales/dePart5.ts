@@ -13,7 +13,6 @@ export const GERMAN_PART_5 = {
   "dashboard.today.insightSummary": "Zusammenfassung der Erkenntnisse",
   "dashboard.today.trackedShare": "Erfasster Anteil {{percent}}%",
   "dashboard.today.noAppBreakdown": "Noch keine App-Aufteilung",
-  "dashboard.week.share": "Teilen",
   "dashboard.week.dateSelector": "Woche wählen",
   "dashboard.week.openDay": "{{date}} in der Tagesansicht öffnen",
   "dashboard.week.current": "Diese Woche",

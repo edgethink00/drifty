@@ -138,7 +138,7 @@ export function NarrativeGuideIllustration({ step, hostPlatform = "macos", theme
     category: t("common.category"), productivity: t("common.productivity"), project: t("common.project"), breakdown: t("dashboard.today.breakdown"),
     total: t("common.total"), sessions: t("common.sessions"), topApp: t("classification.topApp"), focusRate: t("classification.focusRate"), title: t("classification.title"),
     dayShort: t("common.day"), weekShort: t("common.week"), now: t("common.now"),
-    focusValue: formatLocalizedCompactDurationFromSeconds(FOCUS_SECONDS, effectiveLanguage), focusWord: (isAdditionalDisplayLanguage(effectiveLanguage) ? supplementalText(effectiveLanguage, "Focused for") : ko ? "집중했습니다" : effectiveLanguage === "es" ? "Concentración durante" : "Focused for"), focusValueFirst: ko, share: t("dashboard.today.share"),
+    focusValue: formatLocalizedCompactDurationFromSeconds(FOCUS_SECONDS, effectiveLanguage), focusWord: (isAdditionalDisplayLanguage(effectiveLanguage) ? supplementalText(effectiveLanguage, "Focused for") : ko ? "집중했습니다" : effectiveLanguage === "es" ? "Concentración durante" : "Focused for"), focusValueFirst: ko,
     date: new Intl.DateTimeFormat(localeForDisplayLanguage(effectiveLanguage), { month: ko ? "long" : "short", day: "numeric", weekday: "short" }).format(SAMPLE_DAY),
     menuClock: menuBarClock(effectiveLanguage), trayTime: taskbarClock(effectiveLanguage).time, trayDate: taskbarClock(effectiveLanguage).date,
     hours: Array.from({ length: 24 }, (_, i) => formatLocalizedCompactHourLabel((4 + i) % 24, effectiveLanguage)), cancel: t("common.cancel"), apply: t("classification.correction.apply"),

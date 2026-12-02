@@ -13,7 +13,6 @@ export const BRAZILIAN_PORTUGUESE_PART_5 = {
   "dashboard.today.insightSummary": "Resumo das análises",
   "dashboard.today.trackedShare": "Percentual registrado: {{percent}}%",
   "dashboard.today.noAppBreakdown": "Ainda não há distribuição por app",
-  "dashboard.week.share": "Compartilhar",
   "dashboard.week.dateSelector": "Seletor de datas da semana",
   "dashboard.week.openDay": "Abrir {{date}} na visualização do dia",
   "dashboard.week.current": "Esta semana",
