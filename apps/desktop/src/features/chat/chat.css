@@ -1207,7 +1207,9 @@
 }
 
 .chat-usage {
-  margin: 0;
+  /* With the composer's 6px gap, 14px below the box: clear of its shadow and
+     still closer to the composer than to the suggested tasks (2026-12-02). */
+  margin: var(--space-2) 0 0;
   overflow: hidden;
   color: var(--text-soft);
   font-size: var(--type-caption-size);
