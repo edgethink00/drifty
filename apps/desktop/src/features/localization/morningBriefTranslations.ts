@@ -31,6 +31,8 @@ export const MORNING_BRIEF_EN = {
   "brief.madeWith": "Made with {{provider}} at {{time}}",
   "brief.earlier": "Earlier days",
   "brief.sshFailed": "Could not read threads from {{host}}.",
+  "brief.notice": "Made from yesterday's activity and your last three days of {{provider}} threads, on this computer with your own {{provider}}. Nothing goes to Drifty's servers, and only the start and end of each message are read.",
+  "brief.noticeOk": "Got it",
 } as const;
 
 type MorningBriefKey = keyof typeof MORNING_BRIEF_EN;
@@ -67,6 +69,8 @@ export const MORNING_BRIEF_KO: Record<MorningBriefKey, string> = {
   "brief.madeWith": "{{provider}}로 {{time}}에 만들었어요",
   "brief.earlier": "지난 날",
   "brief.sshFailed": "{{host}}의 대화를 읽지 못했어요.",
+  "brief.notice": "어제 기록과 최근 3일의 {{provider}} 대화로, 이 컴퓨터에서 내 {{provider}}가 만들었어요. Drifty 서버로는 아무것도 보내지 않고, 메시지는 앞뒤만 읽어요.",
+  "brief.noticeOk": "알겠어요",
 };
 
 export const MORNING_BRIEF_ES: Record<MorningBriefKey, string> = {
@@ -101,6 +105,8 @@ export const MORNING_BRIEF_ES: Record<MorningBriefKey, string> = {
   "brief.madeWith": "Hecho con {{provider}} a las {{time}}",
   "brief.earlier": "Días anteriores",
   "brief.sshFailed": "No se pudieron leer las conversaciones de {{host}}.",
+  "brief.notice": "Hecho con tu actividad de ayer y los últimos tres días de conversaciones de {{provider}}, en este ordenador con tu propio {{provider}}. No se envía nada a los servidores de Drifty y solo se lee el principio y el final de cada mensaje.",
+  "brief.noticeOk": "Entendido",
 };
 
 export const MORNING_BRIEF_DE: Record<MorningBriefKey, string> = {
@@ -135,6 +141,8 @@ export const MORNING_BRIEF_DE: Record<MorningBriefKey, string> = {
   "brief.madeWith": "Mit {{provider}} um {{time}} erstellt",
   "brief.earlier": "Frühere Tage",
   "brief.sshFailed": "Unterhaltungen von {{host}} konnten nicht gelesen werden.",
+  "brief.notice": "Erstellt aus deiner Aktivität von gestern und den letzten drei Tagen deiner {{provider}}-Unterhaltungen, auf diesem Computer mit deinem eigenen {{provider}}. Nichts geht an die Server von Drifty, und gelesen werden nur Anfang und Ende jeder Nachricht.",
+  "brief.noticeOk": "Verstanden",
 };
 
 export const MORNING_BRIEF_FR: Record<MorningBriefKey, string> = {
@@ -169,6 +177,8 @@ export const MORNING_BRIEF_FR: Record<MorningBriefKey, string> = {
   "brief.madeWith": "Préparé avec {{provider}} à {{time}}",
   "brief.earlier": "Jours précédents",
   "brief.sshFailed": "Impossible de lire les conversations de {{host}}.",
+  "brief.notice": "Préparé à partir de votre activité d’hier et des trois derniers jours de conversations {{provider}}, sur cet ordinateur avec votre propre {{provider}}. Rien n’est envoyé aux serveurs de Drifty, et seuls le début et la fin de chaque message sont lus.",
+  "brief.noticeOk": "Compris",
 };
 
 export const MORNING_BRIEF_JA: Record<MorningBriefKey, string> = {
@@ -203,6 +213,8 @@ export const MORNING_BRIEF_JA: Record<MorningBriefKey, string> = {
   "brief.madeWith": "{{provider}} で {{time}} に作成",
   "brief.earlier": "以前の日",
   "brief.sshFailed": "{{host}} の会話を読めませんでした。",
+  "brief.notice": "昨日の作業と直近 3 日間の {{provider}} の会話から、このコンピュータ上であなたの {{provider}} が作りました。Drifty のサーバーには何も送らず、各メッセージの最初と最後だけを読みます。",
+  "brief.noticeOk": "わかりました",
 };
 
 export const MORNING_BRIEF_PTBR: Record<MorningBriefKey, string> = {
@@ -237,6 +249,8 @@ export const MORNING_BRIEF_PTBR: Record<MorningBriefKey, string> = {
   "brief.madeWith": "Feito com {{provider}} às {{time}}",
   "brief.earlier": "Dias anteriores",
   "brief.sshFailed": "Não foi possível ler as conversas de {{host}}.",
+  "brief.notice": "Feito com a sua atividade de ontem e os últimos três dias de conversas no {{provider}}, neste computador com o seu próprio {{provider}}. Nada vai para os servidores do Drifty, e só o começo e o fim de cada mensagem são lidos.",
+  "brief.noticeOk": "Entendi",
 };
 
 export const MORNING_BRIEF_ZHHANS: Record<MorningBriefKey, string> = {
@@ -271,5 +285,7 @@ export const MORNING_BRIEF_ZHHANS: Record<MorningBriefKey, string> = {
   "brief.madeWith": "由 {{provider}} 于 {{time}} 生成",
   "brief.earlier": "之前几天",
   "brief.sshFailed": "无法读取 {{host}} 上的对话。",
+  "brief.notice": "根据你昨天的活动和最近三天的 {{provider}} 对话，在这台电脑上用你自己的 {{provider}} 生成。不会发送到 Drifty 的服务器，每条消息只读取开头和结尾。",
+  "brief.noticeOk": "知道了",
 };
 

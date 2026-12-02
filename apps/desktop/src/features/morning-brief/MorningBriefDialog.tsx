@@ -105,13 +105,19 @@ export type MorningBriefDialogProps = {
 export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogProps) {
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
-  useModalDismiss(onClose);
-  const overlayDismiss = useOverlayDismiss(onClose);
+  // Closing the list counts as reading its one-time note.
+  const close = () => {
+    if (controller.noticePending) controller.dismissNotice();
+    onClose();
+  };
+  useModalDismiss(close);
+  const overlayDismiss = useOverlayDismiss(close);
   const [turnedOff, setTurnedOff] = useState(false);
   const [showEarlier, setShowEarlier] = useState(false);
+  const showNotice = controller.noticePending && controller.state.consent !== "off";
   const { brief, provider, state } = controller;
   const providerName = provider ? PROVIDER_NAMES[provider] : "Codex";
-  const intro = state.consent !== "on";
+  const intro = state.consent !== "on" && !controller.defaultOn;
   const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
   const earlier = state.days.filter((day) => day.day !== controller.today && day.items.length > 0).slice(0, 6);
 
@@ -127,7 +133,7 @@ export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogPr
         aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
       >
-        <ModalCloseButton label={t("brief.close")} onClick={onClose} />
+        <ModalCloseButton label={t("brief.close")} onClick={close} />
         <div className="auth-modal__header morning-brief__header">
           <h2 id={titleId}>
             {intro ? t("brief.intro.title") : t("brief.title")}
@@ -143,7 +149,7 @@ export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogPr
             {controller.available ? (
               <div className="morning-brief__intro-actions">
                 <button type="button" className="modal-btn modal-btn--primary" onClick={controller.enable}>{t("brief.intro.enable")}</button>
-                <button type="button" className="modal-btn modal-btn--ghost" onClick={() => { controller.later(); onClose(); }}>{t("brief.intro.later")}</button>
+                <button type="button" className="modal-btn modal-btn--ghost" onClick={() => { controller.later(); close(); }}>{t("brief.intro.later")}</button>
               </div>
             ) : (
               <p className="morning-brief__status" role="status">{t("brief.needsCli")}</p>
@@ -153,6 +159,15 @@ export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogPr
           <p className="morning-brief__status" role="status">{t("brief.turnedOff")}</p>
         ) : (
           <div className="morning-brief__body">
+            {showNotice ? (
+              <div className="morning-brief__notice" role="note">
+                <p>{t("brief.notice", { provider: providerName })}</p>
+                <div className="morning-brief__notice-actions">
+                  <button type="button" className="modal-btn modal-btn--secondary" onClick={controller.dismissNotice}>{t("brief.noticeOk")}</button>
+                  <button type="button" className="morning-brief__link" onClick={() => { controller.turnOff(); setTurnedOff(true); }}>{t("brief.turnOff")}</button>
+                </div>
+              </div>
+            ) : null}
             {brief ? <BriefList brief={brief} controller={controller} /> : controller.error ? (
               <div className="morning-brief__status" role="alert">
                 <p>{t("brief.failed")}</p>

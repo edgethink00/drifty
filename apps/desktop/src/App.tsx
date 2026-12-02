@@ -8396,7 +8396,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     () => ({ includeAiClassifications: showAiClassificationImpact, includeBuiltInHeuristics: allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, categoryProductivity, deletedCategories }),
     [categoryProductivity, deletedCategories, allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, showAiClassificationImpact],
   );
-  const morningBrief = useMorningBrief({ startOfDayMinutes, language: localization.effectiveLanguage });
+  const morningBrief = useMorningBrief({ startOfDayMinutes, language: localization.effectiveLanguage, classificationProvider: localAiSetup.provider });
   const achievements = useAchievements({
     enabled: hasLoadedOnce && !shouldBlockLocalTrackerAccess && !preparingFirstDay,
     todayDay,

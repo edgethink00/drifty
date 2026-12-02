@@ -48,10 +48,45 @@ function readPreferredConnection(): string | null {
   try { return globalThis.localStorage?.getItem(CHAT_CONNECTION_KEY) ?? null; } catch { return null; }
 }
 
-function previewMode(): "intro" | "brief" | null {
+/** The CLI the person already connected in Drifty itself: Chat's, else classification's. */
+export function connectedBriefProvider(chatPreference: string | null, classificationProvider: string | null | undefined): ChatProvider | null {
+  if (chatPreference === "codex" || chatPreference === "claude") return chatPreference;
+  if (classificationProvider === "codex_cli") return "codex";
+  if (classificationProvider === "claude_cli") return "claude";
+  return null;
+}
+
+export type BriefPlan = {
+  readonly provider: ChatProvider | null;
+  /** On without a choice, because the person already sends Drifty's records to this CLI. */
+  readonly defaultOn: boolean;
+  readonly enabled: boolean;
+};
+
+/**
+ * Someone who connected Codex or Claude Code in Drifty (Chat or classification) already
+ * sends their records to that CLI, so the brief is on for them until they turn it off, and
+ * reads only that CLI's own threads: a Claude Code conversation never goes to Codex, or the
+ * other way round, without a choice. Anyone else turns it on in the introduction.
+ */
+export function planMorningBrief(
+  consent: BriefState["consent"],
+  status: ChatRuntimeStatus | null,
+  chatPreference: string | null,
+  classificationProvider: string | null | undefined,
+): BriefPlan {
+  const connected = connectedBriefProvider(chatPreference, classificationProvider);
+  if (consent === null && connected && pickBriefProvider(status, connected) === connected) {
+    return { provider: connected, defaultOn: true, enabled: true };
+  }
+  const provider = pickBriefProvider(status, connected);
+  return { provider, defaultOn: false, enabled: consent === "on" && provider !== null };
+}
+
+function previewMode(): "intro" | "default" | "brief" | null {
   if (!shouldUsePreviewData()) return null;
   const value = new URLSearchParams(globalThis.location?.search ?? "").get("briefPreview");
-  return value === "intro" ? "intro" : "brief";
+  return value === "intro" ? "intro" : value === "default" ? "default" : "brief";
 }
 
 export function briefDayLabel(day: string, language: DisplayLanguage): string {
@@ -66,6 +101,10 @@ export type MorningBriefController = {
   /** A signed-in Codex or Claude Code CLI is on this computer. */
   readonly available: boolean;
   readonly provider: ChatProvider | null;
+  /** On by default (see planMorningBrief); the list then explains itself the first time. */
+  readonly defaultOn: boolean;
+  /** The one-time note about what the default-on list read has not been shown yet. */
+  readonly noticePending: boolean;
   readonly state: BriefState;
   readonly today: string;
   readonly brief: BriefDay | null;
@@ -77,6 +116,8 @@ export type MorningBriefController = {
   readonly later: () => void;
   readonly turnOff: () => void;
   readonly retry: () => void;
+  /** Records the default-on note as read, so it shows once. */
+  readonly dismissNotice: () => void;
   readonly markOpened: (source: "automatic" | "sidebar") => void;
   readonly setFeedback: (day: string, position: number, feedback: BriefFeedback | null) => void;
   readonly reportCopy: (position: number) => void;
@@ -86,18 +127,25 @@ export type MorningBriefController = {
 type Options = {
   readonly startOfDayMinutes: number;
   readonly language: DisplayLanguage;
+  /** Classification's provider setting (localAiSetup.provider), e.g. "codex_cli". */
+  readonly classificationProvider?: string | null;
   readonly client?: ChatClient;
 };
 
-export function useMorningBrief({ startOfDayMinutes, language, client: injectedClient }: Options): MorningBriefController {
+export function useMorningBrief({ startOfDayMinutes, language, classificationProvider, client: injectedClient }: Options): MorningBriefController {
   const preview = useMemo(previewMode, []);
   const client = useMemo(() => injectedClient ?? createChatClient(), [injectedClient]);
   const [today, setToday] = useState(() => logicalTodayIsoDate(startOfDayMinutes));
   const [state, setState] = useState<BriefState>(() => {
     if (preview === "intro") return { consent: null, introShownOn: null, days: [], attempts: null };
-    if (preview === "brief") {
+    if (preview === "brief" || preview === "default") {
       const day = logicalTodayIsoDate(startOfDayMinutes);
-      return { consent: "on", introShownOn: day, days: [previewBriefDay(day, shiftIsoDate(day, -1), language)], attempts: null };
+      return {
+        consent: preview === "default" ? null : "on",
+        introShownOn: preview === "default" ? null : day,
+        days: [previewBriefDay(day, shiftIsoDate(day, -1), language)],
+        attempts: null,
+      };
     }
     return loadBriefState();
   });
@@ -131,7 +179,11 @@ export function useMorningBrief({ startOfDayMinutes, language, client: injectedC
     return () => { window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
   }, [refresh]);
 
-  const provider = preview ? "codex" : pickBriefProvider(status, readPreferredConnection());
+  const plan: BriefPlan = preview
+    ? { provider: "codex", defaultOn: preview === "default", enabled: preview !== "intro" }
+    : planMorningBrief(state.consent, status, readPreferredConnection(), classificationProvider);
+  const provider = plan.provider;
+  const defaultOn = plan.defaultOn;
   const brief = briefForDay(state, today);
 
   const run = useCallback((force: boolean) => {
@@ -143,7 +195,10 @@ export function useMorningBrief({ startOfDayMinutes, language, client: injectedC
     update((current) => withAttempt(current, today));
     const sshHosts = loadSshAgentSources().map((source) => source.host);
     void generateMorningBrief(
-      { today, startOfDayMinutes, provider, language, sourceDayLabel: briefDayLabel(shiftIsoDate(today, -1), language), sshHosts },
+      {
+        today, startOfDayMinutes, provider, language, sourceDayLabel: briefDayLabel(shiftIsoDate(today, -1), language), sshHosts,
+        ...(defaultOn ? { apps: [provider] } : {}),
+      },
       { client, getTimeline: (range) => trackerClient.getTimeline(range), readThreads: readRecentAgentThreads },
     ).then((made) => {
       update((current) => withBriefDay(current, made));
@@ -161,23 +216,25 @@ export function useMorningBrief({ startOfDayMinutes, language, client: injectedC
       runningRef.current = false;
       setRunning(false);
     });
-  }, [client, language, preview, provider, startOfDayMinutes, state, today, update]);
+  }, [client, defaultOn, language, preview, provider, startOfDayMinutes, state, today, update]);
 
   useEffect(() => {
-    if (state.consent === "on" && !brief && !error) run(false);
-  }, [brief, error, run, state.consent]);
+    if (plan.enabled && !brief && !error) run(false);
+  }, [brief, error, plan.enabled, run]);
 
   const autoOpen: MorningBriefAutoOpen = !provider
     ? null
-    : state.consent === null && state.introShownOn === null
+    : !defaultOn && state.consent === null && state.introShownOn === null
       ? "intro"
-      : state.consent === "on" && brief?.status === "ready" && brief.items.length > 0 && !brief.seenAt
+      : plan.enabled && brief?.status === "ready" && brief.items.length > 0 && !brief.seenAt
         ? "brief"
         : null;
 
   return {
     available: provider !== null,
     provider,
+    defaultOn,
+    noticePending: defaultOn && state.noticeSeen !== true,
     state,
     today,
     brief,
@@ -198,6 +255,7 @@ export function useMorningBrief({ startOfDayMinutes, language, client: injectedC
       capturePostHogEvent("morning_brief", { action: "turned_off" });
     },
     retry: () => run(true),
+    dismissNotice: () => update((current) => ({ ...current, noticeSeen: true })),
     markOpened: (source) => {
       if (state.consent === null) update((current) => ({ ...current, introShownOn: current.introShownOn ?? today }));
       if (brief) update((current) => withSeen(current, today, new Date().toISOString()));

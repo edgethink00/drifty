@@ -39,6 +39,8 @@ export type BriefRunInput = {
   readonly language: DisplayLanguage;
   readonly sourceDayLabel: string;
   readonly sshHosts: readonly string[];
+  /** Only threads from these apps; absent reads both Codex and Claude Code. */
+  readonly apps?: readonly ("codex" | "claude")[];
 };
 
 function failureCode(text: string): BriefErrorCode {
@@ -57,10 +59,13 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
   const now = deps.now ?? (() => new Date());
   const sourceDay = shiftIsoDate(input.today, -1);
   const sinceMs = logicalDayStartMs(shiftIsoDate(input.today, -BRIEF_LOOKBACK_DAYS), input.startOfDayMinutes);
-  const [segments, threadResult] = await Promise.all([
+  const [segments, allThreads] = await Promise.all([
     deps.getTimeline(getLogicalDayRange(sourceDay, sourceDay, input.startOfDayMinutes)).catch(() => [] as readonly ActivitySegment[]),
     deps.readThreads(sinceMs, input.sshHosts),
   ]);
+  const threadResult = input.apps
+    ? { ...allThreads, threads: allThreads.threads.filter((thread) => input.apps?.includes(thread.app)) }
+    : allThreads;
   const failedHosts = threadResult.sources.filter((source) => !source.ok).map((source) => source.host);
   const activity = summarizeBriefActivity(segments);
   const base = {

@@ -60,3 +60,27 @@ describe("morning brief run", () => {
   });
 });
 
+
+describe("morning brief run on by default", () => {
+  it("reads only the threads of the CLI that writes the list", async () => {
+    const mixed: AgentThreadsResult = {
+      threads: [
+        { ...THREADS.threads[0], id: "c1", app: "claude", title: "Claude thread" },
+        { ...THREADS.threads[0], id: "x1", app: "codex", title: "Codex thread" },
+      ],
+      sources: [],
+    };
+    const send = vi.fn<ChatClient["send"]>(async (_, line) => {
+      line(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "{\"next\": []}" } }));
+      line("{\"type\":\"turn.completed\"}");
+      return { code: 0, cancelled: false, stderrTail: "" };
+    });
+    const brief = await generateMorningBrief({ ...input, apps: ["codex"] }, { client: client(send), getTimeline: async () => [], readThreads: async () => mixed });
+    expect(send.mock.calls[0][0].prompt).toContain("Codex thread");
+    expect(send.mock.calls[0][0].prompt).not.toContain("Claude thread");
+    expect(brief.threadCount).toBe(1);
+    const onlyClaude = await generateMorningBrief({ ...input, apps: ["codex"] }, { client: client(send), getTimeline: async () => [], readThreads: async () => ({ threads: [mixed.threads[0]], sources: [] }) });
+    expect(onlyClaude.status).toBe("no_threads");
+  });
+});
+

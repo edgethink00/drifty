@@ -78,6 +78,8 @@ export type BriefState = {
   readonly consent: BriefConsent;
   /** The day the introduction opened by itself, so it does so only once. */
   readonly introShownOn: string | null;
+  /** The one-time note on a list that is on by default was read or closed. */
+  readonly noticeSeen?: boolean;
   /** Newest first. */
   readonly days: readonly BriefDay[];
   readonly attempts: { readonly day: string; readonly count: number } | null;
