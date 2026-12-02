@@ -64,8 +64,20 @@ function previewShotBase(): string | null {
 const PREVIEW_LOOKS: readonly { readonly apps: readonly string[]; readonly file: string; readonly window: string }[] = [
   { apps: ["Google Chrome", "Visual Studio Code"], file: "1.jpg", window: "notification/src/lib.rs · GitHub" },
   { apps: ["Safari"], file: "2.jpg", window: "Pricing › drifty" },
-  { apps: ["Arc"], file: "3.jpg", window: "Issues · sync conflict · GitHub" },
+  { apps: ["Firefox", "Mail"], file: "3.jpg", window: "Issues · sync conflict · GitHub" },
 ];
+
+/**
+ * Real app icons for design review only: on the dev server, ?briefIcons=<folder URL>
+ * points at <app-name>.png files. The app itself shows the icons it already loaded.
+ */
+export function previewAppIcons(): Readonly<Record<string, string>> {
+  if (typeof window === "undefined" || !import.meta.env.DEV) return {};
+  const base = new URLSearchParams(window.location.search).get("briefIcons");
+  if (!base) return {};
+  const apps = [...new Set(PREVIEW_LOOKS.flatMap((look) => look.apps))];
+  return Object.fromEntries(apps.map((app) => [app, base.replace(/\/?$/, "/") + app.toLowerCase().replace(/\s+/g, "-") + ".png"]));
+}
 
 /** Where each preview thread last moved on the source day, its apps and, for review, a real screenshot. */
 function withPreviewTimes(items: BriefDay["items"], sourceDay: string): BriefDay["items"] {

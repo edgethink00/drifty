@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { ModalCloseButton } from "../../components/ModalCloseButton";
 import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
@@ -8,6 +8,7 @@ import { BriefHeader, BriefIntro, Evidence, FeedbackButtons, PROVIDER_NAMES, Pro
 import type { MorningBriefController } from "./useMorningBrief";
 import { BriefLayoutView, ItemLead, ScreenShot, resolveBriefLayout, useContentPanelRect, type AppIconLookup } from "./MorningBriefLayouts";
 import type { BriefDay, BriefItem } from "./briefTypes";
+import { previewAppIcons } from "./briefFixture";
 import "./morningBrief.css";
 
 function Detail({ day, item, position, total, controller, icons }: { readonly day: BriefDay; readonly item: BriefItem; readonly position: number; readonly total: number; readonly controller: MorningBriefController; readonly icons: AppIconLookup }) {
@@ -85,7 +86,8 @@ export type MorningBriefDialogProps = {
 };
 
 /** The morning brief: the introduction until it is on, then today's list beside the chosen task. */
-export function MorningBriefDialog({ controller, onClose, appIcons = {} }: MorningBriefDialogProps) {
+export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons = {} }: MorningBriefDialogProps) {
+  const appIcons = useMemo(() => ({ ...loadedIcons, ...previewAppIcons() }), [loadedIcons]);
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
   // Closing the list counts as reading its one-time note.

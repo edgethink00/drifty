@@ -102,13 +102,14 @@ export type BriefLayoutProps = {
 
 export type AppIconLookup = Readonly<Record<string, string | null>>;
 
-/** The item's main app icon, or its number when no app was cited. */
+/** The item's main app icon, with a second app tucked into its corner, or its number when no app was cited. */
 export function ItemLead({ item, position, icons }: { readonly item: BriefItem; readonly position: number; readonly icons: AppIconLookup }) {
-  const app = item.apps?.[0];
+  const [app, second] = item.apps ?? [];
   if (!app) return <span className="morning-brief__num">{position}</span>;
   return (
-    <span className="mb-app" title={app}>
+    <span className="mb-app" title={[app, second].filter(Boolean).join(" · ")}>
       <AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" />
+      {second ? <span className="mb-app__second"><AppGlyph appName={second} iconSrc={icons[second] ?? null} size="sm" /></span> : null}
     </span>
   );
 }

@@ -1460,6 +1460,7 @@
 /* ---- Visuals: app icons and the screen where the work stopped ---- */
 
 .mb-app {
+  position: relative;
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -1770,4 +1771,28 @@
 
 .morning-brief[data-frame="cover"] .morning-brief__rail {
   background: transparent;
+}
+
+.mb-app__second {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+
+.mb-app__second .app-icon,
+.mb-app__second .app-glyph {
+  width: 16px;
+  height: 16px;
+  font-size: var(--text-2xs);
+}
+
+.mb-window__icon .app-icon {
+  width: calc(var(--space-7) + var(--space-1));
+  height: calc(var(--space-7) + var(--space-1));
 }
