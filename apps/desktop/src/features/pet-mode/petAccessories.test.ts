@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  PET_ACCESSORY_STORAGE_KEY,
+  availablePetAccessories,
+  parsePetAccessoryChoice,
+  petAccessoryMenuState,
+  resolvePetAccessory,
+  resolveShownPetAccessory,
+  savePetAccessory,
+  usePetAccessory,
+} from "./petAccessories";
+
+const december = new Date(2026, 11, 2, 12);
+const nextDecember = new Date(2027, 11, 1, 9);
+const january = new Date(2027, 0, 1, 0, 0);
+
+describe("pet accessories", () => {
+  beforeEach(() => window.localStorage.clear());
+  afterEach(() => vi.useRealTimers());
+
+  it("wears the santa hat through December in local time and nothing outside it", () => {
+    expect(availablePetAccessories(december)).toEqual(["santa-hat"]);
+    expect(resolvePetAccessory(null, december)).toBe("santa-hat");
+    expect(resolvePetAccessory(null, new Date(2026, 11, 31, 23, 59))).toBe("santa-hat");
+    expect(availablePetAccessories(january)).toEqual([]);
+    expect(resolvePetAccessory(null, january)).toBeNull();
+    expect(resolvePetAccessory(null, new Date(2026, 10, 30, 23, 59))).toBeNull();
+  });
+
+  it("remembers taking the hat off for the rest of the season only", () => {
+    savePetAccessory(null, december);
+    expect(resolveShownPetAccessory(december)).toBeNull();
+    expect(resolveShownPetAccessory(new Date(2026, 11, 28))).toBeNull();
+    expect(resolveShownPetAccessory(january)).toBeNull();
+    // A new December starts with the hat on again.
+    expect(resolveShownPetAccessory(nextDecember)).toBe("santa-hat");
+    savePetAccessory("santa-hat", december);
+    expect(resolveShownPetAccessory(december)).toBe("santa-hat");
+  });
+
+  it("ignores unreadable stored choices", () => {
+    expect(parsePetAccessoryChoice("{")).toBeNull();
+    expect(parsePetAccessoryChoice(JSON.stringify({ id: "crown", season: "christmas-2026" }))).toBeNull();
+    window.localStorage.setItem(PET_ACCESSORY_STORAGE_KEY, "not json");
+    expect(resolveShownPetAccessory(december)).toBe("santa-hat");
+  });
+
+  it("offers the pet menu toggle only while an item can be worn", () => {
+    expect(petAccessoryMenuState(december)).toEqual({ id: "santa-hat", worn: true });
+    savePetAccessory(null, december);
+    expect(petAccessoryMenuState(december)).toEqual({ id: "santa-hat", worn: false });
+    expect(petAccessoryMenuState(january)).toBeNull();
+  });
+
+  it("follows choices made in this window and in other windows", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(december);
+    const { result } = renderHook(() => usePetAccessory());
+    expect(result.current[0]).toEqual({ shown: "santa-hat", available: ["santa-hat"] });
+    act(() => result.current[1](null));
+    expect(result.current[0].shown).toBeNull();
+    act(() => {
+      window.localStorage.setItem(PET_ACCESSORY_STORAGE_KEY, JSON.stringify({ id: "santa-hat", season: "christmas-2026" }));
+      window.dispatchEvent(new StorageEvent("storage", { key: PET_ACCESSORY_STORAGE_KEY }));
+    });
+    expect(result.current[0].shown).toBe("santa-hat");
+  });
+});

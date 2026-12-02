@@ -12,6 +12,7 @@ import {
   type PetModeSize,
 } from "../pet-mode/petModeData";
 import { usePetPresenceMode, type PetPresenceMode } from "../pet-mode/petPresenceMode";
+import { usePetAccessory, type PetAccessoryId } from "../pet-mode/petAccessories";
 import { clipPetName, normalizePetName, usePetName } from "../pet-mode/petName";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { TranslationKey } from "../localization/translations";
@@ -90,8 +91,48 @@ export function PetSettings({
       </div>
       {/* Keep appearance editable so the dormant preview can still be dressed. */}
       <PetCoatPicker value={coat} onChange={onCoatChange} />
+      <PetAccessoryRow />
       <PetSizePicker value={size} onChange={onSizeChange} />
     </>
+  );
+}
+
+const PET_ACCESSORY_LABEL_KEYS: Readonly<Record<PetAccessoryId, TranslationKey>> = {
+  "santa-hat": "settings.pet.accessoryNames.santa-hat",
+};
+
+/**
+ * Seasonal items sit right under the skin they are worn over. The row exists
+ * only while something can be worn; the preview above shows the choice.
+ */
+function PetAccessoryRow() {
+  const { t } = useLocalization();
+  const [{ shown, available }, setAccessory] = usePetAccessory();
+  if (available.length === 0) return null;
+  const options: readonly (PetAccessoryId | null)[] = [null, ...available];
+  return (
+    <div data-setting-id="settings.pet.accessory" className="settings-row settings-row--pet-accessory">
+      <div>
+        <div className="lbl">{t("settings.pet.accessory")}</div>
+        <div className="desc">{t("settings.pet.accessoryDescription")}</div>
+      </div>
+      <div className="ctrl">
+        <div className="settings-mode-switch settings-mode-switch--compact" role="radiogroup" aria-label={t("settings.pet.accessory")}>
+          {options.map((id) => (
+            <button
+              key={id ?? "none"}
+              type="button"
+              className={`settings-mode-option${id === shown ? " is-active" : ""}`}
+              role="radio"
+              aria-checked={id === shown}
+              onClick={() => setAccessory(id)}
+            >
+              <span>{id ? t(PET_ACCESSORY_LABEL_KEYS[id]) : t("settings.pet.accessoryNone")}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 

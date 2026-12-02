@@ -51,6 +51,7 @@ import {
 import { usePetTimedPauseSleep } from "./usePetTimedPauseSleep";
 import { usePetFocusBreakSleep } from "./usePetFocusBreakSleep";
 import { openNativePetModeMenu, openNativePetTurnOffSuggestionMenu } from "./petModeNativeMenu";
+import { petAccessoryMenuState, savePetAccessory, usePetAccessory } from "./petAccessories";
 import { resolveInitialDisplayLanguage } from "../localization/languagePreference";
 import { preloadPetModeHitRegions, stagePetModeHitRegionTransition } from "./petModeHitRegions";
 import { getPetModeRenderSize, getPetModeSceneStyle } from "./petModeRenderGeometry";
@@ -232,6 +233,7 @@ export function PetModeWindowApp() {
   const heldSleepFacingRef = useRef<"left" | "right" | null>(null);
   const initialPhase: PetModeCatPhase = timedPauseUntil !== null ? "sleep" : initialAppearance.phase;
   const [shownCoat, setShownCoat] = useState(resolvePetModeCoatShown);
+  const [{ shown: shownAccessory }] = usePetAccessory();
   const [phase, setPhase] = useState<PetModeCatPhase>(initialPhase);
   const [dragPickupPose, setDragPickupPose] = useState<PetModeRestPose>("idle");
   const [dragReleasePose, setDragReleasePose] = useState<PetModeRestPose>("idle");
@@ -3152,9 +3154,11 @@ export function PetModeWindowApp() {
         }
         void triggerNativePetVisibilityAction("turnOff").catch(() => undefined);
       },
+      onAccessoryChange: savePetAccessory,
     }, {
       language: resolveInitialDisplayLanguage(),
       presenceMode: presenceModeRef.current,
+      accessory: petAccessoryMenuState(),
     }).catch(() => undefined).finally(() => {
       if (pendingTurnOffSuggestionRef.current) {
         pendingTurnOffSuggestionRef.current = false;
@@ -3263,6 +3267,7 @@ export function PetModeWindowApp() {
         >
           <PetModeCat
             coat={shownCoat}
+            accessory={shownAccessory}
             suspended={!petModeEnabled || !petVisible}
             phase={phase}
             facing={facing}

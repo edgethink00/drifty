@@ -1299,6 +1299,13 @@
   grid-template-columns: repeat(4, minmax(3rem, 1fr));
 }
 
+/* One column per item plus None, however many the season offers. */
+.content--settings .settings-row--pet-accessory .settings-mode-switch--compact {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(4.5rem, 1fr);
+}
+
 /* With the description gone this row is a label and a wide control, so let the
    picker claim the space the copy used to take. */
 .content--settings .settings-row--pet-coat .ctrl {

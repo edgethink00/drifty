@@ -5,6 +5,7 @@ import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import { PET_OUTING_PREFERENCE_STORAGE_KEY } from "../pet-mode/petOutingPreference";
 import { PET_PRESENCE_MODE_STORAGE_KEY } from "../pet-mode/petPresenceMode";
 import { PET_NAME_STORAGE_KEY } from "../pet-mode/petName";
+import { PET_ACCESSORY_STORAGE_KEY } from "../pet-mode/petAccessories";
 import type { AutoCloseMode } from "../focus-session/focusSession";
 import { PetSettingsSection } from "./PetSettingsSection";
 
@@ -124,5 +125,26 @@ describe("PetSettingsSection", () => {
     fireEvent.change(field, { target: { value: "" } });
     fireEvent.blur(field);
     expect(window.localStorage.getItem(PET_NAME_STORAGE_KEY)).toBeNull();
+  });
+
+  it("offers the santa hat under the skin only in December and keeps the choice for the season", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 2, 12));
+      const { unmount, container } = renderPet();
+      const row = screen.getByRole("radiogroup", { name: "액세서리" });
+      expect(container.querySelector("[data-setting-id='settings.pet.coat'] + [data-setting-id='settings.pet.accessory']")).not.toBeNull();
+      expect(screen.getByRole("radio", { name: "산타 모자" }).getAttribute("aria-checked")).toBe("true");
+      fireEvent.click(screen.getByRole("radio", { name: "없음" }));
+      expect(JSON.parse(window.localStorage.getItem(PET_ACCESSORY_STORAGE_KEY) ?? "null")).toEqual({ id: null, season: "christmas-2026" });
+      expect(row.querySelector("[aria-checked='true']")?.textContent).toBe("없음");
+      unmount();
+
+      vi.setSystemTime(new Date(2027, 0, 1, 0, 0));
+      renderPet();
+      expect(screen.queryByRole("radiogroup", { name: "액세서리" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

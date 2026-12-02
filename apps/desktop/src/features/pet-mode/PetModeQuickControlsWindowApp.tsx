@@ -11,6 +11,7 @@ import {
   resolveInitialAutomaticCloseOverride,
 } from "../companion/automaticCloseOverride";
 import { openNativeAutomaticCloseMenu, openNativePetModeMenu } from "./petModeNativeMenu";
+import { petAccessoryMenuState, savePetAccessory } from "./petAccessories";
 import { persistPetPresenceMode, usePetPresenceMode } from "./petPresenceMode";
 import {
   listenToNativePetQuickControlsState,
@@ -310,7 +311,8 @@ export function PetModeQuickControlsWindowApp() {
           onHideForOneHour: handleHideOneHour,
           onPresenceModeChange: persistPetPresenceMode,
           onTurnOffPet: handleTurnOffPet,
-        }, { language, presenceMode }));
+          onAccessoryChange: savePetAccessory,
+        }, { language, presenceMode, accessory: petAccessoryMenuState() }));
   }, [handleHideOneHour, handleQuickControlsAction, handleTurnOffPet, language, presenceMode, runNativeMenu]);
 
   const handleOpenAutomaticCloseMenu = useCallback(() => {
