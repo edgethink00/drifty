@@ -757,7 +757,7 @@ const LazyChatPage = lazy(async () => ({ default: (await import("./features/chat
 const LazyHomeV2Page = lazy(async () => ({ default: (await import("./features/home/HomeV2Page")).HomeV2Page }));
 // Dev-server review only (?yourDayVoice=y1|y2|y3, owner request 2026-12-02): Drifty's sentence on Your Day instead of a separate Home.
 const LazyYourDayVoice = lazy(async () => ({ default: (await import("./features/home/YourDayVoice")).YourDayVoice }));
-const YOUR_DAY_VOICE_PREVIEW = import.meta.env.DEV && typeof window !== "undefined" ? (["y1", "y2", "y3"] as const).find((value) => value === new URLSearchParams(window.location.search).get("yourDayVoice")) ?? null : null;
+const YOUR_DAY_VOICE_PREVIEW = import.meta.env.DEV && typeof window !== "undefined" ? (["y1", "y2", "y3", "c1", "c3", "c4"] as const).find((value) => value === new URLSearchParams(window.location.search).get("yourDayVoice")) ?? null : null;
 const YOUR_DAY_VOICE_CLOCK = import.meta.env.DEV && typeof window !== "undefined" ? (/^\d{1,2}:\d{2}$/.test(new URLSearchParams(window.location.search).get("homeAt") ?? "") ? new URLSearchParams(window.location.search).get("homeAt") : null) : null;
 const LazyHomeNavItem = lazy(async () => ({ default: (await import("./features/home/HomeV2Page")).HomeNavItem }));
 const LazyChatNavItem = lazy(async () => ({ default: (await import("./features/chat/ChatPage")).ChatNavItem }));
@@ -12669,7 +12669,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             weekProjectWindowAssignments={dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.windowAssignments : undefined}
             focusDriftSection={focusDriftSection}
             dayVoice={YOUR_DAY_VOICE_PREVIEW && selectedDay === logicalTodayIsoDate(startOfDayMinutes) ? {
-              placement: YOUR_DAY_VOICE_PREVIEW,
+              placement: YOUR_DAY_VOICE_PREVIEW === "c4" ? "y2" : YOUR_DAY_VOICE_PREVIEW === "c1" || YOUR_DAY_VOICE_PREVIEW === "c3" ? "y1" : YOUR_DAY_VOICE_PREVIEW,
               node: (
                 <Suspense fallback={null}>
                   <LazyYourDayVoice

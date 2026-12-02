@@ -5,6 +5,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { topCard, type HomeLang } from "./homeCards";
 import { VoiceDetail, voiceCopy } from "./homeVoice";
 import { useHomeModel, type HomeModelInputs } from "./useHomeModel";
+import { ConceptMarks, ConceptMoment, ConceptSheet } from "./voiceConcepts";
 import "./home-ds.css";
 import "./your-day-voice.css";
 
@@ -16,17 +17,20 @@ import "./your-day-voice.css";
  * a line under the page title. Dev-server preview only (?yourDayVoice=…).
  */
 
-export type YourDayVoicePlacement = "y1" | "y2" | "y3";
-export const YOUR_DAY_VOICE_PLACEMENTS: readonly YourDayVoicePlacement[] = ["y1", "y2", "y3"];
+export type YourDayVoicePlacement = "y1" | "y2" | "y3" | "c1" | "c3" | "c4";
+export const YOUR_DAY_VOICE_PLACEMENTS: readonly YourDayVoicePlacement[] = ["y1", "y2", "y3", "c1", "c3", "c4"];
 
-export function YourDayVoice({ placement, appIcons, onAsk, ...inputs }: HomeModelInputs & {
-  readonly placement: YourDayVoicePlacement; readonly appIcons: AppIconMap; readonly onAsk: (q: string) => void;
+export function YourDayVoice({ placement, appIcons, onAsk, onOpenDay = () => undefined, ...inputs }: HomeModelInputs & {
+  readonly placement: YourDayVoicePlacement; readonly appIcons: AppIconMap; readonly onAsk: (q: string) => void; readonly onOpenDay?: () => void;
 }) {
   const { effectiveLanguage } = useLocalization();
   const lang: HomeLang = effectiveLanguage === "ko" ? "ko" : "en";
   const model = useHomeModel(inputs);
   const [open, setOpen] = useState(false);
   if (!model || model === "failed") return null;
+  if (placement === "c1") return <ConceptMoment model={model} lang={lang} appIcons={appIcons} onAsk={onAsk} onOpenDay={onOpenDay} />;
+  if (placement === "c3") return <ConceptSheet model={model} lang={lang} appIcons={appIcons} onAsk={onAsk} />;
+  if (placement === "c4") return <ConceptMarks model={model} lang={lang} appIcons={appIcons} onAsk={onAsk} />;
   const c = voiceCopy(lang);
   const card = topCard(model, lang);
   const dialog = (

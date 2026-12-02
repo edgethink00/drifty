@@ -4,6 +4,7 @@ import type { CompactHistoryLoad, CompactHistoryRange } from "../dashboard/compa
 import { useLocalization } from "../localization/LocalizationContext";
 import type { AchievementItem } from "../achievements/useAchievements";
 import { useHomeModel } from "./useHomeModel";
+import { ConceptChat, ConceptFeed } from "./voiceConcepts";
 import type { HomeLang } from "./homeCards";
 import { FlowDsHome } from "./homeFlowDs";
 import { F7Home, F7_CONTENTS, F7_TONES, type F7Content, type F7Tone } from "./homeF7";
@@ -32,6 +33,12 @@ function previewVoice(): VoiceVariant {
   if (typeof window === "undefined") return "q";
   const voice = new URLSearchParams(window.location.search).get("homeVoice") as VoiceVariant | null;
   return voice && VOICE_VARIANTS.includes(voice) ? voice : "q";
+}
+
+function previewConcept(): "c2" | "c5" | null {
+  if (typeof window === "undefined") return null;
+  const concept = new URLSearchParams(window.location.search).get("homeConcept");
+  return concept === "c2" || concept === "c5" ? concept : null;
 }
 
 function previewStory(): StoryVariant | null {
@@ -78,6 +85,7 @@ export function HomeV2Page({ loadHistory, recentSegments, classificationOptions,
   const voice = useMemo(previewVoice, []);
   const story = useMemo(previewStory, []);
   const layout = useMemo(previewLayout, []);
+  const concept = useMemo(previewConcept, []);
   const tone = useMemo(previewTone, []);
   const content = useMemo(previewContent, []);
   const model = useHomeModel({ loadHistory, recentSegments, classificationOptions, startOfDayMinutes, goalHours, clock });
@@ -85,6 +93,8 @@ export function HomeV2Page({ loadHistory, recentSegments, classificationOptions,
   if (!model || model === "failed") {
     return <div className="page hf"><p className="hf-sub">{model === "failed" ? COPY[lang].failed : COPY[lang].loading}</p></div>;
   }
+  if (concept === "c2") return <ConceptChat model={model} lang={lang} appIcons={appIcons} onAsk={onAsk} />;
+  if (concept === "c5") return <ConceptFeed model={model} lang={lang} appIcons={appIcons} onAsk={onAsk} onOpenDay={onOpenDay} />;
   if (layout === "flow7") return <F7Home tone={tone} content={content} model={model} lang={lang} appIcons={appIcons} achievements={achievements} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} onOpenAchievements={onOpenAchievements} onAsk={onAsk} />;
   return <FlowDsHome voice={voice} story={story} model={model} lang={lang} appIcons={appIcons} achievements={achievements} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} onOpenAchievements={onOpenAchievements} onAsk={onAsk} />;
 }
@@ -92,7 +102,7 @@ export function HomeV2Page({ loadHistory, recentSegments, classificationOptions,
 /** The sidebar item for the preview, at the top of the list like the old Home. */
 export function HomeNavItem({ active, collapsed, onOpen }: { readonly active: boolean; readonly collapsed: boolean; readonly onOpen: () => void }) {
   const { effectiveLanguage } = useLocalization();
-  const label = COPY[effectiveLanguage === "ko" ? "ko" : "en"].nav;
+  const label = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("homeConcept") ? "Drifty" : COPY[effectiveLanguage === "ko" ? "ko" : "en"].nav;
   return (
     <button type="button" className={"nav-item" + (active ? " active" : "")} aria-current={active ? "page" : undefined} onClick={onOpen}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={18} height={18} aria-hidden="true">
