@@ -2215,6 +2215,11 @@ def delete_project_anchor(payload: dict):
 
 
 def save_project_assignments(payload: dict):
+    if "correction" in payload:
+        try:
+            return response(True, database().correct_project_assignment(payload["correction"]))
+        except ValueError as exc:
+            return response(False, error=str(exc))
     assignments = payload.get("assignments", [])
     if not isinstance(assignments, list):
         return response(False, error="assignments must be a list")

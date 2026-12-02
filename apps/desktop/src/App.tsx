@@ -10218,6 +10218,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const handleSaveDashboardActivityValues = useCallback(async (
     field: ActivityInspectorAttribute,
     targetValues: readonly ActivityInspectorSegmentValues[],
+    options?: { readonly singleProjectRecord: true },
   ) => {
     if (targetValues.length === 0) throw new Error("No source activity records are available.");
     if (isDashboardDemoReplayActive || (!isPreviewSurface && shouldBlockLocalTrackerAccess)) {
@@ -10227,6 +10228,29 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setError(null);
     try {
       if (field === "project") {
+        if (options?.singleProjectRecord && targetValues.length === 1) {
+          const { segment, projectId } = targetValues[0]!;
+          const result = await trackerClient.correctProjectAssignment({ action: "apply", segmentId: segment.id, projectId });
+          const undo = result.undo;
+          if (result.saved !== 1 || !undo) throw new Error("The project assignment could not be saved.");
+
+          const updateRecord = async (assignment: ProjectAssignmentRecord | null) => {
+            setDashboardProjectAssignmentLoad((current) => current.key === dashboardProjectRangeKey ? {
+              ...current,
+              assignments: [...current.assignments.filter((row) => row.segmentId !== segment.id), ...(assignment ? [assignment] : [])],
+            } : current);
+            await projectClassification.reload().catch(() => undefined);
+          };
+          await updateRecord({
+            segmentId: undo.segmentId, projectId: undo.projectId, source: "manual",
+            confidence: 1, reason: "Manual project correction.", assignedAt: undo.assignedAt,
+          });
+          return async () => {
+            const restored = await trackerClient.correctProjectAssignment({ action: "undo", undo });
+            if (restored.saved !== 1) throw new Error("The project assignment could not be restored.");
+            await updateRecord(undo.previous);
+          };
+        }
         const assignedAt = new Date().toISOString();
         const assignments: ProjectAssignmentRecord[] = targetValues.map(({ projectId, segment }) => ({
           segmentId: segment.id,
@@ -12875,6 +12899,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               setSettingsSection(projectClassificationFeatureEnabled ? "intelligence" : "aiSetup");
             }}
             onOpenTrends={openProjectTrends}
+            onOpenSessionRecord={(segment) => {
+              setHistoryRecordReveal(projectsTrendProjection.sourceSegmentIdBySliceId.get(segment.id) ?? segment.id);
+              selectDay(logicalDayIsoDateForDate(new Date(segment.startedAt), startOfDayMinutes));
+              navigateToTab("dashboard", "Week");
+            }}
             onEditProject={(project) => setCategoryEditorTarget({ group: "project", key: project?.id ?? NEW_PROJECT_KEY })}
             onRunAnalysis={() => requestProjectPassRun()}
             intelligenceLocked={editorIntelligenceLocked}

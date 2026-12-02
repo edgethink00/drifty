@@ -98,6 +98,41 @@ function panelTree(props: Partial<InspectorProps> = {}, {
 }
 
 describe("activity inspector panel", () => {
+  it("saves exactly the chosen source record and uses its dedicated undo", async () => {
+    const extra: ActivitySegment = {
+      ...segment, id: "record-2", windowTitle: "Axis labels", startedAt: "2026-10-17T09:35:00",
+      endedAt: "2026-10-17T09:41:00", durationSeconds: 360,
+    };
+    const restore = vi.fn(async () => undefined);
+    const onSaveValues = vi.fn(async () => restore);
+    const start = Date.parse(segment.startedAt);
+    const end = Date.parse(extra.endedAt);
+    render(panelTree({
+      event: { ...event, projectId: "p1", segmentIds: [segment.id, extra.id] },
+      segments: [segment, extra],
+      projectOptions: [{ id: "p1", name: "Atlas", color: "#557750" }, { id: "p2", name: "Signal", color: "#33557a" }],
+      detailLog: () => ({ runs: [], recordedSeconds: 2160 }),
+      logStretch: { startMs: start, endMs: end, segmentIds: [segment.id, extra.id] },
+      onSaveValues,
+    }));
+    const summary = screen.getByText("Change the project for one record");
+    summary.closest("details")!.open = true;
+    fireEvent.change(screen.getByRole("combobox", { name: "Choose an activity record" }), { target: { value: extra.id } });
+    const project = screen.getByRole("combobox", { name: "Project" });
+    expect((project as HTMLSelectElement).value).toBe("p1");
+    fireEvent.change(project, { target: { value: "p2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save this record" }));
+    await waitFor(() => expect(onSaveValues).toHaveBeenCalledWith("project", [
+      expect.objectContaining({ segment: extra, projectId: "p2" }),
+    ], { singleProjectRecord: true }));
+    const undo = await screen.findByRole("button", { name: /undo.*project/i });
+    expect(screen.getByRole("status").textContent).not.toContain("2 activities");
+    fireEvent.click(undo);
+    await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
+    expect(onSaveValues).toHaveBeenCalledTimes(1);
+  });
+
+
   it("leads with the block's name and lists its activities in time order in the log body", () => {
     const start = Date.parse("2026-10-17T09:00:00");
     const detailLog = vi.fn(() => ({

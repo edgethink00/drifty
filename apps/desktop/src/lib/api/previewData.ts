@@ -15,6 +15,7 @@ import type {
   HourBucket,
   ProductivityLabel,
   Project,
+  ProjectAssignmentCorrection,
   ProjectAssignmentRecord,
   ProjectAssignmentsSaveResult,
   ProjectInput,
@@ -101,7 +102,8 @@ const PREVIEW_PROJECTS: readonly Project[] = [
 ];
 
 const previewClassificationOverrides = new Map<string, Pick<ActivityClassificationRecord, "category" | "productivity">>();
-const previewProjectOverrides = new Map<string, string | null>();
+const previewProjectOverrides = new Map<string, ProjectAssignmentRecord>();
+let previewProjectCorrectionTime = 0;
 const previewDeletedSegmentIds = new Set<string>();
 // Projects added, edited, archived or deleted in the browser preview. They
 // live in memory only and reset on reload, the way the other review edits do.
@@ -416,17 +418,15 @@ export function previewDeleteProject(id: string): { deleted: number } {
 export function previewProjectAssignments(query: TimelineQuery): ProjectAssignmentRecord[] {
   const projectIds = new Set(previewProjectStore.map((project) => project.id));
   return previewTimeline(query).map((segment) => {
-    const projectId = previewProjectOverrides.has(segment.id)
-      ? previewProjectOverrides.get(segment.id) ?? null
-      : basePreviewProjectId(segment);
-    return {
+    const assignment = previewProjectOverrides.get(segment.id) ?? {
       segmentId: segment.id,
-      projectId: projectId !== null && projectIds.has(projectId) ? projectId : null,
-      source: previewProjectOverrides.has(segment.id) ? "manual" : "ai",
-      confidence: previewProjectOverrides.has(segment.id) ? 1 : 0.9,
-      reason: previewProjectOverrides.has(segment.id) ? "Preview-only manual project correction" : "Preview fixture project",
+      projectId: basePreviewProjectId(segment),
+      source: "ai" as const,
+      confidence: 0.9,
+      reason: "Preview fixture project",
       assignedAt: segment.endedAt,
     };
+    return { ...assignment, projectId: assignment.projectId && projectIds.has(assignment.projectId) ? assignment.projectId : null };
   });
 }
 
@@ -504,8 +504,32 @@ export function previewDeleteActivityBlockUserLabel(blockKey: string): { deleted
 export function previewSaveProjectAssignments(
   assignments: readonly ProjectAssignmentRecord[],
 ): ProjectAssignmentsSaveResult {
-  for (const assignment of assignments) previewProjectOverrides.set(assignment.segmentId, assignment.projectId);
+  for (const assignment of assignments) previewProjectOverrides.set(assignment.segmentId, { ...assignment });
   return { saved: assignments.length, skippedManual: 0 };
+}
+
+export function previewCorrectProjectAssignment(correction: ProjectAssignmentCorrection): ProjectAssignmentsSaveResult {
+  const saved = { saved: 1, skippedManual: 0 };
+  if (correction.action === "apply") {
+    const { segmentId, projectId } = correction;
+    if (!previewSegments().some((segment) => segment.id === segmentId)
+      || (projectId !== null && !previewProjectStore.some((project) => project.id === projectId))) {
+      return { saved: 0, skippedManual: 0 };
+    }
+    const previous = previewProjectOverrides.get(segmentId) ?? null;
+    previewProjectCorrectionTime = Math.max(Date.now(), previewProjectCorrectionTime + 1);
+    const assignedAt = new Date(previewProjectCorrectionTime).toISOString();
+    previewSaveProjectAssignments([{ segmentId, projectId, source: "manual", assignedAt }]);
+    return { ...saved, undo: { segmentId, projectId, assignedAt, previous } };
+  }
+  const { segmentId, projectId, assignedAt, previous } = correction.undo;
+  const current = previewProjectOverrides.get(segmentId) ?? null;
+  if (current?.source !== "manual" || current.assignedAt !== assignedAt || current.projectId !== projectId) {
+    return JSON.stringify(current) === JSON.stringify(previous) ? saved : { saved: 0, skippedManual: 0 };
+  }
+  if (previous) previewProjectOverrides.set(segmentId, previous);
+  else previewProjectOverrides.delete(segmentId);
+  return saved;
 }
 
 export function previewSaveClassifications(

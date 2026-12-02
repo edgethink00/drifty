@@ -431,6 +431,18 @@ describe("trackerClient", () => {
     await expect(trackerClient.applySyncedDefinition(input)).rejects.toThrow("did not acknowledge");
   });
 
+  it("sends the reversible record operation through the existing native assignment command", async () => {
+    const { trackerClient } = await import("./trackerClient");
+    const correction = { action: "apply" as const, segmentId: "17", projectId: "atlas" };
+    const undo = { segmentId: "17", projectId: "atlas", assignedAt: "2026-10-20T00:00:00.000001+00:00", previous: null };
+    invoke.mockResolvedValueOnce({ saved: 1, skippedManual: 0, undo });
+    await expect(trackerClient.correctProjectAssignment(correction)).resolves.toMatchObject({ undo });
+    expect(invoke).toHaveBeenLastCalledWith("tracker_save_project_assignments", { query: { correction } });
+    invoke.mockResolvedValueOnce({ saved: 1, skippedManual: 0 });
+    await expect(trackerClient.correctProjectAssignment({ action: "undo", undo })).resolves.toMatchObject({ saved: 1 });
+    expect(invoke).toHaveBeenLastCalledWith("tracker_save_project_assignments", { query: { correction: { action: "undo", undo } } });
+  });
+
   it("routes review edits to preview memory without invoking native commands", async () => {
     const { trackerClient } = await import("./trackerClient");
     const assignments = [{ segmentId: "preview-t1", projectId: "preview-project-drifty", source: "manual" as const }];

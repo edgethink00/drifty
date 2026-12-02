@@ -60,6 +60,7 @@ export const FRENCH_PART_6 = {
   "projects.detail.records": "Enregistrements : {{count}}",
   "projects.detail.recordsOne": "1 enregistrement",
   "projects.detail.work": "Travail",
+  "projects.detail.openRecordInCalendar": "Ouvrir une activité dans le calendrier",
   "projects.detail.evidence": "Pourquoi dans ce projet",
   "projects.detail.evidenceAi": "Associé par l’IA",
   "projects.detail.evidenceConfidence": "confiance {{pct}}",
