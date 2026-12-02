@@ -216,7 +216,7 @@ export const SIMPLIFIED_CHINESE_PART_8 = {
   "onboarding.setup.localUnavailable": "不可用",
   "onboarding.setup.localUnavailableDescription": "此设备无法运行任何本地模型。请选择 Cloud AI 以继续。",
   "onboarding.setup.ownProvider": "连接你自己的 AI 服务商",
-  "onboarding.setup.byokDescription": "使用你自己的 OpenRouter API 密钥。每月约 $2-4，具体取决于使用量。",
+  "onboarding.setup.byokDescription": "使用你自己的 OpenRouter API 密钥。每月约 $4-9，具体取决于使用量。",
   "onboarding.setup.byok": "使用自己的密钥",
   "onboarding.setup.customDescription": "将 Drifty 连接到你运行的任意兼容 OpenAI 的端点和模型。",
   "onboarding.setup.custom": "自定义端点",
