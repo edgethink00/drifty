@@ -32,9 +32,16 @@ export const POSTHOG_EVENT_NAMES = [
   "achievement_action",
   "day_review_notification",
   "chat_attempt",
+  "pet_accessory_changed",
+  "pet_accessory_season_started",
 ] as const;
 
 export type PostHogEventName = (typeof POSTHOG_EVENT_NAMES)[number];
+
+/** Items the desktop cat can wear; pet-mode/petAccessories.ts keeps the same list. */
+export const PET_ACCESSORY_ITEMS = ["santa-hat"] as const;
+/** Where an accessory was put on or taken off. */
+export const PET_ACCESSORY_CHANGE_SOURCES = ["menu", "settings"] as const;
 
 /** How the evening Day Review notification went; "opened" is a click on it (macOS). */
 export const DAY_REVIEW_NOTIFICATION_OUTCOMES = ["sent", "denied", "permission_unanswered", "failed", "opened"] as const;
@@ -503,5 +510,14 @@ export const POSTHOG_EVENT_PROPERTY_ALLOWLIST: {
     action: ACHIEVEMENT_ACTIONS,
     card_kind: ACHIEVEMENT_CARD_KINDS,
     rarity_band: ACHIEVEMENT_RARITY_BANDS,
+  },
+  pet_accessory_changed: {
+    item: PET_ACCESSORY_ITEMS,
+    worn: "boolean",
+    source: PET_ACCESSORY_CHANGE_SOURCES,
+  },
+  pet_accessory_season_started: {
+    item: PET_ACCESSORY_ITEMS,
+    worn: "boolean",
   },
 } as const;

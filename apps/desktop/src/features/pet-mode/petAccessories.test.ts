@@ -2,6 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  PET_ACCESSORY_IDS,
   PET_ACCESSORY_STORAGE_KEY,
   availablePetAccessories,
   parsePetAccessoryChoice,
@@ -10,7 +11,9 @@ import {
   resolveShownPetAccessory,
   savePetAccessory,
   usePetAccessory,
+  usePetAccessoryNewBadge,
 } from "./petAccessories";
+import { PET_ACCESSORY_ITEMS } from "../../lib/analytics/eventTaxonomy";
 
 const december = new Date(2026, 11, 2, 12);
 const nextDecember = new Date(2027, 11, 1, 9);
@@ -32,16 +35,16 @@ describe("pet accessories", () => {
   });
 
   it("remembers taking the hat off for the rest of the season, across New Year, only", () => {
-    savePetAccessory(null, december);
+    savePetAccessory(null, "menu", december);
     expect(resolveShownPetAccessory(december)).toBeNull();
     expect(resolveShownPetAccessory(new Date(2027, 0, 3))).toBeNull();
     expect(resolveShownPetAccessory(afterSeason)).toBeNull();
     // A new December starts with the hat on again.
     expect(resolveShownPetAccessory(nextDecember)).toBe("santa-hat");
-    savePetAccessory("santa-hat", december);
+    savePetAccessory("santa-hat", "settings", december);
     expect(resolveShownPetAccessory(december)).toBe("santa-hat");
     // A choice made after New Year belongs to the same season.
-    savePetAccessory(null, newYear);
+    savePetAccessory(null, "menu", newYear);
     expect(resolveShownPetAccessory(new Date(2027, 0, 5))).toBeNull();
     expect(resolveShownPetAccessory(nextDecember)).toBe("santa-hat");
   });
@@ -53,9 +56,28 @@ describe("pet accessories", () => {
     expect(resolveShownPetAccessory(december)).toBe("santa-hat");
   });
 
+  it("keeps the analytics item list in step with the catalog", () => {
+    expect([...PET_ACCESSORY_ITEMS]).toEqual([...PET_ACCESSORY_IDS]);
+  });
+
+  it("marks the Accessory row new once per season, for the whole visit that clears it", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(december);
+    const first = renderHook(() => usePetAccessoryNewBadge());
+    expect(first.result.current).toBe(true);
+    first.rerender();
+    expect(first.result.current).toBe(true);
+    first.unmount();
+    expect(renderHook(() => usePetAccessoryNewBadge()).result.current).toBe(false);
+    vi.setSystemTime(nextDecember);
+    expect(renderHook(() => usePetAccessoryNewBadge()).result.current).toBe(true);
+    vi.setSystemTime(afterSeason);
+    expect(renderHook(() => usePetAccessoryNewBadge()).result.current).toBe(false);
+  });
+
   it("offers the pet menu toggle only while an item can be worn", () => {
     expect(petAccessoryMenuState(december)).toEqual({ id: "santa-hat", worn: true });
-    savePetAccessory(null, december);
+    savePetAccessory(null, "menu", december);
     expect(petAccessoryMenuState(december)).toEqual({ id: "santa-hat", worn: false });
     expect(petAccessoryMenuState(afterSeason)).toBeNull();
   });

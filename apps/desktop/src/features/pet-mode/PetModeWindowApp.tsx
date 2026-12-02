@@ -51,7 +51,7 @@ import {
 import { usePetTimedPauseSleep } from "./usePetTimedPauseSleep";
 import { usePetFocusBreakSleep } from "./usePetFocusBreakSleep";
 import { openNativePetModeMenu, openNativePetTurnOffSuggestionMenu } from "./petModeNativeMenu";
-import { petAccessoryMenuState, savePetAccessory, usePetAccessory } from "./petAccessories";
+import { petAccessoryMenuState, savePetAccessoryFromMenu, usePetAccessory } from "./petAccessories";
 import { resolveInitialDisplayLanguage } from "../localization/languagePreference";
 import { preloadPetModeHitRegions, stagePetModeHitRegionTransition } from "./petModeHitRegions";
 import { getPetModeRenderSize, getPetModeSceneStyle } from "./petModeRenderGeometry";
@@ -3154,7 +3154,7 @@ export function PetModeWindowApp() {
         }
         void triggerNativePetVisibilityAction("turnOff").catch(() => undefined);
       },
-      onAccessoryChange: savePetAccessory,
+      onAccessoryChange: savePetAccessoryFromMenu,
     }, {
       language: resolveInitialDisplayLanguage(),
       presenceMode: presenceModeRef.current,

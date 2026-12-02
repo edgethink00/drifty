@@ -133,6 +133,10 @@ describe("PetSettingsSection", () => {
       vi.setSystemTime(new Date(2026, 11, 2, 12));
       const { unmount, container } = renderPet();
       const row = screen.getByRole("radiogroup", { name: "액세서리" });
+      // New this season: the section title and the row carry the badge on this first visit only.
+      const accessoryRow = container.querySelector("[data-setting-id='settings.pet.accessory']");
+      expect(accessoryRow?.querySelector(".status-badge--new")).not.toBeNull();
+      expect(container.querySelector(".settings-section--pet h3 .status-badge--new")).not.toBeNull();
       expect(container.querySelector("[data-setting-id='settings.pet.coat'] + [data-setting-id='settings.pet.accessory']")).not.toBeNull();
       expect(screen.getByRole("radio", { name: "산타 모자" }).getAttribute("aria-checked")).toBe("true");
       // Skin-style chips that show the item alone; None shows no item.
@@ -140,9 +144,12 @@ describe("PetSettingsSection", () => {
         .toBe("/pet-mode/accessories/santa-hat/hat.png");
       expect(screen.getByRole("radio", { name: "없음" }).querySelector(".pet-accessory-chip__art img")).toBeNull();
       fireEvent.click(screen.getByRole("radio", { name: "없음" }));
-      expect(JSON.parse(window.localStorage.getItem(PET_ACCESSORY_STORAGE_KEY) ?? "null")).toEqual({ id: null, season: "christmas-2026" });
+      expect(JSON.parse(window.localStorage.getItem(PET_ACCESSORY_STORAGE_KEY) ?? "null")).toMatchObject({ id: null, season: "christmas-2026", source: "settings" });
       expect(row.querySelector("[aria-checked='true']")?.textContent).toBe("없음");
       unmount();
+      const revisit = renderPet();
+      expect(revisit.container.querySelector("[data-setting-id='settings.pet.accessory'] .status-badge--new")).toBeNull();
+      revisit.unmount();
 
       vi.setSystemTime(new Date(2027, 0, 7, 0, 0));
       renderPet();

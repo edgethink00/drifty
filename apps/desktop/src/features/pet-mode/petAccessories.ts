@@ -62,17 +62,29 @@ export type PetAccessoryChoice = {
   readonly id: PetAccessoryId | null;
   /** The season the choice was made in; null outside every season. */
   readonly season: string | null;
+  /** Where the choice was made, for the change report (petAccessoryAnalytics). */
+  readonly source?: PetAccessoryChangeSource;
+  /** When the choice was made, in ms since the epoch. */
+  readonly at?: number;
 };
+
+export const PET_ACCESSORY_CHANGE_SOURCES = ["menu", "settings"] as const;
+export type PetAccessoryChangeSource = (typeof PET_ACCESSORY_CHANGE_SOURCES)[number];
 
 export function parsePetAccessoryChoice(raw: string | null): PetAccessoryChoice | null {
   if (!raw) return null;
   try {
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object") return null;
-    const { id, season } = value as { id?: unknown; season?: unknown };
+    const { id, season, source, at } = value as { id?: unknown; season?: unknown; source?: unknown; at?: unknown };
     if (id !== null && !isPetAccessoryId(id)) return null;
     if (season !== null && typeof season !== "string") return null;
-    return { id, season };
+    return {
+      id,
+      season,
+      ...((PET_ACCESSORY_CHANGE_SOURCES as readonly unknown[]).includes(source) ? { source: source as PetAccessoryChangeSource } : {}),
+      ...(typeof at === "number" && Number.isFinite(at) ? { at } : {}),
+    };
   } catch {
     return null;
   }
@@ -92,7 +104,7 @@ export function resolvePetAccessory(choice: PetAccessoryChoice | null, now: Date
   return PET_ACCESSORY_ITEMS.find((item) => item.season === kind)?.id ?? null;
 }
 
-function readChoice(): PetAccessoryChoice | null {
+export function readPetAccessoryChoice(): PetAccessoryChoice | null {
   try {
     return parsePetAccessoryChoice(window.localStorage.getItem(PET_ACCESSORY_STORAGE_KEY));
   } catch {
@@ -102,7 +114,7 @@ function readChoice(): PetAccessoryChoice | null {
 
 export function resolveShownPetAccessory(now: Date = new Date()): PetAccessoryId | null {
   if (typeof window === "undefined") return null;
-  return resolvePetAccessory(readChoice(), now);
+  return resolvePetAccessory(readPetAccessoryChoice(), now);
 }
 
 /** The item the pet's menu offers right now, read at the moment it opens. */
@@ -115,8 +127,8 @@ const PET_ACCESSORY_CHANGE_EVENT = "drifty:pet-accessory-change";
 // A season can start or end while the app stays open.
 const SEASON_RECHECK_MS = 60 * 60 * 1000;
 
-export function savePetAccessory(id: PetAccessoryId | null, now: Date = new Date()): void {
-  const choice: PetAccessoryChoice = { id, season: petAccessorySeasonAt(now) };
+export function savePetAccessory(id: PetAccessoryId | null, source: PetAccessoryChangeSource, now: Date = new Date()): void {
+  const choice: PetAccessoryChoice = { id, season: petAccessorySeasonAt(now), source, at: now.getTime() };
   try {
     window.localStorage.setItem(PET_ACCESSORY_STORAGE_KEY, JSON.stringify(choice));
   } catch {
@@ -162,5 +174,38 @@ export function usePetAccessory(): readonly [PetAccessoryState, (id: PetAccessor
       window.clearInterval(timer);
     };
   }, []);
-  return [state, savePetAccessory] as const;
+  return [state, saveFromSettings] as const;
+}
+
+const saveFromSettings = (id: PetAccessoryId | null) => savePetAccessory(id, "settings");
+
+/** The pet's right-click menu (pet and quick-controls windows). */
+export const savePetAccessoryFromMenu = (id: PetAccessoryId | null) => savePetAccessory(id, "menu");
+
+export const PET_ACCESSORY_BADGE_SEEN_STORAGE_KEY = "drifty.pet.accessoryBadgeSeen";
+
+/**
+ * Whether Settings should mark the Accessory row as new: once per season,
+ * until the person has opened the pet's settings. It stays up for the visit
+ * that clears it, so the badge is seen rather than flashed.
+ */
+export function usePetAccessoryNewBadge(): boolean {
+  const [season] = useState(() => petAccessorySeasonAt(new Date()));
+  const [visible] = useState(() => {
+    if (!season) return false;
+    try {
+      return window.localStorage.getItem(PET_ACCESSORY_BADGE_SEEN_STORAGE_KEY) !== season;
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (!visible || !season) return;
+    try {
+      window.localStorage.setItem(PET_ACCESSORY_BADGE_SEEN_STORAGE_KEY, season);
+    } catch {
+      // Without storage the badge simply shows again next time.
+    }
+  }, [season, visible]);
+  return visible;
 }

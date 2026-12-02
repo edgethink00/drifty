@@ -17,6 +17,7 @@ import { clipPetName, normalizePetName, usePetName } from "../pet-mode/petName";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { TranslationKey } from "../localization/translations";
 import { ProLookRowNote } from "../pro-looks/ProLookViews";
+import { FeatureNewBadge } from "../discovery/FeatureNewBadge";
 import { useProLooks } from "../pro-looks/useProLooksController";
 
 export { localizedPetCoatLabel } from "../pro-looks/proLookCatalog";
@@ -42,6 +43,7 @@ export function PetSettings({
   onCoatChange,
   size,
   onSizeChange,
+  accessoryNew = false,
 }: {
   readonly enabled: boolean;
   readonly onEnabledChange: (enabled: boolean) => void;
@@ -49,6 +51,8 @@ export function PetSettings({
   readonly onCoatChange: (coat: PetModeCoat) => void;
   readonly size: PetModeSize;
   readonly onSizeChange: (size: PetModeSize) => void;
+  /** Marks the Accessory row as new for this visit. */
+  readonly accessoryNew?: boolean;
 }) {
   const { t } = useLocalization();
   const [presenceMode, setPresenceMode] = usePetPresenceMode();
@@ -91,7 +95,7 @@ export function PetSettings({
       </div>
       {/* Keep appearance editable so the dormant preview can still be dressed. */}
       <PetCoatPicker value={coat} onChange={onCoatChange} />
-      <PetAccessoryRow />
+      <PetAccessoryRow isNew={accessoryNew} />
       <PetSizePicker value={size} onChange={onSizeChange} />
     </>
   );
@@ -110,7 +114,7 @@ export const PET_ACCESSORY_QUICK_SLOTS = 4;
  * cat, this row which item, and the preview above shows them together. The
  * row exists only while something can be worn.
  */
-function PetAccessoryRow() {
+function PetAccessoryRow({ isNew }: { readonly isNew: boolean }) {
   const { t } = useLocalization();
   const [{ shown, available }, setAccessory] = usePetAccessory();
   if (available.length === 0) return null;
@@ -121,7 +125,7 @@ function PetAccessoryRow() {
   return (
     <div data-setting-id="settings.pet.accessory" className="settings-row settings-row--pet-accessory">
       <div>
-        <div className="lbl">{t("settings.pet.accessory")}</div>
+        <div className="lbl settings-block__title-with-badge">{t("settings.pet.accessory")}{isNew ? <FeatureNewBadge /> : null}</div>
       </div>
       <div className="ctrl">
         <div className="pet-coat-picker" role="radiogroup" aria-label={t("settings.pet.accessory")} onKeyDown={petSkinRadioKey}>
