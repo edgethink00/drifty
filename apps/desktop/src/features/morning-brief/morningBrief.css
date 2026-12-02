@@ -1421,3 +1421,38 @@
 .mb-chat > .morning-brief__foot {
   margin-top: 0;
 }
+
+/* G. Every item at once, one open in place */
+.morning-brief[data-layout="list"] {
+  width: min(44rem, calc(100vw - 2 * var(--space-6)));
+  max-height: calc(100vh - 2 * var(--space-6));
+}
+
+.mb-list .morning-brief__hero {
+  padding-right: var(--modal-close-gutter);
+}
+
+.mb-list .mb-drawer__list {
+  padding: var(--space-2) var(--space-4) var(--space-3);
+}
+
+.mb-list__meta {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.mb-list__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.mb-list > .morning-brief__notice {
+  margin-top: 0;
+}
+
+.mb-list > .morning-brief__foot {
+  margin: 0 var(--space-6);
+}

@@ -6,7 +6,7 @@ import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import type { BriefDay, BriefItem } from "./briefTypes";
 
 /** Review candidates for the brief's list. Dev server only (?briefLayout=); production shows the sheet. */
-export const BRIEF_LAYOUTS = ["sheet", "deck", "letter", "timeline", "drawer", "chat"] as const;
+export const BRIEF_LAYOUTS = ["sheet", "deck", "letter", "timeline", "drawer", "chat", "list"] as const;
 export type BriefLayout = (typeof BRIEF_LAYOUTS)[number];
 
 export function resolveBriefLayout(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefLayout {
@@ -337,6 +337,55 @@ function ChatLayout({ brief, items, controller, extras, onClose }: BriefLayoutPr
   );
 }
 
+/** G. Every item visible at once; one opens in place with its prompt, evidence on request. */
+function ListLayout({ brief, items, controller, extras }: BriefLayoutProps) {
+  const c = useReviewCopy();
+  const timeOf = useTimeLabel();
+  const [open, setOpen] = useState(0);
+  const [evidence, setEvidence] = useState(false);
+  return (
+    <div className="mb-drawer mb-list">
+      <BriefHeader today={controller.today} sourceDay={brief.sourceDay} count={items.length} />
+      <ol className="mb-drawer__list">
+        {items.map((item, index) => {
+          const time = timeOf(item);
+          const folder = item.threads[0]?.folder;
+          return (
+            <li key={index} data-open={open === index || undefined} data-feedback={brief.feedback[String(index + 1)] ?? undefined}>
+              <button
+                type="button"
+                className={"mb-drawer__row" + (index === 0 ? " morning-brief__initial" : "")}
+                aria-expanded={open === index}
+                onClick={() => { setOpen(open === index ? -1 : index); setEvidence(false); if (open !== index) controller.reportWhy(index + 1); }}
+              >
+                <span className="morning-brief__num">{index + 1}</span>
+                <span className="mb-drawer__titles">
+                  <strong>{item.title}</strong>
+                  <span>{item.why}</span>
+                  {time || folder ? <em className="mb-list__meta">{[time ? c.stoppedAt(time) : null, folder].filter(Boolean).join(" · ")}</em> : null}
+                </span>
+                <svg className="mb-drawer__chevron" viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              {open === index ? (
+                <div className="mb-drawer__body">
+                  <PromptBox item={item} compact onCopied={() => controller.reportCopy(index + 1)} />
+                  <div className="mb-list__foot">
+                    <button type="button" className="morning-brief__link" aria-expanded={evidence} onClick={() => setEvidence(!evidence)}>{evidence ? c.hideEvidence : c.showEvidence}</button>
+                    <span className="morning-brief__spacer" />
+                    <Feedback brief={brief} position={index + 1} controller={controller} />
+                  </div>
+                  {evidence ? <Evidence item={item} /> : null}
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+      {extras}
+    </div>
+  );
+}
+
 export function BriefLayoutView({ layout, ...props }: BriefLayoutProps & { readonly layout: Exclude<BriefLayout, "sheet"> }) {
   switch (layout) {
     case "deck": return <DeckLayout {...props} />;
@@ -344,5 +393,6 @@ export function BriefLayoutView({ layout, ...props }: BriefLayoutProps & { reado
     case "timeline": return <TimelineLayout {...props} />;
     case "drawer": return <DrawerLayout {...props} />;
     case "chat": return <ChatLayout {...props} />;
+    case "list": return <ListLayout {...props} />;
   }
 }
