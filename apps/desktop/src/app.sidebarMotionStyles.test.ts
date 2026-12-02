@@ -418,6 +418,15 @@ describe("sidebar motion styles", () => {
       expect(cssBlock(styles, `${rail} .brand`)).toContain("border-bottom-color: transparent;");
     });
 
+    it("hides the mark under the window controls in every theme", () => {
+      const styles = readStyles();
+
+      // The light theme sets the mark's opacity with :root[data-theme] .brand__logo;
+      // a rule of equal weight lost to it and left the mark over the back button.
+      expect(cssBlock(styles, `:root ${mac} .sidebar--collapsed .brand__logo`)).toContain("opacity: 0;");
+      expect(cssBlock(styles, ':root[data-theme="light"] .brand__logo')).toContain("opacity: 1;");
+    });
+
     it("keeps the owner-tuned row and lets a short window squeeze it", () => {
       const styles = readStyles();
       const itemBlock = cssBlock(styles, `${rail} .nav-item`);
@@ -465,7 +474,9 @@ describe("sidebar motion styles", () => {
   it("puts the open sidebar's toggle after the traffic lights and back/forward at its right edge", () => {
     const styles = readStyles();
 
-    expect(styles).toContain("--window-sidebar-toggle-expanded-left: 70px;");
+    expect(cssBlock(styles, ":root:has(.app-shell--sidebar-only)")).toContain("--window-control-center-y: 17px;");
+    expect(styles).toContain("--window-sidebar-toggle-expanded-left: 78px;");
+    expect(cssBlock(styles, ":root:has(.app-shell--sidebar-only)")).toContain("--sidebar-collapsed-width: 5rem;");
     expect(styles).toMatch(/--window-nav-expanded-left: calc\(\s*var\(--sidebar-expanded-width\) - 7\.5px - var\(--window-control-size\) \* 2 - var\(--window-control-gap\)\s*\);/);
     expect(cssBlock(styles, ".app-shell--sidebar-only:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle--chrome"))
       .toContain("--window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-controls-x));");
