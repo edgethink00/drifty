@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { DashboardPeriod } from "./dashboardPeriods";
+import type { FocusHeadVariant } from "./focusHeadPrototype";
 
 type DashboardPageHeaderProps = {
   readonly dashPeriod: DashboardPeriod;
@@ -9,6 +10,7 @@ type DashboardPageHeaderProps = {
   readonly periodToggle?: ReactNode;
   readonly deviceSelect?: ReactNode;
   readonly focusDuration: string | null;
+  readonly variant?: FocusHeadVariant;
 };
 
 export function DashboardPageHeader({
@@ -18,6 +20,7 @@ export function DashboardPageHeader({
   periodToggle,
   deviceSelect,
   focusDuration,
+  variant = "current",
 }: DashboardPageHeaderProps) {
   const { effectiveLanguage, t } = useLocalization();
   const localizeDashboard = dashPeriod === "Today" || (dashPeriod === "Week" && effectiveLanguage !== "en");
@@ -28,6 +31,23 @@ export function DashboardPageHeader({
       : (localizeDashboard ? t("dashboard.today.headerAria", { duration: focusDuration }) : `Focused for ${focusDuration}`);
 
   const localizedFocus = t("dashboard.today.focused", { duration: "__DRIFTY_DURATION__" }).split("__DRIFTY_DURATION__");
+  if (variant !== "current") {
+    const todayClass = dashPeriod === "Today" || dashPeriod === "Week" ? " dashboard-page-head--today" : "";
+    return (
+      <div className={`pg-head dashboard-page-head dashboard-page-head--focus-summary${todayClass} dashboard-page-head--proto-${variant}`}>
+        <div className="dashboard-page-head__row">
+          <div className="dashboard-page-head__primary dashboard-page-head__primary--date">
+            <h1 className="sr-only">{titleAriaLabel}</h1>
+            {dateNavigator}
+          </div>
+          <div className={`dashboard-page-head__side${periodToggle ? " dashboard-page-head__side--period-toggle" : ""}${deviceSelect ? " dashboard-page-head__side--device-select" : ""}`}>
+            {periodToggle}
+            {deviceSelect}
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={`pg-head dashboard-page-head dashboard-page-head--focus-summary${dashPeriod === "Today" || dashPeriod === "Week" ? " dashboard-page-head--today" : ""}`}>
       <div className="dashboard-page-head__row">

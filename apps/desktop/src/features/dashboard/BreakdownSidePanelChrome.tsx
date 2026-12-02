@@ -37,6 +37,8 @@ type BreakdownSidePanelProps = {
   readonly collapseLabel?: string;
   readonly children: ReactNode;
   readonly interactionDisabled?: boolean;
+  /** Review prototype: what the collapsed rail reads instead of the title. */
+  readonly railLabel?: string;
 };
 
 /** Collapsible Breakdown side panel chrome shared by Your Day and Your Week.
@@ -52,6 +54,7 @@ export function BreakdownSidePanel({
   collapseLabel = `Collapse ${toggleSubject}`,
   children,
   interactionDisabled = false,
+  railLabel,
 }: BreakdownSidePanelProps) {
   const inspection = useActivityInspection();
   const { t } = useLocalization();
@@ -82,7 +85,7 @@ export function BreakdownSidePanel({
     >
       <button type="button" className="week-v2-side__rail" onClick={toggle} aria-label={showLabel} aria-expanded={open}>
         <span className="week-v2-side__rail-arrow" aria-hidden="true"><BreakdownPanelChevron direction="left" /></span>
-        <span className="week-v2-side__rail-label" aria-hidden="true">{title}</span>
+        <span className={"week-v2-side__rail-label" + (railLabel ? " week-v2-side__rail-label--focus" : "")} aria-hidden="true">{railLabel ?? title}</span>
       </button>
       <div className="week-v2-side__content" ref={contentRef} onScroll={() => { if (!active && contentRef.current) summaryScroll.current = contentRef.current.scrollTop; }} data-detail-active={active || undefined} data-detail-actions={active ? "footer" : undefined}>
         <button

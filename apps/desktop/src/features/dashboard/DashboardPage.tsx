@@ -55,6 +55,7 @@ import "./your-day-notes.css";
 import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import type { RecordingHealth, RecordingRecoveryAction } from "../ai-connection/recordingHealth";
 import { DashboardRecordingGuidance, isRecordingStopped, recordingNeedsGuidance } from "./DashboardRecordingGuidance";
+import { FocusHeroSummary, focusHeadShowsHero, readFocusHeadVariant, useFocusRailLabel } from "./focusHeadPrototype";
 
 const EMPTY_ACTIVITY_INSPECTOR_PROJECT_OPTIONS: readonly ActivityInspectorProjectOption[] = [];
 const EMPTY_PROJECT_BY_SEGMENT_ID: ReadonlyMap<string, string | null> = new Map();
@@ -224,6 +225,7 @@ export function DashboardPage({
   phoneTimeBlocks,
 }: DashboardPageProps) {
   const { effectiveLanguage, t } = useLocalization();
+  const [focusHeadVariant] = useState(readFocusHeadVariant);
   // The hours-down layout brings its settled activity details unless a caller chooses others.
   // The hours-down Day opens activities in the Breakdown panel; the hours-across layout keeps the popover.
   const inspection = yourDayRows ? YOUR_DAY_ROWS_INSPECTION : undefined;
@@ -300,6 +302,7 @@ export function DashboardPage({
       ? formatLocalizedCompactDurationFromSeconds(focusSeconds, effectiveLanguage)
       : formatLocalizedDuration(0, effectiveLanguage)
     : null;
+  const focusRailLabel = useFocusRailLabel(focusHeadVariant, focusSeconds, hasMeasuredActivity);
   const dayActiveCategoryEntries = buildActiveCategoryEntries(dashboardCategoryTotals);
   // The legend's group cards read the same totals as the Breakdown panel.
   const dayLegendCategorySeconds = Object.fromEntries(dashboardCategoryTotals.map((entry) => [entry.category, entry.totalSeconds])) as Partial<Record<ActivityCategory, number>>;
@@ -392,6 +395,7 @@ export function DashboardPage({
         />
       ) : null}
       focusDuration={focusDuration}
+      variant={focusHeadVariant}
     />
   );
 
@@ -597,6 +601,7 @@ export function DashboardPage({
             title={t("dashboard.today.breakdown")}
             showLabel={t("dashboard.today.showBreakdown")}
             collapseLabel={t("dashboard.today.collapseBreakdown")}
+            railLabel={focusRailLabel}
           >
             {initialDataLoading ? (
               <BreakdownLoadingRail period="day" showApps={yourDayRows} />
@@ -610,6 +615,7 @@ export function DashboardPage({
               </div>
             ) : (
               <>
+                {focusHeadShowsHero(focusHeadVariant) ? <FocusHeroSummary focusSeconds={focusSeconds} trackedSeconds={totalSeconds} /> : null}
                 {showProjectDonut ? (
                   <CompactRingChart
                     title={t("dashboard.today.projects")}

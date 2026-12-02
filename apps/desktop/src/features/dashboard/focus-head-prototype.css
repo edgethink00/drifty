@@ -1,0 +1,84 @@
+/* Review prototype (2026-12-02): Day/Week focus headline placement. */
+
+/* The date becomes the page title: the navigator moves to the title's place
+   and its caption takes the title type. */
+.dashboard-page-head--proto-date .dashboard-page-head__row,
+.dashboard-page-head--proto-hero .dashboard-page-head__row,
+.dashboard-page-head--proto-toolbar .dashboard-page-head__row {
+  align-items: center;
+}
+
+.dashboard-page-head__primary--date .day-nav__current,
+.dashboard-page-head--today .dashboard-page-head__primary--date .day-nav__current {
+  min-width: 0;
+  flex-shrink: 0;
+  padding: 0;
+  text-align: start;
+  align-items: start;
+  justify-content: start;
+}
+
+.dashboard-page-head__primary--date .date-jump {
+  margin-left: 0;
+}
+
+.dashboard-page-head--proto-date .dashboard-page-head__primary--date .date-jump__trigger,
+.dashboard-page-head--proto-hero .dashboard-page-head__primary--date .date-jump__trigger {
+  height: auto;
+  padding: 2px 6px 2px 0;
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: var(--type-display-title-weight, 550);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.dashboard-page-head--proto-date .dashboard-page-head__primary--date .date-jump__trigger strong,
+.dashboard-page-head--proto-hero .dashboard-page-head__primary--date .date-jump__trigger strong {
+  font: inherit;
+}
+
+/* No title at all: one slim control row. */
+.dashboard-page-head--proto-toolbar {
+  margin-bottom: 0;
+}
+
+.day-split__main > .dashboard-page-head--proto-toolbar.pg-head {
+  margin-bottom: 2px;
+}
+
+/* Breakdown leads with the focus figure. */
+.focus-hero {
+  display: grid;
+  gap: 2px;
+  padding: 2px 0 var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.focus-hero__label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+
+.focus-hero__value {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-hero__detail {
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+/* Collapsed rail keeps the focus figure on screen. */
+.week-v2-side__rail-label--focus {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}

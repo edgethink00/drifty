@@ -33,6 +33,7 @@ import { buildActiveCategoryEntries, buildProductivityCenterPercent, buildProduc
 import { levelFor, neutralSecondsByCategory, withLevelRingEntries, withLevelSlices } from "../productivity-levels/productivityLevelView";
 import { useProductivityLevels } from "../settings/categoryCustomizationStore";
 import { BreakdownSidePanel } from "./BreakdownSidePanelChrome";
+import { FocusHeroSummary, focusHeadShowsHero, readFocusHeadVariant, useFocusRailLabel } from "./focusHeadPrototype";
 import { CompactClassificationHoverCard } from "./HoverCards";
 import type { CompactClassificationHoverState } from "./HoverCards";
 import { buildWeekBreakdownHoverRows } from "./weekBreakdownHover";
@@ -490,6 +491,9 @@ export function WeekDashboard({
     neutralSecondsByCategory(categoryEntries),
   );
   const productivityCenterPercent = buildProductivityCenterPercent(productivityEntries);
+  const [focusHeadVariant] = useState(readFocusHeadVariant);
+  const weekFocusSeconds = productivityEntries.find((entry) => entry.productivity === "focus")?.totalSeconds ?? 0;
+  const focusRailLabel = useFocusRailLabel(focusHeadVariant, weekFocusSeconds, totalSeconds > 0);
   const summaryMetrics = useMemo(
     () => buildWeekSummaryMetrics(rows, segments, totalSeconds, effectiveLanguage, t),
     [effectiveLanguage, rows, segments, t, totalSeconds],
@@ -1247,6 +1251,7 @@ export function WeekDashboard({
           title={t("dashboard.today.breakdown")}
           showLabel={t("dashboard.week.showBreakdown")}
           collapseLabel={t("dashboard.week.collapseBreakdown")}
+          railLabel={focusRailLabel}
         >
           {initialDataLoading ? (
             <BreakdownLoadingRail period="week" />
@@ -1262,6 +1267,7 @@ export function WeekDashboard({
             </div>
           ) : (
             <>
+              {focusHeadShowsHero(focusHeadVariant) ? <FocusHeroSummary focusSeconds={weekFocusSeconds} trackedSeconds={totalSeconds} /> : null}
               <CompactRingChart
                 title={t(colorMode === "project" ? "dashboard.today.projects" : "common.productivity")}
                 ariaLabel={t("dashboard.today.compactClassificationAria", { title: t(colorMode === "project" ? "dashboard.today.projects" : "common.productivity") })}
