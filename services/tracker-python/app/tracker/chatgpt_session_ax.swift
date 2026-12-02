@@ -66,6 +66,12 @@ func safariWindowAllowsClues(windowTitle: String, pageTitle: String, normalProof
     return pageTitle == windowTitle
 }
 
+// Safari exposes its tab buttons in a named group beside the page's tab
+// panels. A crowded tab strip must not consume the page URL traversal budget.
+func isSafariWindowTabBar(role: String, depth: Int, identifier: () -> String?) -> Bool {
+    depth == 1 && role == "AXGroup" && identifier() == "TabBar"
+}
+
 // Dia names its focused AX window bigBrowserWindow_<id> (normal) or
 // bigIncognitoBrowserWindow_<id> (incognito); the trailing id binds the window.
 func diaWindowAllowsClues(identifier: String, windowID: String) -> Bool {
@@ -1053,6 +1059,9 @@ if CommandLine.arguments.count == 3, ["--safari-url", "--gecko-url"].contains(Co
             guard let role = value(element, kAXRoleAttribute) as? String else { incomplete = true; return }
             if role == "AXWebArea" { areas.append(element); return }
             guard ["AXWindow", "AXSplitGroup", "AXTabGroup", "AXGroup", "AXScrollArea"].contains(role) else { return }
+            if !gecko, isSafariWindowTabBar(role: role, depth: depth, identifier: {
+                value(element, kAXIdentifierAttribute) as? String
+            }) { return }
             guard let kids = value(element, kAXChildrenAttribute) as? [AXUIElement] else { incomplete = true; return }
             guard kids.count <= 24 else { incomplete = true; return }
             for child in kids { walkURL(child, depth + 1) }
