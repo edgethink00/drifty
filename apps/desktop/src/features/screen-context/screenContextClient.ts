@@ -12,7 +12,7 @@ const CHANGED = "screen_context_account_changed";
 const UNAVAILABLE = "screen_context_account_unavailable";
 const NATIVE_ERRORS = [CHANGED, UNAVAILABLE, "memory_unavailable", "memory_credentials_required", "memory_recording_required", "screen_context_unavailable", "screen_context_key_unavailable", "screen_context_storage_full",
   "screen_context_clock_changed", "screen_context_invalid_settings", "screen_context_unsupported_app", "screen_context_ocr_unavailable",
-  "screen_context_helper_unavailable", "screen_context_tracker_not_ready", "screen_context_invalid_range",
+  "screen_context_helper_unavailable", "screen_context_permission_required", "screen_context_tracker_not_ready", "screen_context_invalid_range",
   "screen_context_ai_recipient_unavailable", "screen_context_ai_settings_unsaved"];
 function nativeError(raw: unknown): Error {
   return new Error(typeof raw === "string" && NATIVE_ERRORS.includes(raw) ? raw : UNAVAILABLE);
