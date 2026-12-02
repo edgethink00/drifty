@@ -10,8 +10,6 @@ type DashboardPageHeaderProps = {
   readonly deviceSelect?: ReactNode;
   /** The morning brief's reopen button, for people who get the brief. */
   readonly briefButton?: ReactNode;
-  /** A morning brief entry that sits under the title instead of beside the date. */
-  readonly summaryAccessory?: ReactNode;
   readonly focusDuration: string | null;
 };
 
@@ -22,7 +20,6 @@ export function DashboardPageHeader({
   periodToggle,
   deviceSelect,
   briefButton,
-  summaryAccessory,
   focusDuration,
 }: DashboardPageHeaderProps) {
   const { effectiveLanguage, t } = useLocalization();
@@ -54,7 +51,6 @@ export function DashboardPageHeader({
                 <><span className="dashboard-page-head__focus-word">Focused for</span><span className="dashboard-page-head__focus-value">{focusDuration}</span></>
               )}
             </h1>
-            {summaryAccessory}
           </div>
         </div>
         <div className={`dashboard-page-head__side${periodToggle ? " dashboard-page-head__side--period-toggle" : ""}${deviceSelect ? " dashboard-page-head__side--device-select" : ""}`}>

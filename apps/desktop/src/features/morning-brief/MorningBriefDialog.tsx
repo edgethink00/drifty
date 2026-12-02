@@ -7,7 +7,6 @@ import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { AgentMark, BriefHeader, BriefIntro, FeedbackButtons, PROVIDER_NAMES, SourceChip } from "./MorningBriefParts";
 import type { MorningBriefController } from "./useMorningBrief";
 import type { BriefDay, BriefItem } from "./briefTypes";
-import type { BriefButtonVariant } from "./briefButtonVariant";
 import "./morningBrief.css";
 
 function useCopy(onCopied: () => void) {
@@ -229,86 +228,5 @@ export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogPr
         )}
       </section>
     </div>
-  );
-}
-
-/** Opens today's list from the Calendar header. The variants are review candidates. */
-export function MorningBriefHeaderButton({ variant, active, unseen, count, firstTitle, onOpen }: {
-  readonly variant: BriefButtonVariant;
-  readonly active: boolean;
-  readonly unseen: boolean;
-  /** Today's open items once the list is ready, otherwise null. */
-  readonly count: number | null;
-  readonly firstTitle: string | null;
-  readonly onOpen: () => void;
-}) {
-  const { t } = useLocalization();
-  const label = t("brief.nav");
-  const countText = count === null ? null : count === 1 ? t("brief.header.countOne") : t("brief.header.count", { count: String(count) });
-  const accessible = countText ? label + " · " + countText : label;
-  const dot = unseen ? <span className="morning-brief__dot morning-brief__entry-dot" aria-hidden="true" /> : null;
-  const badge = count !== null && count > 0 ? <span className="morning-brief__entry-badge" aria-hidden="true">{count}</span> : null;
-  const common = { type: "button" as const, "aria-label": accessible, "aria-pressed": active, title: accessible, onClick: onOpen, "data-variant": variant };
-  if (variant === "line") {
-    return (
-      <button {...common} className="morning-brief__entry-line">
-        {dot ?? <span className="morning-brief__entry-line-mark" aria-hidden="true" />}
-        <span>{countText && count ? countText : label}</span>
-        <ChevronRight />
-      </button>
-    );
-  }
-  if (variant === "peek" && firstTitle) {
-    return (
-      <button {...common} className="app-btn app-btn--secondary app-btn--header-action morning-brief__entry morning-brief__entry--peek">
-        <span className="morning-brief__entry-badge" aria-hidden="true">1</span>
-        <span className="morning-brief__entry-text">{firstTitle}</span>
-        {count && count > 1 ? <span className="morning-brief__entry-more" aria-hidden="true">+{count - 1}</span> : null}
-        {dot}
-      </button>
-    );
-  }
-  if (variant === "icon" || variant === "cat") {
-    return (
-      <button {...common} className="app-btn app-btn--secondary app-btn--header-action app-btn--icon morning-brief__entry">
-        {variant === "cat" ? <CatHead /> : <ListCheck />}
-        {badge ? <span className="morning-brief__entry-corner">{badge}</span> : dot}
-      </button>
-    );
-  }
-  return (
-    <button {...common} className="app-btn app-btn--secondary app-btn--header-action morning-brief__entry">
-      {variant === "count" ? null : <ListCheck />}
-      <span className="morning-brief__entry-text">{variant === "count" && count ? t("brief.entry.count", { count: String(count) }) : label}</span>
-      {variant === "label" ? badge ?? dot : dot}
-    </button>
-  );
-}
-
-function ListCheck() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={16} height={16} aria-hidden="true">
-      <path d="m4 6.5 1.5 1.5L8 5.5" />
-      <path d="M11 7h9M11 12h9M11 17h6" />
-      <path d="M5 12h2M5 17h2" />
-    </svg>
-  );
-}
-
-function CatHead() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" width={17} height={17} aria-hidden="true">
-      <path d="M5 9.5V4.5l4 3a8.5 8.5 0 0 1 6 0l4-3v5a7 7 0 0 1 .5 3c0 4-3.4 6.5-7.5 6.5S4.5 16.5 4.5 12.5a7 7 0 0 1 .5-3z" />
-      <path d="M9 12.5h.01M15 12.5h.01" strokeWidth="2.4" />
-      <path d="M11 15.5c.6.5 1.4.5 2 0" />
-    </svg>
-  );
-}
-
-function ChevronRight() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={12} height={12} aria-hidden="true">
-      <path d="m9 6 6 6-6 6" />
-    </svg>
   );
 }

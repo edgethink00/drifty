@@ -765,7 +765,7 @@ const LazyChatNavItem = lazy(async () => ({ default: (await import("./features/c
 // Work memory (macOS): the work wiki with a graph of its pages. Browser review uses synthetic data.
 const LazyMemoryPage = lazy(async () => ({ default: (await import("./features/memory/MemoryPage")).MemoryPage }));
 const LazyMemoryNavItem = lazy(async () => ({ default: (await import("./features/memory/MemoryPage")).MemoryNavItem }));
-const LazyMorningBriefHeaderButton = lazy(async () => ({ default: (await import("./features/morning-brief/MorningBriefDialog")).MorningBriefHeaderButton }));
+const LazyMorningBriefEntry = lazy(async () => ({ default: (await import("./features/morning-brief/MorningBriefEntry")).MorningBriefEntry }));
 const LazyMorningBriefDialog = lazy(async () => ({ default: (await import("./features/morning-brief/MorningBriefDialog")).MorningBriefDialog }));
 const LazyMemorySettings = lazy(async () => ({ default: (await import("./features/settings/MemorySettings")).MemorySettings }));
 const DayNoteDevBarPreview = import.meta.env.DEV
@@ -11884,15 +11884,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     morningBrief.markOpened("header");
   }, [morningBrief]);
   const morningBriefVariant = resolveBriefButtonVariant();
-  const morningBriefItems = morningBrief.brief?.status === "ready" && (morningBrief.state.consent === "on" || morningBrief.defaultOn) ? morningBrief.brief.items : null;
+  const morningBriefDay = morningBrief.brief?.status === "ready" && (morningBrief.state.consent === "on" || morningBrief.defaultOn) ? morningBrief.brief : null;
   const morningBriefEntry = dashPeriod === "Today" && (morningBrief.available || morningBrief.state.consent === "on") ? (
     <Suspense fallback={null}>
-      <LazyMorningBriefHeaderButton
+      <LazyMorningBriefEntry
         variant={morningBriefVariant}
         active={morningBriefOpen !== null}
         unseen={morningBrief.autoOpen === "brief"}
-        count={morningBriefItems ? morningBriefItems.length : null}
-        firstTitle={morningBriefItems?.[0]?.title ?? null}
+        brief={morningBriefDay}
         onOpen={openMorningBrief}
       />
     </Suspense>
@@ -12708,8 +12707,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             individualPricingQuote={individualPricingQuote}
             dashboardAiRecoveryState={upgradePlanModalOpen ? null : dashboardAiRecoveryState}
             dashboardDateNavigator={dashboardDateNavigator}
-            dashboardBriefButton={morningBriefVariant === "line" ? null : morningBriefEntry}
-            dashboardBriefLine={morningBriefVariant === "line" ? morningBriefEntry : null}
+            dashboardBriefButton={morningBriefEntry}
             dashboardReplay={dashboardReplay}
             dashboardActivityActionsEnabled={dashboardActivityActionsEnabled}
             dashPeriod={dashPeriod}

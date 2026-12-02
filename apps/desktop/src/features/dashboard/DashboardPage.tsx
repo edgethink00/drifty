@@ -75,7 +75,6 @@ type DashboardPageProps = {
   readonly dashboardCategoryTotals: CategoryDuration[];
   readonly dashboardDateNavigator: ReactNode;
   readonly dashboardBriefButton?: ReactNode;
-  readonly dashboardBriefLine?: ReactNode;
   readonly dashboardProductivityTotals: ProductivityDuration[];
   readonly dashboardReplay: DashboardDemoReplayBannerState | null;
   readonly dashboardActivityActionsEnabled?: boolean;
@@ -167,7 +166,6 @@ export function DashboardPage({
   dashboardCategoryTotals,
   dashboardDateNavigator,
   dashboardBriefButton,
-  dashboardBriefLine,
   dashboardProductivityTotals,
   dashboardReplay,
   dashboardActivityActionsEnabled = false,
@@ -375,7 +373,6 @@ export function DashboardPage({
       initialDataLoading={initialDataLoading}
       dateNavigator={dashboardDateNavigator}
       briefButton={dashboardBriefButton}
-      summaryAccessory={dashboardBriefLine}
       deviceSelect={onDeviceTimelineFilterChange && deviceLabelById && deviceLabelById.size > 0 ? (
         <div title={deviceTimelineFilter === "all" ? t("dashboard.deviceElapsedTime") : undefined}>
           <SettingsSelect<DeviceTimelineFilter> ariaLabel={t("dashboard.deviceFilter")}
