@@ -3,7 +3,6 @@ import { ModalCloseButton } from "../../components/ModalCloseButton";
 import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { useLocalization } from "../localization/LocalizationContext";
-import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { BriefHeader, BriefIntro, Evidence, FeedbackButtons, PROVIDER_NAMES, PromptBox } from "./MorningBriefParts";
 import type { MorningBriefController } from "./useMorningBrief";
 import { BriefLayoutView, ItemLead, ScreenShot, resolveBriefLayout, useContentPanelRect, type AppIconLookup } from "./MorningBriefLayouts";
@@ -57,21 +56,6 @@ function Notice({ controller, providerName }: { readonly controller: MorningBrie
       <div className="morning-brief__notice-actions">
         <button type="button" className="modal-btn modal-btn--secondary" onClick={controller.dismissNotice}>{t("brief.noticeOk")}</button>
       </div>
-    </div>
-  );
-}
-
-function Foot({ brief }: { readonly brief: BriefDay | null }) {
-  const { effectiveLanguage, t } = useLocalization();
-  const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
-  return (
-    <div className="morning-brief__foot">
-      {brief ? (
-        <span>{t("brief.madeWith", {
-          provider: PROVIDER_NAMES[brief.provider],
-          time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(brief.generatedAt)),
-        })}</span>
-      ) : <span />}
     </div>
   );
 }
@@ -146,7 +130,7 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
             controller={controller}
             onClose={close}
             icons={appIcons}
-            extras={<>{showNotice ? <Notice controller={controller} providerName={providerName} /> : null}<Foot brief={brief} /></>}
+            extras={showNotice ? <Notice controller={controller} providerName={providerName} /> : null}
           />
         ) : (
           <div className="morning-brief__sheet">
@@ -171,7 +155,6 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
                 </ol>
               ) : null}
               {showNotice ? <Notice controller={controller} providerName={providerName} /> : null}
-              <Foot brief={brief} />
             </aside>
             <div className="morning-brief__pane">
               {items.length > 0 && brief ? (

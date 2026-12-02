@@ -310,6 +310,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  padding-bottom: var(--space-4);
   border-right: 1px solid var(--line);
 }
 
@@ -407,22 +408,6 @@
 
 .morning-brief__notice .modal-btn {
   font-size: var(--text-sm);
-}
-
-.morning-brief__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin: auto var(--space-5) 0;
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--line);
-  color: var(--text-faint);
-  font-size: var(--text-sm);
-}
-
-.morning-brief__notice + .morning-brief__foot {
-  margin-top: var(--space-3);
 }
 
 .morning-brief__rail-list + .morning-brief__notice {
@@ -970,11 +955,8 @@
 }
 
 .mb-deck > .morning-brief__notice,
-.mb-deck > .morning-brief__foot,
 .mb-letter > .morning-brief__notice,
-.mb-letter > .morning-brief__foot,
-.mb-chat > .morning-brief__notice,
-.mb-chat > .morning-brief__foot {
+.mb-chat > .morning-brief__notice {
   margin-inline: var(--space-6);
 }
 
@@ -1187,10 +1169,6 @@
   -webkit-line-clamp: 2;
 }
 
-.mb-tl .morning-brief__rail > .morning-brief__foot {
-  margin-top: auto;
-}
-
 /* E. A drawer beside the Calendar: the Calendar stays visible and usable. */
 .auth-modal__overlay[data-brief-layout="drawer"] {
   background: transparent;
@@ -1299,10 +1277,6 @@
 
 .mb-drawer > .morning-brief__notice {
   margin-top: auto;
-}
-
-.mb-drawer > .morning-brief__foot {
-  margin-inline: var(--space-5);
 }
 
 /* F. Drifty says it */
@@ -1418,10 +1392,6 @@
   border-color: var(--text-faint);
 }
 
-.mb-chat > .morning-brief__foot {
-  margin-top: 0;
-}
-
 /* G. Every item at once, one open in place */
 .morning-brief[data-layout="list"] {
   width: min(44rem, calc(100vw - 2 * var(--space-6)));
@@ -1451,10 +1421,6 @@
 
 .mb-list > .morning-brief__notice {
   margin-top: 0;
-}
-
-.mb-list > .morning-brief__foot {
-  margin: 0 var(--space-6);
 }
 
 /* ---- Visuals: app icons and the screen where the work stopped ---- */
@@ -1632,10 +1598,6 @@
   margin-top: 0;
 }
 
-.mb-gallery > .morning-brief__foot {
-  margin: 0 var(--space-6);
-}
-
 .mb-gallery__actions .morning-brief__link {
   white-space: nowrap;
 }
@@ -1751,12 +1713,10 @@
 .morning-brief[data-frame="cover"] .mb-chat__head,
 .morning-brief[data-frame="cover"] .mb-chat__log,
 .morning-brief[data-frame="cover"] .mb-chat__replies,
-.morning-brief[data-frame="cover"] .mb-chat > .morning-brief__foot,
 .morning-brief[data-frame="cover"] .mb-chat > .morning-brief__notice {
   padding-inline: max(var(--space-6), calc((100% - 46rem) / 2));
 }
 
-.morning-brief[data-frame="cover"] .mb-chat > .morning-brief__foot,
 .morning-brief[data-frame="cover"] .mb-chat > .morning-brief__notice {
   margin-inline: 0;
 }
@@ -1809,8 +1769,7 @@
   padding: var(--space-7) var(--space-8) var(--space-6);
 }
 
-.v2 > .morning-brief__notice,
-.v2 > .morning-brief__foot {
+.v2 > .morning-brief__notice {
   margin: 0;
 }
 
