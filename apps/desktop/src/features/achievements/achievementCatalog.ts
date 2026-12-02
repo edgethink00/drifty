@@ -55,6 +55,12 @@ export type AchievementDefinition = {
   /** Lead order when several arrive together; higher is more notable. */
   readonly weight: number;
   /**
+   * Rare, but not what the collection should lead with: a day mostly spent
+   * drifting, or very long hours at the screen. Among earned medals ordered
+   * rarest first these come after the rest.
+   */
+  readonly trailsEarned?: true;
+  /**
    * The step below this one. Until it is earned this one stays out of the
    * goals under way, so the 7-, 30- and 100-day streaks, which all count the
    * same days, never fill those places together.
@@ -127,11 +133,11 @@ export const ACHIEVEMENT_DEFINITIONS: readonly AchievementDefinition[] = [
   { id: "eightHourWeek", group: "consistency", hidden: false, repeatable: true, weight: 8, after: "focusDay8h" },
   { id: "focus100h", group: "consistency", hidden: false, repeatable: false, weight: 5 },
   { id: "focus1000h", group: "consistency", hidden: false, repeatable: false, weight: 8, after: "focus100h" },
-  { id: "driftDay", group: "unexpected", hidden: false, repeatable: true, weight: 7 },
+  { id: "driftDay", group: "unexpected", hidden: false, repeatable: true, weight: 7, trailsEarned: true },
   { id: "noDriftDay", group: "unexpected", hidden: true, repeatable: true, weight: 7 },
   { id: "comeback", group: "unexpected", hidden: true, repeatable: true, weight: 7 },
-  { id: "longHaul", group: "unexpected", hidden: true, repeatable: true, weight: 7 },
-  { id: "allDayer", group: "unexpected", hidden: true, repeatable: true, weight: 7 },
+  { id: "longHaul", group: "unexpected", hidden: true, repeatable: true, weight: 7, trailsEarned: true },
+  { id: "allDayer", group: "unexpected", hidden: true, repeatable: true, weight: 7, trailsEarned: true },
 ];
 
 export function achievementDefinition(id: AchievementId): AchievementDefinition {
