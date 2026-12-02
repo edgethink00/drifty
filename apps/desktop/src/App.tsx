@@ -587,6 +587,7 @@ import { achievementCardAnalytics, reportAchievementCard, type AchievementCardAn
 import { isAchievementDesignReview } from "./features/achievements/achievementDesignReview";
 import { useAchievements } from "./features/achievements/useAchievements";
 import { useMorningBrief } from "./features/morning-brief/useMorningBrief";
+import { resolveBriefButtonVariant } from "./features/morning-brief/briefButtonVariant";
 import type { AchievementId } from "./features/achievements/achievementCatalog";
 import type { InsightsTabRequest } from "./features/insights/TrendsPage";
 import {
@@ -11866,7 +11867,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const openDashboardForAchievementReview = useCallback(() => navigateToTab("dashboard"), [navigateToTab]);
   // The morning brief greets the person like Dayflow's daily brief: its introduction once,
   // then each new day's list once, on the dashboard when no other sheet or card is up.
-  const morningBriefCanOpen = morningBrief.autoOpen !== null && morningBriefOpen === null
+  const morningBriefCanOpen = (morningBrief.autoOpen === "intro" || (morningBrief.autoOpen === "brief" && morningBrief.noticePending)) && morningBriefOpen === null
     && activeTab === "dashboard" && hasLoadedOnce && !onboardingOpen && !preparingFirstDay && !isDashboardDemoReplayActive
     && !authModalOpen && !feedbackModalOpen && !upgradePlanModalOpen && !accountDeletionModalOpen && !aiSetupDialogOpen
     && !cmdOpen && !deleteHistoryModalOpen && !whatsNewOpen && !trialEndSheetCanOpen && visibleUpdate === null
@@ -11882,6 +11883,20 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setMorningBriefOpen("header");
     morningBrief.markOpened("header");
   }, [morningBrief]);
+  const morningBriefVariant = resolveBriefButtonVariant();
+  const morningBriefItems = morningBrief.brief?.status === "ready" && (morningBrief.state.consent === "on" || morningBrief.defaultOn) ? morningBrief.brief.items : null;
+  const morningBriefEntry = dashPeriod === "Today" && (morningBrief.available || morningBrief.state.consent === "on") ? (
+    <Suspense fallback={null}>
+      <LazyMorningBriefHeaderButton
+        variant={morningBriefVariant}
+        active={morningBriefOpen !== null}
+        unseen={morningBrief.autoOpen === "brief"}
+        count={morningBriefItems ? morningBriefItems.length : null}
+        firstTitle={morningBriefItems?.[0]?.title ?? null}
+        onOpen={openMorningBrief}
+      />
+    </Suspense>
+  ) : null;
   useEffect(() => {
     if (activeTab === "trends" && insightsTabRequest) setInsightsTabRequest(null);
   }, [activeTab, insightsTabRequest]);
@@ -12693,11 +12708,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             individualPricingQuote={individualPricingQuote}
             dashboardAiRecoveryState={upgradePlanModalOpen ? null : dashboardAiRecoveryState}
             dashboardDateNavigator={dashboardDateNavigator}
-            dashboardBriefButton={dashPeriod === "Today" && (morningBrief.available || morningBrief.state.consent === "on") ? (
-              <Suspense fallback={null}>
-                <LazyMorningBriefHeaderButton active={morningBriefOpen !== null} unseen={morningBrief.autoOpen === "brief"} onOpen={openMorningBrief} />
-              </Suspense>
-            ) : null}
+            dashboardBriefButton={morningBriefVariant === "line" ? null : morningBriefEntry}
+            dashboardBriefLine={morningBriefVariant === "line" ? morningBriefEntry : null}
             dashboardReplay={dashboardReplay}
             dashboardActivityActionsEnabled={dashboardActivityActionsEnabled}
             dashPeriod={dashPeriod}
