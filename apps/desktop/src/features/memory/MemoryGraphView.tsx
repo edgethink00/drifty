@@ -425,7 +425,8 @@ function MemoryGraph({ pages, links, matches, selectedId, onSelect, onBackground
   // Zoomed out, only large, selected or hovered pages keep a name, at a size that stays readable.
   const quietLabels = view.k < 0.58;
   const labelScale = view.k < 0.85 ? Math.min(1.6, 0.85 / view.k) : 1;
-  const fontSize = Math.max(11, Math.min(14, view.k * 13));
+  // Names stop at 13px, the size of the tabs and search above them, so zooming in never makes them outweigh the controls.
+  const fontSize = Math.max(11, Math.min(13, view.k * 13));
   if (measurement && frame.current) measurement.font = fontSize + "px " + getComputedStyle(frame.current).fontFamily;
   const compactLabels = legacy ? null : placeGraphLabels(pages.flatMap((page) => {
     const point = position(page.id);
