@@ -894,10 +894,48 @@
   border-radius: calc(var(--radius-xs) - 2px);
 }
 
-/* At the end, past the date steps, a little more room sets it apart. */
-.morning-brief__entry[data-place="end"] {
+/* Placement and the space to the neighbour. The header row and the chart
+   toolbar both space their controls 8px apart, so the margin adds or takes
+   away the difference from --brief-gap. */
+.morning-brief__entry[data-place="start"],
+.morning-brief__entry[data-place="toolbar-start"] {
+  order: -1;
+  margin-right: calc(var(--brief-gap, 8px) - 8px);
+}
+
+.morning-brief__entry[data-place="mid"] {
   order: 1;
-  margin-left: var(--space-1);
+  margin-inline: calc(var(--brief-gap, 8px) - 8px);
+}
+
+.dashboard-page-head__side:has(.morning-brief__entry[data-place="mid"]) > .day-nav {
+  order: 2;
+}
+
+.morning-brief__entry[data-place="end"],
+.morning-brief__entry[data-place="toolbar-end"] {
+  order: 3;
+  margin-left: calc(var(--brief-gap, 8px) - 8px);
+}
+
+.dashboard-page-head__summary:has(> .morning-brief__entry) {
+  display: flex;
+  align-items: center;
+}
+
+.morning-brief__entry[data-place="title"] {
+  margin-left: var(--brief-gap, 8px);
+}
+
+.week-v2-side:has(> .morning-brief__entry) {
+  position: relative;
+}
+
+.morning-brief__entry[data-place="panel"] {
+  position: absolute;
+  top: var(--space-3);
+  right: calc(var(--space-3) + var(--brief-gap, 8px) - 8px);
+  z-index: 5;
 }
 
 .morning-brief__entry-number {

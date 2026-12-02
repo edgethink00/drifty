@@ -1,3 +1,5 @@
+import { useEffect, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { BriefEntryStyle } from "./briefEntryStyle";
 import type { BriefDay } from "./briefTypes";
@@ -35,7 +37,8 @@ export function MorningBriefEntry({ look, active, unseen, brief, onOpen }: {
   const accessible = leftText ? label + " · " + leftText : label;
   const showNumber = left > 0 && (look.count === "badge" || look.count === "accent" || look.count === "inline");
   const showDot = unseen && (look.count === "dot" || !showNumber) && look.count !== "none";
-  return (
+  const target = usePlacementTarget(look.place);
+  const button = (
     <button
       type="button"
       className="morning-brief__entry"
@@ -43,6 +46,7 @@ export function MorningBriefEntry({ look, active, unseen, brief, onOpen }: {
       data-count={look.count}
       data-place={look.place}
       data-shape={look.shape}
+      style={{ "--brief-gap": look.gap + "px" } as CSSProperties}
       data-inline={look.count === "inline" && left > 0 ? true : undefined}
       aria-label={accessible}
       aria-pressed={active}
@@ -56,4 +60,28 @@ export function MorningBriefEntry({ look, active, unseen, brief, onOpen }: {
       {showDot ? <span className="morning-brief__entry-dot" aria-hidden="true" /> : null}
     </button>
   );
+  if (look.place in REVIEW_TARGETS) return target ? createPortal(button, target) : null;
+  return button;
+}
+
+/** Review only: places outside the header row, reached by moving the button there. */
+const REVIEW_TARGETS: Partial<Record<BriefEntryStyle["place"], string>> = {
+  title: ".dashboard-page-head__summary",
+  "toolbar-start": ".flow-chart-head__controls",
+  "toolbar-end": ".flow-chart-head__controls",
+  panel: ".week-v2-side",
+};
+
+function usePlacementTarget(place: BriefEntryStyle["place"]): Element | null {
+  const [target, setTarget] = useState<Element | null>(null);
+  useEffect(() => {
+    const selector = REVIEW_TARGETS[place];
+    if (!selector) return;
+    const find = () => setTarget(document.querySelector(selector));
+    find();
+    const observer = new MutationObserver(find);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [place]);
+  return target;
 }
