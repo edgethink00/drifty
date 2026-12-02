@@ -17,14 +17,14 @@ const clients: ScreenContextClient[] = [];
 afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.dispose()); vi.mocked(openSystemSettingsPane).mockClear(); });
 
 function fixture({ helperInstalled = true, granted = true, apps = MAC_APPS, initial = OFF, text = "OWNED_PRIVATE_SCREEN_BODY",
-  lastFailure = null as ScreenContextStatus["lastFailure"], screenAllowed = false, captureEnabled = undefined as boolean | undefined } = {}) {
+  lastFailure = null as ScreenContextStatus["lastFailure"], sampleSchedule = undefined as ScreenContextStatus["sampleSchedule"], screenAllowed = false, captureEnabled = undefined as boolean | undefined } = {}) {
   let preferences = initial;
   let screenRecordingGranted = screenAllowed;
   let paused = false;
   let deleted = false;
   const status = (): ScreenContextStatus => ({ preferences, preferencesInvalid: false, captureEnabled: captureEnabled ?? preferences.enabled,
     ...(apps.some((app) => app.id === "textedit") ? { screenRecordingGranted } : {}), helperInstalled, globalPaused: false, ocrSupported: true, supportedApps: apps,
-    paused, running: preferences.enabled, preparing: false, accepted: 0, dropped: 0, lastFailure, lastAcceptedAtMs: null });
+    paused, running: preferences.enabled, preparing: false, accepted: 0, dropped: 0, lastFailure, lastAcceptedAtMs: null, sampleSchedule });
   const invoke = vi.fn<ScreenContextInvoke>(async (command, args) => {
     if (command === "screen_context_revoke_account") return;
     if (command === "screen_context_bind_account") return { leaseId: LEASE, value: { mode: "local", expiresAtMs: Date.now() + 900_000 } };
@@ -324,4 +324,14 @@ it("keeps screens for the chosen period and storage limit, raising a limit too s
   cleanup();
   render(<ScreenRecordingPermissionRow client={client} />);
   await screen.findByText(/Deleted after 7 days\./);
+});
+
+it("reports a refused capture request separately from the zero saved or dropped screens", async () => {
+  const { client } = fixture({ initial: ON, screenAllowed: true, sampleSchedule: {
+    gate: "ready", checkedAgeSeconds: 1, dispatch: { result: "rejected", reason: "exclusions_unavailable" }, dispatchAgeSeconds: 7,
+  } });
+  render(<ScreenRecordingPermissionRow client={client} showDiagnostics />);
+  fireEvent.click(await screen.findByText("Diagnostics"));
+  expect(screen.getByText("accepted 0 · dropped 0 · last none")).toBeTruthy();
+  expect(screen.getByText("gate ready (1s) · request rejected/exclusions_unavailable (7s)")).toBeTruthy();
 });

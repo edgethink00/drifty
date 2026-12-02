@@ -26,6 +26,24 @@ export interface ScreenCapturePreferences {
   readonly retention?: ScreenImageRetention;
   readonly maxStorageGb?: ScreenStorageLimitGb;
 }
+export const SCREEN_SAMPLE_GATES = [
+  "recording_off", "account_unavailable", "permission", "tracking_paused", "session_inactive",
+  "session_settling", "idle", "unavailable", "ready",
+] as const;
+export const SCREEN_SAMPLE_REJECTIONS = [
+  "closed", "suspended", "recovering", "policy_changing", "policy_inactive", "exclusions_unavailable",
+  "account_unavailable", "store_unavailable", "store_paused",
+] as const;
+export const SCREEN_SAMPLE_RESULTS = ["checking_exclusions", "exclusions_unavailable", "recovery_blocked", "queued", "rejected"] as const;
+export type ScreenSampleDispatch =
+  | { readonly result: Exclude<typeof SCREEN_SAMPLE_RESULTS[number], "rejected"> }
+  | { readonly result: "rejected"; readonly reason: typeof SCREEN_SAMPLE_REJECTIONS[number] };
+export interface ScreenSampleSchedule {
+  readonly gate: typeof SCREEN_SAMPLE_GATES[number];
+  readonly checkedAgeSeconds: number;
+  readonly dispatch?: ScreenSampleDispatch;
+  readonly dispatchAgeSeconds?: number;
+}
 export interface ScreenContextStatus {
   readonly activityCleanupPending?: boolean;
   readonly preferences: ScreenCapturePreferences;
@@ -39,6 +57,7 @@ export interface ScreenContextStatus {
   readonly supportedApps: readonly { readonly id: string; readonly name: string }[];
   readonly paused: boolean;
   readonly resumeBlock?: "permission" | "tracker" | "exclusions" | "policy" | "clock" | "storage";
+  readonly sampleSchedule?: ScreenSampleSchedule;
   readonly running: boolean;
   readonly preparing: boolean;
   readonly accepted: number;

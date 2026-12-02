@@ -7,8 +7,9 @@ use drifty_screen_context_core::{
     lease::{AccountLeaseId, AccountReadLease, AccountReply},
     store::{EvidencePage, EvidenceStore, PageCursor},
     unix_millis, ActivityPreparation, ActivityReadReply, Cancellation, CaptureBackend,
-    CaptureFailure, CapturePolicy, CapturePreferences, CaptureRecoveryStatus, Error, NativeActivityPreparer,
-    NativeCapture, ObservationReply, Retention, ScopeId, ScreenContextService, TextEvidence,
+    CaptureFailure, CapturePolicy, CapturePreferences, CaptureRecoveryStatus, CaptureRequestBlock,
+    Error, NativeActivityPreparer, NativeCapture, ObservationReply, Retention, ScopeId,
+    ScreenContextService, TextEvidence,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -52,6 +53,43 @@ mod visibility;
 pub use memory::*;
 pub use memory_export::*;
 
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum SampleGate {
+    RecordingOff,
+    AccountUnavailable,
+    Permission,
+    TrackingPaused,
+    #[cfg(target_os = "macos")]
+    SessionInactive,
+    #[cfg(target_os = "macos")]
+    SessionSettling,
+    Idle,
+    Unavailable,
+    Ready,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case", tag = "result", content = "reason")]
+enum SampleDispatch {
+    CheckingExclusions,
+    ExclusionsUnavailable,
+    RecoveryBlocked,
+    Rejected(CaptureRequestBlock),
+    Queued,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SampleScheduleStatus {
+    gate: SampleGate,
+    checked_age_seconds: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dispatch: Option<SampleDispatch>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dispatch_age_seconds: Option<u64>,
+}
+
 #[derive(Default)]
 struct RuntimeState {
     scope: Option<ScopeId>,
@@ -61,10 +99,29 @@ struct RuntimeState {
     lease: Option<AccountReadLease>,
     last_request: Option<Instant>,
     resume_block: Option<&'static str>,
+    sample_gate: Option<(SampleGate, Instant)>,
+    // The scheduler can finish eligibility I/O after a switch or reconfigure.
+    // Publish into the submitted attempt only, without taking the runtime lock.
+    sample_dispatch: Option<Arc<OnceLock<SampleDispatch>>>,
     #[cfg(target_os = "macos")]
     capture_session: mac_session::CaptureSession,
     retention: retention::RuntimeRetention,
 }
+impl RuntimeState {
+    fn sample_schedule_status(&self) -> Option<SampleScheduleStatus> {
+        let (gate, checked) = self.sample_gate?;
+        let dispatch = self.last_request.zip(self.sample_dispatch.as_ref());
+        Some(SampleScheduleStatus {
+            gate,
+            checked_age_seconds: checked.elapsed().as_secs(),
+            dispatch: dispatch.map(|(_, result)| {
+                result.get().copied().unwrap_or(SampleDispatch::CheckingExclusions)
+            }),
+            dispatch_age_seconds: dispatch.map(|(requested, _)| requested.elapsed().as_secs()),
+        })
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct ScreenContextRuntime {
     memory: memory::MemoryRuntime,
@@ -460,6 +517,8 @@ impl ScreenContextRuntime {
             state.opened = false;
             state.preferences_invalid = false;
             state.resume_block = None;
+            state.sample_gate = None;
+            state.sample_dispatch = None;
             state.last_request = None;
         }
         if let Some(service) = self.service.get() {
@@ -588,56 +647,72 @@ impl ScreenContextRuntime {
         let Some(service) = self.service.get() else {
             return;
         };
-        let (should_capture, account_expired) = {
-            let Ok(state) = self.state.try_lock() else {
-                return;
-            };
-            let enabled = state.opened && state.preferences.enabled;
-            let current = state.lease.as_ref().is_some_and(|lease| lease.is_current());
-            (enabled && current, enabled && !current)
-        };
-        if account_expired && !self.suspended.swap(true, Ordering::AcqRel) {
-            service.invalidate_observations_now();
-        }
-        if !should_capture {
-            return;
-        }
         let Ok(mut state) = self.state.try_lock() else {
             return;
         };
-        let Some(lease) = state.lease.clone().filter(|lease| lease.is_current()) else {
-            return;
-        };
-        if !state.preferences.enabled {
+        let now = Instant::now();
+        if !state.opened || !state.preferences.enabled {
+            state.sample_gate = Some((SampleGate::RecordingOff, now));
             return;
         }
+        let Some(lease) = state.lease.clone().filter(|lease| lease.is_current()) else {
+            state.sample_gate = Some((SampleGate::AccountUnavailable, now));
+            drop(state);
+            if !self.suspended.swap(true, Ordering::AcqRel) {
+                service.invalidate_observations_now();
+            }
+            return;
+        };
         if !screen_recording_allowed() {
+            state.sample_gate = Some((SampleGate::Permission, now));
             let _ = service.set_capture_suspended(true);
             return;
         }
-        let input_recent = input_recent();
+        let recent = input_recent();
+        let gate = if recent { SampleGate::Ready } else { SampleGate::Idle };
         #[cfg(target_os = "macos")]
-        let input_recent = state.capture_session.allows_capture() && input_recent;
-        if !self.update_capture_suspension(service, globally_paused(app), input_recent) {
+        let gate = match state.capture_session.gate() {
+            mac_session::SessionGate::Inactive => SampleGate::SessionInactive,
+            mac_session::SessionGate::Settling => SampleGate::SessionSettling,
+            mac_session::SessionGate::Ready => gate,
+        };
+        let paused = globally_paused(app);
+        if !self.update_capture_suspension(service, paused, gate == SampleGate::Ready) {
+            let blocked = if paused {
+                SampleGate::TrackingPaused
+            } else if gate == SampleGate::Ready {
+                SampleGate::Unavailable
+            } else {
+                gate
+            };
+            state.sample_gate = Some((blocked, now));
             return;
         }
         let now = Instant::now();
+        state.sample_gate = Some((SampleGate::Ready, now));
         if state.last_request.is_none_or(|last| {
             now.duration_since(last)
                 >= Duration::from_secs(state.preferences.interval_seconds as u64)
         }) {
             state.last_request = Some(now);
+            let dispatch = Arc::new(OnceLock::new());
+            state.sample_dispatch = Some(Arc::clone(&dispatch));
             drop(state);
             let exclusions_ready = self.refresh_exclusions(app).is_ok();
-            if cfg!(target_os = "macos")
-                && service.status().paused
-                && !self.recover_recording(app, service, &lease, exclusions_ready)
-            {
-                return;
-            }
-            if exclusions_ready {
-                service.request_sample();
-            }
+            let recovered = !cfg!(target_os = "macos")
+                || !service.status().paused
+                || self.recover_recording(app, service, &lease, exclusions_ready);
+            let result = if !exclusions_ready {
+                SampleDispatch::ExclusionsUnavailable
+            } else if !recovered {
+                SampleDispatch::RecoveryBlocked
+            } else {
+                match service.try_request_sample() {
+                    Ok(()) => SampleDispatch::Queued,
+                    Err(block) => SampleDispatch::Rejected(block),
+                }
+            };
+            let _ = dispatch.set(result);
         }
     }
 
@@ -859,6 +934,7 @@ impl ScreenContextRuntime {
             global_paused: globally_paused(app),
             paused: current.paused,
             resume_block: current.paused.then_some(state.resume_block).flatten(),
+            sample_schedule: state.sample_schedule_status(),
             running: current.running,
             preparing: current.preparing,
             accepted: current.accepted,
@@ -963,6 +1039,8 @@ impl ScreenContextRuntime {
             state.preferences = preferences;
             state.preferences_invalid = false;
             state.last_request = None;
+            state.sample_gate = None;
+            state.sample_dispatch = None;
             if resume && state.preferences.enabled {
                 service.resume_capture().map_err(error_code)?;
             }
@@ -1007,6 +1085,8 @@ pub struct RuntimeStatus {
     global_paused: bool,
     paused: bool,
     resume_block: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sample_schedule: Option<SampleScheduleStatus>,
     running: bool,
     preparing: bool,
     accepted: u64,

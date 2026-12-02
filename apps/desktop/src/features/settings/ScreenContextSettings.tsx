@@ -57,6 +57,7 @@ export function ScreenRecordingPermissionRow({ client, accessibilityGranted = nu
   const [denied, setDenied] = useState(false);
   const [sampleNote, setSampleNote] = useState<string | null>(null);
   const phase = screenRecordingPhase(current);
+  const schedule = current?.sampleSchedule;
   const preferences = current?.preferences ?? EMPTY;
   const mac = current ? isMacScreenRecording(current) : true;
   const initializing = mac && phase === "off" && current?.screenRecordingGranted === true;
@@ -125,6 +126,9 @@ export function ScreenRecordingPermissionRow({ client, accessibilityGranted = nu
       {showDiagnostics && current ? <details className="screen-recording__diagnostics">
         <summary>{t("screenRecording.diagnostics")}</summary>
         <p className="desc">accepted {current.accepted} · dropped {current.dropped} · last {current.lastFailure ?? "none"}{current.resumeBlock ? ` · resume: ${current.resumeBlock}` : null}</p>
+        {schedule && <p className="desc">gate {schedule.gate} ({schedule.checkedAgeSeconds}s)
+          {schedule.dispatch ? ` · request ${schedule.dispatch.result}${schedule.dispatch.result === "rejected" ? "/" + schedule.dispatch.reason : ""} (${schedule.dispatchAgeSeconds}s)` : " · request none"}
+        </p>}
         <button type="button" className="settings-btn" disabled={busy || !preferences.enabled || current.paused} onClick={() => { void run(async () => {
           await client.consume("screen_context_sample_now", {}, decodeSampleAccepted, (accepted) => setSampleNote(accepted ? "accepted" : "not accepted"));
         }); }}>{t("screenContext.sample")}</button>

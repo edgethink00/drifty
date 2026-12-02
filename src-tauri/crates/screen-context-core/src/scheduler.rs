@@ -412,6 +412,20 @@ pub trait CaptureBackend: Send + Sync + 'static {
     ) -> Result<NativeCapture, CaptureFailure>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureRequestBlock {
+    Closed,
+    Suspended,
+    Recovering,
+    PolicyChanging,
+    PolicyInactive,
+    ExclusionsUnavailable,
+    AccountUnavailable,
+    StoreUnavailable,
+    StorePaused,
+}
+
 #[derive(Clone, Default, Debug)]
 pub struct CaptureStatus {
     pub enabled: bool,
@@ -937,24 +951,36 @@ impl ScreenContextService {
     }
 
     pub fn request_sample(&self) -> bool {
+        self.try_request_sample().is_ok()
+    }
+
+    pub fn try_request_sample(&self) -> Result<(), CaptureRequestBlock> {
         let mut state = lock(&self.shared);
-        if state.closed
-            || state.capture_suspended
-            || state
-                .recovery
-                .as_ref()
-                .is_some_and(|recovery| !recovery.allows_request(Instant::now()))
-            || self.shared.stopping.load(Ordering::Acquire)
-            || state.epoch != self.shared.fence.load(Ordering::Acquire)
-            || !state.policy.active()
-            || state.global_exclusions.is_none()
-            || !authorized(&state)
-            || state
-                .store
-                .as_ref()
-                .is_none_or(EvidenceStore::capture_paused)
-        {
-            return false;
+        if state.closed || self.shared.stopping.load(Ordering::Acquire) {
+            return Err(CaptureRequestBlock::Closed);
+        }
+        if state.capture_suspended {
+            return Err(CaptureRequestBlock::Suspended);
+        }
+        if state.recovery.as_ref().is_some_and(|recovery| !recovery.allows_request(Instant::now())) {
+            return Err(CaptureRequestBlock::Recovering);
+        }
+        if state.epoch != self.shared.fence.load(Ordering::Acquire) {
+            return Err(CaptureRequestBlock::PolicyChanging);
+        }
+        if !state.policy.active() {
+            return Err(CaptureRequestBlock::PolicyInactive);
+        }
+        if state.global_exclusions.is_none() {
+            return Err(CaptureRequestBlock::ExclusionsUnavailable);
+        }
+        if !authorized(&state) {
+            return Err(CaptureRequestBlock::AccountUnavailable);
+        }
+        match state.store.as_ref() {
+            None => return Err(CaptureRequestBlock::StoreUnavailable),
+            Some(store) if store.capture_paused() => return Err(CaptureRequestBlock::StorePaused),
+            Some(_) => {}
         }
         if let Some(cancel) = &state.deferred_active {
             cancel.store(true, Ordering::Release);
@@ -964,7 +990,7 @@ impl ScreenContextService {
             state.status.replaced = state.status.replaced.saturating_add(1);
         }
         self.shared.wake.notify_one();
-        true
+        Ok(())
     }
 
     pub fn status(&self) -> CaptureStatus {
@@ -1655,6 +1681,17 @@ mod fence_tests {
         ) -> Result<NativeCapture, CaptureFailure> {
             panic!("default OFF must not capture")
         }
+    }
+
+    #[test]
+    fn queue_refusal_names_the_block_without_counting_a_capture_failure() {
+        let service = ScreenContextService::new(Arc::new(NoCapture)).unwrap();
+        assert_eq!(service.try_request_sample(), Err(CaptureRequestBlock::PolicyInactive));
+        service.set_capture_suspended(true).unwrap();
+        assert_eq!(service.try_request_sample(), Err(CaptureRequestBlock::Suspended));
+        let status = service.status();
+        assert_eq!((status.accepted, status.dropped, status.last_failure), (0, 0, None));
+        assert!(!status.pending);
     }
 
     #[test]

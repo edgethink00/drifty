@@ -9,10 +9,12 @@ describe("feature health without evidence or remembered content", () => {
     const health = screenHealth({ preferences: { enabled: true, replayEnabled: true, ocrEnabled: true, allowedApps: ["private.client"] },
       helperInstalled: true, captureEnabled: true, globalPaused: false, paused: false, running: true, preparing: false,
       ocrSupported: true, preferencesInvalid: false, accepted: 9, dropped: 3, lastFailure: "text_deadline", lastAcceptedAtMs: 10_000,
+      sampleSchedule: { gate: "session_inactive", checkedAgeSeconds: 0 },
       supportedApps: [{ id: "private.client", name: "Private work app" }], text: "Private screen" } as unknown as ScreenContextStatus, 15_000);
     expect(health).toMatchObject({ accepted: 9, dropped: 3, lastFailure: "text_deadline", lastAcceptedAgeSeconds: 5, ocrEnabled: true });
     expect(JSON.stringify(projectFeedbackDiagnostics({ screen: health }))).not.toContain("Private");
     expect(JSON.stringify(health)).not.toContain("private.client");
+    expect(health).not.toHaveProperty("sampleSchedule");
   });
   it("preserves memory route, limits and ages while excluding chosen sites and apps", () => {
     const health = memoryHealth({ supported: true, active: true, preferences: { enabled: true, retentionHours: 24, workSites: ["private.example"], apps: ["private.app"] },

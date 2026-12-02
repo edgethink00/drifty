@@ -10,6 +10,13 @@ use std::time::{Duration, Instant, SystemTime};
 const RESUME_DELAY: Duration = Duration::from_secs(5);
 const MISSED_TICKS: Duration = Duration::from_secs(3);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SessionGate {
+    Inactive,
+    Settling,
+    Ready,
+}
+
 #[derive(Default)]
 pub(super) struct CaptureSession {
     previous: Option<(SystemTime, bool)>,
@@ -18,10 +25,14 @@ pub(super) struct CaptureSession {
 
 impl CaptureSession {
     pub(super) fn allows_capture(&mut self) -> bool {
+        self.gate() == SessionGate::Ready
+    }
+
+    pub(super) fn gate(&mut self) -> SessionGate {
         self.observe(Instant::now(), SystemTime::now(), session_is_interactive())
     }
 
-    fn observe(&mut self, now: Instant, wall: SystemTime, interactive: bool) -> bool {
+    fn observe(&mut self, now: Instant, wall: SystemTime, interactive: bool) -> SessionGate {
         // A gap in the one-second poll also covers system sleep, during which
         // the capture process cannot observe the locked or sleeping state.
         if let Some((last_wall, was_interactive)) = self.previous.replace((wall, interactive)) {
@@ -34,7 +45,13 @@ impl CaptureSession {
                 self.resume_at = Some(now + RESUME_DELAY);
             }
         }
-        interactive && self.resume_at.is_none_or(|at| now >= at)
+        if !interactive {
+            SessionGate::Inactive
+        } else if self.resume_at.is_some_and(|at| now < at) {
+            SessionGate::Settling
+        } else {
+            SessionGate::Ready
+        }
     }
 }
 
@@ -70,16 +87,16 @@ mod tests {
         let now = Instant::now();
         let wall = SystemTime::now();
         for (offset, unlocked, expected) in [
-            (0, true, true),
-            (1, false, false),
-            (2, true, false),
-            (3, true, false),
-            (5, true, false),
-            (7, true, true),
-            (30, true, false),
-            (32, true, false),
-            (34, true, false),
-            (35, true, true),
+            (0, true, SessionGate::Ready),
+            (1, false, SessionGate::Inactive),
+            (2, true, SessionGate::Settling),
+            (3, true, SessionGate::Settling),
+            (5, true, SessionGate::Settling),
+            (7, true, SessionGate::Ready),
+            (30, true, SessionGate::Settling),
+            (32, true, SessionGate::Settling),
+            (34, true, SessionGate::Settling),
+            (35, true, SessionGate::Ready),
         ] {
             let offset = Duration::from_secs(offset);
             assert_eq!(

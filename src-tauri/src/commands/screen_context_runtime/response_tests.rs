@@ -3,6 +3,29 @@ use drifty_screen_context_core::lease::AccountGate;
 use tauri::ipc::{InvokeResponseBody, IpcResponse};
 
 #[test]
+fn scheduler_diagnostics_keep_eligibility_separate_from_request_admission() {
+    let now = Instant::now();
+    let request = Arc::new(OnceLock::new());
+    let mut state = RuntimeState {
+        sample_gate: Some((SampleGate::Idle, now)),
+        ..RuntimeState::default()
+    };
+    let idle = serde_json::to_value(state.sample_schedule_status()).unwrap();
+    assert_eq!(idle["gate"], "idle");
+    assert!(idle.get("dispatch").is_none());
+
+    state.sample_gate = Some((SampleGate::Ready, now));
+    state.last_request = Some(now);
+    state.sample_dispatch = Some(Arc::clone(&request));
+    let pending = serde_json::to_value(state.sample_schedule_status()).unwrap();
+    assert_eq!(pending["dispatch"]["result"], "checking_exclusions");
+
+    assert!(request.set(SampleDispatch::Rejected(CaptureRequestBlock::PolicyChanging)).is_ok());
+    let rejected = serde_json::to_value(state.sample_schedule_status()).unwrap();
+    assert_eq!(rejected["dispatch"], serde_json::json!({"result":"rejected","reason":"policy_changing"}));
+    assert!(rejected["dispatchAgeSeconds"].as_u64().is_some());
+}
+#[test]
 fn sensitive_response_keeps_the_existing_json_envelope_without_double_encoding() {
     let gate = AccountGate::default();
     let id = gate

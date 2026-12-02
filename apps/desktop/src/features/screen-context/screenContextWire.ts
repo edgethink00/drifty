@@ -1,6 +1,7 @@
+import { SCREEN_SAMPLE_GATES, SCREEN_SAMPLE_REJECTIONS, SCREEN_SAMPLE_RESULTS } from "@drifty/domain";
 import type {
   ScreenCapturePreferences, ScreenContextFailure, ScreenContextStatus, ScreenEvidenceCursor,
-  ScreenEvidencePage, ScreenEvidenceDetail, ScreenEvidenceDeletion, ScreenDeletionPreview, ScreenTextSource, ScreenTextState,
+  ScreenEvidencePage, ScreenEvidenceDetail, ScreenEvidenceDeletion, ScreenDeletionPreview, ScreenTextSource, ScreenTextState, ScreenSampleSchedule,
 } from "@drifty/domain";
 const INVALID = "screen_context_invalid_response";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,10 +40,28 @@ export function decodeScreenPreferences(raw: unknown): ScreenCapturePreferences 
     ...(retention === undefined ? {} : { retention }),
     ...(maxStorageGb === undefined ? {} : { maxStorageGb: maxStorageGb as 1 | 5 | 10 | 20 | 50 }) };
 }
+function decodeSampleSchedule(raw: unknown): ScreenSampleSchedule | undefined {
+  if (raw == null) return undefined;
+  // Optional diagnostics should never hide recording or saved screens.
+  try {
+    const record = object(raw);
+    const gate = choice(record.gate, SCREEN_SAMPLE_GATES);
+    const checkedAgeSeconds = integer(record.checkedAgeSeconds);
+    if (record.dispatch == null) return { gate, checkedAgeSeconds };
+    const dispatch = object(record.dispatch);
+    const result = choice(dispatch.result, SCREEN_SAMPLE_RESULTS);
+    return {
+      gate, checkedAgeSeconds,
+      dispatch: result === "rejected" ? { result, reason: choice(dispatch.reason, SCREEN_SAMPLE_REJECTIONS) } : { result },
+      dispatchAgeSeconds: integer(record.dispatchAgeSeconds),
+    };
+  } catch { return undefined; }
+}
 export function decodeScreenStatus(raw: unknown): ScreenContextStatus {
   const v = object(raw);
   if (!Array.isArray(v.supportedApps) || v.supportedApps.length > 12) throw new Error(INVALID);
-  return { activityCleanupPending: v.activityCleanupPending === undefined ? false : bool(v.activityCleanupPending),
+  const sampleSchedule = decodeSampleSchedule(v.sampleSchedule);
+  return { ...(sampleSchedule ? { sampleSchedule } : {}), activityCleanupPending: v.activityCleanupPending === undefined ? false : bool(v.activityCleanupPending),
     preferences: decodeScreenPreferences(v.preferences), preferencesInvalid: bool(v.preferencesInvalid), captureEnabled: bool(v.captureEnabled),
     ...(v.generalCaptureSupported === undefined ? {} : { generalCaptureSupported: bool(v.generalCaptureSupported) }),
     ...(v.screenRecordingGranted == null ? {} : { screenRecordingGranted: bool(v.screenRecordingGranted) }),

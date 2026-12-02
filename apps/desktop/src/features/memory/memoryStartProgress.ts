@@ -34,10 +34,20 @@ export function memoryStartProgress(
     return progress("capture", "stopped", "tracker", "recording");
   }
   if (capture?.resumeBlock === "exclusions") {
-    return progress("capture", "stopped", "captureUnavailable", "recording");
+    return progress("capture", "stopped", "exclusionsUnavailable", "recording");
   }
   if (readIssue === "recording" || capture?.paused || capture?.preferences.enabled === false) {
     return progress("capture", "stopped", "recordingStopped", "recording");
+  }
+
+  const schedule = capture?.sampleSchedule;
+  const latestGate = schedule && schedule.checkedAgeSeconds <= 5 ? schedule : undefined;
+  const recentDispatch = capture && schedule?.dispatchAgeSeconds !== undefined
+    && schedule.dispatchAgeSeconds <= capture.preferences.intervalSeconds + 5 ? schedule.dispatch : undefined;
+  if (capture?.captureEnabled === false && status.sources === 0 && processingStage === "extract" && latestGate?.gate === "ready"
+    && (recentDispatch?.result === "exclusions_unavailable"
+      || (recentDispatch?.result === "rejected" && recentDispatch.reason === "exclusions_unavailable"))) {
+    return progress("capture", "stopped", "exclusionsUnavailable", "recording");
   }
 
   if (status.error === "memory_credentials_required"
@@ -66,6 +76,9 @@ export function memoryStartProgress(
 
   if (status.sources === 0 && processingStage === "extract") {
     if (capture?.lastFailure === "capture_retrying") return progress("capture", "wait", "captureRetrying");
+    if (latestGate?.gate === "idle") return progress("capture", "wait", "idle");
+    if (latestGate?.gate === "session_inactive") return progress("capture", "wait", "sessionInactive");
+    if (latestGate?.gate === "session_settling") return progress("capture", "wait", "sessionSettling");
     if (capture?.captureEnabled === false || (capture?.lastFailure && !["excluded", "no_text"].includes(capture.lastFailure))) {
       return progress("capture", "stopped", "captureUnavailable", "recording");
     }

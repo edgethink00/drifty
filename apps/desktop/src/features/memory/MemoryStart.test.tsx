@@ -311,6 +311,41 @@ describe("First memory progress", () => {
     }
   });
 
+  it.each([
+    [{ gate: "idle", checkedAgeSeconds: 0 }, "Waiting for activity on this Mac"],
+    [{ gate: "session_inactive", checkedAgeSeconds: 0 }, "Memory needs an active Mac session"],
+    [{ gate: "session_settling", checkedAgeSeconds: 0 }, "The Mac screen is waking up"],
+    [{ gate: "ready", checkedAgeSeconds: 0, dispatch: { result: "exclusions_unavailable" }, dispatchAgeSeconds: 3 },
+      "Drifty couldn’t check your recording exclusions"],
+    [{ gate: "idle", checkedAgeSeconds: 120 }, "Memory is on"],
+    [{ gate: "future_unknown_code", checkedAgeSeconds: 0 }, "Memory is on"],
+  ])("explains zero captures using a fresh, recognized scheduler signal (%j)", async (sampleSchedule, name) => {
+    downloads();
+    setup({ enabled: true, recording: true, capture: () => ({ captureEnabled: !("dispatch" in sampleSchedule), sampleSchedule }) });
+    await screen.findByRole("heading", { name });
+    expect(screen.queryByText(/1–2 minutes/)).toBeNull();
+  });
+
+  it("surfaces a failed exclusions check even when it prevents Memory from reading pages", async () => {
+    downloads();
+    setup({ enabled: true, recording: true, wikiError: "memory_unavailable",
+      worker: () => ({ active: false, error: "memory_unavailable", diagnostics: null }),
+      capture: () => ({ captureEnabled: false, sampleSchedule: {
+        gate: "ready", checkedAgeSeconds: 0, dispatch: { result: "exclusions_unavailable" }, dispatchAgeSeconds: 5,
+      } }),
+    });
+    await screen.findByRole("heading", { name: "Drifty couldn’t check your recording exclusions" });
+  });
+
+  it("no longer reports a failed exclusions check when the capture gate has recovered", async () => {
+    downloads();
+    setup({ enabled: true, recording: true, capture: () => ({ sampleSchedule: {
+      gate: "ready", checkedAgeSeconds: 0, dispatch: { result: "exclusions_unavailable" }, dispatchAgeSeconds: 5,
+    } }) });
+    expect(await screen.findByRole("heading", { name: "Memory is on" })).toBeTruthy();
+    expect(screen.queryByText("Drifty couldn’t check your recording exclusions")).toBeNull();
+  });
+
   it("shows that recording stopped when the first wiki read fails", async () => {
     downloads();
     setup({ enabled: true, recording: true, wikiError: "memory_recording_required" });
