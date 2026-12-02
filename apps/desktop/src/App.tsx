@@ -906,8 +906,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [historySearchError, setHistorySearchError] = useState<DescribedActionError | null>(null);
   // The record to mark when History opens again after showing it in a calendar.
   const [historyLocateSegmentId, setHistoryLocateSegmentId] = useState<string | null>(null);
-  // A record sent from History to Your Day or Your Week, whose block card opens there.
-  const [historyRecordReveal, setHistoryRecordReveal] = useState<string | null>(null);
+  const [calendarRecordReveal, setCalendarRecordReveal] = useState<{
+    readonly segmentId: string;
+    readonly source: "history" | "project";
+  } | null>(null);
   // Where History and the selected day were when a record was opened elsewhere, restored on the way back.
   const [historyReturn, setHistoryReturn] = useState<HistoryReturnPoint | null>(null);
   const normalizedHistorySearchQuery = historySearchQuery.trim();
@@ -3620,7 +3622,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setHistorySearchQuery(nextQuery);
   }, []);
   const clearHistoryLocate = useCallback(() => setHistoryLocateSegmentId(null), []);
-  const clearHistoryRecordReveal = useCallback(() => setHistoryRecordReveal(null), []);
+  const clearCalendarRecordReveal = useCallback(() => setCalendarRecordReveal(null), []);
 
   // Assigned next to the navigation helpers below; a stable wrapper keeps the
   // History rows from re-rendering on every app tick.
@@ -3648,7 +3650,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [activeTab, historyReturn, startOfDayMinutes]);
 
   useEffect(() => {
-    if (activeTab !== "dashboard") setHistoryRecordReveal(null);
+    if (activeTab !== "dashboard") setCalendarRecordReveal(null);
   }, [activeTab]);
 
   useEffect(() => {
@@ -11395,7 +11397,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       wasToday: selectedDay === logicalTodayIsoDate(startOfDayMinutes),
       userSelectedDay: userSelectedDayRef.current,
     });
-    setHistoryRecordReveal(segmentId);
+    setCalendarRecordReveal({ segmentId, source: "history" });
     selectDay(logicalDayIsoDateForDate(new Date(row.startedAt), startOfDayMinutes));
     navigateToTab("dashboard", surface === "week" ? "Week" : "Today");
   };
@@ -12744,8 +12746,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             onDeleteDashboardActivity={handleDeleteDashboardActivity}
             onSelectDay={selectDay}
             onEditCategories={setCategoryEditorTarget}
-            revealSegmentId={historyRecordReveal}
-            onRevealSettled={clearHistoryRecordReveal}
+            revealSegmentId={calendarRecordReveal?.segmentId}
+            selectRevealedProjectRecord={calendarRecordReveal?.source === "project"}
+            onRevealSettled={clearCalendarRecordReveal}
             {...dayPresentation.value.props}
           />
           </ScreenEvidenceContext.Provider>
@@ -12900,7 +12903,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             }}
             onOpenTrends={openProjectTrends}
             onOpenSessionRecord={(segment) => {
-              setHistoryRecordReveal(projectsTrendProjection.sourceSegmentIdBySliceId.get(segment.id) ?? segment.id);
+              setCalendarRecordReveal({
+                segmentId: projectsTrendProjection.sourceSegmentIdBySliceId.get(segment.id) ?? segment.id,
+                source: "project",
+              });
               selectDay(logicalDayIsoDateForDate(new Date(segment.startedAt), startOfDayMinutes));
               navigateToTab("dashboard", "Week");
             }}

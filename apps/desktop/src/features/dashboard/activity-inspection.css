@@ -625,6 +625,17 @@
   line-height: 1.45;
 }
 
+.activity-detail-log__list > li[aria-current="true"] {
+  border-radius: var(--radius-sm);
+  outline: 1px solid var(--field-line);
+  outline-offset: 2px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.activity-detail-log__list > li[aria-current="true"] .activity-detail-log__name {
+  font-weight: 600;
+}
+
 .activity-detail-log__row time {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;

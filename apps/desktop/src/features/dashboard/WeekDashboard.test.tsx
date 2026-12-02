@@ -166,6 +166,7 @@ type WeekDashboardRenderOverrides = {
   readonly onDeleteActivity?: (segmentIds: readonly string[]) => Promise<void>;
   readonly onEditCategories?: (target: { readonly group: string; readonly key?: string }) => void;
   readonly revealSegmentId?: string | null;
+  readonly selectRevealedProjectRecord?: boolean;
   readonly onRevealSettled?: () => void;
 };
 
@@ -737,6 +738,27 @@ describe("WeekDashboard activity inspector", () => {
     expect(screen.getByRole("dialog", { name: "Design review" })).toBeTruthy();
     expect(document.querySelector(".week-v2-calendar__event.is-inspected")?.getAttribute("data-event-id")).toBe("event-grouped");
     expect(onRevealSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a project record selected after the navigation request is acknowledged", () => {
+    const onRevealSettled = vi.fn();
+    const options: WeekDashboardRenderOverrides = {
+      calendarEvents: groupedEvents,
+      activityActionsEnabled: true,
+      projectOptions: [{ id: "atlas", name: "Atlas", color: "#557750" }],
+      projectBySegmentId: new Map([["week-drift-browser", "atlas"]]),
+      onSaveActivityValues: vi.fn(),
+      onRevealSettled,
+    };
+    const { rerender } = renderWeekDashboard({
+      ...options, revealSegmentId: "week-drift-browser", selectRevealedProjectRecord: true,
+    });
+
+    expect(onRevealSettled).toHaveBeenCalledTimes(1);
+    rerender(weekDashboardElement(options));
+    const card = within(screen.getByRole("dialog", { name: "Design review" }));
+    expect(card.getByRole<HTMLSelectElement>("combobox", { name: "Choose an activity record" }).value).toBe("week-drift-browser");
+    expect(card.getByRole<HTMLSelectElement>("combobox", { name: "Project" }).value).toBe("atlas");
   });
 
   it("lets a record go quietly when the week never shows it", () => {

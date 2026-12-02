@@ -98,6 +98,80 @@ function panelTree(props: Partial<InspectorProps> = {}, {
 }
 
 describe("activity inspector panel", () => {
+  it("refreshes the one-record picker after a whole-card project change and its undo", async () => {
+    const extra: ActivitySegment = { ...segment, id: "record-2" };
+    const onSaveValues = vi.fn(async () => undefined);
+    render(panelTree({
+      event: { ...event, projectId: "p1", segmentIds: [segment.id, extra.id] },
+      segments: [segment, extra],
+      projectOptions: [
+        { id: "p1", name: "Atlas", color: "#557750" },
+        { id: "p2", name: "Signal", color: "#33557a" },
+        { id: "p3", name: "Orchard", color: "#775533" },
+      ],
+      detailLog: () => ({ runs: [], recordedSeconds: 3600 }),
+      onSaveValues,
+    }));
+    screen.getByText("Change the project for one record").closest("details")!.open = true;
+    const records = screen.getByRole<HTMLSelectElement>("combobox", { name: "Choose an activity record" });
+    fireEvent.change(records, { target: { value: extra.id } });
+    const project = screen.getByRole<HTMLSelectElement>("combobox", { name: "Project" });
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save this record" });
+    expect(project.value).toBe("p1");
+    expect(save.disabled).toBe(true);
+    // A draft made before the bulk save must not become a second write.
+    fireEvent.change(project, { target: { value: "p3" } });
+    expect(save.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Change Project/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Signal" }));
+    const undo = await screen.findByRole("button", { name: /undo.*project/i });
+    expect(records.value).toBe(extra.id);
+    expect(project.value).toBe("p2");
+    expect(save.disabled).toBe(true);
+    expect(onSaveValues).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(project, { target: { value: "p3" } });
+    fireEvent.click(undo);
+    await waitFor(() => {
+      expect(project.value).toBe("p1");
+      expect(save.disabled).toBe(true);
+    });
+    expect(records.value).toBe(extra.id);
+    expect(onSaveValues).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens the one-record editor and marks the linked row when given a project record", async () => {
+    const extra: ActivitySegment = {
+      ...segment, id: "record-2", windowTitle: "Axis labels", startedAt: "2026-10-17T09:35:00",
+      endedAt: "2026-10-17T09:41:00", durationSeconds: 360,
+    };
+    const start = Date.parse(segment.startedAt);
+    const extraStart = Date.parse(extra.startedAt);
+    render(panelTree({
+      event: { ...event, projectId: "p1", segmentIds: [segment.id, extra.id] },
+      segments: [segment, extra],
+      projectOptions: [{ id: "p1", name: "Atlas", color: "#557750" }],
+      initialProjectRecordId: extra.id,
+      detailLog: () => ({
+        recordedSeconds: 2160,
+        runs: [
+          { kind: "activity", label: "Checkout handler", seconds: 1800, totalSeconds: 1800, startMs: start, endMs: Date.parse(segment.endedAt), segmentIds: [segment.id] },
+          { kind: "activity", label: "Axis labels", seconds: 360, totalSeconds: 360, startMs: extraStart, endMs: Date.parse(extra.endedAt), segmentIds: [extra.id] },
+        ],
+      }),
+      onSaveValues: vi.fn(),
+    }));
+    const detail = within(screen.getByRole("region", { name: "Details" }));
+    expect(detail.getByText("Axis labels").closest("li")?.getAttribute("aria-current")).toBe("true");
+    expect(detail.getByText("Checkout handler").closest("li")?.hasAttribute("aria-current")).toBe(false);
+    const records = screen.getByRole<HTMLSelectElement>("combobox", { name: "Choose an activity record" });
+    expect(records.value).toBe(extra.id);
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Project" }).value).toBe("p1");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save this record" }).disabled).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(records));
+  });
+
   it("saves exactly the chosen source record and uses its dedicated undo", async () => {
     const extra: ActivitySegment = {
       ...segment, id: "record-2", windowTitle: "Axis labels", startedAt: "2026-10-17T09:35:00",
