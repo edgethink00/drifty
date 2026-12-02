@@ -1,37 +1,99 @@
 import { useEffect, useState, type ReactNode } from "react";
-import codexIcon from "../../assets/agent-tools/codex_light.svg";
-import claudeIcon from "../../assets/agent-tools/claude-ai-icon.svg";
 import { IVORY_CAT_STYLE } from "../onboarding/components/GuideCatTile";
 import { PetModeCat } from "../pet-mode/PetModeCat";
 import { useLocalization } from "../localization/LocalizationContext";
 import { briefDayLabel } from "./useMorningBrief";
-import type { BriefFeedback, BriefItemThread } from "./briefTypes";
+import type { BriefFeedback, BriefItem, BriefItemThread } from "./briefTypes";
 
 export const PROVIDER_NAMES = { codex: "Codex", claude: "Claude Code" } as const;
 
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** The app's own mark, as the Agents page shows it. */
-export function AgentMark({ app }: { readonly app: "codex" | "claude" }) {
+/** A plain speech bubble for "from an agent thread": no product marks in the brief. */
+export function ThreadGlyph() {
   return (
-    <img
-      className={"morning-brief__mark" + (app === "codex" ? " morning-brief__mark--mono" : "")}
-      src={app === "codex" ? codexIcon : claudeIcon}
-      alt=""
-      aria-hidden="true"
-      width={14}
-      height={14}
-    />
+    <svg className="morning-brief__mark" viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 5h14v10h-8l-4 4v-4H5z" />
+    </svg>
   );
 }
 
 export function SourceChip({ thread }: { readonly thread: BriefItemThread }) {
   return (
     <span className="morning-brief__source" title={PROVIDER_NAMES[thread.app] + " · " + thread.title}>
-      <AgentMark app={thread.app} />
+      <ThreadGlyph />
       <span className="morning-brief__source-title">{thread.title}</span>
       {thread.folder ? <span className="morning-brief__source-meta">{thread.folder}{thread.host && thread.host !== "local" ? " · " + thread.host : ""}</span> : null}
     </span>
+  );
+}
+
+export function useCopy(onCopied: () => void) {
+  const [copied, setCopied] = useState(false);
+  return {
+    copied,
+    copy: (text: string) => {
+      void navigator.clipboard?.writeText(text).then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      }).catch(() => undefined);
+      onCopied();
+    },
+  };
+}
+
+/** The prompt to hand back to an agent, with its copy button. */
+export function PromptBox({ item, onCopied, compact = false }: { readonly item: BriefItem; readonly onCopied: () => void; readonly compact?: boolean }) {
+  const { t } = useLocalization();
+  const { copied, copy } = useCopy(onCopied);
+  if (!item.prompt) return null;
+  return (
+    <div className={"morning-brief__prompt" + (compact ? " morning-brief__prompt--compact" : "")}>
+      <div className="morning-brief__prompt-head">
+        <p className="morning-brief__label">{t("brief.detail.prompt")}</p>
+        <button type="button" className="modal-btn modal-btn--primary morning-brief__copy" onClick={() => copy(item.prompt)}>
+          {copied ? t("brief.copied") : t("brief.copyPrompt")}
+        </button>
+      </div>
+      <p className="morning-brief__prompt-text">{item.prompt}</p>
+    </div>
+  );
+}
+
+/** What showed the work was left open: the words, the agent's last answer, and where it came from. */
+export function Evidence({ item }: { readonly item: BriefItem }) {
+  const { t } = useLocalization();
+  const said = item.threads.find((thread) => thread.lastAgent);
+  return (
+    <div className="morning-brief__evidence">
+      {item.openSignal ? (
+        <div className="morning-brief__evidence-block">
+          <p className="morning-brief__label">{t("brief.openSignal")}</p>
+          <p className="morning-brief__quote">{item.openSignal}</p>
+        </div>
+      ) : null}
+      {said ? (
+        <div className="morning-brief__evidence-block">
+          <p className="morning-brief__label">{t("brief.detail.lastWords")}</p>
+          <p className="morning-brief__said"><span>{said.lastAgent}</span></p>
+        </div>
+      ) : null}
+      {item.threads.length > 0 || item.activity.length > 0 ? (
+        <div className="morning-brief__evidence-block">
+          <p className="morning-brief__label">{t("brief.detail.sources")}</p>
+          <div className="morning-brief__sources">
+            {item.threads.map((thread, index) => <SourceChip key={"t" + index} thread={thread} />)}
+            {item.activity.map((title, index) => (
+              <span key={"c" + index} className="morning-brief__source">
+                <span className="morning-brief__source-screen" aria-hidden="true" />
+                <span className="morning-brief__source-title">{title}</span>
+                <span className="morning-brief__source-meta">{t("brief.onScreen")}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -143,7 +205,6 @@ function PreviewArt() {
             <span key={row} className="morning-brief__art-row" data-on={row === 0 || undefined}>
               <span className="morning-brief__art-num">{row + 1}</span>
               <span className="morning-brief__art-line" />
-              <AgentMark app={row === 1 ? "claude" : "codex"} />
             </span>
           ))}
         </div>
@@ -152,7 +213,7 @@ function PreviewArt() {
           <span className="morning-brief__art-line morning-brief__art-line--soft" />
           <span className="morning-brief__art-quote"><span className="morning-brief__art-line" /></span>
           <span className="morning-brief__art-chips">
-            <span className="morning-brief__art-chip"><AgentMark app="codex" /><span className="morning-brief__art-line" /></span>
+            <span className="morning-brief__art-chip"><ThreadGlyph /><span className="morning-brief__art-line" /></span>
             <span className="morning-brief__art-chip"><span className="morning-brief__source-screen" /><span className="morning-brief__art-line" /></span>
           </span>
           <span className="morning-brief__art-prompt">
@@ -167,12 +228,12 @@ function PreviewArt() {
 }
 
 /** Where it is made: on this computer, with nothing sent to Drifty. */
-function LocalArt({ providerApp }: { readonly providerApp: "codex" | "claude" }) {
+function LocalArt() {
   return (
     <div className="morning-brief__art morning-brief__art--local" aria-hidden="true">
       <div className="morning-brief__art-computer">
         <div className="morning-brief__art-screen">
-          <AgentMark app={providerApp} />
+          <span className="morning-brief__art-term">{">_"}</span>
           <span className="morning-brief__art-lines"><span className="morning-brief__art-line" /><span className="morning-brief__art-line morning-brief__art-line--soft" /></span>
         </div>
         <span className="morning-brief__art-stand" />
@@ -210,7 +271,7 @@ export function BriefIntro({ available, providerName, onEnable, onLater }: {
   const [step, setStep] = useState<0 | 1>(0);
   return (
     <div className="morning-brief__intro" data-step={step}>
-      {step === 0 ? <PreviewArt /> : <LocalArt providerApp={providerName === PROVIDER_NAMES.claude ? "claude" : "codex"} />}
+      {step === 0 ? <PreviewArt /> : <LocalArt />}
       <div className="morning-brief__intro-copy">
         <p className="morning-brief__kicker">
           {t("brief.intro.kicker")}

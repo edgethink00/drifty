@@ -37,6 +37,8 @@ export type BriefItemThread = {
   readonly host: string;
   /** The end of the thread's last answer, where agents say what is left. */
   readonly lastAgent?: string;
+  /** When the thread last moved: its newest turn. */
+  readonly lastAt?: string;
 };
 
 /** One piece of work to pick up, with what showed it was left open. */

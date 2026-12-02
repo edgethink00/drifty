@@ -1,0 +1,348 @@
+import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLocalization } from "../localization/LocalizationContext";
+import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
+import { BriefHeader, Evidence, FeedbackButtons, MorningCat, PromptBox, SourceChip, useCopy } from "./MorningBriefParts";
+import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
+import type { BriefDay, BriefItem } from "./briefTypes";
+
+/** Review candidates for the brief's list. Dev server only (?briefLayout=); production shows the sheet. */
+export const BRIEF_LAYOUTS = ["sheet", "deck", "letter", "timeline", "drawer", "chat"] as const;
+export type BriefLayout = (typeof BRIEF_LAYOUTS)[number];
+
+export function resolveBriefLayout(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefLayout {
+  const value = new URLSearchParams(search).get("briefLayout");
+  return dev && (BRIEF_LAYOUTS as readonly string[]).includes(value ?? "") ? value as BriefLayout : "sheet";
+}
+
+/** Words only the review candidates use. They move into the translations once one is chosen. */
+const REVIEW_COPY = {
+  ko: {
+    greeting: "좋은 아침이에요.",
+    letterLede: (count: number, day: string) => day + "에 끝내지 못한 일이 " + count + "가지 있어요.",
+    footnotes: "근거",
+    copy: "프롬프트 복사",
+    copied: "복사했어요",
+    showEvidence: "근거 보기",
+    hideEvidence: "근거 닫기",
+    prev: "이전",
+    next: "다음",
+    stoppedAt: (time: string) => time + "에 멈춤",
+    noTime: "시간 모름",
+    timelineTitle: "어제 멈춘 곳",
+    chatHello: (count: number) => "좋은 아침이에요! 어제 남은 일이 " + count + "가지 있어요. 하나씩 볼게요.",
+    chatNext: "다음 거 보여줘",
+    chatDone: "오늘은 여기까지",
+    chatWhy: "왜 남았어?",
+    signature: "Drifty가",
+  },
+  en: {
+    greeting: "Good morning.",
+    letterLede: (count: number, day: string) => count + " things were left open on " + day + ".",
+    footnotes: "Evidence",
+    copy: "Copy prompt",
+    copied: "Copied",
+    showEvidence: "Show evidence",
+    hideEvidence: "Hide evidence",
+    prev: "Back",
+    next: "Next",
+    stoppedAt: (time: string) => "Stopped at " + time,
+    noTime: "Time unknown",
+    timelineTitle: "Where you stopped",
+    chatHello: (count: number) => "Good morning! " + count + " things were left open yesterday. Let's go one by one.",
+    chatNext: "Show the next one",
+    chatDone: "That's it for today",
+    chatWhy: "Why is it open?",
+    signature: "From Drifty",
+  },
+};
+
+function useReviewCopy() {
+  const { effectiveLanguage } = useLocalization();
+  return effectiveLanguage === "ko" ? REVIEW_COPY.ko : REVIEW_COPY.en;
+}
+
+export type BriefLayoutProps = {
+  readonly brief: BriefDay;
+  readonly items: readonly BriefItem[];
+  readonly controller: MorningBriefController;
+  /** The one-time note and the made-with line, placed where each layout ends. */
+  readonly extras: ReactNode;
+  readonly onClose: () => void;
+};
+
+function Kicker({ today }: { readonly today: string }) {
+  const { effectiveLanguage, t } = useLocalization();
+  return (
+    <p className="morning-brief__kicker">
+      {t("brief.header.kicker", { date: briefDayLabel(today, effectiveLanguage) })}
+      <span className="status-badge status-badge--beta morning-brief__badge">{t("common.beta")}</span>
+    </p>
+  );
+}
+
+function useHeadline(count: number) {
+  const { t } = useLocalization();
+  return count === 0 ? t("brief.header.countNone") : count === 1 ? t("brief.header.countOne") : t("brief.header.count", { count: String(count) });
+}
+
+function Feedback({ brief, position, controller, labels = true }: { readonly brief: BriefDay; readonly position: number; readonly controller: MorningBriefController; readonly labels?: boolean }) {
+  return <FeedbackButtons showLabels={labels} value={brief.feedback[String(position)]} onChange={(next) => controller.setFeedback(brief.day, position, next)} />;
+}
+
+function CopyButton({ item, onCopied, quiet = false }: { readonly item: BriefItem; readonly onCopied: () => void; readonly quiet?: boolean }) {
+  const c = useReviewCopy();
+  const { copied, copy } = useCopy(onCopied);
+  if (!item.prompt) return null;
+  return (
+    <button type="button" className={quiet ? "morning-brief__link morning-brief__copy-link" : "modal-btn modal-btn--primary morning-brief__copy"} onClick={() => copy(item.prompt)}>
+      {copied ? c.copied : c.copy}
+    </button>
+  );
+}
+
+function latest(values: readonly string[]): string | undefined {
+  return [...values].sort()[values.length - 1];
+}
+
+function useTimeLabel() {
+  const { effectiveLanguage } = useLocalization();
+  const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
+  const format = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
+  return (item: BriefItem) => {
+    const at = latest(item.threads.map((thread) => thread.lastAt).filter((value): value is string => Boolean(value)));
+    return at ? format.format(new Date(at)) : null;
+  };
+}
+
+/** B. One card at a time, the prompt up front, evidence on request. */
+function DeckLayout({ brief, items, controller, extras }: BriefLayoutProps) {
+  const c = useReviewCopy();
+  const headline = useHeadline(items.length);
+  const [index, setIndex] = useState(0);
+  const [open, setOpen] = useState(false);
+  const item = items[index];
+  const go = (next: number) => {
+    if (next < 0 || next >= items.length) return;
+    setIndex(next);
+    setOpen(false);
+    controller.reportWhy(next + 1);
+  };
+  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowRight") go(index + 1);
+    if (event.key === "ArrowLeft") go(index - 1);
+  };
+  return (
+    <div className="mb-deck" onKeyDown={onKey}>
+      <header className="mb-deck__head">
+        <Kicker today={controller.today} />
+        <h2 className="morning-brief__headline">{headline}</h2>
+        <div className="mb-deck__dots">
+          {items.map((entry, position) => (
+            <button
+              key={position}
+              type="button"
+              aria-label={position + 1 + ". " + entry.title}
+              aria-current={position === index || undefined}
+              data-feedback={brief.feedback[String(position + 1)] ?? undefined}
+              onClick={() => go(position)}
+            />
+          ))}
+        </div>
+      </header>
+      <article className="mb-deck__card" key={index} aria-live="polite">
+        <p className="morning-brief__detail-count">{index + 1} / {items.length}</p>
+        <h3 className="mb-deck__title">{item.title}</h3>
+        <p className="morning-brief__detail-why">{item.why}</p>
+        <PromptBox item={item} onCopied={() => controller.reportCopy(index + 1)} />
+        <button type="button" className="morning-brief__link mb-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? c.hideEvidence : c.showEvidence}
+        </button>
+        {open ? <Evidence item={item} /> : null}
+      </article>
+      <footer className="mb-deck__nav">
+        <Feedback brief={brief} position={index + 1} controller={controller} />
+        <span className="morning-brief__spacer" />
+        <button type="button" className="modal-btn modal-btn--secondary" disabled={index === 0} onClick={() => go(index - 1)}>{c.prev}</button>
+        <button type="button" className="modal-btn modal-btn--primary morning-brief__initial" disabled={index === items.length - 1} onClick={() => go(index + 1)}>{c.next}</button>
+      </footer>
+      {extras}
+    </div>
+  );
+}
+
+/** C. A short note from Drifty, with the evidence as footnotes. */
+function LetterLayout({ brief, items, controller, extras }: BriefLayoutProps) {
+  const c = useReviewCopy();
+  const { effectiveLanguage } = useLocalization();
+  return (
+    <div className="mb-letter">
+      <div className="mb-letter__paper">
+        <Kicker today={controller.today} />
+        <h2 className="mb-letter__greeting">{c.greeting}</h2>
+        <p className="mb-letter__lede">{c.letterLede(items.length, briefDayLabel(brief.sourceDay, effectiveLanguage))}</p>
+        <ol className="mb-letter__list">
+          {items.map((item, index) => (
+            <li key={index} data-feedback={brief.feedback[String(index + 1)] ?? undefined}>
+              <h3 className="mb-letter__title">{item.title}<sup>{index + 1}</sup></h3>
+              <p className="mb-letter__why">{item.why}</p>
+              <div className="mb-letter__actions">
+                <CopyButton item={item} quiet onCopied={() => controller.reportCopy(index + 1)} />
+                <Feedback brief={brief} position={index + 1} controller={controller} labels={false} />
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div className="mb-letter__notes">
+          <p className="morning-brief__label">{c.footnotes}</p>
+          <ol>
+            {items.map((item, index) => (
+              <li key={index}>
+                <sup>{index + 1}</sup>
+                <div>
+                  {item.openSignal ? <p className="mb-letter__signal">“{item.openSignal}”</p> : null}
+                  <div className="morning-brief__sources">{item.threads.map((thread, key) => <SourceChip key={key} thread={thread} />)}</div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="mb-letter__sign"><span>{c.signature}</span><MorningCat /></div>
+      </div>
+      {extras}
+    </div>
+  );
+}
+
+/** D. Yesterday as a timeline: each item pinned where its thread stopped. */
+function TimelineLayout({ brief, items, controller, extras }: BriefLayoutProps) {
+  const c = useReviewCopy();
+  const timeOf = useTimeLabel();
+  const order = items.map((item, index) => ({ index, at: latest(item.threads.map((thread) => thread.lastAt ?? "")) ?? "" }))
+    .sort((a, b) => (a.at && b.at ? a.at.localeCompare(b.at) : a.at ? -1 : b.at ? 1 : a.index - b.index))
+    .map((entry) => entry.index);
+  const [selected, setSelected] = useState(order[0] ?? 0);
+  const item = items[selected];
+  const time = timeOf(item);
+  return (
+    <div className="morning-brief__sheet mb-tl">
+      <aside className="morning-brief__rail">
+        <BriefHeader today={controller.today} sourceDay={brief.sourceDay} count={items.length} />
+        <p className="morning-brief__label mb-tl__caption">{c.timelineTitle}</p>
+        <ol className="mb-tl__line">
+          {order.map((index) => (
+            <li key={index}>
+              <button
+                type="button"
+                className={"mb-tl__node" + (index === selected ? " morning-brief__initial" : "")}
+                aria-current={index === selected || undefined}
+                data-feedback={brief.feedback[String(index + 1)] ?? undefined}
+                onClick={() => { setSelected(index); controller.reportWhy(index + 1); }}
+              >
+                <span className="mb-tl__time">{timeOf(items[index]) ?? c.noTime}</span>
+                <span className="mb-tl__dot" aria-hidden="true" />
+                <span className="mb-tl__title">{items[index].title}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        {extras}
+      </aside>
+      <div className="morning-brief__pane">
+        <article className="morning-brief__detail" key={selected} aria-live="polite">
+          <p className="morning-brief__detail-count">{time ? c.stoppedAt(time) : c.noTime}</p>
+          <h3 className="morning-brief__detail-title">{item.title}</h3>
+          <p className="morning-brief__detail-why">{item.why}</p>
+          <PromptBox item={item} onCopied={() => controller.reportCopy(selected + 1)} />
+          <Evidence item={item} />
+          <div className="morning-brief__detail-feedback"><Feedback brief={brief} position={selected + 1} controller={controller} /></div>
+        </article>
+      </div>
+    </div>
+  );
+}
+
+/** E. A drawer beside the Calendar: a compact list that opens one item in place. */
+function DrawerLayout({ brief, items, controller, extras }: BriefLayoutProps) {
+  const [open, setOpen] = useState(0);
+  return (
+    <div className="mb-drawer">
+      <BriefHeader today={controller.today} sourceDay={brief.sourceDay} count={items.length} />
+      <ol className="mb-drawer__list">
+        {items.map((item, index) => (
+          <li key={index} data-open={open === index || undefined} data-feedback={brief.feedback[String(index + 1)] ?? undefined}>
+            <button
+              type="button"
+              className={"mb-drawer__row" + (index === 0 ? " morning-brief__initial" : "")}
+              aria-expanded={open === index}
+              onClick={() => { setOpen(open === index ? -1 : index); if (open !== index) controller.reportWhy(index + 1); }}
+            >
+              <span className="morning-brief__num">{index + 1}</span>
+              <span className="mb-drawer__titles"><strong>{item.title}</strong><span>{item.why}</span></span>
+              <svg className="mb-drawer__chevron" viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            {open === index ? (
+              <div className="mb-drawer__body">
+                <PromptBox item={item} compact onCopied={() => controller.reportCopy(index + 1)} />
+                <Evidence item={item} />
+                <Feedback brief={brief} position={index + 1} controller={controller} />
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+      {extras}
+    </div>
+  );
+}
+
+/** F. Drifty says it: the list arrives as a short conversation, one item at a time. */
+function ChatLayout({ brief, items, controller, extras, onClose }: BriefLayoutProps) {
+  const c = useReviewCopy();
+  const [shown, setShown] = useState(1);
+  const [why, setWhy] = useState<number | null>(null);
+  return (
+    <div className="mb-chat">
+      <header className="mb-chat__head"><Kicker today={controller.today} /></header>
+      <div className="mb-chat__log" aria-live="polite">
+        <div className="mb-chat__msg">
+          <span className="mb-chat__avatar"><MorningCat /></span>
+          <p className="mb-chat__bubble">{c.chatHello(items.length)}</p>
+        </div>
+        {items.slice(0, shown).map((item, index) => (
+          <div key={index} className="mb-chat__msg mb-chat__msg--card" data-feedback={brief.feedback[String(index + 1)] ?? undefined}>
+            <span className="mb-chat__avatar" aria-hidden="true" />
+            <div className="mb-chat__card">
+              <p className="morning-brief__detail-count">{index + 1} / {items.length}</p>
+              <h3 className="mb-chat__title">{item.title}</h3>
+              <p className="mb-chat__why">{item.why}</p>
+              <div className="mb-chat__actions">
+                <CopyButton item={item} onCopied={() => controller.reportCopy(index + 1)} />
+                <button type="button" className="morning-brief__link" aria-expanded={why === index} onClick={() => setWhy(why === index ? null : index)}>{c.chatWhy}</button>
+                <span className="morning-brief__spacer" />
+                <Feedback brief={brief} position={index + 1} controller={controller} labels={false} />
+              </div>
+              {why === index ? <Evidence item={item} /> : null}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mb-chat__replies">
+        {shown < items.length ? (
+          <button type="button" className="mb-chat__reply morning-brief__initial" onClick={() => { setShown(shown + 1); controller.reportWhy(shown + 1); }}>{c.chatNext}</button>
+        ) : null}
+        <button type="button" className="mb-chat__reply" onClick={onClose}>{c.chatDone}</button>
+      </div>
+      {extras}
+    </div>
+  );
+}
+
+export function BriefLayoutView({ layout, ...props }: BriefLayoutProps & { readonly layout: Exclude<BriefLayout, "sheet"> }) {
+  switch (layout) {
+    case "deck": return <DeckLayout {...props} />;
+    case "letter": return <LetterLayout {...props} />;
+    case "timeline": return <TimelineLayout {...props} />;
+    case "drawer": return <DrawerLayout {...props} />;
+    case "chat": return <ChatLayout {...props} />;
+  }
+}

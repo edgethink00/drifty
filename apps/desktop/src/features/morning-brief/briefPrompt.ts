@@ -136,7 +136,8 @@ export function parseBriefAnswer(
         const thread = threads[ref];
         const answered = [...thread.turns].reverse().find((turn) => turn.agent);
         const lastAgent = answered ? answerEnd(answered.agent) : "";
-        return { app: thread.app, title: thread.title, folder: thread.folder, host: thread.host, ...(lastAgent ? { lastAgent } : {}) };
+        const lastAt = thread.turns[thread.turns.length - 1]?.ts ?? "";
+        return { app: thread.app, title: thread.title, folder: thread.folder, host: thread.host, ...(lastAgent ? { lastAgent } : {}), ...(lastAt ? { lastAt } : {}) };
       }),
       activity: cited.filter((ref) => ref in contexts).map((ref) => contexts[ref].title).slice(0, 4),
     });

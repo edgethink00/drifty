@@ -47,7 +47,17 @@ const KOREAN_ITEMS: BriefDay["items"] = [
 /** A finished list for the browser preview and design review, in Korean or English. */
 export function previewBriefDay(today: string, sourceDay: string, language: string = "en"): BriefDay {
   const english = englishPreviewDay(today, sourceDay);
-  return language === "ko" ? { ...english, items: KOREAN_ITEMS } : english;
+  const items = language === "ko" ? KOREAN_ITEMS : english.items;
+  return { ...english, items: withPreviewTimes(items, sourceDay) };
+}
+
+/** Where each preview thread last moved on the source day, for the time-based layouts. */
+function withPreviewTimes(items: BriefDay["items"], sourceDay: string): BriefDay["items"] {
+  const hours = ["15:40", "11:05", "21:20"];
+  return items.map((item, index) => ({
+    ...item,
+    threads: item.threads.map((thread) => ({ ...thread, lastAt: new Date(sourceDay + "T" + hours[index % hours.length] + ":00").toISOString() })),
+  }));
 }
 
 function englishPreviewDay(today: string, sourceDay: string): BriefDay {
