@@ -630,18 +630,7 @@ impl ScreenContextRuntime {
             return;
         }
         let now = Instant::now();
-        #[cfg(target_os = "macos")]
-        let accessibility_recheck = {
-            let capture = service.status();
-            !capture.running
-                && capture.recovery == Some(CaptureRecoveryStatus::Accessibility)
-                && service.recheck_accessibility_after_restore(
-                    super::accessibility::accessibility_trusted_now(),
-                )
-        };
-        #[cfg(not(target_os = "macos"))]
-        let accessibility_recheck = false;
-        if accessibility_recheck || state.last_request.is_none_or(|last| {
+        if state.last_request.is_none_or(|last| {
             now.duration_since(last)
                 >= Duration::from_secs(state.preferences.interval_seconds as u64)
         }) {
