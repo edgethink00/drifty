@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { ItemLead, ScreenShot, type BriefLayoutProps } from "./MorningBriefLayouts";
-import { FeedbackButtons, MorningCat, PromptBox, SourceChip, ThreadGlyph, useCopy } from "./MorningBriefParts";
+import { FeedbackButtons, PromptBox, SourceChip, ThreadGlyph, useCopy } from "./MorningBriefParts";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import type { BriefDay, BriefItem } from "./briefTypes";
 
@@ -32,13 +32,6 @@ const COPY = {
     ssUndoAll: "모두 되돌리기",
     ssConfirm: "확인했어요",
     ssEmpty: "오늘로 가져온 일이 없어요. 왼쪽에서 다시 넣을 수 있어요.",
-    ssIntro: (threads: number, count: number) => "어제 에이전트 대화 " + threads + "개를 읽고, 끝나지 않은 " + count + "가지를 오늘로 가져왔어요.",
-    ssList: "가져온 일",
-    ssNotes: "메모",
-    ssWeak: (title: string) => "‘" + title + "’은 대화에만 근거가 있고, 어제 화면 기록에는 보이지 않았어요.",
-    ssAsk: "Drifty에게 묻기",
-    ssAskNote: "시안이라 여기서 멈춰요. 실제로는 채팅으로 이어져요.",
-    close: "닫기",
     rcRecent: "최근 멈춘 곳",
     lnTitle: "어제 대화 소식",
     lnDay: "어제",
@@ -59,13 +52,6 @@ const COPY = {
     ssUndoAll: "Undo all",
     ssConfirm: "Looks right",
     ssEmpty: "Nothing brought over to today. Add items back on the left.",
-    ssIntro: (threads: number, count: number) => "Read " + threads + " agent threads from yesterday and brought the " + count + " that were not finished over to today.",
-    ssList: "Brought over",
-    ssNotes: "Notes",
-    ssWeak: (title: string) => "“" + title + "” shows in the thread only, not in yesterday's screen recording.",
-    ssAsk: "Ask Drifty",
-    ssAskNote: "The review stops here. In the app this continues in Chat.",
-    close: "Close",
     rcRecent: "Recently stopped",
     lnTitle: "Yesterday's threads",
     lnDay: "Yesterday",
@@ -218,63 +204,19 @@ function DayflowLayout({ brief, items, controller, extras, icons }: BriefLayoutP
 
 const PLUS = <svg viewBox="0 0 24 24" width={11} height={11} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
 const CHECK = <svg viewBox="0 0 24 24" width={11} height={11} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
-const CROSS = <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>;
-
-/** Drifty's note beside the plan, as Sunsama's planning agent writes one: what it read, what it brought, what is weak. */
-function DriftyNote({ brief, entries, onClose }: { readonly brief: BriefDay; readonly entries: readonly { readonly item: BriefItem }[]; readonly onClose: () => void }) {
-  const c = useV2();
-  const [ask, setAsk] = useState("");
-  const [sent, setSent] = useState(false);
-  const weak = entries.filter((entry) => entry.item.activity.length === 0);
-  return (
-    <aside className="v2-ss__drifty" aria-label="Drifty">
-      <header>
-        <strong>Drifty</strong>
-        <button type="button" className="v2-icon-btn" aria-label={c.close} title={c.close} onClick={onClose}>{CROSS}</button>
-      </header>
-      <div className="v2-ss__msgs">
-        <div className="v2-ss__msg">
-          <span className="v2-ss__avatar"><MorningCat /></span>
-          <div>
-            <p className="v2-ss__who">Drifty</p>
-            <p>{c.ssIntro(brief.threadCount, entries.length)}</p>
-            {entries.length > 0 ? (
-              <>
-                <p className="v2-ss__msg-h">{c.ssList}</p>
-                <ul>{entries.map(({ item }, index) => <li key={index}><b>{item.title}</b>{lastWords(item) ? " — " + lastWords(item) : ""}</li>)}</ul>
-              </>
-            ) : null}
-            {weak.length > 0 ? (
-              <>
-                <p className="v2-ss__msg-h">{c.ssNotes}</p>
-                {weak.map(({ item }, index) => <p key={index} className="v2-ss__note">{c.ssWeak(item.title)}</p>)}
-              </>
-            ) : null}
-          </div>
-        </div>
-      </div>
-      <form className="v2-ss__ask" onSubmit={(event) => { event.preventDefault(); if (ask.trim()) setSent(true); }}>
-        {sent ? <p role="status">{c.ssAskNote}</p> : null}
-        <input type="text" value={ask} placeholder={c.ssAsk} aria-label={c.ssAsk} onChange={(event) => { setAsk(event.target.value); setSent(false); }} />
-      </form>
-    </aside>
-  );
-}
-
 /**
  * 2. Sunsama's Review Plan: what Drifty brought over (each can be taken back), today's plan
- * beside it, and Drifty's note on the right. The plan is the result; the left column is the change.
+ * beside it. Sunny, the chat Sunsama floats over its calendar, is left to Drifty Chat.
  */
 function SunsamaLayout({ brief, items, controller, extras, icons, onClose }: BriefLayoutProps) {
   const c = useV2();
   const { t } = useLocalization();
   const clock = useClock();
   const [kept, setKept] = useState<readonly number[]>(() => items.map((_, index) => index));
-  const [note, setNote] = useState(true);
   const toggle = (index: number) => setKept(kept.includes(index) ? kept.filter((value) => value !== index) : [...kept, index].sort((a, b) => a - b));
   const today = items.map((item, index) => ({ item, index })).filter((entry) => kept.includes(entry.index));
   return (
-    <div className="v2 v2-ss" data-note={note || undefined}>
+    <div className="v2 v2-ss">
       <Kicker today={controller.today} />
       <div className="v2-ss__cols">
         <section className="v2-ss__review">
@@ -328,9 +270,6 @@ function SunsamaLayout({ brief, items, controller, extras, icons, onClose }: Bri
             </ol>
           )}
         </section>
-        {note ? <DriftyNote brief={brief} entries={today} onClose={() => setNote(false)} /> : (
-          <button type="button" className="v2-ss__open-note" aria-label="Drifty" title="Drifty" onClick={() => setNote(true)}><span className="v2-ss__avatar"><MorningCat /></span></button>
-        )}
       </div>
       {extras}
     </div>

@@ -2116,13 +2116,9 @@
 
 .v2-ss__cols {
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr) 17rem;
-  gap: var(--space-5);
+  grid-template-columns: 16rem minmax(0, 32rem);
+  gap: var(--space-8);
   align-items: start;
-}
-
-.v2-ss:not([data-note]) .v2-ss__cols {
-  grid-template-columns: 15rem minmax(0, 1fr) auto;
 }
 
 .v2-ss__title {
@@ -2332,125 +2328,6 @@
   color: var(--text-faint);
   font-size: var(--text-sm);
   text-align: center;
-}
-
-.v2-ss__drifty {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - 11rem);
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-
-.v2-ss__drifty > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--line);
-  font-size: var(--text-md);
-}
-
-.v2-ss__msgs {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--space-4);
-}
-
-.v2-ss__msg {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  gap: var(--space-2);
-  font-size: var(--text-sm);
-  line-height: 1.6;
-}
-
-.v2-ss__avatar {
-  position: relative;
-  display: block;
-  width: 28px;
-  height: 28px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-}
-
-.v2-ss__avatar .morning-brief__cat {
-  position: absolute;
-  left: -18px;
-  top: -14px;
-  transform: scale(0.62);
-}
-
-.v2-ss__who {
-  margin: 2px 0 var(--space-1);
-  color: var(--accent-strong);
-  font-weight: 600;
-}
-
-.v2-ss__msg p {
-  margin: 0 0 var(--space-2);
-}
-
-.v2-ss__msg .v2-ss__msg-h {
-  margin-top: var(--space-3);
-  font-weight: 600;
-}
-
-.v2-ss__msg ul {
-  margin: 0 0 var(--space-2);
-  padding-left: var(--space-4);
-}
-
-.v2-ss__msg li {
-  margin-bottom: var(--space-2);
-  color: var(--text-soft);
-}
-
-.v2-ss__msg li b {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.v2-ss__note {
-  color: var(--text-soft);
-}
-
-.v2-ss__ask {
-  padding: var(--space-3);
-  border-top: 1px solid var(--line);
-}
-
-.v2-ss__ask p {
-  margin: 0 0 var(--space-2);
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
-.v2-ss__ask input {
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.v2-ss__open-note {
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  cursor: pointer;
 }
 
 /* 3. Windows Recall's home */
@@ -2701,4 +2578,3 @@
 .v2-ln__post[data-feedback="not_useful"] h3 {
   color: var(--text-faint);
 }
-
