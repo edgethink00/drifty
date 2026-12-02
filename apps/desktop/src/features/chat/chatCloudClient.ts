@@ -95,6 +95,14 @@ export function parseChatCloudStatus(value: unknown): ChatCloudStatus {
   };
 }
 
+/** Below this share of the period's grant, credits count as running low. */
+export const CHAT_CREDITS_LOW_SHARE = 0.1;
+
+/** What is left of the period's grant, from 0 to 1. */
+export function chatCreditsShare(credits: ChatCloudCredits): number {
+  return credits.granted > 0 ? Math.max(0, Math.min(1, credits.remaining / credits.granted)) : 0;
+}
+
 type Invoke = (body: Record<string, unknown>) => Promise<{ readonly data: unknown; readonly status: number }>;
 
 /** Calls chat-cloud with the signed-in session; HTTP errors come back as their status and JSON body. */

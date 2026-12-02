@@ -1068,14 +1068,19 @@ describe("grounded task delivery", () => {
 
 describe("Chat through Drifty Cloud", () => {
   type Call = Record<string, unknown>;
-  function cloud(plan: "active" | "trialing", steps: Array<{ data: unknown; status?: number }>) {
+  const RENEWS_AT = "2026-11-15T09:00:00.000Z";
+  function cloud(
+    plan: "active" | "trialing",
+    steps: Array<{ data: unknown; status?: number }>,
+    credits: { remaining: number; granted: number; renewsAt: string | null } = { remaining: 742, granted: 1000, renewsAt: RENEWS_AT },
+  ) {
     const calls: Call[] = [];
     const invoke = vi.fn(async (body: Call) => {
       calls.push(body);
       if (body.action === "status") {
         return { status: 200, data: {
           available: true, plan, defaultModel: "sonnet",
-          credits: { remaining: 742, granted: 1000, renewsAt: "2026-11-15T09:00:00.000Z" },
+          credits,
           models: [
             { key: "sonnet", label: "Sonnet 5.5", allowed: true, minimumCredits: 5 },
             { key: "haiku", label: "Haiku 5.5", allowed: true, minimumCredits: 1 },
@@ -1090,6 +1095,8 @@ describe("Chat through Drifty Cloud", () => {
     });
     return { invoke, calls };
   }
+  // The model's label comes from the status read, so it marks Drifty Cloud as ready.
+  const cloudReady = () => waitFor(() => expect(screen.getByRole("combobox", { name: "Drifty Cloud 모델" }).textContent).toBe("Sonnet 5.5"));
 
   it("answers Drifty Cloud's help calls from the app's own help, without a record lookup", async () => {
     window.localStorage.setItem("drifty.chat.connection", "cloud");
@@ -1121,8 +1128,9 @@ describe("Chat through Drifty Cloud", () => {
       { data: { content: [{ type: "text", text: "어제는 **Figma**를 가장 오래 썼어요.\n\n" + FENCE + "suggestions\n[\"오후엔 뭐 했어?\"]\n" + FENCE }], stopReason: "end_turn", charged: 1.6, credits: { remaining: 736, granted: 1000, renewsAt: "2026-11-15T09:00:00.000Z" } } },
     ]);
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
-    await waitFor(() => expect(screen.getByText("Drifty Cloud 크레딧 742 남음 · 11월 15일 갱신")).toBeTruthy());
-    expect(screen.getByRole("combobox", { name: "Drifty Cloud 모델" }).textContent).toBe("Sonnet 5.5");
+    await cloudReady();
+    // Plenty left: Settings › Account shows the credits, the composer does not.
+    expect(screen.queryByText(/Drifty Cloud 크레딧/)).toBeNull();
     const models = openPicker("Drifty Cloud 모델");
     expect(within(models).getByRole("option", { name: "Fable 5.1" }).textContent).toContain("5배 차감");
     fireEvent.click(screen.getByRole("combobox", { name: "Drifty Cloud 모델" }));
@@ -1138,7 +1146,7 @@ describe("Chat through Drifty Cloud", () => {
     const second = steps[1].messages as Array<{ role: string; content: unknown }>;
     expect(second[second.length - 1]).toEqual({ role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "{\"ok\":true}" }] });
     expect(screen.getByText("Sonnet 5.5 · 6 크레딧")).toBeTruthy();
-    expect(screen.getByText("Drifty Cloud 크레딧 736 남음 · 11월 15일 갱신")).toBeTruthy();
+    expect(screen.queryByText(/Drifty Cloud 크레딧/)).toBeNull();
     expect(screen.getByRole("button", { name: "오후엔 뭐 했어?" })).toBeTruthy();
     await waitFor(() => expect(calls.some((call) => call.action === "record")).toBe(true));
     const record = calls.find((call) => call.action === "record")?.record as Record<string, unknown>;
@@ -1174,7 +1182,8 @@ describe("Chat through Drifty Cloud", () => {
     await waitFor(() => expect(screen.getByText("Drifty Cloud는 로그인하면 쓸 수 있어요.")).toBeTruthy());
     signedIn = true;
     act(() => notify());
-    await waitFor(() => expect(screen.getByText("Drifty Cloud 크레딧 742 남음 · 11월 15일 갱신")).toBeTruthy());
+    await cloudReady();
+    expect(screen.queryByText("Drifty Cloud는 로그인하면 쓸 수 있어요.")).toBeNull();
   });
 
   it("keeps the chat on this computer while chat sharing is off, even with usage statistics on", async () => {
@@ -1184,7 +1193,7 @@ describe("Chat through Drifty Cloud", () => {
     const { invoke, calls } = cloud("active", [{ data: { content: [{ type: "text", text: "기록에 없어요." }], stopReason: "end_turn", charged: 1, credits: null } }]);
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
     const input = await screen.findByLabelText("기록에 대해 물어보세요…");
-    await waitFor(() => expect(screen.getByText(/크레딧 742 남음/)).toBeTruthy());
+    await cloudReady();
     fireEvent.change(input, { target: { value: "어제 뭐 했어?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(screen.getByText("기록에 없어요.")).toBeTruthy());
@@ -1203,10 +1212,27 @@ describe("Chat through Drifty Cloud", () => {
     const { invoke, calls } = cloud("active", [{ data: { content: [{ type: "text", text: "기록에 없어요." }], stopReason: "end_turn", charged: 1, credits: null } }]);
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
     const input = await screen.findByLabelText("기록에 대해 물어보세요…");
-    await waitFor(() => expect(screen.getByText(/크레딧 742 남음/)).toBeTruthy());
+    await cloudReady();
     fireEvent.change(input, { target: { value: "어제 뭐 했어?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(calls.some((call) => call.action === "record")).toBe(true));
+  });
+
+  it("shows the credits below the composer once they run low", async () => {
+    window.localStorage.setItem("drifty.chat.connection", "cloud");
+    const { client } = fakeClient();
+    const { invoke } = cloud("active", [], { remaining: 80, granted: 1000, renewsAt: RENEWS_AT });
+    render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
+    await waitFor(() => expect(screen.getByText("Drifty Cloud 크레딧 80 남음 · 11월 15일 갱신")).toBeTruthy());
+  });
+
+  it("shows the credits below the composer when they cannot cover the chosen model", async () => {
+    window.localStorage.setItem("drifty.chat.connection", "cloud");
+    const { client } = fakeClient();
+    // Over a tenth of the grant, but Sonnet needs at least 5.
+    const { invoke } = cloud("trialing", [], { remaining: 4, granted: 30, renewsAt: null });
+    render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
+    await waitFor(() => expect(screen.getByText("Drifty Cloud 크레딧 4 남음")).toBeTruthy());
   });
 
   it("says when this month's credits are used up and points to the CLI connections", async () => {
@@ -1215,7 +1241,7 @@ describe("Chat through Drifty Cloud", () => {
     const { invoke } = cloud("active", [{ status: 402, data: { code: "credits_exhausted", error: "x", credits: { remaining: 0, granted: 1000, renewsAt: "2026-11-15T09:00:00.000Z" } } }]);
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
     const input = await screen.findByLabelText("기록에 대해 물어보세요…");
-    await waitFor(() => expect(screen.getByText(/크레딧 742 남음/)).toBeTruthy());
+    await cloudReady();
     fireEvent.change(input, { target: { value: "어제 뭐 했어?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("이번 달 크레딧을 다 썼어요. 11월 15일에 다시 채워져요. 그동안 Codex나 Claude Code 연결로 계속 물어볼 수 있어요."));
@@ -1228,7 +1254,7 @@ describe("Chat through Drifty Cloud", () => {
     const { invoke } = cloud("active", [{ status: 402, data: { code: "credits_low_for_model", error: "x", credits: { remaining: 3, granted: 1000, renewsAt: "2026-11-15T09:00:00.000Z" } } }]);
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
     const input = await screen.findByLabelText("기록에 대해 물어보세요…");
-    await waitFor(() => expect(screen.getByText(/크레딧 742 남음/)).toBeTruthy());
+    await cloudReady();
     fireEvent.change(input, { target: { value: "어제 뭐 했어?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("이번 달 크레딧을 다 썼어요. 11월 15일에 다시 채워져요."));
@@ -1252,7 +1278,7 @@ describe("Chat through Drifty Cloud", () => {
     render(<LocalizationTestProvider language="ko"><ChatPage client={{ ...client, runTool }} cloudInvoke={invoke}
       now={() => new Date("2026-11-30T11:00:00+09:00")} /></LocalizationTestProvider>);
     const input = await screen.findByLabelText("기록에 대해 물어보세요…");
-    await screen.findByText(/크레딧 742 남음/);
+    await cloudReady();
     runTool.mockClear();
     fireEvent.change(input, { target: { value: "지난달 활동을 모두 비교해줘" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -1278,7 +1304,7 @@ describe("Chat through Drifty Cloud", () => {
     ]);
     render(<LocalizationTestProvider language="ko"><ChatPage client={{ ...client, runTool }} cloudInvoke={invoke} /></LocalizationTestProvider>);
     const input = await screen.findByLabelText("기록에 대해 물어보세요…");
-    await screen.findByText(/크레딧 742 남음/);
+    await cloudReady();
     fireEvent.change(input, { target: { value: "지난달 활동과 10월 18일의 창별 기록까지 비교해줘" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(await screen.findByRole("button", { name: "일부 기록만 확인" })).toBeTruthy();
@@ -1291,7 +1317,7 @@ describe("Chat through Drifty Cloud", () => {
     const { invoke } = cloud("trialing", [{ status: 402, data: { code: "credits_exhausted", error: "x", credits: { remaining: 0, granted: 250, renewsAt: null } } }]);
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
     const input = await screen.findByLabelText("기록에 대해 물어보세요…");
-    await waitFor(() => expect(screen.getByText(/크레딧 742 남음/)).toBeTruthy());
+    await cloudReady();
     fireEvent.change(input, { target: { value: "어제 뭐 했어?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Drifty Cloud 크레딧을 다 썼어요. Codex나 Claude Code 연결로는 계속 물어볼 수 있어요."));

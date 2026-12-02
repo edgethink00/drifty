@@ -19,7 +19,9 @@ import { readAiPrivacyRequestSettings } from "../settings/aiPrivacyRequestSettin
 import { SettingsSelect, type SettingsSelectOption } from "../settings/SettingsSelect";
 import { createChatClient, type ChatClient, type ChatDroppedFile } from "./chatClient";
 import {
+  CHAT_CREDITS_LOW_SHARE,
   ChatCloudError,
+  chatCreditsShare,
   readChatCloudStatus,
   recordChatTurn,
   runChatCloudTurn,
@@ -1367,18 +1369,23 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     }
   };
 
-  // Below the composer, show Cloud credits or an issue with the active connection.
-  // A missing CLI has its own recovery state inside the composer.
+  // Below the composer, show an issue with the active connection, or Cloud
+  // credits once they run low: under a tenth of the period's grant, or under
+  // what one question on the chosen model needs. Settings › Account always
+  // shows them. A missing CLI has its own recovery state inside the composer.
   const cloudNeedsSignIn = cloudStatus?.kind === "sign_in_required" || cloudStatus?.kind === "full_account_required";
   const signInShownOnLatestError = selectedSignedOut && lastTurn?.status === "error"
     && lastTurn.connection === connection && lastTurn.recovery === "sign_in";
   const statusLine = (() => {
     if (connection === "cloud") {
-      if (!cloudStatus) return copy.cloudChecking;
+      if (!cloudStatus) return null;
       if (cloudNeedsSignIn) return copy.cloudSignIn;
       if (cloudStatus.kind !== "ready") return copy.cloudUnavailable;
       if (!cloudStatus.available) return copy.cloudPlanRequired;
-      return copy.cloudCredits(cloudStatus.credits.remaining, cloudStatus.credits.renewsAt);
+      const { credits } = cloudStatus;
+      const modelMinimum = cloudModels.find((model) => model.key === cloudModel)?.minimumCredits ?? 0;
+      const runningLow = chatCreditsShare(credits) < CHAT_CREDITS_LOW_SHARE || credits.remaining < modelMinimum;
+      return runningLow ? copy.cloudCredits(credits.remaining, credits.renewsAt) : null;
     }
     if (status && !status.toolsAvailable && status.providers.length > 0 && client.kind === "native") return copy.toolsMissing;
     if (signedOut(connection)) return connection === "codex" ? copy.codexSignedOut : copy.claudeSignedOut;
