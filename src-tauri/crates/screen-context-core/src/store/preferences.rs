@@ -55,9 +55,12 @@ impl EvidenceStore {
             format!("preferences:{}", self.scope.path_component()).as_bytes(),
             &sealed,
         )?;
-        let value: CapturePreferences =
+        let mut value: CapturePreferences =
             serde_json::from_slice(&clear).map_err(|_| Error::Authentication)?;
         value.validate()?;
+        if self.capture_stopped_by_user() {
+            value.enabled = false;
+        }
         Ok(value)
     }
 
@@ -117,6 +120,72 @@ mod tests {
             allowed_apps: std::collections::BTreeSet::from(["owned.editor".into()]),
             ..CapturePreferences::default()
         }
+    }
+
+    #[test]
+    fn interrupted_turn_off_stays_off_after_reopen_until_explicit_resume() {
+        struct NoCapture;
+        impl crate::CaptureBackend for NoCapture {
+            fn capture(
+                &self,
+                _: &crate::CapturePolicy,
+                _: &crate::Cancellation,
+            ) -> Result<crate::NativeCapture, crate::CaptureFailure> {
+                panic!("this test checks admission without starting a native capture");
+            }
+        }
+
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("evidence");
+        let now = crate::unix_millis().unwrap();
+        let mut store = crate::tests::open(&root, now);
+        let on = preferences();
+        let off = CapturePreferences {
+            enabled: false,
+            ..on.clone()
+        };
+        store.save_preferences(&on, now, &|| true).unwrap();
+        store.db.execute_batch(
+            "CREATE TEMP TRIGGER fail_preference_update BEFORE UPDATE ON capture_preferences
+             BEGIN SELECT RAISE(ABORT, 'fixture preference update failure'); END;",
+        ).unwrap();
+        let service = crate::ScreenContextService::new(std::sync::Arc::new(NoCapture)).unwrap();
+        service.replace_store(Some(store)).unwrap();
+        service.set_policy(on.policy().unwrap()).unwrap();
+        service.stop_recording().unwrap();
+        assert!(service.save_preferences(&off).is_err());
+        service.replace_store(None).unwrap();
+
+        let store = crate::tests::open(&root, crate::unix_millis().unwrap());
+        assert!(store.capture_paused());
+        assert!(store.capture_stopped_by_user());
+        service.replace_store(Some(store)).unwrap();
+        assert_eq!(service.read_preferences().unwrap(), off);
+        // Even a stale enabled policy and a later delete cannot undo the stop.
+        service.set_policy(on.policy().unwrap()).unwrap();
+        service
+            .set_global_exclusions(Some(std::collections::BTreeSet::new()))
+            .unwrap();
+        assert!(!service.recover_paused_capture().unwrap());
+        assert!(!service.request_sample());
+        service.purge().unwrap();
+        assert!(!service.recover_paused_capture().unwrap());
+
+        service.save_preferences(&on).unwrap();
+        assert!(!service.recover_paused_capture().unwrap());
+        service.resume_capture().unwrap();
+        assert!(!service.status().paused);
+        assert_eq!(service.read_preferences().unwrap(), on);
+        service.replace_store(None).unwrap();
+        let mut store = crate::tests::open(&root, crate::unix_millis().unwrap());
+        assert!(!store.capture_stopped_by_user());
+        assert!(!store.capture_paused());
+        assert_eq!(
+            store
+                .read_preferences(crate::unix_millis().unwrap())
+                .unwrap(),
+            on
+        );
     }
     #[test]
     fn choices_are_encrypted_survive_reopen_and_cannot_clear_a_deletion_pause() {

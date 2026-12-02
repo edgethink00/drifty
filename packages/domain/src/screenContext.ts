@@ -37,6 +37,7 @@ export interface ScreenContextStatus {
   readonly generalCaptureSupported?: boolean;
   readonly supportedApps: readonly { readonly id: string; readonly name: string }[];
   readonly paused: boolean;
+  readonly resumeBlock?: "permission" | "tracker" | "exclusions" | "policy" | "clock" | "storage";
   readonly running: boolean;
   readonly preparing: boolean;
   readonly accepted: number;

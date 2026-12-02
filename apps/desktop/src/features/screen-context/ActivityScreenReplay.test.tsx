@@ -118,6 +118,31 @@ it("plays an activity's saved screens in place at 20x and stops on the last one"
   expect([...readIds(invoke)].sort()).toEqual([id(0), id(1), id(2), id(3)]);
 });
 
+it("retries a failed list in the open activity and then plays its saved frame", async () => {
+  const { client, invoke } = fixture([0, 10]);
+  const original = invoke.getMockImplementation()!;
+  let attempts = 0;
+  invoke.mockImplementation((command, args) => {
+    if (command === "screen_context_list_activity_evidence" && ++attempts === 1) {
+      return Promise.reject("screen_context_unavailable");
+    }
+    return original(command, args);
+  });
+  const { container } = render(<LocalizationTestProvider language="en">
+    <ActivityScreenPreview client={client} selection={selection} mode="preview" onOpen={() => {}} />
+  </LocalizationTestProvider>);
+  await ready();
+  expect(screen.getByText("Checking saved screens again…")).toBeTruthy();
+  expect(readIds(invoke)).toEqual([]);
+  await settle(999);
+  expect(attempts).toBe(1);
+  await settle(1);
+  await ready();
+  expect(attempts).toBe(2);
+  expect(screen.queryByText("Checking saved screens again…")).toBeNull();
+  expect(container.querySelector(".screen-player__screen img")?.getAttribute("src")).toBe(PNG);
+});
+
 it("previews the screen under the pointer, while a press still plays from the first screen and then resumes", async () => {
   const { client } = fixture([0, 10, 20, 30, 40]);
   const { container } = render(<LocalizationTestProvider language="en">

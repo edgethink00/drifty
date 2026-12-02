@@ -47,7 +47,9 @@ export function decodeScreenStatus(raw: unknown): ScreenContextStatus {
     ...(v.generalCaptureSupported === undefined ? {} : { generalCaptureSupported: bool(v.generalCaptureSupported) }),
     helperInstalled: bool(v.helperInstalled), globalPaused: bool(v.globalPaused), ocrSupported: bool(v.ocrSupported), supportedApps: v.supportedApps.map((a) => {
       const app = object(a); return { id: text(app.id, 32), name: text(app.name, 64) };
-    }), paused: bool(v.paused), running: bool(v.running), preparing: bool(v.preparing), accepted: integer(v.accepted),
+    }), paused: bool(v.paused),
+    ...(v.resumeBlock == null ? {} : { resumeBlock: choice(v.resumeBlock, ["permission", "tracker", "exclusions", "policy", "clock", "storage"] as const) }),
+    running: bool(v.running), preparing: bool(v.preparing), accepted: integer(v.accepted),
     dropped: integer(v.dropped), lastFailure: v.lastFailure === null ? null : choice(v.lastFailure, FAILURES),
     lastAcceptedAtMs: v.lastAcceptedAtMs === null ? null : integer(v.lastAcceptedAtMs),
     ...(v.storedBytes === undefined || v.storedBytes === null ? {} : { storedBytes: integer(v.storedBytes) }) };

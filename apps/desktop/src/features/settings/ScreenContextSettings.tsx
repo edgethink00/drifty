@@ -6,7 +6,6 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { localeForDisplayLanguage } from "../../lib/formatting";
 import { ScreenContextClient } from "../screen-context/screenContextClient";
 import { openSystemSettingsPane } from "../../lib/api/systemSettingsClient";
-import { accessibilityClient } from "../../lib/api/accessibilityClient";
 import { decodeSampleAccepted, decodeScreenDeletion } from "../screen-context/screenContextWire";
 import { EMPTY_SCREEN_PREFERENCES as EMPTY, isMacScreenRecording, replayAppNames, requestScreenRecordingPermission, screenRecordingPhase, screenRecordingPristine,
   turnOnScreenRecording, useScreenRecording, withScreenRecordingDefaults } from "../screen-context/useScreenRecording";
@@ -64,18 +63,12 @@ export function ScreenRecordingPermissionRow({ client, accessibilityGranted = nu
   const apps = (current && replayAppNames(current)) || t("screenRecording.permission.supportedApps");
   const turnOn = () => current ? configure({ ...withScreenRecordingDefaults(preferences, current), enabled: true }, true) : Promise.resolve();
   const allow = () => run(async () => {
-    if (accessibilityBlocked && !(await accessibilityClient.getStatus()).granted) {
-      await openSystemSettingsPane("accessibility", { guide: true });
-      return;
-    }
-    const granted = preferences.enabled
-      ? await client.screenRecordingPermitted()
-      : await requestScreenRecordingPermission(client);
+    const granted = await requestScreenRecordingPermission(client);
     setDenied(!granted);
     // The request does not always list Drifty (macOS 27), so the drag-to-grant guide comes along.
     if (!granted) { void openSystemSettingsPane("screenRecording", { guide: true }).catch(() => undefined); return; }
     // Allowing the permission is the choice to record; it is saved as on right away.
-    await turnOnScreenRecording(client, preferences.enabled);
+    await turnOnScreenRecording(client);
   });
   const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
   const lastSaved = current?.lastAcceptedAtMs ? t("screenRecording.status.recordingBody", { time: clock(current.lastAcceptedAtMs) }) : null;
@@ -84,9 +77,9 @@ export function ScreenRecordingPermissionRow({ client, accessibilityGranted = nu
   const note = phase === "recording" || phase === "waiting" ? lastSaved
     : phase === "retrying" ? t("screenRecording.status.retrying")
     : phase === "trackingPaused" ? t("screenRecording.status.trackingPausedBody")
-    : phase === "paused" ? t("screenRecording.status.pausedBody")
+    : phase === "paused" ? t(mac ? "screenRecording.status.recovering" : "screenRecording.status.pausedBody")
     : phase === "storage" ? t("screenRecording.status.storageBody")
-    : phase === "stopped" ? t("screenRecording.status.stoppedBody")
+    : phase === "stopped" ? t(mac ? "screenRecording.status.recovering" : "screenRecording.status.stoppedBody")
     : (phase === "permission" || (phase === "off" && mac)) && denied ? t("screenRecording.setup.permissionDenied")
     : accessibilityBlocked ? t(accessibilityGranted === false
       ? "screenRecording.permission.accessibilityMissing"
@@ -97,12 +90,13 @@ export function ScreenRecordingPermissionRow({ client, accessibilityGranted = nu
   </Control>;
   // An install without the recording component never shows the row.
   if (phase === "checking" || phase === "unavailable") return null;
-  const control = on || phase === "retrying" ? <Control><span className="settings-permission-status" data-tone={phase === "recording" || phase === "waiting" ? "success" : "neutral"}>{t("common.enabled")}</span></Control>
+  const recovering = mac && (phase === "paused" || phase === "stopped" || (accessibilityBlocked && accessibilityGranted === true));
+  const control = on || phase === "retrying" || recovering ? <Control><span className="settings-permission-status" data-tone={phase === "recording" || phase === "waiting" ? "success" : "neutral"}>{t("common.enabled")}</span></Control>
     : phase === "paused" ? action(t("screenRecording.status.resume"), () => void configure({ ...preferences, enabled: true }, true))
-    : phase === "stopped" || phase === "permission" ? action(t(mac ? "screenRecording.status.reconnect" : "screenRecording.status.resume"), () => {
-      if (!mac) { void configure({ ...preferences, enabled: true }, true); return; }
-      void allow();
+    : mac && phase === "permission" ? action(t("screenRecording.setup.permissionOpen"), () => {
+      void openSystemSettingsPane(accessibilityBlocked ? "accessibility" : "screenRecording", { guide: true }).catch(() => setError("unavailable"));
     })
+    : phase === "stopped" || phase === "permission" ? action(t("screenRecording.status.resume"), () => void configure({ ...preferences, enabled: true }, true))
     : !mac ? action(t("screenRecording.permission.turnOn"), () => void turnOn())
     : denied ? action(t("screenRecording.setup.permissionOpen"), () => { void openSystemSettingsPane("screenRecording", { guide: true }).catch(() => setError("unavailable")); })
     : action(t("screenRecording.setup.permissionAction"), () => void allow());
@@ -124,7 +118,7 @@ export function ScreenRecordingPermissionRow({ client, accessibilityGranted = nu
       {errorText ? <div className="settings-permission-error" role="alert">{errorText}</div> : null}
       {showDiagnostics && current ? <details className="screen-recording__diagnostics">
         <summary>{t("screenRecording.diagnostics")}</summary>
-        <p className="desc">accepted {current.accepted} · dropped {current.dropped} · last {current.lastFailure ?? "none"}</p>
+        <p className="desc">accepted {current.accepted} · dropped {current.dropped} · last {current.lastFailure ?? "none"}{current.resumeBlock ? ` · resume: ${current.resumeBlock}` : null}</p>
         <button type="button" className="settings-btn" disabled={busy || !preferences.enabled || current.paused} onClick={() => { void run(async () => {
           await client.consume("screen_context_sample_now", {}, decodeSampleAccepted, (accepted) => setSampleNote(accepted ? "accepted" : "not accepted"));
         }); }}>{t("screenContext.sample")}</button>
@@ -171,7 +165,7 @@ export function ScreenRecordingDataRow({ client }: { readonly client: ScreenCont
     <div data-setting-id="settings.privacy.screenRecordings" className="settings-row ph-no-capture">
       <div><div className="lbl">{t("screenRecording.row.saved")}</div>
         {current.storedBytes !== undefined ? <div className="desc">{t("screenRecording.keep.body", { size: storedSize(current.storedBytes, locale) })}</div> : null}
-        {deletion ? <div className="desc screen-recording__result" role="status">{t("screenRecording.delete.done", { count: deletion.removedCount })}</div> : null}
+        {deletion ? <div className="desc screen-recording__result" role="status">{t(isMacScreenRecording(current) ? "screenRecording.delete.doneMac" : "screenRecording.delete.done", { count: deletion.removedCount })}</div> : null}
         {errorText && !deleteOpen ? <div className="desc screen-recording__error" role="alert">{errorText}</div> : null}</div>
       <div className="ctrl screen-recording__keep-actions">
         <button type="button" className="settings-btn" onClick={() => setViewerOpen(true)}>{t("screenRecording.row.view")}</button>
@@ -195,7 +189,7 @@ export function ScreenRecordingDataRow({ client }: { readonly client: ScreenCont
       </div>
     </div>
     {createPortal(<ModalPresence>{deleteOpen ? (
-      <ScreenRecordingDeleteModal range={deleteRange} onRangeChange={setDeleteRange} preview={preview} busy={busy}
+      <ScreenRecordingDeleteModal automaticResume={isMacScreenRecording(current)} range={deleteRange} onRangeChange={setDeleteRange} preview={preview} busy={busy}
         error={errorText} onClose={closeDelete} onConfirm={() => void remove()} />
     ) : null}</ModalPresence>, document.body)}
     {viewerOpen ? createPortal(<ScreenReplayViewer client={client} source={{ kind: "recent" }} title={t("screenRecording.viewer.recent")}

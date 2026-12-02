@@ -19,6 +19,8 @@ export function screenRecordingPhase(current: ScreenContextStatus | null): Scree
   if (!current.helperInstalled) return "unavailable";
   if (!current.preferences.enabled) return "off";
   if (current.globalPaused) return "trackingPaused";
+  if (current.resumeBlock === "permission") return "permission";
+  if (current.resumeBlock === "storage") return "storage";
   if (current.paused) return "paused";
   if (current.lastFailure === "permission" || current.lastFailure === "accessibility_permission") return "permission";
   if (current.lastFailure === "capture_retrying") return "retrying";
