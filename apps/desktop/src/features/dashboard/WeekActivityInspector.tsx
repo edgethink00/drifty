@@ -1794,6 +1794,10 @@ export function WeekActivityInspector({
       }
       setValues(change.previousValues);
       setSegmentValues(change.previousSegmentValues);
+      if (change.recordScoped && change.changedSegmentIds.includes(recordId)) {
+        const previousRecord = change.previousSegmentValues.find((item) => item.segment.id === recordId);
+        setRecordProjectChoice(previousRecord?.projectId ?? NO_PROJECT_SHARE_KEY);
+      }
       setSavedChange(null);
       setBusy(false);
       focusTrigger(change.field, change.recordScoped);
@@ -1802,7 +1806,7 @@ export function WeekActivityInspector({
       setBusy(false);
       focusTrigger(change.field, change.recordScoped);
     }
-  }, [busy, canMutate, focusTrigger, persistSegmentValues, savedChange, t]);
+  }, [busy, canMutate, focusTrigger, persistSegmentValues, recordId, savedChange, t]);
 
   const deleteActivity = async () => {
     if (!canMutate || !onDelete || busy) return;

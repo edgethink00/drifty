@@ -129,6 +129,7 @@ describe("activity inspector panel", () => {
     expect(screen.getByRole("status").textContent).not.toContain("2 activities");
     fireEvent.click(undo);
     await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((project as HTMLSelectElement).value).toBe("p1"));
     expect(onSaveValues).toHaveBeenCalledTimes(1);
   });
 
