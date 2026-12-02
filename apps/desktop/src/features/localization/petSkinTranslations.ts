@@ -42,7 +42,10 @@ export const PET_SKIN_EN = {
   "settings.pet.skinNames.espresso": "Espresso",
   "settings.pet.skinNames.navy": "Ink Navy",
   "settings.pet.skinNames.forest": "Forest",
-  "settings.pet.skinNames.siamese": "Siamese"
+  "settings.pet.skinNames.siamese": "Siamese",
+  "settings.pet.accessory": "Accessory",
+  "settings.pet.accessoryNone": "None",
+  "settings.pet.accessoryNames.santa-hat": "Santa hat"
 } as const;
 
 export const PET_SKIN_KO = {
@@ -89,7 +92,10 @@ export const PET_SKIN_KO = {
   "settings.pet.skinNames.espresso": "커피",
   "settings.pet.skinNames.navy": "네이비",
   "settings.pet.skinNames.forest": "포레스트",
-  "settings.pet.skinNames.siamese": "샴"
+  "settings.pet.skinNames.siamese": "샴",
+  "settings.pet.accessory": "액세서리",
+  "settings.pet.accessoryNone": "없음",
+  "settings.pet.accessoryNames.santa-hat": "산타 모자"
 } as const;
 
 export const PET_SKIN_ES = {
@@ -136,7 +142,10 @@ export const PET_SKIN_ES = {
   "settings.pet.skinNames.espresso": "Café",
   "settings.pet.skinNames.navy": "Azul tinta",
   "settings.pet.skinNames.forest": "Bosque",
-  "settings.pet.skinNames.siamese": "Siamés"
+  "settings.pet.skinNames.siamese": "Siamés",
+  "settings.pet.accessory": "Accesorio",
+  "settings.pet.accessoryNone": "Ninguno",
+  "settings.pet.accessoryNames.santa-hat": "Gorro de Papá Noel"
 } as const;
 
 export const PET_SKIN_JA = {
@@ -183,7 +192,10 @@ export const PET_SKIN_JA = {
   "settings.pet.skinNames.espresso": "エスプレッソ",
   "settings.pet.skinNames.navy": "ネイビー",
   "settings.pet.skinNames.forest": "フォレスト",
-  "settings.pet.skinNames.siamese": "シャム"
+  "settings.pet.skinNames.siamese": "シャム",
+  "settings.pet.accessory": "アクセサリー",
+  "settings.pet.accessoryNone": "なし",
+  "settings.pet.accessoryNames.santa-hat": "サンタ帽"
 } as const;
 
 export const PET_SKIN_PTBR = {
@@ -230,7 +242,10 @@ export const PET_SKIN_PTBR = {
   "settings.pet.skinNames.espresso": "Café",
   "settings.pet.skinNames.navy": "Azul-marinho",
   "settings.pet.skinNames.forest": "Floresta",
-  "settings.pet.skinNames.siamese": "Siamês"
+  "settings.pet.skinNames.siamese": "Siamês",
+  "settings.pet.accessory": "Acessório",
+  "settings.pet.accessoryNone": "Nenhum",
+  "settings.pet.accessoryNames.santa-hat": "Gorro de Papai Noel"
 } as const;
 
 export const PET_SKIN_ZHHANS = {
@@ -277,7 +292,10 @@ export const PET_SKIN_ZHHANS = {
   "settings.pet.skinNames.espresso": "咖啡",
   "settings.pet.skinNames.navy": "藏青",
   "settings.pet.skinNames.forest": "森林",
-  "settings.pet.skinNames.siamese": "暹罗"
+  "settings.pet.skinNames.siamese": "暹罗",
+  "settings.pet.accessory": "配饰",
+  "settings.pet.accessoryNone": "无",
+  "settings.pet.accessoryNames.santa-hat": "圣诞帽"
 } as const;
 
 export const PET_SKIN_FR = {
@@ -324,7 +342,10 @@ export const PET_SKIN_FR = {
   "settings.pet.skinNames.espresso": "Café",
   "settings.pet.skinNames.navy": "Bleu encre",
   "settings.pet.skinNames.forest": "Forêt",
-  "settings.pet.skinNames.siamese": "Siamois"
+  "settings.pet.skinNames.siamese": "Siamois",
+  "settings.pet.accessory": "Accessoire",
+  "settings.pet.accessoryNone": "Aucun",
+  "settings.pet.accessoryNames.santa-hat": "Bonnet de Père Noël"
 } as const;
 
 export const PET_SKIN_DE = {
@@ -371,5 +392,8 @@ export const PET_SKIN_DE = {
   "settings.pet.skinNames.espresso": "Kaffee",
   "settings.pet.skinNames.navy": "Tintenblau",
   "settings.pet.skinNames.forest": "Wald",
-  "settings.pet.skinNames.siamese": "Siam"
+  "settings.pet.skinNames.siamese": "Siam",
+  "settings.pet.accessory": "Accessoire",
+  "settings.pet.accessoryNone": "Keins",
+  "settings.pet.accessoryNames.santa-hat": "Weihnachtsmütze"
 } as const;

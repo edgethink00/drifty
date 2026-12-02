@@ -1,4 +1,6 @@
 import { PetModeCoatFilter } from "./PetModeCoatFilter";
+import { PetModeAccessory } from "./PetModeAccessory";
+import type { PetAccessoryId } from "./petAccessories";
 import type { PetModeCoat } from "./petModeCoats";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { captureSentryException } from "../../lib/observability/sentryClient";
@@ -133,6 +135,7 @@ export function PetModeCat({
   devForceLiveBlink = false,
   driftCue = "none",
   sleepDriftExpression = false,
+  accessory = null,
 }: {
   readonly coat?: PetModeCoat;
   readonly phase: PetModeCatPhase;
@@ -174,6 +177,8 @@ export function PetModeCat({
   readonly driftCue?: PetModeDriftCue;
   /** Holds the annoyed sleeping eyelids for the active drift reaction. */
   readonly sleepDriftExpression?: boolean;
+  /** The worn item, drawn inside the layer of whichever frame is showing. */
+  readonly accessory?: PetAccessoryId | null;
 }) {
   const [walkFrames, setWalkFrames] = useState<readonly string[]>([]);
   const [walkFrame, setWalkFrame] = useState(0);
@@ -651,6 +656,33 @@ export function PetModeCat({
     : danceFrame;
   const walkFramePath = walkFrames[renderedWalkFrame];
   const runFramePath = getPetModeRunFrameSource(renderedRunFrame);
+  // Each accessory frame key names the artwork being drawn and the layer that
+  // hosts it; the placement tables are generated per key.
+  const wear = (frame: string, options: { readonly host?: "html" | "svg"; readonly className?: string; readonly variant?: "paw" } = {}) => accessory
+    ? <PetModeAccessory item={accessory} frame={frame} coat={coat} host={options.host ?? "html"} className={options.className} variant={options.variant} />
+    : null;
+  const restAccessoryFrame = (context: "drag" | "release", pose: PetModeRestPose) => `${context}-rest:${pose === "sit" ? `sit:${selectedSitVariantId}` : "still"}`;
+  const usesWalkVector = (phase === "entry" || phase === "walk" || phase === "run" || phase === "stalk" || phase === "bite" || phase === "return")
+    && !usesRunRaster && walkFrames.length > 0;
+  // Same branch order as the artwork below. Drag, release and the walking
+  // vector draw their accessory inside their own layers.
+  const mainAccessory = phase === "paw"
+    ? wear(`paw:${pawFrame}`, { variant: "paw" })
+    : phase === "drag" || phase === "release"
+      ? null
+      : phase === "dance"
+        ? wear(`dance:${renderedDanceFrame}`)
+        : lifeMotionAsset
+          ? wear(`${lifeMotionAsset}:${renderedLifeMotionFrame}`)
+          : phase === "sleep"
+            ? wear("sleep")
+            : phase === "sit"
+              ? wear(`sit:${selectedSitVariantId}`)
+              : usesRunRaster
+                ? wear(`run:${renderedRunFrame}`)
+                : usesWalkVector
+                  ? null
+                  : wear(usesIdleGaze || usesNoticeGaze ? "gaze" : "still");
   // The head is drawn a second time on top of the complete body rather than
   // cut out of it. The silhouette has no waist to seam on - a scanline sweep
   // falls monotonically from 94 units at x=100 to 17 at the muzzle - so the
@@ -678,6 +710,13 @@ export function PetModeCat({
             proud={proudWalk}
             drowsy={drowsyWalk}
           />
+        </g>
+        {/* The worn item swings with the head but must not be cut by the
+            head's shoulder clip. This unclipped twin shares the head's class,
+            pivot and animation, and is always mounted so that putting an item
+            on mid-walk cannot start its swing out of step with the head. */}
+        <g className="pet-mode-cat__head-motion pet-mode-cat__head-accessory">
+          {wear(`gait:${renderedWalkFrame}`, { host: "svg" })}
         </g>
       </g>
     </>
@@ -749,12 +788,15 @@ export function PetModeCat({
               <>
                 <span className="pet-mode-cat__drag-pending-rest">
                   <PetModeRestPoseArtwork pose={dragPickupPose} sitVariantId={selectedSitVariantId} gazeOffset={gazeOffset} reducedMotion={reducedMotion} devForceLiveBlink={devForceLiveBlink} pattern={pattern} patternId={patternId} />
+                  {wear(restAccessoryFrame("drag", dragPickupPose))}
                 </span>
                 <PetModeRaster
                   className="pet-mode-cat__raster pet-mode-cat__raster--drag pet-mode-cat__drag-pending-held"
                   src={DRAG_SCRUFF_ASSET}
                   pattern={pattern}
                 />
+                {/* Shares the held bitmap's class, so it rides the same lift and scale. */}
+                {wear("scruff", { className: "pet-mode-cat__drag-pending-held" })}
               </>
             ) : phase === "release" ? (
               <>
@@ -763,8 +805,10 @@ export function PetModeCat({
                   src={DRAG_SCRUFF_ASSET}
                   pattern={pattern}
                 />
+                {wear("scruff", { className: "pet-mode-cat__release-held" })}
                 <span className="pet-mode-cat__release-rest">
                   <PetModeRestPoseArtwork pose={dragReleasePose} sitVariantId={selectedSitVariantId} gazeOffset={gazeOffset} reducedMotion={reducedMotion} devForceLiveBlink={devForceLiveBlink} pattern={pattern} patternId={patternId} />
+                  {wear(restAccessoryFrame("release", dragReleasePose))}
                 </span>
               </>
             ) : phase === "dance" ? (
@@ -809,6 +853,7 @@ export function PetModeCat({
               />
             )}
             {usesSeparatedFace ? <span className="pet-mode-cat__face-erase" aria-hidden="true" /> : null}
+            {mainAccessory}
           </div>
           {usesSeparatedFace ? <PetModeExpression phase={phase} /> : null}
         </div>

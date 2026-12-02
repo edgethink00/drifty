@@ -37,6 +37,7 @@ const MACHINE_DRIVEN_EVENTS = [
   "project_classification_run",
   "memory_suggestion_run",
   "app_update",
+  "pet_accessory_season_started",
 ] as const;
 
 describe("analytics volume contract", () => {
