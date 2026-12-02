@@ -4,11 +4,13 @@ import { getPetModeCoatSpec, type PetModeCoat } from "./petModeCoats";
 import santaHatPlacement from "./accessories/santa-hat.placement.json";
 
 /**
- * One generated placement table per item (scripts/pet-accessories). Sprites
- * are drawn in the CSS coordinates of the facing-right idle frame; each frame
+ * One placement table per item, generated outside this repository from a
+ * still capture of every frame and the item's approved head fit. Sprites are
+ * drawn in the CSS coordinates of the facing-right idle frame; each frame
  * entry maps them into the local coordinates of the layer that hosts the
  * accessory for that frame, so the accessory inherits that layer's breathing,
  * leaning, head swing and mirroring instead of being animated separately.
+ * PetModeAccessory.test.tsx fails when the cat gains a frame with no entry.
  */
 type PetAccessorySprite = {
   readonly href: string;
