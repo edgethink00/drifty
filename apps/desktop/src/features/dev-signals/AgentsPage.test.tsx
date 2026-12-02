@@ -104,6 +104,16 @@ describe("AgentsPage", () => {
     expect(heads).toEqual(["app1h 35m · Commits 1", "notes30m · Commits 1"]);
   });
 
+  it("keeps the whole day scrollable and opens at the first run", () => {
+    mockDays([{ day: "2026-08-28", attention: [], turns: [[540, 600, "codex", "app", "model-a", 0, "s1"]], commits: [] }]);
+    renderAgentsPage();
+
+    const day = screen.getByRole("region", { name: "Agent runs side by side" });
+    // The run ends at 10:00; the hours after it stay on the chart.
+    expect(day.querySelectorAll(".agents-view__hour")).toHaveLength(24);
+    expect(day.querySelector(".agents-view__scroller")!.scrollTop).toBeGreaterThan(0);
+  });
+
   it("opens a run in the Breakdown and clears it with Escape", () => {
     renderAgentsPage();
 
@@ -143,6 +153,20 @@ describe("AgentsPage", () => {
     expect(props.onSelectDay).toHaveBeenCalledWith("2026-08-28");
     expect(screen.getByRole("region", { name: "Agent runs side by side" })).toBeTruthy();
     expect(screen.getByText("This run")).toBeTruthy();
+  });
+
+  it("shows a hover card only for half hours with runs", () => {
+    const week = ["2026-08-24", "2026-08-25", "2026-08-26", "2026-08-27"].map(emptyDay);
+    mockDays([...week, source, emptyDay("2026-08-29"), emptyDay("2026-08-30")]);
+    renderAgentsPage({ todayDay: "2026-08-30" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Week" }));
+    const chart = screen.getByRole("region", { name: "Agent work by half hour" });
+    fireEvent.pointerEnter(within(chart).getByRole("button", { name: /Mon 24 1:00\s?AM–1:30\s?AM/ }));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    fireEvent.pointerEnter(within(chart).getByRole("button", { name: /Fri 28 1:00\s?AM–1:30\s?AM/ }));
+    expect(screen.getByRole("tooltip").textContent).toContain("Fri 28");
   });
 
   it("opens a day from its row in the week", () => {
