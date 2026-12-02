@@ -67,6 +67,8 @@ export function ActivityScreenPreview({ client, selection, mode, buttonRef, onOp
   let body: ReactNode = null;
   if (view?.status === "retrying") {
     body = <div className="screen-preview-entry__meta" role="status">{t("screenRecording.preview.retrying")}</div>;
+  } else if (view?.status === "failed") {
+    body = <div className="screen-preview-entry__meta" role="status">{t("screenRecording.viewer.failed")}</div>;
   } else if (view && rows && rows.length > 0) {
     if (mode === "button" || playable.length === 0) {
       body = <button ref={buttonRef} type="button" className="app-btn app-btn--secondary week-activity-inspector__evidence-entry screen-preview-entry" onClick={() => onOpen(null)}>

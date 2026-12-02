@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ScreenEvidenceDetail } from "@drifty/domain";
-import type { ScreenContextClient } from "./screenContextClient";
+import { isTemporaryScreenReadFailure, type ScreenContextClient } from "./screenContextClient";
 import type { ActivityEvidenceSelection } from "./activityEvidenceSelection";
 import { decodeScreenDetail } from "./screenContextWire";
 import type { ScreenEvidenceRow } from "./useScreenEvidenceRows";
@@ -29,10 +29,6 @@ function readFrameOnce(client: ScreenContextClient, frame: ReplayFrameRequest, s
   }, generation);
 }
 
-function isTemporaryReadFailure(error: unknown): boolean {
-  return error instanceof Error && error.message === "screen_context_unavailable";
-}
-
 /** A temporary native read failure can recover while the same frame is still wanted. */
 export async function readReplayFrame(client: ScreenContextClient, frame: ReplayFrameRequest, selection: ActivityEvidenceSelection | undefined,
   shouldRetry: () => boolean, accept: AcceptFrame): Promise<void> {
@@ -45,7 +41,7 @@ export async function readReplayFrame(client: ScreenContextClient, frame: Replay
       return;
     } catch (error) {
       const delay = FRAME_RETRY_DELAYS_MS[attempt];
-      if (delay === undefined || !isTemporaryReadFailure(error)) throw error;
+      if (delay === undefined || !isTemporaryScreenReadFailure(error)) throw error;
       if (!canRead() || !shouldRetry()) return;
       await new Promise<void>((resolve) => setTimeout(resolve, delay));
     }
@@ -183,7 +179,7 @@ export class ScreenFrameCache {
     } catch (error) {
       if (this.disposed || generation !== this.generation || !canReadFrame(this.client, frame, generation)) return;
       const delay = FRAME_RETRY_DELAYS_MS[attempt];
-      if (delay !== undefined && isTemporaryReadFailure(error)) {
+      if (delay !== undefined && isTemporaryScreenReadFailure(error)) {
         if (this.wanted.has(id)) this.scheduleRetry(frame, generation, attempt + 1, delay);
       } else {
         this.store(id, { url: null, failed: true });
@@ -214,9 +210,9 @@ export class ScreenFrameCache {
 }
 
 /** One frame cache for the life of a replay surface; re-renders as screens arrive. */
-export function useScreenFrameCache(client: ScreenContextClient, selection?: ActivityEvidenceSelection): ScreenFrameCache {
-  const key = JSON.stringify(selection ?? null);
-  const cache = useMemo(() => new ScreenFrameCache(client, JSON.parse(key) ?? undefined), [client, key]);
+export function useScreenFrameCache(client: ScreenContextClient, selection?: ActivityEvidenceSelection, visibilityRevision = 0): ScreenFrameCache {
+  const key = JSON.stringify([selection ?? null, visibilityRevision]);
+  const cache = useMemo(() => new ScreenFrameCache(client, JSON.parse(key)[0] ?? undefined), [client, key]);
   useSyncExternalStore(cache.subscribe, cache.getVersion);
   useEffect(() => {
     cache.activate();
