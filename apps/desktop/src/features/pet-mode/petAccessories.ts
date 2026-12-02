@@ -32,9 +32,15 @@ export function petAccessoryChipImage(id: PetAccessoryId): string {
   return PET_ACCESSORY_ITEMS.find((item) => item.id === id)?.chipImage ?? "";
 }
 
-/** December in the person's own time zone. */
+/**
+ * December 1 through January 6 (Twelfth Night, when Christmas decorations
+ * traditionally come down) in the person's own time zone. The season is named
+ * for its December, so a choice made on December 20 still holds on January 3.
+ */
 export function petAccessorySeasonAt(now: Date): string | null {
-  return now.getMonth() === 11 ? `christmas-${now.getFullYear()}` : null;
+  if (now.getMonth() === 11) return `christmas-${now.getFullYear()}`;
+  if (now.getMonth() === 0 && now.getDate() <= 6) return `christmas-${now.getFullYear() - 1}`;
+  return null;
 }
 
 function seasonKind(seasonId: string | null): PetAccessorySeasonKind | null {

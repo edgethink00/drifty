@@ -127,7 +127,7 @@ describe("PetSettingsSection", () => {
     expect(window.localStorage.getItem(PET_NAME_STORAGE_KEY)).toBeNull();
   });
 
-  it("offers the santa hat under the skin only in December and keeps the choice for the season", () => {
+  it("offers the santa hat under the skin only in its season and keeps the choice for the season", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date(2026, 11, 2, 12));
@@ -144,7 +144,7 @@ describe("PetSettingsSection", () => {
       expect(row.querySelector("[aria-checked='true']")?.textContent).toBe("없음");
       unmount();
 
-      vi.setSystemTime(new Date(2027, 0, 1, 0, 0));
+      vi.setSystemTime(new Date(2027, 0, 7, 0, 0));
       renderPet();
       expect(screen.queryByRole("radiogroup", { name: "액세서리" })).toBeNull();
     } finally {

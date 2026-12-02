@@ -14,30 +14,36 @@ import {
 
 const december = new Date(2026, 11, 2, 12);
 const nextDecember = new Date(2027, 11, 1, 9);
-const january = new Date(2027, 0, 1, 0, 0);
+const newYear = new Date(2027, 0, 1, 0, 0);
+const afterSeason = new Date(2027, 0, 7, 0, 0);
 
 describe("pet accessories", () => {
   beforeEach(() => window.localStorage.clear());
   afterEach(() => vi.useRealTimers());
 
-  it("wears the santa hat through December in local time and nothing outside it", () => {
+  it("wears the santa hat from December 1 through January 6 in local time and nothing outside it", () => {
     expect(availablePetAccessories(december)).toEqual(["santa-hat"]);
     expect(resolvePetAccessory(null, december)).toBe("santa-hat");
-    expect(resolvePetAccessory(null, new Date(2026, 11, 31, 23, 59))).toBe("santa-hat");
-    expect(availablePetAccessories(january)).toEqual([]);
-    expect(resolvePetAccessory(null, january)).toBeNull();
+    expect(resolvePetAccessory(null, newYear)).toBe("santa-hat");
+    expect(resolvePetAccessory(null, new Date(2027, 0, 6, 23, 59))).toBe("santa-hat");
+    expect(availablePetAccessories(afterSeason)).toEqual([]);
+    expect(resolvePetAccessory(null, afterSeason)).toBeNull();
     expect(resolvePetAccessory(null, new Date(2026, 10, 30, 23, 59))).toBeNull();
   });
 
-  it("remembers taking the hat off for the rest of the season only", () => {
+  it("remembers taking the hat off for the rest of the season, across New Year, only", () => {
     savePetAccessory(null, december);
     expect(resolveShownPetAccessory(december)).toBeNull();
-    expect(resolveShownPetAccessory(new Date(2026, 11, 28))).toBeNull();
-    expect(resolveShownPetAccessory(january)).toBeNull();
+    expect(resolveShownPetAccessory(new Date(2027, 0, 3))).toBeNull();
+    expect(resolveShownPetAccessory(afterSeason)).toBeNull();
     // A new December starts with the hat on again.
     expect(resolveShownPetAccessory(nextDecember)).toBe("santa-hat");
     savePetAccessory("santa-hat", december);
     expect(resolveShownPetAccessory(december)).toBe("santa-hat");
+    // A choice made after New Year belongs to the same season.
+    savePetAccessory(null, newYear);
+    expect(resolveShownPetAccessory(new Date(2027, 0, 5))).toBeNull();
+    expect(resolveShownPetAccessory(nextDecember)).toBe("santa-hat");
   });
 
   it("ignores unreadable stored choices", () => {
@@ -51,7 +57,7 @@ describe("pet accessories", () => {
     expect(petAccessoryMenuState(december)).toEqual({ id: "santa-hat", worn: true });
     savePetAccessory(null, december);
     expect(petAccessoryMenuState(december)).toEqual({ id: "santa-hat", worn: false });
-    expect(petAccessoryMenuState(january)).toBeNull();
+    expect(petAccessoryMenuState(afterSeason)).toBeNull();
   });
 
   it("follows choices made in this window and in other windows", () => {
