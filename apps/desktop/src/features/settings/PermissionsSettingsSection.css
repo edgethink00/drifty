@@ -79,6 +79,74 @@
   line-height: 1.4;
 }
 
+.settings-row.screen-recording-permission--compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(55%);
+  align-items: start;
+  gap: 0 var(--space-3);
+}
+
+.screen-recording-permission--compact .screen-recording-permission__content {
+  display: contents;
+}
+
+.screen-recording-permission--compact .screen-recording-permission__body {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+}
+
+.screen-recording-permission--compact .settings-permission-control {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  justify-items: end;
+  justify-content: end;
+  min-width: 0;
+}
+
+.screen-recording-permission--compact .settings-permission-status {
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.screen-recording-permission--compact .settings-permission-control .settings-btn {
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  white-space: normal;
+}
+
+.settings-row.screen-recording-permission--compact .desc {
+  text-wrap: pretty;
+}
+
+.settings-row.screen-recording-permission--compact .screen-recording-permission__manage {
+  margin-top: var(--space-2);
+}
+
+.screen-recording-permission--compact .settings-permission-link {
+  white-space: normal;
+}
+
+.screen-recording-permission__privacy {
+  margin-top: var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--type-setting-desc-size);
+}
+
+.screen-recording-permission__privacy summary {
+  cursor: pointer;
+}
+
+.screen-recording-permission__privacy p {
+  margin: 0 0 0 var(--space-3);
+}
+
+.screen-recording-permission--compact .screen-recording__diagnostics {
+  margin-top: var(--space-2);
+}
+
 @media (max-width: 900px) {
   .settings-permission-row {
     align-items: flex-start;

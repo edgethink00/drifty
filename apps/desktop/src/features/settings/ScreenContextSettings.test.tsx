@@ -17,14 +17,15 @@ const clients: ScreenContextClient[] = [];
 afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.dispose()); vi.mocked(openSystemSettingsPane).mockClear(); });
 
 function fixture({ helperInstalled = true, granted = true, apps = MAC_APPS, initial = OFF, text = "OWNED_PRIVATE_SCREEN_BODY",
-  lastFailure = null as ScreenContextStatus["lastFailure"], screenAllowed = false, captureEnabled = undefined as boolean | undefined } = {}) {
+  lastFailure = null as ScreenContextStatus["lastFailure"], screenAllowed = false, captureEnabled = undefined as boolean | undefined,
+  generalCaptureSupported = false } = {}) {
   let preferences = initial;
   let screenRecordingGranted = screenAllowed;
   let paused = false;
   let deleted = false;
   const status = (): ScreenContextStatus => ({ preferences, preferencesInvalid: false, captureEnabled: captureEnabled ?? preferences.enabled,
     ...(apps.some((app) => app.id === "textedit") ? { screenRecordingGranted } : {}), helperInstalled, globalPaused: false, ocrSupported: true, supportedApps: apps,
-    paused, running: preferences.enabled, preparing: false, accepted: 0, dropped: 0, lastFailure, lastAcceptedAtMs: null });
+    generalCaptureSupported, paused, running: preferences.enabled, preparing: false, accepted: 0, dropped: 0, lastFailure, lastAcceptedAtMs: null });
   const invoke = vi.fn<ScreenContextInvoke>(async (command, args) => {
     if (command === "screen_context_revoke_account") return;
     if (command === "screen_context_bind_account") return { leaseId: LEASE, value: { mode: "local", expiresAtMs: Date.now() + 900_000 } };
@@ -116,6 +117,36 @@ it("explains that usage tracking continues before screen recording is enabled", 
   expect(screen.getByText("App and site usage time is still recorded when screen recording is off.")).toBeTruthy();
   expect(calls("screen_context_configure")).toHaveLength(0);
   expect(calls("screen_context_request_permission")).toHaveLength(0);
+});
+
+it("keeps the Replay and AI summaries visible before granting general recording", async () => {
+  const { client } = fixture({ generalCaptureSupported: true });
+  render(<ScreenRecordingPermissionRow client={client} />);
+  await screen.findByRole("button", { name: "Allow" });
+  expect(screen.getByText("Saves app and browser screens on this computer for Replay.")).toBeTruthy();
+  expect(screen.getByText("Some screen text may be sent to AI for activity classification and automatic memory.")).toBeTruthy();
+  expect(screen.getByText("App and site usage is still tracked.")).toBeTruthy();
+  const privacy = screen.getByText("Privacy details").closest("details");
+  expect(privacy?.open).toBe(false);
+  expect(privacy?.textContent).toContain("Skips excluded apps and sites and confirmed private windows.");
+  expect(screen.queryByRole("button", { name: "Manage in System Settings" })).toBeNull();
+});
+
+it("shows retrying beside the title and reserves image and diagnostic copy for Dev mode", async () => {
+  const { client } = fixture({ generalCaptureSupported: true, initial: ON, screenAllowed: true, lastFailure: "capture_retrying" });
+  const view = render(<ScreenRecordingPermissionRow client={client} />);
+  expect((await screen.findByRole("status")).textContent).toBe("Retrying…");
+  expect(screen.queryByText("Enabled")).toBeNull();
+  expect(screen.queryByText(/will retry shortly/)).toBeNull();
+  expect(screen.queryByText(/usage is still tracked/)).toBeNull();
+  expect(screen.queryByText(/representative images/)).toBeNull();
+  expect(screen.queryByText("Diagnostics")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Manage in System Settings" }));
+  expect(openSystemSettingsPane).toHaveBeenCalledWith("screenRecording");
+
+  view.rerender(<ScreenRecordingPermissionRow client={client} showDiagnostics />);
+  expect(screen.getByText("Dev mode can also send representative images.")).toBeTruthy();
+  expect(screen.getByText("Diagnostics")).toBeTruthy();
 });
 
 it("shows automatic recovery without asking for another app action", async () => {
