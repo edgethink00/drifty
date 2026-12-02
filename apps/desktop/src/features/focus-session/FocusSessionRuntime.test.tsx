@@ -40,6 +40,12 @@ describe("the first session's start dialog", () => {
     resetFocusSessionForTests();
   });
 
+  it("does not trap Tab when no session dialog is open", () => {
+    renderRuntime("off");
+    expect(document.querySelector("[data-modal-presence]")).toBeNull();
+    expect(fireEvent.keyDown(window, { key: "Tab", cancelable: true })).toBe(true);
+  });
+
   it("asks before the first session starts, with Automatic close switched on, and Start chooses During sessions", () => {
     const onChange = renderRuntime("off");
     pick30();

@@ -176,8 +176,8 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
     });
   }
 
-  return (
-    <ModalPresence>
+  const dialogs = (
+    <>
       {pendingStart ? (
         <FocusStartOfferDialog pending={pendingStart}
           // Cancel starts nothing, so the next start asks again.
@@ -207,6 +207,7 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
           }}
         />
       ) : null}
-    </ModalPresence>
+    </>
   );
+  return <ModalPresence>{pendingStart || customMode ? dialogs : null}</ModalPresence>;
 }
