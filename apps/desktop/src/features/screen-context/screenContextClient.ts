@@ -237,11 +237,13 @@ export class ScreenContextClient {
   canDisplay(generation: number): boolean {
     return this.isCurrent(generation) && this.snapshot.connection === "ready" && this.leaseCurrent();
   }
-  /** Decode only after lease/generation checks. The synchronous callback must
-   * tag rendered state with generation and check canDisplay() in render. */
+  /** Decode only after lease/generation checks. A deferred read can also bind
+   * its native invocation to the generation it was queued under. The callback
+   * must tag rendered state with generation and check canDisplay() in render. */
   async consume<T>(command: string, args: Record<string, unknown>, decode: (value: unknown) => T,
-    accept: (value: T, generation: number) => void): Promise<void> {
+    accept: (value: T, generation: number) => void, expectedGeneration?: number): Promise<void> {
     await this.connect();
+    if (expectedGeneration !== undefined && !this.canDisplay(expectedGeneration)) throw new Error(CHANGED);
     const generation = this.snapshot.generation;
     const leaseId = this.leaseId;
     if (!leaseId) throw new Error(CHANGED);
