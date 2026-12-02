@@ -587,7 +587,6 @@ import { achievementCardAnalytics, reportAchievementCard, type AchievementCardAn
 import { isAchievementDesignReview } from "./features/achievements/achievementDesignReview";
 import { useAchievements } from "./features/achievements/useAchievements";
 import { useMorningBrief } from "./features/morning-brief/useMorningBrief";
-import { resolveBriefEntryStyle } from "./features/morning-brief/briefEntryStyle";
 import type { AchievementId } from "./features/achievements/achievementCatalog";
 import type { InsightsTabRequest } from "./features/insights/TrendsPage";
 import {
@@ -11883,12 +11882,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setMorningBriefOpen("header");
     morningBrief.markOpened("header");
   }, [morningBrief]);
-  const morningBriefLook = resolveBriefEntryStyle();
   const morningBriefDay = morningBrief.brief?.status === "ready" && (morningBrief.state.consent === "on" || morningBrief.defaultOn) ? morningBrief.brief : null;
   const morningBriefEntry = dashPeriod === "Today" && (morningBrief.available || morningBrief.state.consent === "on") ? (
     <Suspense fallback={null}>
       <LazyMorningBriefEntry
-        look={morningBriefLook}
         active={morningBriefOpen !== null}
         unseen={morningBrief.autoOpen === "brief"}
         brief={morningBriefDay}
