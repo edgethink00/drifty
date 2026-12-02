@@ -70,4 +70,28 @@ describe("capture policy", () => {
     await act(async () => { await Promise.resolve(); });
     expect(setCapturePolicy).toHaveBeenLastCalledWith({ privateWindows: "record", recordingSchedule: null });
   });
+
+  it("keeps a restrictive choice ordered when the runtime remounts during a save", async () => {
+    updateCapturePolicy({ privateWindows: "record" });
+    let finishFirst!: () => void;
+    const firstSave = new Promise<void>((resolve) => { finishFirst = resolve; });
+    const savedChoices: CapturePolicyPayload["privateWindows"][] = [];
+    setCapturePolicy.mockImplementationOnce(async (policy: CapturePolicyPayload) => {
+      await firstSave;
+      savedChoices.push(policy.privateWindows);
+    }).mockImplementation(async (policy: CapturePolicyPayload) => {
+      savedChoices.push(policy.privateWindows);
+    });
+
+    const runtime = renderHook(() => useCapturePolicySync());
+    await act(async () => { await Promise.resolve(); });
+    expect(setCapturePolicy).toHaveBeenCalledTimes(1);
+    runtime.unmount();
+    updateCapturePolicy({ privateWindows: "skip" });
+    renderHook(() => useCapturePolicySync());
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { finishFirst(); });
+
+    expect(savedChoices).toEqual(["record", "skip"]);
+  });
 });
