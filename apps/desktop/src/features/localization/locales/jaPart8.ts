@@ -216,7 +216,7 @@ export const JAPANESE_PART_8 = {
   "onboarding.setup.localUnavailable": "利用不可",
   "onboarding.setup.localUnavailableDescription": "このデバイスで実行できるローカルモデルはありません。続けるにはCloud AIを選んでください。",
   "onboarding.setup.ownProvider": "自分のAIプロバイダーを接続",
-  "onboarding.setup.byokDescription": "自分のOpenRouter APIキーを使います。使用量に応じて、月額約$2-4かかります。",
+  "onboarding.setup.byokDescription": "自分のOpenRouter APIキーを使います。使用量に応じて、月額約$4-9かかります。",
   "onboarding.setup.byok": "自分のキーを使う",
   "onboarding.setup.customDescription": "自分で運用する任意のOpenAI互換エンドポイントとモデルにDriftyを接続します。",
   "onboarding.setup.custom": "カスタムエンドポイント",

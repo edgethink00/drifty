@@ -216,7 +216,7 @@ export const FRENCH_PART_8 = {
   "onboarding.setup.localUnavailable": "Indisponible",
   "onboarding.setup.localUnavailableDescription": "Aucun modèle local ne peut fonctionner sur cet appareil. Choisissez Cloud AI pour continuer.",
   "onboarding.setup.ownProvider": "Connecter votre propre fournisseur d’IA",
-  "onboarding.setup.byokDescription": "Utilisez votre propre clé API OpenRouter. Environ $2-4/mois, selon l’utilisation.",
+  "onboarding.setup.byokDescription": "Utilisez votre propre clé API OpenRouter. Environ $4-9/mois, selon l’utilisation.",
   "onboarding.setup.byok": "Utiliser votre propre clé",
   "onboarding.setup.customDescription": "Connectez Drifty à n’importe quel point de terminaison compatible OpenAI et au modèle que vous y exécutez.",
   "onboarding.setup.custom": "Point de terminaison personnalisé",
