@@ -3,7 +3,7 @@ import { AiMarkIcon } from "../../components/AiIcons";
 import { PetIcon } from "../../components/PetIcon";
 import { getAccountDisplayName } from "./accountDisplay";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode, SVGProps } from "react";
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, SVGProps } from "react";
 import { createPortal } from "react-dom";
 import { AnchoredPresence } from "../../components/AnchoredPresence";
 import { useLocalization, type DisplayLanguage } from "../localization/LocalizationContext";
@@ -288,8 +288,6 @@ type AccountMenuProps = {
   readonly onSignIn: () => void;
   readonly onSignOut: () => void;
   readonly tracker?: AccountMenuTrackerSummary | null;
-  /** Drifty Cloud credits left, at the top of the menu with its own separator. */
-  readonly creditsItem?: ReactNode;
 };
 
 export function AccountMenu({
@@ -313,7 +311,6 @@ export function AccountMenu({
   onSignIn,
   onSignOut,
   tracker = null,
-  creditsItem = null,
 }: AccountMenuProps) {
   const { effectiveLanguage, setDisplayLanguage, t } = useLocalization();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -517,7 +514,6 @@ export function AccountMenu({
       aria-label={t("account.menu")}
     >
       <div className="account-menu-version">v{BUILD_INFO.version}</div>
-      {creditsItem}
       <button type="button" className="account-menu-item" onClick={onSettings} role="menuitem">
         <span className="account-menu-icon account-menu-icon--settings"><SettingsIcon /></span>
         <span>{t("common.settings")}</span>

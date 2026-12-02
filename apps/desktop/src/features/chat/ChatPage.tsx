@@ -1371,9 +1371,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
 
   // Below the composer, show an issue with the active connection, or Cloud
   // credits once they run low: under a tenth of the period's grant, or under
-  // what one question on the chosen model needs. Settings › Account and the
-  // account menu always show them. A missing CLI has its own recovery state
-  // inside the composer.
+  // what one question on the chosen model needs. Settings › Account always
+  // shows them. A missing CLI has its own recovery state inside the composer.
   const cloudNeedsSignIn = cloudStatus?.kind === "sign_in_required" || cloudStatus?.kind === "full_account_required";
   const signInShownOnLatestError = selectedSignedOut && lastTurn?.status === "error"
     && lastTurn.connection === connection && lastTurn.recovery === "sign_in";

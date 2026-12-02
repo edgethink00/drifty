@@ -5,7 +5,7 @@ import { CHAT_CREDITS_LOW_SHARE, chatCreditsShare, readChatCloudStatus, type Cha
 import { CHAT_COPY, chatLanguage } from "./chatCopy";
 import "./ChatCreditsRow.css";
 
-export type CloudInvoke = Parameters<typeof readChatCloudStatus>[0];
+type CloudInvoke = Parameters<typeof readChatCloudStatus>[0];
 
 /** The part of a read the row draws, kept per account on this computer. */
 type RememberedCredits = {
@@ -51,19 +51,32 @@ export function resetChatCreditsRowForTests(): void {
   remembered.clear();
 }
 
-export type ChatCreditsState =
+type RowState =
   | { readonly kind: "loading" }
   | { readonly kind: "read"; readonly read: RememberedCredits }
   | { readonly kind: "message"; readonly status: Exclude<ChatCloudStatus, { kind: "ready" }> };
 
 /**
- * The account's Drifty Cloud credits, read once per mount. The account's last
- * read is kept on this computer, so it opens with numbers and a fresh read
- * replaces them in place; a read that cannot reach Drifty Cloud leaves them as
- * they were. Settings › Account and the account menu share it.
+ * Settings › Account row for Drifty Cloud chat credits, like Raycast's AI
+ * credits and Claude's usage bar: what is left out of the period's grant on
+ * one line, a bar across the card, and one line on what happens next (a trial
+ * grant does not refill, a plan refills on its billing day).
+ *
+ * Nothing in it animates. The account's last read is kept on this computer,
+ * so the row opens with numbers and a fresh read replaces them in place; a
+ * read that cannot reach Drifty Cloud leaves them as they were. Only the very
+ * first read for an account shows the row empty, at its final size.
  */
-export function useChatCredits(accountKey: string | null, invoke?: CloudInvoke): ChatCreditsState {
-  const [state, setState] = useState<ChatCreditsState>(() => {
+export function ChatCreditsRow({ invoke, accountKey = null, expectCredits = true }: {
+  readonly invoke?: CloudInvoke;
+  /** The signed-in account's id; keys the remembered read. */
+  readonly accountKey?: string | null;
+  /** Whether the plan is known to carry credits, so the first read keeps room for the bar. */
+  readonly expectCredits?: boolean;
+}) {
+  const { effectiveLanguage } = useLocalization();
+  const copy = CHAT_COPY[chatLanguage(effectiveLanguage)];
+  const [state, setState] = useState<RowState>(() => {
     const read = recall(accountKey);
     return read ? { kind: "read", read } : { kind: "loading" };
   });
@@ -83,29 +96,6 @@ export function useChatCredits(accountKey: string | null, invoke?: CloudInvoke):
     });
     return () => { cancelled = true; };
   }, [accountKey, invoke]);
-
-  return state;
-}
-
-/**
- * Settings › Account row for Drifty Cloud chat credits, like Raycast's AI
- * credits and Claude's usage bar: what is left out of the period's grant on
- * one line, a bar across the card, and one line on what happens next (a trial
- * grant does not refill, a plan refills on its billing day).
- *
- * Nothing in it animates. Only the very first read for an account shows the
- * row empty, at its final size.
- */
-export function ChatCreditsRow({ invoke, accountKey = null, expectCredits = true }: {
-  readonly invoke?: CloudInvoke;
-  /** The signed-in account's id; keys the remembered read. */
-  readonly accountKey?: string | null;
-  /** Whether the plan is known to carry credits, so the first read keeps room for the bar. */
-  readonly expectCredits?: boolean;
-}) {
-  const { effectiveLanguage } = useLocalization();
-  const copy = CHAT_COPY[chatLanguage(effectiveLanguage)];
-  const state = useChatCredits(accountKey, invoke);
 
   const read = state.kind === "read" ? state.read : null;
   const ready = read?.available ? read : null;

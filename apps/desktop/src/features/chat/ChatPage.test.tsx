@@ -1129,7 +1129,7 @@ describe("Chat through Drifty Cloud", () => {
     ]);
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
     await cloudReady();
-    // Plenty left: the account menu and Settings › Account show the credits, the composer does not.
+    // Plenty left: Settings › Account shows the credits, the composer does not.
     expect(screen.queryByText(/Drifty Cloud 크레딧/)).toBeNull();
     const models = openPicker("Drifty Cloud 모델");
     expect(within(models).getByRole("option", { name: "Fable 5.1" }).textContent).toContain("5배 차감");
