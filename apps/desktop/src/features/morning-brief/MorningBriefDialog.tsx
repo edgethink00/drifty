@@ -6,7 +6,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { BriefHeader, BriefIntro, Evidence, FeedbackButtons, PROVIDER_NAMES, PromptBox } from "./MorningBriefParts";
 import type { MorningBriefController } from "./useMorningBrief";
-import { BriefLayoutView, ItemLead, ScreenShot, resolveBriefLayout, type AppIconLookup } from "./MorningBriefLayouts";
+import { BriefLayoutView, ItemLead, ScreenShot, resolveBriefFrame, resolveBriefLayout, useBriefFrameStyle, type AppIconLookup } from "./MorningBriefLayouts";
 import type { BriefDay, BriefItem } from "./briefTypes";
 import "./morningBrief.css";
 
@@ -107,6 +107,8 @@ export function MorningBriefDialog({ controller, onClose, appIcons = {} }: Morni
   const position = Math.min(selected, Math.max(items.length - 1, 0));
   const chosenLayout = resolveBriefLayout();
   const layout = !intro && !turnedOff && brief && items.length > 0 && chosenLayout !== "sheet" ? chosenLayout : null;
+  const frame = layout ? resolveBriefFrame() : "modal";
+  const frameStyle = useBriefFrameStyle(frame);
   useEffect(() => {
     if (!intro && !layout && items.length > 0) controller.reportWhy(position + 1);
   }, [position]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -119,12 +121,14 @@ export function MorningBriefDialog({ controller, onClose, appIcons = {} }: Morni
   };
 
   return (
-    <div className="auth-modal__overlay" data-brief-layout={layout ?? undefined} {...overlayDismiss}>
+    <div className="auth-modal__overlay" data-brief-layout={layout ?? undefined} data-brief-frame={frame === "modal" ? undefined : frame} {...overlayDismiss}>
       <section
         className="auth-modal modal-shell morning-brief"
         data-modal-variant="standard"
         data-modal-initial-selector=".morning-brief__initial"
         data-layout={intro ? "intro" : layout ?? "sheet"}
+        data-frame={frame === "modal" ? undefined : frame}
+        style={frameStyle}
         lang={effectiveLanguage}
         role="dialog"
         aria-modal="true"

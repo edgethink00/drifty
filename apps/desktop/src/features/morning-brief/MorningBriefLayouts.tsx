@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { AppGlyph } from "../../components/AppGlyph";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
@@ -13,6 +13,43 @@ export type BriefLayout = (typeof BRIEF_LAYOUTS)[number];
 export function resolveBriefLayout(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefLayout {
   const value = new URLSearchParams(search).get("briefLayout");
   return dev && (BRIEF_LAYOUTS as readonly string[]).includes(value ?? "") ? value as BriefLayout : "sheet";
+}
+
+/** Review candidates for the container the list opens in (?briefFrame=, dev server only). */
+export const BRIEF_FRAMES = ["modal", "modal-large", "cover-content", "cover-window", "drawer", "side", "popover"] as const;
+export type BriefFrame = (typeof BRIEF_FRAMES)[number];
+
+export function resolveBriefFrame(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefFrame {
+  const value = new URLSearchParams(search).get("briefFrame");
+  return dev && (BRIEF_FRAMES as readonly string[]).includes(value ?? "") ? value as BriefFrame : "modal";
+}
+
+/** Frames that sit over a part of the window take that part's place on screen. */
+export function useBriefFrameStyle(frame: BriefFrame): CSSProperties | undefined {
+  const [style, setStyle] = useState<CSSProperties | undefined>(undefined);
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (frame === "cover-content" || frame === "side") {
+        const target = document.querySelector(frame === "side" ? ".week-v2-side" : ".content");
+        if (!target) return setStyle(undefined);
+        const rect = target.getBoundingClientRect();
+        setStyle({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
+      } else if (frame === "popover") {
+        const button = document.querySelector(".morning-brief__entry");
+        if (!button) return setStyle(undefined);
+        const rect = button.getBoundingClientRect();
+        const width = Math.min(440, window.innerWidth - 16);
+        const left = Math.max(8, Math.min(rect.left - 12, window.innerWidth - width - 8));
+        setStyle({ top: rect.bottom + 8, left, width, maxHeight: window.innerHeight - rect.bottom - 16 });
+      } else {
+        setStyle(undefined);
+      }
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [frame]);
+  return style;
 }
 
 /** Words only the review candidates use. They move into the translations once one is chosen. */
