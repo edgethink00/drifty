@@ -424,7 +424,7 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
   const [fetchedSegments, projects, teamProjects] = await Promise.all([
     tracker.getTimeline({ start: range.start, end: range.end }),
     tracker.getProjects(),
-    tracker.getTeamProjects().catch(() => []),
+    tracker.getTeamProjects(),
   ]);
   // Older Windows builds stored failed foreground reads as activity. They
   // cannot contribute to an AI analysis window or a project assignment.
@@ -464,12 +464,9 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
     };
   }
 
-  const revertedSegmentIds = new Set(
-    await tracker
-      .getAiReviewEvents({ start: range.start, end: range.end })
-      .then((events) => events.filter((event) => event.revertedAt).map((event) => event.segmentId))
-      .catch(() => []),
-  );
+  // An unreadable review history cannot establish that a correction was never reverted.
+  const reviewEvents = await tracker.getAiReviewEvents({ start: range.start, end: range.end });
+  const revertedSegmentIds = new Set(reviewEvents.filter((event) => event.revertedAt).map((event) => event.segmentId));
 
   // Skip re-analyzing chunks whose fingerprint (core windows + project defs +
   // prompt version) already has fresh fixed-window assignments.
