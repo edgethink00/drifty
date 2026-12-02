@@ -47,6 +47,7 @@ const en = {
   "achievements.c15.card.yesterday": "Yesterday · {{date}}",
   "achievements.c15.card.openDay": "Open {{date}}",
   "achievements.c15.newTag": "New",
+  "achievements.c15.card.next": "Next",
 };
 
 export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
@@ -82,6 +83,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.card.yesterday": "어제 · {{date}}",
     "achievements.c15.card.openDay": "{{date}} 기록 보기",
     "achievements.c15.newTag": "NEW",
+    "achievements.c15.card.next": "다음 목표",
   },
   es: {
     "achievements.c15.part.underWay": "En curso",
@@ -114,6 +116,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.card.yesterday": "Ayer · {{date}}",
     "achievements.c15.card.openDay": "Abrir el {{date}}",
     "achievements.c15.newTag": "Nuevo",
+    "achievements.c15.card.next": "Siguiente",
   },
   de: {
     "achievements.c15.part.underWay": "In Arbeit",
@@ -146,6 +149,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.card.yesterday": "Gestern · {{date}}",
     "achievements.c15.card.openDay": "{{date}} öffnen",
     "achievements.c15.newTag": "Neu",
+    "achievements.c15.card.next": "Als Nächstes",
   },
   fr: {
     "achievements.c15.part.underWay": "En cours",
@@ -178,6 +182,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.card.yesterday": "Hier · {{date}}",
     "achievements.c15.card.openDay": "Ouvrir le {{date}}",
     "achievements.c15.newTag": "Nouveau",
+    "achievements.c15.card.next": "Prochain objectif",
   },
   ja: {
     "achievements.c15.part.underWay": "進行中",
@@ -210,6 +215,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.card.yesterday": "昨日 · {{date}}",
     "achievements.c15.card.openDay": "{{date}}の記録を見る",
     "achievements.c15.newTag": "NEW",
+    "achievements.c15.card.next": "次の目標",
   },
   ptBR: {
     "achievements.c15.part.underWay": "Em andamento",
@@ -242,6 +248,7 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.card.yesterday": "Ontem · {{date}}",
     "achievements.c15.card.openDay": "Abrir {{date}}",
     "achievements.c15.newTag": "Novo",
+    "achievements.c15.card.next": "Próximo",
   },
   zhHans: {
     "achievements.c15.part.underWay": "进行中",
@@ -274,5 +281,6 @@ export const C15_STRINGS: LayoutStrings<"c15", typeof en> = {
     "achievements.c15.card.yesterday": "昨天 · {{date}}",
     "achievements.c15.card.openDay": "查看 {{date}} 的记录",
     "achievements.c15.newTag": "NEW",
+    "achievements.c15.card.next": "下一个目标",
   },
 };

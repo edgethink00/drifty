@@ -147,6 +147,67 @@
   color: var(--text-faint, var(--text-soft));
 }
 
+/* What the card is, named over the medal. */
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__eyebrow {
+  margin: 0 0 var(--space-1);
+  color: var(--c15-gold);
+  font-size: var(--type-caption-size);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  animation: c15-enter 220ms var(--ease-out-quart) 0ms both;
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__eyebrow--start { text-align: left; }
+
+/* The next step up: its medal, name and how far along, in one quiet panel under the story. */
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__next {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: center;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg, 12px);
+  text-align: left;
+  animation: c15-enter 240ms var(--ease-out-quart) 300ms both;
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__next-medal { --c15-medal: 2.75rem; }
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__next-medal > img { filter: saturate(0.8); opacity: 0.92; }
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__next-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__next-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__next-label { color: var(--text-soft); font-size: var(--type-caption-size); }
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__next-name { color: var(--text); font-size: var(--type-setting-desc-size); font-weight: 600; }
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__next-bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__next-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--c15-bar-fill, var(--accent));
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__next-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--type-caption-size);
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__next-figure { color: var(--text); font-weight: 500; }
+
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__share-caption {
   color: var(--text-soft);
   font-size: var(--type-caption-size);
@@ -338,7 +399,7 @@
 
 /* Reduced motion: nothing moves; each part fades in where it stands. */
 @media (prefers-reduced-motion: reduce) {
-  :where(.achievement-unlock[data-layout="c15"]) :is(.c15-card__hero, .c15-card__story, .c15-card__rows-label, .c15-cardrow, .c15-card__look, .c15-card__actions) {
+  :where(.achievement-unlock[data-layout="c15"]) :is(.c15-card__hero, .c15-card__story, .c15-card__rows-label, .c15-cardrow, .c15-card__look, .c15-card__actions, .c15-card__eyebrow, .c15-card__next) {
     animation: c15-fade 160ms linear both;
   }
 }

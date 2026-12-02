@@ -13654,6 +13654,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           items={achievements.snapshot.items.filter((item) => item.earned && achievementDialog.ids.includes(item.definition.id))}
           apps={(achievements.snapshot.appArrivals ?? []).filter((arrival) => achievementDialog.apps.includes(arrival.item.source.key))}
           firstLook={achievementDialog.firstLook}
+          allItems={achievements.snapshot.items}
           today={todayDay}
           onOpenDay={openDayFromAchievementDialog}
           onClose={closeAchievementDialog}

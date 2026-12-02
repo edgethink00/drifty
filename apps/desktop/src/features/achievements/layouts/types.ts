@@ -30,6 +30,8 @@ export type AchievementLayoutCardProps = {
   readonly showFirstLook: boolean;
   /** Give the card's title heading this id: the dialog is labelled by it. */
   readonly titleId: string;
+  /** Every achievement, earned or not, so the card can point at the next step up. */
+  readonly allItems?: readonly AchievementItem[];
   /** The logical day today, so the day an achievement was earned can read as "Yesterday". */
   readonly today?: string;
   /** Open the day an achievement was earned; absent where the card cannot leave for it. */

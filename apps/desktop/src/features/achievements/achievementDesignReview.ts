@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { shiftIsoDate } from "@drifty/domain";
-import type { AchievementDefinition, AchievementId } from "./achievementCatalog";
+import type { AchievementDefinition, AchievementId, AchievementProgress } from "./achievementCatalog";
 import type { AchievementDayFacts } from "./achievementFacts";
 import type { AchievementHistory } from "./achievementHistory";
 import type { AchievementRarity } from "./achievementRarity";
@@ -217,6 +217,26 @@ function reviewDayFacts(id: AchievementId, day: string): Record<string, Achievem
   const figures = REVIEW_DAY_FIGURES[id];
   if (!figures) return {};
   return { [day]: { day, trackedSeconds: 0, focusSeconds: 0, driftSeconds: 0, longestFocusRunSeconds: 0, earlyFocusSeconds: 0, lateFocusSeconds: 0, ...figures } };
+}
+
+/** Example progress for goals not reached yet, where the browser preview has no records of its own. */
+const REVIEW_PROGRESS: Readonly<Partial<Record<AchievementId, AchievementProgress>>> = {
+  flow90: { current: 1.2 * HOUR, target: 1.5 * HOUR, unit: "seconds" },
+  flow180: { current: 1.7 * HOUR, target: 3 * HOUR, unit: "seconds" },
+  flow300: { current: 3.4 * HOUR, target: 5 * HOUR, unit: "seconds" },
+  focusDay8h: { current: 6.4 * HOUR, target: 8 * HOUR, unit: "seconds" },
+  focusDay12h: { current: 9.1 * HOUR, target: 12 * HOUR, unit: "seconds" },
+  streak30: { current: 12, target: 30, unit: "days" },
+  streak100: { current: 41, target: 100, unit: "days" },
+  focus100h: { current: 62 * HOUR, target: 100 * HOUR, unit: "seconds" },
+  focus1000h: { current: 318 * HOUR, target: 1000 * HOUR, unit: "seconds" },
+};
+
+/** Design review only: a goal not reached yet with example progress when it has none of its own. */
+export function withReviewProgress<T extends { readonly definition: AchievementDefinition; readonly earned: unknown; readonly progress: AchievementProgress | null }>(item: T): T {
+  if (item.earned || (item.progress && item.progress.current > 0)) return item;
+  const progress = REVIEW_PROGRESS[item.definition.id];
+  return progress ? { ...item, progress } : item;
 }
 
 /** Design review only: an earned record and history for an achievement drawn as earned. */

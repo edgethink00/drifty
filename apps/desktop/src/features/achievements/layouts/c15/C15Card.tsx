@@ -3,10 +3,12 @@ import { shiftIsoDate } from "@drifty/domain";
 import { useLocalization } from "../../../localization/LocalizationContext";
 import { achievementCondition, achievementDay, achievementName, formatAchievementDay, shownRarity } from "../../achievementCopy";
 import { formatRarityPercent } from "../../achievementRarity";
+import { nextAchievementStep } from "../../achievementNextStep";
+import { carriesOn, progressShare, progressText, remainingText } from "../../achievementProgress";
 import type { AchievementItem } from "../../useAchievements";
 import type { AchievementLayoutCardProps } from "../types";
 import { C15Medal, C15SpinMedal } from "./C15Medal";
-import { dayFigure, medalEngraving, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
+import { dayFigure, medalEngraving, medalTint, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
 import { formatLocalizedCompactDurationFromSeconds } from "../../../../lib/formatting";
 import type { AppStepArrival } from "../../appMilestones";
 import { AppMedal, appMilestoneName, tierLabel } from "./C15Apps";
@@ -15,6 +17,29 @@ import { AppMedal, appMilestoneName, tierLabel } from "./C15Apps";
 const STAGGERED_ROWS = 6;
 
 type DayProps = { readonly today?: string; readonly onOpenDay?: (day: string) => void };
+
+/** The next step up and how far along it is, the way a milestone card shows "5/10 · 5 more until your next milestone". */
+function NextStep({ item }: { readonly item: AchievementItem }) {
+  const { effectiveLanguage, t } = useLocalization();
+  const figure = progressText(item, t, effectiveLanguage);
+  const left = carriesOn(item) ? remainingText(item, t, effectiveLanguage) : null;
+  return (
+    <section className="c15-card__next" aria-label={t("achievements.c15.card.next")} data-next-id={item.definition.id}>
+      <C15Medal item={item} small stage="silver" className="c15-medal c15-card__next-medal" />
+      <span className="c15-card__next-text">
+        <span className="c15-card__next-head">
+          <span className="c15-card__next-label">{t("achievements.c15.card.next")}</span>
+          <span className="c15-card__next-name">{achievementName(item, t)}</span>
+        </span>
+        <span className="c15-card__next-bar" style={medalTint(item.definition.id)} aria-hidden="true"><span style={{ width: Math.round(progressShare(item) * 100) + "%" }} /></span>
+        <span className="c15-card__next-ends">
+          {figure ? <span className="c15-card__next-figure">{figure}</span> : null}
+          {left ? <span className="c15-card__next-left">{left}</span> : null}
+        </span>
+      </span>
+    </section>
+  );
+}
 
 /**
  * The day it came from: achievements are judged once a day has ended, so the
@@ -117,7 +142,7 @@ function AppSingle({ arrival, titleId }: { readonly arrival: AppStepArrival; rea
   const { t } = useLocalization();
   return (
     <>
-      <p className="c15-sr">{t("achievements.dialog.eyebrow")}</p>
+      <p className="c15-card__eyebrow">{t("achievements.dialog.eyebrow")}</p>
       <div className="c15-card__stage">
         <AppMedal hours={arrival.hours} className="c15-medal c15-card__hero" />
       </div>
@@ -126,16 +151,18 @@ function AppSingle({ arrival, titleId }: { readonly arrival: AppStepArrival; rea
   );
 }
 
-function Single({ lead, titleId, today, onOpenDay }: { readonly lead: AchievementItem; readonly titleId: string } & DayProps) {
+function Single({ lead, titleId, allItems, today, onOpenDay }: { readonly lead: AchievementItem; readonly titleId: string; readonly allItems?: readonly AchievementItem[] } & DayProps) {
   const { effectiveLanguage, t } = useLocalization();
+  const next = allItems ? nextAchievementStep(lead, allItems) : null;
   return (
     <>
-      {/* The card is shown only the first time an achievement is earned, so it needs no "new" word or count; screen readers still hear it. */}
-      <p className="c15-sr">{t("achievements.dialog.eyebrow")}</p>
+      {/* Named over the medal, as milestone cards do ("New achievement"), so the card says what it is before anything else. */}
+      <p className="c15-card__eyebrow">{t("achievements.dialog.eyebrow")}</p>
       <div className="c15-card__stage">
         <C15SpinMedal item={lead} engraving={medalEngraving(lead, t, effectiveLanguage)} className="c15-medal c15-card__hero" />
       </div>
       <Story item={lead} titleId={titleId} level="single" today={today} onOpenDay={onOpenDay} />
+      {next ? <NextStep item={next} /> : null}
     </>
   );
 }
@@ -147,7 +174,7 @@ function Several({ lead, others, apps, titleId, today, onOpenDay }: { readonly l
   const rowApps = lead ? apps : apps.slice(1);
   return (
     <>
-      <p className="c15-sr">{t("achievements.dialog.eyebrowMany", { count: others.length + apps.length + (lead ? 1 : 0) })}</p>
+      <p className="c15-card__eyebrow c15-card__eyebrow--start">{t("achievements.dialog.eyebrowMany", { count: others.length + apps.length + (lead ? 1 : 0) })}</p>
       <div className="c15-card__lead">
         {lead ? (
           <>
@@ -192,14 +219,14 @@ function FirstLook({ ordered, apps, titleId }: { readonly ordered: readonly Achi
   );
 }
 
-export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, today, onOpenDay, onClose, onView }: AchievementLayoutCardProps) {
+export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, allItems, today, onOpenDay, onClose, onView }: AchievementLayoutCardProps) {
   const { t } = useLocalization();
   const total = ordered.length + apps.length;
   return (
     <>
       {showFirstLook ? <FirstLook ordered={ordered} apps={apps} titleId={titleId} />
         : total > 1 ? <Several lead={lead} others={others} apps={apps} titleId={titleId} today={today} onOpenDay={onOpenDay} />
-          : lead ? <Single lead={lead} titleId={titleId} today={today} onOpenDay={onOpenDay} />
+          : lead ? <Single lead={lead} titleId={titleId} allItems={allItems} today={today} onOpenDay={onOpenDay} />
             : apps[0] ? <AppSingle arrival={apps[0]} titleId={titleId} /> : null}
       <div className="c15-card__actions">
         <button type="button" className="modal-btn modal-btn--ghost" onClick={onClose}>{t("achievements.dialog.close")}</button>

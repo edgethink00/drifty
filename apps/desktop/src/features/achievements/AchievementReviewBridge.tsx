@@ -181,6 +181,7 @@ export function AchievementReviewBridge({ items: recorded, unannounced, onOpenTa
       <AchievementUnlockDialog
         items={shown}
         firstLook={arrival.firstLook}
+        allItems={items}
         today={REVIEW_TODAY}
         onOpenDay={() => { onSeen(arrival.ids); setArrival(null); onOpenDashboard(); }}
         onClose={() => { onSeen(arrival.ids); setArrival(null); }}
@@ -194,6 +195,7 @@ export function AchievementReviewBridge({ items: recorded, unannounced, onOpenTa
       items={!rarest || preview === "app" ? [] : preview === "single" ? [rarest] : preview === "several" ? [rarest, ...earned.filter((item) => item !== rarest).slice(0, 1)] : earned}
       apps={preview === "app" || preview === "several" ? REVIEW_APP_ARRIVALS.slice(0, 1) : preview === "firstLook" ? REVIEW_APP_ARRIVALS : []}
       firstLook={preview === "firstLook"}
+      allItems={items}
       today={REVIEW_TODAY}
       onOpenDay={() => { setPreview(null); onOpenDashboard(); }}
       onClose={() => setPreview(null)}
