@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
 import { getPetModeCoatSpec, type PetModeCoat } from "../pet-mode/petModeCoats";
+import { PetAccessoryOnStillFrame } from "../pet-mode/PetModeAccessory";
+import type { PetAccessoryId } from "../pet-mode/petAccessories";
 import "./petCoatPattern.css";
 
 // The pet's resting pose is a baked bitmap, not a vector, so an approximated
@@ -7,7 +9,11 @@ import "./petCoatPattern.css";
 // swatch masks a solid fill with that exact bitmap: the silhouette is pixel
 // identical to the real pet, and the fill follows each coat's fur token. The
 // face is drawn on top from the same frame's ink positions.
-export function PetCoatSwatchCat({ coat }: { readonly coat?: PetModeCoat }) {
+export function PetCoatSwatchCat({ coat, accessory = null }: {
+  readonly coat?: PetModeCoat;
+  /** Dresses the swatch cat, placed exactly as on the resting pet. */
+  readonly accessory?: PetAccessoryId | null;
+}) {
   const pattern = coat ? getPetModeCoatSpec(coat).pattern : undefined;
   return (
     <span className="pet-coat-swatch__cat" aria-hidden="true">
@@ -30,6 +36,7 @@ export function PetCoatSwatchCat({ coat }: { readonly coat?: PetModeCoat }) {
           strokeLinejoin="round"
         />
       </svg>
+      {accessory ? <PetAccessoryOnStillFrame item={accessory} coat={coat ?? "ivory"} className="pet-coat-swatch__accessory" /> : null}
     </span>
   );
 }

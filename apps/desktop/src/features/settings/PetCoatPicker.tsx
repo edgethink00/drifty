@@ -1,9 +1,10 @@
 import { isLookPending } from "../pro-looks/proLooks";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { ModalPresence } from "../../components/ModalPresence";
-import { PET_MODE_QUICK_COATS, createPetModeCustomCoat } from "../pet-mode/petModeCoats";
+import { PET_MODE_QUICK_COATS, createPetModeCustomCoat, getPetModeCoatSpec } from "../pet-mode/petModeCoats";
 import { PetSkinDialog, PetSkinSwatch, petSkinRadioKey } from "./PetSkinDialog";
+import { PetCoatSwatchCat } from "./PetCoatSwatchCat";
 import { Toggle } from "../../components/Toggle";
 import { SettingsSelect } from "./SettingsSelect";
 import {
@@ -91,7 +92,7 @@ export function PetSettings({
       </div>
       {/* Keep appearance editable so the dormant preview can still be dressed. */}
       <PetCoatPicker value={coat} onChange={onCoatChange} />
-      <PetAccessoryRow />
+      <PetAccessoryRow coat={coat} />
       <PetSizePicker value={size} onChange={onSizeChange} />
     </>
   );
@@ -101,15 +102,22 @@ const PET_ACCESSORY_LABEL_KEYS: Readonly<Record<PetAccessoryId, TranslationKey>>
   "santa-hat": "settings.pet.accessoryNames.santa-hat",
 };
 
+/** Item chips shown in the row beside None; more items will open a picker like More skins. */
+export const PET_ACCESSORY_QUICK_SLOTS = 4;
+
 /**
- * Seasonal items sit right under the skin they are worn over. The row exists
- * only while something can be worn; the preview above shows the choice.
+ * Items sit right under the skin they are worn over and use the same chips:
+ * the cat in the current skin, bare for None and dressed for each item. The
+ * row exists only while something can be worn.
  */
-function PetAccessoryRow() {
+function PetAccessoryRow({ coat }: { readonly coat: PetModeCoat }) {
   const { t } = useLocalization();
   const [{ shown, available }, setAccessory] = usePetAccessory();
   if (available.length === 0) return null;
-  const options: readonly (PetAccessoryId | null)[] = [null, ...available];
+  // Like the skin row: a worn item outside the quick slots takes the last one.
+  const items = available.slice(0, PET_ACCESSORY_QUICK_SLOTS);
+  if (shown && !items.includes(shown)) items[items.length - 1] = shown;
+  const options: readonly (PetAccessoryId | null)[] = [null, ...items];
   return (
     <div data-setting-id="settings.pet.accessory" className="settings-row settings-row--pet-accessory">
       <div>
@@ -117,19 +125,29 @@ function PetAccessoryRow() {
         <div className="desc">{t("settings.pet.accessoryDescription")}</div>
       </div>
       <div className="ctrl">
-        <div className="settings-mode-switch settings-mode-switch--compact" role="radiogroup" aria-label={t("settings.pet.accessory")}>
-          {options.map((id) => (
-            <button
-              key={id ?? "none"}
-              type="button"
-              className={`settings-mode-option${id === shown ? " is-active" : ""}`}
-              role="radio"
-              aria-checked={id === shown}
-              onClick={() => setAccessory(id)}
-            >
-              <span>{id ? t(PET_ACCESSORY_LABEL_KEYS[id]) : t("settings.pet.accessoryNone")}</span>
-            </button>
-          ))}
+        <div className="pet-coat-picker" role="radiogroup" aria-label={t("settings.pet.accessory")} onKeyDown={petSkinRadioKey}>
+          {options.map((id) => {
+            const label = id ? t(PET_ACCESSORY_LABEL_KEYS[id]) : t("settings.pet.accessoryNone");
+            const selected = id === shown;
+            return (
+              <button
+                key={id ?? "none"}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={label}
+                title={label}
+                tabIndex={selected ? 0 : -1}
+                className={`pet-coat-swatch${selected ? " is-selected" : ""}`}
+                style={{ "--pet-coat-fur": getPetModeCoatSpec(coat).fur, "--pet-coat-ink": getPetModeCoatSpec(coat).ink } as CSSProperties}
+                data-accessory-option={id ?? "none"}
+                onClick={() => setAccessory(id)}
+              >
+                <PetCoatSwatchCat coat={coat} accessory={id} />
+                <span className="pet-coat-swatch__label">{label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

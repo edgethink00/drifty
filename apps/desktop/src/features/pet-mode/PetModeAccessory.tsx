@@ -95,3 +95,29 @@ export const PetModeAccessory = memo(function PetModeAccessory({ item, frame, co
     </svg>
   );
 });
+
+// The resting frame (paw/f001, 797 x 581) is drawn with object-fit: contain
+// in the 121.2 x 92.4 cat box, so this viewBox is that bitmap's rectangle in
+// the box's coordinates: an SVG laid over the bitmap alone (a settings swatch)
+// reuses the "still" placement unchanged.
+const CAT_BOX = { width: 121.2, height: 92.4 } as const;
+const STILL_SCALE = Math.min(CAT_BOX.width / 797, CAT_BOX.height / 581);
+const STILL_VIEW_BOX = [
+  (CAT_BOX.width - 797 * STILL_SCALE) / 2,
+  (CAT_BOX.height - 581 * STILL_SCALE) / 2,
+  797 * STILL_SCALE,
+  581 * STILL_SCALE,
+].map((value) => value.toFixed(4)).join(" ");
+
+/** The item on the resting frame, for an element that shows that bitmap edge to edge. */
+export function PetAccessoryOnStillFrame({ item, coat, className }: {
+  readonly item: PetAccessoryId;
+  readonly coat: PetModeCoat;
+  readonly className?: string;
+}) {
+  return (
+    <svg className={className} viewBox={STILL_VIEW_BOX} preserveAspectRatio="none" aria-hidden="true">
+      <AccessoryContents placement={PET_ACCESSORY_PLACEMENTS[item]} frame="still" coat={coat} />
+    </svg>
+  );
+}
