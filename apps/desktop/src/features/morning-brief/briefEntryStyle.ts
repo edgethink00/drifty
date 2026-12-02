@@ -1,0 +1,35 @@
+/** How the Calendar header's morning brief button looks. Design review on the dev
+ * server only (?briefIcon=&briefCount=&briefChrome=&briefPlace=); production always
+ * uses the default. Kept out of the lazily loaded button so the App can read it. */
+export const BRIEF_ICONS = ["list", "resume", "clipboard", "inbox", "coffee", "bubble", "flag", "bookmark"] as const;
+export const BRIEF_COUNTS = ["badge", "accent", "dot", "inline", "none"] as const;
+export const BRIEF_CHROMES = ["outline", "ghost", "fill"] as const;
+export const BRIEF_PLACES = ["start", "end"] as const;
+
+export type BriefEntryStyle = {
+  readonly icon: (typeof BRIEF_ICONS)[number];
+  readonly count: (typeof BRIEF_COUNTS)[number];
+  readonly chrome: (typeof BRIEF_CHROMES)[number];
+  readonly place: (typeof BRIEF_PLACES)[number];
+};
+
+export const DEFAULT_BRIEF_ENTRY: BriefEntryStyle = { icon: "list", count: "badge", chrome: "outline", place: "start" };
+
+function pick<T extends string>(params: URLSearchParams, key: string, options: readonly T[], fallback: T): T {
+  const value = params.get(key);
+  return value !== null && (options as readonly string[]).includes(value) ? value as T : fallback;
+}
+
+export function resolveBriefEntryStyle(
+  search = typeof window === "undefined" ? "" : window.location.search,
+  dev = import.meta.env.DEV,
+): BriefEntryStyle {
+  if (!dev) return DEFAULT_BRIEF_ENTRY;
+  const params = new URLSearchParams(search);
+  return {
+    icon: pick(params, "briefIcon", BRIEF_ICONS, DEFAULT_BRIEF_ENTRY.icon),
+    count: pick(params, "briefCount", BRIEF_COUNTS, DEFAULT_BRIEF_ENTRY.count),
+    chrome: pick(params, "briefChrome", BRIEF_CHROMES, DEFAULT_BRIEF_ENTRY.chrome),
+    place: pick(params, "briefPlace", BRIEF_PLACES, DEFAULT_BRIEF_ENTRY.place),
+  };
+}

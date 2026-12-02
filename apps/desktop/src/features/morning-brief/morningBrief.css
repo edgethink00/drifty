@@ -822,292 +822,106 @@
   color: var(--text-faint);
 }
 
-/* ---- The Calendar header entry (review variants share these pieces) ---- */
+/* ---- The Calendar header's brief button ----
+   Sized to the Day/Week switch and the date steps beside it (28px tall,
+   the switch's corner radius), with the row's own 8px gap. */
 
-.morning-brief__entry,
-.morning-brief__entry-split,
-.morning-brief__entry-tab,
-.morning-brief__entry-link,
-.morning-brief__entry-soft,
-.morning-brief__entry-solid,
-.morning-brief__entry-terminal,
-.morning-brief__entry-note {
+.morning-brief__entry {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--space-2);
-  height: var(--space-6);
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-soft);
   font: inherit;
-  font-size: var(--text-sm);
-  white-space: nowrap;
   cursor: pointer;
 }
 
+.morning-brief__entry:hover,
 .morning-brief__entry[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.morning-brief__entry[data-chrome="outline"] {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.morning-brief__entry[data-chrome="outline"]:hover {
+  border-color: var(--text-faint);
+}
+
+.morning-brief__entry[data-chrome="ghost"]:hover,
+.morning-brief__entry[data-chrome="ghost"][aria-pressed="true"] {
   background: var(--surface-strong);
 }
 
-.morning-brief__entry-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Fill wears the Day/Week switch's own track. */
+.morning-brief__entry[data-chrome="fill"] {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--line) 45%, transparent);
 }
 
-.morning-brief__entry-badge {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  min-width: calc(var(--space-4) + var(--space-1));
-  height: calc(var(--space-4) + var(--space-1));
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-pill);
-  background: var(--text);
-  color: var(--surface);
+:root[data-theme="dark"] .morning-brief__entry[data-chrome="fill"] {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.morning-brief__entry[data-chrome="fill"]:hover {
+  background: var(--surface-strong);
+}
+
+/* At the end, past the date steps, a little more room sets it apart. */
+.morning-brief__entry[data-place="end"] {
+  order: 1;
+  margin-left: var(--space-1);
+}
+
+.morning-brief__entry-number {
   font-size: var(--text-2xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.morning-brief__entry-badge--soft {
-  background: var(--surface);
-  color: var(--text);
-}
-
-.morning-brief__entry-corner {
+.morning-brief__entry:not([data-inline]) .morning-brief__entry-number {
   position: absolute;
-  top: calc(-1 * var(--space-1));
-  right: calc(-1 * var(--space-1));
-}
-
-.morning-brief__entry-corner .morning-brief__entry-badge {
-  min-width: var(--space-4);
-  height: var(--space-4);
-  box-shadow: 0 0 0 2px var(--surface);
-}
-
-.app-btn--icon.morning-brief__entry > .morning-brief__entry-dot {
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
-}
-
-/* Dots: one per item, filled once marked done. */
-.morning-brief__entry-dots {
-  display: inline-flex;
-  gap: 3px;
-}
-
-.morning-brief__entry-dots span {
-  width: 6px;
-  height: 6px;
-  border: 1.5px solid var(--text-soft);
-  border-radius: var(--radius-pill);
-}
-
-.morning-brief__entry-dots span[data-done] {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-/* Ring: what is left inside, progress around. */
-.morning-brief__entry--ring {
-  color: var(--text);
-}
-
-.morning-brief__entry-ring {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-}
-
-.morning-brief__entry-ring-num {
-  position: absolute;
-  inset: 0;
+  top: -5px;
+  right: -5px;
   display: grid;
   place-items: center;
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Split: the name and the count as two halves of one control. */
-.morning-brief__entry-split {
-  padding: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text);
-  gap: 0;
-  overflow: hidden;
-}
-
-.morning-brief__entry-split > .morning-brief__entry-text {
-  padding: 0 var(--space-3);
-}
-
-.morning-brief__entry-split-count {
-  display: inline-grid;
-  place-items: center;
-  align-self: stretch;
-  min-width: var(--space-6);
-  padding: 0 var(--space-2);
-  border-left: 1px solid var(--line-strong);
-  background: var(--surface-strong);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.morning-brief__entry-split:hover .morning-brief__entry-split-count {
-  background: var(--bg-2);
-}
-
-/* Tab: dressed like the Day/Week switch beside it. */
-.morning-brief__entry-tab {
-  padding: 3px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--surface-strong);
-  color: var(--text-soft);
-}
-
-.morning-brief__entry-tab-inner {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 100%;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
-}
-
-.morning-brief__entry-tab:hover .morning-brief__entry-tab-inner,
-.morning-brief__entry-tab[aria-pressed="true"] .morning-brief__entry-tab-inner {
-  background: var(--surface);
-  color: var(--text);
-}
-
-/* Link: no chrome, just words. */
-.morning-brief__entry-link {
-  padding: 0 var(--space-1);
-  border: 0;
-  background: none;
-  color: var(--text-soft);
-  gap: var(--space-1);
-}
-
-.morning-brief__entry-link:hover {
-  color: var(--text);
-}
-
-.morning-brief__entry-link-count {
-  color: var(--text);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Soft: a quiet green call to act. */
-.morning-brief__entry-soft {
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  font-weight: 600;
-}
-
-.morning-brief__entry-soft:hover {
-  background: color-mix(in srgb, var(--accent-soft) 70%, var(--accent));
-}
-
-.morning-brief__entry-soft-count {
-  font-variant-numeric: tabular-nums;
-  opacity: 0.7;
-}
-
-/* Solid: the strongest, the app's dark action. */
-.morning-brief__entry-solid {
-  padding: 0 var(--space-1) 0 var(--space-3);
-  border: 0;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
   border-radius: var(--radius-pill);
   background: var(--text);
   color: var(--surface);
-  font-weight: 600;
+  box-shadow: 0 0 0 2px var(--surface);
+  line-height: 1;
 }
 
-.morning-brief__entry-solid-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: calc(var(--space-4) + var(--space-1));
-  height: calc(var(--space-4) + var(--space-1));
-  border-radius: var(--radius-pill);
-  background: var(--surface);
+.morning-brief__entry[data-count="accent"] .morning-brief__entry-number {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.morning-brief__entry[data-inline] {
+  padding: 0 var(--space-2);
   color: var(--text);
-  font-size: var(--text-2xs);
-  font-variant-numeric: tabular-nums;
 }
 
-/* Terminal: a prompt, for a list that ends in prompts. */
-.morning-brief__entry-terminal {
-  padding: 0 var(--space-3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-strong);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-weight: 600;
-}
-
-.morning-brief__entry-terminal:hover {
-  border-color: var(--text-soft);
-}
-
-/* Agents: the marks of the agents the list came from. */
-.morning-brief__entry--agents {
-  padding-left: var(--space-1);
-}
-
-.morning-brief__entry-faces {
-  display: inline-flex;
-}
-
-.morning-brief__entry-face {
-  display: inline-grid;
-  place-items: center;
-  width: calc(var(--space-5) - 2px);
-  height: calc(var(--space-5) - 2px);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-}
-
-.morning-brief__entry-face + .morning-brief__entry-face {
-  margin-left: calc(-1 * var(--space-2));
-}
-
-.morning-brief__entry-count-text {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Note: a folded slip of paper with the count on it. */
-.morning-brief__entry-note {
-  justify-content: center;
-  width: var(--space-6);
-  padding: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-xs) var(--radius-sm) var(--radius-sm) var(--radius-sm);
-  background: linear-gradient(225deg, var(--bg-2) 0 22%, var(--surface) 22%);
-  color: var(--text);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.morning-brief__entry-note:hover {
-  border-color: var(--text-soft);
-}
-
-.morning-brief__entry-note > .morning-brief__entry-dot {
+.morning-brief__entry-dot {
   position: absolute;
-  bottom: calc(-1 * var(--space-1));
-  right: calc(-1 * var(--space-1));
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--surface);
 }

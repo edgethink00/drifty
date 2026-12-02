@@ -1,13 +1,22 @@
-import type { ReactNode } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
-import { AgentMark } from "./MorningBriefParts";
-import type { BriefButtonVariant } from "./briefButtonVariant";
+import type { BriefEntryStyle } from "./briefEntryStyle";
 import type { BriefDay } from "./briefTypes";
 import "./morningBrief.css";
 
-/** Opens today's list from the Calendar header. The variants are review candidates. */
-export function MorningBriefEntry({ variant, active, unseen, brief, onOpen }: {
-  readonly variant: BriefButtonVariant;
+const ICONS: Record<BriefEntryStyle["icon"], JSX.Element> = {
+  list: <><path d="m4 6.5 1.5 1.5L8 5.5" /><path d="M11 7h9M11 12h9M11 17h6M5 12h2M5 17h2" /></>,
+  resume: <><path d="M4 5v6a4 4 0 0 0 4 4h11" /><path d="m15 11 4 4-4 4" /></>,
+  clipboard: <><rect x="5" y="4.5" width="14" height="16" rx="2" /><path d="M9 4.5V3.5h6v1" /><path d="m9 13 2 2 4-4.5" /></>,
+  inbox: <><path d="M4 13.5 6.5 5h11l2.5 8.5V19H4z" /><path d="M4 13.5h4.5a3.5 3.5 0 0 0 7 0H20" /></>,
+  coffee: <><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z" /><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16" /><path d="M9 3.5c-.6.8-.6 1.7 0 2.5M12.5 3.5c-.6.8-.6 1.7 0 2.5" /></>,
+  bubble: <><path d="M5 5h14v10h-8l-4 4v-4H5z" /><path d="m10 10 2 2 3-3.5" /></>,
+  flag: <><path d="M6 20V4.5" /><path d="M6 5h11l-2.5 4L17 13H6" /></>,
+  bookmark: <><path d="M7 4h10v16l-5-3.5L7 20z" /></>,
+};
+
+/** Opens today's list from the Calendar header: one icon, and what is still left. */
+export function MorningBriefEntry({ look, active, unseen, brief, onOpen }: {
+  readonly look: BriefEntryStyle;
   readonly active: boolean;
   readonly unseen: boolean;
   /** Today's list once it is ready and on, otherwise null. */
@@ -16,112 +25,34 @@ export function MorningBriefEntry({ variant, active, unseen, brief, onOpen }: {
 }) {
   const { t } = useLocalization();
   const label = t("brief.nav");
-  const items = brief?.items ?? null;
-  const count = items ? items.length : null;
-  const doneFlags = items ? items.map((_, index) => brief?.feedback[String(index + 1)] === "done") : [];
-  const done = doneFlags.filter(Boolean).length;
-  const apps = items ? [...new Set(items.flatMap((item) => item.threads.map((thread) => thread.app)))] : [];
-  const countText = count === null ? null : count === 1 ? t("brief.header.countOne") : t("brief.header.count", { count: String(count) });
-  const accessible = countText ? label + " · " + countText : label;
-  const hasCount = count !== null && count > 0;
-  const dot = unseen ? <span className="morning-brief__dot morning-brief__entry-dot" aria-hidden="true" /> : null;
-  const num = (extra = "") => hasCount ? <span className={"morning-brief__entry-badge" + extra} aria-hidden="true">{count}</span> : null;
-  const button = (className: string, children: ReactNode) => (
-    <button type="button" className={className} aria-label={accessible} aria-pressed={active} title={accessible} onClick={onOpen} data-variant={variant}>
-      {children}
-    </button>
-  );
-  const pill = "app-btn app-btn--secondary app-btn--header-action morning-brief__entry";
-  const round = pill + " app-btn--icon";
-
-  switch (variant) {
-    case "icon":
-      return button(round, <><ListCheck />{hasCount ? <span className="morning-brief__entry-corner">{num()}</span> : dot}</>);
-    case "label":
-      return button(pill, <><ListCheck /><span className="morning-brief__entry-text">{label}</span>{num() ?? dot}</>);
-    case "dots":
-      return button(pill, (
-        <>
-          <span className="morning-brief__entry-text">{label}</span>
-          {hasCount ? (
-            <span className="morning-brief__entry-dots" aria-hidden="true">
-              {doneFlags.map((isDone, index) => <span key={index} data-done={isDone || undefined} />)}
-            </span>
-          ) : dot}
-        </>
-      ));
-    case "ring":
-      return button(round + " morning-brief__entry--ring", hasCount ? <ProgressRing done={done} total={count ?? 0} /> : <><ListCheck />{dot}</>);
-    case "split":
-      return button("morning-brief__entry-split", (
-        <>
-          <span className="morning-brief__entry-text">{label}</span>
-          <span className="morning-brief__entry-split-count" aria-hidden="true">{hasCount ? count : <ChevronRight />}</span>
-        </>
-      ));
-    case "tab":
-      return button("morning-brief__entry-tab", (
-        <span className="morning-brief__entry-tab-inner"><span className="morning-brief__entry-text">{label}</span>{num(" morning-brief__entry-badge--soft") ?? dot}</span>
-      ));
-    case "link":
-      return button("morning-brief__entry-link", <><span className="morning-brief__entry-text">{label}</span>{hasCount ? <span className="morning-brief__entry-link-count" aria-hidden="true">{count}</span> : null}<ChevronRight /></>);
-    case "soft":
-      return button("morning-brief__entry-soft", <><Play /><span className="morning-brief__entry-text">{t("brief.entry.resume")}</span>{hasCount ? <span className="morning-brief__entry-soft-count" aria-hidden="true">{count}</span> : dot}</>);
-    case "solid":
-      return button("morning-brief__entry-solid", <><span className="morning-brief__entry-text">{t("brief.entry.resume")}</span>{hasCount ? <span className="morning-brief__entry-solid-count" aria-hidden="true">{count}</span> : dot}</>);
-    case "terminal":
-      return button("morning-brief__entry-terminal", <><span aria-hidden="true">{"›_"}</span>{hasCount ? <span aria-hidden="true">{count}</span> : null}{dot}</>);
-    case "agents":
-      return button(pill + " morning-brief__entry--agents", (
-        <>
-          <span className="morning-brief__entry-faces" aria-hidden="true">
-            {(apps.length > 0 ? apps : (["codex", "claude"] as const)).map((app) => <span key={app} className="morning-brief__entry-face"><AgentMark app={app} /></span>)}
-          </span>
-          {hasCount ? <span className="morning-brief__entry-count-text" aria-hidden="true">{count}</span> : dot}
-        </>
-      ));
-    case "note":
-      return button("morning-brief__entry-note", <>{hasCount ? <span aria-hidden="true">{count}</span> : <ListCheck />}{dot}</>);
-  }
-}
-
-function ProgressRing({ done, total }: { readonly done: number; readonly total: number }) {
-  const r = 9;
-  const length = 2 * Math.PI * r;
+  const items = brief?.items ?? [];
+  // What is still left: items not yet marked done or not useful.
+  const left = items.filter((_, index) => {
+    const feedback = brief?.feedback[String(index + 1)];
+    return feedback !== "done" && feedback !== "not_useful";
+  }).length;
+  const leftText = brief === null ? null : left === 0 ? t("brief.header.countNone") : left === 1 ? t("brief.header.countOne") : t("brief.header.count", { count: String(left) });
+  const accessible = leftText ? label + " · " + leftText : label;
+  const showNumber = left > 0 && (look.count === "badge" || look.count === "accent" || look.count === "inline");
+  const showDot = unseen && (look.count === "dot" || !showNumber) && look.count !== "none";
   return (
-    <span className="morning-brief__entry-ring" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width={22} height={22}>
-        <circle cx="12" cy="12" r={r} fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="2" />
-        <circle cx="12" cy="12" r={r} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-          strokeDasharray={length} strokeDashoffset={length * (1 - (total ? Math.max(done, 0.0001) / total : 0))} transform="rotate(-90 12 12)" />
+    <button
+      type="button"
+      className="morning-brief__entry"
+      data-chrome={look.chrome}
+      data-count={look.count}
+      data-place={look.place}
+      data-inline={look.count === "inline" && left > 0 ? true : undefined}
+      aria-label={accessible}
+      aria-pressed={active}
+      title={accessible}
+      onClick={onOpen}
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={16} height={16} aria-hidden="true">
+        {ICONS[look.icon]}
       </svg>
-      <span className="morning-brief__entry-ring-num">{total - done}</span>
-    </span>
-  );
-}
-
-function ListCheck() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={16} height={16} aria-hidden="true">
-      <path d="m4 6.5 1.5 1.5L8 5.5" />
-      <path d="M11 7h9M11 12h9M11 17h6" />
-      <path d="M5 12h2M5 17h2" />
-    </svg>
-  );
-}
-
-function Play() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" width={10} height={10} aria-hidden="true">
-      <path d="M7 4.5v15l12-7.5z" />
-    </svg>
-  );
-}
-
-function ChevronRight() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={12} height={12} aria-hidden="true">
-      <path d="m9 6 6 6-6 6" />
-    </svg>
+      {showNumber ? <span className="morning-brief__entry-number" aria-hidden="true">{left}</span> : null}
+      {showDot ? <span className="morning-brief__entry-dot" aria-hidden="true" /> : null}
+    </button>
   );
 }
