@@ -9,6 +9,7 @@ import type {
 } from "@drifty/domain";
 import { KeyHint } from "../../components/KeyHint";
 import { ModalCloseButton } from "../../components/ModalCloseButton";
+import "../../components/action-label.css";
 import { trackerClient } from "../../lib/api/trackerClient";
 import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
@@ -430,7 +431,10 @@ export function SshAgentSourcesModal({
           <h3 id="agents-ssh-add" className="label-mono agents-ssh-modal__label">{t("agents.ssh.addHost")}</h3>
           <div className="agents-ssh-modal__table">
             {discovery === null ? (
-              <p className="agents-ssh-modal__table-note" role="status">{t("agents.ssh.looking")}</p>
+              <p className="agents-ssh-modal__table-note" role="status">
+                <span className="action-label__spinner" aria-hidden="true" />
+                {t("agents.ssh.looking")}
+              </p>
             ) : detectedHosts.length > 0 ? (
               <ul className="agents-ssh-modal__hosts" aria-label={t("agents.ssh.configHostsAria")}>
                 {detectedHosts.map((alias) => (

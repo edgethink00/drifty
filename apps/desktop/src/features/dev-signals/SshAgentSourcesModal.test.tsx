@@ -58,7 +58,13 @@ describe("SshAgentSourcesModal", () => {
 
     render(<SshAgentSourcesModal onClose={vi.fn()} onCollected={vi.fn()} />);
 
+    const addHost = screen.getByRole("region", { name: "Add a host" });
+    const loadingStatus = within(addHost).getByRole("status");
+    expect(loadingStatus.textContent).toBe("Looking for host aliases…");
+    expect(loadingStatus.querySelector('.action-label__spinner[aria-hidden="true"]')).toBeTruthy();
+
     const detected = await screen.findByRole("list", { name: "Hosts from SSH config" });
+    expect(within(addHost).queryByRole("status")).toBeNull();
     expect(within(detected).getByRole("button", { name: "Connect gpu-server" })).toBeTruthy();
     expect(within(detected).getByRole("button", { name: "Connect lab-host" })).toBeTruthy();
     expect(screen.queryByLabelText("Host")).toBeNull();
