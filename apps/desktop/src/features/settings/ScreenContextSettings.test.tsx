@@ -19,17 +19,18 @@ afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.dispos
 function fixture({ helperInstalled = true, granted = true, apps = MAC_APPS, initial = OFF, text = "OWNED_PRIVATE_SCREEN_BODY",
   lastFailure = null as ScreenContextStatus["lastFailure"], screenAllowed = false, captureEnabled = undefined as boolean | undefined } = {}) {
   let preferences = initial;
+  let screenRecordingGranted = screenAllowed;
   let paused = false;
   let deleted = false;
   const status = (): ScreenContextStatus => ({ preferences, preferencesInvalid: false, captureEnabled: captureEnabled ?? preferences.enabled,
-    helperInstalled, globalPaused: false, ocrSupported: true, supportedApps: apps,
+    ...(apps.some((app) => app.id === "textedit") ? { screenRecordingGranted } : {}), helperInstalled, globalPaused: false, ocrSupported: true, supportedApps: apps,
     paused, running: preferences.enabled, preparing: false, accepted: 0, dropped: 0, lastFailure, lastAcceptedAtMs: null });
   const invoke = vi.fn<ScreenContextInvoke>(async (command, args) => {
     if (command === "screen_context_revoke_account") return;
     if (command === "screen_context_bind_account") return { leaseId: LEASE, value: { mode: "local", expiresAtMs: Date.now() + 900_000 } };
-    if (command === "screen_context_permission_status") return { granted: screenAllowed };
+    if (command === "screen_context_permission_status") return { granted: screenRecordingGranted };
     if (command === "screen_context_get_status") return { leaseId: LEASE, value: status() };
-    if (command === "screen_context_request_permission") return { leaseId: LEASE, value: { granted } };
+    if (command === "screen_context_request_permission") { screenRecordingGranted = granted; return { leaseId: LEASE, value: { granted } }; }
     if (command === "screen_context_configure") {
       preferences = args?.preferences as ScreenCapturePreferences;
       if (args?.resume === true) paused = false;
@@ -48,21 +49,17 @@ function fixture({ helperInstalled = true, granted = true, apps = MAC_APPS, init
   return { client, invoke, calls };
 }
 
-it("stays off until the person allows it, then turns on with the defaults and an explicit resume", async () => {
+it("uses macOS as the only control for granting or revoking screen recording", async () => {
   const { client, calls } = fixture();
   render(<ScreenRecordingPermissionRow client={client} />);
-  const allow = await screen.findByRole("button", { name: "Allow" });
-  expect(screen.getByText("Optional")).toBeTruthy();
-  expect(calls("screen_context_configure")).toHaveLength(0);
-  fireEvent.click(allow);
-  await screen.findByText("Enabled");
+  fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+  const manage = await screen.findByRole("button", { name: "Manage in System Settings" });
+  expect(screen.getByText(/starts and stops with Drifty’s permission/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Turn off/ })).toBeNull();
   expect(calls("screen_context_request_permission")[0]?.[1]).toMatchObject({ permission: "screenRecording" });
-  const starts = calls("screen_context_configure");
-  expect(starts).toHaveLength(1);
-  expect(starts[0][1]).toMatchObject({ resume: true, preferences: ON });
-  fireEvent.click(screen.getByRole("button", { name: /Turn off/ }));
-  await screen.findByRole("button", { name: "Allow" });
-  expect(calls("screen_context_configure").slice(-1)[0]?.[1]).toMatchObject({ preferences: { ...ON, enabled: false } });
+  fireEvent.click(manage);
+  expect(openSystemSettingsPane).toHaveBeenCalledWith("screenRecording");
+  expect(calls("screen_context_configure")).toHaveLength(0);
 });
 
 it("keeps recording off when macOS denies the permission and points to System Settings", async () => {
@@ -112,23 +109,6 @@ it("waits for the helper to recheck Accessibility once access is back", async ()
   expect(calls("screen_context_request_permission")).toHaveLength(0);
 });
 
-it.each([
-  { name: "Screen Recording permission is missing", lastFailure: "permission" as const, screenAllowed: false, captureEnabled: true },
-  { name: "Accessibility permission is missing", lastFailure: "accessibility_permission" as const, screenAllowed: true, captureEnabled: true },
-  { name: "the recorder stopped", lastFailure: null, screenAllowed: true, captureEnabled: false },
-])("lets the person turn recording off when $name, without requesting permission", async (state) => {
-  const { client, calls } = fixture({ initial: ON, ...state });
-  render(<ScreenRecordingPermissionRow client={client} />);
-  expect(await screen.findByText("App and site usage time is still recorded when screen recording is off.")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /Turn off/ }));
-  await screen.findByRole("button", { name: "Allow" });
-  expect(screen.queryByRole("button", { name: /Turn off/ })).toBeNull();
-  expect(calls("screen_context_configure")).toHaveLength(1);
-  expect(calls("screen_context_configure")[0][1]).toMatchObject({ preferences: { ...ON, enabled: false } });
-  expect(calls("screen_context_request_permission")).toHaveLength(0);
-  expect(openSystemSettingsPane).not.toHaveBeenCalled();
-});
-
 it("explains that usage tracking continues before screen recording is enabled", async () => {
   const { client, calls } = fixture();
   render(<ScreenRecordingPermissionRow client={client} />);
@@ -136,21 +116,6 @@ it("explains that usage tracking continues before screen recording is enabled", 
   expect(screen.getByText("App and site usage time is still recorded when screen recording is off.")).toBeTruthy();
   expect(calls("screen_context_configure")).toHaveLength(0);
   expect(calls("screen_context_request_permission")).toHaveLength(0);
-});
-
-it("keeps Turn off available after a reconnect opens System Settings", async () => {
-  const { client, calls } = fixture({ initial: ON, lastFailure: "permission", granted: false });
-  render(<ScreenRecordingPermissionRow client={client} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Open System Settings" }));
-  await waitFor(() => expect(openSystemSettingsPane).toHaveBeenCalledTimes(1));
-  const settingsCalls = vi.mocked(openSystemSettingsPane).mock.calls.length;
-  fireEvent.click(screen.getByRole("button", { name: /Turn off/ }));
-  await waitFor(() => expect(calls("screen_context_configure")).toHaveLength(1));
-  await screen.findByRole("button", { name: "Allow" });
-  expect(screen.queryByText(/Still not allowed/)).toBeNull();
-  expect(calls("screen_context_configure")[0][1]).toMatchObject({ preferences: { ...ON, enabled: false } });
-  expect(calls("screen_context_request_permission")).toHaveLength(0);
-  expect(openSystemSettingsPane).toHaveBeenCalledTimes(settingsCalls);
 });
 
 it("shows automatic recovery without asking for another app action", async () => {
@@ -170,6 +135,9 @@ it("offers Turn on without a permission request on Windows", async () => {
   await screen.findByText("Enabled");
   expect(calls("screen_context_request_permission")).toHaveLength(0);
   expect(calls("screen_context_configure")[0]?.[1]).toMatchObject({ resume: true, preferences: { enabled: true, allowedApps: ["notepad"], replayEnabled: true, visibleTextEnabled: true } });
+  fireEvent.click(screen.getByRole("button", { name: /Turn off/ }));
+  await screen.findByRole("button", { name: "Turn on" });
+  expect(calls("screen_context_configure")[1]?.[1]).toMatchObject({ preferences: { enabled: false } });
 });
 
 it("shows no row and never turns on without the recording component", async () => {

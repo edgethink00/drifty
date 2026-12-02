@@ -45,6 +45,7 @@ export function decodeScreenStatus(raw: unknown): ScreenContextStatus {
   return { activityCleanupPending: v.activityCleanupPending === undefined ? false : bool(v.activityCleanupPending),
     preferences: decodeScreenPreferences(v.preferences), preferencesInvalid: bool(v.preferencesInvalid), captureEnabled: bool(v.captureEnabled),
     ...(v.generalCaptureSupported === undefined ? {} : { generalCaptureSupported: bool(v.generalCaptureSupported) }),
+    ...(v.screenRecordingGranted == null ? {} : { screenRecordingGranted: bool(v.screenRecordingGranted) }),
     helperInstalled: bool(v.helperInstalled), globalPaused: bool(v.globalPaused), ocrSupported: bool(v.ocrSupported), supportedApps: v.supportedApps.map((a) => {
       const app = object(a); return { id: text(app.id, 32), name: text(app.name, 64) };
     }), paused: bool(v.paused),

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 import { useLiveTrackingPreview } from "../../useLiveTrackingPreview";
 import type { OnboardingFlow } from "../../useOnboardingFlow";
 import { useLocalization } from "../../../localization/LocalizationContext";
@@ -6,7 +6,7 @@ import { ActionLabel } from "../../../../components/ActionLabel";
 import { openSystemSettingsPane } from "../../../../lib/api/systemSettingsClient";
 import { useAccessibilityPaneIsDeviceControl } from "../../../../lib/api/accessibilityPaneName";
 import { ScreenRecordingOnboardingContext, type ScreenRecordingOnboardingChoice } from "../../../screen-context/ScreenRecordingOnboardingContext";
-import { isMacScreenRecording, replayAppNames, requestScreenRecordingPermission, screenRecordingRequested, useScreenRecording } from "../../../screen-context/useScreenRecording";
+import { isMacScreenRecording, replayAppNames, requestScreenRecordingPermission, useScreenRecording } from "../../../screen-context/useScreenRecording";
 
 export function PermissionsStep({ flow }: { readonly flow: OnboardingFlow }) {
   const { t } = useLocalization();
@@ -89,37 +89,22 @@ export function PermissionsStep({ flow }: { readonly flow: OnboardingFlow }) {
 
 /**
  * Optional screen recording. On macOS the button asks for the Screen Recording
- * permission (macOS answers by sending the person to System Settings, so it says
- * Allow in Settings like the other rows) and a grant is the choice to record;
- * Windows has no permission, so the row offers Turn on. The choice is saved once
- * onboarding starts tracking.
+ * permission and starts recording after tracking begins. On Windows the
+ * optional Turn on choice is saved once onboarding starts tracking.
  */
 function ScreenRecordingRow({ choice }: { readonly choice: ScreenRecordingOnboardingChoice }) {
   const { t } = useLocalization();
   const { current, busy, error, run } = useScreenRecording(choice.client);
   const [denied, setDenied] = useState(false);
-  // A grant that follows this row's Allow (macOS relaunches Drifty after it) already
-  // is the choice; App turns recording on once tracking starts. A grant made
-  // without that press is only permission, so the row offers Turn on instead.
-  const [permission, setPermission] = useState<"none" | "chosen" | "granted">("none");
-  useEffect(() => {
-    let alive = true;
-    void Promise.all([choice.client.screenRecordingPermitted(), choice.client.wasConfigured()])
-      .then(([permitted, configured]) => {
-        if (alive) setPermission(!permitted || configured ? "none" : screenRecordingRequested() ? "chosen" : "granted");
-      }).catch(() => undefined);
-    return () => { alive = false; };
-  }, [choice.client]);
   if (!current?.helperInstalled) return null;
   const mac = isMacScreenRecording(current);
-  const asksPermission = mac && permission !== "granted";
   const apps = replayAppNames(current);
   // Only reached while Screen Recording is still off, so the drag-to-grant guide applies.
   const openSettings = () => { void openSystemSettingsPane("screenRecording", { guide: true }).catch(() => undefined); };
   const allow = () => void run(async () => {
     const granted = await requestScreenRecordingPermission(choice.client);
     setDenied(!granted);
-    if (granted) choice.choose(); else openSettings();
+    if (!granted) openSettings();
   });
   return (
     <PermissionRow
@@ -127,15 +112,17 @@ function ScreenRecordingRow({ choice }: { readonly choice: ScreenRecordingOnboar
       title={t("screenRecording.switch")}
       description={denied ? t("screenRecording.setup.permissionDenied")
         : error ? t("screenRecording.error")
-        : current.generalCaptureSupported ? t("screenRecording.onboarding.descGeneral")
-        : t(mac ? "screenRecording.onboarding.descMac" : "screenRecording.onboarding.descWindows", { apps })}
+        : mac ? [
+          t(current.generalCaptureSupported ? "screenRecording.onboarding.descGeneral" : "screenRecording.onboarding.descMac", { apps }),
+          t("screenRecording.permission.macOSControl"),
+        ].join(" ") : t("screenRecording.onboarding.descWindows", { apps })}
       priority="optional"
-      done={choice.chosen || permission === "chosen" || current.preferences.enabled}
+      done={mac ? current.screenRecordingGranted === true : choice.chosen || current.preferences.enabled}
       doneLabel={mac ? undefined : t("common.enabled")}
       disabled={busy}
       busy={busy}
-      actionLabel={asksPermission ? t("onboarding.permissions.allowInSettings") : t("screenRecording.permission.turnOn")}
-      onClick={!asksPermission ? choice.choose : denied ? openSettings : allow}
+      actionLabel={mac ? t("onboarding.permissions.allowInSettings") : t("screenRecording.permission.turnOn")}
+      onClick={!mac ? choice.choose : denied ? openSettings : allow}
     />
   );
 }

@@ -515,6 +515,7 @@ impl ScreenContextRuntime {
         let backend = Arc::new(backend::GuardedBackend {
             inner: backend,
             suspended: Arc::clone(&self.suspended),
+            screen_recording_allowed,
         });
         let service = Arc::new(
             match reader {
@@ -608,6 +609,10 @@ impl ScreenContextRuntime {
             return;
         };
         if !state.preferences.enabled {
+            return;
+        }
+        if !screen_recording_allowed() {
+            let _ = service.set_capture_suspended(true);
             return;
         }
         let input_recent = input_recent();
@@ -837,7 +842,6 @@ impl ScreenContextRuntime {
         state: &mut RuntimeState,
         lease: &AccountReadLease,
     ) -> Result<RuntimeStatus, String> {
-        self.touch_visibility();
         self.ensure_store(app, state, lease, false)?;
         let current = self.service(app, lease)?.status();
         Ok(RuntimeStatus {
@@ -849,6 +853,7 @@ impl ScreenContextRuntime {
             helper_installed: self.helper_installed.get().copied().unwrap_or(false),
             ocr_supported: cfg!(target_os = "macos"),
             general_capture_supported: self.general_supported(),
+            screen_recording_granted: cfg!(target_os = "macos").then(screen_recording_permitted),
             supported_apps: supported_apps(),
             capture_enabled: current.enabled,
             global_paused: globally_paused(app),
@@ -904,6 +909,9 @@ impl ScreenContextRuntime {
             if preferences.enabled
                 && (!state.preferences.enabled || (resume && service.status().paused))
             {
+                if !screen_recording_allowed() {
+                    return Err("screen_context_permission_required".into());
+                }
                 if !globally_paused(app) && !crate::tracker::screen_activity_producer_current(app) {
                     return Err("screen_context_tracker_not_ready".to_owned());
                 }
@@ -993,6 +1001,7 @@ pub struct RuntimeStatus {
     helper_installed: bool,
     ocr_supported: bool,
     general_capture_supported: bool,
+    screen_recording_granted: Option<bool>,
     supported_apps: Vec<SupportedApp>,
     capture_enabled: bool,
     global_paused: bool,
@@ -1078,9 +1087,13 @@ pub async fn screen_context_managed_ai_recipient(
 pub async fn screen_context_get_status(
     app: AppHandle,
     lease_id: AccountLeaseId,
+    passive: Option<bool>,
 ) -> Result<AccountReply<RuntimeStatus>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         authorized(&app, lease_id, |runtime, lease| {
+            if passive != Some(true) {
+                runtime.touch_visibility();
+            }
             runtime.with_state(lease, |state| runtime.status_locked(&app, state, lease))
         })
     })
@@ -1264,6 +1277,10 @@ pub async fn screen_context_sample_now(
 #[tauri::command]
 pub fn screen_context_was_configured(app: AppHandle) -> bool {
     configured(&app)
+}
+
+fn screen_recording_allowed() -> bool {
+    !cfg!(target_os = "macos") || screen_recording_permitted()
 }
 
 fn screen_recording_permitted() -> bool {
