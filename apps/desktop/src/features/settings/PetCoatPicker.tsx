@@ -122,7 +122,6 @@ function PetAccessoryRow() {
     <div data-setting-id="settings.pet.accessory" className="settings-row settings-row--pet-accessory">
       <div>
         <div className="lbl">{t("settings.pet.accessory")}</div>
-        <div className="desc">{t("settings.pet.accessoryDescription")}</div>
       </div>
       <div className="ctrl">
         <div className="pet-coat-picker" role="radiogroup" aria-label={t("settings.pet.accessory")} onKeyDown={petSkinRadioKey}>
