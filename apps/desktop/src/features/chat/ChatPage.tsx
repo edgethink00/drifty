@@ -80,6 +80,15 @@ import { isMemoryTurn, memoryEvidence, withoutMemoryTurns } from "./chatMemory";
 export const CHAT_CONNECTION_STORAGE_KEY = "drifty.chat.connection";
 export const CHAT_CLOUD_MODEL_STORAGE_KEY = "drifty.chat.cloudModel";
 const EMPTY_STATE_TASKS = 6;
+
+// The last local summary behind the suggested tasks, so reopening Chat on the
+// same day shows them at once while a fresh summary is read. Memory only.
+let rememberedTaskAvailability: { readonly source: object | string; readonly day: string; readonly value: ChatTaskAvailability | null } | null = null;
+
+function rememberedAvailability(source: object | string, day: string): ChatTaskAvailability | null | undefined {
+  const remembered = rememberedTaskAvailability;
+  return remembered && remembered.source === source && remembered.day === day ? remembered.value : undefined;
+}
 const COPIED_FEEDBACK_MS = 1600;
 
 type CloudInvoke = Parameters<typeof readChatCloudStatus>[0];
@@ -718,9 +727,11 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
   const [status, setStatus] = useState<ChatRuntimeStatus | null>(null);
   const [draft, setDraft] = useState(initialDraft ?? "");
   const [taskNow, setTaskNow] = useState(now);
+  // A created client is new on every visit; its kind stands for this computer's records.
+  const availabilitySource: object | string = providedClient ?? client.kind;
   // Undefined means the first local summary is pending. Null allows the
   // default recommendations when the summary is unavailable.
-  const [taskAvailability, setTaskAvailability] = useState<ChatTaskAvailability | null>();
+  const [taskAvailability, setTaskAvailability] = useState<ChatTaskAvailability | null | undefined>(() => rememberedAvailability(availabilitySource, localDay(taskNow)));
   const [running, setRunning] = useState<RunningTurn | null>(null);
   const [taskIndex, setTaskIndex] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -807,7 +818,12 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     now: taskNow, availability: taskAvailability, memory: memoryTaskAvailable,
   }), [lang, projectKey, projectsKey, taskNow, taskAvailability, client.kind, memoryTaskAvailable]);
   const taskDay = localDay(taskNow);
-  const recommendationsReady = status !== null && (!status.toolsAvailable || taskAvailability !== undefined);
+  const toolsUnavailable = status !== null && !status.toolsAvailable;
+  // The tasks need only the local summary. Waiting for the agent CLI checks as
+  // well added their seconds to the summary's and pushed the composer up late.
+  const recommendationsReady = taskAvailability !== undefined || toolsUnavailable;
+  // Tasks remembered from an earlier visit appear at once; late ones fade in.
+  const [revealTasksLater] = useState(() => !recommendationsReady);
   const busy = Boolean(running);
 
   useEffect(() => {
@@ -818,23 +834,29 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
   }, [now]);
 
   useEffect(() => {
-    if (!status?.toolsAvailable || busy) return undefined;
+    if (toolsUnavailable || busy) return undefined;
     let cancelled = false;
     const at = now();
+    const day = localDay(at);
     // Local aggregate evidence only: no model request, titles or document reads.
+    // It starts with the connection check instead of after it.
     void client.runTool({ name: "summary", arguments: {
       from: offsetTimestamp(calendarDay(calendarWeek(at), -14)), to: offsetTimestamp(at),
     }, detail: "safe" }).then((result) => {
       if (cancelled) return;
       const availability = result.isError ? null : parseTaskAvailability(result.text);
-      setTaskAvailability((previous) => availability ?? previous ?? null);
+      setTaskAvailability((previous) => {
+        const next = availability ?? previous ?? null;
+        rememberedTaskAvailability = { source: availabilitySource, day, value: next };
+        return next;
+      });
     }, () => {
       if (!cancelled) setTaskAvailability((previous) => previous ?? null);
     });
     return () => { cancelled = true; };
     // Refresh on entry, calendar rollover and after a turn; a clock tick alone needs no database scan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, status?.toolsAvailable, taskDay, busy]);
+  }, [client, toolsUnavailable, taskDay, busy]);
 
   useEffect(() => {
     writeSessionChatId(activeId);
@@ -970,6 +992,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     : cloudStatus?.kind === "ready" ? cloudStatus.defaultModel : "sonnet";
   const cloudModelLabel = cloudModels.find((model) => model.key === cloudModel)?.label ?? cloudModel;
   const cloudReady = cloudStatus?.kind === "ready" && cloudStatus.available;
+  // The first status reads are still running: tasks wait without looking unavailable.
+  const connectionChecking = connection === "cloud" ? cloudStatus === null : status === null;
   // A CLI that is installed but signed out still answers "installed"; say so
   // before the question fails, and look again when the person comes back.
   const signedOut = (provider: ChatProvider) => availability(provider)?.installed === true && availability(provider)?.signedIn === false;
@@ -1766,7 +1790,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
                 <span className="chat-composer__spacer" />
                 {running ? (
                   <button type="button" className="chat-send chat-send--stop" aria-label={copy.stop} onClick={stop}>
-                    <svg viewBox="0 0 16 16" width={12} height={12} aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" /></svg>
+                    <svg viewBox="0 0 16 16" width={16} height={16} aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" /></svg>
                   </button>
                 ) : showConnectionRecovery ? (
                   <button
@@ -1798,8 +1822,15 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
                 onClick={statusLine.action.run}>{statusLine.action.label}</button>}
             </p> : null}
           </form>
-          {isEmpty && recommendationsReady ? (
-            <ul className="chat-tasks" aria-label={copy.tasks}>
+          {/* The list holds its place while the local summary is read, so the
+              centred composer does not jump when the tasks arrive. */}
+          {isEmpty ? (
+            <ul
+              className={"chat-tasks" + (!recommendationsReady ? " chat-tasks--pending" : revealTasksLater ? " chat-tasks--reveal" : "")
+                + (connectionChecking ? " chat-tasks--checking" : "")}
+              aria-label={copy.tasks}
+              aria-hidden={recommendationsReady ? undefined : true}
+            >
               {tasks.slice(0, EMPTY_STATE_TASKS).map((task) => (
                 <li key={task.id}>
                   <button
@@ -1807,7 +1838,8 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
                     className="chat-task"
                     aria-label={task.title}
                     aria-describedby={menuId + "-" + task.id}
-                    disabled={!connectionReady || Boolean(running)}
+                    tabIndex={recommendationsReady ? undefined : -1}
+                    disabled={!connectionReady || Boolean(running) || !recommendationsReady}
                     onClick={() => runTask(task)}
                   >
                     <TaskIcon icon={task.icon} />
