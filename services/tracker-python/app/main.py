@@ -446,8 +446,8 @@ def database(*, daemon_bootstrap: bool = False, process_deadline: float | None =
 
 
 @contextmanager
-def _definition_read_database():
-    """Keep existing rules and projects readable when Windows cannot initialize WAL."""
+def _read_request_database():
+    """Read existing data when Windows cannot initialize WAL."""
     try:
         db = database()
     except sqlite3.OperationalError as error:
@@ -1657,13 +1657,13 @@ def verify_current_runtime_running():
 
 
 def get_timeline(payload: dict):
-    db = database()
     try:
-        if payload.get("day"):
-            data = db.encoded_timeline(day=payload["day"])
-        else:
-            start, end = day_bounds(payload)
-            data = db.encoded_timeline(start, end)
+        with _read_request_database() as db:
+            if payload.get("day"):
+                data = db.encoded_timeline(day=payload["day"])
+            else:
+                start, end = day_bounds(payload)
+                data = db.encoded_timeline(start, end)
     except TimelineTooLarge as exc:
         return response(False, error=str(exc))
     return response(True, data)
@@ -1867,7 +1867,7 @@ def get_reusable_ai_classifications(payload: dict):
 
 
 def get_classification_rules(payload: dict):
-    with _definition_read_database() as db:
+    with _read_request_database() as db:
         return response(True, db.get_classification_rules())
 
 
@@ -2164,7 +2164,7 @@ def get_agent_concurrency_peak(payload: dict):
 
 
 def get_projects(payload: dict):
-    with _definition_read_database() as db:
+    with _read_request_database() as db:
         return response(True, db.get_projects())
 
 
@@ -2222,7 +2222,7 @@ def save_project_assignments(payload: dict):
 
 def get_project_assignments(payload: dict):
     start, end = day_bounds(payload)
-    with _definition_read_database() as db:
+    with _read_request_database() as db:
         return response(True, db.get_project_assignments(start, end))
 
 
@@ -2235,7 +2235,7 @@ def save_project_window_assignments(payload: dict):
 
 def get_project_window_assignments(payload: dict):
     start, end = day_bounds(payload)
-    with _definition_read_database() as db:
+    with _read_request_database() as db:
         return response(True, db.get_project_window_assignments(start, end))
 
 
