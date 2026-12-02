@@ -9,6 +9,8 @@ type DashboardPageHeaderProps = {
   readonly periodToggle?: ReactNode;
   readonly deviceSelect?: ReactNode;
   readonly focusDuration: string | null;
+  /** A line under the title (dev review of Drifty's sentence on Your Day). */
+  readonly subline?: ReactNode;
 };
 
 export function DashboardPageHeader({
@@ -18,6 +20,7 @@ export function DashboardPageHeader({
   periodToggle,
   deviceSelect,
   focusDuration,
+  subline,
 }: DashboardPageHeaderProps) {
   const { effectiveLanguage, t } = useLocalization();
   const localizeDashboard = dashPeriod === "Today" || (dashPeriod === "Week" && effectiveLanguage !== "en");
@@ -56,6 +59,7 @@ export function DashboardPageHeader({
           {dateNavigator}
         </div>
       </div>
+      {subline}
     </div>
   );
 }

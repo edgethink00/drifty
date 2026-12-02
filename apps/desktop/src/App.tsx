@@ -755,6 +755,10 @@ const LazyDayRecordNavItem = lazy(async () => ({ default: (await import("./featu
 const LazyChatPage = lazy(async () => ({ default: (await import("./features/chat/ChatPage")).ChatPage }));
 // Dev-server review only (?homePreview=1, owner request 2026-11-26): Home rebuilt to match Insights › Achievements.
 const LazyHomeV2Page = lazy(async () => ({ default: (await import("./features/home/HomeV2Page")).HomeV2Page }));
+// Dev-server review only (?yourDayVoice=y1|y2|y3, owner request 2026-12-02): Drifty's sentence on Your Day instead of a separate Home.
+const LazyYourDayVoice = lazy(async () => ({ default: (await import("./features/home/YourDayVoice")).YourDayVoice }));
+const YOUR_DAY_VOICE_PREVIEW = import.meta.env.DEV && typeof window !== "undefined" ? (["y1", "y2", "y3"] as const).find((value) => value === new URLSearchParams(window.location.search).get("yourDayVoice")) ?? null : null;
+const YOUR_DAY_VOICE_CLOCK = import.meta.env.DEV && typeof window !== "undefined" ? (/^\d{1,2}:\d{2}$/.test(new URLSearchParams(window.location.search).get("homeAt") ?? "") ? new URLSearchParams(window.location.search).get("homeAt") : null) : null;
 const LazyHomeNavItem = lazy(async () => ({ default: (await import("./features/home/HomeV2Page")).HomeNavItem }));
 const LazyChatNavItem = lazy(async () => ({ default: (await import("./features/chat/ChatPage")).ChatNavItem }));
 // Work memory (macOS): the work wiki with a graph of its pages. Browser review uses synthetic data.
@@ -12664,6 +12668,24 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             weekProjectAssignments={dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.assignments : undefined}
             weekProjectWindowAssignments={dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.windowAssignments : undefined}
             focusDriftSection={focusDriftSection}
+            dayVoice={YOUR_DAY_VOICE_PREVIEW && selectedDay === logicalTodayIsoDate(startOfDayMinutes) ? {
+              placement: YOUR_DAY_VOICE_PREVIEW,
+              node: (
+                <Suspense fallback={null}>
+                  <LazyYourDayVoice
+                    placement={YOUR_DAY_VOICE_PREVIEW}
+                    clock={YOUR_DAY_VOICE_CLOCK}
+                    loadHistory={loadCompactHistoryRange}
+                    recentSegments={effectiveSelectedDaySegments}
+                    classificationOptions={effectiveSelectedDayClassificationOptions}
+                    startOfDayMinutes={startOfDayMinutes}
+                    goalHours={readUserOnboardingState(user?.id ?? "local", ["local"])?.focusGoalHours ?? null}
+                    appIcons={appIcons}
+                    onAsk={(question) => { setChatDraft(question); setChatOpen(true); }}
+                  />
+                </Suspense>
+              ),
+            } : null}
             yourDayRows={yourDayRowsEnabled}
             historyClassificationOptions={historyClassificationOptions}
             historySegments={historySegments}

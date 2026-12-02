@@ -98,6 +98,8 @@ type DashboardPageProps = {
   readonly flowProjectCenterPercent?: number;
   readonly focusDriftSection: ReactNode;
   readonly dayBreakdownTiles: ReactNode;
+  /** Dev review (2026-12-02): Drifty's sentence on today, and where Your Day shows it. */
+  readonly dayVoice?: { readonly placement: "y1" | "y2" | "y3"; readonly node: ReactNode } | null;
   readonly hasTimelineData: boolean;
   readonly historyClassificationOptions: ClassificationOptions;
   readonly historySegments: ActivitySegment[];
@@ -185,6 +187,7 @@ export function DashboardPage({
   flowProjectCenterPercent,
   focusDriftSection,
   dayBreakdownTiles,
+  dayVoice = null,
   hasTimelineData,
   historyClassificationOptions,
   historySegments,
@@ -394,6 +397,7 @@ export function DashboardPage({
         />
       ) : null}
       focusDuration={focusDuration}
+      subline={dashPeriod === "Today" && dayVoice?.placement === "y3" ? dayVoice.node : undefined}
     />
   );
 
@@ -424,6 +428,7 @@ export function DashboardPage({
       {headInsideBlock ? null : pageHead}
 
       <DashboardDemoReplayBanner replay={dashboardReplay} />
+      {dashPeriod === "Today" && dayVoice?.placement === "y1" ? dayVoice.node : null}
 
       {dashPeriod === "Week" ? (
         <WeekDashboard
@@ -494,6 +499,7 @@ export function DashboardPage({
         >
           <div className="day-split__main" ref={dayMainRef}>
             {headInsideBlock ? pageHead : null}
+            {dayVoice?.placement === "y2" ? dayVoice.node : null}
             {populatedStorageNote ? (
               <div className="dashboard-flow-storage-note" role="note">
                 <DashboardRecordingGuidance health={timelineHealth}

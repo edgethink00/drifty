@@ -49,6 +49,7 @@ const COPY = {
   },
 };
 type Copy = (typeof COPY)["ko"];
+export type VoiceCopy = Copy;
 export const voiceCopy = (lang: HomeLang): Copy => COPY[lang];
 
 export function ItemIcon({ item, appIcons }: { readonly item: HomeWorkItem; readonly appIcons: AppIconMap }) {
@@ -205,7 +206,7 @@ function Replies({ card, onAsk, onOpenDay }: { readonly card: HomeCard; readonly
 }
 
 /** The evidence one click away: the app's standard dialog with the chart and the questions to carry on in Chat. */
-function VoiceDetail({ card, model, c, appIcons, onAsk, onClose }: {
+export function VoiceDetail({ card, model, c, appIcons, onAsk, onClose }: {
   readonly card: HomeCard; readonly model: HomeModel; readonly c: Copy; readonly appIcons: AppIconMap; readonly onAsk: (q: string) => void; readonly onClose: () => void;
 }) {
   const titleId = useId();

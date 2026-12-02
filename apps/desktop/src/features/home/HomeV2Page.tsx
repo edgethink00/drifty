@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import { logicalDayEndExclusiveMs, logicalDayStartMs, shiftIsoDate, type ActivitySegment, type AppIconMap, type ClassificationOptions } from "@drifty/domain";
-import { getLogicalDayRange, logicalTodayIsoDate } from "../../lib/formatting";
-import { mergeActivitySegments } from "../../lib/activitySegments";
+import { useMemo } from "react";
+import type { ActivitySegment, AppIconMap, ClassificationOptions } from "@drifty/domain";
 import type { CompactHistoryLoad, CompactHistoryRange } from "../dashboard/compactHistoryCache";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { AchievementItem } from "../achievements/useAchievements";
-import { BASELINE_WEEKS, buildHomeModel } from "./homeModel";
+import { useHomeModel } from "./useHomeModel";
 import type { HomeLang } from "./homeCards";
 import { FlowDsHome } from "./homeFlowDs";
 import { F7Home, F7_CONTENTS, F7_TONES, type F7Content, type F7Tone } from "./homeF7";
@@ -59,15 +57,6 @@ function previewContent(): F7Content {
   return content && F7_CONTENTS.includes(content) ? content : "c1";
 }
 
-function asOfFor(clock: string | null, today: string, startOfDayMinutes: number, nowMs: number): number {
-  if (!clock) return nowMs;
-  const [hours, minutes] = clock.split(":").map(Number);
-  const [year, month, date] = today.split("-").map(Number);
-  let at = new Date(year, month - 1, date, hours, minutes, 0, 0).getTime();
-  if (at < logicalDayStartMs(today, startOfDayMinutes)) at += 24 * 60 * 60 * 1000;
-  return at;
-}
-
 export type HomeV2PageProps = {
   readonly loadHistory: (range: CompactHistoryRange) => Promise<CompactHistoryLoad>;
   readonly recentSegments: readonly ActivitySegment[];
@@ -91,32 +80,10 @@ export function HomeV2Page({ loadHistory, recentSegments, classificationOptions,
   const layout = useMemo(previewLayout, []);
   const tone = useMemo(previewTone, []);
   const content = useMemo(previewContent, []);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const today = logicalTodayIsoDate(startOfDayMinutes);
-  const range = useMemo(() => getLogicalDayRange(shiftIsoDate(today, -7 * BASELINE_WEEKS - 1), today, startOfDayMinutes), [today, startOfDayMinutes]);
-  const key = range.start + ":" + range.end;
-  const [history, setHistory] = useState<{ readonly key: string; readonly segments: readonly ActivitySegment[] } | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void loadHistory(range)
-      .then((load) => { if (!cancelled) setHistory({ key, segments: load.materialized.segments }); })
-      .catch(() => { if (!cancelled) setFailed(key); });
-    return () => { cancelled = true; };
-  }, [key, range, loadHistory]);
-  const asOfMs = Math.min(asOfFor(clock, today, startOfDayMinutes, nowMs), logicalDayEndExclusiveMs(today, startOfDayMinutes) - 1);
-  const model = useMemo(() => {
-    if (!history || history.key !== key) return null;
-    const segments = mergeActivitySegments(history.segments, recentSegments);
-    return buildHomeModel({ segments, today, asOfMs, startOfDayMinutes, classificationOptions: { ...classificationOptions, fallbackCandidates: segments }, goalHours });
-  }, [history, key, recentSegments, today, asOfMs, startOfDayMinutes, classificationOptions, goalHours]);
+  const model = useHomeModel({ loadHistory, recentSegments, classificationOptions, startOfDayMinutes, goalHours, clock });
 
-  if (!model) {
-    return <div className="page hf"><p className="hf-sub">{failed === key ? COPY[lang].failed : COPY[lang].loading}</p></div>;
+  if (!model || model === "failed") {
+    return <div className="page hf"><p className="hf-sub">{model === "failed" ? COPY[lang].failed : COPY[lang].loading}</p></div>;
   }
   if (layout === "flow7") return <F7Home tone={tone} content={content} model={model} lang={lang} appIcons={appIcons} achievements={achievements} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} onOpenAchievements={onOpenAchievements} onAsk={onAsk} />;
   return <FlowDsHome voice={voice} story={story} model={model} lang={lang} appIcons={appIcons} achievements={achievements} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} onOpenAchievements={onOpenAchievements} onAsk={onAsk} />;
