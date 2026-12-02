@@ -49,20 +49,19 @@ function Status({ controller }: { readonly controller: MorningBriefController })
   );
 }
 
-function Notice({ controller, providerName, onTurnOff }: { readonly controller: MorningBriefController; readonly providerName: string; readonly onTurnOff: () => void }) {
+function Notice({ controller, providerName }: { readonly controller: MorningBriefController; readonly providerName: string }) {
   const { t } = useLocalization();
   return (
     <div className="morning-brief__notice" role="note">
       <p>{t("brief.notice", { provider: providerName })}</p>
       <div className="morning-brief__notice-actions">
         <button type="button" className="modal-btn modal-btn--secondary" onClick={controller.dismissNotice}>{t("brief.noticeOk")}</button>
-        <button type="button" className="morning-brief__link" onClick={onTurnOff}>{t("brief.turnOff")}</button>
       </div>
     </div>
   );
 }
 
-function Foot({ brief, onTurnOff }: { readonly brief: BriefDay | null; readonly onTurnOff: (() => void) | null }) {
+function Foot({ brief }: { readonly brief: BriefDay | null }) {
   const { effectiveLanguage, t } = useLocalization();
   const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
   return (
@@ -73,7 +72,6 @@ function Foot({ brief, onTurnOff }: { readonly brief: BriefDay | null; readonly 
           time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(brief.generatedAt)),
         })}</span>
       ) : <span />}
-      {onTurnOff ? <button type="button" className="morning-brief__link" onClick={onTurnOff}>{t("brief.turnOff")}</button> : null}
     </div>
   );
 }
@@ -97,18 +95,16 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
   };
   useModalDismiss(close);
   const overlayDismiss = useOverlayDismiss(close);
-  const [turnedOff, setTurnedOff] = useState(false);
   const [selected, setSelected] = useState(0);
   const { brief, provider, state } = controller;
   const providerName = provider ? PROVIDER_NAMES[provider] : "Codex";
   const intro = state.consent !== "on" && !controller.defaultOn;
-  const showNotice = controller.noticePending && state.consent !== "off" && !turnedOff;
-  const items = brief?.status === "ready" && !turnedOff ? brief.items : [];
-  const turnOff = () => { controller.turnOff(); setTurnedOff(true); };
+  const showNotice = controller.noticePending && state.consent !== "off";
+  const items = brief?.status === "ready" ? brief.items : [];
   const sourceDay = brief?.sourceDay ?? controller.today;
   const position = Math.min(selected, Math.max(items.length - 1, 0));
   const chosenLayout = resolveBriefLayout();
-  const layout = !intro && !turnedOff && brief && items.length > 0 && chosenLayout !== "sheet" ? chosenLayout : null;
+  const layout = !intro && brief && items.length > 0 && chosenLayout !== "sheet" ? chosenLayout : null;
   // The introduction is a dialog; the list takes the content panel's place.
   const covered = !intro;
   const frameStyle = useContentPanelRect(covered);
@@ -150,12 +146,12 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
             controller={controller}
             onClose={close}
             icons={appIcons}
-            extras={<>{showNotice ? <Notice controller={controller} providerName={providerName} onTurnOff={turnOff} /> : null}<Foot brief={brief} onTurnOff={showNotice ? null : turnOff} /></>}
+            extras={<>{showNotice ? <Notice controller={controller} providerName={providerName} /> : null}<Foot brief={brief} /></>}
           />
         ) : (
           <div className="morning-brief__sheet">
             <aside className="morning-brief__rail">
-              <BriefHeader today={controller.today} sourceDay={sourceDay} count={brief?.status === "ready" && !turnedOff ? items.length : null} />
+              <BriefHeader today={controller.today} sourceDay={sourceDay} count={brief?.status === "ready" ? items.length : null} />
               {items.length > 0 && brief ? (
                 <ol className="morning-brief__rail-list" onKeyDown={onListKey}>
                   {items.map((item, index) => (
@@ -174,16 +170,14 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
                   ))}
                 </ol>
               ) : null}
-              {showNotice ? <Notice controller={controller} providerName={providerName} onTurnOff={turnOff} /> : null}
-              {turnedOff ? null : <Foot brief={brief} onTurnOff={showNotice ? null : turnOff} />}
+              {showNotice ? <Notice controller={controller} providerName={providerName} /> : null}
+              <Foot brief={brief} />
             </aside>
             <div className="morning-brief__pane">
-              {turnedOff ? (
-                <p className="morning-brief__status" role="status">{t("brief.turnedOff")}</p>
-              ) : items.length > 0 && brief ? (
+              {items.length > 0 && brief ? (
                 <Detail key={position} day={brief} item={items[position]} position={position + 1} total={items.length} controller={controller} icons={appIcons} />
               ) : <Status controller={controller} />}
-              {turnedOff ? null : brief?.failedHosts.map((host) => <p key={host} className="morning-brief__fine">{t("brief.sshFailed", { host })}</p>)}
+              {brief?.failedHosts.map((host) => <p key={host} className="morning-brief__fine">{t("brief.sshFailed", { host })}</p>)}
             </div>
           </div>
         )}

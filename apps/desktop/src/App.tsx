@@ -11887,7 +11887,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     morningBrief.markOpened("header");
   }, [morningBrief]);
   const morningBriefDay = morningBrief.brief?.status === "ready" && (morningBrief.state.consent === "on" || morningBrief.defaultOn) ? morningBrief.brief : null;
-  const morningBriefEntry = dashPeriod === "Today" && (morningBrief.available || morningBrief.state.consent === "on") ? (
+  const morningBriefSettingShown = morningBrief.available || morningBrief.state.consent === "on";
+  // Turned off in Settings, the Calendar button goes too; Settings turns it back on.
+  const morningBriefEntry = dashPeriod === "Today" && morningBriefSettingShown && morningBrief.state.consent !== "off" ? (
     <Suspense fallback={null}>
       <LazyMorningBriefEntry
         active={morningBriefOpen !== null}
@@ -12237,7 +12239,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       activeSection={activeTab === "settings" ? settingsSection : null}
       availability={{ dev: DEV_SETTINGS_ENABLED && devModeEnabled, intelligence: projectClassificationFeatureEnabled, windows: hostPlatform === "windows", macos: hostPlatform === "macos",
         backgroundUpdates: hostPlatform === "macos", signedIn: hasRequiredAccountAuth, deviceSync: deviceSyncFeatureVisible, authenticated: Boolean(user), accessibility: accessibilityRequired,
-        promoCode: canOfferPromoCode(effectiveBillingEntitlement), friendInvite: Boolean(friendInvite), phoneApp: isPhoneAppSettingsShown(new Date(), currentTimeZone()), screenRecording: screenRecordingAvailable, workMemory: memoryClient !== null }}
+        promoCode: canOfferPromoCode(effectiveBillingEntitlement), friendInvite: Boolean(friendInvite), phoneApp: isPhoneAppSettingsShown(new Date(), currentTimeZone()), screenRecording: screenRecordingAvailable, workMemory: memoryClient !== null, morningBrief: morningBriefSettingShown }}
       onNavigate={(entry) => {
         setSettingsSection(entry.section);
         if (entry.devSubsection) handleDevSettingsSubsectionChange(entry.devSubsection);
@@ -13288,6 +13290,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     onDayReviewEnabledChange={setDayReviewEnabled}
                     onDayReviewTimeChange={handleDayReviewTimeChange}
                     onQuietHoursChange={setQuietHours}
+                    morningBrief={morningBriefSettingShown ? { enabled: morningBrief.switchedOn, onChange: morningBrief.setEnabled } : null}
                   />
                 )}
                 {settingsSection === "privacy" && (

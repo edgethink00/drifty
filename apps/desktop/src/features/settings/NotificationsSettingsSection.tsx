@@ -48,6 +48,8 @@ type NotificationsSettingsSectionProps = {
   readonly onDayReviewEnabledChange: (enabled: boolean) => void;
   readonly onDayReviewTimeChange: (value: string) => void;
   readonly onQuietHoursChange: (settings: QuietHoursSettings) => void;
+  /** "Pick up next": shown while a signed-in Codex or Claude Code CLI makes it. */
+  readonly morningBrief?: { readonly enabled: boolean; readonly onChange: (enabled: boolean) => void } | null;
   /** Injectable for tests; production asks the host OS. */
   readonly requestNotificationPermission?: () => Promise<"granted" | "denied" | "unavailable">;
   /** Injectable for tests; production opens the host's notification settings. */
@@ -82,6 +84,7 @@ export function NotificationsSettingsSection({
   onDayReviewEnabledChange,
   onDayReviewTimeChange,
   onQuietHoursChange,
+  morningBrief = null,
   requestNotificationPermission = requestDriftNotificationPermission,
   openNotificationSettings = openNotificationSettingsPane,
 }: NotificationsSettingsSectionProps) {
@@ -245,6 +248,21 @@ export function NotificationsSettingsSection({
             />
           </div>
         </div>
+        {morningBrief ? (
+          <div data-setting-id="settings.moments.morningBrief" className="settings-row">
+            <div>
+              <div className="lbl">{t("settings.moments.morningBrief")}</div>
+              <div className="desc">{t("settings.moments.morningBriefDescription")}</div>
+            </div>
+            <div className="ctrl">
+              <Toggle
+                checked={morningBrief.enabled}
+                onChange={morningBrief.onChange}
+                ariaLabel={t("settings.moments.toggleMorningBrief")}
+              />
+            </div>
+          </div>
+        ) : null}
         <div data-setting-id="settings.moments.dayReview" className="settings-row">
           <div>
             <div className="lbl">{t("settings.moments.dayReview")}</div>

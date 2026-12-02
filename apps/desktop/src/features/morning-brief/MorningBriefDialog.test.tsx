@@ -14,7 +14,7 @@ function controller(state: Partial<BriefState>, overrides: Partial<MorningBriefC
   return {
     available: true, provider: "codex", defaultOn: false, noticePending: false, state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
     running: false, error: null, autoOpen: null,
-    enable: vi.fn(), later: vi.fn(), turnOff: vi.fn(), retry: vi.fn(), dismissNotice: vi.fn(), markOpened: vi.fn(), setFeedback: vi.fn(), reportCopy: vi.fn(), reportWhy: vi.fn(),
+    enable: vi.fn(), later: vi.fn(), switchedOn: true, setEnabled: vi.fn(), retry: vi.fn(), dismissNotice: vi.fn(), markOpened: vi.fn(), setFeedback: vi.fn(), reportCopy: vi.fn(), reportWhy: vi.fn(),
     ...overrides,
   };
 }
@@ -60,9 +60,8 @@ describe("morning brief dialog", () => {
     expect(brief.reportWhy).toHaveBeenCalledWith(2);
     fireEvent.click(screen.getByRole("button", { name: "Useful" }));
     expect(brief.setFeedback).toHaveBeenCalledWith("2026-12-02", 2, "useful");
-    fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
-    expect(brief.turnOff).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/Turned off/)).toBeTruthy();
+    // Turning the list off lives in Settings › Notifications only.
+    expect(screen.queryByRole("button", { name: "Turn off" })).toBeNull();
   });
 
   it("says when the list could not be made and offers a retry", () => {
@@ -75,11 +74,12 @@ describe("morning brief dialog", () => {
 
 
 describe("morning brief dialog on by default", () => {
-  it("shows the list with a one-time note on what it read, and can be turned off there", () => {
+  it("shows the list with a one-time note on what it read, with no switch of its own", () => {
     const today = previewBriefDay("2026-12-02", "2026-12-01", "ko");
     const brief = controller({ days: [today] }, { defaultOn: true, noticePending: true, provider: "claude" });
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={vi.fn()} /></LocalizationTestProvider>);
     expect(screen.queryByRole("button", { name: "켜기" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "끄기" })).toBeNull();
     expect(screen.getAllByText("알림 문구 쓰고 실제 캘린더에서 시험하기").length).toBeGreaterThan(0);
     expect(screen.getByRole("note").textContent).toContain("최근 3일의 Claude Code 대화로, 이 컴퓨터에서 내 Claude Code가 만들었어요");
     fireEvent.click(screen.getByRole("button", { name: "알겠어요" }));
@@ -93,13 +93,6 @@ describe("morning brief dialog on by default", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(brief.dismissNotice).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("turns off from the note", () => {
-    const brief = controller({ days: [previewBriefDay("2026-12-02", "2026-12-01")] }, { defaultOn: true, noticePending: true });
-    render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Turn off" })[0]);
-    expect(brief.turnOff).toHaveBeenCalledTimes(1);
   });
 });
 

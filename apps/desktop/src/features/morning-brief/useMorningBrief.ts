@@ -114,7 +114,10 @@ export type MorningBriefController = {
   readonly autoOpen: MorningBriefAutoOpen;
   readonly enable: () => void;
   readonly later: () => void;
-  readonly turnOff: () => void;
+  /** The Settings switch: on when chosen, or on by default and not turned off. */
+  readonly switchedOn: boolean;
+  /** Settings › Notifications turns the list on or off; the list itself has no switch. */
+  readonly setEnabled: (on: boolean) => void;
   readonly retry: () => void;
   /** Records the default-on note as read, so it shows once. */
   readonly dismissNotice: () => void;
@@ -250,9 +253,11 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
       update((current) => ({ ...current, consent: current.consent === "on" ? "on" : null, introShownOn: current.introShownOn ?? today }));
       capturePostHogEvent("morning_brief", { action: "intro_later" });
     },
-    turnOff: () => {
-      update((current) => ({ ...current, consent: "off" }));
-      capturePostHogEvent("morning_brief", { action: "turned_off" });
+    switchedOn: state.consent === "on" || (state.consent === null && defaultOn),
+    setEnabled: (on) => {
+      update((current) => ({ ...current, consent: on ? "on" : "off", introShownOn: current.introShownOn ?? today }));
+      if (on) setError(null);
+      else capturePostHogEvent("morning_brief", { action: "turned_off" });
     },
     retry: () => run(true),
     dismissNotice: () => update((current) => ({ ...current, noticeSeen: true })),
@@ -278,4 +283,3 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     },
   };
 }
-

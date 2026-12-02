@@ -14,7 +14,7 @@ export type SettingsSearchEntry = {
   readonly devSubsection?: DevSettingsSubsection;
   /** Opens the category editor here; the General row that opens it is highlighted behind. */
   readonly categoryEditor?: CategoryEditorTarget;
-  readonly gate?: "dev" | "intelligence" | "backgroundUpdates" | "authenticated" | "deviceSync" | "accessibility" | "windows" | "macos" | "promoCode" | "friendInvite" | "phoneApp" | "screenRecording" | "workMemory";
+  readonly gate?: "dev" | "intelligence" | "backgroundUpdates" | "authenticated" | "deviceSync" | "accessibility" | "windows" | "macos" | "promoCode" | "friendInvite" | "phoneApp" | "screenRecording" | "workMemory" | "morningBrief";
 };
 
 // Reuse visible labels and descriptions; aliases contain vocabulary only.
@@ -243,6 +243,14 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     titleKey: "settings.moments.dayReview",
     keywords: "하루 리뷰 일일 요약 daily review summary",
     descriptionKey: "settings.moments.dayReviewDescription",
+  },
+  {
+    id: "settings.moments.morningBrief",
+    section: "notifications",
+    titleKey: "settings.moments.morningBrief",
+    keywords: "아침 브리프 이어서 할 일 남은 일 에이전트 codex claude morning brief pick up",
+    descriptionKey: "settings.moments.morningBriefDescription",
+    gate: "morningBrief",
   },
   {
     id: "settings.general.dayReviewTime",
