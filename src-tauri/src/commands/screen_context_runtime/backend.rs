@@ -97,6 +97,7 @@ impl CaptureBackend for MacBackend {
 pub(super) struct GuardedBackend {
     pub inner: Arc<dyn CaptureBackend>,
     pub suspended: Arc<AtomicBool>,
+    pub screen_recording_allowed: fn() -> bool,
 }
 impl GuardedBackend {
     fn check(&self) -> Result<(), CaptureFailure> {
@@ -106,12 +107,20 @@ impl GuardedBackend {
             Ok(())
         }
     }
+
+    fn check_capture(&self) -> Result<(), CaptureFailure> {
+        self.check()?;
+        if !(self.screen_recording_allowed)() {
+            return Err(CaptureFailure::Permission);
+        }
+        Ok(())
+    }
 }
 impl CaptureBackend for GuardedBackend {
     fn check_capture_permissions(&self, cancel: &Cancellation) -> Result<(), CaptureFailure> {
-        self.check()?;
+        self.check_capture()?;
         let result = self.inner.check_capture_permissions(cancel);
-        self.check()?;
+        self.check_capture()?;
         result
     }
     fn supports_scene_capture(&self) -> bool {
@@ -121,12 +130,12 @@ impl CaptureBackend for GuardedBackend {
         self.inner.supports_deferred_scene_ocr()
     }
     fn needs_idle_preparation(&self) -> bool {
-        self.check().is_ok() && self.inner.needs_idle_preparation()
+        self.check_capture().is_ok() && self.inner.needs_idle_preparation()
     }
     fn prepare(&self, policy: &CapturePolicy, cancel: &Cancellation) -> Result<(), CaptureFailure> {
-        self.check()?;
+        self.check_capture()?;
         self.inner.prepare(policy, cancel)?;
-        self.check()
+        self.check_capture()
     }
     fn prepare_scene_ocr(
         &self,
@@ -142,9 +151,9 @@ impl CaptureBackend for GuardedBackend {
         policy: &CapturePolicy,
         cancel: &Cancellation,
     ) -> Result<NativeCapture, CaptureFailure> {
-        self.check()?;
+        self.check_capture()?;
         let value = self.inner.capture(policy, cancel)?;
-        self.check()?;
+        self.check_capture()?;
         Ok(value)
     }
     fn capture_scene(
@@ -152,9 +161,9 @@ impl CaptureBackend for GuardedBackend {
         policy: &CapturePolicy,
         cancel: &Cancellation,
     ) -> Result<NativeSceneCapture, CaptureFailure> {
-        self.check()?;
+        self.check_capture()?;
         let value = self.inner.capture_scene(policy, cancel)?;
-        self.check()?;
+        self.check_capture()?;
         Ok(value)
     }
     fn recognize_scene(

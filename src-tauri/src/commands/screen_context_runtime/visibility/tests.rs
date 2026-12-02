@@ -291,6 +291,7 @@ fn guarded_backend_prepares_exhausted_helper_without_a_ninth_sample() {
     let temp = tempfile::tempdir().unwrap();
     let inner = Arc::new(RecyclingCapture::default());
     let backend = Arc::new(GuardedBackend {
+        screen_recording_allowed: || true,
         inner: inner.clone(),
         suspended: Arc::new(AtomicBool::new(false)),
     });
@@ -317,6 +318,7 @@ fn guarded_backend_suspension_blocks_preparation_and_capture_until_resumed() {
     inner.exhausted.store(true, Ordering::Release);
     let suspended = Arc::new(AtomicBool::new(true));
     let backend = Arc::new(GuardedBackend {
+        screen_recording_allowed: || true,
         inner: inner.clone(),
         suspended: suspended.clone(),
     });
@@ -410,6 +412,7 @@ fn guarded_backend_forwards_general_capability_and_respects_pause_without_legacy
     let inner = Arc::new(SceneOnly(AtomicUsize::new(0)));
     let suspended = Arc::new(AtomicBool::new(true));
     let backend = Arc::new(GuardedBackend {
+        screen_recording_allowed: || true,
         inner: inner.clone(),
         suspended: suspended.clone(),
     });
@@ -517,6 +520,7 @@ fn guarded_deferred_preparation_reaches_scene_backend_and_pause_discards_result(
         let calls = Arc::new(AtomicUsize::new(0));
         let suspended = Arc::new(AtomicBool::new(false));
         let backend = Arc::new(GuardedBackend {
+            screen_recording_allowed: || true,
             inner: Arc::new(Deferred {
                 calls: calls.clone(),
                 suspended: suspended.clone(),
@@ -547,4 +551,24 @@ fn guarded_deferred_preparation_reaches_scene_backend_and_pause_discards_result(
         assert!(service.shutdown(Duration::from_millis(1100)));
         assert_eq!(calls.load(Ordering::Acquire), if pause { 1 } else { 2 });
     }
+}
+
+#[test]
+fn guarded_backend_skips_new_capture_when_the_os_permission_is_off() {
+    let temp = tempfile::tempdir().unwrap();
+    let inner = Arc::new(RecyclingCapture::default());
+    inner.exhausted.store(true, Ordering::Release);
+    let backend = Arc::new(GuardedBackend {
+        inner: inner.clone(),
+        suspended: Arc::new(AtomicBool::new(false)),
+        screen_recording_allowed: || false,
+    });
+    assert!(!backend.needs_idle_preparation());
+    let mut service = guarded_service(temp.path(), backend);
+    assert!(service.request_sample());
+    wait_guarded_job(&service, 1);
+    assert_eq!(service.status().last_failure, Some(CaptureFailure::Permission));
+    assert_eq!(inner.empty_preparations.load(Ordering::Acquire), 0);
+    assert_eq!(inner.captures.load(Ordering::Acquire), 0);
+    assert!(service.shutdown(Duration::from_millis(1100)));
 }
