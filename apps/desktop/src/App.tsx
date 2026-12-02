@@ -11864,9 +11864,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [achievementDialog, markAppsAnnounced, navigateToTab]);
   // Dev design review only: an arrival scenario starts on the dashboard, where the card greets people.
   const openDashboardForAchievementReview = useCallback(() => navigateToTab("dashboard"), [navigateToTab]);
-  // The morning brief greets the person like Dayflow's daily brief: its introduction once,
-  // then each new day's list once, on the dashboard when no other sheet or card is up.
-  const morningBriefCanOpen = (morningBrief.autoOpen === "intro" || (morningBrief.autoOpen === "brief" && morningBrief.noticePending)) && morningBriefOpen === null
+  // The morning brief opens by itself once, like Dayflow's daily brief: its introduction, or the
+  // first list when it is on by default, on the dashboard when no other sheet or card is up.
+  const morningBriefCanOpen = (morningBrief.autoOpen === "intro" || (morningBrief.autoOpen === "brief" && morningBrief.firstOpenPending)) && morningBriefOpen === null
     && activeTab === "dashboard" && hasLoadedOnce && !onboardingOpen && !preparingFirstDay && !isDashboardDemoReplayActive
     && !authModalOpen && !feedbackModalOpen && !upgradePlanModalOpen && !accountDeletionModalOpen && !aiSetupDialogOpen
     && !cmdOpen && !deleteHistoryModalOpen && !whatsNewOpen && !trialEndSheetCanOpen && visibleUpdate === null

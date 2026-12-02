@@ -121,7 +121,7 @@ function Feedback({ brief, position, controller, labels = false }: { readonly br
  * 1. Dayflow's brief page: a big date, one line, the task list (its List view, a row opens in
  * place), then sections with the title on the left: the screens and the agents' last words.
  */
-function DayflowLayout({ brief, items, controller, extras, icons }: BriefLayoutProps) {
+function DayflowLayout({ brief, items, controller, icons }: BriefLayoutProps) {
   const c = useV2();
   const { effectiveLanguage } = useLocalization();
   const clock = useClock();
@@ -197,7 +197,6 @@ function DayflowLayout({ brief, items, controller, extras, icons }: BriefLayoutP
           })}
         </ol>
       </section>
-      {extras}
     </div>
   );
 }
@@ -208,7 +207,7 @@ const CHECK = <svg viewBox="0 0 24 24" width={11} height={11} fill="none" stroke
  * 2. Sunsama's Review Plan: what Drifty brought over (each can be taken back), today's plan
  * beside it. Sunny, the chat Sunsama floats over its calendar, is left to Drifty Chat.
  */
-function SunsamaLayout({ brief, items, controller, extras, icons, onClose }: BriefLayoutProps) {
+function SunsamaLayout({ brief, items, controller, icons, onClose }: BriefLayoutProps) {
   const c = useV2();
   const { t } = useLocalization();
   const clock = useClock();
@@ -271,7 +270,6 @@ function SunsamaLayout({ brief, items, controller, extras, icons, onClose }: Bri
           )}
         </section>
       </div>
-      {extras}
     </div>
   );
 }
@@ -280,7 +278,7 @@ function SunsamaLayout({ brief, items, controller, extras, icons, onClose }: Bri
  * 3. Windows Recall's home: the screens come first, newest first, each with its app in the corner.
  * Picking one shows what was left there and the prompt to pick it up.
  */
-function RecallLayout({ brief, items, controller, extras, icons }: BriefLayoutProps) {
+function RecallLayout({ brief, items, controller, icons }: BriefLayoutProps) {
   const c = useV2();
   const clock = useClock();
   const headline = useHeadline(items.length);
@@ -319,7 +317,6 @@ function RecallLayout({ brief, items, controller, extras, icons }: BriefLayoutPr
         <PromptBox item={item} compact onCopied={() => controller.reportCopy(picked + 1)} />
         <Feedback brief={brief} position={picked + 1} controller={controller} labels />
       </section>
-      {extras}
     </div>
   );
 }
@@ -328,7 +325,7 @@ function RecallLayout({ brief, items, controller, extras, icons }: BriefLayoutPr
  * 4. Linear Pulse: a feed of updates under a day divider. Each thread is a post: its title,
  * where and when, the agent's last words as the body, and what to pick up next.
  */
-function LinearLayout({ brief, items, controller, extras, icons }: BriefLayoutProps) {
+function LinearLayout({ brief, items, controller, icons }: BriefLayoutProps) {
   const c = useV2();
   const clock = useClock();
   const entries = items.map((item, index) => ({ item, index })).sort((a, b) => (lastAt(b.item) ?? "").localeCompare(lastAt(a.item) ?? ""));
@@ -357,7 +354,6 @@ function LinearLayout({ brief, items, controller, extras, icons }: BriefLayoutPr
           </article>
         );
       })}
-      {extras}
     </div>
   );
 }

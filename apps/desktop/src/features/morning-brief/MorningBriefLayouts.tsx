@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { AppGlyph } from "../../components/AppGlyph";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
@@ -95,8 +95,6 @@ export type BriefLayoutProps = {
   readonly brief: BriefDay;
   readonly items: readonly BriefItem[];
   readonly controller: MorningBriefController;
-  /** The one-time note and the made-with line, placed where each layout ends. */
-  readonly extras: ReactNode;
   readonly onClose: () => void;
   readonly icons: AppIconLookup;
 };
@@ -193,7 +191,7 @@ function useTimeLabel() {
 }
 
 /** B. One card at a time, the prompt up front, evidence on request. */
-function DeckLayout({ brief, items, controller, extras }: BriefLayoutProps) {
+function DeckLayout({ brief, items, controller }: BriefLayoutProps) {
   const c = useReviewCopy();
   const headline = useHeadline(items.length);
   const [index, setIndex] = useState(0);
@@ -243,13 +241,12 @@ function DeckLayout({ brief, items, controller, extras }: BriefLayoutProps) {
         <button type="button" className="modal-btn modal-btn--secondary" disabled={index === 0} onClick={() => go(index - 1)}>{c.prev}</button>
         <button type="button" className="modal-btn modal-btn--primary morning-brief__initial" disabled={index === items.length - 1} onClick={() => go(index + 1)}>{c.next}</button>
       </footer>
-      {extras}
     </div>
   );
 }
 
 /** C. A short note from Drifty, with the evidence as footnotes. */
-function LetterLayout({ brief, items, controller, extras }: BriefLayoutProps) {
+function LetterLayout({ brief, items, controller }: BriefLayoutProps) {
   const c = useReviewCopy();
   const { effectiveLanguage } = useLocalization();
   return (
@@ -286,13 +283,12 @@ function LetterLayout({ brief, items, controller, extras }: BriefLayoutProps) {
         </div>
         <div className="mb-letter__sign"><span>{c.signature}</span><MorningCat /></div>
       </div>
-      {extras}
     </div>
   );
 }
 
 /** D. Yesterday as a timeline: each item pinned where its thread stopped. */
-function TimelineLayout({ brief, items, controller, extras, icons }: BriefLayoutProps) {
+function TimelineLayout({ brief, items, controller, icons }: BriefLayoutProps) {
   const c = useReviewCopy();
   const timeOf = useTimeLabel();
   const order = items.map((item, index) => ({ index, at: latest(item.threads.map((thread) => thread.lastAt ?? "")) ?? "" }))
@@ -323,7 +319,6 @@ function TimelineLayout({ brief, items, controller, extras, icons }: BriefLayout
             </li>
           ))}
         </ol>
-        {extras}
       </aside>
       <div className="morning-brief__pane">
         <article className="morning-brief__detail" key={selected} aria-live="polite">
@@ -341,7 +336,7 @@ function TimelineLayout({ brief, items, controller, extras, icons }: BriefLayout
 }
 
 /** E. A drawer beside the Calendar: a compact list that opens one item in place. */
-function DrawerLayout({ brief, items, controller, extras }: BriefLayoutProps) {
+function DrawerLayout({ brief, items, controller }: BriefLayoutProps) {
   const [open, setOpen] = useState(0);
   return (
     <div className="mb-drawer">
@@ -369,13 +364,12 @@ function DrawerLayout({ brief, items, controller, extras }: BriefLayoutProps) {
           </li>
         ))}
       </ol>
-      {extras}
     </div>
   );
 }
 
 /** F. Drifty says it: the list arrives as a short conversation, one item at a time. */
-function ChatLayout({ brief, items, controller, extras, onClose, icons }: BriefLayoutProps) {
+function ChatLayout({ brief, items, controller, onClose, icons }: BriefLayoutProps) {
   const c = useReviewCopy();
   const [shown, setShown] = useState(1);
   const [why, setWhy] = useState<number | null>(null);
@@ -412,13 +406,12 @@ function ChatLayout({ brief, items, controller, extras, onClose, icons }: BriefL
         ) : null}
         <button type="button" className="mb-chat__reply" onClick={onClose}>{c.chatDone}</button>
       </div>
-      {extras}
     </div>
   );
 }
 
 /** G. Every item visible at once; one opens in place with its prompt, evidence on request. */
-function ListLayout({ brief, items, controller, extras, icons }: BriefLayoutProps) {
+function ListLayout({ brief, items, controller, icons }: BriefLayoutProps) {
   const c = useReviewCopy();
   const timeOf = useTimeLabel();
   const [open, setOpen] = useState(0);
@@ -464,13 +457,12 @@ function ListLayout({ brief, items, controller, extras, icons }: BriefLayoutProp
           );
         })}
       </ol>
-      {extras}
     </div>
   );
 }
 
 /** H. Picture cards: each item led by the screen where it stopped, all at once. */
-function GalleryLayout({ brief, items, controller, extras, icons }: BriefLayoutProps) {
+function GalleryLayout({ brief, items, controller, icons }: BriefLayoutProps) {
   const c = useReviewCopy();
   const [open, setOpen] = useState<number | null>(null);
   return (
@@ -494,7 +486,6 @@ function GalleryLayout({ brief, items, controller, extras, icons }: BriefLayoutP
           </li>
         ))}
       </ol>
-      {extras}
     </div>
   );
 }

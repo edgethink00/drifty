@@ -48,18 +48,6 @@ function Status({ controller }: { readonly controller: MorningBriefController })
   );
 }
 
-function Notice({ controller, providerName }: { readonly controller: MorningBriefController; readonly providerName: string }) {
-  const { t } = useLocalization();
-  return (
-    <div className="morning-brief__notice" role="note">
-      <p>{t("brief.notice", { provider: providerName })}</p>
-      <div className="morning-brief__notice-actions">
-        <button type="button" className="modal-btn modal-btn--secondary" onClick={controller.dismissNotice}>{t("brief.noticeOk")}</button>
-      </div>
-    </div>
-  );
-}
-
 export type MorningBriefDialogProps = {
   readonly controller: MorningBriefController;
   readonly onClose: () => void;
@@ -72,18 +60,13 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
   const appIcons = useMemo(() => ({ ...loadedIcons, ...previewAppIcons() }), [loadedIcons]);
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
-  // Closing the list counts as reading its one-time note.
-  const close = () => {
-    if (controller.noticePending) controller.dismissNotice();
-    onClose();
-  };
+  const close = onClose;
   useModalDismiss(close);
   const overlayDismiss = useOverlayDismiss(close);
   const [selected, setSelected] = useState(0);
   const { brief, provider, state } = controller;
   const providerName = provider ? PROVIDER_NAMES[provider] : "Codex";
   const intro = state.consent !== "on" && !controller.defaultOn;
-  const showNotice = controller.noticePending && state.consent !== "off";
   const items = brief?.status === "ready" ? brief.items : [];
   const sourceDay = brief?.sourceDay ?? controller.today;
   const position = Math.min(selected, Math.max(items.length - 1, 0));
@@ -130,7 +113,6 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
             controller={controller}
             onClose={close}
             icons={appIcons}
-            extras={showNotice ? <Notice controller={controller} providerName={providerName} /> : null}
           />
         ) : (
           <div className="morning-brief__sheet">
@@ -154,7 +136,6 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
                   ))}
                 </ol>
               ) : null}
-              {showNotice ? <Notice controller={controller} providerName={providerName} /> : null}
             </aside>
             <div className="morning-brief__pane">
               {items.length > 0 && brief ? (

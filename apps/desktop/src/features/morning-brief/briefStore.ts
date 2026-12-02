@@ -25,7 +25,7 @@ export function loadBriefState(storage: Pick<Storage, "getItem"> | null = global
     return {
       consent,
       introShownOn: typeof raw.introShownOn === "string" ? raw.introShownOn : null,
-      noticeSeen: raw.noticeSeen === true,
+      firstOpened: raw.firstOpened === true,
       days: Array.isArray(raw.days) ? raw.days.filter(isDay).slice(0, KEPT_DAYS) : [],
       attempts,
     };

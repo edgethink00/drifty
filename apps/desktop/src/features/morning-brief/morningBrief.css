@@ -384,36 +384,6 @@
   -webkit-line-clamp: 2;
 }
 
-.morning-brief__notice {
-  display: grid;
-  gap: var(--space-3);
-  margin: var(--space-3) var(--space-4) 0;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--surface-strong);
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.morning-brief__notice p {
-  margin: 0;
-}
-
-.morning-brief__notice-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.morning-brief__notice .modal-btn {
-  font-size: var(--text-sm);
-}
-
-.morning-brief__rail-list + .morning-brief__notice {
-  margin-top: auto;
-}
-
 .morning-brief__pane {
   display: flex;
   flex-direction: column;
@@ -954,12 +924,6 @@
   border-top: 1px solid var(--line);
 }
 
-.mb-deck > .morning-brief__notice,
-.mb-letter > .morning-brief__notice,
-.mb-chat > .morning-brief__notice {
-  margin-inline: var(--space-6);
-}
-
 /* C. A note from Drifty */
 .morning-brief[data-layout="letter"] {
   width: min(38rem, calc(100vw - 2 * var(--space-6)));
@@ -1275,10 +1239,6 @@
   margin-top: 0;
 }
 
-.mb-drawer > .morning-brief__notice {
-  margin-top: auto;
-}
-
 /* F. Drifty says it */
 .morning-brief[data-layout="chat"] {
   width: min(36rem, calc(100vw - 2 * var(--space-6)));
@@ -1417,10 +1377,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-}
-
-.mb-list > .morning-brief__notice {
-  margin-top: 0;
 }
 
 /* ---- Visuals: app icons and the screen where the work stopped ---- */
@@ -1594,10 +1550,6 @@
   margin-top: var(--space-3);
 }
 
-.mb-gallery > .morning-brief__notice {
-  margin-top: 0;
-}
-
 .mb-gallery__actions .morning-brief__link {
   white-space: nowrap;
 }
@@ -1712,13 +1664,8 @@
 
 .morning-brief[data-frame="cover"] .mb-chat__head,
 .morning-brief[data-frame="cover"] .mb-chat__log,
-.morning-brief[data-frame="cover"] .mb-chat__replies,
-.morning-brief[data-frame="cover"] .mb-chat > .morning-brief__notice {
+.morning-brief[data-frame="cover"] .mb-chat__replies {
   padding-inline: max(var(--space-6), calc((100% - 46rem) / 2));
-}
-
-.morning-brief[data-frame="cover"] .mb-chat > .morning-brief__notice {
-  margin-inline: 0;
 }
 
 .morning-brief[data-frame="cover"] .mb-gallery {
@@ -1767,10 +1714,6 @@
   min-height: 0;
   overflow-y: auto;
   padding: var(--space-7) var(--space-8) var(--space-6);
-}
-
-.v2 > .morning-brief__notice {
-  margin: 0;
 }
 
 .v2-pill {

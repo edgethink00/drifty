@@ -101,10 +101,10 @@ export type MorningBriefController = {
   /** A signed-in Codex or Claude Code CLI is on this computer. */
   readonly available: boolean;
   readonly provider: ChatProvider | null;
-  /** On by default (see planMorningBrief); the list then explains itself the first time. */
+  /** On by default (see planMorningBrief). */
   readonly defaultOn: boolean;
-  /** The one-time note about what the default-on list read has not been shown yet. */
-  readonly noticePending: boolean;
+  /** On by default and never opened yet: the first list opens by itself once. */
+  readonly firstOpenPending: boolean;
   readonly state: BriefState;
   readonly today: string;
   readonly brief: BriefDay | null;
@@ -119,8 +119,6 @@ export type MorningBriefController = {
   /** Settings › Notifications turns the list on or off; the list itself has no switch. */
   readonly setEnabled: (on: boolean) => void;
   readonly retry: () => void;
-  /** Records the default-on note as read, so it shows once. */
-  readonly dismissNotice: () => void;
   readonly markOpened: (source: "automatic" | "header") => void;
   readonly setFeedback: (day: string, position: number, feedback: BriefFeedback | null) => void;
   readonly reportCopy: (position: number) => void;
@@ -237,7 +235,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     available: provider !== null,
     provider,
     defaultOn,
-    noticePending: defaultOn && state.noticeSeen !== true,
+    firstOpenPending: defaultOn && state.firstOpened !== true,
     state,
     today,
     brief,
@@ -260,10 +258,9 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
       else capturePostHogEvent("morning_brief", { action: "turned_off" });
     },
     retry: () => run(true),
-    dismissNotice: () => update((current) => ({ ...current, noticeSeen: true })),
     markOpened: (source) => {
       if (state.consent === null) update((current) => ({ ...current, introShownOn: current.introShownOn ?? today }));
-      if (brief) update((current) => withSeen(current, today, new Date().toISOString()));
+      if (brief) update((current) => ({ ...withSeen(current, today, new Date().toISOString()), firstOpened: true }));
       capturePostHogEvent("morning_brief", { action: "opened", source, ...(brief ? { item_count_bucket: countBucket(brief.items.length) } : {}) });
     },
     setFeedback: (day, position, feedback) => {
