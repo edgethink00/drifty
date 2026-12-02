@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { trackerClient } from "../../lib/api/trackerClient";
 import { WORK_DAYS, clampMinute, type RecordingSchedulePayload } from "./recordingSchedule";
 
@@ -105,20 +105,32 @@ export function capturePolicyPayload(settings: CapturePolicySettings): CapturePo
 /** A failed send is retried after this long, so a choice never waits for the next launch. */
 export const CAPTURE_POLICY_RETRY_MS = 15_000;
 
+// An in-flight native save can outlive the runtime while onboarding is open.
+let pendingPolicySend = Promise.resolve();
+
 /** Sends the policy to the tracker whenever it changes, and once per launch. */
 export function useCapturePolicySync(): void {
   const settings = useCapturePolicy();
-  const sentRef = useRef<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const serialized = JSON.stringify(capturePolicyPayload(settings));
   useEffect(() => {
-    if (sentRef.current === serialized) return;
-    sentRef.current = serialized;
+    let cancelled = false;
     let retry: number | undefined;
-    void trackerClient.setCapturePolicy?.(JSON.parse(serialized) as CapturePolicyPayload).catch(() => {
-      sentRef.current = null;
-      retry = window.setTimeout(() => setAttempt((value) => value + 1), CAPTURE_POLICY_RETRY_MS);
+    // An older native request can finish late. Send the current choice after
+    // it has settled, and skip choices that changed while they were queued.
+    pendingPolicySend = pendingPolicySend.then(async () => {
+      if (cancelled) return;
+      try {
+        await trackerClient.setCapturePolicy?.(JSON.parse(serialized) as CapturePolicyPayload);
+      } catch {
+        if (!cancelled) {
+          retry = window.setTimeout(() => setAttempt((value) => value + 1), CAPTURE_POLICY_RETRY_MS);
+        }
+      }
     });
-    return () => window.clearTimeout(retry);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(retry);
+    };
   }, [attempt, serialized]);
 }
