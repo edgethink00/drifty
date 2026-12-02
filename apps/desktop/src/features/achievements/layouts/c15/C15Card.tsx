@@ -1,11 +1,12 @@
 import type { CSSProperties } from "react";
+import { shiftIsoDate } from "@drifty/domain";
 import { useLocalization } from "../../../localization/LocalizationContext";
-import { achievementCondition, achievementName, shownRarity } from "../../achievementCopy";
+import { achievementCondition, achievementDay, achievementName, formatAchievementDay, shownRarity } from "../../achievementCopy";
 import { formatRarityPercent } from "../../achievementRarity";
 import type { AchievementItem } from "../../useAchievements";
 import type { AchievementLayoutCardProps } from "../types";
 import { C15Medal, C15SpinMedal } from "./C15Medal";
-import { medalEngraving, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
+import { dayFigure, medalEngraving, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
 import { formatLocalizedCompactDurationFromSeconds } from "../../../../lib/formatting";
 import type { AppStepArrival } from "../../appMilestones";
 import { AppMedal, appMilestoneName, tierLabel } from "./C15Apps";
@@ -13,13 +14,38 @@ import { AppMedal, appMilestoneName, tierLabel } from "./C15Apps";
 /** Rows past this many arrive together, so a long first look still settles quickly. */
 const STAGGERED_ROWS = 6;
 
-function Story({ item, titleId, level }: { readonly item: AchievementItem; readonly titleId?: string; readonly level: "single" | "lead" }) {
+type DayProps = { readonly today?: string; readonly onOpenDay?: (day: string) => void };
+
+/**
+ * The day it came from: achievements are judged once a day has ended, so the
+ * card arrives the morning after and says which day earned it ("Yesterday ·
+ * December 1"), with what that day reached. The date opens that day.
+ */
+function CardDay({ item, today, onOpenDay }: { readonly item: AchievementItem } & DayProps) {
+  const { effectiveLanguage, t } = useLocalization();
+  const day = achievementDay(item);
+  if (!day) return null;
+  const date = formatAchievementDay(day, effectiveLanguage);
+  const label = today && day === shiftIsoDate(today, -1) ? t("achievements.c15.card.yesterday", { date }) : date;
+  const figure = dayFigure(item, item.historyFacts?.[day], t, effectiveLanguage);
+  return (
+    <p className="c15-card__day" data-history-day={day}>
+      {onOpenDay ? (
+        <button type="button" className="c15-card__day-link" aria-label={t("achievements.c15.card.openDay", { date })} onClick={() => onOpenDay(day)}>{label}</button>
+      ) : <span className="c15-card__day-date">{label}</span>}
+      {figure ? <span className="c15-card__day-figure">{figure}</span> : null}
+    </p>
+  );
+}
+
+function Story({ item, titleId, level, today, onOpenDay }: { readonly item: AchievementItem; readonly titleId?: string; readonly level: "single" | "lead" } & DayProps) {
   const { effectiveLanguage, t } = useLocalization();
   const rarity = shownRarity(item);
   return (
     <div className={"c15-card__story c15-card__story--" + level}>
       <h2 id={titleId} className="c15-card__title">{achievementName(item, t)}</h2>
       <p className="c15-card__condition">{achievementCondition(item, t)}</p>
+      <CardDay item={item} today={today} onOpenDay={onOpenDay} />
       {/* The share as the card's figure: large, gold when rare as in the list, its words small under it. */}
       {rarity && level === "single" ? (
         <p className="c15-card__rarity" data-notable={rarity.percent < RARE_BELOW_PERCENT ? "true" : undefined}>
@@ -100,7 +126,7 @@ function AppSingle({ arrival, titleId }: { readonly arrival: AppStepArrival; rea
   );
 }
 
-function Single({ lead, titleId }: { readonly lead: AchievementItem; readonly titleId: string }) {
+function Single({ lead, titleId, today, onOpenDay }: { readonly lead: AchievementItem; readonly titleId: string } & DayProps) {
   const { effectiveLanguage, t } = useLocalization();
   return (
     <>
@@ -109,12 +135,12 @@ function Single({ lead, titleId }: { readonly lead: AchievementItem; readonly ti
       <div className="c15-card__stage">
         <C15SpinMedal item={lead} engraving={medalEngraving(lead, t, effectiveLanguage)} className="c15-medal c15-card__hero" />
       </div>
-      <Story item={lead} titleId={titleId} level="single" />
+      <Story item={lead} titleId={titleId} level="single" today={today} onOpenDay={onOpenDay} />
     </>
   );
 }
 
-function Several({ lead, others, apps, titleId }: { readonly lead: AchievementItem | undefined; readonly others: readonly AchievementItem[]; readonly apps: readonly AppStepArrival[]; readonly titleId: string }) {
+function Several({ lead, others, apps, titleId, today, onOpenDay }: { readonly lead: AchievementItem | undefined; readonly others: readonly AchievementItem[]; readonly apps: readonly AppStepArrival[]; readonly titleId: string } & DayProps) {
   const { t } = useLocalization();
   // An achievement leads when there is one; otherwise the app with the most focus does.
   const appLead = lead ? null : apps[0] ?? null;
@@ -126,7 +152,7 @@ function Several({ lead, others, apps, titleId }: { readonly lead: AchievementIt
         {lead ? (
           <>
             <C15Medal item={lead} className="c15-medal c15-card__hero c15-card__hero--lead" />
-            <Story item={lead} titleId={titleId} level="lead" />
+            <Story item={lead} titleId={titleId} level="lead" today={today} onOpenDay={onOpenDay} />
             <CardFact item={lead} />
           </>
         ) : appLead ? (
@@ -166,14 +192,14 @@ function FirstLook({ ordered, apps, titleId }: { readonly ordered: readonly Achi
   );
 }
 
-export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, onClose, onView }: AchievementLayoutCardProps) {
+export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, today, onOpenDay, onClose, onView }: AchievementLayoutCardProps) {
   const { t } = useLocalization();
   const total = ordered.length + apps.length;
   return (
     <>
       {showFirstLook ? <FirstLook ordered={ordered} apps={apps} titleId={titleId} />
-        : total > 1 ? <Several lead={lead} others={others} apps={apps} titleId={titleId} />
-          : lead ? <Single lead={lead} titleId={titleId} />
+        : total > 1 ? <Several lead={lead} others={others} apps={apps} titleId={titleId} today={today} onOpenDay={onOpenDay} />
+          : lead ? <Single lead={lead} titleId={titleId} today={today} onOpenDay={onOpenDay} />
             : apps[0] ? <AppSingle arrival={apps[0]} titleId={titleId} /> : null}
       <div className="c15-card__actions">
         <button type="button" className="modal-btn modal-btn--ghost" onClick={onClose}>{t("achievements.dialog.close")}</button>

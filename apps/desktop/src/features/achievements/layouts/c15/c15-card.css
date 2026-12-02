@@ -106,6 +106,47 @@
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__rarity[data-notable="true"] .c15-card__share { color: var(--c15-gold); }
 
+/* The day it came from, with what that day reached; the date opens the day. */
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__day {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 2px var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--text-soft);
+  font-size: var(--type-setting-desc-size);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__story--lead .c15-card__day { justify-content: flex-start; }
+
+:where(.achievement-unlock[data-layout="c15"]) :is(.c15-card__day-link, .c15-card__day-date) {
+  color: var(--text);
+  font-weight: 500;
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__day-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__day-link:hover { text-decoration-color: currentColor; }
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__day-figure::before {
+  content: "·";
+  margin-right: var(--space-2);
+  color: var(--text-faint, var(--text-soft));
+}
+
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__share-caption {
   color: var(--text-soft);
   font-size: var(--type-caption-size);

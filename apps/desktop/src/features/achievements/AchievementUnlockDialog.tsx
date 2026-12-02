@@ -17,12 +17,16 @@ export type AchievementUnlockDialogProps = {
   readonly apps?: readonly AppStepArrival[];
   /** The first look-back found these together. */
   readonly firstLook: boolean;
+  /** The logical day today, so yesterday's achievement says so. */
+  readonly today?: string;
+  /** Open the day the leading achievement was earned. */
+  readonly onOpenDay?: (day: string) => void;
   readonly onClose: () => void;
   readonly onView: () => void;
 };
 
 /** Opens with the app when achievements arrived since it was last shown. */
-export function AchievementUnlockDialog({ items, apps = [], firstLook, onClose, onView }: AchievementUnlockDialogProps) {
+export function AchievementUnlockDialog({ items, apps = [], firstLook, today, onOpenDay, onClose, onView }: AchievementUnlockDialogProps) {
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
   useModalDismiss(onClose);
@@ -49,7 +53,7 @@ export function AchievementUnlockDialog({ items, apps = [], firstLook, onClose, 
         onClick={(event) => event.stopPropagation()}
       >
         <ModalCloseButton label={t("achievements.dialog.close")} onClick={onClose} />
-        <Card ordered={ordered} lead={lead} others={others} apps={apps} showFirstLook={showFirstLook} titleId={titleId} onClose={onClose} onView={onView} />
+        <Card ordered={ordered} lead={lead} others={others} apps={apps} showFirstLook={showFirstLook} titleId={titleId} today={today} onOpenDay={onOpenDay} onClose={onClose} onView={onView} />
       </section>
     </div>
   );
