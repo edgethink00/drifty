@@ -32,6 +32,7 @@ const COPY = {
     ssUndoAll: "모두 되돌리기",
     ssConfirm: "확인했어요",
     ssEmpty: "오늘로 가져온 일이 없어요. 왼쪽에서 다시 넣을 수 있어요.",
+    ssCalendar: "어제",
     rcRecent: "최근 멈춘 곳",
     lnTitle: "어제 대화 소식",
     lnDay: "어제",
@@ -52,6 +53,7 @@ const COPY = {
     ssUndoAll: "Undo all",
     ssConfirm: "Looks right",
     ssEmpty: "Nothing brought over to today. Add items back on the left.",
+    ssCalendar: "Yesterday",
     rcRecent: "Recently stopped",
     lnTitle: "Yesterday's threads",
     lnDay: "Yesterday",
@@ -203,16 +205,94 @@ function DayflowLayout({ brief, items, controller, icons }: BriefLayoutProps) {
 
 const PLUS = <svg viewBox="0 0 24 24" width={11} height={11} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
 const CHECK = <svg viewBox="0 0 24 24" width={11} height={11} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
+/** Hours of the day as a fraction, in local time. */
+function stopHour(item: BriefItem): number | null {
+  const at = lastAt(item);
+  if (!at) return null;
+  const date = new Date(at);
+  return date.getHours() + date.getMinutes() / 60;
+}
+
+const HOUR_PX = 44;
+const STOP_PX = 32;
+
+/**
+ * Sunsama's calendar column, where today's plan lands. Drifty does not schedule, so the same
+ * column shows yesterday's hours with each item at the time its work stopped.
+ */
+function SsCalendar({ brief, items, kept, picked, icons, onPick }: {
+  readonly brief: BriefDay;
+  readonly items: readonly BriefItem[];
+  readonly kept: readonly number[];
+  readonly picked: number | null;
+  readonly icons: BriefLayoutProps["icons"];
+  readonly onPick: (index: number) => void;
+}) {
+  const c = useV2();
+  const { effectiveLanguage } = useLocalization();
+  const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
+  const hourLabel = new Intl.DateTimeFormat(locale, { hour: "numeric" });
+  const stops = items
+    .map((item, index) => ({ item, index, at: stopHour(item) }))
+    .filter((entry): entry is { item: BriefItem; index: number; at: number } => entry.at !== null)
+    .sort((a, b) => a.at - b.at);
+  if (stops.length === 0) return null;
+  const first = Math.max(0, Math.floor(stops[0].at) - 1);
+  const last = Math.min(24, Math.ceil(stops[stops.length - 1].at) + 1);
+  const hours = Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
+  // Items that stopped close together stack instead of covering each other.
+  let floor = -Infinity;
+  const placed = stops.map((stop) => {
+    const top = Math.max((stop.at - first) * HOUR_PX, floor);
+    floor = top + STOP_PX + 2;
+    return { ...stop, top };
+  });
+  return (
+    <section className="v2-ss__cal" aria-label={c.ssCalendar}>
+      <p className="v2-ss__cal-head">{c.ssCalendar} · {briefDayLabel(brief.sourceDay, effectiveLanguage)}</p>
+      <div className="v2-ss__cal-grid" style={{ height: Math.max((last - first) * HOUR_PX, floor) }}>
+        {hours.map((hour) => (
+          <div key={hour} className="v2-ss__cal-hour" style={{ top: (hour - first) * HOUR_PX }}>
+            <span>{hourLabel.format(new Date(2000, 0, 1, hour))}</span>
+          </div>
+        ))}
+        {placed.map(({ item, index, top }) => (
+          <button
+            key={index}
+            type="button"
+            className="v2-ss__cal-stop"
+            style={{ top, height: STOP_PX }}
+            data-kept={kept.includes(index)}
+            data-picked={picked === index || undefined}
+            data-feedback={brief.feedback[String(index + 1)] ?? undefined}
+            title={item.title}
+            onClick={() => onPick(index)}
+          >
+            <ItemLead item={item} position={index + 1} icons={icons} />
+            <span className="v2-ss__cal-title">{item.title}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /**
  * 2. Sunsama's Review Plan: what Drifty brought over (each can be taken back), today's plan
- * beside it. Sunny, the chat Sunsama floats over its calendar, is left to Drifty Chat.
+ * beside it, and the day's hours on the right where Sunsama keeps its calendar.
  */
 function SunsamaLayout({ brief, items, controller, icons, onClose }: BriefLayoutProps) {
   const c = useV2();
   const { t } = useLocalization();
   const clock = useClock();
   const [kept, setKept] = useState<readonly number[]>(() => items.map((_, index) => index));
+  const [picked, setPicked] = useState<number | null>(null);
   const toggle = (index: number) => setKept(kept.includes(index) ? kept.filter((value) => value !== index) : [...kept, index].sort((a, b) => a - b));
+  const pick = (index: number) => {
+    if (!kept.includes(index)) toggle(index);
+    setPicked(index);
+    requestAnimationFrame(() => document.getElementById("v2-ss-card-" + index)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  };
   const today = items.map((item, index) => ({ item, index })).filter((entry) => kept.includes(entry.index));
   return (
     <div className="v2 v2-ss">
@@ -253,7 +333,7 @@ function SunsamaLayout({ brief, items, controller, icons, onClose }: BriefLayout
                 const thread = item.threads[0];
                 const done = brief.feedback[String(index + 1)] === "done";
                 return (
-                  <li key={index} className="v2-ss__card" data-feedback={brief.feedback[String(index + 1)]}>
+                  <li key={index} id={"v2-ss-card-" + index} className="v2-ss__card" data-feedback={brief.feedback[String(index + 1)]} data-picked={picked === index || undefined}>
                     <div className="v2-ss__card-top"><span>{time ? c.stopped(time) : ""}</span><ItemLead item={item} position={index + 1} icons={icons} /></div>
                     <strong className="v2-ss__card-title">{item.title}</strong>
                     {thread ? <p className="v2-ss__card-sub"><ThreadGlyph /><span>{thread.title}</span></p> : null}
@@ -269,6 +349,7 @@ function SunsamaLayout({ brief, items, controller, icons, onClose }: BriefLayout
             </ol>
           )}
         </section>
+        <SsCalendar brief={brief} items={items} kept={kept} picked={picked} icons={icons} onPick={pick} />
       </div>
     </div>
   );
