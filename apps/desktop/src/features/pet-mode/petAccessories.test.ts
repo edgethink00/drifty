@@ -25,13 +25,29 @@ describe("pet accessories", () => {
   afterEach(() => vi.useRealTimers());
 
   it("wears the santa hat from December 1 through January 6 in local time and nothing outside it", () => {
-    expect(availablePetAccessories(december)).toEqual(["santa-hat"]);
+    expect(availablePetAccessories(december)).toEqual([
+      "santa-hat", "blue-earmuffs", "jazz-sunglasses", "amber-glasses", "bee-wings", "gingerbread-pin",
+    ]);
     expect(resolvePetAccessory(null, december)).toBe("santa-hat");
     expect(resolvePetAccessory(null, newYear)).toBe("santa-hat");
     expect(resolvePetAccessory(null, new Date(2027, 0, 6, 23, 59))).toBe("santa-hat");
-    expect(availablePetAccessories(afterSeason)).toEqual([]);
+    // Everyday items stay on offer; the seasonal ones leave with the season.
+    expect(availablePetAccessories(afterSeason)).toEqual(["blue-earmuffs", "jazz-sunglasses", "amber-glasses", "bee-wings"]);
     expect(resolvePetAccessory(null, afterSeason)).toBeNull();
     expect(resolvePetAccessory(null, new Date(2026, 10, 30, 23, 59))).toBeNull();
+  });
+
+  it("keeps a chosen everyday item on across seasons and lets a seasonal one go", () => {
+    savePetAccessory("blue-earmuffs", "settings", new Date(2026, 10, 20));
+    expect(resolveShownPetAccessory(new Date(2026, 10, 30))).toBe("blue-earmuffs");
+    // December does not swap earmuffs someone picked for the Santa hat.
+    expect(resolveShownPetAccessory(december)).toBe("blue-earmuffs");
+    savePetAccessory("gingerbread-pin", "menu", december);
+    expect(resolveShownPetAccessory(newYear)).toBe("gingerbread-pin");
+    expect(resolveShownPetAccessory(afterSeason)).toBeNull();
+    savePetAccessory("bee-wings", "menu", newYear);
+    expect(resolveShownPetAccessory(afterSeason)).toBe("bee-wings");
+    expect(resolveShownPetAccessory(nextDecember)).toBe("bee-wings");
   });
 
   it("remembers taking the hat off for the rest of the season, across New Year, only", () => {
@@ -75,18 +91,18 @@ describe("pet accessories", () => {
     expect(renderHook(() => usePetAccessoryNewBadge()).result.current).toBe(false);
   });
 
-  it("offers the pet menu toggle only while an item can be worn", () => {
-    expect(petAccessoryMenuState(december)).toEqual({ id: "santa-hat", worn: true });
+  it("gives the pet menu what is worn and what can be put on", () => {
+    expect(petAccessoryMenuState(december)).toEqual({ shown: "santa-hat", available: availablePetAccessories(december) });
     savePetAccessory(null, "menu", december);
-    expect(petAccessoryMenuState(december)).toEqual({ id: "santa-hat", worn: false });
-    expect(petAccessoryMenuState(afterSeason)).toBeNull();
+    expect(petAccessoryMenuState(december)?.shown).toBeNull();
+    expect(petAccessoryMenuState(afterSeason)).toEqual({ shown: null, available: availablePetAccessories(afterSeason) });
   });
 
   it("follows choices made in this window and in other windows", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(december);
     const { result } = renderHook(() => usePetAccessory());
-    expect(result.current[0]).toEqual({ shown: "santa-hat", available: ["santa-hat"] });
+    expect(result.current[0]).toEqual({ shown: "santa-hat", available: availablePetAccessories(december) });
     act(() => result.current[1](null));
     expect(result.current[0].shown).toBeNull();
     act(() => {

@@ -5,11 +5,19 @@ import { useEffect, useState } from "react";
  * coordinates of the facing-right idle frame and a placement table that
  * carries it onto every frame the cat can show (PetModeAccessory).
  *
- * A seasonal item is offered, and worn by default, only during its season.
- * The person's choice is remembered for the season it was made in, so taking
- * the hat off in December keeps it off until next December.
+ * A seasonal item is offered only during its season, and the season's first
+ * item is worn by default then. A choice made in a season is remembered for
+ * that season, so taking the hat off in December keeps it off until next
+ * December. An everyday item, once chosen, stays on across seasons.
  */
-export const PET_ACCESSORY_IDS = ["santa-hat"] as const;
+export const PET_ACCESSORY_IDS = [
+  "santa-hat",
+  "blue-earmuffs",
+  "jazz-sunglasses",
+  "amber-glasses",
+  "bee-wings",
+  "gingerbread-pin",
+] as const;
 export type PetAccessoryId = (typeof PET_ACCESSORY_IDS)[number];
 
 export const PET_ACCESSORY_STORAGE_KEY = "drifty.pet.accessory";
@@ -18,18 +26,28 @@ type PetAccessorySeasonKind = "christmas";
 
 type PetAccessoryItem = {
   readonly id: PetAccessoryId;
-  /** Offered and worn by default only during this season. */
-  readonly season: PetAccessorySeasonKind;
+  /** Offered only during this season; everyday items have none. */
+  readonly season?: PetAccessorySeasonKind;
   /** The item alone, shown on its Settings chip. */
   readonly chipImage: string;
 };
 
+/** Display order. The first item of a season is the one it puts on by default. */
 export const PET_ACCESSORY_ITEMS: readonly PetAccessoryItem[] = [
   { id: "santa-hat", season: "christmas", chipImage: "/pet-mode/accessories/santa-hat/hat.png" },
+  { id: "blue-earmuffs", chipImage: "/pet-mode/accessories/blue-earmuffs/item.png" },
+  { id: "jazz-sunglasses", chipImage: "/pet-mode/accessories/jazz-sunglasses/item.png" },
+  { id: "amber-glasses", chipImage: "/pet-mode/accessories/amber-glasses/item.png" },
+  { id: "bee-wings", chipImage: "/pet-mode/accessories/bee-wings/item.png" },
+  { id: "gingerbread-pin", season: "christmas", chipImage: "/pet-mode/accessories/gingerbread-pin/item.png" },
 ];
 
 export function petAccessoryChipImage(id: PetAccessoryId): string {
   return PET_ACCESSORY_ITEMS.find((item) => item.id === id)?.chipImage ?? "";
+}
+
+export function isSeasonalPetAccessory(id: PetAccessoryId): boolean {
+  return PET_ACCESSORY_ITEMS.some((item) => item.id === id && item.season !== undefined);
 }
 
 /**
@@ -54,7 +72,7 @@ export function isPetAccessoryId(value: unknown): value is PetAccessoryId {
 /** Items that can be picked right now, in display order. */
 export function availablePetAccessories(now: Date): readonly PetAccessoryId[] {
   const kind = seasonKind(petAccessorySeasonAt(now));
-  return PET_ACCESSORY_ITEMS.filter((item) => item.season === kind).map((item) => item.id);
+  return PET_ACCESSORY_ITEMS.filter((item) => item.season === undefined || item.season === kind).map((item) => item.id);
 }
 
 export type PetAccessoryChoice = {
@@ -92,7 +110,8 @@ export function parsePetAccessoryChoice(raw: string | null): PetAccessoryChoice 
 
 /**
  * What the cat wears now. A choice made in an earlier season no longer
- * applies; the current season's item is worn until the person takes it off.
+ * applies, except an everyday item, which stays on until the person changes
+ * it; otherwise the current season's first item is worn until taken off.
  */
 export function resolvePetAccessory(choice: PetAccessoryChoice | null, now: Date): PetAccessoryId | null {
   const season = petAccessorySeasonAt(now);
@@ -100,8 +119,9 @@ export function resolvePetAccessory(choice: PetAccessoryChoice | null, now: Date
   if (choice && choice.season === season) {
     return choice.id && available.includes(choice.id) ? choice.id : null;
   }
+  if (choice?.id && !isSeasonalPetAccessory(choice.id)) return choice.id;
   const kind = seasonKind(season);
-  return PET_ACCESSORY_ITEMS.find((item) => item.season === kind)?.id ?? null;
+  return kind ? PET_ACCESSORY_ITEMS.find((item) => item.season === kind)?.id ?? null : null;
 }
 
 export function readPetAccessoryChoice(): PetAccessoryChoice | null {
@@ -117,10 +137,17 @@ export function resolveShownPetAccessory(now: Date = new Date()): PetAccessoryId
   return resolvePetAccessory(readPetAccessoryChoice(), now);
 }
 
-/** The item the pet's menu offers right now, read at the moment it opens. */
-export function petAccessoryMenuState(now: Date = new Date()): { readonly id: PetAccessoryId; readonly worn: boolean } | null {
-  const offered = availablePetAccessories(now)[0];
-  return offered ? { id: offered, worn: resolveShownPetAccessory(now) === offered } : null;
+export type PetAccessoryMenuState = {
+  /** What the cat wears now. */
+  readonly shown: PetAccessoryId | null;
+  /** What can be put on now, in display order. */
+  readonly available: readonly PetAccessoryId[];
+};
+
+/** What the pet's menu offers, read at the moment it opens. */
+export function petAccessoryMenuState(now: Date = new Date()): PetAccessoryMenuState | null {
+  const available = availablePetAccessories(now);
+  return available.length > 0 ? { shown: resolveShownPetAccessory(now), available } : null;
 }
 
 const PET_ACCESSORY_CHANGE_EVENT = "drifty:pet-accessory-change";

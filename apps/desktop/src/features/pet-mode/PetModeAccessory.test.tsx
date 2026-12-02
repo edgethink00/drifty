@@ -83,6 +83,22 @@ describe("pet accessories on the cat", () => {
     expect(frame.closest("[clip-path]")).toBeNull();
   });
 
+  it("keeps a body item on the walking torso instead of the swinging head", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      json: vi.fn().mockResolvedValue({ frames: Array.from({ length: PET_MODE_GAIT_FRAME_COUNT }, () => "M0 0h10v10z"), cycleSeconds: 1 }),
+    }));
+    vi.stubGlobal("Image", class { src = ""; decode() { return Promise.resolve(); } });
+    const { container } = render(<PetModeCat phase="walk" facing="right" pawFrame={0} frameOverride={4} accessory="bee-wings" publishHitRegion={false} />);
+    const frame = await waitFor(() => {
+      const node = container.querySelector("[data-accessory='bee-wings'] [data-accessory-frame^='gait:']");
+      expect(node).not.toBeNull();
+      return node!;
+    });
+    expect(frame.getAttribute("data-accessory-frame")).toBe("gait:4");
+    expect(frame.closest(".pet-mode-cat__head-motion")).toBeNull();
+    expect(frame.closest(".pet-mode-cat__body-motion")).not.toBeNull();
+  });
+
   it("leaves the dancing cat bare", () => {
     const { container } = render(<PetModeCat phase="dance" facing="right" pawFrame={0} frameOverride={1} accessory="santa-hat" publishHitRegion={false} />);
     expect(container.querySelector("[data-accessory-frame='dance:1']")?.hasAttribute("data-accessory-missing")).toBe(true);

@@ -2,6 +2,11 @@ import { memo, type CSSProperties } from "react";
 import type { PetAccessoryId } from "./petAccessories";
 import { getPetModeCoatSpec, type PetModeCoat } from "./petModeCoats";
 import santaHatPlacement from "./accessories/santa-hat.placement.json";
+import blueEarmuffsPlacement from "./accessories/blue-earmuffs.placement.json";
+import jazzSunglassesPlacement from "./accessories/jazz-sunglasses.placement.json";
+import amberGlassesPlacement from "./accessories/amber-glasses.placement.json";
+import beeWingsPlacement from "./accessories/bee-wings.placement.json";
+import gingerbreadPinPlacement from "./accessories/gingerbread-pin.placement.json";
 
 /**
  * One placement table per item, generated outside this repository from a
@@ -32,15 +37,31 @@ type PetAccessoryFrame = {
 
 export type PetAccessoryPlacement = {
   readonly version: number;
+  /**
+   * What the item rides. A head item follows the head's own swing; a body item
+   * stays with the torso while the walking head turns. Defaults to head.
+   */
+  readonly slot?: PetAccessorySlot;
   readonly sprite: PetAccessorySprite;
   /** Contact shadow multiplied onto the fur under the item. */
   readonly shadow?: PetAccessorySprite;
   readonly frames: Readonly<Record<string, PetAccessoryFrame>>;
 };
 
+export type PetAccessorySlot = "head" | "body";
+
 export const PET_ACCESSORY_PLACEMENTS: Readonly<Record<PetAccessoryId, PetAccessoryPlacement>> = {
   "santa-hat": santaHatPlacement,
+  "blue-earmuffs": blueEarmuffsPlacement as PetAccessoryPlacement,
+  "jazz-sunglasses": jazzSunglassesPlacement as PetAccessoryPlacement,
+  "amber-glasses": amberGlassesPlacement as PetAccessoryPlacement,
+  "bee-wings": beeWingsPlacement as PetAccessoryPlacement,
+  "gingerbread-pin": gingerbreadPinPlacement as PetAccessoryPlacement,
 };
+
+export function petAccessorySlot(item: PetAccessoryId): PetAccessorySlot {
+  return PET_ACCESSORY_PLACEMENTS[item].slot ?? "head";
+}
 
 const SHADOW_STYLE: CSSProperties = { mixBlendMode: "multiply" };
 

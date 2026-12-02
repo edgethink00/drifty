@@ -45,7 +45,15 @@ export const PET_SKIN_EN = {
   "settings.pet.skinNames.siamese": "Siamese",
   "settings.pet.accessory": "Accessory",
   "settings.pet.accessoryNone": "None",
-  "settings.pet.accessoryNames.santa-hat": "Santa hat"
+  "settings.pet.accessoryNames.santa-hat": "Santa hat",
+  "settings.pet.accessoryNames.blue-earmuffs": "Earmuffs",
+  "settings.pet.accessoryNames.jazz-sunglasses": "Sunglasses",
+  "settings.pet.accessoryNames.amber-glasses": "Round glasses",
+  "settings.pet.accessoryNames.bee-wings": "Bee wings",
+  "settings.pet.accessoryNames.gingerbread-pin": "Gingerbread",
+  "settings.pet.accessoryGroupSeason": "This season",
+  "settings.pet.accessoryGroupEveryday": "Anytime",
+  "settings.pet.accessoryTakeOff": "Take Off"
 } as const;
 
 export const PET_SKIN_KO = {
@@ -95,7 +103,15 @@ export const PET_SKIN_KO = {
   "settings.pet.skinNames.siamese": "샴",
   "settings.pet.accessory": "액세서리",
   "settings.pet.accessoryNone": "없음",
-  "settings.pet.accessoryNames.santa-hat": "산타 모자"
+  "settings.pet.accessoryNames.santa-hat": "산타 모자",
+  "settings.pet.accessoryNames.blue-earmuffs": "귀마개",
+  "settings.pet.accessoryNames.jazz-sunglasses": "선글라스",
+  "settings.pet.accessoryNames.amber-glasses": "뿔테 안경",
+  "settings.pet.accessoryNames.bee-wings": "꿀벌 날개",
+  "settings.pet.accessoryNames.gingerbread-pin": "진저브레드",
+  "settings.pet.accessoryGroupSeason": "이번 시즌",
+  "settings.pet.accessoryGroupEveryday": "언제나",
+  "settings.pet.accessoryTakeOff": "벗기기"
 } as const;
 
 export const PET_SKIN_ES = {
@@ -145,7 +161,15 @@ export const PET_SKIN_ES = {
   "settings.pet.skinNames.siamese": "Siamés",
   "settings.pet.accessory": "Accesorio",
   "settings.pet.accessoryNone": "Ninguno",
-  "settings.pet.accessoryNames.santa-hat": "Gorro de Papá Noel"
+  "settings.pet.accessoryNames.santa-hat": "Gorro de Papá Noel",
+  "settings.pet.accessoryNames.blue-earmuffs": "Orejeras",
+  "settings.pet.accessoryNames.jazz-sunglasses": "Gafas de sol",
+  "settings.pet.accessoryNames.amber-glasses": "Gafas redondas",
+  "settings.pet.accessoryNames.bee-wings": "Alas de abeja",
+  "settings.pet.accessoryNames.gingerbread-pin": "Galleta",
+  "settings.pet.accessoryGroupSeason": "Esta temporada",
+  "settings.pet.accessoryGroupEveryday": "Siempre",
+  "settings.pet.accessoryTakeOff": "Quitar"
 } as const;
 
 export const PET_SKIN_JA = {
@@ -195,7 +219,15 @@ export const PET_SKIN_JA = {
   "settings.pet.skinNames.siamese": "シャム",
   "settings.pet.accessory": "アクセサリー",
   "settings.pet.accessoryNone": "なし",
-  "settings.pet.accessoryNames.santa-hat": "サンタ帽"
+  "settings.pet.accessoryNames.santa-hat": "サンタ帽",
+  "settings.pet.accessoryNames.blue-earmuffs": "イヤーマフ",
+  "settings.pet.accessoryNames.jazz-sunglasses": "サングラス",
+  "settings.pet.accessoryNames.amber-glasses": "丸メガネ",
+  "settings.pet.accessoryNames.bee-wings": "ハチの羽",
+  "settings.pet.accessoryNames.gingerbread-pin": "ジンジャー",
+  "settings.pet.accessoryGroupSeason": "今シーズン",
+  "settings.pet.accessoryGroupEveryday": "いつでも",
+  "settings.pet.accessoryTakeOff": "外す"
 } as const;
 
 export const PET_SKIN_PTBR = {
@@ -245,7 +277,15 @@ export const PET_SKIN_PTBR = {
   "settings.pet.skinNames.siamese": "Siamês",
   "settings.pet.accessory": "Acessório",
   "settings.pet.accessoryNone": "Nenhum",
-  "settings.pet.accessoryNames.santa-hat": "Gorro de Papai Noel"
+  "settings.pet.accessoryNames.santa-hat": "Gorro de Papai Noel",
+  "settings.pet.accessoryNames.blue-earmuffs": "Protetor",
+  "settings.pet.accessoryNames.jazz-sunglasses": "Óculos escuros",
+  "settings.pet.accessoryNames.amber-glasses": "Óculos redondos",
+  "settings.pet.accessoryNames.bee-wings": "Asas de abelha",
+  "settings.pet.accessoryNames.gingerbread-pin": "Biscoito",
+  "settings.pet.accessoryGroupSeason": "Esta temporada",
+  "settings.pet.accessoryGroupEveryday": "Sempre",
+  "settings.pet.accessoryTakeOff": "Tirar"
 } as const;
 
 export const PET_SKIN_ZHHANS = {
@@ -295,7 +335,15 @@ export const PET_SKIN_ZHHANS = {
   "settings.pet.skinNames.siamese": "暹罗",
   "settings.pet.accessory": "配饰",
   "settings.pet.accessoryNone": "无",
-  "settings.pet.accessoryNames.santa-hat": "圣诞帽"
+  "settings.pet.accessoryNames.santa-hat": "圣诞帽",
+  "settings.pet.accessoryNames.blue-earmuffs": "耳罩",
+  "settings.pet.accessoryNames.jazz-sunglasses": "墨镜",
+  "settings.pet.accessoryNames.amber-glasses": "圆框眼镜",
+  "settings.pet.accessoryNames.bee-wings": "蜜蜂翅膀",
+  "settings.pet.accessoryNames.gingerbread-pin": "姜饼人",
+  "settings.pet.accessoryGroupSeason": "本季",
+  "settings.pet.accessoryGroupEveryday": "随时",
+  "settings.pet.accessoryTakeOff": "摘下"
 } as const;
 
 export const PET_SKIN_FR = {
@@ -345,7 +393,15 @@ export const PET_SKIN_FR = {
   "settings.pet.skinNames.siamese": "Siamois",
   "settings.pet.accessory": "Accessoire",
   "settings.pet.accessoryNone": "Aucun",
-  "settings.pet.accessoryNames.santa-hat": "Bonnet de Père Noël"
+  "settings.pet.accessoryNames.santa-hat": "Bonnet de Père Noël",
+  "settings.pet.accessoryNames.blue-earmuffs": "Cache-oreilles",
+  "settings.pet.accessoryNames.jazz-sunglasses": "Lunettes noires",
+  "settings.pet.accessoryNames.amber-glasses": "Lunettes rondes",
+  "settings.pet.accessoryNames.bee-wings": "Ailes d’abeille",
+  "settings.pet.accessoryNames.gingerbread-pin": "Pain d’épices",
+  "settings.pet.accessoryGroupSeason": "Cette saison",
+  "settings.pet.accessoryGroupEveryday": "Toujours",
+  "settings.pet.accessoryTakeOff": "Retirer"
 } as const;
 
 export const PET_SKIN_DE = {
@@ -395,5 +451,13 @@ export const PET_SKIN_DE = {
   "settings.pet.skinNames.siamese": "Siam",
   "settings.pet.accessory": "Accessoire",
   "settings.pet.accessoryNone": "Keins",
-  "settings.pet.accessoryNames.santa-hat": "Weihnachtsmütze"
+  "settings.pet.accessoryNames.santa-hat": "Weihnachtsmütze",
+  "settings.pet.accessoryNames.blue-earmuffs": "Ohrenschützer",
+  "settings.pet.accessoryNames.jazz-sunglasses": "Sonnenbrille",
+  "settings.pet.accessoryNames.amber-glasses": "Runde Brille",
+  "settings.pet.accessoryNames.bee-wings": "Bienenflügel",
+  "settings.pet.accessoryNames.gingerbread-pin": "Lebkuchen",
+  "settings.pet.accessoryGroupSeason": "Diese Saison",
+  "settings.pet.accessoryGroupEveryday": "Immer",
+  "settings.pet.accessoryTakeOff": "Abnehmen"
 } as const;

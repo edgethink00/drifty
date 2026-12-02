@@ -97,25 +97,30 @@ describe("openNativePetModeMenu", () => {
     expect(actions.onPresenceModeChange).toHaveBeenCalledWith("drift_only");
   });
 
-  it("offers the seasonal item right after Pet Settings and flips it with one click", async () => {
+  it("offers accessories right after Pet Settings, titled with what the cat wears", async () => {
     const onAccessoryChange = vi.fn();
     const actions = {
       onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHideForOneHour: vi.fn(),
       onPresenceModeChange: vi.fn(), onTurnOffPet: vi.fn(), onAccessoryChange,
     };
-    await openNativePetModeMenu(actions, { language: "ko", accessory: { id: "santa-hat", worn: true } });
-    let items = nativeMenu.create.mock.calls[0][0].items;
-    expect(items[2].text).toBe("산타 모자 벗기기");
-    items[2].action();
+    const available = ["santa-hat", "blue-earmuffs", "bee-wings"] as const;
+    await openNativePetModeMenu(actions, { language: "ko", accessory: { shown: "santa-hat", available } });
+    let submenu = nativeMenu.create.mock.calls[0][0].items[2];
+    expect(submenu.text).toBe("액세서리 · 산타 모자");
+    expect(submenu.items.map((item: { text?: string; item?: string }) => item.text ?? item.item)).toEqual(["벗기기", "Separator", "귀마개", "꿀벌 날개"]);
+    submenu.items[0].action();
     expect(onAccessoryChange).toHaveBeenLastCalledWith(null);
+    submenu.items[3].action();
+    expect(onAccessoryChange).toHaveBeenLastCalledWith("bee-wings");
 
-    await openNativePetModeMenu(actions, { language: "en", accessory: { id: "santa-hat", worn: false } });
-    items = nativeMenu.create.mock.calls[1][0].items;
-    expect(items[2].text).toBe("Put On Santa Hat");
-    items[2].action();
+    await openNativePetModeMenu(actions, { language: "en", accessory: { shown: null, available } });
+    submenu = nativeMenu.create.mock.calls[1][0].items[2];
+    expect(submenu.text).toBe("Accessory · None");
+    expect(submenu.items.map((item: { text: string }) => item.text)).toEqual(["Santa hat", "Earmuffs", "Bee wings"]);
+    submenu.items[0].action();
     expect(onAccessoryChange).toHaveBeenLastCalledWith("santa-hat");
 
-    // Out of season the menu keeps its usual shape.
+    // Without anything to wear the menu keeps its usual shape.
     await openNativePetModeMenu(actions, { language: "en", accessory: null });
     expect(nativeMenu.create.mock.calls[2][0].items[2].item).toBe("Separator");
   });

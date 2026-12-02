@@ -49,5 +49,12 @@ describe("pet accessory analytics", () => {
     });
     expect(analytics.event).toHaveBeenLastCalledWith("pet_accessory_changed", { item: "santa-hat", worn: false, source: "menu" });
     expect(analytics.event).toHaveBeenCalledTimes(2);
+
+    // Taking off an everyday item reports that item, not the season's.
+    vi.setSystemTime(new Date(2026, 11, 3, 13));
+    act(() => savePetAccessory("bee-wings", "settings"));
+    vi.setSystemTime(new Date(2026, 11, 3, 14));
+    act(() => savePetAccessory(null, "settings"));
+    expect(analytics.event).toHaveBeenLastCalledWith("pet_accessory_changed", { item: "bee-wings", worn: false, source: "settings" });
   });
 });
