@@ -821,3 +821,15 @@
   border-radius: var(--radius-pill);
   color: var(--text-faint);
 }
+
+/* ---- The Calendar header's reopen button ---- */
+
+.morning-brief__header-button {
+  position: relative;
+}
+
+.morning-brief__header-dot {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+}

@@ -8,6 +8,8 @@ type DashboardPageHeaderProps = {
   readonly dateNavigator: ReactNode;
   readonly periodToggle?: ReactNode;
   readonly deviceSelect?: ReactNode;
+  /** The morning brief's reopen button, for people who get the brief. */
+  readonly briefButton?: ReactNode;
   readonly focusDuration: string | null;
 };
 
@@ -17,6 +19,7 @@ export function DashboardPageHeader({
   dateNavigator,
   periodToggle,
   deviceSelect,
+  briefButton,
   focusDuration,
 }: DashboardPageHeaderProps) {
   const { effectiveLanguage, t } = useLocalization();
@@ -51,6 +54,7 @@ export function DashboardPageHeader({
           </div>
         </div>
         <div className={`dashboard-page-head__side${periodToggle ? " dashboard-page-head__side--period-toggle" : ""}${deviceSelect ? " dashboard-page-head__side--device-select" : ""}`}>
+          {briefButton}
           {periodToggle}
           {deviceSelect}
           {dateNavigator}

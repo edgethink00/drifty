@@ -764,7 +764,7 @@ const LazyChatNavItem = lazy(async () => ({ default: (await import("./features/c
 // Work memory (macOS): the work wiki with a graph of its pages. Browser review uses synthetic data.
 const LazyMemoryPage = lazy(async () => ({ default: (await import("./features/memory/MemoryPage")).MemoryPage }));
 const LazyMemoryNavItem = lazy(async () => ({ default: (await import("./features/memory/MemoryPage")).MemoryNavItem }));
-const LazyMorningBriefNavItem = lazy(async () => ({ default: (await import("./features/morning-brief/MorningBriefDialog")).MorningBriefNavItem }));
+const LazyMorningBriefHeaderButton = lazy(async () => ({ default: (await import("./features/morning-brief/MorningBriefDialog")).MorningBriefHeaderButton }));
 const LazyMorningBriefDialog = lazy(async () => ({ default: (await import("./features/morning-brief/MorningBriefDialog")).MorningBriefDialog }));
 const LazyMemorySettings = lazy(async () => ({ default: (await import("./features/settings/MemorySettings")).MemorySettings }));
 const DayNoteDevBarPreview = import.meta.env.DEV
@@ -1869,7 +1869,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [achievementDialog, setAchievementDialog] = useState<{ readonly ids: readonly AchievementId[]; readonly firstLook: boolean; readonly apps: readonly string[] } | null>(null);
   const [achievementSheetShownDay, setAchievementSheetShownDay] = useState<string | null>(null);
   /** The morning brief ("Pick up next"), opened by itself once a morning or from the sidebar. */
-  const [morningBriefOpen, setMorningBriefOpen] = useState<"automatic" | "sidebar" | null>(null);
+  const [morningBriefOpen, setMorningBriefOpen] = useState<"automatic" | "header" | null>(null);
   const [insightsTabRequest, setInsightsTabRequest] = useState<InsightsTabRequest | null>(null);
   /** The Pro sheet opened on its own after a trial ended (reported as trial_end_sheet). */
   const [trialEndSheetAuto, setTrialEndSheetAuto] = useState(false);
@@ -11879,8 +11879,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [morningBriefCanOpen]);
   const openMorningBrief = useCallback(() => {
-    setMorningBriefOpen("sidebar");
-    morningBrief.markOpened("sidebar");
+    setMorningBriefOpen("header");
+    morningBrief.markOpened("header");
   }, [morningBrief]);
   useEffect(() => {
     if (activeTab === "trends" && insightsTabRequest) setInsightsTabRequest(null);
@@ -12435,9 +12435,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                   <LazyDayRecordNavItem active={dayRecordVisible} collapsed={isSidebarVisuallyCollapsed} onOpen={() => { setChatOpen(false); setMemoryOpen(false); setDayRecordOpen(true); }} />
                 ) : null}
                 {memoryClient ? <LazyMemoryNavItem active={memoryVisible} collapsed={isSidebarVisuallyCollapsed} onOpen={openMemoryPage} /> : null}
-                {morningBrief.available || morningBrief.state.consent === "on" ? (
-                  <LazyMorningBriefNavItem active={morningBriefOpen !== null} collapsed={isSidebarVisuallyCollapsed} unseen={morningBrief.autoOpen === "brief"} onOpen={openMorningBrief} />
-                ) : null}
                 <LazyChatNavItem active={chatVisible} collapsed={isSidebarVisuallyCollapsed} onOpen={() => { setDayRecordOpen(false); setMemoryOpen(false); setChatDraft(null); setChatOpen(true); }} />
               </Suspense>
             )}
@@ -12696,6 +12693,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             individualPricingQuote={individualPricingQuote}
             dashboardAiRecoveryState={upgradePlanModalOpen ? null : dashboardAiRecoveryState}
             dashboardDateNavigator={dashboardDateNavigator}
+            dashboardBriefButton={dashPeriod === "Today" && (morningBrief.available || morningBrief.state.consent === "on") ? (
+              <Suspense fallback={null}>
+                <LazyMorningBriefHeaderButton active={morningBriefOpen !== null} unseen={morningBrief.autoOpen === "brief"} onOpen={openMorningBrief} />
+              </Suspense>
+            ) : null}
             dashboardReplay={dashboardReplay}
             dashboardActivityActionsEnabled={dashboardActivityActionsEnabled}
             dashPeriod={dashPeriod}

@@ -118,7 +118,7 @@ export type MorningBriefController = {
   readonly retry: () => void;
   /** Records the default-on note as read, so it shows once. */
   readonly dismissNotice: () => void;
-  readonly markOpened: (source: "automatic" | "sidebar") => void;
+  readonly markOpened: (source: "automatic" | "header") => void;
   readonly setFeedback: (day: string, position: number, feedback: BriefFeedback | null) => void;
   readonly reportCopy: (position: number) => void;
   readonly reportWhy: (position: number) => void;

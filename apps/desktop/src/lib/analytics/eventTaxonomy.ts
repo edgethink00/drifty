@@ -45,7 +45,7 @@ export const MORNING_BRIEF_ACTIONS = [
   "generated", "failed", "opened", "intro_enabled", "intro_later", "turned_off",
   "marked_useful", "marked_not_useful", "marked_done", "prompt_copied", "why_opened",
 ] as const;
-export const MORNING_BRIEF_SOURCES = ["automatic", "sidebar"] as const;
+export const MORNING_BRIEF_SOURCES = ["automatic", "header"] as const;
 export const MORNING_BRIEF_PROVIDERS = ["codex", "claude"] as const;
 export const MORNING_BRIEF_POSITIONS = ["1", "2", "3", "4", "5"] as const;
 export const MORNING_BRIEF_ERRORS = ["no_threads", "not_installed", "authentication", "rate_limited", "timeout", "invalid_response", "unavailable"] as const;

@@ -231,8 +231,8 @@ export function MorningBriefDialog({ controller, onClose }: MorningBriefDialogPr
   );
 }
 
-export function MorningBriefNavItem({ collapsed, active, unseen, onOpen }: {
-  readonly collapsed: boolean;
+/** Reopens today's list from the Calendar header, like Dayflow's sun button on its Timeline. */
+export function MorningBriefHeaderButton({ active, unseen, onOpen }: {
   readonly active: boolean;
   readonly unseen: boolean;
   readonly onOpen: () => void;
@@ -240,18 +240,22 @@ export function MorningBriefNavItem({ collapsed, active, unseen, onOpen }: {
   const { t } = useLocalization();
   const label = t("brief.nav");
   return (
-    <button type="button" className={"nav-item" + (active ? " active" : "")} aria-description={t("common.beta")} onClick={onOpen}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={18} height={18} aria-hidden="true">
+    <button
+      type="button"
+      className="app-btn app-btn--secondary app-btn--header-action app-btn--icon morning-brief__header-button"
+      aria-label={label}
+      aria-pressed={active}
+      title={label}
+      onClick={onOpen}
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={16} height={16} aria-hidden="true">
         <path d="M3 18h18" />
         <path d="M7 18a5 5 0 0 1 10 0" />
         <path d="M12 6v3" />
         <path d="m5.6 10.6 1.4 1.4" />
         <path d="m18.4 10.6-1.4 1.4" />
       </svg>
-      <span>{label}</span>
-      {unseen ? <span className="morning-brief__dot" aria-hidden="true" /> : null}
-      <span className="status-badge status-badge--beta nav-item__badge" aria-hidden="true">{t("common.beta")}</span>
-      {collapsed ? <span className="nav-item__hover-label" aria-hidden="true">{label}</span> : null}
+      {unseen ? <span className="morning-brief__dot morning-brief__header-dot" aria-hidden="true" /> : null}
     </button>
   );
 }
