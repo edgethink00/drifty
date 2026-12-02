@@ -960,6 +960,15 @@ impl ScreenContextService {
             .get_or_insert_with(CaptureRecovery::default);
     }
 
+    /// A grant seen in the main process only brings the helper's own
+    /// read-only recheck forward. It never clears the permission refusal.
+    pub fn recheck_accessibility_after_restore(&self, granted: bool) -> bool {
+        let mut state = lock(&self.shared);
+        state.recovery.as_mut().is_some_and(|recovery| {
+            recovery.check_restored_accessibility(Instant::now(), granted)
+        })
+    }
+
     pub fn request_sample(&self) -> bool {
         let mut state = lock(&self.shared);
         if state.closed

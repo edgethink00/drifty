@@ -28,6 +28,9 @@ pub(super) struct CaptureRecovery {
     retry_at: Option<Instant>,
     failures: usize,
     permission_checks: usize,
+    // When the main app sees a grant, permit one prompt-free recheck by the
+    // helper. If they disagree, preserve the regular permission retry budget.
+    accessibility_restore_checked: bool,
 }
 
 impl CaptureRecovery {
@@ -64,6 +67,22 @@ impl CaptureRecovery {
         if self.retry_at.is_some_and(|due| due > now) {
             self.retry_at = Some(now);
         }
+    }
+
+    pub(super) fn check_restored_accessibility(&mut self, now: Instant, granted: bool) -> bool {
+        if self.status != Some(CaptureRecoveryStatus::Accessibility) {
+            return false;
+        }
+        if !granted {
+            self.accessibility_restore_checked = false;
+            return false;
+        }
+        if self.accessibility_restore_checked {
+            return false;
+        }
+        self.accessibility_restore_checked = true;
+        self.recheck_on_activation(now);
+        true
     }
 
     pub(super) fn observe_permission_check(
@@ -285,7 +304,29 @@ mod tests {
         ) -> Result<NativeCapture, CaptureFailure> {
             match self.0.fetch_add(1, Ordering::Relaxed) {
                 0 => Err(CaptureFailure::AccessibilityPermission),
-                _ => Err(CaptureFailure::Excluded),
+                _ => {
+                    let now = unix_millis().unwrap();
+                    let evidence = crate::tests::evidence(now);
+                    let facts = crate::SurfaceFacts {
+                        identity: evidence.surface,
+                        permission: true,
+                        foreground: true,
+                        interactive: true,
+                        protected: false,
+                        visibility: crate::Visibility::Visible,
+                        privacy: crate::Privacy::NotBrowser,
+                        app_name: None,
+                    };
+                    Ok(NativeCapture {
+                        before: facts.clone(),
+                        after: facts,
+                        observed_at_ms: now,
+                        text: crate::TextEvidence::not_requested(),
+                        frame: evidence.frame,
+                        activity_hint: None,
+                        site_admitted: false,
+                    })
+                }
             }
         }
     }
@@ -296,13 +337,23 @@ mod tests {
         assert!(service.request_sample());
         wait_for(|| service.status().recovery == Some(CaptureRecoveryStatus::Accessibility));
         assert!(!service.request_sample());
-        make_retry_due(&service);
-        service.set_capture_suspended(true).unwrap();
+        assert!(!service.recheck_accessibility_after_restore(false));
         assert!(!service.request_sample());
-        service.set_capture_suspended(false).unwrap();
+        assert!(service.recheck_accessibility_after_restore(true));
+        assert_eq!(
+            service.status().recovery,
+            Some(CaptureRecoveryStatus::Accessibility)
+        );
         assert!(service.request_sample());
-        wait_for(|| service.status().last_failure == Some(CaptureFailure::Excluded));
-        assert_eq!(service.status().recovery, None);
+        wait_for(|| service.status().accepted == 1);
+        let resumed = service.status();
+        assert_eq!(resumed.recovery, None);
+        assert_eq!(resumed.dropped, 1);
+        assert_eq!(resumed.last_failure, None);
+        assert_eq!(
+            resumed.last_drop.unwrap().reason,
+            CaptureFailure::AccessibilityPermission
+        );
     }
 
     struct LateCapture {
@@ -370,6 +421,47 @@ mod tests {
         );
         assert!(!recovery.allows_request(now + PERMISSION_RECHECK_LIMIT - Duration::from_millis(1)));
         assert!(recovery.allows_request(now + PERMISSION_RECHECK_LIMIT));
+    }
+
+    #[test]
+    fn accessibility_grant_advances_one_helper_check_without_granting_capture() {
+        let mut recovery = CaptureRecovery::default();
+        let now = Instant::now();
+        recovery.observe(now, Err(CaptureFailure::AccessibilityPermission));
+        recovery.permission_checks = PERMISSION_RECHECK_DELAYS.len();
+        recovery.wait_for_permission(now, CaptureRecoveryStatus::Accessibility);
+        let retry = now + Duration::from_secs(2);
+
+        assert!(!recovery.allows_request(retry));
+        assert!(!recovery.check_restored_accessibility(retry, false));
+        assert!(!recovery.allows_request(retry));
+        assert!(recovery.check_restored_accessibility(retry, true));
+        assert!(recovery.allows_request(retry));
+        assert!(recovery.checking_permission());
+
+        // A helper refusal still sets the normal backoff even if the app
+        // continues to see the grant.
+        recovery.observe_permission_check(retry, Err(CaptureFailure::AccessibilityPermission));
+        assert!(!recovery.check_restored_accessibility(retry, true));
+        assert!(
+            !recovery.allows_request(retry + PERMISSION_RECHECK_LIMIT - Duration::from_millis(1))
+        );
+        assert!(!recovery.check_restored_accessibility(retry, false));
+        assert!(recovery.check_restored_accessibility(retry, true));
+        assert!(recovery.checking_permission());
+        recovery.observe_permission_check(retry, Ok(()));
+        assert_eq!(recovery.status(), None);
+    }
+
+    #[test]
+    fn accessibility_grant_does_not_advance_other_recovery_modes() {
+        let now = Instant::now();
+        for cause in [CaptureFailure::Permission, CaptureFailure::CaptureService] {
+            let mut recovery = CaptureRecovery::default();
+            recovery.observe(now, Err(cause));
+            assert!(!recovery.check_restored_accessibility(now, true));
+            assert!(!recovery.allows_request(now));
+        }
     }
 
     #[test]
