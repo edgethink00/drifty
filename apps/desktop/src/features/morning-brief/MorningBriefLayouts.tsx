@@ -5,9 +5,10 @@ import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { BriefHeader, Evidence, FeedbackButtons, MorningCat, PromptBox, SourceChip, useCopy } from "./MorningBriefParts";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import type { BriefDay, BriefItem } from "./briefTypes";
+import { BRIEF_V2_LAYOUTS, BriefV2View } from "./MorningBriefV2";
 
 /** Review candidates for the brief's list. Dev server only (?briefLayout=); production shows the sheet. */
-export const BRIEF_LAYOUTS = ["sheet", "deck", "letter", "timeline", "drawer", "chat", "list", "gallery"] as const;
+export const BRIEF_LAYOUTS = ["sheet", "deck", "letter", "timeline", "drawer", "chat", "list", "gallery", ...BRIEF_V2_LAYOUTS] as const;
 export type BriefLayout = (typeof BRIEF_LAYOUTS)[number];
 
 export function resolveBriefLayout(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefLayout {
@@ -507,5 +508,6 @@ export function BriefLayoutView({ layout, ...props }: BriefLayoutProps & { reado
     case "chat": return <ChatLayout {...props} />;
     case "list": return <ListLayout {...props} />;
     case "gallery": return <GalleryLayout {...props} />;
+    default: return <BriefV2View layout={layout} {...props} />;
   }
 }
