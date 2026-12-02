@@ -7,9 +7,9 @@ import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { localeForDisplayLanguage } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { ScreenContextClient } from "./screenContextClient";
-import { decodeScreenDeletion, decodeScreenDetail, decodeScreenStatus } from "./screenContextWire";
+import { decodeScreenDeletion, decodeScreenStatus } from "./screenContextWire";
 import { loadScreenEvidenceRows, type ScreenEvidenceRow, type ScreenEvidenceSource } from "./useScreenEvidenceRows";
-import { useScreenFrameCache } from "./screenFrameCache";
+import { readReplayFrame, useScreenFrameCache } from "./screenFrameCache";
 import { cyclePlaybackSpeed, readPlaybackSpeed, screenHoldSeconds, usePlaybackClock, type ScreenPlaybackSpeed } from "./screenPlayback";
 import { PauseIcon, PlayIcon } from "./ScreenPlaybackIcons";
 import "../../styles/modal-chrome.css";
@@ -82,17 +82,22 @@ export function ScreenReplayViewer({ client, source, title, subtitle, initialRec
   }, [snapshot.generation]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; listRequest.current += 1; readRequest.current += 1; if (readTimer.current) clearTimeout(readTimer.current); }; }, []);
 
-  const read = useCallback(async (recordId: string) => {
+  const read = useCallback(async (frame: ScreenEvidenceRow) => {
     const issued = ++readRequest.current; setReading(true); setFailed(false);
+    const current = () => alive.current && issued === readRequest.current;
+    const activity = sourceRef.current;
     try {
-      await client.consume("screen_context_read_evidence", { recordId, includeFrame: true, ...(sourceRef.current.kind === "activity" ? sourceRef.current.selection : {}) }, decodeScreenDetail, (value, generation) => {
-        if (alive.current && issued === readRequest.current) setDetail({ value, generation });
+      await readReplayFrame(client, frame, activity.kind === "activity" ? activity.selection : undefined, () => current() && !playingRef.current, (value, generation) => {
+        if (current()) setDetail({ value, generation });
       });
-    } catch { if (alive.current && issued === readRequest.current) setFailed(true); }
-    finally { if (alive.current && issued === readRequest.current) setReading(false); }
+    } catch { if (current()) setFailed(true); }
+    finally { if (current()) setReading(false); }
   }, [client]);
   const load = useCallback(async (preferId: string | null) => {
     const issued = ++listRequest.current; setLoading(true); setFailed(false);
+    readRequest.current += 1;
+    if (readTimer.current) clearTimeout(readTimer.current);
+    setReading(false);
     try {
       await loadScreenEvidenceRows(client, sourceRef.current, (value, generation) => {
         if (!alive.current || issued !== listRequest.current) return;
@@ -100,7 +105,7 @@ export function ScreenReplayViewer({ client, source, title, subtitle, initialRec
         const preferred = preferId ? value.findIndex((row) => row.id === preferId) : -1;
         const next = preferred >= 0 ? preferred : sourceRef.current.kind === "recent" ? value.length - 1 : 0;
         setIndex(Math.max(0, next));
-        if (value[next]) void read(value[next].id); else setDetail(null);
+        if (value[next]) void read(value[next]); else setDetail(null);
       });
     } catch { if (alive.current && issued === listRequest.current) setFailed(true); }
     finally { if (alive.current && issued === listRequest.current) setLoading(false); }
@@ -148,15 +153,14 @@ export function ScreenReplayViewer({ client, source, title, subtitle, initialRec
   usePlaybackClock({ playing: playing && !busy && !confirmDelete, speed, holdSeconds, index, count: visibleRows?.length ?? 0,
     onStep: (next) => { setIndex(next); setDeleted(false); }, onEnd: () => setPlaying(false) });
   useEffect(() => {
-    if (!playing || !visibleRows) return;
-    cache.want(visibleRows.slice(index, index + PREFETCH_AHEAD + 1).map((row) => row.id));
+    cache.want(playing && visibleRows ? visibleRows.slice(index, index + PREFETCH_AHEAD + 1) : []);
   }, [cache, playing, visibleRows, index]);
   // Once a replay stops, the screen it stopped on is read in full (with its text).
   const wasPlaying = useRef(false);
   useEffect(() => {
-    if (wasPlaying.current && !playing && currentId) void read(currentId);
+    if (wasPlaying.current && !playing && current) void read(current);
     wasPlaying.current = playing;
-  }, [playing, currentId, read]);
+  }, [playing, current, read]);
   useEffect(() => { if (currentId) onRecordChange?.(currentId); }, [currentId, onRecordChange]);
   useEffect(() => {
     const expiries = [...(rows?.value.map((row) => row.expiresAtMs) ?? []), ...(detail?.value ? [detail.value.expiresAtMs] : [])];
@@ -170,8 +174,12 @@ export function ScreenReplayViewer({ client, source, title, subtitle, initialRec
     setIndex(next); setDeleted(false);
     if (readTimer.current) clearTimeout(readTimer.current);
     if (playingRef.current) return;
-    const id = visibleRows[next].id;
-    readTimer.current = setTimeout(() => { void read(id); }, 120);
+    readRequest.current += 1;
+    const frame = visibleRows[next];
+    const generation = snapshot.generation;
+    readTimer.current = setTimeout(() => {
+      if (client.canDisplay(generation)) void read(frame);
+    }, 120);
   };
   const ko = effectiveLanguage.startsWith("ko");
   const forgetMemory = async () => {

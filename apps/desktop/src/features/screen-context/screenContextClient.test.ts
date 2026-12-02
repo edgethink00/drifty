@@ -25,6 +25,19 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
 
 describe("local screen evidence account lifetime", () => {
+  it("never invokes a deferred frame read after its expected generation becomes stale", async () => {
+    const { client, invoke } = clientWith(async () => ({ leaseId: leaseA, value: "OWNED" }));
+    await client.connect();
+    const generation = client.getSnapshot().generation;
+    const accept = vi.fn();
+    const read = client.consume("screen_context_read_evidence", {}, (value) => value, accept, generation);
+    client.clearVisibleEvidence(generation);
+    await expect(read).rejects.toThrow("screen_context_account_changed");
+    expect(invoke.mock.calls.some(([command]) => command === "screen_context_read_evidence")).toBe(false);
+    expect(accept).not.toHaveBeenCalled();
+    client.dispose();
+  });
+
   it("keeps the current capability and visible generation through verified periodic renewal", async () => {
     const { client, invoke } = clientWith(async () => ({ leaseId: leaseA, value: "OWNED" }));
     await client.connect();
