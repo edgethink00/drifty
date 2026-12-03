@@ -42,14 +42,16 @@ describe("renderAchievementShareSvg", () => {
     expect(Number(address[2])).toBeGreaterThan(1000);
   });
 
-  it("tints the ground with the medal's colour, light or dark", () => {
+  it("tints the ground with the medal's colour so it stands off the share stage, light or dark", () => {
     const ground = (svg: string) => /id="ground"[^>]*><stop offset="0" stop-color="rgb\((\d+),(\d+),(\d+)\)"/.exec(svg)!.slice(1).map(Number);
     const [dr, , db] = ground(renderAchievementShareSvg(base));
     const [lr, lg, lb] = ground(renderAchievementShareSvg({ ...base, theme: "light" }));
-    expect(Math.max(dr!, db!)).toBeLessThan(60);
-    expect(Math.min(lr!, lg!, lb!)).toBeGreaterThan(200);
+    // Dark stays dark under light text; light stays light under dark text.
+    expect(Math.max(dr!, db!)).toBeLessThan(100);
+    expect(Math.min(lr!, lg!, lb!)).toBeGreaterThan(180);
     expect(db!).toBeGreaterThan(dr!);
-    expect(lb!).toBeGreaterThanOrEqual(lr!);
+    // The share dialog's stage is a neutral grey (#e9e8e2); the ice-blue medal pulls the light ground clearly off it.
+    expect(lb! - lr!).toBeGreaterThan(12);
   });
 
   it("leaves out what is not known and escapes what it prints", () => {
