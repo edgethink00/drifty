@@ -360,7 +360,7 @@
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: var(--space-2);
   margin-top: var(--space-5);
   animation: c15-enter 220ms var(--ease-out-quart) 300ms both;

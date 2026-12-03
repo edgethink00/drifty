@@ -219,7 +219,7 @@ function FirstLook({ ordered, apps, titleId }: { readonly ordered: readonly Achi
   );
 }
 
-export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, allItems, today, onOpenDay, onClose, onView }: AchievementLayoutCardProps) {
+export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, allItems, today, onOpenDay, onView }: AchievementLayoutCardProps) {
   const { t } = useLocalization();
   const total = ordered.length + apps.length;
   return (
@@ -228,8 +228,8 @@ export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, a
         : total > 1 ? <Several lead={lead} others={others} apps={apps} titleId={titleId} today={today} onOpenDay={onOpenDay} />
           : lead ? <Single lead={lead} titleId={titleId} allItems={allItems} today={today} onOpenDay={onOpenDay} />
             : apps[0] ? <AppSingle arrival={apps[0]} titleId={titleId} /> : null}
+      {/* One way on: the corner ×, Escape and a click outside already close the card, so it carries no second Close. */}
       <div className="c15-card__actions">
-        <button type="button" className="modal-btn modal-btn--ghost" onClick={onClose}>{t("achievements.dialog.close")}</button>
         <button type="button" className="modal-btn modal-btn--primary" onClick={onView}>{t("achievements.dialog.view")}</button>
       </div>
     </>
