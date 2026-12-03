@@ -261,7 +261,6 @@ export function TeamOverviewView({
   const selfPreview = viewerRole === "member" && memberPolicy !== null && selfView === "preview";
 
   const focusAlone = teamFocus ? <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={false} /> : null;
-  const focusAlonePanels = focusAlone ? <div className="team-focus__panels team-focus__panels--single">{focusAlone}</div> : null;
   const noProjectsPanels = noProjectsView === "card" ? (
     <div className={"team-focus__panels" + (focusAlone ? "" : " team-focus__panels--single")}>
       {focusAlone}
@@ -275,10 +274,11 @@ export function TeamOverviewView({
       </div>
     ) : null
   ) : noProjectsView === "start" ? (
-    <>
+    // Beside shared focus the steps take the project panel's place, as A's card does; alone they take the row.
+    <div className={"team-focus__panels" + (focusAlone ? "" : " team-focus__panels--single")}>
+      {focusAlone}
       <TeamGettingStarted projectCount={0} memberCount={model.memberCount} onInvite={onInvite} onProjects={() => onCreateProject?.()} />
-      {focusAlonePanels}
-    </>
+    </div>
   ) : null;
 
   const panels = noProjectsView !== "current" ? noProjectsPanels : (!totalsHidden && showByDay ? (
