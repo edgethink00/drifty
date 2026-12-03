@@ -1502,6 +1502,11 @@ export function TeamWorkspace({
             focusNote={focusNote}
             privacyNoteShown={!teamPolicy}
             crumbsInTitle={pathInTitle}
+            onCreateProject={() => {
+              setProjectCreateSignal((count) => count + 1);
+              goToView("projects");
+            }}
+            onInvite={canInvite ? () => setInviteOpen(true) : undefined}
           />
         ) : subView === "dashboards" ? (
           <TeamDashboardsView

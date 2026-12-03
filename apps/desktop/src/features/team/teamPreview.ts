@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import { shiftIsoDate } from "@drifty/domain";
 
 import { logicalTodayIsoDate } from "../../lib/formatting";
+import { getUserOnboardingStorageKey } from "../onboarding/onboardingState";
 import { getTeamFocusWindow } from "./teamAggregate";
 import type { TeamFocusDataset } from "./teamFocusModel";
 import { DEFAULT_TEAM_RECORDING_SCHEDULE, type TeamSharingScope, type TeamTrackingPolicy } from "./teamSharingScope";
@@ -17,6 +18,7 @@ import {
 } from "./teamSharingPolicy";
 import {
   DEFAULT_TEAM_PREVIEW_SCENARIO,
+  TEAM_NO_PROJECTS,
   buildTeamPreviewFixture,
   parseTeamPreviewScenario,
   teamPreviewScenarioKey,
@@ -43,6 +45,38 @@ export const TEAM_PREVIEW_STORAGE_KEY = "drifty.dev.teamPreview";
 
 export function isTeamQaMockEnabled(): boolean {
   return Boolean(import.meta.env.DEV) && import.meta.env.VITE_TEAM_QA_MOCK === "1";
+}
+
+/**
+ * Review links on the mock dev server name a scenario and a candidate in the
+ * address (?team=unstarted&teamScope=projects&teamNoProjects=card), so a
+ * reviewer's browser opens on that Team screen with no setup. Release builds
+ * never read them.
+ */
+export function isTeamReviewLink(search: string): boolean {
+  return isTeamQaMockEnabled() && new URLSearchParams(search).has("team");
+}
+
+export function applyTeamReviewLink(search: string): void {
+  if (!isTeamReviewLink(search)) return;
+  const params = new URLSearchParams(search);
+  const scenario = parseTeamPreviewScenario({
+    ...DEFAULT_TEAM_PREVIEW_SCENARIO,
+    scale: params.get("team"),
+    scope: params.get("teamScope") ?? DEFAULT_TEAM_PREVIEW_SCENARIO.scope,
+  });
+  if (scenario) persistTeamPreviewScenario(scenario);
+  const candidate = TEAM_NO_PROJECTS.options.find((option) => option.id === params.get("teamNoProjects"));
+  if (candidate) TEAM_NO_PROJECTS.write(candidate.id);
+  // A fresh browser would open on onboarding; a review link goes straight to the screen under review.
+  try {
+    const key = getUserOnboardingStorageKey("local");
+    if (!window.localStorage.getItem(key)) {
+      window.localStorage.setItem(key, JSON.stringify({ version: 2, completed: true, displayName: "Review", completedAt: new Date().toISOString() }));
+    }
+  } catch {
+    // Onboarding then shows as usual.
+  }
 }
 
 export function resolveInitialTeamPreviewScenario(): TeamPreviewScenario | null {

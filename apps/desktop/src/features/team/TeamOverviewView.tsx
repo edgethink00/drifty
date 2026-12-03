@@ -20,7 +20,9 @@ import {
 import { SettingsSelect } from "../settings/SettingsSelect";
 import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfShare";
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
-import { TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
+import { TEAM_MEMBER_TOOLS, TEAM_NO_PROJECTS, type TeamMemberSelfView } from "./teamPreviewScenarios";
+import { TeamGettingStarted } from "./TeamGettingStarted";
+import { TeamNoProjectsCard, TeamNoProjectsLine } from "./TeamNoProjects";
 
 export type TeamOverviewViewProps = {
   readonly teamName: string;
@@ -81,6 +83,10 @@ export type TeamOverviewViewProps = {
   readonly privacyNoteShown?: boolean;
   /** Decision candidates B and C: the page title holds the path, so the small one above the headline goes. */
   readonly crumbsInTitle?: boolean;
+  /** Opens the team's first project; offered while the team has none. */
+  readonly onCreateProject?: () => void;
+  /** Opens the invite dialog, for a seat that may invite. */
+  readonly onInvite?: () => void;
 };
 
 /**
@@ -106,7 +112,7 @@ export function TeamOverviewView({
   projectPanel = "donut",
   summaryHidden = false,
   projectsShared = true,
-  memberProjectFigure = true,
+  memberProjectFigure: memberProjectFigureProp = true,
   peopleHidden = false,
   scopeLine = null,
   organizationReachable = true,
@@ -119,6 +125,8 @@ export function TeamOverviewView({
   focusNote = null,
   privacyNoteShown = true,
   crumbsInTitle = false,
+  onCreateProject,
+  onInvite,
 }: TeamOverviewViewProps): JSX.Element {
   const { effectiveLanguage, t } = useLocalization();
   const [sort, setSort] = useState<TeamPeopleSort>("name");
@@ -134,6 +142,12 @@ export function TeamOverviewView({
   const AUTO_LIST_AFTER = 12;
   const teamFocus = scopeSharesTeamFocus(scope);
   const memberFocus = scopeSharesMemberFocus(scope);
+  // Under review (2026-12-03): a team with no project has no project time to chart, which read as a fault.
+  const noProjects = projectsShared && !pending && !summaryHidden && _projects.length === 0;
+  const noProjectsView = noProjects ? TEAM_NO_PROJECTS.read() : "current";
+  // Without focus every figure is project time, all zero until a project exists; the candidates leave the zeros out.
+  const hideProjectZeros = noProjectsView !== "current" && !teamFocus;
+  const memberProjectFigure = memberProjectFigureProp && !hideProjectZeros;
   const [membersLayout, setMembersLayout] = useState<TeamMembersLayout>(readTeamMembersLayout);
   const chooseLayout = (next: TeamMembersLayout) => {
     setMembersLayout(next);
@@ -235,7 +249,26 @@ export function TeamOverviewView({
   // A member's own part: what their managers see of them (candidate A), or their card with one line (B).
   const selfPreview = viewerRole === "member" && memberPolicy !== null && selfView === "preview";
 
-  const panels = !totalsHidden && showByDay ? (
+  const focusAlone = teamFocus ? <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={false} /> : null;
+  const focusAlonePanels = focusAlone ? <div className="team-focus__panels team-focus__panels--single">{focusAlone}</div> : null;
+  const noProjectsPanels = noProjectsView === "card" ? (
+    <div className={"team-focus__panels" + (focusAlone ? "" : " team-focus__panels--single")}>
+      {focusAlone}
+      <TeamNoProjectsCard onCreate={onCreateProject} />
+    </div>
+  ) : noProjectsView === "line" ? (
+    <>
+      <TeamNoProjectsLine text={t(teamFocus ? "team.noProjects.focusLine" : "team.noProjects.body")} onCreate={onCreateProject} />
+      {focusAlonePanels}
+    </>
+  ) : noProjectsView === "start" ? (
+    <>
+      <TeamGettingStarted projectCount={0} memberCount={model.memberCount} onInvite={onInvite} onProjects={() => onCreateProject?.()} />
+      {focusAlonePanels}
+    </>
+  ) : null;
+
+  const panels = noProjectsPanels ?? (!totalsHidden && showByDay ? (
     <div className={"team-focus__panels" + (projectsShared ? "" : " team-focus__panels--single")} aria-hidden={pending || undefined}>
       {pending ? (
         <>
@@ -261,7 +294,7 @@ export function TeamOverviewView({
         </>
       )}
     </div>
-  ) : null;
+  ) : null);
 
   // C puts the member's own page where the people would be; D gives it a tab and leaves the totals here.
   // E keeps a member's own records in the personal views, as Rize and RescueTime do: nothing of theirs here.
@@ -342,7 +375,8 @@ export function TeamOverviewView({
 
   return (
     <section className="team-focus" aria-label={t("team.focus.overviewAria")}>
-      <header className="team-focus__head">
+      {/* With no project and no focus, A and C carry the page's opening in their own card. */}
+      {hideProjectZeros && noProjectsView !== "line" && !showCrumbs && !scopeLine ? null : <header className="team-focus__head">
         {showCrumbs ? (
           <nav className="team-crumbs" aria-label={t("team.focus.crumbsAria")}>
             {organizationReachable ? <button type="button" className="team-crumbs__link" onClick={() => onOpenGroup(null)}>{teamName}</button> : (
@@ -367,6 +401,14 @@ export function TeamOverviewView({
           ) : scopeLine ? <p className="team-focus__scope">{scopeLine}</p> : null
         ) : pending ? (
           <div className="team-focus__headline" aria-hidden="true"><span className="team-overview-placeholder team-overview-placeholder--headline" /></div>
+        ) : hideProjectZeros ? (
+          noProjectsView === "line" ? (
+            <>
+              <TeamHeadline text={t("team.noProjects.title")} value="" />
+              <p className="team-focus__sub">{subline}</p>
+              {scopeLine ? <p className="team-focus__scope">{scopeLine}</p> : null}
+            </>
+          ) : scopeLine ? <p className="team-focus__scope">{scopeLine}</p> : null
         ) : (
           <>
             <TeamHeadline text={headline} value={headlineValue} />
@@ -375,7 +417,7 @@ export function TeamOverviewView({
           </>
         )}
         {pending ? <p className="team-focus__sub" role="status">{t("team.dashboard.loadingTime")}</p> : null}
-      </header>
+      </header>}
 
       {panels}
       {pending ? null : people}

@@ -37,6 +37,7 @@ import {
   TEAM_BOARD_GRID,
   TEAM_BOARD_RESIZE,
   TEAM_MEMBER_TOOLS,
+  TEAM_NO_PROJECTS,
   TEAM_BOARD_EDIT,
   TEAM_BOARD_FORK,
   TEAM_BOARD_NEW,
@@ -360,6 +361,7 @@ export function DevSettingsSection({
     boardResize: TEAM_BOARD_RESIZE.read(),
     hoursZone: TEAM_HOURS_ZONE.read(),
     memberTools: TEAM_MEMBER_TOOLS.read(),
+    noProjects: TEAM_NO_PROJECTS.read(),
     boardEdit: TEAM_BOARD_EDIT.read(),
     boardFork: TEAM_BOARD_FORK.read(),
     boardNew: TEAM_BOARD_NEW.read(),
@@ -926,6 +928,9 @@ export function DevSettingsSection({
                   </select>
                   <select className="settings-select dev-preview-select" aria-label="Team decision: member tools" value={teamDecisions.memberTools} onChange={(event) => { const next = TEAM_MEMBER_TOOLS.options.find((option) => option.id === event.target.value)?.id ?? "lean"; setTeamDecisions((current) => ({ ...current, memberTools: next })); TEAM_MEMBER_TOOLS.write(next); }}>
                     {TEAM_MEMBER_TOOLS.options.map((option) => <option key={option.id} value={option.id}>{option.label} — {option.detail}</option>)}
+                  </select>
+                  <select className="settings-select dev-preview-select" aria-label="Team decision: overview without projects" value={teamDecisions.noProjects} onChange={(event) => { const next = TEAM_NO_PROJECTS.options.find((option) => option.id === event.target.value)?.id ?? "current"; setTeamDecisions((current) => ({ ...current, noProjects: next })); TEAM_NO_PROJECTS.write(next); }}>
+                    {TEAM_NO_PROJECTS.options.map((option) => <option key={option.id} value={option.id}>{option.label} — {option.detail}</option>)}
                   </select>
                   <select className="settings-select dev-preview-select" aria-label="Team decision: dashboard editing" value={teamDecisions.boardEdit} onChange={(event) => { const next = TEAM_BOARD_EDIT.options.find((option) => option.id === event.target.value)?.id ?? "mode"; setTeamDecisions((current) => ({ ...current, boardEdit: next })); TEAM_BOARD_EDIT.write(next); }}>
                     {TEAM_BOARD_EDIT.options.map((option) => <option key={option.id} value={option.id}>{option.label} — {option.detail}</option>)}

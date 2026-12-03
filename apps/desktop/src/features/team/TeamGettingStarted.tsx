@@ -5,7 +5,10 @@ const CHECK = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeW
 
 export type TeamGettingStartedProps = {
   readonly projectCount: number;
-  readonly onInvite: () => void;
+  /** People in the team; past one, the invite step reads as done (candidate C for a team with no project). */
+  readonly memberCount?: number;
+  /** Absent for a seat that cannot invite; the step then has no button. */
+  readonly onInvite?: () => void;
   readonly onProjects: () => void;
 };
 
@@ -15,19 +18,20 @@ export type TeamGettingStartedProps = {
  * of a zero headline and empty charts (2026-10-25). The usual Overview returns
  * as soon as someone joins.
  */
-export function TeamGettingStarted({ projectCount, onInvite, onProjects }: TeamGettingStartedProps): JSX.Element {
+export function TeamGettingStarted({ projectCount, memberCount = 1, onInvite, onProjects }: TeamGettingStartedProps): JSX.Element {
   const { t } = useLocalization();
   const projectsDone = projectCount > 0;
+  const inviteDone = memberCount > 1;
   return (
     <TeamCard id="team-start-heading" title={t("team.start.title")} className="team-start">
       <ol className="team-start__steps">
-        <li className="team-start__step">
-          <span className="team-start__mark" aria-hidden="true">1</span>
+        <li className={"team-start__step" + (inviteDone ? " is-done" : "")}>
+          <span className="team-start__mark" aria-hidden="true">{inviteDone ? CHECK : "1"}</span>
           <span className="team-start__copy">
             <strong>{t("team.start.invite")}</strong>
-            <span>{t("team.start.inviteBody")}</span>
+            <span>{inviteDone ? t("team.start.inviteDone", { count: memberCount }) : t("team.start.inviteBody")}</span>
           </span>
-          <button type="button" className="app-btn app-btn--primary app-btn--compact" onClick={onInvite}>{t("team.nav.inviteTeammate")}</button>
+          {onInvite ? <button type="button" className={"app-btn app-btn--compact " + (inviteDone ? "app-btn--secondary" : "app-btn--primary")} onClick={onInvite}>{t("team.nav.inviteTeammate")}</button> : null}
         </li>
         <li className={"team-start__step" + (projectsDone ? " is-done" : "")}>
           <span className="team-start__mark" aria-hidden="true">{projectsDone ? CHECK : "2"}</span>
@@ -35,7 +39,7 @@ export function TeamGettingStarted({ projectCount, onInvite, onProjects }: TeamG
             <strong>{t("team.start.projects")}</strong>
             <span>{projectsDone ? t("team.start.projectsDone", { count: projectCount }) : t("team.start.projectsBody")}</span>
           </span>
-          <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={onProjects}>
+          <button type="button" className={"app-btn app-btn--compact " + (inviteDone && !projectsDone ? "app-btn--primary" : "app-btn--secondary")} onClick={onProjects}>
             {projectsDone ? t("team.start.projectsOpen") : t("team.start.projectsAction")}
           </button>
         </li>

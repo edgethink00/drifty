@@ -7446,3 +7446,79 @@ button.team-matrix__cell:disabled {
   font-size: var(--text-xs);
   line-height: 1.45;
 }
+
+/* A team with no project (under review 2026-12-03). Candidate A: one card in the panels' place. */
+.content--team .team-no-projects {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-2);
+  min-height: clamp(11rem, 18vw, 13.5rem);
+  margin-top: 0;
+  padding: var(--space-5) var(--space-4);
+  text-align: center;
+}
+
+.content--team .team-no-projects__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface-muted, color-mix(in srgb, var(--text) 5%, transparent));
+  color: var(--text-soft);
+}
+
+.content--team .team-no-projects__icon svg,
+.content--team .team-no-projects-line__icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.content--team .team-no-projects__title {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-md, 1rem);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.content--team .team-no-projects__body {
+  margin: 0 0 var(--space-2);
+  max-width: 34ch;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+/* Candidate B: one quiet line beside what the team does share. */
+.content--team .team-no-projects-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.content--team .team-no-projects-line__icon {
+  display: inline-grid;
+  color: var(--text-muted);
+}
+
+.content--team .team-no-projects-line__action {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent-strong);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.content--team .team-no-projects-line__action:hover {
+  text-decoration: underline;
+}
+
