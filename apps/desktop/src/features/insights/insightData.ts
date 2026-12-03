@@ -191,6 +191,14 @@ export interface InsightSourceLists {
   apps: InsightSourceItem[];
 }
 
+function classifyInsightSegments(segments: readonly ActivitySegment[], options?: ClassificationOptions) {
+  return segments.map((segment) => ({
+    segment,
+    start: Date.parse(segment.startedAt),
+    productivity: classifyActivity(segment, options).productivity,
+  }));
+}
+
 /** The Focus and Drift cards share the same classification pass and transitions. */
 export function buildInsightSourceLists(
   segments: ActivitySegment[],
@@ -198,12 +206,12 @@ export function buildInsightSourceLists(
 ): Record<ProductivityAnalysisKind, InsightSourceLists> {
   const focus: ActivitySegment[] = [];
   const drift: ActivitySegment[] = [];
-  for (const segment of segments) {
-    const { productivity } = classifyActivity(segment, options);
+  const classified = classifyInsightSegments(segments, options);
+  for (const { segment, productivity } of classified) {
     if (productivity === "focus") focus.push(segment);
     else if (productivity === "drift") drift.push(segment);
   }
-  const transitions = listFocusDriftTransitions(segments, options);
+  const transitions = findFocusDriftTransitions(classified);
   return {
     focus: buildInsightSourceList(focus, transitions, "focus"),
     drift: buildInsightSourceList(drift, transitions, "drift"),
@@ -249,15 +257,18 @@ export function listFocusDriftTransitions(
   segments: readonly ActivitySegment[],
   options?: ClassificationOptions,
 ): FocusDriftTransition[] {
+  return findFocusDriftTransitions(classifyInsightSegments(segments, options));
+}
+
+function findFocusDriftTransitions(segments: ReturnType<typeof classifyInsightSegments>): FocusDriftTransition[] {
   const transitions: FocusDriftTransition[] = [];
-  const sortedSegments = segments.map((segment) => ({ segment, start: Date.parse(segment.startedAt) }));
-  sortedSegments.sort((left, right) => left.start - right.start);
-  for (let index = 0; index < sortedSegments.length - 1; index += 1) {
-    const focus = sortedSegments[index].segment;
-    const drift = sortedSegments[index + 1].segment;
-    if (classifyActivity(focus, options).productivity !== "focus") continue;
-    if (classifyActivity(drift, options).productivity !== "drift") continue;
-    transitions.push({ focus, drift });
+  segments.sort((left, right) => left.start - right.start);
+  for (let index = 0; index < segments.length - 1; index += 1) {
+    const focus = segments[index];
+    const drift = segments[index + 1];
+    if (focus.productivity === "focus" && drift.productivity === "drift") {
+      transitions.push({ focus: focus.segment, drift: drift.segment });
+    }
   }
   return transitions;
 }
