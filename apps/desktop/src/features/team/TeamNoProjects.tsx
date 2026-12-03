@@ -4,52 +4,33 @@ import { TeamCard } from "./TeamFocusParts";
 /** Why the project panels have nothing to chart: no team project yet, or none of this period's time is in one. */
 export type TeamProjectGap = "noProjects" | "noTime";
 
-export const TEAM_PROJECT_GAP_COPY = {
-  noProjects: { title: "team.noProjects.title", body: "team.noProjects.body", focusLine: "team.noProjects.focusLine", action: "team.start.projectsAction" },
-  noTime: { title: "team.noTime.title", body: "team.noTime.body", focusLine: "team.noTime.focusLine", action: "team.start.projectsOpen" },
+const GAP_COPY = {
+  noProjects: { title: "team.noProjects.title", body: "team.noProjects.body", action: "team.start.projectsAction" },
+  noTime: { title: "team.noTime.title", body: "team.noTime.body", action: "team.start.projectsOpen" },
 } as const;
 
-type GapProps = {
+/**
+ * In the project panel's place while there is no project time to chart
+ * (owner decision 2026-12-03): the panel keeps its frame and title and says
+ * why, in the left-aligned empty state Classification uses, with one action.
+ * An empty ring and a repeated "no activity" line read as a fault.
+ */
+export function TeamNoProjectsCard({ gap, onCreate, onOpenProjects }: {
   readonly gap: TeamProjectGap;
   readonly onCreate?: () => void;
   readonly onOpenProjects?: () => void;
-};
-
-function useGapAction({ gap, onCreate, onOpenProjects }: GapProps) {
+}): JSX.Element {
   const { t } = useLocalization();
-  return gap === "noProjects"
-    ? onCreate ? { label: t("team.start.projectsAction"), run: onCreate } : null
-    : onOpenProjects ? { label: t("team.start.projectsOpen"), run: onOpenProjects } : null;
-}
-
-/**
- * Candidate A (and C once its steps are done): the project panel keeps its
- * frame and title and says why it has nothing to chart, in the left-aligned
- * empty state Classification uses, with one action.
- */
-export function TeamNoProjectsCard(props: GapProps): JSX.Element {
-  const { t } = useLocalization();
-  const action = useGapAction(props);
-  const copy = TEAM_PROJECT_GAP_COPY[props.gap];
+  const copy = GAP_COPY[gap];
+  const run = gap === "noProjects" ? onCreate : onOpenProjects;
   return (
     <TeamCard id="team-no-projects-heading" title={t("team.focus.workedOn")} className="team-no-projects">
       <div className="team-no-projects__body">
         <strong>{t(copy.title)}</strong>
         <p>{t(copy.body)}</p>
-        {action ? <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={action.run}>{action.label}</button> : null}
+        {run ? <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={run}>{t(copy.action)}</button> : null}
       </div>
     </TeamCard>
   );
 }
 
-/** Candidate B beside shared focus: a short note in the chart's own heading. */
-export function TeamNoProjectsHint(props: GapProps): JSX.Element {
-  const { t } = useLocalization();
-  const action = useGapAction(props);
-  return (
-    <span className="team-no-projects-hint">
-      <span>{t(TEAM_PROJECT_GAP_COPY[props.gap].focusLine)}</span>
-      {action ? <button type="button" className="team-no-projects-hint__action" onClick={action.run}>{action.label}</button> : null}
-    </span>
-  );
-}

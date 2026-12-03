@@ -237,15 +237,6 @@ export function writeTeamMemberPage(value: TeamMemberPageLayout): void {
  * first option is the default and is stored as nothing. Read only while a
  * preview scenario is active, so a live team never sees a candidate.
  */
-/**
- * Review links pin candidates for one window in memory, so several review
- * frames on the same origin can show different candidates side by side.
- */
-const TEAM_REVIEW_OVERRIDES = new Map<string, string>();
-export function setTeamReviewOverride(key: string, value: string): void {
-  TEAM_REVIEW_OVERRIDES.set(key, value);
-}
-
 function devCandidate<T extends string>(key: string, options: readonly TeamPreviewOption<T>[]) {
   const fallback = options[0]!.id;
   return {
@@ -253,8 +244,6 @@ function devCandidate<T extends string>(key: string, options: readonly TeamPrevi
     options,
     read(): T {
       if (typeof window === "undefined") return fallback;
-      const pinned = TEAM_REVIEW_OVERRIDES.get(key);
-      if (pinned !== undefined && options.some((option) => option.id === pinned)) return pinned as T;
       try {
         const value = window.localStorage.getItem(key);
         return options.some((option) => option.id === value) ? value as T : fallback;
@@ -378,45 +367,6 @@ export const TEAM_MEMBER_TOOLS = devCandidate<TeamMemberTools>("drifty.dev.teamM
   { id: "icon", label: "B · A search button and grid or list", detail: "Search opens from a button and closes when empty" },
   { id: "auto", label: "C · Search only", detail: "Cards up to twelve people, a list beyond, with no switch" },
   { id: "current", label: "D · As before", detail: "Search, sorting by name, focus or team, and grid or list" },
-]);
-
-/** Under review (2026-12-03): what the Overview shows while the team has no project. */
-export type TeamNoProjectsView = "current" | "card" | "line" | "start";
-export const TEAM_NO_PROJECTS = devCandidate<TeamNoProjectsView>("drifty.dev.teamNoProjects", [
-  { id: "current", label: "As before", detail: "Both project panels stay, each saying there is no project activity" },
-  { id: "card", label: "A · One card that says why", detail: "The project panels give way to one card: no team project yet, what one does, New project" },
-  { id: "line", label: "B · What there is, and one line", detail: "Shared focus by day stands alone; one line offers the first project" },
-  { id: "start", label: "C · Getting started continues", detail: "The new team's steps stay, joining checked, until a project exists" },
-]);
-
-/** Under review (2026-12-03), candidate C: how its steps look. */
-export type TeamStartDesign = "list" | "refined" | "next" | "progress";
-export const TEAM_START_DESIGN = devCandidate<TeamStartDesign>("drifty.dev.teamStartDesign", [
-  { id: "list", label: "As made", detail: "Numbered circles, one row per step, buttons at the far right" },
-  { id: "refined", label: "1 · Quiet list", detail: "Mono step numbers, the finished step muted, the next step's button under its text" },
-  { id: "next", label: "2 · The next step", detail: "Only what is left, in the empty-state type, with the finished step as one line" },
-  { id: "progress", label: "3 · Progress bar", detail: "A two-part bar and labels, then the next step" },
-]);
-
-/** Candidate C beside shared focus: which side the steps take. */
-/** Candidate C: two steps, or a third that waits for the first shared records and ends by itself. */
-export type TeamStartSteps = "three" | "two";
-export const TEAM_START_STEPS = devCandidate<TeamStartSteps>("drifty.dev.teamStartSteps", [
-  { id: "three", label: "Three steps", detail: "Invite, a project, then the first records, which end the steps when they arrive" },
-  { id: "two", label: "Two steps", detail: "Invite and a project; a period without project time takes A's card" },
-]);
-
-export type TeamStartPlace = "right" | "left";
-export const TEAM_START_PLACE = devCandidate<TeamStartPlace>("drifty.dev.teamStartPlace", [
-  { id: "right", label: "Right, in the project panel's place", detail: "The chart stays first; the project ring later takes the same place" },
-  { id: "left", label: "Left, first", detail: "The steps are read first; the chart moves right" },
-]);
-
-/** Candidate C: what sits beside the steps while focus is shared. */
-export type TeamStartCompanion = "focus" | "none";
-export const TEAM_START_COMPANION = devCandidate<TeamStartCompanion>("drifty.dev.teamStartCompanion", [
-  { id: "focus", label: "Team focus by day", detail: "As when a team shares no project time" },
-  { id: "none", label: "Nothing", detail: "The steps take the whole row" },
 ]);
 
 /** Decided 2026-10-25 (A): how a leader rearranges a board; the other candidates stay for comparison. */

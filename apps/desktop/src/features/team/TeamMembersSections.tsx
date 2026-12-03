@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type CSSProperties } from "react";
 
 import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
 import type { DisplayLanguage } from "../localization/languagePreference";
@@ -273,7 +273,7 @@ export function TeamPeopleList({ language, cards, groupCards, groups, sort, show
 }
 
 /* Team card, left: the container's time per day, stacked by project, on the shared chart */
-export function TeamFocusByDayPanel({ model, language, showProjects, aside }: { readonly model: TeamOverviewModel; readonly language: DisplayLanguage; readonly showProjects: boolean; readonly aside?: ReactNode }): JSX.Element {
+export function TeamFocusByDayPanel({ model, language, showProjects }: { readonly model: TeamOverviewModel; readonly language: DisplayLanguage; readonly showProjects: boolean }): JSX.Element {
   const { t } = useLocalization();
   const title = showProjects ? t("team.focus.projectByDay") : t("team.focus.byDay");
   // Project time covers all assigned recording time; it is independent of focus.
@@ -285,7 +285,7 @@ export function TeamFocusByDayPanel({ model, language, showProjects, aside }: { 
     : model.focusByDay.filter((point) => !point.isFuture).map((point) => ({ day: point.day, shares: [{ ...focusSeries, seconds: point.seconds }] }));
   const hasTime = days.some((entry) => entry.shares.some((share) => share.seconds > 0));
   return (
-    <TeamCard id="team-byday-heading" title={title} aside={aside} className="team-card--chart">
+    <TeamCard id="team-byday-heading" title={title} className="team-card--chart">
       {hasTime ? (
         <TeamTrendChart days={days} order={showProjects ? model.focusByProject : [focusSeries]} language={language} ariaLabel={title} unassignedLabel={t("team.focus.unassigned")} />
       ) : (
