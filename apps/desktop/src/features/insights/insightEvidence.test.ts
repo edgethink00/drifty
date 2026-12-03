@@ -97,6 +97,20 @@ describe("insight evidence", () => {
     expect(listFocusDriftTransitions([later, drift, focus])).toEqual([]);
   });
 
+  it("uses the same category preference for app totals and transition rows", () => {
+    const [code, drift] = segments;
+    const neutral = { ...code, classification: { ...code.classification!, source: "llm", productivity: "neutral" } } as const;
+    const input = [drift, neutral];
+    expect(buildInsightSourceLists(input).focus).toEqual({ topics: [], apps: [] });
+
+    const options = { categoryProductivity: { workspace: "focus" } } as const;
+    const lists = buildInsightSourceLists(input, options);
+    expect(lists.focus.apps).toMatchObject([{ label: "Code", seconds: code.durationSeconds }]);
+    expect(lists.focus.topics).toMatchObject([{ label: "Code", count: 1 }]);
+    expect(lists.drift.topics).toMatchObject([{ label: "youtube.com", count: 1 }]);
+    expect(listFocusDriftTransitions(input, options)).toEqual([{ focus: neutral, drift }]);
+  });
+
   it("merges a stretch on one page, lists newest first and groups by day", () => {
     const item = buildInsightSourceLists(segments).drift.apps.find((entry) => entry.label === "youtube.com")!;
     const evidence = buildInsightEvidence(segments, { variant: "drift", list: "apps", itemId: item.id }, item, undefined);

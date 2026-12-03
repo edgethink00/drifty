@@ -9547,19 +9547,25 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // segment rows remain as fallback for days that have not been re-analyzed yet,
   // and manual segment assignments override every overlapping AI slice.
   const insightProjectProjection = useMemo(
-    () => buildPersonalProjectSliceProjection(
-      activeInsightSegments,
-      projectClassification.insightWindowAssignments,
-      projectClassification.insightAssignments,
-    ),
+    () => {
+      // The Project chart is unavailable without an assignment. Skip building
+      // unassigned slices until a range has a saved project decision.
+      if (!projectClassification.insightAssignments.length && !projectClassification.insightWindowAssignments.length) return null;
+      return buildPersonalProjectSliceProjection(
+        activeInsightSegments,
+        projectClassification.insightWindowAssignments,
+        projectClassification.insightAssignments,
+      );
+    },
     [activeInsightSegments, projectClassification.insightAssignments, projectClassification.insightWindowAssignments],
   );
-  const insightProjectBySegmentId = insightProjectProjection.projectBySegmentId;
+  const insightProjectBySegmentId = insightProjectProjection?.projectBySegmentId;
+  const insightProjectSegments = insightProjectProjection?.segments ?? EMPTY_ACTIVITY_SEGMENTS;
   const weeklyProjectChart = useMemo(() => {
     const NO_PROJECT_SERIES_COLOR = "#9ca3af";
     const totals = new Map<string, number>();
-    for (const segment of insightProjectProjection.segments) {
-      const projectId = insightProjectBySegmentId.get(segment.id);
+    for (const segment of insightProjectSegments) {
+      const projectId = insightProjectBySegmentId?.get(segment.id);
       if (!projectId) continue;
       totals.set(projectId, (totals.get(projectId) ?? 0) + segment.durationSeconds);
     }
@@ -9573,16 +9579,16 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     const series = available ? [...realSeries, { key: NO_PROJECT_KEY, color: NO_PROJECT_SERIES_COLOR }] : [];
     if (available) meta.set(NO_PROJECT_KEY, { label: localization.t("projects.chart.noProject"), color: NO_PROJECT_SERIES_COLOR });
     return { series, meta, available };
-  }, [insightProjectBySegmentId, insightProjectProjection.segments, localization, projectClassification.projects]);
+  }, [insightProjectBySegmentId, insightProjectSegments, localization, projectClassification.projects]);
   const weeklyBreakdown = useMemo(
     () => buildWeeklyBreakdown(
       activeInsightSegments,
       insightClassificationOptions,
       insightWeekVisibility,
       insightProjectBySegmentId,
-      insightProjectProjection.segments,
+      insightProjectSegments,
     ),
-    [activeInsightSegments, insightClassificationOptions, insightWeekVisibility, insightProjectBySegmentId, insightProjectProjection.segments],
+    [activeInsightSegments, insightClassificationOptions, insightWeekVisibility, insightProjectBySegmentId, insightProjectSegments],
   );
   const selectedDayProjectProjection = useMemo(
     () => buildPersonalProjectSliceProjection(
@@ -12897,7 +12903,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             weeklyProjectSeries={weeklyProjectChart.series}
             weeklyProjectMeta={weeklyProjectChart.meta}
             weeklyProjectBySegmentId={insightProjectBySegmentId}
-            weeklyProjectSegments={insightProjectProjection.segments}
+            weeklyProjectSegments={insightProjectSegments}
             projectModeAvailable={weeklyProjectChart.available}
             weeklyChartMode={weeklyChartMode}
             onNextInsightRange={() => {
