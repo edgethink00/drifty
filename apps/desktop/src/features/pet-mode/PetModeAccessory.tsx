@@ -29,6 +29,12 @@ type PetAccessoryFrame = {
   /** SVG matrix(a b c d e f) from sprite coordinates to the host layer. */
   readonly m: readonly number[];
   /**
+   * Draws one of the placement's alternate sprites instead of the main one,
+   * for a pose the main drawing cannot serve (the sleeping cat faces the
+   * viewer, so its earmuffs are drawn from the front).
+   */
+  readonly sprite?: string;
+  /**
    * Gaps between the item and the head, in host coordinates. They are filled
    * with the coat colour under the item so the desktop never shows through.
    */
@@ -43,6 +49,8 @@ export type PetAccessoryPlacement = {
    */
   readonly slot?: PetAccessorySlot;
   readonly sprite: PetAccessorySprite;
+  /** Alternate drawings named by frame entries. */
+  readonly sprites?: Readonly<Record<string, PetAccessorySprite>>;
   /** Contact shadow multiplied onto the fur under the item. */
   readonly shadow?: PetAccessorySprite;
   readonly frames: Readonly<Record<string, PetAccessoryFrame>>;
@@ -78,7 +86,10 @@ function AccessoryContents({ placement, frame, coat }: {
 }) {
   const entry = placement.frames[frame];
   if (!entry) return <g data-accessory-frame={frame} data-accessory-missing="" />;
-  const { sprite, shadow } = placement;
+  const alternate = entry.sprite ? placement.sprites?.[entry.sprite] : undefined;
+  const sprite = alternate ?? placement.sprite;
+  // A contact shadow belongs to the main drawing only.
+  const shadow = alternate ? undefined : placement.shadow;
   return (
     <g data-accessory-frame={frame}>
       {entry.gap ? <path d={entry.gap} fill={gapColor(coat)} /> : null}
