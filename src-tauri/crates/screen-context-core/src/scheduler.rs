@@ -412,6 +412,19 @@ pub trait CaptureBackend: Send + Sync + 'static {
     ) -> Result<NativeCapture, CaptureFailure>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureStage {
+    Preparation,
+    Capture,
+    Saving,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CaptureDrop {
+    pub reason: CaptureFailure,
+    pub stage: CaptureStage,
+}
+
 #[derive(Clone, Default, Debug)]
 pub struct CaptureStatus {
     pub enabled: bool,
@@ -423,8 +436,19 @@ pub struct CaptureStatus {
     pub dropped: u64,
     pub replaced: u64,
     pub last_failure: Option<CaptureFailure>,
+    /// The newest counted drop in this store session, even after recovery.
+    pub last_drop: Option<CaptureDrop>,
     pub recovery: Option<CaptureRecoveryStatus>,
+    pub retry_cause: Option<CaptureFailure>,
     pub last_accepted_at_ms: Option<i64>,
+}
+
+impl CaptureStatus {
+    fn record_drop(&mut self, reason: CaptureFailure, stage: CaptureStage) {
+        self.dropped = self.dropped.saturating_add(1);
+        self.last_failure = Some(reason);
+        self.last_drop = Some(CaptureDrop { reason, stage });
+    }
 }
 
 struct State {
@@ -979,6 +1003,7 @@ impl ScreenContextService {
             running: state.active.is_some(),
             pending: state.pending.is_some(),
             recovery: state.recovery.as_ref().and_then(CaptureRecovery::status),
+            retry_cause: state.recovery.as_ref().and_then(CaptureRecovery::retry_cause),
             ..state.status.clone()
         }
     }
@@ -1328,8 +1353,9 @@ fn run(shared: Shared, backend: Arc<dyn CaptureBackend>) {
                 .and_then(|now| store.maintenance(now))
                 .is_err()
             {
-                state.status.dropped = state.status.dropped.saturating_add(1);
-                state.status.last_failure = Some(CaptureFailure::Storage);
+                state
+                    .status
+                    .record_drop(CaptureFailure::Storage, CaptureStage::Saving);
                 continue;
             }
             let generation = store.generation();
@@ -1416,6 +1442,7 @@ fn run(shared: Shared, backend: Arc<dyn CaptureBackend>) {
             account,
         };
         let started_ms = unix_millis();
+        let mut stage = CaptureStage::Preparation;
         let result = prepared.and_then(|()| {
             if Instant::now() >= preparation.deadline() {
                 return Err(CaptureFailure::Deadline);
@@ -1423,6 +1450,7 @@ fn run(shared: Shared, backend: Arc<dyn CaptureBackend>) {
             if preparation.is_cancelled() || cancellation.is_cancelled() {
                 return Err(CaptureFailure::Cancelled);
             }
+            stage = CaptureStage::Capture;
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match policy.scope {
                 CaptureScope::SelectedApps => backend
                     .capture(&policy, &cancellation)
@@ -1519,6 +1547,7 @@ fn run(shared: Shared, backend: Arc<dyn CaptureBackend>) {
                             ),
                         ));
                     }
+                    stage = CaptureStage::Saving;
                     let store = state.store.as_mut().ok_or(CaptureFailure::Invalidated)?;
                     return store
                         .append_scene_if_current(
@@ -1558,6 +1587,7 @@ fn run(shared: Shared, backend: Arc<dyn CaptureBackend>) {
                     _ => CaptureFailure::NoText,
                 });
             }
+            stage = CaptureStage::Saving;
             let store = state.store.as_mut().ok_or(CaptureFailure::Invalidated)?;
             let hint = capture.activity_hint.clone().map(|title_digest| {
                 crate::activity_reader::CapturedActivityHint {
@@ -1614,8 +1644,7 @@ fn run(shared: Shared, backend: Arc<dyn CaptureBackend>) {
                 true
             }
             Err(reason) => {
-                state.status.dropped = state.status.dropped.saturating_add(1);
-                state.status.last_failure = Some(reason);
+                state.status.record_drop(reason, stage);
                 false
             }
         };
