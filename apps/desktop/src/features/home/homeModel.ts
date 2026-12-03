@@ -5,6 +5,7 @@ import {
   logicalDayEndExclusiveMs,
   logicalDayStartMs,
   shiftIsoDate,
+  type ActivityCategory,
   type ActivitySegment,
   type ClassificationOptions,
 } from "@drifty/domain";
@@ -152,7 +153,21 @@ export type HomeModel = {
   readonly sessions: readonly HomeSession[];
   /** When today's latest record ended, for the header's recording status; null without one. */
   readonly lastRecordMs: number | null;
+  readonly work: { readonly today: HomeDayWork; readonly yesterday: HomeDayWork | null };
 };
+
+/** A piece of work for the "pick up where you left off" cards. */
+export type HomeWork = HomeWorkItem & {
+  readonly category: ActivityCategory;
+  readonly productivity: "focus" | "drift" | "neutral" | "unknown";
+  readonly firstMs: number;
+  readonly lastMs: number;
+};
+export type HomeTreeApp = { readonly item: HomeWorkItem; readonly seconds: number; readonly titles: readonly HomeWorkItem[] };
+export type HomeTreeCategory = { readonly category: ActivityCategory; readonly productivity: "focus" | "drift" | "neutral" | "unknown"; readonly seconds: number; readonly apps: readonly HomeTreeApp[] };
+export type HomeBlock = { readonly startMs: number; readonly endMs: number; readonly category: ActivityCategory; readonly productivity: "focus" | "drift" | "neutral" | "unknown"; readonly item: HomeWorkItem };
+/** One day's records as cards, a category tree (Timing's Activities) and blocks for a compact timeline. */
+export type HomeDayWork = { readonly day: string; readonly tracked: number; readonly cards: readonly HomeWork[]; readonly tree: readonly HomeTreeCategory[]; readonly blocks: readonly HomeBlock[] };
 
 export type HomeSession = {
   readonly kind: "focus" | "drift";
@@ -182,7 +197,7 @@ export type HomeModelInput = {
 
 const EMPTY_SLICE: HomeDaySlice = { focus: 0, drift: 0, neutral: 0, tracked: 0 };
 
-type Classified = { readonly segment: ActivitySegment; readonly startMs: number; readonly endMs: number; readonly seconds: number; readonly productivity: "focus" | "drift" | "neutral" | "unknown" };
+type Classified = { readonly segment: ActivitySegment; readonly startMs: number; readonly endMs: number; readonly seconds: number; readonly category: ActivityCategory; readonly productivity: "focus" | "drift" | "neutral" | "unknown" };
 
 function classifyAll(segments: readonly ActivitySegment[], options?: ClassificationOptions): Classified[] {
   const out: Classified[] = [];
@@ -195,6 +210,7 @@ function classifyAll(segments: readonly ActivitySegment[], options?: Classificat
       startMs: start,
       endMs: end,
       seconds: Math.max(0, segment.durationSeconds),
+      category,
       productivity: category === "unknown" ? "unknown" : productivity,
     });
   }
@@ -340,6 +356,64 @@ function countFocusBreaks(records: readonly Classified[]): number {
   return breaks;
 }
 
+/** Cards, tree and blocks for one day's records. */
+function dayWorkOf(day: string, records: readonly Classified[]): HomeDayWork {
+  const known = records.filter((record) => record.productivity !== "unknown");
+  const work = new Map<string, { item: Omit<HomeWorkItem, "seconds">; seconds: number; firstMs: number; lastMs: number; byCategory: Map<ActivityCategory, number>; byProductivity: Map<string, number> }>();
+  for (const record of known) {
+    const item = workItemOf(record.segment);
+    const entry = work.get(item.id) ?? { item, seconds: 0, firstMs: record.startMs, lastMs: record.endMs, byCategory: new Map(), byProductivity: new Map() };
+    entry.seconds += record.seconds;
+    entry.firstMs = Math.min(entry.firstMs, record.startMs);
+    entry.lastMs = Math.max(entry.lastMs, record.endMs);
+    entry.byCategory.set(record.category, (entry.byCategory.get(record.category) ?? 0) + record.seconds);
+    entry.byProductivity.set(record.productivity, (entry.byProductivity.get(record.productivity) ?? 0) + record.seconds);
+    work.set(item.id, entry);
+  }
+  const top = <K,>(map: Map<K, number>): K => [...map.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  // The longest work, most recently touched first, leaving out drift.
+  const cards: HomeWork[] = [...work.values()]
+    .map((entry) => ({ ...entry.item, seconds: entry.seconds, firstMs: entry.firstMs, lastMs: entry.lastMs, category: top(entry.byCategory), productivity: top(entry.byProductivity) as HomeWork["productivity"] }))
+    .filter((entry) => entry.productivity !== "drift" && entry.seconds >= 5 * 60)
+    .sort((a, b) => b.seconds - a.seconds)
+    .slice(0, 4)
+    .sort((a, b) => b.lastMs - a.lastMs);
+  const categories = new Map<ActivityCategory, { seconds: number; byProductivity: Map<string, number>; apps: Map<string, { item: Omit<HomeWorkItem, "seconds">; seconds: number; titles: Map<string, HomeWorkItem> }> }>();
+  for (const record of known) {
+    const category = categories.get(record.category) ?? { seconds: 0, byProductivity: new Map(), apps: new Map() };
+    category.seconds += record.seconds;
+    category.byProductivity.set(record.productivity, (category.byProductivity.get(record.productivity) ?? 0) + record.seconds);
+    const appItem = siteOrApp(record.segment);
+    const app = category.apps.get(appItem.id) ?? { item: appItem, seconds: 0, titles: new Map() };
+    app.seconds += record.seconds;
+    const title = workItemOf(record.segment);
+    if (title.id !== appItem.id) {
+      const current = app.titles.get(title.id);
+      app.titles.set(title.id, { ...title, seconds: (current?.seconds ?? 0) + record.seconds });
+    }
+    category.apps.set(appItem.id, app);
+    categories.set(record.category, category);
+  }
+  const tree: HomeTreeCategory[] = [...categories.entries()].map(([category, entry]) => ({
+    category,
+    productivity: top(entry.byProductivity) as HomeTreeCategory["productivity"],
+    seconds: entry.seconds,
+    apps: [...entry.apps.values()].map((app) => ({ item: { ...app.item, seconds: app.seconds }, seconds: app.seconds, titles: [...app.titles.values()].sort((a, b) => b.seconds - a.seconds) })).sort((a, b) => b.seconds - a.seconds),
+  })).sort((a, b) => b.seconds - a.seconds);
+  // Consecutive records on the same work, joined across gaps under two minutes; blocks under five minutes are left out.
+  const blocks: HomeBlock[] = [];
+  for (const record of [...known].sort((a, b) => a.startMs - b.startMs)) {
+    const item = workItemOf(record.segment);
+    const last = blocks[blocks.length - 1];
+    if (last && last.item.id === item.id && record.startMs - last.endMs < 2 * 60_000) {
+      blocks[blocks.length - 1] = { ...last, endMs: Math.max(last.endMs, record.endMs), item: { ...last.item, seconds: last.item.seconds + record.seconds } };
+    } else {
+      blocks.push({ startMs: record.startMs, endMs: record.endMs, category: record.category, productivity: record.productivity, item: { ...item, seconds: record.seconds } });
+    }
+  }
+  return { day, tracked: known.reduce((total, record) => total + record.seconds, 0), cards, tree, blocks: blocks.filter((block) => block.endMs - block.startMs >= 5 * 60_000) };
+}
+
 export function buildHomeModel(input: HomeModelInput): HomeModel {
   const { today, asOfMs, startOfDayMinutes, classificationOptions } = input;
   const records = classifyAll(input.segments, classificationOptions);
@@ -465,6 +539,7 @@ export function buildHomeModel(input: HomeModelInput): HomeModel {
     focusBreaks: countFocusBreaks(todayRecords),
     sessions: sessionsOf(todayRecords, pattern),
     lastRecordMs: todayRecords.length > 0 ? Math.max(...todayRecords.map((record) => record.endMs)) : null,
+    work: { today: dayWorkOf(today, todayRecords), yesterday: yesterdayRecords.length > 0 ? dayWorkOf(yesterdayDay, yesterdayRecords) : null },
   };
 }
 
