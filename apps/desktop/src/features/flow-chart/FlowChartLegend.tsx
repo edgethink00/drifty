@@ -208,7 +208,7 @@ export function FlowChartLegend({
     <div className="flow-chart-legend" aria-label={resolvedAriaLabel}>
       {colorMode === "category" ? (
         categoryGroups.map((group) => (
-          <span className="flow-chart-legend__group" key={group.key}>
+          <span className="flow-chart-legend__group flow-chart-legend__group--categories" key={group.key}>
             <span
               className="flow-chart-legend__parent"
               onMouseEnter={(event) => showGroupHover(event, group.label, group.color, group.categories)}

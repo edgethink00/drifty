@@ -147,20 +147,28 @@ describe("FlowChartView", () => {
     expect(identityLabelRule).toContain("white-space: nowrap;");
   });
 
-  it("keeps category legend dots at the JEO-10 enlarged marker size", () => {
+  it("keeps legend markers at least the JEO-10 enlarged size, on whole pixels so their gaps look even", () => {
     const categoryDotRule = cssRule(".flow-chart-legend__dot");
     const toneDotRule = cssRule(".flow-chart-legend__tone-dot");
 
-    expect(categoryDotRule).toContain("width: 0.546rem;");
-    expect(categoryDotRule).toContain("height: 0.546rem;");
+    // 9px dots with 3px gaps: fractional sizes put each dot on a different sub-pixel.
+    expect(categoryDotRule).toContain("width: 0.5625rem;");
+    expect(categoryDotRule).toContain("height: 0.5625rem;");
     expect(categoryDotRule).toContain("display: inline-block;");
-    expect(categoryDotRule).toContain("flex: 0 0 0.546rem;");
+    expect(categoryDotRule).toContain("flex: 0 0 0.5625rem;");
     expect(categoryDotRule).toContain("aspect-ratio: 1;");
-    expect(toneDotRule).toContain("width: 0.546rem;");
-    expect(toneDotRule).toContain("height: 0.546rem;");
+    expect(toneDotRule).toContain("width: 0.5625rem;");
+    expect(toneDotRule).toContain("height: 0.5625rem;");
     expect(toneDotRule).toContain("display: inline-block;");
-    expect(toneDotRule).toContain("flex: 0 0 0.546rem;");
+    expect(toneDotRule).toContain("flex: 0 0 0.5625rem;");
     expect(toneDotRule).toContain("aspect-ratio: 1;");
+    expect(cssRule(".flow-chart-legend__categories")).toContain("gap: 0.1875rem;");
+  });
+
+  it("draws each category group as one chip with its colours before its name, like the other chips", () => {
+    expect(cssRule(".flow-chart-legend__group--categories")).toContain("border: 1px solid var(--line);");
+    expect(cssRule(".flow-chart-legend__group--categories > .flow-chart-legend__categories")).toContain("order: -1;");
+    expect(cssRule(".flow-chart-legend__group--categories > .flow-chart-legend__parent")).toContain("border: 0;");
   });
 
   it("keeps the agent detail control quiet without flattening shared color mode controls", () => {
