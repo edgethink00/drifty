@@ -64,6 +64,8 @@ export type LaneNotesProps = {
   readonly phoneCellsByMinute?: ReadonlyMap<number, PhoneFlowCell>;
   /** The chip and its hover note for cards whose AI name is on its way; without it they show none. */
   readonly naming?: { readonly chip: string; readonly note: string };
+  /** Dev-server preview of the Day without its flow chart: cards wide enough also show their time and description. */
+  readonly detail?: boolean;
 };
 
 type CardStyle = CSSProperties & { "--event-tone": string; "--lane-content-offset"?: string };
@@ -214,7 +216,7 @@ function phoneNotePlaces(
 /** Each card sits at its exact time and is as tall as that time on the chart's scale; zoom
  *  changes only the density. Names wrap within that height rather than enlarging the card;
  *  only a card too short for one line is raised to it, where the lane has room (laneCardPlaces). */
-export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, icon, naming }: LaneNotesProps) {
+export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, icon, naming, detail = false }: LaneNotesProps) {
   const { effectiveLanguage, t } = useLocalization();
   const sorted = useMemo(() => byTime(items), [items]);
   const places = useMemo(() => laneCardPlaces(sorted, height), [sorted, height]);
@@ -250,6 +252,7 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
           {chip ? <span className="your-day-naming-chip">{chip.chip}</span> : null}
           <span className="your-day-length">{duration(drawnMinutes(item))}</span>
         </span>
+        {detail && textHeight >= 50 ? <span className="your-day-detail">{item.clockRange + (item.description ? " · " + item.description : "")}</span> : null}
       </button>;
     })}
     {runs.map((run) => (

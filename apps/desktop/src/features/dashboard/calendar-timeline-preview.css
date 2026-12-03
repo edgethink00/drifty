@@ -1,0 +1,55 @@
+/* Dev-server review only (owner review 2026-12-03): Your Day without the flow
+   chart. The rows keep the hour rail, the now line and the scroll; the 10-minute
+   cells give their width to the activity cards, which become the timeline. */
+.your-day-rows--timeline { --your-day-chart-share: 0; }
+.your-day-rows--timeline .flow-chart-minutes__track,
+.your-day-rows--timeline .flow-chart-row--hour > .flow-cell { visibility: hidden; }
+
+/* A calendar's hour lines across the timeline. */
+.your-day-rows--timeline .flow-chart-row--hour::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--flow-axis-gutter);
+  border-top: 1px solid var(--line);
+  pointer-events: none;
+}
+.your-day-rows--timeline .flow-chart-row-aside--head { justify-content: flex-start; }
+
+/* The now line crosses the whole timeline, as in a calendar: a dot at the
+   rail instead of the time label, which would sit on a card's length. */
+/* Under the cards (z 4) so it never strikes through a card's text. */
+.your-day-rows--timeline .flow-chart-card--hours-down .flow-chart-now-marker { right: 0; z-index: 3; }
+.your-day-rows--timeline .flow-chart-now-marker__label,
+.your-day-rows--timeline .flow-chart-now-marker__cap { display: none; }
+.your-day-rows--timeline .flow-chart-now-marker__line::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--text);
+}
+
+/* No minute axis without the chart. */
+.your-day-rows--timeline .flow-chart-minutes { display: none; }
+
+/* Without the chart there is nothing to set the cards apart from: no column title. */
+.your-day-rows--timeline .flow-chart-row-aside--head { visibility: hidden; }
+
+/* k2: a card wide enough shows its time and what it was, like a calendar event. */
+.your-day-rows--timeline .your-day-detail {
+  overflow: hidden;
+  padding-left: calc(14px + var(--space-2));
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* k3: the Breakdown takes the room the chart gave up. */
+.your-day-rows--timeline-k3.week-v2-grid--calendar.week-v2-grid--side-open { grid-template-columns: minmax(0, 1fr) 20rem; }

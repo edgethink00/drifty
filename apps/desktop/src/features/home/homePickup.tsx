@@ -4,14 +4,11 @@ import { buildDonutArcSegments } from "../../lib/donutArcPath";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
 import { DONUT_CIRCUMFERENCE } from "../insights/insightData";
 import { CompactRingChart } from "../dashboard/CompactRingChart";
-import { CompactClassificationBar } from "../dashboard/CompactClassificationBar";
-import { YourDayUsageSummary } from "../dashboard/YourDayUsageSummary";
-import type { AppUsagePanelItem } from "../dashboard/AppUsagePanel";
 import { buildProductivityCenterPercent, buildProductivityRingEntries } from "../dashboard/FlowCompactSplitChart";
 import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import { useLocalization } from "../localization/LocalizationContext";
 import { localizedCategoryLabel, localizedProductivityLabel } from "../localization/activityTranslations";
-import { DEEP_FOCUS_MIN_SECONDS, type HomeBlock, type HomeDayWork, type HomeModel, type HomeTreeCategory, type HomeWork } from "./homeModel";
+import { DEEP_FOCUS_MIN_SECONDS, type HomeBlock, type HomeDayWork, type HomeModel, type HomeWork } from "./homeModel";
 import { formatClock, formatDuration, formatShortDuration, type HomeLang } from "./homeCards";
 import { ItemIcon } from "./homeVoice";
 import { SettingsSelect } from "../settings/SettingsSelect";
@@ -31,8 +28,8 @@ import "./home-pickup.css";
  * tree gains the device axis (this Mac, iPhone). Dev-server preview only.
  */
 
-export type PickupConcept = "r1a" | "r1b" | "r1c" | "r1d" | "r2a" | "r2b" | "t1a" | "t1b" | "k1" | "k2";
-export const PICKUP_CONCEPTS: readonly PickupConcept[] = ["r1a", "r1b", "r1c", "r1d", "r2a", "r2b", "t1a", "t1b", "k1", "k2"];
+export type PickupConcept = "r1a" | "r1b" | "r1c" | "r1d" | "r2a" | "r2b" | "t1a" | "t1b";
+export const PICKUP_CONCEPTS: readonly PickupConcept[] = ["r1a", "r1b", "r1c", "r1d", "r2a", "r2b", "t1a", "t1b"];
 
 const L = (lang: HomeLang, ko: string, en: string) => (lang === "ko" ? ko : en);
 const DAY_MS = 24 * 3_600_000;
@@ -319,91 +316,6 @@ function DayHead({ lang, seconds, word, dayKey, device, onDay, onDevice }: { rea
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-/* ── Cronus: the day as a calendar on the left, its breakdown on the right, no flow chart ── */
-
-type KindEntry = { readonly category: HomeTreeCategory["category"]; readonly totalSeconds: number; readonly ratio: number; readonly apps: HomeTreeCategory["apps"] };
-
-function dayBreakdown(day: HomeDayWork) {
-  const total = day.tree.reduce((sum, category) => sum + category.seconds, 0);
-  const share = (seconds: number) => (total > 0 ? seconds / total : 0);
-  const productivity: ProductivityDuration[] = (["focus", "neutral", "drift"] as const).map((key) => {
-    const seconds = day.tree.filter((category) => category.productivity === key || (key === "neutral" && category.productivity === "unknown")).reduce((sum, category) => sum + category.seconds, 0);
-    return { productivity: key, totalSeconds: seconds, segments: 0, ratio: share(seconds) };
-  });
-  const categories: KindEntry[] = day.tree.map((category) => ({ category: category.category, totalSeconds: category.seconds, ratio: share(category.seconds), apps: category.apps }));
-  const byApp = new Map<string, { item: HomeTreeCategory["apps"][number]["item"]; seconds: number }>();
-  for (const category of day.tree) for (const app of category.apps) {
-    const current = byApp.get(app.item.id);
-    byApp.set(app.item.id, { item: app.item, seconds: (current?.seconds ?? 0) + app.seconds });
-  }
-  const apps: AppUsagePanelItem[] = [...byApp.values()].sort((a, b) => b.seconds - a.seconds).map(({ item, seconds }, index) => ({
-    rank: index + 1, appName: item.appName, bundleId: item.bundleId, usageKind: item.siteDomain ? "site" : "app", siteDomain: item.siteDomain, siteTitle: null, browserName: null,
-    totalSeconds: seconds, sessionCount: 0, activeDays: 1, averageSessionSeconds: 0, shareOfTotal: share(seconds), firstStartedAt: null, lastEndedAt: null,
-  }));
-  return { total, focus: productivity[0].totalSeconds, productivity, categories, apps };
-}
-
-export function CronusHome({ variant, model, lang, appIcons, phone, phoneYesterday, onOpenDay }: { readonly variant: "a" | "b"; readonly model: HomeModel; readonly lang: HomeLang; readonly appIcons: AppIconMap; readonly phone: readonly PhoneTimeBlock[]; readonly phoneYesterday: readonly PhoneTimeBlock[]; readonly onOpenDay: () => void }) {
-  const { t } = useLocalization();
-  const [dayKey, setDayKey] = useState<"today" | "yesterday">(() => (model.work.today.tracked === 0 && model.work.yesterday ? "yesterday" : "today"));
-  const [device, setDevice] = useState<DeviceKey>("all");
-  const day = dayKey === "today" || !model.work.yesterday ? model.work.today : model.work.yesterday;
-  const phoneBlocks = useMemo(() => phoneWithin(dayKey === "today" ? phone : phoneYesterday, day, model), [dayKey, phone, phoneYesterday, day, model]);
-  const breakdown = useMemo(() => dayBreakdown(day), [day]);
-  const showMac = device !== "phone";
-  const showPhone = device !== "mac" && phoneBlocks.length > 0;
-
-  const ring = (
-    <CompactRingChart title={t("dashboard.today.productivity")} entries={buildProductivityRingEntries(breakdown.productivity).map((entry) => ({ ...entry, label: localizedProductivityLabel(entry.key as "focus" | "neutral" | "drift", t) }))}
-      totalSeconds={breakdown.focus} centerPercent={buildProductivityCenterPercent(breakdown.productivity)} flowBlocks={[]} appIcons={appIcons} getAppBreakdown={() => []} />
-  );
-  const categories = (
-    <CompactClassificationBar<KindEntry> title={t("dashboard.today.categories")} ariaLabel={t("dashboard.today.compactClassificationAria", { title: t("common.category") })} entries={breakdown.categories} totalSeconds={breakdown.total}
-      getKey={(entry) => entry.category} getLabel={(entry) => localizedCategoryLabel(entry.category, t)} getColor={(entry) => CATEGORY_COLORS[entry.category]} getDotClassName={(entry) => "category-dot--" + entry.category}
-      getAppBreakdown={(entry) => entry.apps.map((app) => ({ appName: app.item.appName, bundleId: app.item.bundleId, siteDomain: app.item.siteDomain, totalSeconds: app.seconds }))} appIcons={appIcons} visibleLimit={5} />
-  );
-  const apps = <YourDayUsageSummary items={breakdown.apps} appIcons={appIcons} totalSeconds={breakdown.total} />;
-  const calendar = (
-    <section className="pk-block pk-tside pk-kday" aria-label={L(lang, "하루", "The day")}>
-      <div className="pk-head"><span className="insight-section__label">{dayKey === "today" ? L(lang, "오늘", "Today") : L(lang, "어제", "Yesterday")}</span><button type="button" className="pk-link" onClick={onOpenDay}>{L(lang, "캘린더 →", "Calendar →")}</button></div>
-      <Lanes day={day} model={model} lang={lang} appIcons={appIcons} phone={showPhone ? phoneBlocks : []} mac={showMac} lanes={showMac} onOpen={onOpenDay} />
-    </section>
-  );
-  const empty = <p className="pk-empty">{L(lang, "iPhone은 방해 앱 시간만 기록해요", "iPhone records distracting apps only")}</p>;
-
-  return (
-    <div className="page hf pk pk--t pk--k">
-      <DayHead lang={lang} seconds={breakdown.focus} word={dayKey === "today" ? L(lang, "오늘 집중했어요", "focused today") : L(lang, "어제 집중했어요", "focused yesterday")} dayKey={dayKey} device={device} onDay={setDayKey} onDevice={setDevice} />
-      {variant === "a" ? (
-        <div className="pk-kgrid pk-kgrid--a">
-          {calendar}
-          {showMac ? (
-            <div className="pk-kside">
-              <section className="pk-block pk-kcell h7-ring">{ring}</section>
-              <section className="pk-block pk-kcell">{categories}</section>
-              <section className="pk-block pk-kcell pk-kcell--fill">{apps}</section>
-            </div>
-          ) : <section className="pk-block pk-kside">{empty}</section>}
-        </div>
-      ) : (
-        <div className="pk-kgrid pk-kgrid--b">
-          {calendar}
-          {showMac ? (
-            <div className="pk-kright">
-              <section className="pk-block pk-kcell h7-ring">{ring}</section>
-              <section className="pk-block pk-kcell">{categories}</section>
-              <section className="pk-sec pk-kcell--wide" aria-label={L(lang, "이어서 하기", "Pick up")}>
-                <div className="pk-sechead"><span className="insight-section__label">{dayKey === "today" ? L(lang, "이어서 하기", "Pick up where you left off") : L(lang, "어제 하던 일", "Yesterday's work")}</span></div>
-                <div className="pk-row2">{pickCards(day.cards, 2).map((card) => <WorkCard key={card.id} work={card} day={day} model={model} lang={lang} appIcons={appIcons} bottom="top" onOpen={onOpenDay} />)}</div>
-              </section>
-            </div>
-          ) : <section className="pk-block pk-kside">{empty}</section>}
-        </div>
-      )}
     </div>
   );
 }

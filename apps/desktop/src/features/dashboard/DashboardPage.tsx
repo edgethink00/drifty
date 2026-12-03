@@ -52,12 +52,19 @@ import { FocusSessionDayList } from "../focus-session/FocusSessionDayList";
 import type { FlowChartRowAside } from "../flow-chart/FlowChartGrid";
 import "./your-day-rows.css";
 import "./your-day-notes.css";
+import "./calendar-timeline-preview.css";
 import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import type { RecordingHealth, RecordingRecoveryAction } from "../ai-connection/recordingHealth";
 import { DashboardRecordingGuidance, isRecordingStopped, recordingNeedsGuidance } from "./DashboardRecordingGuidance";
 
 const EMPTY_ACTIVITY_INSPECTOR_PROJECT_OPTIONS: readonly ActivityInspectorProjectOption[] = [];
 const EMPTY_PROJECT_BY_SEGMENT_ID: ReadonlyMap<string, string | null> = new Map();
+// Dev-server review only (owner review 2026-12-03): Cronus-style Day, the
+// flow chart taken out so the activity cards are the day's timeline beside
+// the Breakdown. ?calendarLayout=k1|k2|k3 picks the variant.
+const PREVIEW_DAY_LAYOUT = import.meta.env.DEV && typeof window !== "undefined"
+  ? new URLSearchParams(window.location.search).get("calendarLayout")
+  : null;
 
 type DashboardPageProps = {
   readonly funnelEnabled?: boolean;
@@ -357,6 +364,7 @@ export function DashboardPage({
         highlightedGroup={yourDayHoveredGroup}
         phoneCellsByMinute={phoneCellsByMinute}
         onOpenMinute={openYourDayMinute}
+        detail={PREVIEW_DAY_LAYOUT === "k2"}
       />
     ),
     // Earlier records do not change whether this computer is recording now.
@@ -488,7 +496,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}

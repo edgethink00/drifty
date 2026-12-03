@@ -52,6 +52,8 @@ type YourDayCardLaneProps = YourDayLaneSource & {
   readonly phoneCellsByMinute?: LaneNotesProps["phoneCellsByMinute"];
   /** Opens the activity card for the cell at this minute of day, when the chart has one. */
   readonly onOpenMinute: (minuteOfDay: number, target: HTMLElement) => void;
+  /** Dev-server preview: cards show their time and description (see LaneNotesProps.detail). */
+  readonly detail?: boolean;
 };
 
 /** The chart's cell length; the lane highlights cells in these steps. */
@@ -156,7 +158,7 @@ function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes,
   }, [activityLabels, colorMode, day, effectiveLanguage, events, productivityLevels, projectBySegmentId, projectLegend, startOfDayMinutes, t]);
 }
 
-export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, phoneCellsByMinute, ...source }: YourDayCardLaneProps) {
+export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, phoneCellsByMinute, detail = false, ...source }: YourDayCardLaneProps) {
   const { effectiveLanguage, t } = useLocalization();
   const inspection = useActivityInspection();
   const items = useLaneItems(source);
@@ -247,6 +249,7 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
     startOfDayMinutes,
     phoneCellsByMinute,
     naming: { chip: t("dashboard.today.laneNaming"), note: t("dashboard.today.laneNamingNote") },
+    detail,
   };
 
   return (
