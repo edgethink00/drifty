@@ -31,12 +31,14 @@ function Detail({ day, item, position, total, controller, icons }: { readonly da
 function Status({ controller }: { readonly controller: MorningBriefController }) {
   const { t } = useLocalization();
   const { brief } = controller;
+  const providerName = controller.provider ? PROVIDER_NAMES[controller.provider] : "Codex";
   if (brief?.status === "no_threads") return <p className="morning-brief__status">{t("brief.noThreads")}</p>;
   if (brief && brief.items.length === 0) return <p className="morning-brief__status">{t("brief.empty")}</p>;
   if (controller.error) {
     return (
-      <div className="morning-brief__status" role="alert">
-        <p>{t("brief.failed")}</p>
+      <div className="morning-brief__status morning-brief__status--error" role="alert" data-error={controller.error}>
+        <p className="morning-brief__status-title">{t(`brief.error.${controller.error}.title`, { provider: providerName })}</p>
+        <p className="morning-brief__status-body">{t(`brief.error.${controller.error}.body`, { provider: providerName })}</p>
         <button type="button" className="modal-btn modal-btn--secondary" onClick={controller.retry} disabled={controller.running}>{t("brief.retry")}</button>
       </div>
     );

@@ -83,10 +83,21 @@ export function planMorningBrief(
   return { provider, defaultOn: false, enabled: consent === "on" && provider !== null };
 }
 
-function previewMode(): "intro" | "default" | "brief" | null {
+type PreviewMode = "intro" | "default" | "brief" | "running" | "empty" | "none" | "nocli" | "failed";
+
+const PREVIEW_MODES: readonly PreviewMode[] = ["intro", "default", "brief", "running", "empty", "none", "nocli", "failed"];
+const PREVIEW_ERRORS: readonly BriefErrorCode[] = ["not_installed", "authentication", "rate_limited", "timeout", "invalid_response", "unavailable"];
+
+function previewMode(): PreviewMode | null {
   if (!shouldUsePreviewData()) return null;
   const value = new URLSearchParams(globalThis.location?.search ?? "").get("briefPreview");
-  return value === "intro" ? "intro" : value === "default" ? "default" : "brief";
+  return (PREVIEW_MODES as readonly (string | null)[]).includes(value) ? value as PreviewMode : "brief";
+}
+
+/** The error a review preview shows (?briefPreview=failed&briefError=timeout). */
+function previewError(): BriefErrorCode {
+  const value = new URLSearchParams(globalThis.location?.search ?? "").get("briefError");
+  return (PREVIEW_ERRORS as readonly (string | null)[]).includes(value) ? value as BriefErrorCode : "timeout";
 }
 
 export function briefDayLabel(day: string, language: DisplayLanguage): string {
@@ -139,20 +150,20 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
   const [today, setToday] = useState(() => logicalTodayIsoDate(startOfDayMinutes));
   const [state, setState] = useState<BriefState>(() => {
     if (preview === "intro") return { consent: null, introShownOn: null, days: [], attempts: null };
-    if (preview === "brief" || preview === "default") {
+    if (preview) {
       const day = logicalTodayIsoDate(startOfDayMinutes);
-      return {
-        consent: preview === "default" ? null : "on",
-        introShownOn: preview === "default" ? null : day,
-        days: [previewBriefDay(day, shiftIsoDate(day, -1), language)],
-        attempts: null,
-      };
+      const sample = previewBriefDay(day, shiftIsoDate(day, -1), language);
+      const days = preview === "brief" || preview === "default" ? [sample]
+        : preview === "empty" ? [{ ...sample, items: [] }]
+          : preview === "none" ? [{ ...sample, status: "no_threads" as const, items: [], threadCount: 0 }]
+            : [];
+      return { consent: preview === "default" ? null : "on", introShownOn: preview === "default" ? null : day, days, attempts: null };
     }
     return loadBriefState();
   });
   const [status, setStatus] = useState<ChatRuntimeStatus | null>(null);
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState<BriefErrorCode | null>(null);
+  const [running, setRunning] = useState(preview === "running");
+  const [error, setError] = useState<BriefErrorCode | null>(() => preview === "failed" ? previewError() : null);
   const checkedAt = useRef(0);
   const runningRef = useRef(false);
 
@@ -181,7 +192,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
   }, [refresh]);
 
   const plan: BriefPlan = preview
-    ? { provider: "codex", defaultOn: preview === "default", enabled: preview !== "intro" }
+    ? { provider: preview === "nocli" ? null : "codex", defaultOn: preview === "default", enabled: preview !== "intro" && preview !== "nocli" }
     : planMorningBrief(state.consent, status, readPreferredConnection(), classificationProvider);
   const provider = plan.provider;
   const defaultOn = plan.defaultOn;

@@ -284,6 +284,20 @@
   margin: 0;
 }
 
+/* What went wrong in one line, what to do in the next, then the one action (as Wispr Flow's recovery cards do). */
+.morning-brief__status--error {
+  gap: var(--space-1);
+}
+
+.morning-brief__status-title {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.morning-brief__status--error .modal-btn {
+  margin-top: var(--space-3);
+}
+
 .morning-brief__fine {
   margin: var(--space-3) 0 0;
   color: var(--text-soft);

@@ -64,9 +64,11 @@ describe("morning brief dialog", () => {
     expect(screen.queryByRole("button", { name: "Turn off" })).toBeNull();
   });
 
-  it("says when the list could not be made and offers a retry", () => {
-    const brief = controller({ consent: "on" }, { error: "timeout" });
+  it("says why the list could not be made and offers a retry", () => {
+    const brief = controller({ consent: "on" }, { error: "authentication" });
     render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
+    expect(screen.getByText("Codex is signed out")).toBeTruthy();
+    expect(screen.getByText("Sign in to Codex again in Terminal, then try again.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(brief.retry).toHaveBeenCalledTimes(1);
   });
