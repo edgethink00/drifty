@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { ModalCloseButton } from "../../components/ModalCloseButton";
 import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
@@ -33,15 +33,25 @@ export type AchievementUnlockDialogProps = {
 export function AchievementUnlockDialog({ items, apps = [], firstLook, allItems, today, onOpenDay, onShared, onClose, onView }: AchievementUnlockDialogProps) {
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
+  // Sharing turns the card into the share dialog; its × closes both, as the day share does.
+  const [sharing, setSharing] = useState<AchievementItem | null>(null);
   useModalDismiss(onClose);
   const overlayDismiss = useOverlayDismiss(onClose);
-  const { Card, dialogVariant } = c15Layout;
+  const { Card, Share, dialogVariant } = c15Layout;
   const ordered = orderNewAchievements(items);
   const lead = ordered[0];
   const total = ordered.length + apps.length;
   if (total === 0) return null;
   const showFirstLook = firstLook && total > 1;
   const others = ordered.slice(1);
+
+  if (sharing) {
+    return (
+      <div className="auth-modal__overlay" {...overlayDismiss}>
+        <Share item={sharing} onClose={onClose} onShared={onShared} />
+      </div>
+    );
+  }
 
   return (
     <div className="auth-modal__overlay" {...overlayDismiss}>
@@ -57,7 +67,7 @@ export function AchievementUnlockDialog({ items, apps = [], firstLook, allItems,
         onClick={(event) => event.stopPropagation()}
       >
         <ModalCloseButton label={t("achievements.dialog.close")} onClick={onClose} />
-        <Card ordered={ordered} lead={lead} others={others} apps={apps} showFirstLook={showFirstLook} titleId={titleId} allItems={allItems} today={today} onOpenDay={onOpenDay} onShared={onShared} onClose={onClose} onView={onView} />
+        <Card ordered={ordered} lead={lead} others={others} apps={apps} showFirstLook={showFirstLook} titleId={titleId} allItems={allItems} today={today} onOpenDay={onOpenDay} onShared={onShared} onShare={setSharing} onClose={onClose} onView={onView} />
       </section>
     </div>
   );

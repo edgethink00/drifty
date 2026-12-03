@@ -16,13 +16,13 @@ const base: AchievementShareContent = {
 };
 
 describe("renderAchievementShareSvg", () => {
-  it("comes square or 16:9, the sizes desktop posts take", () => {
+  it("comes square or at the day card's 1200×900", () => {
     expect(renderAchievementShareSvg(base)).toMatch(/^<svg [^>]*width="1080" height="1080"/);
-    expect(renderAchievementShareSvg({ ...base, format: "wide" })).toMatch(/^<svg [^>]*width="1600" height="900"/);
+    expect(renderAchievementShareSvg({ ...base, format: "landscape" })).toMatch(/^<svg [^>]*width="1200" height="900"/);
   });
 
   it("draws the medal, name, rule, the day with its figure and the share, in both shapes", () => {
-    for (const format of ["square", "wide"] as const) {
+    for (const format of ["square", "landscape"] as const) {
       const svg = renderAchievementShareSvg({ ...base, format });
       for (const part of ["New achievement", "Not a moment adrift", "November 20 · 6h 12m tracked, no drift", "0.7%", "of Drifty users have earned this"]) {
         expect(svg).toContain(part);

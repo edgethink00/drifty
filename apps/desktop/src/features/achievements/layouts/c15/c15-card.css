@@ -216,66 +216,11 @@
 
 .achievement-unlock[data-layout="c15"] .c15-card__share-open > svg { width: 17px; height: 17px; }
 
-:where(.achievement-unlock[data-layout="c15"]) .c15-share { display: flex; flex-direction: column; }
-
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__title {
-  margin: 0;
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: var(--type-setting-desc-size);
-  font-weight: 600;
-  line-height: var(--modal-close-size, 1.75rem);
-  text-align: center;
-}
-
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__back {
-  position: absolute;
-  top: var(--modal-close-top, var(--space-4));
-  left: var(--modal-shell-inset, var(--space-5));
-  padding: 4px 6px;
-  border: 0;
-  border-radius: var(--radius-sm, 6px);
-  background: none;
-  color: var(--text-soft);
-  font: inherit;
-  font-size: var(--type-setting-desc-size);
-  cursor: pointer;
-}
-
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__back:hover { color: var(--text); }
-
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__preview {
+/* The share dialog is the day share's (share-card.css); only a square image needs its own preview size. */
+.c15-share__stage[data-format="square"] .share-card-stage__preview {
   aspect-ratio: 1 / 1;
-  /* Square fits the short Drifty window too; the sheet never scrolls for the preview. */
-  max-height: min(23rem, calc(100vh - 21rem));
-  margin-inline: auto;
-  width: 100%;
-  margin-top: var(--space-2);
-  overflow: hidden;
-  border-radius: var(--radius-lg, 12px);
-  background: var(--surface-strong);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
-  animation: c15-enter 240ms var(--ease-out-quart) 60ms both;
+  width: min(400px, calc(100% - 96px), calc(100vh - 330px));
 }
-
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__preview > img { display: block; width: 100%; height: 100%; }
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__preview[data-format="wide"] { aspect-ratio: 16 / 9; }
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__preview[data-format="square"] { width: auto; }
-
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__options {
-  display: flex;
-  justify-content: center;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
-/* On the dark theme the image matches the sheet; a hairline keeps its edge. */
-:root[data-theme="dark"] :where(.achievement-unlock[data-layout="c15"]) .c15-share__preview[data-theme="dark"] { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1); }
-
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__title[data-failed="true"] { color: var(--danger, var(--text)); font-weight: 500; }
-
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__actions { margin-top: var(--space-4); }
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__more { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__share-caption {
   color: var(--text-soft);

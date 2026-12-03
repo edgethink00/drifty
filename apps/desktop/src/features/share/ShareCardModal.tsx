@@ -75,7 +75,7 @@ const LIVE_RANK_STORY_PERIOD: Partial<Record<UnifiedShareStoryId, "daily" | "wee
   WR4: "weekly",
 };
 
-type ExportState =
+export type ExportState =
   | { readonly kind: "idle" }
   | { readonly kind: "working"; readonly action: "copy" | "save" | ShareCardDestination }
   | { readonly kind: "copied" }
@@ -444,7 +444,7 @@ export function ShareCardModal({ card, defaultTheme, accountScope = null, compar
   );
 }
 
-function ShareCardToast({ state, hostPlatform }: { readonly state: ExportState; readonly hostPlatform: HostPlatform }) {
+export function ShareCardToast({ state, hostPlatform }: { readonly state: ExportState; readonly hostPlatform: HostPlatform }) {
   const { t } = useLocalization();
   if (state.kind === "idle" || state.kind === "working" || state.kind === "error") return null;
 
@@ -464,7 +464,7 @@ function ShareCardToast({ state, hostPlatform }: { readonly state: ExportState; 
   );
 }
 
-function LinkedInIcon() {
+export function LinkedInIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <rect x="2" y="2" width="20" height="20" rx="2.7" />
@@ -473,7 +473,7 @@ function LinkedInIcon() {
   );
 }
 
-function XIcon() {
+export function XIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.2-8.2L2.8 2h6.4l4.4 5.8L18.9 2Zm-1.1 17.9h1.7L8.3 4H6.5l11.3 15.9Z" />
@@ -481,7 +481,7 @@ function XIcon() {
   );
 }
 
-function CopyIcon() {
+export function CopyIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M9 8h10v11H9zM5 16H3V4h11v2" />
@@ -506,7 +506,7 @@ function CheckIcon() {
   );
 }
 
-function DownloadIcon() {
+export function DownloadIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 3v11m-4-4 4 4 4-4M5 19h14" />

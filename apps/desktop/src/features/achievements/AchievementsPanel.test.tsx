@@ -145,17 +145,22 @@ describe("AchievementUnlockDialog", () => {
     expect(dialog.textContent).not.toMatch(/Yesterday/);
   });
 
-  it("leads with sharing a new achievement, and turns to the image and back", () => {
+  it("opens sharing from the corner into the day share's dialog, whose × closes the card", () => {
     const items = snapshot().items.filter((item) => item.definition.id === "driftDay");
-    render(<AchievementUnlockDialog items={items} firstLook={false} onClose={vi.fn()} onView={vi.fn()} />);
+    const onClose = vi.fn();
+    render(<AchievementUnlockDialog items={items} firstLook={false} onClose={onClose} onView={vi.fn()} />);
     const dialog = screen.getByRole("dialog");
     // The corner × closes the card; the footer carries no second Close.
     expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(1);
     fireEvent.click(within(dialog).getByRole("button", { name: "Share" }));
-    expect(within(dialog).getByRole("heading", { name: "Share this achievement" })).toBeTruthy();
-    expect(within(dialog).getByRole("button", { name: "Copy image" })).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
-    expect(within(dialog).getByRole("heading", { name: "Adrift" })).toBeTruthy();
+    const share = screen.getByRole("dialog", { name: "Share this achievement" });
+    expect(share.classList.contains("share-card-modal")).toBe(true);
+    // The same actions as sharing a day: Copy image, then Save, X and LinkedIn as icons; no back or title row.
+    for (const name of ["Copy image", "Save PNG", "X", "LinkedIn"]) expect(within(share).getByRole("button", { name })).toBeTruthy();
+    expect(within(share).queryByRole("button", { name: /Back/ })).toBeNull();
+    expect(within(share).queryByRole("heading")).toBeNull();
+    fireEvent.click(within(share).getByRole("button", { name: "Close share card" }));
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("offers no sharing for an app's step, whose name stays on this computer", () => {

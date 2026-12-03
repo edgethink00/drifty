@@ -1,21 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActionLabel } from "../../../../components/ActionLabel";
+import { ModalCloseButton } from "../../../../components/ModalCloseButton";
 import { detectHostPlatform } from "../../../../lib/api/accessibilityClient";
+import { describeActionError } from "../../../../lib/actionErrors";
 import { useLocalization } from "../../../localization/LocalizationContext";
+import { CopyIcon, DownloadIcon, LinkedInIcon, ShareCardToast, XIcon, type ExportState } from "../../../share/ShareCardModal";
 import { copyShareCardPng, openShareComposer, saveShareCardWithDialog, shareCardSvgDataUrl } from "../../../share/shareCardExport";
-import { buildShareComposerUrl } from "../../../share/shareCardSocial";
+import { buildShareComposerUrl, type ShareCardDestination } from "../../../share/shareCardSocial";
 import { achievementBadgeStage, achievementBadgeUrl } from "../../achievementBadge";
 import { achievementCondition, achievementDay, achievementName, formatAchievementDay, shownRarity } from "../../achievementCopy";
 import { formatRarityPercent } from "../../achievementRarity";
-import { ACHIEVEMENT_SHARE_SIZES, imageDataUrl, renderAchievementShareSvg, type AchievementShareFormat, type AchievementShareTheme } from "../../achievementShareCard";
+import { ACHIEVEMENT_SHARE_FORMAT, ACHIEVEMENT_SHARE_SIZES, imageDataUrl, renderAchievementShareSvg, type AchievementShareTheme } from "../../achievementShareCard";
 import { mutedBadgeHex } from "../../render3d/palette";
 import type { AchievementItem } from "../../useAchievements";
 import { dayFigure, RARE_BELOW_PERCENT } from "./c15Copy";
-
-type Action = "copy" | "save" | "x";
-
-/** How long a finished action keeps its done label. */
-const DONE_MS = 2200;
 
 /** The image takes the app's theme, so it looks like the card it came from. */
 function appTheme(): AchievementShareTheme {
@@ -23,21 +21,21 @@ function appTheme(): AchievementShareTheme {
 }
 
 /**
- * The card turned over to share it: the image as it will post, then copy,
- * save or post on X. The image carries the achievement, the day that earned it
- * and the share of users; never an app's name or any other record.
+ * Sharing a new achievement, in the same dialog as sharing a day or a week
+ * (ShareCardModal): the image on its stage, then Copy image with Save, X and
+ * LinkedIn beside it, and the same confirmation toast. The image carries the
+ * achievement, the day that earned it and the share of users; never an app's
+ * name or any other record.
  */
-export function C15Share({ item, onBack, onShared }: { readonly item: AchievementItem; readonly onBack: () => void; readonly onShared?: () => void }) {
+export function C15Share({ item, onClose, onShared }: { readonly item: AchievementItem; readonly onClose: () => void; readonly onShared?: () => void }) {
   const { effectiveLanguage, t } = useLocalization();
+  const hostPlatform = useMemo(() => detectHostPlatform(), []);
   const { id } = item.definition;
   const stage = achievementBadgeStage(item);
+  const theme = useMemo(appTheme, []);
+  const format = ACHIEVEMENT_SHARE_FORMAT;
   const [medal, setMedal] = useState<string | null | undefined>(undefined);
-  const [busy, setBusy] = useState<Action | null>(null);
-  const [done, setDone] = useState<Action | null>(null);
-  const [failed, setFailed] = useState(false);
-  // Square by default, as desktop share cards mostly are; 16:9 for link-style posts. The tone starts from the app's theme.
-  const [format, setFormat] = useState<AchievementShareFormat>("square");
-  const [theme, setTheme] = useState<AchievementShareTheme>(appTheme);
+  const [exportState, setExportState] = useState<ExportState>({ kind: "idle" });
   useEffect(() => {
     let alive = true;
     const url = achievementBadgeUrl(id, stage);
@@ -45,10 +43,10 @@ export function C15Share({ item, onBack, onShared }: { readonly item: Achievemen
     return () => { alive = false; };
   }, [id, stage]);
   useEffect(() => {
-    if (!done) return undefined;
-    const timer = window.setTimeout(() => setDone(null), DONE_MS);
-    return () => window.clearTimeout(timer);
-  }, [done]);
+    if (exportState.kind === "idle" || exportState.kind === "working" || exportState.kind === "error") return undefined;
+    const timeout = window.setTimeout(() => setExportState({ kind: "idle" }), 3_400);
+    return () => window.clearTimeout(timeout);
+  }, [exportState]);
 
   const name = achievementName(item, t);
   const svg = useMemo(() => {
@@ -71,69 +69,76 @@ export function C15Share({ item, onBack, onShared }: { readonly item: Achievemen
   }, [effectiveLanguage, format, id, item, medal, name, t, theme]);
 
   const { width, height } = ACHIEVEMENT_SHARE_SIZES[format];
-  // Each action keeps its button's footprint: busy, then a done label for a moment; a failure says so under the buttons.
-  const run = (action: Action, work: Promise<boolean>) => {
-    setBusy(action);
-    setFailed(false);
-    work.then((finished) => {
-      setBusy(null);
-      if (!finished) return;
-      setDone(action);
-      onShared?.();
-    }, () => {
-      setBusy(null);
-      setFailed(true);
-    });
+  const working = exportState.kind === "working";
+  const disabled = !svg || working;
+  const settle = (state: ExportState) => {
+    setExportState(state);
+    if (state.kind === "copied" || state.kind === "saved" || state.kind === "shared") onShared?.();
   };
-  // The copy must start inside the click: WebKit takes the image only as a promise made in the gesture.
-  const copy = () => { if (svg) run("copy", copyShareCardPng(svg, width, height).then(() => true)); };
-  const save = () => { if (svg) run("save", saveShareCardWithDialog(svg, width, height, "drifty-" + id + "-" + format + ".png").then((result) => !result.cancelled)); };
-  const post = () => {
-    if (!svg) return;
-    const url = buildShareComposerUrl("x", t("achievements.c15.share.caption", { name }), detectHostPlatform());
-    run("x", copyShareCardPng(svg, width, height).then(() => openShareComposer(url)).then(() => true));
+  // The copy starts inside the click: WebKit takes the image only as a promise made in the gesture.
+  const copy = () => {
+    if (disabled) return;
+    setExportState({ kind: "working", action: "copy" });
+    copyShareCardPng(svg, width, height)
+      .then(() => settle({ kind: "copied" }))
+      .catch((error: unknown) => settle({ kind: "error", ...describeActionError(error, t("share.copyError")) }));
   };
-  const labels = {
-    copy: [t("achievements.c15.share.copy"), t("achievements.c15.share.copied")],
-    save: [t("achievements.c15.share.save"), t("achievements.c15.share.saved")],
-    x: [t("achievements.c15.share.x"), t("achievements.c15.share.xDone")],
-  } as const;
-  const label = (action: Action) => (
-    <ActionLabel busy={busy === action} reserve={[labels[action][1]]}>{done === action ? labels[action][1] : labels[action][0]}</ActionLabel>
-  );
+  const save = () => {
+    if (disabled) return;
+    setExportState({ kind: "working", action: "save" });
+    saveShareCardWithDialog(svg, width, height, "drifty-" + id + ".png")
+      .then((result) => settle(result.cancelled ? { kind: "idle" } : { kind: "saved" }))
+      .catch((error: unknown) => settle({ kind: "error", ...describeActionError(error, t("share.saveError")) }));
+  };
+  const post = (destination: ShareCardDestination) => {
+    if (disabled) return;
+    setExportState({ kind: "working", action: destination });
+    copyShareCardPng(svg, width, height)
+      .then(() => openShareComposer(buildShareComposerUrl(destination, t("achievements.c15.share.caption", { name }), hostPlatform)))
+      .then(() => settle({ kind: "shared", destination }))
+      .catch((error: unknown) => settle({ kind: "error", ...describeActionError(error, t("share.postError")) }));
+  };
+  const busy = (action: string) => exportState.kind === "working" && exportState.action === action;
 
   return (
-    <div className="c15-share">
-      <button type="button" className="c15-share__back" onClick={onBack}><span aria-hidden="true">‹ </span>{t("achievements.c15.share.back")}</button>
-      {/* A failure takes the title's place, a slot the sheet already has, so nothing below moves. */}
-      <h2 className="c15-share__title" data-failed={failed ? "true" : undefined}>{failed ? t("achievements.c15.share.failed") : t("achievements.c15.share.title")}</h2>
-      <p className="c15-sr" role="status">{failed ? t("achievements.c15.share.failed") : null}</p>
-      <div className="c15-share__preview" data-theme={theme} data-format={format}>
-        {svg ? <img src={shareCardSvgDataUrl(svg)} alt={t("achievements.c15.share.alt", { name })} draggable={false} /> : null}
-      </div>
-      <div className="c15-share__options">
-        <div className="seg" role="group" aria-label={t("achievements.c15.share.format")}>
-          {(["square", "wide"] as const).map((value) => (
-            <button key={value} type="button" aria-pressed={format === value} className={format === value ? "on" : undefined} onClick={() => setFormat(value)}>
-              {t(value === "square" ? "achievements.c15.share.square" : "achievements.c15.share.wide")}
-            </button>
-          ))}
+    <>
+      <section
+        className="auth-modal share-card-modal c15-share"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("achievements.c15.share.title")}
+        lang={effectiveLanguage}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <ModalCloseButton label={t("share.close")} onClick={onClose} />
+        <div className="share-card-modal__body">
+          <div className={"share-card-stage share-card-stage--" + theme + " c15-share__stage"} data-format={format}>
+            {svg ? <img className="share-card-stage__preview c15-share__preview" src={shareCardSvgDataUrl(svg)} alt={t("achievements.c15.share.alt", { name })} draggable={false} /> : null}
+          </div>
+          <div className="share-card-options" aria-label={t("share.optionsAria")}>
+            <div className="share-card-destinations">
+              <div className="share-card-destinations__grid">
+                <button type="button" className="share-card-destination share-card-destination--copy" disabled={disabled} aria-busy={working} onClick={copy}>
+                  <ActionLabel busy={busy("copy")} busyLabel={t("share.copying")}>{t("share.copyImage")}</ActionLabel>
+                  <CopyIcon />
+                </button>
+                <button type="button" className="share-card-destination share-card-destination--icon share-card-destination--save" disabled={disabled} aria-busy={working} aria-label={t("share.savePng")} title={t("share.savePng")} onClick={save}>
+                  <ActionLabel busy={busy("save")}><DownloadIcon /></ActionLabel>
+                </button>
+                <button type="button" className="share-card-destination share-card-destination--icon share-card-destination--x" disabled={disabled} aria-busy={working} aria-label={busy("x") ? t("share.preparingFor", { destination: "X" }) : "X"} title={t("share.openDestination", { destination: "X" })} onClick={() => post("x")}>
+                  <ActionLabel busy={busy("x")}><XIcon /></ActionLabel>
+                </button>
+                <button type="button" className="share-card-destination share-card-destination--icon share-card-destination--linkedin" disabled={disabled} aria-busy={working} aria-label={busy("linkedin") ? t("share.preparingFor", { destination: "LinkedIn" }) : "LinkedIn"} title={t("share.openDestination", { destination: "LinkedIn" })} onClick={() => post("linkedin")}>
+                  <ActionLabel busy={busy("linkedin")}><LinkedInIcon /></ActionLabel>
+                </button>
+              </div>
+            </div>
+            {exportState.kind === "error" ? <p className="share-card-outcome" role="alert" title={exportState.detail ?? undefined}>{exportState.message}</p> : null}
+          </div>
         </div>
-        <div className="seg" role="group" aria-label={t("achievements.c15.share.tone")}>
-          {(["light", "dark"] as const).map((value) => (
-            <button key={value} type="button" aria-pressed={theme === value} className={theme === value ? "on" : undefined} onClick={() => setTheme(value)}>
-              {t(value === "light" ? "achievements.c15.share.light" : "achievements.c15.share.dark")}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="c15-card__actions c15-share__actions">
-        <button type="button" className="modal-btn modal-btn--primary" disabled={!svg || busy !== null} onClick={copy}>{label("copy")}</button>
-        <div className="c15-share__more">
-          <button type="button" className="modal-btn modal-btn--secondary" disabled={!svg || busy !== null} onClick={save}>{label("save")}</button>
-          <button type="button" className="modal-btn modal-btn--secondary" disabled={!svg || busy !== null} onClick={post}>{label("x")}</button>
-        </div>
-      </div>
-    </div>
+      </section>
+      <ShareCardToast state={exportState} hostPlatform={hostPlatform} />
+    </>
   );
 }
+

@@ -2,16 +2,19 @@ import driftyWordmarkDataUrl from "../../assets/drifty-wordmark.png?inline";
 import { escapeXml } from "../share/badgeSvg";
 
 /**
- * Desktop share images are pasted into X, Slack, Discord and LinkedIn, so they
- * come square (as Steam, Cursor and GitHub's are) or 16:9, never as a 9:16 story.
+ * Square (as Steam, Cursor and GitHub's desktop cards are) or the 1200×900 of
+ * Drifty's day and week cards. One is used; nobody picks.
  */
-export type AchievementShareFormat = "square" | "wide";
+export type AchievementShareFormat = "square" | "landscape";
 export type AchievementShareTheme = "light" | "dark";
 
 export const ACHIEVEMENT_SHARE_SIZES: Readonly<Record<AchievementShareFormat, { readonly width: number; readonly height: number }>> = {
   square: { width: 1080, height: 1080 },
-  wide: { width: 1600, height: 900 },
+  landscape: { width: 1200, height: 900 },
 };
+
+/** The shape every achievement image takes. */
+export const ACHIEVEMENT_SHARE_FORMAT: AchievementShareFormat = "landscape";
 
 /** What the image says, already in the person's language. */
 export type AchievementShareContent = {
@@ -190,25 +193,25 @@ function renderSquare(content: AchievementShareContent): string {
   return wrap(content, p, medal(content, p, cx, medalCy, medalSize) + eyebrow + text.join("") + lockup(p, 72, H - 64, 30), { cx: 0.5, cy: 0.3 });
 }
 
-/** 16:9: the medal large on the left, the words reading down the right and centred on it, the lockup bottom left. */
-function renderWide(content: AchievementShareContent): string {
+/** 4:3: the medal large on the left, the words reading down the right and centred on it, the lockup bottom left. */
+function renderLandscape(content: AchievementShareContent): string {
   const p = palette(content);
-  const { height: H } = ACHIEVEMENT_SHARE_SIZES.wide;
-  const medalSize = 500;
-  const medalCx = 430;
-  const medalCy = 420;
-  const x = 820;
-  const textWidth = 680;
-  const nameSize = nameSizeFor(content.name, 70, 48, textWidth);
+  const { height: H } = ACHIEVEMENT_SHARE_SIZES.landscape;
+  const medalSize = 440;
+  const medalCx = 312;
+  const medalCy = 410;
+  const x = 590;
+  const textWidth = 530;
+  const nameSize = nameSizeFor(content.name, 60, 40, textWidth);
   const entries: Entry[] = [];
-  entries.push({ text: content.eyebrow, size: 26, fill: p.accent, weight: 700, spacing: 0.5, gap: 0 });
+  entries.push({ text: content.eyebrow, size: 24, fill: p.accent, weight: 700, spacing: 0.5, gap: 0 });
   wrapLines(content.name, nameSize, textWidth / 1.1, 2).forEach((text, index) => entries.push({ text, size: nameSize, fill: p.ink, weight: 700, gap: index ? nameSize * 1.12 : 26 + nameSize * 0.97 }));
-  wrapLines(content.condition, 29, textWidth, 2).forEach((text, index) => entries.push({ text, size: 29, fill: p.soft, weight: 400, gap: index ? 41 : 54 }));
+  wrapLines(content.condition, 26, textWidth, 2).forEach((text, index) => entries.push({ text, size: 26, fill: p.soft, weight: 400, gap: index ? 37 : 48 }));
   const day = dayLine(content);
-  if (day) entries.push({ text: day, size: 29, fill: p.ink, weight: 500, gap: 66 });
+  if (day) entries.push({ text: day, size: 26, fill: p.ink, weight: 500, gap: 58 });
   if (content.rarity) {
-    entries.push({ text: content.rarity.figure, size: 88, fill: content.rarity.notable ? p.gold : p.ink, weight: 700, spacing: -1, gap: 108 });
-    entries.push({ text: content.rarity.caption, size: 25, fill: p.soft, weight: 400, gap: 42 });
+    entries.push({ text: content.rarity.figure, size: 80, fill: content.rarity.notable ? p.gold : p.ink, weight: 700, spacing: -1, gap: 98 });
+    entries.push({ text: content.rarity.caption, size: 23, fill: p.soft, weight: 400, gap: 38 });
   }
   const height = entries.reduce((sum, entry) => sum + entry.gap, 0);
   let y = medalCy - height / 2 + 6;
@@ -217,17 +220,17 @@ function renderWide(content: AchievementShareContent): string {
     if (index) y += entry.gap;
     text.push(textAt(entry, x, y, "start"));
   });
-  return wrap(content, p, medal(content, p, medalCx, medalCy, medalSize) + text.join("") + lockup(p, 84, H - 66, 32), { cx: 0.27, cy: 0.46 });
+  return wrap(content, p, medal(content, p, medalCx, medalCy, medalSize) + text.join("") + lockup(p, 72, H - 62, 28), { cx: 0.26, cy: 0.46 });
 }
 
 /**
- * The new-achievement share image, square or 16:9. The medal stands in a pool
+ * The new-achievement share image, square or 4:3. The medal stands in a pool
  * of its own enamel colour on a ground tinted the same way, so it belongs to
  * the card; the name, rule, day and share of users read around it; Drifty's
  * hourglass and address sit together in the bottom-left corner.
  */
 export function renderAchievementShareSvg(content: AchievementShareContent): string {
-  return content.format === "wide" ? renderWide(content) : renderSquare(content);
+  return content.format === "landscape" ? renderLandscape(content) : renderSquare(content);
 }
 
 /** Read a bundled image into a data URL for the share image; null when it cannot be read. */
