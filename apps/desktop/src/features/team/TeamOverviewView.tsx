@@ -20,7 +20,7 @@ import {
 import { SettingsSelect } from "../settings/SettingsSelect";
 import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfShare";
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
-import { TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
+import { TEAM_MEMBER_TOOLS, TEAM_NO_PROJECT_HEADLINE, type TeamMemberSelfView } from "./teamPreviewScenarios";
 import { TeamNoProjectsCard, type TeamProjectGap } from "./TeamNoProjects";
 
 export type TeamOverviewViewProps = {
@@ -146,9 +146,11 @@ export function TeamOverviewView({
   const projectSeconds = model.focusByProject.reduce((sum, share) => sum + share.seconds, 0);
   const projectGap: TeamProjectGap | null = !projectsShared || pending || summaryHidden ? null
     : _projects.length === 0 ? "noProjects" : projectSeconds <= 0 ? "noTime" : null;
-  // Without focus every figure is project time, all zero then; the headline and each person's zero go.
-  const hideProjectZeros = projectGap !== null && !teamFocus;
-  const memberProjectFigure = memberProjectFigureProp && !hideProjectZeros;
+  // Without focus every figure is project time. With no project nothing can be counted, so those zeros
+  // say nothing; a period with no project time is a real zero (a past week too), so it keeps them.
+  const noProjectHeadline = projectGap === "noProjects" && !teamFocus ? TEAM_NO_PROJECT_HEADLINE.read() : "all";
+  const hideProjectZeros = noProjectHeadline === "hidden";
+  const memberProjectFigure = memberProjectFigureProp && noProjectHeadline === "all";
   const [membersLayout, setMembersLayout] = useState<TeamMembersLayout>(readTeamMembersLayout);
   const chooseLayout = (next: TeamMembersLayout) => {
     setMembersLayout(next);

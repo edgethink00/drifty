@@ -58,6 +58,12 @@ describe("Overview without project time (owner decision 2026-12-03)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("keeps a period's measured zero when the team has projects and shares only project time", () => {
+    render(<Harness scale="quiet" scope="projects" />);
+    expect(within(projectPanel()).getByText("No project time in this period")).toBeTruthy();
+    expect(screen.getByText(/Team project time/)).toBeTruthy();
+  });
+
   it("keeps the project panels for a team with project time", () => {
     render(<Harness scale="trio" scope="focus_blocks" />);
     expect(screen.queryByText("No team projects yet")).toBeNull();

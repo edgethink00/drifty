@@ -370,6 +370,14 @@ export const TEAM_MEMBER_TOOLS = devCandidate<TeamMemberTools>("drifty.dev.teamM
 ]);
 
 /** Decided 2026-10-25 (A): how a leader rearranges a board; the other candidates stay for comparison. */
+/** Under review (2026-12-03): the headline of a team with no project that shares only project time. */
+export type TeamNoProjectHeadline = "hidden" | "headline" | "all";
+export const TEAM_NO_PROJECT_HEADLINE = devCandidate<TeamNoProjectHeadline>("drifty.dev.teamNoProjectHeadline", [
+  { id: "hidden", label: "No headline", detail: "The card opens the page; nobody shows a zero" },
+  { id: "headline", label: "The zero headline only", detail: "\"Team project time 0m\" and the size stay; each person's zero goes" },
+  { id: "all", label: "As before", detail: "The zero headline and each person's zero" },
+]);
+
 export type TeamBoardEditMode = "mode" | "hover" | "hybrid" | "always";
 export const TEAM_BOARD_EDIT = devCandidate<TeamBoardEditMode>("drifty.dev.teamBoardEdit", [
   { id: "mode", label: "A · An Edit button, then Done (decided 2026-10-25)", detail: "The board reads clean; while editing, a widget shows its handle when the pointer is on it" },
