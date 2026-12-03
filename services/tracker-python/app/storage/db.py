@@ -159,7 +159,13 @@ BrowserHistoryResolver = Callable[[Optional[str], Optional[str], Optional[str]],
 BrowserHistoryTitlePolicy = Callable[[Optional[str]], bool]
 
 
-def fetch_row_dicts(conn: sqlite3.Connection, query: str, params: tuple[Any, ...]) -> list[dict[str, Any]]:
+def fetch_row_dicts(
+    conn: sqlite3.Connection,
+    query: str,
+    params: tuple[Any, ...],
+    *,
+    serialize: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     """Run a query and return each row as a plain dict, in column order.
 
     Equivalent to [dict(row) for row in conn.execute(...)] on a sqlite3.Row
@@ -167,17 +173,22 @@ def fetch_row_dicts(conn: sqlite3.Connection, query: str, params: tuple[Any, ...
     column up by name. On a 12.9k-row week timeline this cut fetching plus
     serializing from about 146ms to 91ms. When a query repeats a column name,
     the first occurrence wins, matching sqlite3.Row name lookup.
+    A serializer consumes rows directly from the cursor so large responses do
+    not accumulate a second list of raw rows or intermediate dictionaries.
     """
-    cursor = conn.cursor()
-    cursor.row_factory = None
-    cursor.execute(query, params)
-    columns = [description[0] for description in cursor.description]
-    rows = cursor.fetchall()
-    if len(set(columns)) == len(columns):
-        return [dict(zip(columns, row)) for row in rows]
-    unique_columns = list(dict.fromkeys(columns))
-    first_index = {column: columns.index(column) for column in unique_columns}
-    return [{column: row[first_index[column]] for column in unique_columns} for row in rows]
+    with closing(conn.cursor()) as cursor:
+        cursor.row_factory = None
+        cursor.execute(query, params)
+        columns = [description[0] for description in cursor.description]
+        if len(set(columns)) == len(columns):
+            if serialize is not None:
+                return [serialize(dict(zip(columns, row))) for row in cursor]
+            return [dict(zip(columns, row)) for row in cursor.fetchall()]
+        unique_columns = list(dict.fromkeys(columns))
+        first_index = {column: columns.index(column) for column in unique_columns}
+        if serialize is not None:
+            return [serialize({column: row[first_index[column]] for column in unique_columns}) for row in cursor]
+        return [{column: row[first_index[column]] for column in unique_columns} for row in cursor.fetchall()]
 
 
 @dataclass(frozen=True)
@@ -6226,8 +6237,7 @@ class TrackerDatabase:
         query = self._append_timeline_overlap_filters(query, params, start, end, "activity_segments")
         query += " ORDER BY activity_segments.started_at ASC"
         with self.connect() as conn:
-            rows = fetch_row_dicts(conn, query, tuple(params))
-        return [serialize_dashboard_week_activity_row(row) for row in rows]
+            return fetch_row_dicts(conn, query, tuple(params), serialize=serialize_dashboard_week_activity_row)
 
     def project_trend_timeline(self, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
         # Minimal segment view for the Projects tab trend chart + detail sources:
