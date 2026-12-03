@@ -33,8 +33,11 @@ describe("renderAchievementShareSvg", () => {
 
   it("signs with the hourglass beside drifty.so in the bottom-left corner", () => {
     const svg = renderAchievementShareSvg(base);
-    expect(svg).toContain('viewBox="48 236 316 471"');
+    // The mark is cut tight and stands on the address's baseline.
+    expect(svg).toContain('viewBox="48 252 317 350"');
+    const mark = /<svg x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" viewBox="48 252 317 350"/.exec(svg)!;
     const address = /<text x="([\d.]+)" y="([\d.]+)"[^>]*>drifty\.so<\/text>/.exec(svg)!;
+    expect(Number(mark[1]) + Number(mark[2])).toBeCloseTo(Number(address[2]), 1);
     expect(Number(address[1])).toBeLessThan(200);
     expect(Number(address[2])).toBeGreaterThan(1000);
   });

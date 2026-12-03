@@ -37,8 +37,11 @@ type Rgb = readonly [number, number, number];
 
 // A card drawn as an image cannot use the app's web fonts; name the system faces, Hangul and Windows included.
 const FONT = "'Avenir Next', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI Variable Display', 'Segoe UI', 'Malgun Gothic', sans-serif";
-/** The hourglass alone, cut from the wordmark image (2030×1035): its mark spans x 48–364, y 236–707. */
-const MARK_VIEWBOX = "48 236 316 471";
+/** The hourglass alone, cut tight from the wordmark image (2030×1035): its ink spans x 48–365, y 252–602. */
+const MARK_VIEWBOX = "48 252 317 350";
+const MARK_ASPECT = 317 / 350;
+/** Height of a lowercase ascender ("d") in the address's faces, as a share of the font size (Avenir Next 0.756). */
+const ASCENDER = 0.756;
 
 function parseHex(hex: string): Rgb {
   const value = Number.parseInt(hex.replace("#", ""), 16);
@@ -126,12 +129,16 @@ function medal(content: AchievementShareContent, p: Palette, cx: number, cy: num
     + '<image x="' + (cx - size / 2) + '" y="' + (cy - size / 2) + '" width="' + size + '" height="' + size + '" href="' + content.medalDataUrl + '"/>';
 }
 
-/** Drifty's hourglass beside its address, one lockup in the corner as Cursor signs its cards. */
+/**
+ * Drifty's hourglass beside its address, one lockup in the corner as Cursor
+ * signs its cards. The mark stands on the text's baseline and is as tall as
+ * the "d" of drifty.so, so the two read as one line.
+ */
 function lockup(p: Palette, x: number, baseline: number, size: number): string {
-  const markHeight = size * 1.25;
-  const markWidth = markHeight * (316 / 471);
-  return '<svg x="' + x + '" y="' + (baseline - markHeight * 0.86) + '" width="' + markWidth + '" height="' + markHeight + '" viewBox="' + MARK_VIEWBOX + '"><image width="2030" height="1035" href="' + driftyWordmarkDataUrl + '"' + (p.dark ? ' filter="url(#invert)"' : "") + "/></svg>"
-    + '<text x="' + (x + markWidth + size * 0.45) + '" y="' + baseline + '" font-family="' + FONT + '" font-size="' + size + '" font-weight="500" fill="' + p.ink + '" opacity=".78" letter-spacing="0.3">drifty.so</text>';
+  const markHeight = size * ASCENDER;
+  const markWidth = markHeight * MARK_ASPECT;
+  return '<svg x="' + x + '" y="' + (baseline - markHeight).toFixed(2) + '" width="' + markWidth.toFixed(2) + '" height="' + markHeight.toFixed(2) + '" viewBox="' + MARK_VIEWBOX + '"><image width="2030" height="1035" href="' + driftyWordmarkDataUrl + '"' + (p.dark ? ' filter="url(#invert)"' : "") + "/></svg>"
+    + '<text x="' + (x + markWidth + size * 0.38).toFixed(2) + '" y="' + baseline + '" font-family="' + FONT + '" font-size="' + size + '" font-weight="500" fill="' + p.ink + '" opacity=".78" letter-spacing="0.3">drifty.so</text>';
 }
 
 function wrap(content: AchievementShareContent, p: Palette, body: string, poolCenter: { readonly cx: number; readonly cy: number }): string {
