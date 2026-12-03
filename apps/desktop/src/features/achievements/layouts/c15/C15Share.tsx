@@ -8,12 +8,12 @@ import { CopyIcon, DownloadIcon, LinkedInIcon, ShareCardToast, XIcon, type Expor
 import { copyShareCardPng, openShareComposer, saveShareCardWithDialog, shareCardSvgDataUrl } from "../../../share/shareCardExport";
 import { buildShareComposerUrl, type ShareCardDestination } from "../../../share/shareCardSocial";
 import { achievementBadgeStage, achievementBadgeUrl } from "../../achievementBadge";
-import { achievementCondition, achievementDay, achievementName, shownRarity } from "../../achievementCopy";
+import { achievementCondition, achievementName, shownRarity } from "../../achievementCopy";
 import { formatRarityPercent } from "../../achievementRarity";
 import { ACHIEVEMENT_SHARE_FORMAT, ACHIEVEMENT_SHARE_SIZES, imageDataUrl, renderAchievementShareSvg, type AchievementShareTheme } from "../../achievementShareCard";
 import { mutedBadgeHex } from "../../render3d/palette";
 import type { AchievementItem } from "../../useAchievements";
-import { dayFigure, RARE_BELOW_PERCENT } from "./c15Copy";
+import { RARE_BELOW_PERCENT } from "./c15Copy";
 
 /** The image takes the app's theme, so it looks like the card it came from. */
 function appTheme(): AchievementShareTheme {
@@ -51,12 +51,10 @@ export function C15Share({ item, onClose, onShared }: { readonly item: Achieveme
   const name = achievementName(item, t);
   const svg = useMemo(() => {
     if (medal === undefined) return null;
-    const day = achievementDay(item);
     const rarity = shownRarity(item);
     return renderAchievementShareSvg({
       name,
       condition: achievementCondition(item, t),
-      figure: day ? dayFigure(item, item.historyFacts?.[day], t, effectiveLanguage) : null,
       rarity: rarity ? { figure: formatRarityPercent(rarity.percent, effectiveLanguage) + "%", caption: t("achievements.c15.share.rarity"), notable: rarity.percent < RARE_BELOW_PERCENT } : null,
       medalDataUrl: medal,
       tint: mutedBadgeHex(id),

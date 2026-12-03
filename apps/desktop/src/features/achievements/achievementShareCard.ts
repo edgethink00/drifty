@@ -24,12 +24,6 @@ export const ACHIEVEMENT_SHARE_FORMAT: AchievementShareFormat = "landscape";
 export type AchievementShareContent = {
   readonly name: string;
   readonly condition: string;
-  /**
-   * What the day that earned it reached ("6h 12m tracked, no drift"), the proof of it. The date
-   * itself stays in the app, where it opens that day: shared images carry no dates (Duolingo,
-   * WHOOP, Steam), and an old date makes a later share read as stale.
-   */
-  readonly figure: string | null;
   /** The share of users as its figure ("0.7%") with its words under it, gold when rare as in the app; null until shares exist. */
   readonly rarity: { readonly figure: string; readonly caption: string; readonly notable: boolean } | null;
   /** The medal as a data URL: an SVG drawn as an image loads nothing from outside itself. */
@@ -160,10 +154,12 @@ function wrap(content: AchievementShareContent, p: Palette, body: string, poolCe
     + '</defs><rect width="' + W + '" height="' + H + '" fill="url(#ground)"/>' + body + "</svg>";
 }
 
-/** The day and what it reached as one line ("November 20 · 6h 12m tracked, no drift"). */
-function dayLine(content: AchievementShareContent): string | null {
-  return content.figure;
-}
+/**
+ * The image carries the name, its rule and one figure, the share of users, as
+ * shared achievement cards carry one number (Duolingo, Apple Music, Chess.com).
+ * The day and what it reached stay on the card in the app, where they open
+ * that day; on the image they repeated the rule and came only for some.
+ */
 
 /** Square: the medal over a centred column, the share of users as the closing figure, the lockup bottom left. */
 function renderSquare(content: AchievementShareContent): string {
@@ -175,10 +171,8 @@ function renderSquare(content: AchievementShareContent): string {
   const entries: Entry[] = [];
   wrapLines(content.name, nameSize, textWidth / 1.1, 2).forEach((text, index) => entries.push({ text, size: nameSize, fill: p.ink, weight: 700, gap: index ? nameSize * 1.12 : 0 }));
   wrapLines(content.condition, 28, textWidth, 2).forEach((text, index) => entries.push({ text, size: 28, fill: p.soft, weight: 400, gap: index ? 40 : 52 }));
-  const day = dayLine(content);
-  if (day) entries.push({ text: day, size: 28, fill: p.ink, weight: 500, gap: 58 });
   if (content.rarity) {
-    entries.push({ text: content.rarity.figure, size: 76, fill: content.rarity.notable ? p.gold : p.ink, weight: 700, spacing: -1, gap: 96 });
+    entries.push({ text: content.rarity.figure, size: 76, fill: content.rarity.notable ? p.gold : p.ink, weight: 700, spacing: -1, gap: 110 });
     entries.push({ text: content.rarity.caption, size: 24, fill: p.soft, weight: 400, gap: 38 });
   }
   const medalSize = 440;
@@ -211,8 +205,6 @@ function renderLandscape(content: AchievementShareContent): string {
   // The name leads the column.
   wrapLines(content.name, nameSize, textWidth / 1.1, 2).forEach((text, index) => entries.push({ text, size: nameSize, fill: p.ink, weight: 700, gap: index ? nameSize * 1.12 : 0 }));
   wrapLines(content.condition, 26, textWidth, 2).forEach((text, index) => entries.push({ text, size: 26, fill: p.soft, weight: 400, gap: index ? 37 : 48 }));
-  const day = dayLine(content);
-  if (day) entries.push({ text: day, size: 26, fill: p.ink, weight: 500, gap: 58 });
   if (content.rarity) {
     entries.push({ text: content.rarity.figure, size: 80, fill: content.rarity.notable ? p.gold : p.ink, weight: 700, spacing: -1, gap: 98 });
     entries.push({ text: content.rarity.caption, size: 23, fill: p.soft, weight: 400, gap: 38 });
