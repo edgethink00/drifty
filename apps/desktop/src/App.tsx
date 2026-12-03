@@ -68,7 +68,7 @@ import type { SocialSection } from "./features/social/SocialPage";
 import { useFocusCard } from "./features/share/useFocusCard";
 import { useAccountStatsPublisher } from "./features/account-stats/useAccountStatsPublisher";
 import { useDailyProductivitySeries, type DailyProductivityPoint } from "./features/share/dailyProductivity";
-import { isTeamQaMockEnabled, isTeamReviewLink, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture } from "./features/team/teamPreview";
+import { isTeamQaMockEnabled, isTeamReviewLink, listenForTeamReviewUpdates, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture } from "./features/team/teamPreview";
 import type { TeamPreviewScenario } from "./features/team/teamPreviewScenarios";
 import { useTeamController } from "./features/team/useTeamController";
 import { useTeamPauseLock } from "./features/team/useTeamPauseLock";
@@ -1028,6 +1028,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [teamsBetaEnabled, setTeamsBetaEnabled] = useState(resolveInitialTeamsBetaEnabled);
   // Dev-mode team preview scenario; null shows live team data.
   const [teamPreviewScenario, setTeamPreviewScenario] = useState<TeamPreviewScenario | null>(resolveInitialTeamPreviewScenario);
+  // Team review frames on the mock dev server take their toggles by message, without reloading.
+  const [, setTeamReviewRevision] = useState(0);
+  const setDisplayLanguage = localization.setDisplayLanguage;
+  useEffect(() => {
+    if (!import.meta.env.DEV || !isTeamReviewLink(window.location.search)) return undefined;
+    return listenForTeamReviewUpdates(({ scenario, theme, lang }) => {
+      if (scenario) setTeamPreviewScenario(scenario);
+      if (theme) setThemePreference(theme);
+      if (lang) setDisplayLanguage(lang);
+      setTeamReviewRevision((revision) => revision + 1);
+    });
+  }, [setDisplayLanguage, setThemePreference]);
   const [profileBetaEnabled, setProfileBetaEnabled] = useState(resolveInitialProfileBetaEnabled);
   const [agentsBetaEnabled, setAgentsBetaEnabled] = useState(resolveInitialAgentsBetaEnabled);
   const [memoryBetaEnabled, setMemoryBetaEnabled] = useState(resolveInitialMemoryBetaEnabled);

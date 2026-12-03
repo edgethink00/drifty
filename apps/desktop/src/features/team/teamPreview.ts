@@ -61,16 +61,20 @@ export function isTeamReviewLink(search: string): boolean {
   return isTeamQaMockEnabled() && new URLSearchParams(search).has("team");
 }
 
-export function applyTeamReviewLink(search: string): void {
-  if (!isTeamReviewLink(search)) return;
-  const params = new URLSearchParams(search);
-  const scenario = parseTeamPreviewScenario({
+export type TeamReviewUpdate = {
+  readonly scenario: TeamPreviewScenario | null;
+  readonly theme: "light" | "dark" | null;
+  readonly lang: "ko" | "en" | null;
+};
+
+/** Pins a review's candidates for this window and reads the scenario, theme and language it names. */
+function readTeamReviewParams(params: URLSearchParams): TeamReviewUpdate {
+  const scenario = params.has("team") ? parseTeamPreviewScenario({
     ...DEFAULT_TEAM_PREVIEW_SCENARIO,
     scale: params.get("team"),
     scope: params.get("teamScope") ?? DEFAULT_TEAM_PREVIEW_SCENARIO.scope,
     viewer: params.get("teamViewer") ?? DEFAULT_TEAM_PREVIEW_SCENARIO.viewer,
-  });
-  if (scenario) persistTeamPreviewScenario(scenario);
+  }) : null;
   // Candidates stay in this window's memory, so review frames side by side do not overwrite each other.
   const pins = [
     [TEAM_NO_PROJECTS, "teamNoProjects"],
@@ -82,12 +86,23 @@ export function applyTeamReviewLink(search: string): void {
     const value = params.get(param);
     if (value) setTeamReviewOverride(candidate.key, value);
   }
+  const theme = params.get("theme");
+  const lang = params.get("lang");
+  return {
+    scenario,
+    theme: theme === "light" || theme === "dark" ? theme : null,
+    lang: lang === "ko" || lang === "en" ? lang : null,
+  };
+}
+
+export function applyTeamReviewLink(search: string): void {
+  if (!isTeamReviewLink(search)) return;
+  const { scenario, theme, lang } = readTeamReviewParams(new URLSearchParams(search));
+  if (scenario) persistTeamPreviewScenario(scenario);
   // A fresh browser would open on onboarding; a review link goes straight to the screen under review.
   try {
-    const theme = params.get("theme");
-    if (theme === "light" || theme === "dark") window.localStorage.setItem("drifty.theme", theme);
-    const lang = params.get("lang");
-    if (lang === "ko" || lang === "en") window.localStorage.setItem("drifty.displayLanguage.v2", lang);
+    if (theme) window.localStorage.setItem("drifty.theme", theme);
+    if (lang) window.localStorage.setItem("drifty.displayLanguage.v2", lang);
     const key = getUserOnboardingStorageKey("local");
     if (!window.localStorage.getItem(key)) {
       window.localStorage.setItem(key, JSON.stringify({ version: 2, completed: true, displayName: "Review", completedAt: new Date().toISOString() }));
@@ -95,6 +110,26 @@ export function applyTeamReviewLink(search: string): void {
   } catch {
     // Onboarding then shows as usual.
   }
+}
+
+/**
+ * A review page on the same host changes an open review frame by message
+ * instead of reloading it, so its toggles apply at once.
+ */
+export function listenForTeamReviewUpdates(apply: (update: TeamReviewUpdate) => void): () => void {
+  const onMessage = (event: MessageEvent) => {
+    const data = event.data as { readonly type?: unknown; readonly params?: unknown } | null;
+    if (!data || data.type !== "drifty-team-review" || !data.params || typeof data.params !== "object") return;
+    try {
+      if (new URL(event.origin).hostname !== window.location.hostname) return;
+    } catch {
+      return;
+    }
+    const entries = Object.entries(data.params as Record<string, unknown>).map(([key, value]) => [key, String(value)] as [string, string]);
+    apply(readTeamReviewParams(new URLSearchParams(entries)));
+  };
+  window.addEventListener("message", onMessage);
+  return () => window.removeEventListener("message", onMessage);
 }
 
 export function resolveInitialTeamPreviewScenario(): TeamPreviewScenario | null {
