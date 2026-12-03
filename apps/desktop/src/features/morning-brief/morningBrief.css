@@ -2697,25 +2697,69 @@
 }
 
 
-/* Solid candidates: one colour for the whole sheet, so the list reads as a sheet laid over the
-   Calendar. flat is the panel's own surface; white is one step brighter (one step lighter in dark);
-   cream and sage are low-chroma papers in the warm and the brand direction. */
-.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="white"] {
-  background: color-mix(in srgb, var(--surface) 0%, white);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 6%, transparent), 0 8px 28px color-mix(in srgb, var(--text) 7%, transparent);
+/* ---- Solid candidates (dev review, ?briefBg=) ----
+   One colour for the whole sheet, so the list reads as a sheet laid over the Calendar. The
+   sheet's own surfaces follow it: --surface (cards, pins, the prompt) is the sheet lifted,
+   --surface-strong (the open row, the strip track) is the sheet one step down, both in its hue. */
+.auth-modal__overlay[data-brief-frame="cover"] {
+  --brief-panel: var(--surface);
+  --brief-ink: var(--text);
 }
 
-:root:not([data-theme="light"]) .auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="white"] {
-  background: var(--surface-strong);
+.morning-brief[data-bg="cream"] { --brief-sheet: color-mix(in oklab, var(--gold-soft) 50%, var(--brief-panel)); }
+.morning-brief[data-bg="linen"] { --brief-sheet: color-mix(in oklab, color-mix(in oklab, var(--gold-soft) 45%, var(--bg-2)) 45%, var(--brief-panel)); }
+.morning-brief[data-bg="ivory"] { --brief-sheet: color-mix(in oklab, var(--gold-soft) 25%, var(--brief-panel)); }
+.morning-brief[data-bg="sand"] { --brief-sheet: color-mix(in oklab, var(--gold-soft) 70%, var(--brief-panel)); }
+.morning-brief[data-bg="sage"] { --brief-sheet: color-mix(in oklab, var(--accent-soft) 45%, var(--brief-panel)); }
+.morning-brief[data-bg="mist"] { --brief-sheet: color-mix(in oklab, var(--blue-soft) 45%, var(--brief-panel)); }
+.morning-brief[data-bg="blush"] { --brief-sheet: color-mix(in oklab, var(--warn-soft) 40%, var(--brief-panel)); }
+.morning-brief[data-bg="lilac"] { --brief-sheet: color-mix(in oklab, var(--purple-soft) 45%, var(--brief-panel)); }
+.morning-brief[data-bg="stone"] { --brief-sheet: color-mix(in oklab, var(--bg-2) 60%, var(--brief-panel)); }
+.morning-brief[data-bg="ink"] { --brief-sheet: color-mix(in oklab, var(--brief-ink) 92%, var(--brief-panel)); }
+
+.morning-brief[data-frame="cover"]:is([data-bg="ivory"], [data-bg="cream"], [data-bg="linen"], [data-bg="sand"], [data-bg="sage"], [data-bg="mist"], [data-bg="blush"], [data-bg="lilac"], [data-bg="stone"], [data-bg="ink"]) {
+  --brief-morning: var(--brief-sheet);
+  --surface: color-mix(in oklab, var(--brief-sheet) 55%, white);
+  --surface-strong: color-mix(in oklab, var(--brief-sheet) 97.5%, var(--brief-ink));
 }
 
-.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="cream"] {
-  background: color-mix(in oklab, var(--gold-soft) 50%, var(--surface));
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"]:is([data-bg="ivory"], [data-bg="cream"], [data-bg="linen"], [data-bg="sand"], [data-bg="sage"], [data-bg="mist"], [data-bg="blush"], [data-bg="lilac"], [data-bg="stone"], [data-bg="ink"]) {
+  background: var(--brief-sheet);
 }
 
-.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="sage"] {
-  background: color-mix(in oklab, var(--accent-soft) 42%, var(--surface));
+/* Dark: the sheet starts one step above the panel so it reads as raised; the open row lifts
+   a little more and the cards inside it sit a step below the sheet, as in the plain panel. */
+:root[data-theme="dark"] .auth-modal__overlay[data-brief-frame="cover"] {
+  --brief-panel: color-mix(in oklab, var(--surface-strong) 96%, var(--text));
 }
+
+:root[data-theme="dark"] .morning-brief[data-frame="cover"]:is([data-bg="ivory"], [data-bg="cream"], [data-bg="linen"], [data-bg="sand"], [data-bg="sage"], [data-bg="mist"], [data-bg="blush"], [data-bg="lilac"], [data-bg="stone"]) {
+  --surface: color-mix(in oklab, var(--brief-sheet) 80%, black);
+  --surface-strong: color-mix(in oklab, var(--brief-sheet) 95%, var(--brief-ink));
+}
+
+/* Dark greens read stronger than the other hues at the same mix. */
+:root[data-theme="dark"] .morning-brief[data-bg="sage"] { --brief-sheet: color-mix(in oklab, var(--accent-soft) 28%, var(--brief-panel)); }
+
+/* Ink in light: a dark sheet over the light Calendar, with its own light text. In dark it is
+   the panel one step darker. */
+:root[data-theme="dark"] .morning-brief[data-bg="ink"] { --brief-sheet: color-mix(in oklab, var(--canvas) 70%, black); }
+
+:root[data-theme="light"] .morning-brief[data-frame="cover"][data-bg="ink"] {
+  --text: color-mix(in oklab, var(--brief-panel) 94%, var(--brief-ink));
+  --text-soft: color-mix(in oklab, var(--brief-panel) 62%, var(--brief-ink));
+  --text-faint: color-mix(in oklab, var(--brief-panel) 45%, var(--brief-ink));
+  --text-muted: var(--text-soft);
+  --line: color-mix(in srgb, var(--brief-panel) 12%, transparent);
+  --line-strong: color-mix(in srgb, var(--brief-panel) 22%, transparent);
+  --canvas: var(--brief-sheet);
+  --surface: color-mix(in oklab, var(--brief-sheet) 80%, black);
+  --surface-strong: color-mix(in oklab, var(--brief-sheet) 94%, white);
+  --accent-soft: color-mix(in oklab, var(--accent) 22%, var(--brief-sheet));
+  --accent-strong: color-mix(in oklab, var(--accent-soft) 30%, white);
+  color: var(--text);
+}
+
 
 /* ---- Yesterday's strip: the day in category colours, items pinned where they stopped ---- */
 .mb-strip {
