@@ -59,14 +59,6 @@
 .pk-chev.is-open { transform: rotate(45deg) scale(0.6); }
 .pk-chev.is-none { visibility: hidden; }
 .pk-tside { display: flex; flex-direction: column; max-height: 37rem; }
-.pk-tl { position: relative; flex: 1; min-height: 0; margin-left: 1.5rem; }
-.pk-tl__hour { position: absolute; left: -1.5rem; right: 0; border-top: 1px solid var(--line); }
-.pk-tl__hour span { position: absolute; top: -0.55em; left: 0; width: 1.2rem; color: var(--text-soft); font-size: var(--text-2xs); font-variant-numeric: tabular-nums; background: var(--pk-card); }
-.pk-tl__block { appearance: none; position: absolute; left: 0; right: 0; display: flex; align-items: flex-start; gap: var(--space-1); min-height: 2px; overflow: hidden; padding: 2px var(--space-2) 0 calc(var(--space-2) + 3px); border: 0; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--pk-tone) 18%, var(--surface)); box-shadow: inset 3px 0 0 var(--pk-tone); color: var(--text); font: inherit; font-size: var(--text-xs); text-align: left; cursor: pointer; }
-.pk-tl__block > :first-child { flex: none; width: 14px; height: 14px; }
-.pk-tl__block span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 14px; }
-.pk-tl__block.is-thin { padding: 0; }
-.pk-tl__now { position: absolute; left: -0.35rem; right: 0; height: 2px; background: var(--text); }
 
 
 /* Second round (owner review 2026-12-03): Rize's 1×3 rhythm, saved screen at the card's bottom, settled parts only. */
@@ -87,10 +79,11 @@
 .pk-card2__title { overflow: hidden; color: var(--text); font-size: var(--text-md); font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .pk-card2__meta { overflow: hidden; color: var(--text-soft); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .pk-card2__when { color: var(--text-soft); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
-.pk-card2 .pk-screen { margin: auto 0 0; }
-.pk-card2--bleed { padding-bottom: 0; }
-.pk-card2--bleed .pk-screen { margin: auto calc(var(--block-pad) * -1) 0; border-radius: 0; box-shadow: inset 0 1px 0 var(--line); }
-.pk-row3--tall .pk-screen { aspect-ratio: 4 / 3; }
+.pk-card2--inset .pk-screen { margin: auto 0 0; }
+.pk-card2--top .pk-screen, .pk-card2--big .pk-screen { margin: 0; }
+.pk-card2--bleed { padding-top: 0; }
+.pk-card2--bleed .pk-screen { margin: 0 calc(var(--block-pad) * -1); border-radius: 0; box-shadow: inset 0 -1px 0 var(--line); }
+.pk-card2--big .pk-screen { aspect-ratio: 4 / 3; }
 
 /* Without a saved screen: when this work happened today. */
 .pk-when { display: grid; gap: var(--space-1); margin-top: auto; }
@@ -114,13 +107,6 @@
 .pk-devhead + ul { border-top: 1px solid var(--line); }
 .pk-tree ul + .pk-devhead { margin-top: var(--space-3); }
 .pk-row__hint { flex: 0 1 40%; overflow: hidden; color: var(--text-soft); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; text-align: right; }
-.pk-tl--lanes { padding-top: 1.5rem; }
-.pk-tl__lanehead { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: minmax(0, 1fr) 30%; gap: var(--space-2); color: var(--text-soft); font-size: var(--text-xs); }
-.pk-tl__lanehead span { display: inline-flex; align-items: center; gap: var(--space-1); }
-.pk-tl--lanes .pk-tl__block:not(.pk-tl__block--phone) { right: calc(30% + var(--space-2)); }
-.pk-tl--lanes .pk-tl__block--phone { left: auto; width: 30%; }
-.pk-tl__block--phone { cursor: default; }
-.pk-tl__block--phone .pk-phone { color: var(--flow-tone-drift); }
 
 /* The week columns read the F7 tones; give the pick-up page the same ones. */
 .pk { --h7-card: var(--pk-card); --h7-past: color-mix(in srgb, var(--text) 11%, var(--pk-card)); }
@@ -137,3 +123,21 @@
 
 /* A code editor stays dark in dark mode too. */
 :root[data-theme="dark"] .pk-screen--code .pk-screen__body { background: var(--canvas); }
+
+/* The day in Your Day's lane cards. */
+.pk-tl.flow-chart-card { padding: 0; border: 0; background: none; box-shadow: none; }
+.pk-tl { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; --your-day-card-tint: 16%; }
+.pk-tl__body { position: relative; flex: 1; min-height: 0; margin-left: 1.5rem; }
+.pk-tl__hour { position: absolute; left: -1.5rem; right: 0; border-top: 1px solid var(--line); }
+.pk-tl__hour span { position: absolute; top: -0.55em; left: 0; width: 1.2rem; padding-right: 2px; background: var(--pk-card); color: var(--text-soft); font-size: var(--text-2xs); font-variant-numeric: tabular-nums; }
+.pk-tl .pk-tl__lane { position: absolute; inset: 0; width: auto; z-index: 1; }
+.pk-tl__phone { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.pk-tl__phone .your-day-phone-note { height: 16px; }
+.pk-tl--lanes .pk-tl__lane { right: calc(32% + var(--space-2)); }
+.pk-tl--lanes .pk-tl__phone { left: auto; width: 32%; }
+.pk-tl__lanehead { display: grid; grid-template-columns: minmax(0, 1fr) 32%; gap: var(--space-2); margin: 0 0 var(--space-2) 1.5rem; color: var(--text-soft); font-size: var(--text-xs); }
+.pk-tl__lanehead span { display: inline-flex; align-items: center; gap: var(--space-1); }
+.pk-tl__now { position: absolute; left: -0.35rem; right: 0; height: 2px; z-index: 3; background: var(--text); }
+/* In its own lane the head already says iPhone; the note keeps its swatch and length. */
+.pk-tl__phone.is-lane .your-day-phone-note { grid-template-columns: 14px max-content; justify-content: space-between; }
+.pk-tl__phone.is-lane .your-day-phone-note__label { display: none; }

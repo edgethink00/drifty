@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { AppIconMap, ProductivityDuration } from "@drifty/domain";
 import { buildDonutArcSegments } from "../../lib/donutArcPath";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
@@ -13,6 +13,9 @@ import { formatClock, formatDuration, formatShortDuration, type HomeLang } from 
 import { ItemIcon } from "./homeVoice";
 import "./home-ds.css";
 import "./home-f7.css";
+import "../dashboard/your-day-rows.css";
+import "../dashboard/your-day-notes.css";
+import "../flow-chart/flow-chart.css";
 import "./home-pickup.css";
 
 /*
@@ -81,19 +84,20 @@ function WhenStrip({ work, day, model }: { readonly work: HomeWork; readonly day
   );
 }
 
-type CardBottom = "inset" | "bleed" | "when" | "none";
+type CardBottom = "top" | "bleed" | "inset" | "big" | "when" | "none";
 
 function WorkCard({ work, day, model, lang, appIcons, bottom, onOpen }: { readonly work: HomeWork; readonly day: HomeDayWork; readonly model: HomeModel; readonly lang: HomeLang; readonly appIcons: AppIconMap; readonly bottom: CardBottom; readonly onOpen: () => void }) {
   // Saved screens stay 24 hours by default; an older card falls back to no screen.
-  const screen = (bottom === "inset" || bottom === "bleed") && model.asOfMs - work.lastMs < DAY_MS;
+  const screen = (bottom === "top" || bottom === "bleed" || bottom === "inset" || bottom === "big") && model.asOfMs - work.lastMs < DAY_MS;
   return (
     <button type="button" className={"pk-card2 pk-card2--" + (screen ? bottom : bottom === "when" ? "when" : "none")} onClick={onOpen}>
+      {screen && bottom !== "inset" ? <ScreenStandIn work={work} /> : null}
       <span className="pk-card2__text">
         <span className="pk-card2__head"><ItemIcon item={work} appIcons={appIcons} /><span className="pk-card2__title">{work.label}</span></span>
         <span className="pk-card2__meta">{(work.source !== work.label ? work.source + " · " : "") + formatDuration(work.seconds, lang)}</span>
         <span className="pk-card2__when">{L(lang, formatClock(work.lastMs) + "까지 봤어요", "Last seen " + formatClock(work.lastMs))}</span>
       </span>
-      {screen ? <ScreenStandIn work={work} /> : null}
+      {screen && bottom === "inset" ? <ScreenStandIn work={work} /> : null}
       {bottom === "when" ? <WhenStrip work={work} day={day} model={model} /> : null}
     </button>
   );
@@ -160,25 +164,21 @@ export function PickupHome({ concept, model, lang, appIcons, onOpenDay, onOpenWe
   const today = model.work.today;
   const day = today.cards.length > 0 || !model.work.yesterday ? today : model.work.yesterday;
   const isToday = day.day === model.today;
-  const bottom: CardBottom = concept === "r1b" ? "bleed" : concept === "r2a" ? "when" : concept === "r2b" ? "none" : "inset";
-  const cards = (
-    <section className="pk-sec" aria-label={L(lang, "이어서 하기", "Pick up")}>
-      <Head title={isToday ? L(lang, "이어서 하기", "Pick up where you left off") : L(lang, "어제 하던 일", "Yesterday's work")} link={L(lang, "캘린더에서 보기", "Open Calendar")} onLink={onOpenDay} />
-      <div className={"pk-row3" + (concept === "r1d" ? " pk-row3--tall" : "")}>
-        {day.cards.slice(0, 3).map((card) => <WorkCard key={card.id} work={card} day={day} model={model} lang={lang} appIcons={appIcons} bottom={bottom} onOpen={onOpenDay} />)}
-      </div>
-    </section>
-  );
-  const figures = concept === "r1d" ? null : <FigureBlocks model={model} lang={lang} appIcons={appIcons} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} />;
-  const sub = L(lang, "집중 " + formatDuration(model.now.focus, lang) + " · 목표 " + Math.round(Math.min(1, model.now.focus / model.goalSeconds) * 100) + "% · 딴짓 " + formatDuration(model.now.drift, lang),
-    formatDuration(model.now.focus, lang) + " focus · goal " + Math.round(Math.min(1, model.now.focus / model.goalSeconds) * 100) + "% · " + formatDuration(model.now.drift, lang) + " drift");
+  const bottom: CardBottom = concept === "r1a" ? "top" : concept === "r1b" ? "bleed" : concept === "r1c" ? "inset" : concept === "r1d" ? "big" : concept === "r2a" ? "when" : "none";
+  // The day's figures first (owner review 2026-12-03), the work to pick up under them.
   return (
     <div className="page hf pk pk2">
       <div className="pg-head pk2__head">
         <h1>{greeting(model, lang)}</h1>
-        <p className="pk2__sub">{concept === "r1d" ? sub : L(lang, "오늘 이어서 할 일과 지금까지의 하루예요.", "Where you left off, and the day so far.")}</p>
+        <p className="pk2__sub">{L(lang, "지금까지의 하루와 이어서 할 일이에요.", "The day so far, and where you left off.")}</p>
       </div>
-      {concept === "r1c" ? <>{figures}{cards}</> : <>{cards}{figures}</>}
+      <FigureBlocks model={model} lang={lang} appIcons={appIcons} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} />
+      <section className="pk-sec" aria-label={L(lang, "이어서 하기", "Pick up")}>
+        <Head title={isToday ? L(lang, "이어서 하기", "Pick up where you left off") : L(lang, "어제 하던 일", "Yesterday's work")} link={L(lang, "캘린더에서 보기", "Open Calendar")} onLink={onOpenDay} />
+        <div className="pk-row3">
+          {day.cards.slice(0, 3).map((card) => <WorkCard key={card.id} work={card} day={day} model={model} lang={lang} appIcons={appIcons} bottom={bottom} onOpen={onOpenDay} />)}
+        </div>
+      </section>
     </div>
   );
 }
@@ -284,7 +284,18 @@ export function TimingHome({ variant, model, lang, appIcons, phone, phoneYesterd
   );
 }
 
+/** The day in Your Day's own lane cards (your-day-entry), placed on a measured hour scale. */
 function Lanes({ day, model, lang, appIcons, phone, mac, lanes, onOpen }: { readonly day: HomeDayWork; readonly model: HomeModel; readonly lang: HomeLang; readonly appIcons: AppIconMap; readonly phone: readonly { startMs: number; endMs: number; label: string }[]; readonly mac: boolean; readonly lanes: boolean; readonly onOpen: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setHeight(element.clientHeight));
+    observer.observe(element);
+    setHeight(element.clientHeight);
+    return () => observer.disconnect();
+  }, []);
   const blocks: readonly HomeBlock[] = mac ? day.blocks : [];
   const all = [...blocks.map((block) => [block.startMs, block.endMs]), ...phone.map((block) => [block.startMs, block.endMs])];
   if (all.length === 0) return <p className="pk-empty">{L(lang, "아직 기록이 없어요", "Nothing recorded yet")}</p>;
@@ -292,31 +303,43 @@ function Lanes({ day, model, lang, appIcons, phone, mac, lanes, onOpen }: { read
   const lastMs = Math.max(...all.map((pair) => pair[1]));
   const end = new Date(day.day === model.today ? Math.max(lastMs, model.asOfMs) : lastMs); end.setMinutes(60, 0, 0);
   const from = first.getTime(); const span = end.getTime() - from;
-  const y = (ms: number) => ((ms - from) / span) * 100;
+  const y = (ms: number) => ((ms - from) / span) * height;
   const hours: number[] = []; for (let at = from; at < end.getTime(); at += 3_600_000) hours.push(at);
   const phoneLane = lanes && phone.length > 0;
+  const card = (key: string, startMs: number, endMs: number, tone: string, icon: JSX.Element, name: string, onClick?: () => void) => {
+    const top = y(startMs); const size = y(endMs) - top;
+    if (size < 16) return null;
+    return (
+      <button key={key} type="button" className={"your-day-entry your-day-anchored-card" + (size < 26 ? " your-day-proportional-card--compact" : "")} style={{ "--event-tone": tone, top, height: size } as CSSProperties} onClick={onClick} title={name}>
+        <span className="your-day-notes__line">
+          <span className="your-day-icon" aria-hidden="true">{icon}</span>
+          <span className="your-day-name your-day-name--app" style={{ WebkitLineClamp: Math.max(1, Math.floor((size - 8) / 16)) }}>{name}</span>
+          <span className="your-day-length">{formatDuration((endMs - startMs) / 1000, lang)}</span>
+        </span>
+      </button>
+    );
+  };
   return (
-    <div className={"pk-tl" + (phoneLane ? " pk-tl--lanes" : "")} role="list" aria-label={L(lang, "하루 흐름", "The day")}>
+    <div className={"pk-tl your-day-rows flow-chart-card" + (phoneLane ? " pk-tl--lanes" : "")} aria-label={L(lang, "하루 흐름", "The day")}>
       {phoneLane ? <div className="pk-tl__lanehead"><span><MacGlyph />Mac</span><span><PhoneGlyph />iPhone</span></div> : null}
-      {hours.map((at) => <span key={at} className="pk-tl__hour" style={{ top: y(at) + "%" }}><span>{new Date(at).getHours()}</span></span>)}
-      {blocks.map((block) => {
-        const height = y(block.endMs) - y(block.startMs);
-        return (
-          <button key={block.startMs} type="button" role="listitem" className={"pk-tl__block" + (height < 3.2 ? " is-thin" : "")} style={{ top: y(block.startMs) + "%", height: height + "%", "--pk-tone": CATEGORY_COLORS[block.category] } as CSSProperties} onClick={onOpen} title={block.item.label}>
-            {height >= 3.2 ? <><ItemIcon item={block.item} appIcons={appIcons} /><span>{block.item.label}</span></> : null}
-          </button>
-        );
-      })}
-      {phone.map((block) => {
-        const height = y(block.endMs) - y(block.startMs);
-        return (
-          <span key={"p" + block.startMs} role="listitem" className={"pk-tl__block pk-tl__block--phone" + (height < 3.2 ? " is-thin" : "")} style={{ top: y(block.startMs) + "%", height: height + "%", "--pk-tone": "var(--flow-tone-drift)" } as CSSProperties} title={"iPhone · " + block.label}>
-            {height >= 3.2 ? <><PhoneGlyph /><span>{lanes ? L(lang, "방해 앱", "Distracting") : "iPhone"}</span></> : null}
-          </span>
-        );
-      })}
-      {day.day === model.today ? <b className="pk-tl__now" style={{ top: y(model.asOfMs) + "%" }} /> : null}
+      <div ref={ref} className="pk-tl__body">
+        {hours.map((at) => <span key={at} className="pk-tl__hour" style={{ top: y(at) }}><span>{new Date(at).getHours()}</span></span>)}
+        <div className="your-day-lane your-day-lane--notes pk-tl__lane">
+          {height > 0 ? blocks.map((block) => card(String(block.startMs), block.startMs, block.endMs, CATEGORY_COLORS[block.category], <ItemIcon item={block.item} appIcons={appIcons} />, block.item.label, onOpen)) : null}
+        </div>
+        {phone.length > 0 && height > 0 ? (
+          <div className={"pk-tl__phone" + (phoneLane ? " is-lane" : "")}>
+            {phone.map((block) => (
+              <div key={"p" + block.startMs} className="your-day-phone-note" style={{ top: y(block.startMs) }}>
+                <span className="flow-phone-swatch" aria-hidden="true" />
+                <span className="your-day-phone-note__label">iPhone</span>
+                <span className="your-day-length">{formatDuration((block.endMs - block.startMs) / 1000, lang)}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {day.day === model.today && height > 0 ? <b className="pk-tl__now" style={{ top: y(model.asOfMs) }} /> : null}
+      </div>
     </div>
   );
 }
-
