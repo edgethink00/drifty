@@ -4,7 +4,6 @@ import { renderAchievementShareSvg, type AchievementShareContent } from "./achie
 const base: AchievementShareContent = {
   name: "Not a moment adrift",
   condition: "A day of 4+ recorded hours, 2+ of them focused, with no drift at all",
-  day: "November 20",
   figure: "6h 12m tracked, no drift",
   rarity: { figure: "0.7%", caption: "of Drifty users have earned this", notable: true },
   medalDataUrl: "data:image/webp;base64,AAAA",
@@ -23,11 +22,13 @@ describe("renderAchievementShareSvg", () => {
   it("draws the medal, name, rule, the day with its figure and the share, in both shapes", () => {
     for (const format of ["square", "landscape"] as const) {
       const svg = renderAchievementShareSvg({ ...base, format });
-      for (const part of ["Not a moment adrift", "November 20 · 6h 12m tracked, no drift", "0.7%", "of Drifty users have earned this"]) {
+      for (const part of ["Not a moment adrift", "6h 12m tracked, no drift", "0.7%", "of Drifty users have earned this"]) {
         expect(svg).toContain(part);
       }
       // A feed has no "new"; the image leads with the achievement's name.
       expect(svg).not.toContain("New achievement");
+      // The figure stands alone: no date and no separator before it.
+      expect(svg).toMatch(/>6h 12m tracked, no drift</);
       expect(svg).toContain('href="data:image/webp;base64,AAAA"');
     }
   });
@@ -57,7 +58,7 @@ describe("renderAchievementShareSvg", () => {
   });
 
   it("leaves out what is not known and escapes what it prints", () => {
-    const svg = renderAchievementShareSvg({ ...base, name: "Fish & <chips>", day: null, figure: null, rarity: null, medalDataUrl: null });
+    const svg = renderAchievementShareSvg({ ...base, name: "Fish & <chips>", figure: null, rarity: null, medalDataUrl: null });
     expect(svg).toContain("Fish &amp; &lt;chips&gt;");
     expect(svg).not.toContain("Drifty users");
     expect(svg).not.toContain("data:image/webp");

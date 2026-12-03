@@ -24,9 +24,11 @@ export const ACHIEVEMENT_SHARE_FORMAT: AchievementShareFormat = "landscape";
 export type AchievementShareContent = {
   readonly name: string;
   readonly condition: string;
-  /** The day that earned it ("November 20"). */
-  readonly day: string | null;
-  /** What that day reached ("6h 12m tracked, no drift"). */
+  /**
+   * What the day that earned it reached ("6h 12m tracked, no drift"), the proof of it. The date
+   * itself stays in the app, where it opens that day: shared images carry no dates (Duolingo,
+   * WHOOP, Steam), and an old date makes a later share read as stale.
+   */
   readonly figure: string | null;
   /** The share of users as its figure ("0.7%") with its words under it, gold when rare as in the app; null until shares exist. */
   readonly rarity: { readonly figure: string; readonly caption: string; readonly notable: boolean } | null;
@@ -160,7 +162,7 @@ function wrap(content: AchievementShareContent, p: Palette, body: string, poolCe
 
 /** The day and what it reached as one line ("November 20 · 6h 12m tracked, no drift"). */
 function dayLine(content: AchievementShareContent): string | null {
-  return [content.day, content.figure].filter(Boolean).join(" · ") || null;
+  return content.figure;
 }
 
 /** Square: the medal over a centred column, the share of users as the closing figure, the lockup bottom left. */
