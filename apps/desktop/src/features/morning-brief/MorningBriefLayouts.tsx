@@ -18,7 +18,7 @@ export function resolveBriefLayout(search = typeof window === "undefined" ? "" :
 }
 
 /** Gradient candidates for review (?briefBg=), dev server only: the morning wash stays the default until one is chosen. */
-export const BRIEF_BACKGROUNDS = ["wash", "sunrise", "mesh", "card", "window", "dusk", "flat", "ivory", "cream", "linen", "sand", "sage", "mist", "blush", "lilac", "stone", "ink", "veil", "vivid", "tone", "pane", "deep", "frost"] as const;
+export const BRIEF_BACKGROUNDS = ["wash", "sunrise", "mesh", "card", "window", "dusk", "flat", "ivory", "cream", "linen", "sand", "sage", "mist", "blush", "lilac", "stone", "ink", "same", "tone", "pane", "vivid", "shade", "deep"] as const;
 export type BriefBackground = (typeof BRIEF_BACKGROUNDS)[number];
 
 export function resolveBriefBackground(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefBackground {
