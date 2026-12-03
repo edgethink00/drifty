@@ -309,12 +309,18 @@ fn worker_protocol(args: &[std::ffi::OsString]) {
             _ => 0,
         };
         assert_eq!(input[40], expected_mode);
+        let browser = mode == "memory-browser";
         let facts = SurfaceFacts {
             identity: SurfaceIdentity {
                 pid: std::process::id(),
                 process_birth: 123,
                 window_id: 8,
-                app_id: "owned.editor".into(),
+                app_id: if browser {
+                    "com.apple.Safari"
+                } else {
+                    "owned.editor"
+                }
+                .into(),
                 document_id: "1".repeat(64),
                 document_generation: 1,
             },
@@ -323,7 +329,11 @@ fn worker_protocol(args: &[std::ffi::OsString]) {
             interactive: true,
             protected: false,
             visibility: Visibility::Visible,
-            privacy: Privacy::NotBrowser,
+            privacy: if browser {
+                Privacy::Browser
+            } else {
+                Privacy::NotBrowser
+            },
             app_name: None,
         };
         let mut before = facts.clone();
@@ -372,6 +382,17 @@ fn worker_protocol(args: &[std::ffi::OsString]) {
             .open(root.join("admitted.txt"))
             .unwrap();
         writeln!(admitted, "{} {}", std::process::id(), request_id).unwrap();
+        if mode == "capture-service" {
+            io::stdout()
+                .write_all(&packet(&NativeRefusal {
+                    protocol_version: version,
+                    request_id,
+                    refusal: NativeRefusalCode::CaptureService,
+                }))
+                .unwrap();
+            io::stdout().flush().unwrap();
+            return;
+        }
         if mode == "hung-job" {
             std::thread::sleep(Duration::from_secs(20));
             return;

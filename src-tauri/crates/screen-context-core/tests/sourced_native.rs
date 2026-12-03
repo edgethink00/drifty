@@ -1,9 +1,18 @@
 //! Source-aware real-child contract/lifecycle controls. No screen APIs.
-use drifty_screen_context_core::{native::PreparedNativeHelperBackend, store::EvidenceStore, *};
+use drifty_screen_context_core::{
+    activity_reader::{ActivityResolver, CapturedActivityHint},
+    lease::AccountGate,
+    native::PreparedNativeHelperBackend,
+    store::EvidenceStore,
+    *,
+};
 use std::{
     collections::BTreeSet,
-    path::Path,
-    sync::Arc,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 
@@ -17,16 +26,7 @@ fn service_version(
     visible: bool,
     version: u32,
 ) -> ScreenContextService {
-    let binary = root.join(format!(
-        "{}-fixture-{mode}{}",
-        if version == 3 { "activity" } else { "source" },
-        std::env::consts::EXE_SUFFIX
-    ));
-    std::fs::copy(
-        env!("CARGO_BIN_EXE_screen-context-protocol-fixture"),
-        &binary,
-    )
-    .unwrap();
+    let binary = fixture_binary(root, mode, version);
     let backend = if version == 3 {
         PreparedNativeHelperBackend::from_activity_resource(&binary)
     } else {
@@ -60,6 +60,20 @@ fn service_version(
         .unwrap();
     service
 }
+fn fixture_binary(root: &Path, mode: &str, version: u32) -> PathBuf {
+    let binary = root.join(format!(
+        "{}-fixture-{mode}{}",
+        if version == 3 { "activity" } else { "source" },
+        std::env::consts::EXE_SUFFIX
+    ));
+    std::fs::copy(
+        env!("CARGO_BIN_EXE_screen-context-protocol-fixture"),
+        &binary,
+    )
+    .unwrap();
+    binary
+}
+
 fn wait(service: &ScreenContextService) -> CaptureStatus {
     let deadline =
         Instant::now() + PREPARATION_DEADLINE + CAPTURE_DEADLINE + Duration::from_secs(1);
@@ -235,6 +249,188 @@ fn native_v3_mixed_versions_or_mutated_incomplete_title_proof_never_store_eviden
         {
             assert!(!temp.path().join("admitted.txt").exists(), "{mode}");
         }
+        assert!(service.shutdown(Duration::from_millis(1100)));
+        reaped(temp.path());
+    }
+}
+
+struct MemoryActivity {
+    record: LocalActivityRecordRef,
+    browser_proof_reads: AtomicUsize,
+    browser_proofs: usize,
+}
+
+impl ActivityResolver for MemoryActivity {
+    fn resolve_capture(
+        &self,
+        hint: &CapturedActivityHint,
+        current: &dyn Fn() -> bool,
+    ) -> Result<Option<LocalActivityRecordRef>, Error> {
+        assert!(current());
+        assert!(self.record.contains(hint.observed_at_ms));
+        assert_eq!(hint.title_digest.as_str(), "a".repeat(64));
+        if hint.app_key == "com.apple.Safari"
+            && self.browser_proof_reads.fetch_add(1, Ordering::Relaxed) >= self.browser_proofs
+        {
+            return Ok(None);
+        }
+        Ok(Some(self.record.clone()))
+    }
+
+    fn read_current(
+        &self,
+        ids: &[String],
+        current: &dyn Fn() -> bool,
+    ) -> Result<Vec<LocalActivityRecordRef>, Error> {
+        assert!(current());
+        assert_eq!(ids, &["7"]);
+        Ok(vec![self.record.clone()])
+    }
+
+    fn reset(&self) {}
+}
+
+#[test]
+fn document_capture_feeds_memory_only_after_browser_proof_before_and_after_go() {
+    for (mode, browser_proofs, expected, got_go) in [
+        ("normal", 0, Some("owned.editor"), true),
+        ("memory-browser", 3, Some("com.apple.Safari"), true),
+        ("memory-browser", 0, None, false),
+        ("memory-browser", 1, None, true),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let executable = fixture_binary(root, mode, 3);
+        let backend = PreparedNativeHelperBackend::from_activity_resource(&executable).unwrap();
+        let now = unix_millis().unwrap();
+        let activity = Arc::new(MemoryActivity {
+            record: serde_json::from_value(serde_json::json!({
+                "recordId": "7",
+                "segmentUid": "f26d8c10-cb09-4c98-a3e3-3744216aab1e",
+                "identityDigest": "a".repeat(64),
+                "startedAtMs": now - 60_000,
+                "endedAtMs": now + 60_000,
+                "siteDigest": "b".repeat(64),
+            }))
+            .unwrap(),
+            browser_proofs,
+            browser_proof_reads: AtomicUsize::new(0),
+        });
+        let mut service = ScreenContextService::new_account_bound_with_activity_resolver(
+            Arc::new(backend),
+            activity,
+        )
+        .unwrap();
+        let gate = AccountGate::default();
+        let scope = ScopeId::from_profile("owned-memory-input").unwrap();
+        let id = gate
+            .bind_verified(
+                gate.begin_transition().unwrap(),
+                scope.clone(),
+                Instant::now() + Duration::from_secs(30),
+            )
+            .unwrap();
+        service.bind_account_lease(gate.read(id).unwrap()).unwrap();
+        let store = EvidenceStore::open(
+            &root.join("store"),
+            scope,
+            zeroize::Zeroizing::new([7; 32]),
+            Retention::default(),
+            now,
+        )
+        .unwrap();
+        service.replace_store(Some(store)).unwrap();
+        service
+            .set_policy(CapturePolicy {
+                enabled: true,
+                replay_enabled: true,
+                ocr_enabled: true,
+                visible_text_enabled: true,
+                all_apps: true,
+                ..CapturePolicy::default()
+            })
+            .unwrap();
+        assert!(service.request_sample());
+        let status = wait(&service);
+        assert_eq!(root.join("admitted.txt").exists(), got_go);
+        assert_eq!(
+            status.accepted,
+            u64::from(expected.is_some()),
+            "{mode}: {status:?}"
+        );
+        assert_eq!(
+            status.last_failure,
+            expected.is_none().then_some(CaptureFailure::Excluded)
+        );
+        if expected.is_some() {
+            let stored = service.list_page(None, 10).unwrap().records;
+            assert_eq!(stored.len(), 1);
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while service
+                .read_metadata(stored[0].id)
+                .unwrap()
+                .unwrap()
+                .activity_binding
+                .is_none()
+            {
+                assert!(
+                    Instant::now() < deadline,
+                    "capture never bound to the activity proof"
+                );
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+
+        let mut selection = MemorySourceSelection::every_app(&BTreeSet::new(), 24).unwrap();
+        let memory_inputs = service
+            .read_memory_selection_page(None, &mut selection)
+            .unwrap()
+            .try_map(|page| {
+                Ok(page
+                    .records
+                    .iter()
+                    .map(|row| {
+                        let document = memory_document(row).unwrap();
+                        assert_eq!(row.text.state(), TextState::Recognized);
+                        assert_eq!(row.text.as_str(), "owned source-aware fixture");
+                        document.app_id.clone()
+                    })
+                    .collect::<Vec<_>>())
+            })
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(memory_inputs).unwrap(),
+            serde_json::json!(expected.into_iter().collect::<Vec<_>>())
+        );
+        assert!(service.shutdown(Duration::from_millis(1100)));
+        reaped(root);
+    }
+}
+
+#[test]
+fn native_v3_reports_apple_service_refusal_separately_from_a_missing_reply() {
+    for (mode, reason) in [
+        ("capture-service", CaptureFailure::CaptureService),
+        ("hung-job", CaptureFailure::Deadline),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let mut service = service_version(temp.path(), mode, true, true, 3);
+        service.enable_capture_recovery();
+        assert!(service.request_sample());
+        let status = wait(&service);
+        assert!(temp.path().join("admitted.txt").exists());
+        assert_eq!(status.accepted, 0);
+        assert_eq!(status.dropped, 1);
+        assert_eq!(status.recovery, Some(CaptureRecoveryStatus::Retrying));
+        assert_eq!(status.retry_cause, Some(reason));
+        assert_eq!(
+            status.last_drop,
+            Some(CaptureDrop {
+                reason,
+                stage: CaptureStage::Capture
+            })
+        );
+        assert!(service.list_page(None, 10).unwrap().records.is_empty());
         assert!(service.shutdown(Duration::from_millis(1100)));
         reaped(temp.path());
     }

@@ -21,7 +21,6 @@ describe("buildActivityRefreshPlan", () => {
     });
 
     expect(plan.shouldLoadDashboardWeekHistory).toBe(true);
-    expect(plan.shouldLoadHistorySummaries).toBe(false);
     expect(plan.historyTimelineRange).toEqual({
       start: "2026-05-18T04:00:00",
       end: "2026-05-22T03:59:59",
@@ -43,7 +42,6 @@ describe("buildActivityRefreshPlan", () => {
     });
 
     expect(plan.shouldLoadDashboardWeekHistory).toBe(true);
-    expect(plan.shouldLoadHistorySummaries).toBe(false);
     expect(plan.historyTimelineRange).toEqual({
       start: "2026-05-11T04:00:00",
       end: "2026-05-18T03:59:59",
@@ -85,7 +83,6 @@ describe("buildActivityRefreshPlan", () => {
     });
 
     expect(plan.shouldLoadDashboardWeekHistory).toBe(false);
-    expect(plan.shouldLoadHistorySummaries).toBe(true);
     expect(plan.historyTimelineRange).toEqual({
       start: "2026-05-15T04:00:00",
       end: "2026-05-22T03:59:59",

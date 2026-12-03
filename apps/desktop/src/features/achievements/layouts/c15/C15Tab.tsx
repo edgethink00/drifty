@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ModalPresence } from "../../../../components/ModalPresence";
 import { useLocalization } from "../../../localization/LocalizationContext";
 import type { Translate } from "../../../localization/translate";
@@ -56,6 +56,7 @@ function Goal({ entry, onOpen }: { readonly entry: AlmostThereEntry; readonly on
 /** One achievement in the grid: the medal, its name under it and one quiet fact; opens its popup. */
 function Tile({ item, isNew, onOpen }: OpenProps & { readonly isNew: boolean }) {
   const { effectiveLanguage, t } = useLocalization();
+  const newId = useId();
   const { definition, earned } = item;
   const fact = rowFact(item, t, effectiveLanguage);
   // A repeat's count sits on the medal, so the line under the name keeps one fact.
@@ -63,15 +64,13 @@ function Tile({ item, isNew, onOpen }: OpenProps & { readonly isNew: boolean }) 
   const line = fact?.kind === "count" ? fact.word : fact?.kind === "rarity" ? fact.figure + " " + fact.word : fact?.figure ?? null;
   return (
     <li className="c15-tile" data-state={earned ? "earned" : "locked"} data-new={isNew ? "true" : undefined}>
-      <button type="button" className="c15-tile__button" aria-haspopup="dialog" aria-label={openLabel(item, t)} onClick={() => onOpen(definition.id)}>
+      <button type="button" className="c15-tile__button" aria-haspopup="dialog" aria-label={openLabel(item, t)} aria-describedby={isNew ? newId : undefined} onClick={() => onOpen(definition.id)}>
         <span className="c15-tile__medal-box">
           <C15Medal item={item} className="c15-medal c15-tile__medal" />
           {times ? <span className="c15-tile__times" aria-hidden="true">{times}</span> : null}
+          {isNew ? <span id={newId} className="c15-tile__new">{t("achievements.c15.newTag")}</span> : null}
         </span>
-        <span className="c15-tile__name">
-          {isNew ? <span className="c15-dot" aria-hidden="true" /> : null}
-          {achievementName(item, t)}
-        </span>
+        <span className="c15-tile__name">{achievementName(item, t)}</span>
         {line ? <span className="c15-tile__fact" data-kind={fact?.kind} data-notable={fact?.notable ? "true" : undefined}>{line}</span> : null}
       </button>
     </li>
@@ -121,10 +120,10 @@ function HiddenTile({ items, onOpen }: { readonly items: readonly AchievementIte
 
 /**
  * Insights › Achievements: up to three goals under way lead with their bars,
- * then the medals as a grid in two parts, earned (rarest first, app medals
- * placed by their step, a drifting day and very long hours last) and not yet
- * (furthest along first, then the hidden ones, as one medal when several are
- * left). Each opens its popup.
+ * then the medals as a grid in two parts, earned (new since the last visit
+ * first, then rarest first, app medals placed by their step, a drifting day
+ * and very long hours last) and not yet (furthest along first, then the hidden
+ * ones, as one medal when several are left). Each opens its popup.
  */
 export function C15Tab({ model }: AchievementLayoutTabProps) {
   const { t } = useLocalization();
@@ -149,6 +148,9 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
   };
   const popupItem = popupId ? items.find((item) => item.definition.id === popupId) ?? null : null;
   const tile = (item: AchievementItem) => <Tile key={item.definition.id} item={item} isNew={isNew(item)} onOpen={open} />;
+  // What the card announced, or what arrived quietly, leads the earned medals so the visit starts with it.
+  const isNewEntry = (entry: (typeof earned)[number]) => entry.kind === "achievement" && isNew(entry.item);
+  const earnedShown = [...earned.filter(isNewEntry), ...earned.filter((entry) => !isNewEntry(entry))];
   const hiddenTogether = parts.hidden.length > 1;
   const later = hiddenTogether ? parts.notYet : [...parts.notYet, ...parts.hidden];
 
@@ -178,11 +180,11 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
         </section>
       ) : null}
 
-      {earned.length > 0 ? (
+      {earnedShown.length > 0 ? (
         <section className="c15-part" aria-labelledby="c15-part-earned">
           <h2 id="c15-part-earned" className="c15-part__label">{t("achievements.c15.part.earned")}</h2>
           <ol className="c15-grid">
-            {earned.map((entry) => entry.kind === "achievement"
+            {earnedShown.map((entry) => entry.kind === "achievement"
               ? tile(entry.item)
               : <AppAchievementTile key={entry.item.source.key} item={entry.item} appIcons={appIcons} onOpen={setAppPopupKey} />)}
           </ol>

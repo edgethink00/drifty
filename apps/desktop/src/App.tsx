@@ -15,7 +15,7 @@ import type { ProjectSaveResult } from "./features/projects/projectSaveResult";
 import type { ProjectDeleteResult } from "./features/projects/ProjectDeleteConfirmation";
 import { listen } from "@tauri-apps/api/event";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { ActivityCategory, ActivitySegment, AppIconMap, ClassificationMetrics, ClassificationOptions, ClassificationRuleInput, CurrentActivitySnapshot, DeveloperDiagnosticsSettings, DeviceTimelineFilter, DriftAlarmTrayStatus, HourBucket, ProductivityLabel, ProductivityShareMix, ProjectAssignmentRecord, ProjectInput, ProjectWindowAssignmentRecord, SiteDuration, TimelinePageCursor, TrackerStatus, UnclassifiedSegmentsQuery } from "@drifty/domain";
+import type { ActivityCategory, ActivitySegment, AppIconMap, ClassificationOptions, ClassificationRuleInput, CurrentActivitySnapshot, DeveloperDiagnosticsSettings, DeviceTimelineFilter, DriftAlarmTrayStatus, ProductivityLabel, ProductivityShareMix, ProjectAssignmentRecord, ProjectInput, ProjectWindowAssignmentRecord, TimelinePageCursor, TrackerStatus, UnclassifiedSegmentsQuery } from "@drifty/domain";
 import {
   aggregateDeviceElapsedTime,
   clipDeviceElapsedTimeSegment,
@@ -28,7 +28,6 @@ import {
   buildCategoryDurations,
   buildProductivityDurations,
   classifyActivity,
-  buildHourlySummary,
   buildPersonalProjectSliceProjection,
   logicalDayEndExclusiveMs,
   shiftIsoDate,
@@ -133,7 +132,7 @@ import { appIconIdentityKey, collectMissingAppIconRequests, mergeAppIconResults,
 import { collectMissingSiteIconRequests, mergeSiteIconResults, normalizeSiteIconDomain, type SiteIconMap } from "./features/app-icons/siteIconRequests";
 import { SiteIconProvider } from "./components/SiteIconContext";
 import { cloudAiRequestBackoffs, isDailyCloudQuotaBackoff } from "./features/classification/cloudAiRequestBackoff";
-import { AI_CLASSIFICATION_BACKGROUND_THRESHOLD, AI_CLASSIFICATION_FOCUSED_IDLE_MS, AI_CLASSIFICATION_FOCUSED_IDLE_THRESHOLD, classifyLiveActivityWithAi, clearCloudAiRequestBackoff, describeAiClassificationFailure, describeLocalAiClassificationFailure, diffAiClassificationUsageSummary, projectAiClassificationCost, runAiClassification, runAiClassificationForUnknownThreshold, runAiClassificationUntilEmpty, toClassificationQueryForDay, type AiClassificationSummary, type AiClassificationUsageSummary } from "./features/classification/aiClassificationService";
+import { AI_CLASSIFICATION_BACKGROUND_THRESHOLD, AI_CLASSIFICATION_FOCUSED_IDLE_MS, AI_CLASSIFICATION_FOCUSED_IDLE_THRESHOLD, classifyLiveActivityWithAi, clearCloudAiRequestBackoff, describeAiClassificationFailure, describeLocalAiClassificationFailure, diffAiClassificationUsageSummary, runAiClassification, runAiClassificationForUnknownThreshold, runAiClassificationUntilEmpty, toClassificationQueryForDay, type AiClassificationSummary, type AiClassificationUsageSummary } from "./features/classification/aiClassificationService";
 import { testCloudAiConnection } from "./features/settings/cloudAiConnectionTest";
 import { getClassificationActivitySnapshot, useClassificationActivity } from "./features/classification/classificationActivity";
 import { materializeBuiltInHeuristicClassifications, scheduleBuiltInHeuristicClassificationPersistence, type BuiltInHeuristicClassificationMaterialization } from "./features/classification/heuristicClassificationMaterialization";
@@ -584,6 +583,7 @@ import { clearOnboardingGitHubStarResult, summarizeTrackedHistory, type GitHubSt
 import { useWhatsNewChangelog } from "./features/whats-new/useWhatsNewChangelog";
 import { AchievementUnlockDialog } from "./features/achievements/AchievementUnlockDialog";
 import { achievementAnnouncement, withAppArrivals } from "./features/achievements/achievementAnnouncement";
+import { achievementCardHeroUrl, useImageReady } from "./features/achievements/achievementCardHero";
 import { achievementCardAnalytics, reportAchievementCard, type AchievementCardAnalytics } from "./features/achievements/achievementAnalytics";
 import { isAchievementDesignReview } from "./features/achievements/achievementDesignReview";
 import { useAchievements } from "./features/achievements/useAchievements";
@@ -715,13 +715,6 @@ function isLastCaptureJustNow(value: string, nowMs = Date.now()): boolean {
   const capturedAtMs = new Date(value).getTime();
   if (Number.isNaN(capturedAtMs)) return false;
   return Math.max(0, nowMs - capturedAtMs) < LAST_CAPTURE_JUST_NOW_MS;
-}
-
-function loadClassificationMetrics(day: string): Promise<ClassificationMetrics | null> {
-  const client = trackerClient as Partial<typeof trackerClient>;
-  return typeof client.getClassificationMetrics === "function"
-    ? client.getClassificationMetrics({ day }).catch(() => null)
-    : Promise.resolve(null);
 }
 
 function loadAiClassificationUsage(_day: string): Promise<AiClassificationUsageSummary | null> {
@@ -918,9 +911,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const normalizedHistorySearchQuery = historySearchQuery.trim();
   const isHistorySearchActive = normalizedHistorySearchQuery.length > 0;
   const [dashboardWeekRefreshState, setDashboardWeekRefreshState] = useState<DashboardWeekRefreshState>({ key: null, status: "idle" });
-  const [hourly, setHourly] = useState<HourBucket[]>([]);
-  const [insightHourly, setInsightHourly] = useState<HourBucket[]>([]);
-  const [insightTopSites, setInsightTopSites] = useState<SiteDuration[]>([]);
   const [appIcons, setAppIcons] = useState<AppIconMap>({});
   const appIconsRef = useRef<AppIconMap>({});
   const [siteIcons, setSiteIcons] = useState<SiteIconMap>({});
@@ -1907,7 +1897,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // First work activity from the just-finished onboarding, echoed in the gate's loading copy.
   const [firstDayWorkLabel, setFirstDayWorkLabel] = useState<string | null>(null);
   const [historyDeleting, setHistoryDeleting] = useState(false);
-  const [classificationMetrics, setClassificationMetrics] = useState<ClassificationMetrics | null>(null);
   const [aiClassificationUsage, setAiClassificationUsage] = useState<AiClassificationUsageSummary | null>(null);
   const [aiClassificationUsageDay, setAiClassificationUsageDay] = useState<string | null>(null);
   const [classificationActionLoading, setClassificationActionLoading] = useState(false);
@@ -4623,12 +4612,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setError(null);
 
     const {
-      historySummaryRange,
       historyTimelineRange,
       selectedDayRange,
       shouldLoadDashboardWeekHistory,
       shouldLoadHistory,
-      shouldLoadHistorySummaries,
     } = buildActivityRefreshPlan({
       activeTab,
       dashPeriod,
@@ -4688,13 +4675,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       const trendsRecentWeekRequest = trendsRecentWeekRange
         ? loadCompactHistoryRange({ start: trendsRecentWeekRange.start, end: trendsRecentWeekRange.end }).catch(() => null)
         : Promise.resolve(null);
-      const historyHourlySummaryRequest = shouldLoadHistorySummaries
-        ? trackerClient.getHourlySummary(historySummaryRange)
-        : Promise.resolve<HourBucket[] | null>(null);
-      const historySiteSummaryRequest = shouldLoadHistorySummaries
-        ? trackerClient.getTopSites({ ...historySummaryRange, limit: 8 })
-        : Promise.resolve<SiteDuration[] | null>(null);
-
       // A restored sync scope can supersede the first foreground refresh before
       // its status arrives. Load the missing status in that background refresh
       // too; later background refreshes keep their cheap timeline-only path.
@@ -4732,13 +4712,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         : Promise.resolve(currentSnapshot);
       if (defersCurrentSnapshot) void currentSnapshotRequest.catch(() => undefined);
 
-      const [timeline, archiveTimelineLoad, historyHourlySummary, historySiteSummary, nextCurrentSnapshot, nextClassificationMetrics, nextAiClassificationUsage] = await Promise.all([
+      const [timeline, archiveTimelineLoad, nextCurrentSnapshot, nextAiClassificationUsage] = await Promise.all([
         trackerClient.getTimeline(selectedDayRange),
         archiveTimelineRequest,
-        historyHourlySummaryRequest,
-        historySiteSummaryRequest,
         defersCurrentSnapshot ? Promise.resolve(null) : currentSnapshotRequest,
-        loadClassificationMetrics(day),
         loadAiClassificationUsage(day),
         trendsRecentWeekRequest,
         statusRequest,
@@ -4774,7 +4751,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         segmentsRef.current = materializedTimeline.segments;
         setSegments(materializedTimeline.segments);
         setSegmentsLoadedDay(day);
-        setHourly(buildHourlySummary(materializedTimeline.segments));
       }
       if (archiveTimelineLoad !== null && !shouldLoadDashboardWeekHistory) {
         setHistorySegments(archiveTimelineLoad.materialized.segments);
@@ -4785,31 +4761,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         setHistoryLoadMoreError(null);
       }
       if (dashboardWeekRefreshKey) setDashboardWeekRefreshState({ key: dashboardWeekRefreshKey, status: "idle" });
-      if (historyHourlySummary !== null) setInsightHourly(historyHourlySummary);
-      if (historySiteSummary !== null) setInsightTopSites(historySiteSummary);
-      setClassificationMetrics(nextClassificationMetrics);
       setAiClassificationUsage(nextAiClassificationUsage);
       setAiClassificationUsageDay(nextAiClassificationUsage ? day : null);
       scheduleAvailableBuiltInHeuristicPersistence([
         ...materializedTimeline.classifications,
         ...(materializedArchiveTimelines?.classifications ?? []),
       ]);
-
-      void (async () => {
-        try {
-          const hourlySummary = await trackerClient.getHourlySummary(selectedDayRange);
-          if (
-            refreshRequestRef.current !== requestId
-            || timelineRefreshEpochRef.current !== timelineRefreshEpoch
-          ) return;
-          setHourly(hourlySummary.length > 0 ? hourlySummary : buildHourlySummary(materializedTimeline.segments));
-        } catch {
-          if (
-            refreshRequestRef.current !== requestId
-            || timelineRefreshEpochRef.current !== timelineRefreshEpoch
-          ) return;
-        }
-      })();
 
       loadMissingAppIcons({
         segments: materializedArchiveTimelines === null
@@ -5003,10 +4960,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setError(null);
 
     const {
-      historySummaryRange,
       historyTimelineRange,
       shouldLoadDashboardWeekHistory,
-      shouldLoadHistorySummaries,
     } = buildActivityRefreshPlan({
       activeTab,
       dashPeriod,
@@ -5049,41 +5004,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         scheduleAvailableBuiltInHeuristicPersistence(materializedRecentTimeline.classifications);
         loadMissingHistoryIcons(materializedRecentTimeline.segments);
 
-        void (async () => {
-          try {
-            const [historyHourlySummary, historySiteSummary] = await Promise.all([
-              shouldLoadHistorySummaries
-                ? trackerClient.getHourlySummary(historySummaryRange)
-                : Promise.resolve<HourBucket[] | null>(null),
-              shouldLoadHistorySummaries
-                ? trackerClient.getTopSites({ ...historySummaryRange, limit: 8 })
-                : Promise.resolve<SiteDuration[] | null>(null),
-            ]);
-
-            if (historyRefreshRequestRef.current !== requestId) return;
-
-            if (historyHourlySummary !== null) setInsightHourly(historyHourlySummary);
-            if (historySiteSummary !== null) setInsightTopSites(historySiteSummary);
-          } catch (nextError) {
-            if (historyRefreshRequestRef.current !== requestId) return;
-            setError(nextError instanceof Error ? nextError.message : toErrorMessage(nextError));
-          }
-        })();
-
         return true;
       }
 
-      const [materializedArchiveTimelines, historyHourlySummary, historySiteSummary] = await Promise.all([
-        shouldLoadCompactHistory
-          ? loadCompactHistoryRange(historyTimelineRange).then((load) => load.materialized)
-          : trackerClient.getTimeline(historyTimelineRange).then((timeline) => materializeBuiltInHeuristicTimeline(timeline)),
-        shouldLoadHistorySummaries
-          ? trackerClient.getHourlySummary(historySummaryRange)
-          : Promise.resolve<HourBucket[] | null>(null),
-        shouldLoadHistorySummaries
-          ? trackerClient.getTopSites({ ...historySummaryRange, limit: 8 })
-          : Promise.resolve<SiteDuration[] | null>(null),
-      ]);
+      const materializedArchiveTimelines = shouldLoadCompactHistory
+        ? (await loadCompactHistoryRange(historyTimelineRange)).materialized
+        : materializeBuiltInHeuristicTimeline(await trackerClient.getTimeline(historyTimelineRange));
 
       if (historyRefreshRequestRef.current !== requestId) return false;
 
@@ -5097,8 +5023,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       }
       updateDriftAlarmHistorySegments(day, materializedArchiveTimelines.segments);
       if (dashboardWeekRefreshKey) setDashboardWeekRefreshState({ key: dashboardWeekRefreshKey, status: "idle" });
-      if (historyHourlySummary !== null) setInsightHourly(historyHourlySummary);
-      if (historySiteSummary !== null) setInsightTopSites(historySiteSummary);
       scheduleAvailableBuiltInHeuristicPersistence(materializedArchiveTimelines.classifications);
       loadMissingHistoryIcons(materializedArchiveTimelines.segments);
       return true;
@@ -5602,7 +5526,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         updateDriftAlarmBaseSegments(day, mergedSegments);
         setSegments(mergedSegments);
         setHistorySegments((current) => current.length > 0 ? mergeActivitySegments(current, liveTail.segments) : current);
-        setHourly(buildHourlySummary(mergedSegments));
       }
       return true;
     } catch (error) {
@@ -5713,9 +5636,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
     // Until this prefetch lands, entering Week paints only today, so start it
     // in a microtask right after this effect flush. That keeps it out of the
-    // commit that set hasLoadedOnce and behind Today's own follow-up requests
-    // (hourly summary, icons), which were queued first on the one-at-a-time
-    // tracker. A timer only adds idle time, and an animation frame does not
+    // commit that set hasLoadedOnce and behind Today's icon requests on the
+    // one-at-a-time tracker. A timer only adds idle time, and an animation frame does not
     // fire while the window is still hidden after launch. A cleanup before the
     // microtask still cancels it; a later day or period change leaves the
     // request running, and Week entry reuses it while it is in flight.
@@ -8982,10 +8904,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const dayField = useMemo(() => buildQuarterHourDayField(effectiveSelectedDaySegments, selectedDay, startOfDayMinutes), [effectiveSelectedDaySegments, selectedDay, startOfDayMinutes]);
   const selectedDayLabel = formatLocalizedDayLabel(selectedDay, localization.effectiveLanguage);
   const aiClassificationUsageDayLabel = formatDayLabel(aiClassificationUsageDay ?? selectedDay);
-  const aiClassificationCostProjection = useMemo(
-    () => projectAiClassificationCost(aiClassificationUsage, classificationMetrics),
-    [aiClassificationUsage, classificationMetrics],
-  );
   const selectedDayContext = describeRelativeDay(selectedDay, startOfDayMinutes);
   const classificationWeekRange = useMemo(() => getDashboardPeriodRange(selectedDay, "Week", startOfDayMinutes, startOfWeek), [selectedDay, startOfDayMinutes, startOfWeek]);
   const shouldBuildClassificationModels = activeTab === "classification";
@@ -9389,12 +9307,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     () => buildAttentionRhythm(activeInsightSegments, insightClassificationOptions, insightRhythmVisibility),
     [activeInsightSegments, insightClassificationOptions, insightRhythmVisibility],
   );
-  const driftSourceLists = useMemo(
-    () => buildInsightSourceLists(activeInsightSegments, "drift", insightClassificationOptions),
-    [activeInsightSegments, insightClassificationOptions],
-  );
-  const focusSourceLists = useMemo(
-    () => buildInsightSourceLists(activeInsightSegments, "focus", insightClassificationOptions),
+  const { drift: driftSourceLists, focus: focusSourceLists } = useMemo(
+    () => buildInsightSourceLists(activeInsightSegments, insightClassificationOptions),
     [activeInsightSegments, insightClassificationOptions],
   );
   const alarmFollowThrough = useMemo(
@@ -9407,7 +9321,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     }),
     [activeInsightSegments, driftAlarmInteractions, insightClassificationOptions, insightRange.end, insightRange.start],
   );
-  const insightSiteSummary = insightTopSites.slice(0, 5);
   const selectedDayRange = useMemo(() => getLogicalDayRange(selectedDay, selectedDay, startOfDayMinutes), [selectedDay, startOfDayMinutes]);
   const updateSharedCustomEndpoint = useCallback((next: { readonly baseUrl: string; readonly apiKey: string }) => {
     setLocalAiSetup((current) => ({
@@ -10411,11 +10324,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     clearLocalActivityCaches();
     forgetAchievementHistory();
     setHistorySearchSegments([]);
-    try {
-      setClassificationMetrics(await trackerClient.getClassificationMetrics({ day: selectedDayRef.current }));
-    } catch {
-      // Metrics refresh is best-effort after a bulk delete; the views below still reload.
-    }
     await refreshAfterHistoryDeletion();
     await syncLeaderboardPublication("history_deleted", { bypassSlotGate: true });
     await refreshLeaderboardData();
@@ -10550,7 +10458,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       if (summary.status === "empty" && summary.savedRecords === 0) return summary;
       if (analyticsRange === "current_day" && selectedDayRef.current === today) {
         setClassificationSummary(summary);
-        if (summary.metrics) setClassificationMetrics(summary.metrics);
         const nextUsage = await loadAiClassificationUsage(today);
         if (selectedDayRef.current === today) {
           setAiClassificationUsage(nextUsage);
@@ -11245,7 +11152,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       else recordCloudAiClassificationSummary(summary, cloudAiConnectionGeneration);
       setClassificationSummary(summary);
       showClassificationRunNotice(summary);
-      if (summary.metrics) setClassificationMetrics(summary.metrics);
       const nextUsage = await resolveAiClassificationUsageFromExecutionDelta(executionUsageDay, usageBefore);
       if (summary.savedRecords > 0) {
         await refresh(selectedDay);
@@ -11302,7 +11208,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         ...summary,
         message: `${summary.message} Target: ${formatDayLabel(targetDay)}.`,
       });
-      if (summary.metrics) setClassificationMetrics(summary.metrics);
       const nextUsage = await resolveAiClassificationUsageFromExecutionDelta(executionUsageDay, usageBefore);
       if (summary.savedRecords > 0) {
         await refresh(targetDay);
@@ -11333,7 +11238,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     try {
       const result = await trackerClient.refreshNonAiClassifications({ day: selectedDay });
       const metrics = await trackerClient.getClassificationMetrics({ day: selectedDay });
-      setClassificationMetrics(metrics);
       setAiClassificationUsage(await loadAiClassificationUsage(selectedDay));
       setAiClassificationUsageDay(selectedDay);
       setClassificationSummary({
@@ -11847,9 +11751,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     ),
     [achievements.snapshot.appArrivals, achievements.snapshot.appFirstLookPending, achievements.snapshot.firstLookPending, achievements.snapshot.items, achievements.snapshot.unannounced],
   );
+  // The card opens once its medal is decoded, so the medal arrives first rather than after the words.
+  const pendingAchievementHero = useMemo(
+    () => (celebrationsEnabled && pendingAchievementAnnouncement
+      ? achievementCardHeroUrl(achievements.snapshot.items, pendingAchievementAnnouncement, achievements.snapshot.appArrivals ?? [])
+      : null),
+    [achievements.snapshot.appArrivals, achievements.snapshot.items, celebrationsEnabled, pendingAchievementAnnouncement],
+  );
+  const achievementHeroReady = useImageReady(pendingAchievementHero);
   const achievementSheetCanOpen = celebrationsEnabled
     && achievements.snapshot.announceReady !== false
     && pendingAchievementAnnouncement !== null
+    && achievementHeroReady
     && !isAchievementDesignReview()
     && achievementDialog === null && achievementSheetShownDay !== todayDay
     && activeTab === "dashboard" && hasLoadedOnce && !onboardingOpen && !preparingFirstDay && !isDashboardDemoReplayActive
@@ -11886,6 +11799,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setInsightsTabRequest({ tab: "achievements", nonce: Date.now() });
     navigateToTab("trends");
   }, [achievementDialog, markAppsAnnounced, navigateToTab]);
+  // The card's date opens the day that earned it; the card counts as seen, as when closed.
+  const openDayFromAchievementDialog = (day: string) => {
+    if (achievementDialog) {
+      markAchievementsAnnounced(achievementDialog.ids);
+      markAppsAnnounced(achievementDialog.apps);
+    }
+    if (achievementCardShownRef.current) reportAchievementCard("card_opened_day", achievementCardShownRef.current);
+    achievementCardShownRef.current = null;
+    setAchievementDialog(null);
+    selectDay(day);
+    navigateToTab("dashboard", "Today");
+  };
   // Dev design review only: an arrival scenario starts on the dashboard, where the card greets people.
   const openDashboardForAchievementReview = useCallback(() => navigateToTab("dashboard"), [navigateToTab]);
   useEffect(() => {
@@ -13634,6 +13559,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           items={achievements.snapshot.items.filter((item) => item.earned && achievementDialog.ids.includes(item.definition.id))}
           apps={(achievements.snapshot.appArrivals ?? []).filter((arrival) => achievementDialog.apps.includes(arrival.item.source.key))}
           firstLook={achievementDialog.firstLook}
+          allItems={achievements.snapshot.items}
+          today={todayDay}
+          onOpenDay={openDayFromAchievementDialog}
           onClose={closeAchievementDialog}
           onView={viewAchievementsFromDialog}
         />

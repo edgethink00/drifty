@@ -191,12 +191,30 @@ export interface InsightSourceLists {
   apps: InsightSourceItem[];
 }
 
+/** The Focus and Drift cards share the same classification pass and transitions. */
 export function buildInsightSourceLists(
   segments: ActivitySegment[],
-  productivity: ProductivityLabel,
   options?: ClassificationOptions,
+): Record<ProductivityAnalysisKind, InsightSourceLists> {
+  const focus: ActivitySegment[] = [];
+  const drift: ActivitySegment[] = [];
+  for (const segment of segments) {
+    const { productivity } = classifyActivity(segment, options);
+    if (productivity === "focus") focus.push(segment);
+    else if (productivity === "drift") drift.push(segment);
+  }
+  const transitions = listFocusDriftTransitions(segments, options);
+  return {
+    focus: buildInsightSourceList(focus, transitions, "focus"),
+    drift: buildInsightSourceList(drift, transitions, "drift"),
+  };
+}
+
+function buildInsightSourceList(
+  segments: ActivitySegment[],
+  transitions: readonly FocusDriftTransition[],
+  productivity: ProductivityAnalysisKind,
 ): InsightSourceLists {
-  const filtered = segments.filter((segment) => classifyActivity(segment, options).productivity === productivity);
   const toItem = (summary: ReturnType<typeof buildAppUsageSummaries>[number]): InsightSourceItem => ({
     id: `${summary.usageKind}:${summary.siteDomain ?? summary.appName}`,
     groupKey: appUsageSummaryGroupKey(summary),
@@ -210,8 +228,8 @@ export function buildInsightSourceLists(
     isSite: summary.usageKind === "site",
   });
   return {
-    topics: buildFocusDriftTransitionItems(segments, productivity, options),
-    apps: buildAppUsageSummaries(filtered, { groupBy: "activity" }).map(toItem),
+    topics: buildFocusDriftTransitionItems(transitions, productivity),
+    apps: buildAppUsageSummaries(segments, { groupBy: "activity" }).map(toItem),
   };
 }
 
@@ -232,10 +250,11 @@ export function listFocusDriftTransitions(
   options?: ClassificationOptions,
 ): FocusDriftTransition[] {
   const transitions: FocusDriftTransition[] = [];
-  const sortedSegments = segments.slice().sort((left, right) => new Date(left.startedAt).getTime() - new Date(right.startedAt).getTime());
+  const sortedSegments = segments.map((segment) => ({ segment, start: Date.parse(segment.startedAt) }));
+  sortedSegments.sort((left, right) => left.start - right.start);
   for (let index = 0; index < sortedSegments.length - 1; index += 1) {
-    const focus = sortedSegments[index];
-    const drift = sortedSegments[index + 1];
+    const focus = sortedSegments[index].segment;
+    const drift = sortedSegments[index + 1].segment;
     if (classifyActivity(focus, options).productivity !== "focus") continue;
     if (classifyActivity(drift, options).productivity !== "drift") continue;
     transitions.push({ focus, drift });
@@ -243,14 +262,13 @@ export function listFocusDriftTransitions(
   return transitions;
 }
 
-export function buildFocusDriftTransitionItems(
-  segments: ActivitySegment[],
-  productivity: ProductivityLabel,
-  options?: ClassificationOptions,
+function buildFocusDriftTransitionItems(
+  transitions: readonly FocusDriftTransition[],
+  productivity: ProductivityAnalysisKind,
 ): InsightSourceItem[] {
   const accumulator = new Map<string, InsightSourceItem>();
 
-  for (const transition of listFocusDriftTransitions(segments, options)) {
+  for (const transition of transitions) {
     const segment = productivity === "drift" ? transition.drift : transition.focus;
     const identity = getInsightSurfaceIdentity(segment);
     const current = accumulator.get(identity.id) ?? {

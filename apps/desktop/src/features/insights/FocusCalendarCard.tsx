@@ -134,12 +134,14 @@ export function FocusCalendarCard({ endDay, endDayIsInProgress = false, startOfD
   const lastSelectable = days.findIndex(day => day.day === endDay);
   const activeDay = days.find(day => day.day === selectedDay && day.day <= endDay) ?? days[lastSelectable];
   const locale = localeForDisplayLanguage(effectiveLanguage);
+  const dayFormatter = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", weekday: "short" });
+  const monthFormatter = new Intl.DateTimeFormat(locale, { month: "short" });
   const weekdayLabels = isAdditionalDisplayLanguage(effectiveLanguage)
     ? Array.from({ length: 7 }, (_, index) => index === 0 || index === 2 || index === 4
       ? new Intl.DateTimeFormat(locale, { weekday: "narrow" }).format(new Date(2024, 0, 1 + index, 12)) : "")
     : effectiveLanguage === "ko" ? ["월", "", "수", "", "금", "", ""]
       : effectiveLanguage === "es" ? ["L", "", "X", "", "V", "", ""] : ["M", "", "W", "", "F", "", ""];
-  const dateLabel = (day: string) => new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", weekday: "short" }).format(new Date(`${day}T12:00:00`));
+  const dateLabel = (day: string) => dayFormatter.format(new Date(`${day}T12:00:00`));
   const relativeDescription = (level: number) => {
     if (level === 1) return t("trends.calendar.relativeLighter");
     if (level === 2) return t("trends.calendar.relativeTypical");
@@ -246,7 +248,7 @@ export function FocusCalendarCard({ endDay, endDayIsInProgress = false, startOfD
                 {shownColumns.map((column) => {
                   const date = new Date(`${shiftIsoDate(startDay, Math.max(0, column * 7 - offset))}T12:00:00`);
                   const previous = column > firstColumn ? new Date(`${shiftIsoDate(startDay, Math.max(0, (column - 1) * 7 - offset))}T12:00:00`) : null;
-                  return <span key={column}>{!previous || previous.getMonth() !== date.getMonth() ? new Intl.DateTimeFormat(locale, { month: "short" }).format(date) : ""}</span>;
+                  return <span key={column}>{!previous || previous.getMonth() !== date.getMonth() ? monthFormatter.format(date) : ""}</span>;
                 })}
               </div>
               <div className="contribution-grid__weekdays" aria-hidden="true">
