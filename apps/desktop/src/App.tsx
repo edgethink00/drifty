@@ -67,7 +67,7 @@ import type { SocialSection } from "./features/social/SocialPage";
 import { useFocusCard } from "./features/share/useFocusCard";
 import { useAccountStatsPublisher } from "./features/account-stats/useAccountStatsPublisher";
 import { useDailyProductivitySeries, type DailyProductivityPoint } from "./features/share/dailyProductivity";
-import { isTeamQaMockEnabled, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture } from "./features/team/teamPreview";
+import { isTeamQaMockEnabled, isTeamReviewLink, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture } from "./features/team/teamPreview";
 import type { TeamPreviewScenario } from "./features/team/teamPreviewScenarios";
 import { useTeamController } from "./features/team/useTeamController";
 import { useTeamPauseLock } from "./features/team/useTeamPauseLock";
@@ -821,7 +821,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         ? "settings"
         : import.meta.env.DEV && readDayNotePreview()?.place === "insights" ? "trends"
           // Leaderboard review links (?lbFixture=review) open straight onto the board.
-          : import.meta.env.DEV && ["review", "live"].includes(new URLSearchParams(window.location.search).get("lbFixture") ?? "") ? "leaderboard" : "dashboard",
+          : import.meta.env.DEV && ["review", "live"].includes(new URLSearchParams(window.location.search).get("lbFixture") ?? "") ? "leaderboard"
+            // Team review links (?team=<scenario>) open on Team.
+            : import.meta.env.DEV && isTeamReviewLink(window.location.search) ? "team" : "dashboard",
       dashPeriod: resolveInitialDashboardPeriod(),
     }],
     index: 0,
