@@ -25,5 +25,5 @@ export function selectInsightSegments(input: InsightSegmentSelectionInput): Acti
   // failed Windows foreground captures have to be dropped here as well.
   return aggregateDeviceElapsedTime(mergeActivitySegments(mergeActivitySegments(historySegments, supplementalSegments), selectedDaySegments)
     .filter((segment) => !isFailedForegroundCaptureSegment(segment)))
-    .map(segment => clipDeviceElapsedTimeSegment(segment, { start: Date.parse(input.range.start), end: input.endExclusiveMs ?? Date.parse(input.range.end) }));
+    .map(segment => clipDeviceElapsedTimeSegment(segment, clipWindow));
 }

@@ -9305,12 +9305,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     () => buildAttentionRhythm(activeInsightSegments, insightClassificationOptions, insightRhythmVisibility),
     [activeInsightSegments, insightClassificationOptions, insightRhythmVisibility],
   );
-  const driftSourceLists = useMemo(
-    () => buildInsightSourceLists(activeInsightSegments, "drift", insightClassificationOptions),
-    [activeInsightSegments, insightClassificationOptions],
-  );
-  const focusSourceLists = useMemo(
-    () => buildInsightSourceLists(activeInsightSegments, "focus", insightClassificationOptions),
+  const { drift: driftSourceLists, focus: focusSourceLists } = useMemo(
+    () => buildInsightSourceLists(activeInsightSegments, insightClassificationOptions),
     [activeInsightSegments, insightClassificationOptions],
   );
   const alarmFollowThrough = useMemo(
