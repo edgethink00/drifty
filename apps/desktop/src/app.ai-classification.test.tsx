@@ -510,6 +510,25 @@ describe("App AI classification controls", () => {
     });
   });
 
+  it("loads Today and Insights without requesting unused tracker aggregates", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-06-16T10:00:00+09:00"));
+    mockAutoAiClassificationEmpty();
+    render(<App />);
+    await flushInitialDashboardWeekPrefetch();
+
+    expect(trackerClient.getTimeline).toHaveBeenCalled();
+    expect(trackerClient.getHourlySummary).not.toHaveBeenCalled();
+    expect(trackerClient.getClassificationMetrics).not.toHaveBeenCalled();
+
+    trackerClient.getDashboardWeekTimeline.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Insights" }));
+    await waitFor(() => expect(trackerClient.getDashboardWeekTimeline).toHaveBeenCalled());
+
+    expect(trackerClient.getHourlySummary).not.toHaveBeenCalled();
+    expect(trackerClient.getTopSites).not.toHaveBeenCalled();
+  });
+
   it("runs the selected local provider when the AI command is chosen", async () => {
     window.localStorage.setItem("drifty.aiSetup.v1", JSON.stringify({
       provider: "self_hosted",
