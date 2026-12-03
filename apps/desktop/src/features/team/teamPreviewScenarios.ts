@@ -399,6 +399,13 @@ export const TEAM_START_DESIGN = devCandidate<TeamStartDesign>("drifty.dev.teamS
 ]);
 
 /** Candidate C beside shared focus: which side the steps take. */
+/** Candidate C: two steps, or a third that waits for the first shared records and ends by itself. */
+export type TeamStartSteps = "three" | "two";
+export const TEAM_START_STEPS = devCandidate<TeamStartSteps>("drifty.dev.teamStartSteps", [
+  { id: "three", label: "Three steps", detail: "Invite, a project, then the first records, which end the steps when they arrive" },
+  { id: "two", label: "Two steps", detail: "Invite and a project; a period without project time takes A's card" },
+]);
+
 export type TeamStartPlace = "right" | "left";
 export const TEAM_START_PLACE = devCandidate<TeamStartPlace>("drifty.dev.teamStartPlace", [
   { id: "right", label: "Right, in the project panel's place", detail: "The chart stays first; the project ring later takes the same place" },

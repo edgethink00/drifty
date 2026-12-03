@@ -22,6 +22,7 @@ import {
   TEAM_START_COMPANION,
   TEAM_START_DESIGN,
   TEAM_START_PLACE,
+  TEAM_START_STEPS,
   setTeamReviewOverride,
   buildTeamPreviewFixture,
   parseTeamPreviewScenario,
@@ -81,6 +82,7 @@ function readTeamReviewParams(params: URLSearchParams): TeamReviewUpdate {
     [TEAM_START_DESIGN, "teamStartDesign"],
     [TEAM_START_PLACE, "teamStartPlace"],
     [TEAM_START_COMPANION, "teamStartCompanion"],
+    [TEAM_START_STEPS, "teamStartSteps"],
   ] as const;
   for (const [candidate, param] of pins) {
     const value = params.get(param);
@@ -129,6 +131,8 @@ export function listenForTeamReviewUpdates(apply: (update: TeamReviewUpdate) => 
     apply(readTeamReviewParams(new URLSearchParams(entries)));
   };
   window.addEventListener("message", onMessage);
+  // Tells a review page this frame is listening, so it can retry a frame that never got this far.
+  if (window.parent !== window) window.parent.postMessage({ type: "drifty-team-review-ready" }, "*");
   return () => window.removeEventListener("message", onMessage);
 }
 

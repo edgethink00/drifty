@@ -20,7 +20,7 @@ import {
 import { SettingsSelect } from "../settings/SettingsSelect";
 import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfShare";
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
-import { TEAM_MEMBER_TOOLS, TEAM_NO_PROJECTS, TEAM_START_COMPANION, TEAM_START_DESIGN, TEAM_START_PLACE, type TeamMemberSelfView } from "./teamPreviewScenarios";
+import { TEAM_MEMBER_TOOLS, TEAM_NO_PROJECTS, TEAM_START_COMPANION, TEAM_START_DESIGN, TEAM_START_PLACE, TEAM_START_STEPS, type TeamMemberSelfView } from "./teamPreviewScenarios";
 import { TeamGettingStarted } from "./TeamGettingStarted";
 import { TEAM_PROJECT_GAP_COPY, TeamNoProjectsCard, TeamNoProjectsHint, type TeamProjectGap } from "./TeamNoProjects";
 
@@ -151,8 +151,10 @@ export function TeamOverviewView({
   const projectGap: TeamProjectGap | null = !projectsShared || pending || summaryHidden ? null
     : _projects.length === 0 ? "noProjects" : projectSeconds <= 0 ? "noTime" : null;
   const chosenView = projectGap ? TEAM_NO_PROJECTS.read() : "current";
-  // C's steps are done once a project exists, so a period without project time takes A's card.
-  const noProjectsView = chosenView === "start" && projectGap === "noTime" ? "card" : chosenView;
+  // With two steps C is done once a project exists, so a period without project time takes A's card;
+  // with three, its last step waits for those first records.
+  const startSteps = TEAM_START_STEPS.read();
+  const noProjectsView = chosenView === "start" && projectGap === "noTime" && startSteps === "two" ? "card" : chosenView;
   const gapProps = { gap: projectGap ?? "noProjects", onCreate: onCreateProject, onOpenProjects } as const;
   const gapCopy = TEAM_PROJECT_GAP_COPY[projectGap ?? "noProjects"];
   const gapAction = projectGap === "noTime" ? onOpenProjects : onCreateProject;
@@ -275,7 +277,7 @@ export function TeamOverviewView({
     ) : null
   ) : noProjectsView === "start" ? (() => {
     // Beside shared focus the steps take the project panel's place (right) or come first (left); alone they take the row.
-    const steps = <TeamGettingStarted projectCount={0} memberCount={model.memberCount} onInvite={onInvite} onProjects={() => onCreateProject?.()} design={TEAM_START_DESIGN.read()} />;
+    const steps = <TeamGettingStarted projectCount={_projects.length} memberCount={model.memberCount} onInvite={onInvite} onProjects={() => onCreateProject?.()} onOpenProjects={onOpenProjects} design={TEAM_START_DESIGN.read()} steps={startSteps} />;
     const companion = TEAM_START_COMPANION.read() === "focus" ? focusAlone : null;
     const left = TEAM_START_PLACE.read() === "left";
     return (
