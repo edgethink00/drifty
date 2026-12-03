@@ -376,7 +376,7 @@ function dayWorkOf(day: string, records: readonly Classified[]): HomeDayWork {
     .map((entry) => ({ ...entry.item, seconds: entry.seconds, firstMs: entry.firstMs, lastMs: entry.lastMs, category: top(entry.byCategory), productivity: top(entry.byProductivity) as HomeWork["productivity"] }))
     .filter((entry) => entry.productivity !== "drift" && entry.seconds >= 5 * 60)
     .sort((a, b) => b.seconds - a.seconds)
-    .slice(0, 4)
+    .slice(0, 6)
     .sort((a, b) => b.lastMs - a.lastMs);
   const categories = new Map<ActivityCategory, { seconds: number; byProductivity: Map<string, number>; apps: Map<string, { item: Omit<HomeWorkItem, "seconds">; seconds: number; titles: Map<string, HomeWorkItem> }> }>();
   for (const record of known) {

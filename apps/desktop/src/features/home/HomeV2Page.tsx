@@ -5,7 +5,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import type { AchievementItem } from "../achievements/useAchievements";
 import { useHomeModel } from "./useHomeModel";
 import { ConceptChat, ConceptFeed } from "./voiceConcepts";
-import { PICKUP_CONCEPTS, PickupHome, TimingHome, type PickupConcept } from "./homePickup";
+import { CronusHome, PICKUP_CONCEPTS, PickupHome, TimingHome, type PickupConcept } from "./homePickup";
 import { previewPhoneTimeBlocks } from "../phone-time/phoneFlowCells";
 import { shiftIsoDate } from "@drifty/domain";
 import type { HomeLang } from "./homeCards";
@@ -97,6 +97,7 @@ export function HomeV2Page({ loadHistory, recentSegments, classificationOptions,
     return <div className="page hf"><p className="hf-sub">{model === "failed" ? COPY[lang].failed : COPY[lang].loading}</p></div>;
   }
   if (concept === "t1a" || concept === "t1b") return <TimingHome variant={concept === "t1a" ? "a" : "b"} model={model} lang={lang} appIcons={appIcons} phone={previewPhoneTimeBlocks(model.today, startOfDayMinutes)} phoneYesterday={previewPhoneTimeBlocks(shiftIsoDate(model.today, -1), startOfDayMinutes)} onOpenDay={onOpenDay} />;
+  if (concept === "k1" || concept === "k2") return <CronusHome variant={concept === "k1" ? "a" : "b"} model={model} lang={lang} appIcons={appIcons} phone={previewPhoneTimeBlocks(model.today, startOfDayMinutes)} phoneYesterday={previewPhoneTimeBlocks(shiftIsoDate(model.today, -1), startOfDayMinutes)} onOpenDay={onOpenDay} />;
   if (concept && concept !== "c2" && concept !== "c5") return <PickupHome concept={concept} model={model} lang={lang} appIcons={appIcons} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} />;
   if (concept === "c2") return <ConceptChat model={model} lang={lang} appIcons={appIcons} onAsk={onAsk} />;
   if (concept === "c5") return <ConceptFeed model={model} lang={lang} appIcons={appIcons} onAsk={onAsk} onOpenDay={onOpenDay} />;

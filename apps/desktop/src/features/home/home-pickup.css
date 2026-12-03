@@ -144,3 +144,31 @@
 .pk-tl__lanehead { margin-top: 0; }
 .pk-tl__lanehead b { color: var(--text-soft); font-weight: 400; }
 .pk-tside .pk-head { margin-bottom: var(--space-2); }
+
+/* Loop 5: the saved screen is a screenshot (preview: made from the repository's own files). */
+.pk-screen--shot { position: relative; padding: 0; background: var(--surface); }
+.pk-screen--shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+.pk-screen--shot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
+
+/* Timing's tree sits on the page; the day beside it keeps the block. */
+.pk-tree { box-shadow: none; padding: 0 var(--space-2) 0 0; }
+
+/* Cronus: the day as a calendar, the breakdown beside it. */
+.pk-kgrid { display: grid; gap: var(--block-gap); flex: 1; min-height: 0; }
+.pk-kgrid--a { grid-template-columns: minmax(0, 1fr) 20rem; }
+.pk-kgrid--b { grid-template-columns: 20rem minmax(0, 1fr); }
+.pk-kday { max-height: none; min-height: 0; }
+.pk-kside { display: flex; flex-direction: column; gap: var(--block-gap); min-height: 0; }
+.pk-kright { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); gap: var(--block-gap); min-height: 0; }
+.pk-kcell { min-width: 0; min-height: 0; }
+.pk-kcell--fill { flex: 1; }
+.pk-kcell--wide { grid-column: 1 / -1; display: flex; flex-direction: column; min-height: 0; }
+/* The breakdown parts keep their content; the grey block is their card. */
+.pk--k .flow-compact-split-chart__panel, .pk--k .week-v2-side-card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.pk-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--block-gap); flex: 1; min-height: 0; }
+/* Lane heads name the device by its glyph, so a long figure stays on one line in a narrow column. */
+.pk-tl__lanehead span { white-space: nowrap; }
+
+/* With saved screens the cards take the rest of the window; the screen grows. */
+.pk2--shots > .pk-sec { flex: 1; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
+.pk2--shots .pk-card2 .pk-screen, .pk-row2 .pk-card2 .pk-screen { flex: 1 1 auto; min-height: 7rem; aspect-ratio: auto; }
