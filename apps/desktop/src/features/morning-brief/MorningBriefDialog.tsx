@@ -5,7 +5,7 @@ import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { useLocalization } from "../localization/LocalizationContext";
 import { BriefHeader, BriefIntro, Evidence, FeedbackButtons, PROVIDER_NAMES, PromptBox } from "./MorningBriefParts";
 import type { MorningBriefController } from "./useMorningBrief";
-import { BriefLayoutView, ItemLead, ScreenShot, resolveBriefLayout, useContentPanelRect, type AppIconLookup } from "./MorningBriefLayouts";
+import { BriefLayoutView, ItemLead, ScreenShot, resolveBriefBackground, resolveBriefLayout, useContentPanelRect, type AppIconLookup } from "./MorningBriefLayouts";
 import type { BriefDay, BriefItem } from "./briefTypes";
 import { previewAppIcons } from "./briefFixture";
 import "./morningBrief.css";
@@ -94,6 +94,7 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
         data-modal-initial-selector=".morning-brief__initial"
         data-layout={intro ? "intro" : layout ?? "sheet"}
         data-frame={covered ? "cover" : undefined}
+        data-bg={resolveBriefBackground()}
         style={frameStyle}
         lang={effectiveLanguage}
         role="dialog"

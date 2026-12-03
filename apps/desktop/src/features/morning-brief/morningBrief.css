@@ -2575,3 +2575,49 @@
 .v2-ln__post[data-feedback="not_useful"] h3 {
   color: var(--text-faint);
 }
+
+/* ---- Background candidates (dev review, ?briefBg=) ----
+   wash: the green morning wash. flat: the Calendar panel's own surface. step: one neutral
+   step down, with the content on the panel surface. band: a neutral header band over a flat body. */
+.morning-brief[data-bg="flat"],
+.morning-brief[data-bg="step"],
+.morning-brief[data-bg="band"] {
+  --brief-morning: var(--surface);
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="flat"],
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="band"] {
+  background: var(--surface);
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="step"] {
+  background: var(--surface-strong);
+}
+
+.morning-brief[data-bg="step"] .v2-df__table {
+  box-shadow: none;
+}
+
+.morning-brief[data-frame="cover"][data-bg="step"] .mb-list .mb-drawer__list {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.morning-brief[data-bg="band"] .v2-df__head {
+  margin: calc(-1 * var(--space-7)) calc(-1 * var(--space-8)) 0;
+  padding: var(--space-7) var(--modal-close-gutter) var(--space-6);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-strong);
+}
+
+.morning-brief[data-frame="cover"][data-bg="band"] .mb-list {
+  padding-top: 0;
+}
+
+.morning-brief[data-frame="cover"][data-bg="band"] .mb-list > .morning-brief__hero {
+  width: 100%;
+  padding: var(--space-6) calc(max(0px, (100% - 52rem) / 2) + var(--modal-close-gutter)) var(--space-5) calc(max(0px, (100% - 52rem) / 2) + var(--space-5));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-strong);
+}
