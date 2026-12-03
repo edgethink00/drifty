@@ -271,6 +271,7 @@ class TrackerDatabase:
         self.read_only = read_only
         self._pin_request_file = pin_request_file
         self._request_file_identity: tuple[int, int] | None = None
+        self._history_connection_key = ""
         self.capture_timeline = CaptureTimeline()
         if not self.read_only:
             ensure_directory(self.db_path.parent)
@@ -442,6 +443,7 @@ class TrackerDatabase:
                 raise
             self._request_file_identity = file_after
         self._connection = connection
+        self._history_connection_key = uuid.uuid4().hex
         return connection
 
     def require_named_request_file(self) -> None:
@@ -6188,8 +6190,79 @@ class TrackerDatabase:
         }
 
     def dashboard_week_timeline(self, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
+        query, params = self._dashboard_week_timeline_query(start, end)
+        with self.connect() as conn:
+            return fetch_row_dicts(conn, query, params, serialize=serialize_dashboard_week_activity_row)
+
+    def dashboard_week_timeline_snapshot(
+        self, start: str | None, end: str | None, reuse: object = None,
+    ) -> dict[str, Any]:
+        with self.connect() as conn:
+            if not conn.in_transaction:
+                conn.execute("BEGIN")
+            # A table read pins the snapshot before we read its connection
+            # version. Changes from the daemon and from this connection both
+            # invalidate the stamp, as does reopening or replacing the DB.
+            revision = conn.execute("SELECT seq FROM sync_counter WHERE id = 1").fetchone()[0]
+            read_version = (
+                self._history_connection_key,
+                conn.execute("PRAGMA data_version").fetchone()[0],
+                conn.total_changes,
+            )
+            normalized_start = self._normalize_range_bound(start) if start else None
+            normalized_end = self._normalize_range_bound(end) if end else None
+            reuse_start = self._matching_history_suffix(reuse, normalized_start, normalized_end, read_version)
+            query, params = self._dashboard_week_timeline_query(normalized_start, normalized_end, reuse_start)
+            rows: list[Any]
+            if reuse_start is None:
+                rows = fetch_row_dicts(conn, query, params, serialize=serialize_dashboard_week_activity_row)
+            else:
+                # Emit cached identities in the original order. Reusing a
+                # suffix must also handle segments that start before its
+                # boundary but overlap it, including sampled point records.
+                with closing(conn.cursor()) as cursor:
+                    cursor.row_factory = None
+                    cursor.execute(query, params)
+                    columns = [column[0] for column in cursor.description][1:]
+                    rows = [
+                        str(row[1]) if row[0]
+                        else serialize_dashboard_week_activity_row(dict(zip(columns, row[1:])))
+                        for row in cursor
+                    ]
+            return {"rows": rows, "revision": revision,
+                    "token": self._history_read_token(normalized_start, normalized_end, read_version)}
+
+    @staticmethod
+    def _history_read_token(start: str | None, end: str | None, version: tuple[str, int, int]) -> str:
+        return hashlib.sha256(json.dumps((start, end, version)).encode("ascii")).hexdigest()
+
+    def _matching_history_suffix(
+        self, reuse: object, start: str | None, end: str | None, version: tuple[str, int, int],
+    ) -> str | None:
+        if start is None or end is None or not isinstance(reuse, dict):
+            return None
+        cached_start, cached_end, token = reuse.get("start"), reuse.get("end"), reuse.get("token")
+        if not isinstance(cached_start, str) or not isinstance(cached_end, str) or not isinstance(token, str):
+            return None
+        try:
+            cached_start = self._normalize_range_bound(cached_start)
+            cached_end = self._normalize_range_bound(cached_end)
+        except (ValueError, OverflowError):
+            return None
+        if start < cached_start <= end and cached_end == end and token == self._history_read_token(cached_start, cached_end, version):
+            return cached_start
+        return None
+
+    def _dashboard_week_timeline_query(
+        self, start: str | None, end: str | None, reuse_start: str | None = None,
+    ) -> tuple[str, tuple[Any, ...]]:
+        marker = ""
+        params: list[Any] = []
+        if reuse_start is not None:
+            marker = f"({self._sampled_effective_end_sql('activity_segments')}) >= julianday(?) AS reused, "
+            params.append(reuse_start)
         query = f"""
-            SELECT
+            SELECT {marker}
                 activity_segments.id,
                 activity_segments.sync_seq,
                 activity_segments.started_at,
@@ -6233,11 +6306,9 @@ class TrackerDatabase:
               ON sync_classification_provenance.segment_id = activity_classifications.segment_id
             WHERE 1=1
         """
-        params: list[Any] = []
         query = self._append_timeline_overlap_filters(query, params, start, end, "activity_segments")
         query += " ORDER BY activity_segments.started_at ASC"
-        with self.connect() as conn:
-            return fetch_row_dicts(conn, query, tuple(params), serialize=serialize_dashboard_week_activity_row)
+        return query, tuple(params)
 
     def project_trend_timeline(self, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
         # Minimal segment view for the Projects tab trend chart + detail sources:

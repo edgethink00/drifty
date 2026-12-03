@@ -53,6 +53,19 @@ describe("FocusCalendarCard", () => {
     await waitFor(() => expect(document.querySelectorAll(".focus-calendar__cell")).toHaveLength(153));
     expect(document.querySelector(".focus-calendar")?.getAttribute("data-calendar-variant")).toBe("half");
   });
+  it("keeps snapshot edits and deletions while still accepting newer live records", async () => {
+    const deleted = { ...activitySegment("2026-09-07T10:00:00", "2026-09-07T11:00:00"), revision: 3 };
+    const old = { ...activitySegment("2026-09-08T10:00:00", "2026-09-08T11:00:00"), revision: 4 };
+    const corrected = { ...activitySegment(old.startedAt, old.endedAt, "drift"), revision: 5 };
+    const live = { ...activitySegment("2026-09-09T10:00:00", "2026-09-09T12:00:00"), revision: 7 };
+    const loadHistory = vi.fn().mockResolvedValue({
+      ...emptyLoad, revision: 6, materialized: { segments: [corrected] },
+    });
+    render(<FocusCalendarCard {...base} loadHistory={loadHistory} recentSegments={[deleted, old]} liveSegments={[deleted, old, live]} />);
+    expect(await screen.findByRole("button", { name: /Sep 7.*No recorded activity/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Sep 8.*Focus 0/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Sep 9.*Focus 2h/ })).toBeTruthy();
+  });
   it.each(["half", "half-compact", "quarter"] as const)("renders %s without future dates and preserves keyboard navigation", async variant => {
     render(<FocusCalendarCard {...base} variant={variant} loadHistory={vi.fn().mockResolvedValue(emptyLoad)} />);
     const count = variant === "quarter" ? 92 : 153;

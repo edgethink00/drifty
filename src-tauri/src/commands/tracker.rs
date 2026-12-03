@@ -663,11 +663,12 @@ pub async fn tracker_get_dashboard_week_timeline(
     app: AppHandle,
     controller: State<'_, TrackerController>,
     query: DayQuery,
+    snapshot: Option<serde_json::Value>,
 ) -> Result<Box<serde_json::value::RawValue>, String> {
     let controller = *controller.inner();
     async_runtime::spawn_blocking(move || {
         controller
-            .get_dashboard_week_timeline(&app, query.start, query.end)
+            .get_dashboard_week_timeline(&app, query.start, query.end, snapshot)
             .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await

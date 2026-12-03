@@ -643,7 +643,7 @@ import { useMemoryMarkdownExport } from "./features/memory/memoryExport";
 import { MemoryAgentsLine, memoryAgentsScenario, useMemoryOnForAgents } from "./features/settings/MemoryAgentsRow";
 import { clearReopenAfterGrant, memoryStartReopens, type MemoryInstaller } from "./features/memory/memoryInstaller";
 import type { LocalAiClassificationOptions } from "./features/settings/localAiClassificationOptions";
-import { compactHistoryRangeContains, compactHistoryRangeKey, findDisplayableCompactHistoryLoad, findFreshCompactHistoryLoad, pruneCompactHistoryLoads, type CompactHistoryLoad, type CompactHistoryRange } from "./features/dashboard/compactHistoryCache";
+import { compactHistoryRangeContains, compactHistoryRangeKey, findDisplayableCompactHistoryLoad, findFreshCompactHistoryLoad, findFreshCompactHistorySuffix, pruneCompactHistoryLoads, restoreCompactHistorySnapshot, type CompactHistoryLoad, type CompactHistoryRange } from "./features/dashboard/compactHistoryCache";
 import { getDriftAlarmPollTimelineRange, mergeDriftAlarmSegments, pruneExpiredDriftAlarmAiRetries, rememberDriftAlarmSourceSegment, type DriftAlarmEvaluationInput, type DriftAlarmEvaluator, type DriftAlarmTrayPublishOptions } from "./features/companion/driftAlarmEvaluation";
 import { EMPTY_ACTIVITY_SEGMENTS, latestActivitySegmentCursor, mergeActivitySegments } from "./lib/activitySegments";
 import { scheduleIdleWork } from "./lib/scheduleIdleWork";
@@ -3483,7 +3483,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     return () => scope.abort();
   }, [shouldBlockLocalTrackerAccess]);
 
-  const loadCompactHistoryRange = useCallback((historyTimelineRange: CompactHistoryRange): Promise<CompactHistoryLoad> => {
+  const loadCompactHistoryRange = useCallback((historyTimelineRange: CompactHistoryRange, snapshot?: "remember" | "calendar"): Promise<CompactHistoryLoad> => {
     const key = compactHistoryRangeKey(historyTimelineRange);
     const cached = findFreshCompactHistoryLoad(compactHistoryCacheRef.current, historyTimelineRange);
     if (cached) {
@@ -3499,15 +3499,26 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     const generation = compactHistoryCacheGenerationRef.current;
     const readScope = compactHistoryReadScopeRef.current;
     const promise = retryTrackerDatabaseRead(
-      () => trackerClient.getDashboardWeekTimeline(historyTimelineRange),
+      async () => {
+        if (!snapshot) return { rows: await trackerClient.getDashboardWeekTimeline(historyTimelineRange) };
+        const suffix = snapshot === "calendar" ? findFreshCompactHistorySuffix(compactHistoryCacheRef.current, historyTimelineRange) : undefined;
+        const reuse = suffix && { start: suffix.start, end: suffix.end, token: suffix.token };
+        const reply = await trackerClient.getDashboardWeekTimelineSnapshot(historyTimelineRange, reuse);
+        const load = restoreCompactHistorySnapshot(reply, suffix?.rows)
+          ?? restoreCompactHistorySnapshot(await trackerClient.getDashboardWeekTimelineSnapshot(historyTimelineRange));
+        if (!load) throw new Error("Tracker returned unresolved compact history rows");
+        return load;
+      },
       () => readScope?.aborted === false && compactHistoryCacheGenerationRef.current === generation,
-    ).then((archiveTimelines) => {
+    ).then(({ rows, token, revision }) => {
       const nextLoad: CompactHistoryLoad = {
         key,
         start: historyTimelineRange.start,
         end: historyTimelineRange.end,
         loadedAtMs: Date.now(),
-        materialized: materializeBuiltInHeuristicTimeline(archiveTimelines),
+        materialized: materializeBuiltInHeuristicTimeline(rows),
+        revision,
+        sourceSnapshot: snapshot === "remember" && token ? { token, rows } : undefined,
       };
       if (compactHistoryCacheGenerationRef.current === generation) {
         compactHistoryCacheRef.current.set(key, nextLoad);
@@ -3525,6 +3536,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     compactHistoryInFlightRef.current.set(key, { range: historyTimelineRange, promise });
     return promise;
   }, [materializeBuiltInHeuristicTimeline]);
+  const loadCalendarHistory = useCallback(
+    (range: CompactHistoryRange) => loadCompactHistoryRange(range, "calendar"),
+    [loadCompactHistoryRange],
+  );
   const loadMissingAppIcons = useCallback(({ segments: segmentsToInspect, shouldReportFailure, failureMessage }: AppIconLoadRequest) => {
     void (async () => {
       const missingIconRequests = collectMissingAppIconRequests(segmentsToInspect, appIconsRef.current).filter((identity) => {
@@ -4659,7 +4674,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               nextCursor: page.nextCursor,
             }))
           : shouldLoadCompactHistory
-            ? loadCompactHistoryRange(historyTimelineRange).then((load) => ({
+            ? loadCompactHistoryRange(historyTimelineRange, activeTab === "trends" && trendsRange === "90Day" ? "remember" : undefined).then((load) => ({
                 hasMore: false,
                 loadedRange: historyTimelineRange,
                 materialized: load.materialized,
@@ -5008,7 +5023,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       }
 
       const materializedArchiveTimelines = shouldLoadCompactHistory
-        ? (await loadCompactHistoryRange(historyTimelineRange)).materialized
+        ? (await loadCompactHistoryRange(historyTimelineRange, activeTab === "trends" && trendsRange === "90Day" ? "remember" : undefined)).materialized
         : materializeBuiltInHeuristicTimeline(await trackerClient.getTimeline(historyTimelineRange));
 
       if (historyRefreshRequestRef.current !== requestId) return false;
@@ -12858,7 +12873,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           <TrendsPage
             calendarEndDay={selectedDay}
             calendarStartOfDayMinutes={startOfDayMinutes}
-            loadCalendarHistory={loadCompactHistoryRange}
+            loadCalendarHistory={trendsRange === "90Day" ? loadCalendarHistory : loadCompactHistoryRange}
+            calendarLiveSegments={segmentsLoadedDay === selectedDay ? segments : EMPTY_ACTIVITY_SEGMENTS}
             activeInsightCategoryTotals={activeInsightCategoryTotals}
             activeInsightProductivityTotals={activeInsightProductivityTotals}
             appIcons={appIcons}

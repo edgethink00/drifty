@@ -75,6 +75,7 @@ impl TrackerController {
         app: &AppHandle,
         start: Option<String>,
         end: Option<String>,
+        snapshot: Option<Value>,
     ) -> Result<Box<RawValue>, TrackerError> {
         // Multi-day timelines go to the webview untouched: parsing thousands of
         // segments into a Value tree only to serialize them again cost about
@@ -82,7 +83,7 @@ impl TrackerController {
         self.invoke::<Box<RawValue>>(
             app,
             "get_dashboard_week_timeline",
-            build_dashboard_week_timeline_payload(start, end),
+            build_dashboard_week_timeline_payload(start, end, snapshot),
         )
     }
 
@@ -188,8 +189,16 @@ impl TrackerController {
     }
 }
 
-fn build_dashboard_week_timeline_payload(start: Option<String>, end: Option<String>) -> Value {
-    build_period_payload(None, start, end)
+fn build_dashboard_week_timeline_payload(
+    start: Option<String>,
+    end: Option<String>,
+    snapshot: Option<Value>,
+) -> Value {
+    let mut payload = build_period_payload(None, start, end);
+    if let Some(snapshot) = snapshot {
+        payload["snapshot"] = snapshot;
+    }
+    payload
 }
 
 fn build_timeline_page_payload(
@@ -541,6 +550,7 @@ mod tests {
         let payload = build_dashboard_week_timeline_payload(
             Some("2026-04-01T00:00:00".into()),
             Some("2026-04-07T23:59:59".into()),
+            None,
         );
 
         assert_eq!(
@@ -550,6 +560,20 @@ mod tests {
                 "end": "2026-04-07T23:59:59",
             })
         );
+    }
+
+    #[test]
+    fn dashboard_week_timeline_snapshot_preserves_optional_hint() {
+        let snapshot = json!({
+            "reuse": { "start": "2026-03-01T00:00:00", "end": "2026-04-01T23:59:59", "token": "snapshot" }
+        });
+        let payload = build_dashboard_week_timeline_payload(
+            Some("2026-01-01T00:00:00".into()),
+            Some("2026-04-01T23:59:59".into()),
+            Some(snapshot.clone()),
+        );
+        assert_eq!(payload["snapshot"], snapshot);
+        assert_eq!(payload["start"], "2026-01-01T00:00:00");
     }
 
     #[test]
