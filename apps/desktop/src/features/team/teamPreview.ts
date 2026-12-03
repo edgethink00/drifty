@@ -71,6 +71,8 @@ export function applyTeamReviewLink(search: string): void {
     if (theme === "light" || theme === "dark") window.localStorage.setItem("drifty.theme", theme);
     const lang = params.get("lang");
     if (lang === "ko" || lang === "en") window.localStorage.setItem("drifty.displayLanguage.v2", lang);
+    const gapLayout = params.get("teamGapLayout");
+    if (gapLayout) window.localStorage.setItem("drifty.dev.teamGapLayout", gapLayout);
     // A fresh browser would open on onboarding; a review link goes straight to the screen under review.
     const key = getUserOnboardingStorageKey("local");
     if (!window.localStorage.getItem(key)) {

@@ -370,6 +370,13 @@ export const TEAM_MEMBER_TOOLS = devCandidate<TeamMemberTools>("drifty.dev.teamM
 ]);
 
 /** Decided 2026-10-25 (A): how a leader rearranges a board; the other candidates stay for comparison. */
+/** Under review (2026-12-03): without shared focus, the card alone across the row or beside the empty day chart. */
+export type TeamGapLayout = "wide" | "split";
+export const TEAM_GAP_LAYOUT = devCandidate<TeamGapLayout>("drifty.dev.teamGapLayout", [
+  { id: "wide", label: "The card across the row", detail: "The empty day chart goes; the card takes the whole row" },
+  { id: "split", label: "Half and half, as with project time", detail: "The empty day chart stays on the left; the card takes the ring's place" },
+]);
+
 export type TeamBoardEditMode = "mode" | "hover" | "hybrid" | "always";
 export const TEAM_BOARD_EDIT = devCandidate<TeamBoardEditMode>("drifty.dev.teamBoardEdit", [
   { id: "mode", label: "A · An Edit button, then Done (decided 2026-10-25)", detail: "The board reads clean; while editing, a widget shows its handle when the pointer is on it" },

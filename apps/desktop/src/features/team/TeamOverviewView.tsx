@@ -20,7 +20,7 @@ import {
 import { SettingsSelect } from "../settings/SettingsSelect";
 import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfShare";
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
-import { TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
+import { TEAM_GAP_LAYOUT, TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
 import { TeamNoProjectsCard, type TeamProjectGap } from "./TeamNoProjects";
 
 export type TeamOverviewViewProps = {
@@ -252,9 +252,10 @@ export function TeamOverviewView({
   const selfPreview = viewerRole === "member" && memberPolicy !== null && selfView === "preview";
 
   // Shared focus keeps its day chart beside the card, as when a team shares no project time.
+  const gapSplit = teamFocus || TEAM_GAP_LAYOUT.read() === "split";
   const gapPanels = projectGap ? (
-    <div className={"team-focus__panels" + (teamFocus ? "" : " team-focus__panels--single")}>
-      {teamFocus ? <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={false} /> : null}
+    <div className={"team-focus__panels" + (gapSplit ? "" : " team-focus__panels--single")}>
+      {gapSplit ? <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={!teamFocus} /> : null}
       <TeamNoProjectsCard gap={projectGap} onCreate={onCreateProject} onOpenProjects={onOpenProjects} />
     </div>
   ) : null;
