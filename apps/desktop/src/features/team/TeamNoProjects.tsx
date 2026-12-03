@@ -1,4 +1,5 @@
 import { useLocalization } from "../localization/LocalizationContext";
+import { donutArcPath } from "../../lib/donutArcPath";
 import { TeamCard } from "./TeamFocusParts";
 
 /** Why the project panels have nothing to chart: no team project yet, or none of this period's time is in one. */
@@ -15,21 +16,33 @@ const GAP_COPY = {
  * why, in the left-aligned empty state Classification uses, with one action.
  * An empty ring and a repeated "no activity" line read as a fault.
  */
-export function TeamNoProjectsCard({ gap, onCreate, onOpenProjects }: {
+export function TeamNoProjectsCard({ gap, onCreate, onOpenProjects, ring = false }: {
   readonly gap: TeamProjectGap;
   readonly onCreate?: () => void;
   readonly onOpenProjects?: () => void;
+  /** Candidate: the share dial's empty track beside the words, where the ring and its legend go. */
+  readonly ring?: boolean;
 }): JSX.Element {
   const { t } = useLocalization();
   const copy = GAP_COPY[gap];
   const run = gap === "noProjects" ? onCreate : onOpenProjects;
-  return (
-    <TeamCard id="team-no-projects-heading" title={t("team.focus.workedOn")} className="team-no-projects">
+  const body = (
       <div className="team-no-projects__body">
         <strong>{t(copy.title)}</strong>
         <p>{t(copy.body)}</p>
         {run ? <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={run}>{t(copy.action)}</button> : null}
       </div>
+  );
+  return (
+    <TeamCard id="team-no-projects-heading" title={t("team.focus.workedOn")} className={"team-no-projects" + (ring ? " team-no-projects--ring" : "")}>
+      {ring ? (
+        <div className="projects-share__pair team-no-projects__pair">
+          <div className="projects-share__dial" aria-hidden="true">
+            <svg viewBox="0 0 100 100"><path className="projects-share__track" d={donutArcPath(50, 50, 40, 0, 1)} /></svg>
+          </div>
+          {body}
+        </div>
+      ) : body}
     </TeamCard>
   );
 }

@@ -377,6 +377,28 @@ export const TEAM_GAP_LAYOUT = devCandidate<TeamGapLayout>("drifty.dev.teamGapLa
   { id: "split", label: "Half and half, as with project time", detail: "The empty day chart stays on the left; the card takes the ring's place" },
 ]);
 
+/** Under review (2026-12-03), half and half: what the day chart's panel shows without project time. */
+export type TeamGapLeft = "text" | "axes" | "ghost";
+export const TEAM_GAP_LEFT = devCandidate<TeamGapLeft>("drifty.dev.teamGapLeft", [
+  { id: "text", label: "The empty line", detail: "\"No project activity in this range yet.\" as today" },
+  { id: "axes", label: "The days at zero", detail: "The chart's own axis and days, every bar at zero" },
+  { id: "ghost", label: "Skeleton", detail: "The loading placeholder, shown still" },
+]);
+
+/** Under review (2026-12-03): the project panel's card, or the empty ring with the card's words beside it. */
+export type TeamGapRight = "card" | "ring";
+export const TEAM_GAP_RIGHT = devCandidate<TeamGapRight>("drifty.dev.teamGapRight", [
+  { id: "card", label: "The card", detail: "Title, a line and the action" },
+  { id: "ring", label: "Empty ring and the card's words", detail: "The share dial's grey track where the ring goes, the words where its legend goes" },
+]);
+
+/** Under review (2026-12-03): which side the card takes. */
+export type TeamGapSide = "right" | "left";
+export const TEAM_GAP_SIDE = devCandidate<TeamGapSide>("drifty.dev.teamGapSide", [
+  { id: "right", label: "Right, the ring's place", detail: "As with project time" },
+  { id: "left", label: "Left, first", detail: "The card first, the chart beside it" },
+]);
+
 export type TeamBoardEditMode = "mode" | "hover" | "hybrid" | "always";
 export const TEAM_BOARD_EDIT = devCandidate<TeamBoardEditMode>("drifty.dev.teamBoardEdit", [
   { id: "mode", label: "A · An Edit button, then Done (decided 2026-10-25)", detail: "The board reads clean; while editing, a widget shows its handle when the pointer is on it" },

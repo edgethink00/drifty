@@ -8,7 +8,7 @@ import { readTeamMembersLayout, writeTeamMembersLayout, type TeamMembersLayout }
 import type { TeamSharingScope } from "./teamSharingScope";
 import { scopeSharesMemberFocus, scopeSharesTeamFocus } from "./teamSharingScope";
 import type { TeamGroup, TeamMembershipRole, TeamProject } from "./teamTypes";
-import { TeamCard, TeamHeadline, TeamPrivacyNote, describeDelta, describeScope } from "./TeamFocusParts";
+import { TeamCard, TeamHeadline, TeamPrivacyNote, TeamTrendChart, describeDelta, describeScope } from "./TeamFocusParts";
 import {
   TeamFocusByDayPanel,
   TeamPeopleGrid,
@@ -20,7 +20,7 @@ import {
 import { SettingsSelect } from "../settings/SettingsSelect";
 import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfShare";
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
-import { TEAM_GAP_LAYOUT, TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
+import { TEAM_GAP_LAYOUT, TEAM_GAP_LEFT, TEAM_GAP_RIGHT, TEAM_GAP_SIDE, TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
 import { TeamNoProjectsCard, type TeamProjectGap } from "./TeamNoProjects";
 
 export type TeamOverviewViewProps = {
@@ -253,10 +253,23 @@ export function TeamOverviewView({
 
   // Shared focus keeps its day chart beside the card, as when a team shares no project time.
   const gapSplit = teamFocus || TEAM_GAP_LAYOUT.read() === "split";
+  const gapLeft = TEAM_GAP_LEFT.read();
+  const gapCardFirst = TEAM_GAP_SIDE.read() === "left";
+  const zeroDays = model.focusByDay.filter((point) => !point.isFuture).map((point) => ({ day: point.day, shares: [] }));
+  const gapChart = teamFocus ? <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={false} />
+    : gapLeft === "axes" ? (
+      <TeamCard id="team-byday-heading" title={t("team.focus.projectByDay")} className="team-card--chart team-gap-axes">
+        <TeamTrendChart days={zeroDays} order={[]} language={effectiveLanguage} ariaLabel={t("team.focus.projectByDay")} unassignedLabel={t("team.focus.unassigned")} />
+      </TeamCard>
+    ) : gapLeft === "ghost" ? (
+      <TeamCard id="team-byday-heading" title={t("team.focus.projectByDay")} className="team-card--chart">
+        <div className="team-overview-placeholder--plot" />
+      </TeamCard>
+    ) : <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects />;
+  const gapCard = projectGap ? <TeamNoProjectsCard gap={projectGap} onCreate={onCreateProject} onOpenProjects={onOpenProjects} ring={gapSplit && TEAM_GAP_RIGHT.read() === "ring"} /> : null;
   const gapPanels = projectGap ? (
-    <div className={"team-focus__panels" + (gapSplit ? "" : " team-focus__panels--single")}>
-      {gapSplit ? <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={!teamFocus} /> : null}
-      <TeamNoProjectsCard gap={projectGap} onCreate={onCreateProject} onOpenProjects={onOpenProjects} />
+    <div className={"team-focus__panels" + (gapSplit ? (gapCardFirst ? " team-focus__panels--gap-first" : "") : " team-focus__panels--single")}>
+      {gapSplit ? <>{gapCardFirst ? gapCard : gapChart}{gapCardFirst ? gapChart : gapCard}</> : gapCard}
     </div>
   ) : null;
 

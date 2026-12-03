@@ -7479,3 +7479,25 @@ button.team-matrix__cell:disabled {
 .content--team .team-tile:not(:has(.team-tile__figure)) {
   grid-template-rows: auto;
 }
+
+/* Candidates (under review 2026-12-03): the card first, and the empty ring beside the card's words. */
+@media (min-width: 961px) {
+  .content--team .team-focus__panels--gap-first > .team-card--chart { grid-column: 2; grid-row: 1; }
+  .content--team .team-focus__panels--gap-first > .team-no-projects { grid-column: 1; grid-row: 1; }
+}
+
+.content--team .team-no-projects__pair {
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-content: stretch;
+  gap: var(--space-4);
+}
+
+.content--team .team-no-projects__pair .team-no-projects__body {
+  min-height: 0;
+}
+
+
+/* Candidate: the day chart at zero keeps a baseline under its days. */
+.content--team .team-gap-axes .ptc-bars__zone {
+  border-bottom: 1px solid var(--line-strong, var(--line));
+}
