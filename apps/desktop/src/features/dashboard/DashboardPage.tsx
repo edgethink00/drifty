@@ -356,7 +356,12 @@ export function DashboardPage({
     revealSegmentId,
   };
   const yourDayRowAside: FlowChartRowAside | undefined = yourDayRows ? {
-    header: <YourDayLaneTitle />,
+    header: PREVIEW_DAY_LAYOUT === "k4" ? (
+      <span className="your-day-device-heads">
+        <span>Mac <b>{formatLocalizedDuration(totalSeconds, effectiveLanguage)}</b></span>
+        <span>iPhone <b>{formatLocalizedDuration((phoneTimeBlocks ?? []).reduce((sum, block) => sum + block.minutes, 0) * 60, effectiveLanguage)}</b></span>
+      </span>
+    ) : <YourDayLaneTitle />,
     overlay: (phoneCellsByMinute) => (
       <YourDayCardLane
         {...yourDayLaneSource}
@@ -365,6 +370,7 @@ export function DashboardPage({
         phoneCellsByMinute={phoneCellsByMinute}
         onOpenMinute={openYourDayMinute}
         detail={PREVIEW_DAY_LAYOUT === "k2"}
+        phoneColumn={PREVIEW_DAY_LAYOUT === "k4"}
       />
     ),
     // Earlier records do not change whether this computer is recording now.
@@ -496,7 +502,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}

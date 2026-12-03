@@ -66,6 +66,8 @@ export type LaneNotesProps = {
   readonly naming?: { readonly chip: string; readonly note: string };
   /** Dev-server preview of the Day without its flow chart: cards wide enough also show their time and description. */
   readonly detail?: boolean;
+  /** Dev-server preview: iPhone time in its own column beside the cards, at its full length (Timing's device columns). */
+  readonly phoneColumn?: boolean;
 };
 
 type CardStyle = CSSProperties & { "--event-tone": string; "--lane-content-offset"?: string };
@@ -216,15 +218,25 @@ function phoneNotePlaces(
 /** Each card sits at its exact time and is as tall as that time on the chart's scale; zoom
  *  changes only the density. Names wrap within that height rather than enlarging the card;
  *  only a card too short for one line is raised to it, where the lane has room (laneCardPlaces). */
-export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, icon, naming, detail = false }: LaneNotesProps) {
+export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, icon, naming, detail = false, phoneColumn = false }: LaneNotesProps) {
   const { effectiveLanguage, t } = useLocalization();
   const sorted = useMemo(() => byTime(items), [items]);
   const places = useMemo(() => laneCardPlaces(sorted, height), [sorted, height]);
   const runs = useMemo(() => laneShortRuns(places), [places]);
-  const phoneNotes = useMemo(() => phoneNotePlaces(phoneCellsByMinute,
+  const phoneNotes = useMemo(() => phoneColumn ? [] : phoneNotePlaces(phoneCellsByMinute,
     [...places, ...runs.map((run) => ({ item: run.lead, top: run.top, height: run.height, contentOffset: 0, borrowing: false }))],
     height, startOfDayMinutes),
-  [phoneCellsByMinute, places, runs, height, startOfDayMinutes]);
+  [phoneColumn, phoneCellsByMinute, places, runs, height, startOfDayMinutes]);
+  const phoneBlocks = useMemo(() => {
+    if (!phoneColumn || !phoneCellsByMinute?.size || height <= 0) return [];
+    const byBlock = new Map<number, { first: number; block: PhoneFlowCell["block"] }>();
+    for (const cell of phoneCellsByMinute.values()) {
+      const minute = logicalMinuteOfDay(cell.minuteOfDay, startOfDayMinutes);
+      const current = byBlock.get(cell.blockIndex);
+      if (!current || minute < current.first) byBlock.set(cell.blockIndex, { first: minute, block: cell.block });
+    }
+    return [...byBlock].map(([index, { first, block }]) => ({ index, block, top: first / DAY_MINUTES * height, height: Math.max(LANE_ONE_LINE_PX, block.minutes / DAY_MINUTES * height) }));
+  }, [phoneColumn, phoneCellsByMinute, height, startOfDayMinutes]);
   return <>
     {places.map(({ item, top, height: cardHeight, contentOffset, borrowing }) => {
       const textHeight = cardHeight - contentOffset;
@@ -275,6 +287,12 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
           <span className="your-day-length">{duration(run.minutes)}</span>
         </span>
       </button>
+    ))}
+    {phoneBlocks.map(({ index, block, top, height: blockHeight }) => (
+      <div key={"phone:" + index} className="your-day-phone-block" style={{ top, height: blockHeight }}
+        aria-label={t("dashboard.today.phoneTimeAbout", { duration: phoneTimeDurationLabel(block, effectiveLanguage) })}>
+        <span className="your-day-length">{duration(block.minutes)}</span>
+      </div>
     ))}
     {phoneNotes.map(({ cell, top }) => (
       <div key={cell.blockIndex} className="your-day-phone-note" style={{ top }}>

@@ -52,4 +52,45 @@
 }
 
 /* k3: the Breakdown takes the room the chart gave up. */
-.your-day-rows--timeline-k3.week-v2-grid--calendar.week-v2-grid--side-open { grid-template-columns: minmax(0, 1fr) 20rem; }
+.your-day-rows--timeline-k3.week-v2-grid--calendar.week-v2-grid--side-open,
+.your-day-rows--timeline-k4.week-v2-grid--calendar.week-v2-grid--side-open,
+.your-day-rows--strip.week-v2-grid--calendar.week-v2-grid--side-open { grid-template-columns: minmax(0, 1fr) 20rem; }
+
+/* k4: Timing's device columns. The Mac's cards and the iPhone's time side by
+   side, each under its own head with the day's total. */
+.your-day-rows--timeline-k4 { --your-day-phone-column: 24%; }
+.your-day-rows--timeline-k4 .flow-chart-minutes { display: grid; }
+.your-day-rows--timeline-k4 .flow-chart-row-aside--head { visibility: visible; padding-right: var(--space-3); }
+.your-day-rows--timeline-k4 .your-day-lane .your-day-anchored-card { right: calc(var(--your-day-phone-column) + var(--space-2)); }
+.your-day-device-heads {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--your-day-phone-column);
+  column-gap: var(--space-2);
+  width: 100%;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+}
+.your-day-device-heads b { margin-left: var(--space-1); color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.your-day-phone-block {
+  position: absolute;
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  width: var(--your-day-phone-column);
+  box-sizing: border-box;
+  padding: 2px var(--space-2);
+  overflow: hidden;
+  border-radius: var(--week-calendar-event-radius);
+  background: var(--flow-phone-hatch);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+.your-day-phone-block .your-day-length { padding: 0 var(--space-1); border-radius: var(--radius-xs); background: var(--surface); }
+
+/* k5: the flow chart kept as a narrow strip (Rize, Timing): short visits and
+   iPhone time stay visible at ten-minute grain, and the cards and Breakdown
+   take the rest. */
+.your-day-rows--strip { --your-day-chart-share: 0.2; }
+.your-day-rows--strip .flow-chart-minutes__track { visibility: hidden; }
+.your-day-rows--strip .flow-chart-now-marker__label { display: none; }
