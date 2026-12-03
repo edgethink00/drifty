@@ -2697,6 +2697,26 @@
 }
 
 
+/* Solid candidates: one colour for the whole sheet, so the list reads as a sheet laid over the
+   Calendar. flat is the panel's own surface; white is one step brighter (one step lighter in dark);
+   cream and sage are low-chroma papers in the warm and the brand direction. */
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="white"] {
+  background: color-mix(in srgb, var(--surface) 0%, white);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 6%, transparent), 0 8px 28px color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+:root:not([data-theme="light"]) .auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="white"] {
+  background: var(--surface-strong);
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="cream"] {
+  background: color-mix(in oklab, var(--gold-soft) 50%, var(--surface));
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="sage"] {
+  background: color-mix(in oklab, var(--accent-soft) 42%, var(--surface));
+}
+
 /* ---- Yesterday's strip: the day in category colours, items pinned where they stopped ---- */
 .mb-strip {
   display: grid;
