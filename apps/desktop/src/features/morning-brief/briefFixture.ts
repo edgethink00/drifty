@@ -95,6 +95,15 @@ function withPreviewTimes(items: BriefDay["items"], sourceDay: string): BriefDay
   });
 }
 
+const at = (time: string) => { const [hours, minutes] = time.split(":").map(Number); return hours * 60 + minutes; };
+/** A believable source day for the preview strip, matching the preview items' stop times. */
+const PREVIEW_DAY_RUNS: BriefDay["dayRuns"] = ([
+  ["09:12", "09:26", "communication"], ["09:28", "11:04", "workspace"], ["11:04", "11:18", "utility"],
+  ["11:18", "12:40", "workspace"], ["12:44", "12:58", "communication"], ["13:02", "14:28", "workspace"],
+  ["14:32", "15:00", "entertainment"], ["15:00", "15:42", "workspace"], ["18:30", "19:30", "workspace"],
+  ["19:30", "19:46", "social_media"], ["19:46", "21:22", "workspace"],
+] as const).map(([from, to, category]) => ({ from: at(from), to: at(to), category }));
+
 function englishPreviewDay(today: string, sourceDay: string): BriefDay {
   return {
     day: today,
@@ -104,6 +113,7 @@ function englishPreviewDay(today: string, sourceDay: string): BriefDay {
     status: "ready",
     threadCount: 12,
     hasActivity: true,
+    dayRuns: PREVIEW_DAY_RUNS,
     failedHosts: [],
     feedback: {},
     seenAt: null,

@@ -1,6 +1,6 @@
 import type { ActivitySegment } from "@drifty/domain";
 import { describe, expect, it } from "vitest";
-import { summarizeBriefActivity } from "./briefActivity";
+import { summarizeBriefActivity, summarizeDayRuns } from "./briefActivity";
 
 function segment(id: string, overrides: Partial<ActivitySegment>): ActivitySegment {
   return {
@@ -27,3 +27,19 @@ describe("morning brief activity", () => {
   });
 });
 
+describe("morning brief day strip", () => {
+  it("joins the day into category stretches, leaving excluded and blink-short activity out", () => {
+    const work = { category: "workspace", productivity: "focus", source: "llm", confidence: 1 } as const;
+    const runs = summarizeDayRuns([
+      segment("1", { startedAt: "2026-12-01T09:00:00", endedAt: "2026-12-01T09:30:00", durationSeconds: 1800, classification: work }),
+      segment("2", { startedAt: "2026-12-01T09:32:00", endedAt: "2026-12-01T10:00:00", durationSeconds: 1680, classification: work }),
+      segment("3", { startedAt: "2026-12-01T10:00:00", endedAt: "2026-12-01T10:20:00", durationSeconds: 1200, exclusionSource: "user" as ActivitySegment["exclusionSource"] }),
+      segment("4", { startedAt: "2026-12-01T10:20:00", endedAt: "2026-12-01T10:21:00", durationSeconds: 60 }),
+      segment("5", { startedAt: "2026-12-01T13:00:00", endedAt: "2026-12-01T13:15:00", durationSeconds: 900 }),
+    ], "2026-12-01");
+    expect(runs).toEqual([
+      { from: 540, to: 600, category: "workspace" },
+      { from: 780, to: 795, category: "unknown" },
+    ]);
+  });
+});

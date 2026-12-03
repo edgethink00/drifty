@@ -7,7 +7,7 @@ import { CHAT_CLI_DEFAULTS, CODEX_AUTOMATIC_MODEL } from "../chat/chatCliModels"
 import { EMPTY_CHAT_STREAM, chatStreamAnswer, reduceChatStreamLine } from "../chat/chatStream";
 import type { ChatProvider } from "../chat/chatTypes";
 import type { DisplayLanguage } from "../localization/languageCatalog";
-import { summarizeBriefActivity } from "./briefActivity";
+import { summarizeBriefActivity, summarizeDayRuns } from "./briefActivity";
 import { BRIEF_INSTRUCTIONS, buildBriefPrompt, buildThreadBlock, parseBriefAnswer } from "./briefPrompt";
 import type { AgentThreadsResult, BriefDay } from "./briefTypes";
 
@@ -74,6 +74,7 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
     provider: input.provider,
     threadCount: threadResult.threads.length,
     hasActivity: activity.text.length > 0,
+    dayRuns: summarizeDayRuns(segments, sourceDay),
     failedHosts,
     feedback: {},
     seenAt: null,

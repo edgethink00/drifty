@@ -2669,3 +2669,112 @@
 :root[data-theme="light"] .auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="paper"] {
   background: linear-gradient(to bottom, var(--on-accent), var(--surface) 9rem, var(--surface-strong));
 }
+
+/* ---- Yesterday's strip: the day in category colours, items pinned where they stopped ---- */
+.mb-strip {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-5) var(--space-4);
+}
+
+.mb-strip__chart {
+  position: relative;
+  padding-top: 34px;
+}
+
+.mb-strip__pin {
+  position: absolute;
+  top: 2px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  transform: translateX(-50%);
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.mb-strip__pin::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1px;
+  height: 7px;
+  background: var(--line-strong);
+}
+
+.mb-strip__pin[data-level] {
+  top: -30px;
+}
+
+.mb-strip__pin[data-level]::after {
+  height: 37px;
+}
+
+.mb-strip__pin:hover,
+.mb-strip__pin[data-hover] {
+  border-color: var(--text-faint);
+}
+
+.mb-strip__pin[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.mb-strip__pin[aria-pressed="true"]::after {
+  background: var(--accent);
+}
+
+.mb-strip__pin .app-icon,
+.mb-strip__pin .app-glyph {
+  width: 18px;
+  height: 18px;
+}
+
+.mb-strip__pin-num {
+  color: var(--text-soft);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+
+.mb-strip__track {
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-strong);
+}
+
+.mb-strip__run {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.mb-strip__ticks {
+  position: relative;
+  height: 1.2em;
+  color: var(--text-faint);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.mb-strip__ticks span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.mb-strip__ticks span[data-edge="start"] {
+  transform: none;
+}
+
+.mb-strip__ticks span[data-edge="end"] {
+  transform: translateX(-100%);
+}

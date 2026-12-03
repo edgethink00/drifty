@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { AppGlyph } from "../../components/AppGlyph";
+import { CATEGORY_COLORS } from "../../lib/activityLabels";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { BriefHeader, Evidence, FeedbackButtons, MorningCat, PromptBox, SourceChip, useCopy } from "./MorningBriefParts";
@@ -16,13 +17,13 @@ export function resolveBriefLayout(search = typeof window === "undefined" ? "" :
   return dev && (BRIEF_LAYOUTS as readonly string[]).includes(value ?? "") ? value as BriefLayout : "sheet";
 }
 
-/** Background candidates for review (?briefBg=), dev server only: the morning wash stays the default until one is chosen. */
+/** Background candidates for review (?briefBg=), dev server only. The plain panel surface is the default. */
 export const BRIEF_BACKGROUNDS = ["wash", "flat", "step", "band", "soft", "dawn", "sky", "corner", "horizon", "palette", "paper"] as const;
 export type BriefBackground = (typeof BRIEF_BACKGROUNDS)[number];
 
 export function resolveBriefBackground(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefBackground {
   const value = new URLSearchParams(search).get("briefBg");
-  return dev && (BRIEF_BACKGROUNDS as readonly string[]).includes(value ?? "") ? value as BriefBackground : "wash";
+  return dev && (BRIEF_BACKGROUNDS as readonly string[]).includes(value ?? "") ? value as BriefBackground : "flat";
 }
 
 /**
@@ -71,6 +72,8 @@ const REVIEW_COPY = {
     signature: "Drifty가",
     screenCaption: "어제 멈춘 화면",
     screenOff: "화면 기록을 켜면 그때 화면이 보여요",
+    stripSubtitle: (day: string, recorded: string) => day + " " + recorded + " 기록과 최근 에이전트 대화에서",
+    duration: (hours: number, minutes: number) => (hours > 0 ? hours + "시간 " : "") + minutes + "분",
   },
   en: {
     greeting: "Good morning.",
@@ -92,6 +95,8 @@ const REVIEW_COPY = {
     signature: "From Drifty",
     screenCaption: "Where you stopped",
     screenOff: "Turn on screen recording to see the screen from then",
+    stripSubtitle: (day: string, recorded: string) => "From " + recorded + " recorded on " + day + " and your recent agent threads",
+    duration: (hours: number, minutes: number) => (hours > 0 ? hours + "h " : "") + minutes + "m",
   },
 };
 
@@ -109,6 +114,102 @@ export type BriefLayoutProps = {
 };
 
 export type AppIconLookup = Readonly<Record<string, string | null>>;
+
+const PIN_GAP_PERCENT = 4;
+
+/** The header line for a list with the strip: the source day with how long it was recorded. */
+function useStripSubtitle(brief: BriefDay): string | undefined {
+  const { effectiveLanguage } = useLocalization();
+  const c = useReviewCopy();
+  const runs = brief.dayRuns ?? [];
+  if (runs.length === 0) return undefined;
+  const recorded = runs.reduce((sum, run) => sum + run.to - run.from, 0);
+  return c.stripSubtitle(briefDayLabel(brief.sourceDay, effectiveLanguage), c.duration(Math.floor(recorded / 60), recorded % 60));
+}
+
+/**
+ * Yesterday as one strip in the Calendar's category colours, with each item pinned at the
+ * time its work stopped. The colour on the page comes from the person's own day.
+ */
+export function DayStrip({ brief, items, icons, active, hover = -1, onPick }: {
+  readonly brief: BriefDay;
+  readonly items: readonly BriefItem[];
+  readonly icons: AppIconLookup;
+  readonly active: number;
+  /** The list row under the pointer, so its pin lights up with it. */
+  readonly hover?: number;
+  readonly onPick: (index: number) => void;
+}) {
+  const { effectiveLanguage } = useLocalization();
+  const c = useReviewCopy();
+  const runs = brief.dayRuns ?? [];
+  if (runs.length === 0) return null;
+  const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
+  const [year, month, date] = brief.sourceDay.split("-").map(Number);
+  const midnight = new Date(year, month - 1, date).getTime();
+  const stops = items.flatMap((item, index) => {
+    const at = latest(item.threads.map((thread) => thread.lastAt).filter((value): value is string => Boolean(value)));
+    return at ? [{ item, index, at, minute: (Date.parse(at) - midnight) / 60000 }] : [];
+  });
+  const start = Math.floor(Math.min(runs[0].from, ...stops.map((stop) => stop.minute)) / 60) * 60;
+  const end = Math.ceil(Math.max(runs[runs.length - 1].to, ...stops.map((stop) => stop.minute)) / 60) * 60;
+  const span = Math.max(60, end - start);
+  const percent = (minute: number) => ((minute - start) / span) * 100;
+  const hourLabel = new Intl.DateTimeFormat(locale, { hour: "numeric" });
+  const timeLabel = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
+  const step = span > 12 * 60 ? 3 : 2;
+  const ticks: number[] = [];
+  for (let hour = Math.ceil(start / 60 / step) * step; hour * 60 <= end; hour += step) ticks.push(hour);
+  // Pins that would touch sit one row higher.
+  let lastLeft = -Infinity;
+  let lastLevel = 1;
+  const pins = [...stops].sort((a, b) => a.minute - b.minute).map((stop) => {
+    const left = percent(stop.minute);
+    const level = left - lastLeft < PIN_GAP_PERCENT && lastLevel === 0 ? 1 : 0;
+    lastLeft = left;
+    lastLevel = level;
+    return { ...stop, left, level };
+  });
+  return (
+    <section className="mb-strip" aria-label={briefDayLabel(brief.sourceDay, effectiveLanguage)}>
+      <div className="mb-strip__chart">
+        {pins.map(({ item, index, at, left, level }) => (
+          <button
+            key={index}
+            type="button"
+            className="mb-strip__pin"
+            style={{ left: left + "%" }}
+            data-level={level || undefined}
+            data-hover={hover === index || undefined}
+            aria-pressed={active === index}
+            aria-label={item.title + " · " + c.stoppedAt(timeLabel.format(new Date(at)))}
+            title={item.title + " · " + c.stoppedAt(timeLabel.format(new Date(at)))}
+            onClick={() => onPick(index)}
+          >
+            {item.apps?.[0]
+              ? <AppGlyph appName={item.apps[0]} iconSrc={icons[item.apps[0]] ?? null} size="sm" />
+              : <span className="mb-strip__pin-num">{index + 1}</span>}
+          </button>
+        ))}
+        <div className="mb-strip__track">
+          {runs.map((run, index) => (
+            <span
+              key={index}
+              className="mb-strip__run"
+              style={{ left: percent(run.from) + "%", width: ((run.to - run.from) / span) * 100 + "%", background: "color-mix(in srgb, " + (CATEGORY_COLORS[run.category as keyof typeof CATEGORY_COLORS] ?? "var(--category-unknown)") + " 80%, var(--surface))" }}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="mb-strip__ticks" aria-hidden="true">
+        {ticks.map((hour) => {
+          const left = percent(hour * 60);
+          return <span key={hour} style={{ left: left + "%" }} data-edge={left < 3 ? "start" : left > 97 ? "end" : undefined}>{hourLabel.format(new Date(2000, 0, 1, hour % 24))}</span>;
+        })}
+      </div>
+    </section>
+  );
+}
 
 /** The item's main app icon, with a second app tucked into its corner, or its number when no app was cited. */
 export function ItemLead({ item, position, icons }: { readonly item: BriefItem; readonly position: number; readonly icons: AppIconLookup }) {
@@ -425,15 +526,25 @@ function ListLayout({ brief, items, controller, icons }: BriefLayoutProps) {
   const timeOf = useTimeLabel();
   const [open, setOpen] = useState(0);
   const [evidence, setEvidence] = useState(false);
+  const [hover, setHover] = useState(-1);
+  const stripSubtitle = useStripSubtitle(brief);
   return (
     <div className="mb-drawer mb-list">
-      <BriefHeader today={controller.today} sourceDay={brief.sourceDay} count={items.length} />
+      <BriefHeader today={controller.today} sourceDay={brief.sourceDay} count={items.length} subtitle={stripSubtitle} />
+      <DayStrip
+        brief={brief}
+        items={items}
+        icons={icons}
+        active={open}
+        hover={hover}
+        onPick={(index) => { if (open !== index) { setOpen(index); setEvidence(false); controller.reportWhy(index + 1); } }}
+      />
       <ol className="mb-drawer__list">
         {items.map((item, index) => {
           const time = timeOf(item);
           const folder = item.threads[0]?.folder;
           return (
-            <li key={index} data-open={open === index || undefined} data-feedback={brief.feedback[String(index + 1)] ?? undefined}>
+            <li key={index} data-open={open === index || undefined} data-feedback={brief.feedback[String(index + 1)] ?? undefined} onMouseEnter={() => setHover(index)} onMouseLeave={() => setHover(-1)}>
               <button
                 type="button"
                 className={"mb-drawer__row" + (index === 0 ? " morning-brief__initial" : "")}

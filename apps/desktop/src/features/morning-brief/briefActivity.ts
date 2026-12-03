@@ -1,4 +1,5 @@
 import type { ActivitySegment } from "@drifty/domain";
+import type { BriefDayRun } from "./briefTypes";
 
 /** One activity context the model may cite as cN. */
 export type BriefContext = {
@@ -79,3 +80,33 @@ export function summarizeBriefActivity(segments: readonly ActivitySegment[]): Br
   return { text: lines.join("\n"), contexts, trackedSeconds };
 }
 
+const RUN_GAP_MINUTES = 3;
+const MIN_RUN_MINUTES = 2;
+const MAX_RUNS = 400;
+
+/**
+ * The source day as category stretches for the strip above the list: start and end in
+ * minutes after that day's local midnight and the category, nothing else. Excluded
+ * activity is left out, so it shows as a gap like time away.
+ */
+export function summarizeDayRuns(segments: readonly ActivitySegment[], sourceDay: string): BriefDayRun[] {
+  const [year, month, date] = sourceDay.split("-").map(Number);
+  const midnight = new Date(year, month - 1, date).getTime();
+  const minute = (iso: string) => Math.round((Date.parse(iso) - midnight) / 60000);
+  const runs: BriefDayRun[] = [];
+  const kept = segments
+    .filter((segment) => segment.durationSeconds > 0 && !segment.exclusionSource)
+    .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+  for (const segment of kept) {
+    const from = minute(segment.startedAt);
+    const to = Math.max(from + 1, minute(segment.endedAt));
+    const category = segment.classification?.category ?? "unknown";
+    const last = runs[runs.length - 1];
+    if (last && last.category === category && from - last.to <= RUN_GAP_MINUTES) {
+      runs[runs.length - 1] = { ...last, to: Math.max(last.to, to) };
+    } else {
+      runs.push({ from, to, category });
+    }
+  }
+  return runs.filter((run) => run.to - run.from >= MIN_RUN_MINUTES).slice(0, MAX_RUNS);
+}

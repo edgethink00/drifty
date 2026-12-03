@@ -64,6 +64,13 @@ export type BriefItem = {
 
 export type BriefFeedback = "useful" | "not_useful" | "done";
 
+/** One stretch of the source day in one category, in minutes after that day's local midnight. No titles; kept on this computer. */
+export type BriefDayRun = {
+  readonly from: number;
+  readonly to: number;
+  readonly category: string;
+};
+
 /** "ready" has items or found nothing open; "no_threads" never asked a model. */
 export type BriefStatus = "ready" | "no_threads";
 
@@ -79,6 +86,8 @@ export type BriefDay = {
   readonly items: readonly BriefItem[];
   readonly threadCount: number;
   readonly hasActivity: boolean;
+  /** The source day as category stretches, for the strip at the top of the list. */
+  readonly dayRuns?: readonly BriefDayRun[];
   /** SSH hosts whose threads could not be read. */
   readonly failedHosts: readonly string[];
   readonly feedback: Readonly<Record<string, BriefFeedback>>;

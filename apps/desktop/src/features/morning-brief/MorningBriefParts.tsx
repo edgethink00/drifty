@@ -154,10 +154,12 @@ export function MorningCat() {
 }
 
 /** The top of the list: the morning, how many things are left, and from where. */
-export function BriefHeader({ today, sourceDay, count }: {
+export function BriefHeader({ today, sourceDay, count, subtitle }: {
   readonly today: string;
   readonly sourceDay: string;
   readonly count: number | null;
+  /** Replaces the default "from yesterday's records" line. */
+  readonly subtitle?: string;
 }) {
   const { effectiveLanguage, t } = useLocalization();
   const headline = count === null ? t("brief.title")
@@ -172,7 +174,7 @@ export function BriefHeader({ today, sourceDay, count }: {
           <span className="status-badge status-badge--beta morning-brief__badge">{t("common.beta")}</span>
         </p>
         <h2 className="morning-brief__headline">{headline}</h2>
-        <p className="morning-brief__subtitle">{t("brief.subtitle", { date: briefDayLabel(sourceDay, effectiveLanguage) })}</p>
+        <p className="morning-brief__subtitle">{subtitle ?? t("brief.subtitle", { date: briefDayLabel(sourceDay, effectiveLanguage) })}</p>
       </div>
       <MorningCat />
     </header>
