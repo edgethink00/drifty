@@ -27,7 +27,7 @@ export function FlowLegendLoading() {
   return (
     <div className="flow-chart-legend flow-chart-legend--loading" aria-hidden="true">
       {LEGEND_GROUPS.map(({ label, dots }) => (
-        <span className="flow-chart-legend__group" key={label}>
+        <span className="flow-chart-legend__group flow-chart-legend__group--categories" key={label}>
           {/* The group's own word, hidden under the sheen, gives the pill its loaded size. */}
           <span className="flow-chart-legend__parent"><SkeletonText>{t(label)}</SkeletonText></span>
           <span className="flow-chart-legend__categories">
