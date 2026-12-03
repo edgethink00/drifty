@@ -583,6 +583,7 @@ import { clearOnboardingGitHubStarResult, summarizeTrackedHistory, type GitHubSt
 import { useWhatsNewChangelog } from "./features/whats-new/useWhatsNewChangelog";
 import { AchievementUnlockDialog } from "./features/achievements/AchievementUnlockDialog";
 import { achievementAnnouncement, withAppArrivals } from "./features/achievements/achievementAnnouncement";
+import { achievementCardHeroUrl, useImageReady } from "./features/achievements/achievementCardHero";
 import { achievementCardAnalytics, reportAchievementCard, type AchievementCardAnalytics } from "./features/achievements/achievementAnalytics";
 import { isAchievementDesignReview } from "./features/achievements/achievementDesignReview";
 import { useAchievements } from "./features/achievements/useAchievements";
@@ -11752,9 +11753,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     ),
     [achievements.snapshot.appArrivals, achievements.snapshot.appFirstLookPending, achievements.snapshot.firstLookPending, achievements.snapshot.items, achievements.snapshot.unannounced],
   );
+  // The card opens once its medal is decoded, so the medal arrives first rather than after the words.
+  const pendingAchievementHero = useMemo(
+    () => (celebrationsEnabled && pendingAchievementAnnouncement
+      ? achievementCardHeroUrl(achievements.snapshot.items, pendingAchievementAnnouncement, achievements.snapshot.appArrivals ?? [])
+      : null),
+    [achievements.snapshot.appArrivals, achievements.snapshot.items, celebrationsEnabled, pendingAchievementAnnouncement],
+  );
+  const achievementHeroReady = useImageReady(pendingAchievementHero);
   const achievementSheetCanOpen = celebrationsEnabled
     && achievements.snapshot.announceReady !== false
     && pendingAchievementAnnouncement !== null
+    && achievementHeroReady
     && !isAchievementDesignReview()
     && achievementDialog === null && achievementSheetShownDay !== todayDay
     && activeTab === "dashboard" && hasLoadedOnce && !onboardingOpen && !preparingFirstDay && !isDashboardDemoReplayActive
@@ -11791,6 +11801,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setInsightsTabRequest({ tab: "achievements", nonce: Date.now() });
     navigateToTab("trends");
   }, [achievementDialog, markAppsAnnounced, navigateToTab]);
+  // The card's date opens the day that earned it; the card counts as seen, as when closed.
+  const openDayFromAchievementDialog = (day: string) => {
+    if (achievementDialog) {
+      markAchievementsAnnounced(achievementDialog.ids);
+      markAppsAnnounced(achievementDialog.apps);
+    }
+    if (achievementCardShownRef.current) reportAchievementCard("card_opened_day", achievementCardShownRef.current);
+    achievementCardShownRef.current = null;
+    setAchievementDialog(null);
+    selectDay(day);
+    navigateToTab("dashboard", "Today");
+  };
   // Dev design review only: an arrival scenario starts on the dashboard, where the card greets people.
   const openDashboardForAchievementReview = useCallback(() => navigateToTab("dashboard"), [navigateToTab]);
   useEffect(() => {
@@ -13539,6 +13561,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           items={achievements.snapshot.items.filter((item) => item.earned && achievementDialog.ids.includes(item.definition.id))}
           apps={(achievements.snapshot.appArrivals ?? []).filter((arrival) => achievementDialog.apps.includes(arrival.item.source.key))}
           firstLook={achievementDialog.firstLook}
+          allItems={achievements.snapshot.items}
+          today={todayDay}
+          onOpenDay={openDayFromAchievementDialog}
           onClose={closeAchievementDialog}
           onView={viewAchievementsFromDialog}
         />

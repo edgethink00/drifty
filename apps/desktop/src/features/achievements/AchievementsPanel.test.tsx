@@ -42,10 +42,19 @@ describe("AchievementsPanel", () => {
     expect(tabpanel.textContent).not.toMatch(/of 13/);
     expect(within(tabpanel).queryByRole("heading", { name: "Unexpected" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "4 hidden achievements, not earned yet" })).toHaveLength(1);
-    const adrift = screen.getByRole("button", { name: "Adrift, earned" });
+    const adrift = screen.getByRole("button", { name: "Adrift, earned", description: "New" });
     expect(adrift.getAttribute("aria-haspopup")).toBe("dialog");
     expect(adrift.closest("li")?.getAttribute("data-new")).toBe("true");
     expect(onSeen).toHaveBeenCalledWith(["driftDay"]);
+  });
+
+  it("leads the earned medals with what is new and tags it", () => {
+    render(<AchievementsPanel snapshot={snapshot()} onRetry={vi.fn()} onOpenDay={vi.fn()} onSeen={vi.fn()} />);
+    const earned = screen.getByRole("heading", { name: "Earned" }).closest("section")!;
+    const tiles = within(earned).getAllByRole("listitem");
+    expect(tiles[0]!.getAttribute("data-new")).toBe("true");
+    expect(within(tiles[0]!).getByText("New")).toBeTruthy();
+    expect(tiles.slice(1).every((tile) => tile.getAttribute("data-new") === null)).toBe(true);
   });
 
   it("shows the best day for a locked achievement and opens an earned one's latest day, naming no medal metal", () => {
@@ -113,5 +122,25 @@ describe("AchievementUnlockDialog", () => {
     // The share is the card's large figure, its words set small under it.
     expect(screen.getByText("2.3%")).toBeTruthy();
     expect(screen.getByText("of Drifty users have earned this")).toBeTruthy();
+  });
+
+  it("says which day earned it, with what that day reached, and opens that day", () => {
+    const items = snapshot().items.filter((item) => item.definition.id === "driftDay");
+    const onOpenDay = vi.fn();
+    render(<AchievementUnlockDialog items={items} firstLook={false} today="2026-11-04" onOpenDay={onOpenDay} onClose={vi.fn()} onView={vi.fn()} />);
+    const day = screen.getByRole("button", { name: /^Open November 3/ });
+    expect(day.textContent).toMatch(/^Yesterday · November 3/);
+    // Adrift is judged on the day's drift share: 4 of 5 tracked hours.
+    expect(screen.getByText("80% drift")).toBeTruthy();
+    fireEvent.click(day);
+    expect(onOpenDay).toHaveBeenCalledWith("2026-11-03");
+  });
+
+  it("names an older day by its date alone", () => {
+    const items = snapshot().items.filter((item) => item.definition.id === "driftDay");
+    render(<AchievementUnlockDialog items={items} firstLook={false} today="2026-11-10" onClose={vi.fn()} onView={vi.fn()} />);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector('[data-history-day="2026-11-03"]')?.textContent).toMatch(/^November 3/);
+    expect(dialog.textContent).not.toMatch(/Yesterday/);
   });
 });
