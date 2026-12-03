@@ -47,3 +47,41 @@ export function TeamNoProjectsCard({ gap, onCreate, onOpenProjects, ring = false
   );
 }
 
+
+/** Candidates with the words on the left: the share panel keeps only its ring's place. */
+export function TeamGapRing({ variant }: { readonly variant: "bare" | "caption" | "dashed" }): JSX.Element {
+  const { t } = useLocalization();
+  return (
+    <TeamCard id="team-gap-ring-heading" title={t("team.focus.workedOn")} className={"team-no-projects team-gap-ring team-gap-ring--" + variant}>
+      <div className="projects-share__pair team-no-projects__pair">
+        <div className="projects-share__dial" aria-hidden="true">
+          <svg viewBox="0 0 100 100"><path className="projects-share__track" d={donutArcPath(50, 50, 40, 0, 1)} /></svg>
+        </div>
+        {variant === "caption" ? <p className="team-gap-ring__caption">{t("team.noProjects.ringCaption")}</p> : <span />}
+      </div>
+    </TeamCard>
+  );
+}
+
+/** Candidate: the day chart's panel carries the words and the action. */
+export function TeamGapMessagePanel({ gap, onCreate, onOpenProjects, title }: GapPanelProps & { readonly title: string }): JSX.Element {
+  const { t } = useLocalization();
+  const copy = GAP_COPY[gap];
+  const run = gap === "noProjects" ? onCreate : onOpenProjects;
+  return (
+    <TeamCard id="team-byday-heading" title={title} className="team-card--chart team-no-projects">
+      <div className="team-no-projects__body">
+        <strong>{t(copy.title)}</strong>
+        <p>{t(copy.body)}</p>
+        {run ? <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={run}>{t(copy.action)}</button> : null}
+      </div>
+    </TeamCard>
+  );
+}
+
+type GapPanelProps = {
+  readonly gap: TeamProjectGap;
+  readonly onCreate?: () => void;
+  readonly onOpenProjects?: () => void;
+};
+

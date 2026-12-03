@@ -7501,3 +7501,21 @@ button.team-matrix__cell:disabled {
 .content--team .team-gap-axes .ptc-bars__zone {
   border-bottom: 1px solid var(--line-strong, var(--line));
 }
+
+/* Candidates with the words on the left: the ring alone, with one line, or dashed. */
+.content--team .team-gap-ring .projects-share__pair {
+  min-height: clamp(7.6rem, 12vw, 8.8rem);
+}
+
+.content--team .team-gap-ring__caption {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.content--team .team-gap-ring--dashed .projects-share__track {
+  stroke: color-mix(in srgb, var(--text) 18%, var(--surface));
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+

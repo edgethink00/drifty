@@ -21,7 +21,7 @@ import { SettingsSelect } from "../settings/SettingsSelect";
 import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfShare";
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
 import { TEAM_GAP_LAYOUT, TEAM_GAP_LEFT, TEAM_GAP_RIGHT, TEAM_GAP_SIDE, TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
-import { TeamNoProjectsCard, type TeamProjectGap } from "./TeamNoProjects";
+import { TeamGapMessagePanel, TeamGapRing, TeamNoProjectsCard, type TeamProjectGap } from "./TeamNoProjects";
 
 export type TeamOverviewViewProps = {
   readonly teamName: string;
@@ -265,8 +265,14 @@ export function TeamOverviewView({
       <TeamCard id="team-byday-heading" title={t("team.focus.projectByDay")} className="team-card--chart">
         <div className="team-overview-placeholder--plot" />
       </TeamCard>
-    ) : <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects />;
-  const gapCard = projectGap ? <TeamNoProjectsCard gap={projectGap} onCreate={onCreateProject} onOpenProjects={onOpenProjects} ring={gapSplit && TEAM_GAP_RIGHT.read() === "ring"} /> : null;
+    ) : gapLeft === "message" && projectGap ? <TeamGapMessagePanel gap={projectGap} onCreate={onCreateProject} onOpenProjects={onOpenProjects} title={t("team.focus.projectByDay")} />
+    : <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects />;
+  const gapRight = TEAM_GAP_RIGHT.read();
+  // Candidate: without focus the day chart's panel says why, and the share panel keeps only its ring.
+  const gapWordsLeft = !teamFocus && gapSplit && gapLeft === "message" && projectGap !== null;
+  const gapCard = !projectGap ? null
+    : gapWordsLeft ? <TeamGapRing variant={gapRight === "caption" || gapRight === "dashed" ? gapRight : "bare"} />
+    : <TeamNoProjectsCard gap={projectGap} onCreate={onCreateProject} onOpenProjects={onOpenProjects} ring={gapSplit && gapRight !== "card"} />;
   const gapPanels = projectGap ? (
     <div className={"team-focus__panels" + (gapSplit ? (gapCardFirst ? " team-focus__panels--gap-first" : "") : " team-focus__panels--single")}>
       {gapSplit ? <>{gapCardFirst ? gapCard : gapChart}{gapCardFirst ? gapChart : gapCard}</> : gapCard}
