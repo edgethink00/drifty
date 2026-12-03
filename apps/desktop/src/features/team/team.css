@@ -7447,8 +7447,8 @@ button.team-matrix__cell:disabled {
   line-height: 1.45;
 }
 
-/* A team with no project time to chart (owner decision 2026-12-03): the project
-   panel keeps its frame and title and says why, as Classification's empty panels do. */
+/* No project time to chart (owner decision 2026-12-03): the first empty panel says why,
+   as Classification's empty panels do, and the share panel keeps its ring. */
 .content--team .team-no-projects {
   margin-top: 0;
 }
@@ -7474,37 +7474,16 @@ button.team-matrix__cell:disabled {
   font-size: var(--text-sm);
 }
 
-
-/* A tile with no figure (nothing per person is shared) is its head alone, without an empty second row. */
-.content--team .team-tile:not(:has(.team-tile__figure)) {
-  grid-template-rows: auto;
-}
-
-/* Candidates (under review 2026-12-03): the card first, and the empty ring beside the card's words. */
-@media (min-width: 961px) {
-  .content--team .team-focus__panels--gap-first > .team-card--chart { grid-column: 2; grid-row: 1; }
-  .content--team .team-focus__panels--gap-first > .team-no-projects { grid-column: 1; grid-row: 1; }
-}
-
+/* The share panel's empty ring, with the words or one line on what shows there beside it. */
 .content--team .team-no-projects__pair {
   grid-template-columns: auto minmax(0, 1fr);
   justify-content: stretch;
   gap: var(--space-4);
+  min-height: clamp(7.6rem, 12vw, 8.8rem);
 }
 
 .content--team .team-no-projects__pair .team-no-projects__body {
   min-height: 0;
-}
-
-
-/* Candidate: the day chart at zero keeps a baseline under its days. */
-.content--team .team-gap-axes .ptc-bars__zone {
-  border-bottom: 1px solid var(--line-strong, var(--line));
-}
-
-/* Candidates with the words on the left: the ring alone, with one line, or dashed. */
-.content--team .team-gap-ring .projects-share__pair {
-  min-height: clamp(7.6rem, 12vw, 8.8rem);
 }
 
 .content--team .team-gap-ring__caption {
@@ -7513,9 +7492,8 @@ button.team-matrix__cell:disabled {
   font-size: var(--text-sm);
 }
 
-.content--team .team-gap-ring--dashed .projects-share__track {
-  stroke: color-mix(in srgb, var(--text) 18%, var(--surface));
-  stroke-width: 1.5;
-  stroke-dasharray: 3 4;
+/* A tile with no figure (nothing per person is shared) is its head alone, without an empty second row. */
+.content--team .team-tile:not(:has(.team-tile__figure)) {
+  grid-template-rows: auto;
 }
 

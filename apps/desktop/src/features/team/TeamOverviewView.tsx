@@ -8,7 +8,7 @@ import { readTeamMembersLayout, writeTeamMembersLayout, type TeamMembersLayout }
 import type { TeamSharingScope } from "./teamSharingScope";
 import { scopeSharesMemberFocus, scopeSharesTeamFocus } from "./teamSharingScope";
 import type { TeamGroup, TeamMembershipRole, TeamProject } from "./teamTypes";
-import { TeamCard, TeamHeadline, TeamPrivacyNote, TeamTrendChart, describeDelta, describeScope } from "./TeamFocusParts";
+import { TeamCard, TeamHeadline, TeamPrivacyNote, describeDelta, describeScope } from "./TeamFocusParts";
 import {
   TeamFocusByDayPanel,
   TeamPeopleGrid,
@@ -20,8 +20,8 @@ import {
 import { SettingsSelect } from "../settings/SettingsSelect";
 import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfShare";
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
-import { TEAM_GAP_LAYOUT, TEAM_GAP_LEFT, TEAM_GAP_RIGHT, TEAM_GAP_SIDE, TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
-import { TeamGapMessagePanel, TeamGapRing, TeamNoProjectsCard, type TeamProjectGap } from "./TeamNoProjects";
+import { TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
+import { TeamGapDayPanel, TeamGapSharePanel, type TeamProjectGap } from "./TeamNoProjects";
 
 export type TeamOverviewViewProps = {
   readonly teamName: string;
@@ -251,31 +251,15 @@ export function TeamOverviewView({
   // A member's own part: what their managers see of them (candidate A), or their card with one line (B).
   const selfPreview = viewerRole === "member" && memberPolicy !== null && selfView === "preview";
 
-  // Shared focus keeps its day chart beside the card, as when a team shares no project time.
-  const gapSplit = teamFocus || TEAM_GAP_LAYOUT.read() === "split";
-  const gapLeft = TEAM_GAP_LEFT.read();
-  const gapCardFirst = TEAM_GAP_SIDE.read() === "left";
-  const zeroDays = model.focusByDay.filter((point) => !point.isFuture).map((point) => ({ day: point.day, shares: [] }));
-  const gapChart = teamFocus ? <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={false} />
-    : gapLeft === "axes" ? (
-      <TeamCard id="team-byday-heading" title={t("team.focus.projectByDay")} className="team-card--chart team-gap-axes">
-        <TeamTrendChart days={zeroDays} order={[]} language={effectiveLanguage} ariaLabel={t("team.focus.projectByDay")} unassignedLabel={t("team.focus.unassigned")} />
-      </TeamCard>
-    ) : gapLeft === "ghost" ? (
-      <TeamCard id="team-byday-heading" title={t("team.focus.projectByDay")} className="team-card--chart">
-        <div className="team-overview-placeholder--plot" />
-      </TeamCard>
-    ) : gapLeft === "message" && projectGap ? <TeamGapMessagePanel gap={projectGap} onCreate={onCreateProject} onOpenProjects={onOpenProjects} title={t("team.focus.projectByDay")} />
-    : <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects />;
-  const gapRight = TEAM_GAP_RIGHT.read();
-  // Candidate: without focus the day chart's panel says why, and the share panel keeps only its ring.
-  const gapWordsLeft = !teamFocus && gapSplit && gapLeft === "message" && projectGap !== null;
-  const gapCard = !projectGap ? null
-    : gapWordsLeft ? <TeamGapRing variant={gapRight === "caption" || gapRight === "dashed" ? gapRight : "bare"} />
-    : <TeamNoProjectsCard gap={projectGap} onCreate={onCreateProject} onOpenProjects={onOpenProjects} ring={gapSplit && gapRight !== "card"} />;
-  const gapPanels = projectGap ? (
-    <div className={"team-focus__panels" + (gapSplit ? (gapCardFirst ? " team-focus__panels--gap-first" : "") : " team-focus__panels--single")}>
-      {gapSplit ? <>{gapCardFirst ? gapCard : gapChart}{gapCardFirst ? gapChart : gapCard}</> : gapCard}
+  // The panels keep their places: the share panel its ring, the day chart's panel its slot. The first empty
+  // panel says why; with shared focus the day chart shows focus, as when a team shares no project time.
+  const gapWords = projectGap ? { gap: projectGap, onCreate: onCreateProject, onOpenProjects } : null;
+  const gapPanels = gapWords ? (
+    <div className="team-focus__panels">
+      {teamFocus
+        ? <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={false} />
+        : <TeamGapDayPanel {...gapWords} title={t("team.focus.projectByDay")} />}
+      <TeamGapSharePanel words={teamFocus ? gapWords : null} />
     </div>
   ) : null;
 
