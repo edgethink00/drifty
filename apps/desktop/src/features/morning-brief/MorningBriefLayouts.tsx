@@ -17,13 +17,13 @@ export function resolveBriefLayout(search = typeof window === "undefined" ? "" :
   return dev && (BRIEF_LAYOUTS as readonly string[]).includes(value ?? "") ? value as BriefLayout : "sheet";
 }
 
-/** Background candidates for review (?briefBg=), dev server only. The plain panel surface is the default. */
-export const BRIEF_BACKGROUNDS = ["wash", "flat", "step", "band", "soft", "dawn", "sky", "corner", "horizon", "palette", "paper"] as const;
+/** Gradient candidates for review (?briefBg=), dev server only: the morning wash stays the default until one is chosen. */
+export const BRIEF_BACKGROUNDS = ["wash", "sunrise", "mesh", "card", "window", "dusk"] as const;
 export type BriefBackground = (typeof BRIEF_BACKGROUNDS)[number];
 
 export function resolveBriefBackground(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefBackground {
   const value = new URLSearchParams(search).get("briefBg");
-  return dev && (BRIEF_BACKGROUNDS as readonly string[]).includes(value ?? "") ? value as BriefBackground : "flat";
+  return dev && (BRIEF_BACKGROUNDS as readonly string[]).includes(value ?? "") ? value as BriefBackground : "wash";
 }
 
 /**
