@@ -4212,6 +4212,27 @@ class TrackerMainTests(unittest.TestCase):
         self.assertTrue(third["ok"])
         self.assertNotIn("id", third)
 
+    def test_serve_dashboard_history_compacts_json_without_changing_rows(self) -> None:
+        data = {
+            "rows": [{"id": "1", "appName": "기록 📅", "siteTitle": "한 줄\n다음 줄"}, "2"],
+            "token": "snapshot",
+            "revision": 34,
+        }
+        request = {"id": 7, "command": "get_dashboard_week_timeline", "payload": {}}
+        out = io.StringIO()
+        commands = {"get_dashboard_week_timeline": lambda _: tracker_main.response(True, data)}
+        with patch.object(tracker_main, "COMMANDS", commands), patch.object(
+            tracker_main.sys, "stdin", io.StringIO(json.dumps(request))
+        ), patch.object(tracker_main.sys, "stdout", out):
+            tracker_main.serve()
+
+        encoded = out.getvalue()
+        expected = {**tracker_main.response(True, data), "id": 7}
+        self.assertEqual(json.loads(encoded), expected)
+        self.assertTrue(encoded.isascii())
+        self.assertEqual(encoded.count("\n"), 1)
+        self.assertLess(len(encoded), len(json.dumps(expected) + "\n"))
+
     def test_serve_reads_utf8_requests_when_the_platform_code_page_is_not_utf8(self) -> None:
         import io
         import json
