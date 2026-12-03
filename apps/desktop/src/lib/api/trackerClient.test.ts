@@ -550,6 +550,19 @@ describe("trackerClient", () => {
     });
   });
 
+  it("sends snapshot hints only for an opt-in compact history read", async () => {
+    const { trackerClient } = await import("./trackerClient");
+    const query = { start: "2026-01-01T00:00:00", end: "2026-04-07T23:59:59" };
+    const reuse = { start: "2026-02-01T00:00:00", end: query.end, token: "snapshot" };
+    const reply = { rows: ["cached", { id: "older" }], token: "extended", revision: 4 };
+    invoke.mockResolvedValueOnce(reply).mockResolvedValueOnce([{ id: "legacy" }]);
+
+    await expect(trackerClient.getDashboardWeekTimelineSnapshot(query, reuse)).resolves.toEqual(reply);
+    expect(invoke).toHaveBeenNthCalledWith(1, "tracker_get_dashboard_week_timeline", { query, snapshot: { reuse } });
+    await expect(trackerClient.getDashboardWeekTimelineSnapshot(query)).resolves.toEqual([{ id: "legacy" }]);
+    expect(invoke).toHaveBeenNthCalledWith(2, "tracker_get_dashboard_week_timeline", { query, snapshot: {} });
+  });
+
   it("invokes tracker_get_project_trend_timeline with the selected range", async () => {
     const { trackerClient } = await import("./trackerClient");
     invoke.mockResolvedValueOnce([{ id: "trend-segment" }]);

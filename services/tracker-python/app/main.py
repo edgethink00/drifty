@@ -1740,6 +1740,9 @@ def search_timeline(payload: dict):
 def get_dashboard_week_timeline(payload: dict):
     db = database()
     start, end = day_bounds(payload)
+    snapshot = payload.get("snapshot")
+    if isinstance(snapshot, dict):
+        return response(True, db.dashboard_week_timeline_snapshot(start, end, snapshot.get("reuse")))
     return response(True, db.dashboard_week_timeline(start, end))
 
 

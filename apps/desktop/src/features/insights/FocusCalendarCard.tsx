@@ -40,12 +40,13 @@ export type FocusCalendarCardProps = {
   readonly endDayIsInProgress?: boolean;
   readonly startOfDayMinutes: number;
   readonly recentSegments: ActivitySegment[];
+  readonly liveSegments?: ActivitySegment[];
   readonly classificationOptions: ClassificationOptions;
   readonly loadHistory: (range: CompactHistoryRange) => Promise<CompactHistoryLoad>;
   readonly variant?: FocusCalendarVariant;
 };
 
-export function FocusCalendarCard({ endDay, endDayIsInProgress = false, startOfDayMinutes, recentSegments, classificationOptions, loadHistory, variant: suppliedVariant }: FocusCalendarCardProps) {
+export function FocusCalendarCard({ endDay, endDayIsInProgress = false, startOfDayMinutes, recentSegments, liveSegments, classificationOptions, loadHistory, variant: suppliedVariant }: FocusCalendarCardProps) {
   const { effectiveLanguage, t } = useLocalization();
   // Five months is the selected default; explicit parameters retain review alternatives.
   const requested = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("focusCalendar");
@@ -54,7 +55,7 @@ export function FocusCalendarCard({ endDay, endDayIsInProgress = false, startOfD
   const { startDay, gridEndDay } = focusCalendarWindow(endDay, variant);
   const range = useMemo(() => getLogicalDayRange(startDay, endDay, startOfDayMinutes), [startDay, endDay, startOfDayMinutes]);
   const key = `${range.start}:${range.end}`;
-  const [history, setHistory] = useState<{ key: string; segments: ActivitySegment[] } | null>(null);
+  const [history, setHistory] = useState<{ key: string; segments: ActivitySegment[]; revision?: number } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [selectedDay, setSelectedDay] = useState(endDay);
@@ -69,7 +70,7 @@ export function FocusCalendarCard({ endDay, endDayIsInProgress = false, startOfD
     let cancelled = false;
     setFailedKey(null);
     void loadHistory(range).then(result => {
-      if (!cancelled) setHistory({ key, segments: result.materialized.segments });
+      if (!cancelled) setHistory({ key, segments: result.materialized.segments, revision: result.revision });
     }).catch(() => { if (!cancelled) setFailedKey(key); });
     return () => { cancelled = true; };
   }, [key, range, loadHistory, retry]);
@@ -95,10 +96,17 @@ export function FocusCalendarCard({ endDay, endDayIsInProgress = false, startOfD
   const calibrationEndDay = endDayIsInProgress ? shiftIsoDate(endDay, -1) : endDay;
   const days = useMemo(() => {
     if (!ready || !history) return [];
-    const segments = mergeActivitySegments(history.segments, recentSegments);
+    const revision = history.revision;
+    // Versioned reads already contain the authoritative history. Only newer
+    // live rows can supplement it, or the old Insights copy could restore a
+    // row that was edited or deleted before the calendar read.
+    const overlay = revision === undefined
+      ? recentSegments
+      : (liveSegments ?? []).filter((segment) => (segment.revision ?? 0) > revision);
+    const segments = mergeActivitySegments(history.segments, overlay);
     return buildFocusCalendar(segments, startDay, gridEndDay, { ...classificationOptions, fallbackCandidates: segments }, startOfDayMinutes, calibrationEndDay)
       .map(day => day.day > endDay ? { ...day, trackedSeconds: 0, focusSeconds: 0, level: 0 } : day);
-  }, [ready, history, recentSegments, startDay, gridEndDay, endDay, calibrationEndDay, classificationOptions, startOfDayMinutes]);
+  }, [ready, history, recentSegments, liveSegments, startDay, gridEndDay, endDay, calibrationEndDay, classificationOptions, startOfDayMinutes]);
   const hasRelativeBasis = days.some(day => day.day <= calibrationEndDay && day.focusSeconds > 0);
   const offset = (new Date(`${startDay}T12:00:00`).getDay() + 6) % 7;
   const columns = Math.ceil((offset + days.length) / 7);

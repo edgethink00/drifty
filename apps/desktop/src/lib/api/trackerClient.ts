@@ -27,6 +27,7 @@ import type {
   ClassificationRuleCandidate,
   ClassificationRuleCandidateQuery,
   ClassificationRuleInput,
+  CompactHistoryReuseHint,
   DeleteHistoryRangeQuery,
   DeleteHistoryRangeResult,
   DeveloperDiagnosticsSettings,
@@ -248,6 +249,11 @@ export const trackerClient: TrackerApi = {
   async getDashboardWeekTimeline(query) {
     if (shouldUsePreviewData()) return previewTimeline(query);
     const result = await safeInvoke("tracker_get_dashboard_week_timeline", { query });
+    return Array.isArray(result) ? result : [];
+  },
+  async getDashboardWeekTimelineSnapshot(query, reuse?: CompactHistoryReuseHint) {
+    if (shouldUsePreviewData()) return previewTimeline(query);
+    const result = await safeInvoke("tracker_get_dashboard_week_timeline", { query, snapshot: reuse ? { reuse } : {} });
     return result ?? [];
   },
   async getProjectTrendTimeline(query) {
