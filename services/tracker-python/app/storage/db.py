@@ -6158,9 +6158,17 @@ class TrackerDatabase:
         """
         params: list[Any] = []
         sql = self._append_timeline_overlap_filters(sql, params, start, end, "activity_segments")
+        conn = self.connect()
+        # SQLite's built-in LIKE already ignores ASCII case. Avoid lower()
+        # on every searched field, with the original expression as a fallback
+        # for SQLite builds with case-sensitive LIKE or Unicode lower().
+        folds_ascii_like = conn.execute(
+            "SELECT 'a' LIKE 'A' ESCAPE '\\' AND lower('Ä') = 'Ä'"
+        ).fetchone()[0]
+        field_expression = "coalesce({}, '')" if folds_ascii_like else "lower(coalesce({}, ''))"
         for token in tokens:
             field_predicates = [
-                f"lower(coalesce({field}, '')) LIKE ? ESCAPE '\\'"
+                f"{field_expression.format(field)} LIKE ? ESCAPE '\\'"
                 for field in TIMELINE_SEARCH_FIELDS
             ]
             sql += f" AND ({' OR '.join(field_predicates)})"
@@ -6182,7 +6190,7 @@ class TrackerDatabase:
         sql += " ORDER BY datetime(activity_segments.ended_at) DESC, activity_segments.id DESC LIMIT ?"
         params.append(page_limit + 1)
 
-        with self.connect() as conn:
+        with conn:
             rows = fetch_row_dicts(conn, sql, tuple(params))
 
         page_rows = rows[:page_limit]
