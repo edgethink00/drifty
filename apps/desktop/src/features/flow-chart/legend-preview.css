@@ -1,0 +1,48 @@
+/* Dev-server review only (owner review 2026-12-03): the category chips hold
+   their colours inside, like the iPhone, productivity and project chips. The
+   chip moves from the label to the whole group, so the hover targets stay. */
+.flow-chart-legend[class*="flow-chart-legend--preview-"] .flow-chart-legend__group:has(> .flow-chart-legend__categories) {
+  gap: 0.32rem;
+  padding: 0.16rem 0.48rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+}
+.flow-chart-legend[class*="flow-chart-legend--preview-"] .flow-chart-legend__group:has(> .flow-chart-legend__categories) > .flow-chart-legend__parent {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* l2–l4, l6: colours first, then the name, as the iPhone chip reads. */
+:is(.flow-chart-legend--preview-l2, .flow-chart-legend--preview-l3, .flow-chart-legend--preview-l4, .flow-chart-legend--preview-l6) .flow-chart-legend__categories { order: -1; }
+
+/* l3: the dots overlap, so a group of four takes the room of two. */
+.flow-chart-legend--preview-l3 .flow-chart-legend__categories { gap: 0; }
+.flow-chart-legend--preview-l3 .flow-chart-legend__dot { box-shadow: 0 0 0 1.5px var(--surface); }
+.flow-chart-legend--preview-l3 .flow-chart-legend__dot + .flow-chart-legend__dot { margin-left: -0.16rem; }
+
+/* l4: one swatch the iPhone swatch's size, striped with the group's colours. */
+.flow-chart-legend--preview-l4 .flow-chart-legend__categories {
+  gap: 0;
+  width: 0.62rem;
+  height: 0.62rem;
+  overflow: hidden;
+  border-radius: calc(var(--radius-xs) / 3);
+}
+.flow-chart-legend--preview-l4 .flow-chart-legend__dot {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  border-radius: 0;
+}
+
+/* l5: the chip takes a tint of its productivity colour. */
+.flow-chart-legend.flow-chart-legend--preview-l5[class] .flow-chart-legend__group:has(> .flow-chart-legend__categories) {
+  border-color: color-mix(in srgb, var(--flow-legend-tone) 28%, var(--line));
+  background: color-mix(in srgb, var(--flow-legend-tone) 12%, var(--surface));
+}
+
+/* l6: square dots, the iPhone swatch's corner. */
+.flow-chart-legend--preview-l6 .flow-chart-legend__dot { border-radius: calc(var(--radius-xs) / 3); }
