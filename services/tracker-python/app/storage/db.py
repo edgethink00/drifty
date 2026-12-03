@@ -6112,44 +6112,11 @@ class TrackerDatabase:
             return {"items": [], "hasMore": False, "nextCursor": None}
 
         page_limit = self._clamp_timeline_page_limit(limit)
-        sql = f"""
-            SELECT
-                activity_segments.*,
-                youtube_video_metadata.category AS youtube_category,
-                youtube_video_metadata.channel_id AS youtube_channel_id,
-                youtube_video_metadata.channel_name AS youtube_channel_name,
-                youtube_video_metadata.title AS youtube_title,
-                youtube_video_metadata.description AS youtube_description,
-                youtube_video_metadata.keywords_json AS youtube_keywords_json,
-                youtube_video_metadata.duration_seconds AS youtube_duration_seconds,
-                youtube_video_metadata.view_count AS youtube_view_count,
-                youtube_video_metadata.is_live AS youtube_is_live,
-                youtube_video_metadata.is_unlisted AS youtube_is_unlisted,
-                youtube_video_metadata.publish_date AS youtube_publish_date,
-                youtube_video_metadata.upload_date AS youtube_upload_date,
-                activity_classifications.category AS classification_category,
-                activity_classifications.productivity AS classification_productivity,
-                activity_classifications.source AS classification_source,
-                activity_classifications.confidence AS classification_confidence,
-                activity_classifications.reason AS classification_reason,
-                activity_classifications.model AS classification_model,
-                activity_classifications.prompt_version AS classification_prompt_version,
-                activity_classifications.taxonomy_version AS classification_taxonomy_version,
-                activity_classifications.input_fingerprint AS classification_input_fingerprint,
-                activity_classifications.classified_at AS classification_classified_at,
-                activity_classifications.ai_result AS classification_ai_result,
-                activity_classifications.stale AS classification_stale,
-                activity_classifications.request_id AS classification_request_id,
-                activity_classifications.latency_ms AS classification_latency_ms,
-                activity_classifications.classification_rule_id AS classification_rule_id,
-                sync_classification_provenance.rule_snapshot_kind AS classification_rule_snapshot_kind
+        matches = """
+            SELECT activity_segments.id
             FROM activity_segments
-            LEFT JOIN youtube_video_metadata
-              ON youtube_video_metadata.video_id = activity_segments.youtube_video_id
             LEFT JOIN activity_classifications
               ON activity_classifications.segment_id = activity_segments.id
-            LEFT JOIN {self._classification_provenance_source()} AS sync_classification_provenance
-              ON sync_classification_provenance.segment_id = activity_classifications.segment_id
             LEFT JOIN activity_project_assignments
               ON activity_project_assignments.segment_id = activity_segments.id
             LEFT JOIN projects
@@ -6157,7 +6124,7 @@ class TrackerDatabase:
             WHERE 1=1
         """
         params: list[Any] = []
-        sql = self._append_timeline_overlap_filters(sql, params, start, end, "activity_segments")
+        matches = self._append_timeline_overlap_filters(matches, params, start, end, "activity_segments")
         conn = self.connect()
         # SQLite's built-in LIKE already ignores ASCII case. Avoid lower()
         # on every searched field, with the original expression as a fallback
@@ -6171,13 +6138,13 @@ class TrackerDatabase:
                 f"{field_expression.format(field)} LIKE ? ESCAPE '\\'"
                 for field in TIMELINE_SEARCH_FIELDS
             ]
-            sql += f" AND ({' OR '.join(field_predicates)})"
+            matches += f" AND ({' OR '.join(field_predicates)})"
             params.extend([f"%{token}%" for _ in TIMELINE_SEARCH_FIELDS])
 
         cursor_segment_id = self._parse_timeline_page_cursor_segment_id(before_segment_id)
         if before_ended_at and cursor_segment_id is not None:
             normalized_before_ended_at = self._normalize_range_bound(before_ended_at)
-            sql += """
+            matches += """
                 AND (
                   datetime(activity_segments.ended_at) < datetime(?)
                   OR (
@@ -6187,11 +6154,14 @@ class TrackerDatabase:
                 )
             """
             params.extend([normalized_before_ended_at, normalized_before_ended_at, cursor_segment_id])
-        sql += " ORDER BY datetime(activity_segments.ended_at) DESC, activity_segments.id DESC LIMIT ?"
+        order = " ORDER BY datetime(activity_segments.ended_at) DESC, activity_segments.id DESC"
+        matches += order + " LIMIT ?"
         params.append(page_limit + 1)
 
+        # Find and paginate matching IDs before loading display-only metadata.
+        details = self._timeline_detail_query() + " AND activity_segments.id IN (SELECT id FROM matches)" + order
         with conn:
-            rows = fetch_row_dicts(conn, sql, tuple(params))
+            rows = fetch_row_dicts(conn, f"WITH matches AS ({matches}) {details}", tuple(params))
 
         page_rows = rows[:page_limit]
         has_more = len(rows) > page_limit
