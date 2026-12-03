@@ -16,6 +16,9 @@ export const ACHIEVEMENT_SHARE_SIZES: Readonly<Record<AchievementShareFormat, { 
 /** The shape every achievement image takes. */
 export const ACHIEVEMENT_SHARE_FORMAT: AchievementShareFormat = "landscape";
 
+/** Loop only: how the image sets itself apart from the share dialog's grey stage. */
+export const ACHIEVEMENT_SHARE_LOOK: "flat" | "tinted" | "panel" = "tinted";
+
 /** What the image says, already in the person's language. */
 export type AchievementShareContent = {
   readonly eyebrow: string;
@@ -107,20 +110,22 @@ function textAt(entry: Entry, x: number, y: number, anchor: "start" | "middle"):
     + (entry.spacing ? ' letter-spacing="' + entry.spacing + '"' : "") + ">" + escapeXml(entry.text) + "</text>";
 }
 
-type Palette = { readonly ground: Rgb; readonly groundEdge: Rgb; readonly light: Rgb; readonly ink: string; readonly soft: string; readonly accent: string; readonly gold: string; readonly dark: boolean };
+type Palette = { readonly ground: Rgb; readonly groundEdge: Rgb; readonly light: Rgb; readonly ink: string; readonly soft: string; readonly accent: string; readonly gold: string; readonly card: string; readonly dark: boolean };
 
 function palette(content: AchievementShareContent): Palette {
   const dark = content.theme === "dark";
   const tint = parseHex(content.tint);
+  const strong = ACHIEVEMENT_SHARE_LOOK !== "flat";
   return {
     dark,
-    ground: dark ? mix(tint, [14, 15, 13], 0.86) : mix(tint, [245, 243, 236], 0.9),
-    groundEdge: dark ? mix(tint, [8, 9, 8], 0.93) : mix(tint, [238, 235, 226], 0.86),
+    ground: dark ? mix(tint, [16, 18, 16], strong ? 0.72 : 0.86) : mix(tint, [247, 245, 238], strong ? 0.7 : 0.9),
+    groundEdge: dark ? mix(tint, [8, 9, 8], strong ? 0.84 : 0.93) : mix(tint, [236, 232, 220], strong ? 0.6 : 0.86),
     light: dark ? mix(tint, [255, 255, 255], 0.15) : mix(tint, [255, 255, 255], 0.35),
     ink: dark ? "#f3f2ea" : "#1b1c17",
     soft: dark ? "rgba(243,242,234,.64)" : "rgba(27,28,23,.62)",
     accent: css(dark ? mix(tint, [255, 255, 255], 0.55) : mix(tint, [20, 20, 18], 0.45)),
     gold: dark ? "#e6c27a" : "#8a6a2f",
+    card: dark ? "#23261c" : "#fbfaf4",
   };
 }
 
@@ -150,6 +155,7 @@ function wrap(content: AchievementShareContent, p: Palette, body: string, poolCe
     + '<radialGradient id="ground" cx="' + poolCenter.cx + '" cy="' + poolCenter.cy + '" r=".9"><stop offset="0" stop-color="' + css(p.ground) + '"/><stop offset="1" stop-color="' + css(p.groundEdge) + '"/></radialGradient>'
     + '<radialGradient id="pool" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="' + css(p.light) + '" stop-opacity="' + (p.dark ? 0.5 : 0.75) + '"/><stop offset=".55" stop-color="' + css(p.light) + '" stop-opacity="' + (p.dark ? 0.16 : 0.25) + '"/><stop offset="1" stop-color="' + css(p.light) + '" stop-opacity="0"/></radialGradient>'
     + '<filter id="soft" x="-50%" y="-300%" width="200%" height="700%"><feGaussianBlur stdDeviation="16"/></filter>'
+    + '<filter id="lift" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="22"/></filter>'
     + '<filter id="invert"><feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0"/></filter>'
     + '</defs><rect width="' + W + '" height="' + H + '" fill="url(#ground)"/>' + body + "</svg>";
 }
@@ -198,10 +204,13 @@ function renderLandscape(content: AchievementShareContent): string {
   const p = palette(content);
   const { height: H } = ACHIEVEMENT_SHARE_SIZES.landscape;
   const medalSize = 440;
-  const medalCx = 312;
+  const panel = ACHIEVEMENT_SHARE_LOOK === "panel";
+  const medalCx = panel ? 290 : 312;
   const medalCy = 410;
-  const x = 590;
-  const textWidth = 530;
+  // With a panel the words sit on a paper card, as the day card's figures do.
+  const panelBox = { x: 540, y: 0, w: 588, h: 0 };
+  const x = panel ? panelBox.x + 52 : 590;
+  const textWidth = panel ? panelBox.w - 104 : 530;
   const nameSize = nameSizeFor(content.name, 60, 40, textWidth);
   const entries: Entry[] = [];
   entries.push({ text: content.eyebrow, size: 24, fill: p.accent, weight: 700, spacing: 0.5, gap: 0 });
@@ -215,12 +224,21 @@ function renderLandscape(content: AchievementShareContent): string {
   }
   const height = entries.reduce((sum, entry) => sum + entry.gap, 0);
   let y = medalCy - height / 2 + 6;
+  const top = y - entries[0]!.size * 0.9;
   const text: string[] = [];
   entries.forEach((entry, index) => {
     if (index) y += entry.gap;
     text.push(textAt(entry, x, y, "start"));
   });
-  return wrap(content, p, medal(content, p, medalCx, medalCy, medalSize) + text.join("") + lockup(p, 72, H - 62, 28), { cx: 0.26, cy: 0.46 });
+  const card = panel
+    ? (() => {
+      const py = top - 50;
+      const ph = y + 24 - py + 46;
+      return '<rect x="' + (panelBox.x + 6) + '" y="' + (py + 18) + '" width="' + panelBox.w + '" height="' + ph + '" rx="36" fill="#2a2a22" opacity="' + (p.dark ? 0.5 : 0.16) + '" filter="url(#lift)"/>'
+        + '<rect x="' + panelBox.x + '" y="' + py + '" width="' + panelBox.w + '" height="' + ph + '" rx="36" fill="' + p.card + '"/>';
+    })()
+    : "";
+  return wrap(content, p, medal(content, p, medalCx, medalCy, medalSize) + card + text.join("") + lockup(p, 72, H - 62, 28), { cx: 0.26, cy: 0.46 });
 }
 
 /**
