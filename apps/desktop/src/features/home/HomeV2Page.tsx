@@ -5,7 +5,9 @@ import { useLocalization } from "../localization/LocalizationContext";
 import type { AchievementItem } from "../achievements/useAchievements";
 import { useHomeModel } from "./useHomeModel";
 import { ConceptChat, ConceptFeed } from "./voiceConcepts";
-import { PickupHome, TimingHome } from "./homePickup";
+import { PICKUP_CONCEPTS, PickupHome, TimingHome, type PickupConcept } from "./homePickup";
+import { previewPhoneTimeBlocks } from "../phone-time/phoneFlowCells";
+import { shiftIsoDate } from "@drifty/domain";
 import type { HomeLang } from "./homeCards";
 import { FlowDsHome } from "./homeFlowDs";
 import { F7Home, F7_CONTENTS, F7_TONES, type F7Content, type F7Tone } from "./homeF7";
@@ -36,10 +38,10 @@ function previewVoice(): VoiceVariant {
   return voice && VOICE_VARIANTS.includes(voice) ? voice : "q";
 }
 
-function previewConcept(): "c2" | "c5" | "r1" | "r2" | "t1" | null {
+function previewConcept(): "c2" | "c5" | PickupConcept | null {
   if (typeof window === "undefined") return null;
   const concept = new URLSearchParams(window.location.search).get("homeConcept");
-  return concept === "c2" || concept === "c5" || concept === "r1" || concept === "r2" || concept === "t1" ? concept : null;
+  return concept === "c2" || concept === "c5" ? concept : PICKUP_CONCEPTS.find((value) => value === concept) ?? null;
 }
 
 function previewStory(): StoryVariant | null {
@@ -94,8 +96,8 @@ export function HomeV2Page({ loadHistory, recentSegments, classificationOptions,
   if (!model || model === "failed") {
     return <div className="page hf"><p className="hf-sub">{model === "failed" ? COPY[lang].failed : COPY[lang].loading}</p></div>;
   }
-  if (concept === "r1" || concept === "r2") return <PickupHome concept={concept} model={model} lang={lang} appIcons={appIcons} onOpenDay={onOpenDay} />;
-  if (concept === "t1") return <TimingHome model={model} lang={lang} appIcons={appIcons} onOpenDay={onOpenDay} />;
+  if (concept === "t1a" || concept === "t1b") return <TimingHome variant={concept === "t1a" ? "a" : "b"} model={model} lang={lang} appIcons={appIcons} phone={previewPhoneTimeBlocks(model.today, startOfDayMinutes)} phoneYesterday={previewPhoneTimeBlocks(shiftIsoDate(model.today, -1), startOfDayMinutes)} onOpenDay={onOpenDay} />;
+  if (concept && concept !== "c2" && concept !== "c5") return <PickupHome concept={concept} model={model} lang={lang} appIcons={appIcons} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} />;
   if (concept === "c2") return <ConceptChat model={model} lang={lang} appIcons={appIcons} onAsk={onAsk} />;
   if (concept === "c5") return <ConceptFeed model={model} lang={lang} appIcons={appIcons} onAsk={onAsk} onOpenDay={onOpenDay} />;
   if (layout === "flow7") return <F7Home tone={tone} content={content} model={model} lang={lang} appIcons={appIcons} achievements={achievements} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} onOpenAchievements={onOpenAchievements} onAsk={onAsk} />;
