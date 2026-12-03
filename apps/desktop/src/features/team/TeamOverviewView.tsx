@@ -20,7 +20,7 @@ import {
 import { SettingsSelect } from "../settings/SettingsSelect";
 import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfShare";
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
-import { TEAM_MEMBER_TOOLS, TEAM_NO_PROJECT_HEADLINE, type TeamMemberSelfView } from "./teamPreviewScenarios";
+import { TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
 import { TeamNoProjectsCard, type TeamProjectGap } from "./TeamNoProjects";
 
 export type TeamOverviewViewProps = {
@@ -146,11 +146,10 @@ export function TeamOverviewView({
   const projectSeconds = model.focusByProject.reduce((sum, share) => sum + share.seconds, 0);
   const projectGap: TeamProjectGap | null = !projectsShared || pending || summaryHidden ? null
     : _projects.length === 0 ? "noProjects" : projectSeconds <= 0 ? "noTime" : null;
-  // Without focus every figure is project time. With no project nothing can be counted, so those zeros
-  // say nothing; a period with no project time is a real zero (a past week too), so it keeps them.
-  const noProjectHeadline = projectGap === "noProjects" && !teamFocus ? TEAM_NO_PROJECT_HEADLINE.read() : "all";
-  const hideProjectZeros = noProjectHeadline === "hidden";
-  const memberProjectFigure = memberProjectFigureProp && noProjectHeadline === "all";
+  // Without focus every figure is project time. With no project the headline keeps its zero, which the
+  // card below explains, but each person's zero only repeats it; a period with no project time while
+  // the team has projects is a measured zero (a past week too), so it keeps them (owner decision 2026-12-03).
+  const memberProjectFigure = memberProjectFigureProp && !(projectGap === "noProjects" && !teamFocus);
   const [membersLayout, setMembersLayout] = useState<TeamMembersLayout>(readTeamMembersLayout);
   const chooseLayout = (next: TeamMembersLayout) => {
     setMembersLayout(next);
@@ -367,8 +366,7 @@ export function TeamOverviewView({
 
   return (
     <section className="team-focus" aria-label={t("team.focus.overviewAria")}>
-      {/* With no project time and no focus there is no headline, so the card opens the page. */}
-      {hideProjectZeros && !showCrumbs && !scopeLine ? null : <header className="team-focus__head">
+      <header className="team-focus__head">
         {showCrumbs ? (
           <nav className="team-crumbs" aria-label={t("team.focus.crumbsAria")}>
             {organizationReachable ? <button type="button" className="team-crumbs__link" onClick={() => onOpenGroup(null)}>{teamName}</button> : (
@@ -393,8 +391,6 @@ export function TeamOverviewView({
           ) : scopeLine ? <p className="team-focus__scope">{scopeLine}</p> : null
         ) : pending ? (
           <div className="team-focus__headline" aria-hidden="true"><span className="team-overview-placeholder team-overview-placeholder--headline" /></div>
-        ) : hideProjectZeros ? (
-          scopeLine ? <p className="team-focus__scope">{scopeLine}</p> : null
         ) : (
           <>
             <TeamHeadline text={headline} value={headlineValue} />
@@ -403,7 +399,7 @@ export function TeamOverviewView({
           </>
         )}
         {pending ? <p className="team-focus__sub" role="status">{t("team.dashboard.loadingTime")}</p> : null}
-      </header>}
+      </header>
 
       {panels}
       {pending ? null : people}

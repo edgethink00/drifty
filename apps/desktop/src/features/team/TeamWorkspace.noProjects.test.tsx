@@ -43,11 +43,11 @@ describe("Overview without project time (owner decision 2026-12-03)", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
-  it("leaves out the zero headline and each person's zero when only project time is shared", () => {
-    render(<Harness scale="unstarted" scope="projects" />);
+  it("keeps the zero headline but leaves out each person's zero when only project time is shared", () => {
+    const { container } = render(<Harness scale="unstarted" scope="projects" />);
     expect(within(projectPanel()).getByText("No team projects yet")).toBeTruthy();
-    expect(screen.queryByText(/Team project time/)).toBeNull();
-    expect(screen.queryByText("0m")).toBeNull();
+    expect(screen.getByText(/Team project time/)).toBeTruthy();
+    expect(container.querySelectorAll(".team-tile__figure")).toHaveLength(0);
   });
 
   it("says a period has no project time when projects exist but none of the time is in one", () => {
@@ -58,10 +58,11 @@ describe("Overview without project time (owner decision 2026-12-03)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("keeps a period's measured zero when the team has projects and shares only project time", () => {
-    render(<Harness scale="quiet" scope="projects" />);
+  it("keeps a period's measured zero, for each person too, when the team has projects and shares only project time", () => {
+    const { container } = render(<Harness scale="quiet" scope="projects" />);
     expect(within(projectPanel()).getByText("No project time in this period")).toBeTruthy();
     expect(screen.getByText(/Team project time/)).toBeTruthy();
+    expect(container.querySelectorAll(".team-tile__figure").length).toBeGreaterThan(0);
   });
 
   it("keeps the project panels for a team with project time", () => {
