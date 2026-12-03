@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { renderAchievementShareSvg, type AchievementShareContent } from "./achievementShareCard";
 
 const base: AchievementShareContent = {
-  eyebrow: "New achievement",
   name: "Not a moment adrift",
   condition: "A day of 4+ recorded hours, 2+ of them focused, with no drift at all",
   day: "November 20",
@@ -24,9 +23,11 @@ describe("renderAchievementShareSvg", () => {
   it("draws the medal, name, rule, the day with its figure and the share, in both shapes", () => {
     for (const format of ["square", "landscape"] as const) {
       const svg = renderAchievementShareSvg({ ...base, format });
-      for (const part of ["New achievement", "Not a moment adrift", "November 20 · 6h 12m tracked, no drift", "0.7%", "of Drifty users have earned this"]) {
+      for (const part of ["Not a moment adrift", "November 20 · 6h 12m tracked, no drift", "0.7%", "of Drifty users have earned this"]) {
         expect(svg).toContain(part);
       }
+      // A feed has no "new"; the image leads with the achievement's name.
+      expect(svg).not.toContain("New achievement");
       expect(svg).toContain('href="data:image/webp;base64,AAAA"');
     }
   });

@@ -16,9 +16,12 @@ export const ACHIEVEMENT_SHARE_SIZES: Readonly<Record<AchievementShareFormat, { 
 /** The shape every achievement image takes. */
 export const ACHIEVEMENT_SHARE_FORMAT: AchievementShareFormat = "landscape";
 
-/** What the image says, already in the person's language. */
+/**
+ * What the image says, already in the person's language. It carries no "New
+ * achievement" label: the day is on it, and the share of users already says
+ * it is an achievement; "new" means nothing to someone seeing it in a feed.
+ */
 export type AchievementShareContent = {
-  readonly eyebrow: string;
   readonly name: string;
   readonly condition: string;
   /** The day that earned it ("November 20"). */
@@ -177,7 +180,7 @@ function renderSquare(content: AchievementShareContent): string {
     entries.push({ text: content.rarity.caption, size: 24, fill: p.soft, weight: 400, gap: 38 });
   }
   const medalSize = 440;
-  // The medal and the words are one block, centred between the eyebrow and the lockup.
+  // The medal and the words are one block, centred above the lockup.
   // The bake keeps a tenth clear around the medal, so its visible height is about 0.8 of its box.
   const textHeight = entries.reduce((sum, entry) => sum + entry.gap, 0) + nameSize * 0.8 + 30;
   const blockHeight = medalSize * 0.82 + 52 + textHeight;
@@ -189,9 +192,7 @@ function renderSquare(content: AchievementShareContent): string {
     if (index) y += entry.gap;
     text.push(textAt(entry, cx, y, "middle"));
   });
-  // "New achievement" sits just over the medal, part of the same block.
-  const eyebrow = textAt({ text: content.eyebrow, size: 26, fill: p.accent, weight: 700, gap: 0, spacing: 0.5 }, cx, top - 14, "middle");
-  return wrap(content, p, medal(content, p, cx, medalCy, medalSize) + eyebrow + text.join("") + lockup(p, 72, H - 64, 30), { cx: 0.5, cy: 0.3 });
+  return wrap(content, p, medal(content, p, cx, medalCy, medalSize) + text.join("") + lockup(p, 72, H - 64, 30), { cx: 0.5, cy: 0.3 });
 }
 
 /** 4:3: the medal large on the left, the words reading down the right and centred on it, the lockup bottom left. */
@@ -205,8 +206,8 @@ function renderLandscape(content: AchievementShareContent): string {
   const textWidth = 530;
   const nameSize = nameSizeFor(content.name, 60, 40, textWidth);
   const entries: Entry[] = [];
-  entries.push({ text: content.eyebrow, size: 24, fill: p.accent, weight: 700, spacing: 0.5, gap: 0 });
-  wrapLines(content.name, nameSize, textWidth / 1.1, 2).forEach((text, index) => entries.push({ text, size: nameSize, fill: p.ink, weight: 700, gap: index ? nameSize * 1.12 : 26 + nameSize * 0.97 }));
+  // The name leads the column.
+  wrapLines(content.name, nameSize, textWidth / 1.1, 2).forEach((text, index) => entries.push({ text, size: nameSize, fill: p.ink, weight: 700, gap: index ? nameSize * 1.12 : 0 }));
   wrapLines(content.condition, 26, textWidth, 2).forEach((text, index) => entries.push({ text, size: 26, fill: p.soft, weight: 400, gap: index ? 37 : 48 }));
   const day = dayLine(content);
   if (day) entries.push({ text: day, size: 26, fill: p.ink, weight: 500, gap: 58 });
@@ -215,7 +216,8 @@ function renderLandscape(content: AchievementShareContent): string {
     entries.push({ text: content.rarity.caption, size: 23, fill: p.soft, weight: 400, gap: 38 });
   }
   const height = entries.reduce((sum, entry) => sum + entry.gap, 0);
-  let y = medalCy - height / 2 + 6;
+  // The first line is the name's baseline; lift by its cap height so the block's ink is centred on the medal.
+  let y = medalCy - height / 2 + nameSize * 0.36;
   const text: string[] = [];
   entries.forEach((entry, index) => {
     if (index) y += entry.gap;

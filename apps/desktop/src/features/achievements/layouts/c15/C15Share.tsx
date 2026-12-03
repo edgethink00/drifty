@@ -54,7 +54,6 @@ export function C15Share({ item, onClose, onShared }: { readonly item: Achieveme
     const day = achievementDay(item);
     const rarity = shownRarity(item);
     return renderAchievementShareSvg({
-      eyebrow: t("achievements.dialog.eyebrow"),
       name,
       condition: achievementCondition(item, t),
       day: day ? formatAchievementDay(day, effectiveLanguage) : null,
