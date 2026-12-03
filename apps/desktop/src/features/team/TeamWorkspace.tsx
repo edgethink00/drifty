@@ -1507,6 +1507,7 @@ export function TeamWorkspace({
               goToView("projects");
             }}
             onInvite={canInvite ? () => setInviteOpen(true) : undefined}
+            onOpenProjects={() => goToView("projects")}
           />
         ) : subView === "dashboards" ? (
           <TeamDashboardsView

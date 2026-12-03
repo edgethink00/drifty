@@ -22,8 +22,10 @@ export function TeamGettingStarted({ projectCount, memberCount = 1, onInvite, on
   const { t } = useLocalization();
   const projectsDone = projectCount > 0;
   const inviteDone = memberCount > 1;
+  const doneCount = (inviteDone ? 1 : 0) + (projectsDone ? 1 : 0);
   return (
-    <TeamCard id="team-start-heading" title={t("team.start.title")} className="team-start">
+    // Once people have joined (candidate C), the card shows how far the team is and drops the finished step's button.
+    <TeamCard id="team-start-heading" title={t("team.start.title")} className="team-start" aside={inviteDone ? <span className="team-start__progress">{doneCount}/2</span> : undefined}>
       <ol className="team-start__steps">
         <li className={"team-start__step" + (inviteDone ? " is-done" : "")}>
           <span className="team-start__mark" aria-hidden="true">{inviteDone ? CHECK : "1"}</span>
@@ -31,7 +33,7 @@ export function TeamGettingStarted({ projectCount, memberCount = 1, onInvite, on
             <strong>{t("team.start.invite")}</strong>
             <span>{inviteDone ? t("team.start.inviteDone", { count: memberCount }) : t("team.start.inviteBody")}</span>
           </span>
-          {onInvite ? <button type="button" className={"app-btn app-btn--compact " + (inviteDone ? "app-btn--secondary" : "app-btn--primary")} onClick={onInvite}>{t("team.nav.inviteTeammate")}</button> : null}
+          {onInvite && !inviteDone ? <button type="button" className="app-btn app-btn--primary app-btn--compact" onClick={onInvite}>{t("team.nav.inviteTeammate")}</button> : null}
         </li>
         <li className={"team-start__step" + (projectsDone ? " is-done" : "")}>
           <span className="team-start__mark" aria-hidden="true">{projectsDone ? CHECK : "2"}</span>

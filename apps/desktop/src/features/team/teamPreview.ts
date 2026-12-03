@@ -64,6 +64,7 @@ export function applyTeamReviewLink(search: string): void {
     ...DEFAULT_TEAM_PREVIEW_SCENARIO,
     scale: params.get("team"),
     scope: params.get("teamScope") ?? DEFAULT_TEAM_PREVIEW_SCENARIO.scope,
+    viewer: params.get("teamViewer") ?? DEFAULT_TEAM_PREVIEW_SCENARIO.viewer,
   });
   if (scenario) persistTeamPreviewScenario(scenario);
   const candidate = TEAM_NO_PROJECTS.options.find((option) => option.id === params.get("teamNoProjects"));

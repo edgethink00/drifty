@@ -7447,68 +7447,47 @@ button.team-matrix__cell:disabled {
   line-height: 1.45;
 }
 
-/* A team with no project (under review 2026-12-03). Candidate A: one card in the panels' place. */
+/* A team with no project (under review 2026-12-03). Candidate A: the project
+   panel keeps its frame and title and says why, as Classification's empty panels do. */
 .content--team .team-no-projects {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: var(--space-2);
-  min-height: clamp(11rem, 18vw, 13.5rem);
   margin-top: 0;
-  padding: var(--space-5) var(--space-4);
-  text-align: center;
 }
 
-.content--team .team-no-projects__icon {
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--surface-muted, color-mix(in srgb, var(--text) 5%, transparent));
-  color: var(--text-soft);
+.content--team .team-no-projects__body {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--space-2);
+  min-height: clamp(7.6rem, 12vw, 8.8rem);
 }
 
-.content--team .team-no-projects__icon svg,
-.content--team .team-no-projects-line__icon svg {
-  width: 18px;
-  height: 18px;
-}
-
-.content--team .team-no-projects__title {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-md, 1rem);
+.content--team .team-no-projects__body strong {
+  font-size: var(--text-lg);
   font-weight: 600;
   color: var(--text);
 }
 
-.content--team .team-no-projects__body {
-  margin: 0 0 var(--space-2);
-  max-width: 34ch;
+.content--team .team-no-projects__body p {
+  margin: 0 0 var(--space-1);
+  max-width: 40ch;
   color: var(--text-soft);
   font-size: var(--text-sm);
 }
 
-/* Candidate B: one quiet line beside what the team does share. */
-.content--team .team-no-projects-line {
-  display: flex;
-  align-items: center;
+/* Candidate B: without focus the page head says it; beside focus, a note in the chart heading. */
+.content--team .team-no-projects__actions {
+  margin-top: var(--space-2);
+}
+
+.content--team .team-no-projects-hint {
+  display: inline-flex;
+  align-items: baseline;
   gap: var(--space-2);
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-}
-
-.content--team .team-no-projects-line__icon {
-  display: inline-grid;
   color: var(--text-muted);
+  font-size: var(--text-xs);
 }
 
-.content--team .team-no-projects-line__action {
-  margin-left: auto;
+.content--team .team-no-projects-hint__action {
   border: 0;
   background: none;
   padding: 0;
@@ -7518,7 +7497,18 @@ button.team-matrix__cell:disabled {
   cursor: pointer;
 }
 
-.content--team .team-no-projects-line__action:hover {
+.content--team .team-no-projects-hint__action:hover {
   text-decoration: underline;
 }
 
+/* Candidate C: how many of the two steps are done. */
+.content--team .team-start__progress {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption-size);
+}
+
+/* A tile with no figure (nothing per person is shared) is its head alone, without an empty second row. */
+.content--team .team-tile:not(:has(.team-tile__figure)) {
+  grid-template-rows: auto;
+}

@@ -22,7 +22,7 @@ import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfSh
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
 import { TEAM_MEMBER_TOOLS, TEAM_NO_PROJECTS, type TeamMemberSelfView } from "./teamPreviewScenarios";
 import { TeamGettingStarted } from "./TeamGettingStarted";
-import { TeamNoProjectsCard, TeamNoProjectsLine } from "./TeamNoProjects";
+import { TEAM_PROJECT_GAP_COPY, TeamNoProjectsCard, TeamNoProjectsHint, type TeamProjectGap } from "./TeamNoProjects";
 
 export type TeamOverviewViewProps = {
   readonly teamName: string;
@@ -85,6 +85,8 @@ export type TeamOverviewViewProps = {
   readonly crumbsInTitle?: boolean;
   /** Opens the team's first project; offered while the team has none. */
   readonly onCreateProject?: () => void;
+  /** Opens the team's Projects tab. */
+  readonly onOpenProjects?: () => void;
   /** Opens the invite dialog, for a seat that may invite. */
   readonly onInvite?: () => void;
 };
@@ -126,6 +128,7 @@ export function TeamOverviewView({
   privacyNoteShown = true,
   crumbsInTitle = false,
   onCreateProject,
+  onOpenProjects,
   onInvite,
 }: TeamOverviewViewProps): JSX.Element {
   const { effectiveLanguage, t } = useLocalization();
@@ -143,8 +146,16 @@ export function TeamOverviewView({
   const teamFocus = scopeSharesTeamFocus(scope);
   const memberFocus = scopeSharesMemberFocus(scope);
   // Under review (2026-12-03): a team with no project has no project time to chart, which read as a fault.
-  const noProjects = projectsShared && !pending && !summaryHidden && _projects.length === 0;
-  const noProjectsView = noProjects ? TEAM_NO_PROJECTS.read() : "current";
+  // A team with no project, or a period with no project time (a project made a moment ago has none yet).
+  const projectSeconds = model.focusByProject.reduce((sum, share) => sum + share.seconds, 0);
+  const projectGap: TeamProjectGap | null = !projectsShared || pending || summaryHidden ? null
+    : _projects.length === 0 ? "noProjects" : projectSeconds <= 0 ? "noTime" : null;
+  const chosenView = projectGap ? TEAM_NO_PROJECTS.read() : "current";
+  // C's steps are done once a project exists, so a period without project time takes A's card.
+  const noProjectsView = chosenView === "start" && projectGap === "noTime" ? "card" : chosenView;
+  const gapProps = { gap: projectGap ?? "noProjects", onCreate: onCreateProject, onOpenProjects } as const;
+  const gapCopy = TEAM_PROJECT_GAP_COPY[projectGap ?? "noProjects"];
+  const gapAction = projectGap === "noTime" ? onOpenProjects : onCreateProject;
   // Without focus every figure is project time, all zero until a project exists; the candidates leave the zeros out.
   const hideProjectZeros = noProjectsView !== "current" && !teamFocus;
   const memberProjectFigure = memberProjectFigureProp && !hideProjectZeros;
@@ -254,13 +265,15 @@ export function TeamOverviewView({
   const noProjectsPanels = noProjectsView === "card" ? (
     <div className={"team-focus__panels" + (focusAlone ? "" : " team-focus__panels--single")}>
       {focusAlone}
-      <TeamNoProjectsCard onCreate={onCreateProject} />
+      <TeamNoProjectsCard {...gapProps} />
     </div>
   ) : noProjectsView === "line" ? (
-    <>
-      <TeamNoProjectsLine text={t(teamFocus ? "team.noProjects.focusLine" : "team.noProjects.body")} onCreate={onCreateProject} />
-      {focusAlonePanels}
-    </>
+    // Beside shared focus the note sits in the chart's heading; without focus the page head says it (below).
+    teamFocus ? (
+      <div className="team-focus__panels team-focus__panels--single">
+        <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={false} aside={<TeamNoProjectsHint {...gapProps} />} />
+      </div>
+    ) : null
   ) : noProjectsView === "start" ? (
     <>
       <TeamGettingStarted projectCount={0} memberCount={model.memberCount} onInvite={onInvite} onProjects={() => onCreateProject?.()} />
@@ -268,7 +281,7 @@ export function TeamOverviewView({
     </>
   ) : null;
 
-  const panels = noProjectsPanels ?? (!totalsHidden && showByDay ? (
+  const panels = noProjectsView !== "current" ? noProjectsPanels : (!totalsHidden && showByDay ? (
     <div className={"team-focus__panels" + (projectsShared ? "" : " team-focus__panels--single")} aria-hidden={pending || undefined}>
       {pending ? (
         <>
@@ -404,8 +417,13 @@ export function TeamOverviewView({
         ) : hideProjectZeros ? (
           noProjectsView === "line" ? (
             <>
-              <TeamHeadline text={t("team.noProjects.title")} value="" />
-              <p className="team-focus__sub">{subline}</p>
+              <TeamHeadline text={t(gapCopy.title)} value={t(gapCopy.title)} />
+              <p className="team-focus__sub">{t(gapCopy.body)}</p>
+              {gapAction ? (
+                <div className="team-no-projects__actions">
+                  <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={gapAction}>{t(gapCopy.action)}</button>
+                </div>
+              ) : null}
               {scopeLine ? <p className="team-focus__scope">{scopeLine}</p> : null}
             </>
           ) : scopeLine ? <p className="team-focus__scope">{scopeLine}</p> : null

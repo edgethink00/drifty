@@ -34,7 +34,7 @@ import type {
  * is active.
  */
 
-export const TEAM_PREVIEW_SCALES = ["fresh", "unstarted", "trio", "team", "company", "enterprise"] as const;
+export const TEAM_PREVIEW_SCALES = ["fresh", "unstarted", "quiet", "trio", "team", "company", "enterprise"] as const;
 export type TeamPreviewScale = typeof TEAM_PREVIEW_SCALES[number];
 
 /** Organization admin (the owner), a team manager, or a member: the three seats a team has. */
@@ -73,6 +73,7 @@ export type TeamPreviewOption<T extends string> = { readonly id: T; readonly lab
 export const TEAM_PREVIEW_SCALE_OPTIONS: readonly TeamPreviewOption<TeamPreviewScale>[] = [
   { id: "fresh", label: "New team · only you", detail: "Just made: nobody invited yet, no projects, nothing shared" },
   { id: "unstarted", label: "Small team · no projects yet", detail: "Three people joined, but nobody has made a team project" },
+  { id: "quiet", label: "Small team · projects, no project time yet", detail: "Two projects made a moment ago; nobody's time is in one yet" },
   { id: "trio", label: "Small team · 3 people", detail: "One team of three" },
   { id: "team", label: "Team · 8 people", detail: "One flat team, no groups" },
   { id: "company", label: "Company · 100 people", detail: "7 departments, one of two people, two on their own sharing" },
@@ -522,7 +523,7 @@ const PROJECT_SEEDS: readonly ProjectSeed[] = [
   { id: "qa-project-support", name: "Support queue", color: "#6d5b8f", description: "Tickets and escalations." },
 ];
 
-const SCALE_PROJECT_COUNT: Readonly<Record<TeamPreviewScale, number>> = { fresh: 0, unstarted: 0, trio: 3, team: 4, company: 7, enterprise: 10 };
+const SCALE_PROJECT_COUNT: Readonly<Record<TeamPreviewScale, number>> = { fresh: 0, unstarted: 0, quiet: 2, trio: 3, team: 4, company: 7, enterprise: 10 };
 
 type GroupSeed = { readonly id: string; readonly name: string; readonly parent: string | null; readonly size: number };
 
@@ -562,6 +563,7 @@ const ENTERPRISE_GROUPS: readonly GroupSeed[] = [
 const SCALE_GROUPS: Readonly<Record<TeamPreviewScale, readonly GroupSeed[]>> = {
   fresh: [],
   unstarted: [],
+  quiet: [],
   trio: [],
   team: [],
   company: COMPANY_GROUPS,
@@ -576,6 +578,7 @@ const SCALE_GROUPS: Readonly<Record<TeamPreviewScale, readonly GroupSeed[]>> = {
 const SCALE_GROUP_SHARING: Readonly<Record<TeamPreviewScale, Readonly<Record<string, TeamSharingPresetId>>>> = {
   fresh: {},
   unstarted: {},
+  quiet: {},
   trio: {},
   team: {},
   company: { "qa-group-engineering": "work_log", "qa-group-legal": "project_totals" },
@@ -585,6 +588,7 @@ const SCALE_GROUP_SHARING: Readonly<Record<TeamPreviewScale, Readonly<Record<str
 const SCALE_ORG_NAME: Readonly<Record<TeamPreviewScale, string>> = {
   fresh: "New Team",
   unstarted: "Design Studio",
+  quiet: "Design Studio",
   trio: "Design Studio",
   team: "Sales Team",
   company: "Brightline",
@@ -592,7 +596,7 @@ const SCALE_ORG_NAME: Readonly<Record<TeamPreviewScale, string>> = {
 };
 
 /** People in a flat team: the viewer and everyone else. */
-const FLAT_SCALE_SIZE: Readonly<Record<TeamPreviewScale, number>> = { fresh: 1, unstarted: 3, trio: 3, team: 8, company: 0, enterprise: 0 };
+const FLAT_SCALE_SIZE: Readonly<Record<TeamPreviewScale, number>> = { fresh: 1, unstarted: 3, quiet: 3, trio: 3, team: 8, company: 0, enterprise: 0 };
 const SELF_NAME = "Minseok Park";
 const PREVIEW_ORG_ID_PREFIX = "qa-preview-";
 
@@ -806,6 +810,8 @@ export function buildTeamPreviewFixture(input: TeamPreviewFixtureInput): TeamPre
       for (const [projectId, seconds] of secondsByProject) {
         // Sharing sends only time in a team project, so a team without one shares no project time at all.
         if (projectId === null && activeProjectIds.length === 0) continue;
+        // Projects made a moment ago: nobody's time has been sorted into one yet.
+        if (scenario.scale === "quiet") continue;
         projectDays.push({ member_key: member.member_key, organization_project_id: projectId, activity_date: day, seconds });
       }
     }
