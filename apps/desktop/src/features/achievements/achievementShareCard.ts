@@ -1,10 +1,17 @@
 import driftyWordmarkDataUrl from "../../assets/drifty-wordmark.png?inline";
 import { escapeXml } from "../share/badgeSvg";
 
-/** Same frame as the day and week share cards, so every Drifty card posts at one size. */
-export const ACHIEVEMENT_SHARE_SIZE = { width: 1200, height: 900 } as const;
-
+/**
+ * Desktop share images are pasted into X, Slack, Discord and LinkedIn, so they
+ * come square (as Steam, Cursor and GitHub's are) or 16:9, never as a 9:16 story.
+ */
+export type AchievementShareFormat = "square" | "wide";
 export type AchievementShareTheme = "light" | "dark";
+
+export const ACHIEVEMENT_SHARE_SIZES: Readonly<Record<AchievementShareFormat, { readonly width: number; readonly height: number }>> = {
+  square: { width: 1080, height: 1080 },
+  wide: { width: 1600, height: 900 },
+};
 
 /** What the image says, already in the person's language. */
 export type AchievementShareContent = {
@@ -22,6 +29,7 @@ export type AchievementShareContent = {
   /** The medal's enamel colour as #rrggbb: the card is lit and tinted with it, so the medal sits in its own light. */
   readonly tint: string;
   readonly theme: AchievementShareTheme;
+  readonly format: AchievementShareFormat;
   readonly language: string;
 };
 
@@ -29,10 +37,8 @@ type Rgb = readonly [number, number, number];
 
 // A card drawn as an image cannot use the app's web fonts; name the system faces, Hangul and Windows included.
 const FONT = "'Avenir Next', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI Variable Display', 'Segoe UI', 'Malgun Gothic', sans-serif";
-
-/** The medal on the left half, the words on the right, both centred on one line. The baked medal is 384px; past about 1.25× it softens. */
-const MEDAL = { size: 480, cx: 322, cy: 420 } as const;
-const COLUMN = { x: 640, width: 480 } as const;
+/** The hourglass alone, cut from the wordmark image (2030×1035): its mark spans x 48–364, y 236–707. */
+const MARK_VIEWBOX = "48 236 316 471";
 
 function parseHex(hex: string): Rgb {
   const value = Number.parseInt(hex.replace("#", ""), 16);
@@ -51,14 +57,13 @@ function ems(text: string): number {
 }
 
 /**
- * Break at spaces into at most `maxLines` lines, balanced so a second line is
+ * Break at spaces into at most maxLines lines, balanced so a second line is
  * never one stranded word; the last line ends with an ellipsis when text is left over.
  */
 function wrapLines(text: string, size: number, maxWidth: number, maxLines: number): string[] {
   const words = text.split(" ");
   if (ems(text) * size <= maxWidth || words.length === 1) return [text];
   if (maxLines >= 2) {
-    // Two lines: split where the longer half is shortest, if both halves fit.
     let best: [string, string] | null = null;
     for (let index = 1; index < words.length; index += 1) {
       const pair: [string, string] = [words.slice(0, index).join(" "), words.slice(index).join(" ")];
@@ -84,79 +89,138 @@ function wrapLines(text: string, size: number, maxWidth: number, maxLines: numbe
   return kept;
 }
 
-type Line = { readonly text: string; readonly size: number; readonly fill: string; readonly weight: number; readonly y: number; readonly spacing?: number };
+/** Fit a bold name on one line between floor and size before it may break (bold Latin runs about a tenth wider than ems() counts). */
+function nameSizeFor(name: string, size: number, floor: number, width: number): number {
+  return Math.max(floor, Math.min(size, width / 1.1 / Math.max(1, ems(name))));
+}
 
-function line({ text, size, fill, weight, y, spacing }: Line): string {
-  return '<text x="' + COLUMN.x + '" y="' + y.toFixed(1) + '" font-family="' + FONT + '" font-size="' + size.toFixed(1) + '" font-weight="' + weight + '" fill="' + fill + '"'
-    + (spacing ? ' letter-spacing="' + spacing + '"' : "") + ">" + escapeXml(text) + "</text>";
+type Entry = { readonly text: string; readonly size: number; readonly fill: string; readonly weight: number; readonly gap: number; readonly spacing?: number };
+
+function textAt(entry: Entry, x: number, y: number, anchor: "start" | "middle"): string {
+  return '<text x="' + x + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-family="' + FONT + '" font-size="' + entry.size.toFixed(1) + '" font-weight="' + entry.weight + '" fill="' + entry.fill + '"'
+    + (entry.spacing ? ' letter-spacing="' + entry.spacing + '"' : "") + ">" + escapeXml(entry.text) + "</text>";
+}
+
+type Palette = { readonly ground: Rgb; readonly groundEdge: Rgb; readonly light: Rgb; readonly ink: string; readonly soft: string; readonly accent: string; readonly gold: string; readonly dark: boolean };
+
+function palette(content: AchievementShareContent): Palette {
+  const dark = content.theme === "dark";
+  const tint = parseHex(content.tint);
+  return {
+    dark,
+    ground: dark ? mix(tint, [14, 15, 13], 0.86) : mix(tint, [245, 243, 236], 0.9),
+    groundEdge: dark ? mix(tint, [8, 9, 8], 0.93) : mix(tint, [238, 235, 226], 0.86),
+    light: dark ? mix(tint, [255, 255, 255], 0.15) : mix(tint, [255, 255, 255], 0.35),
+    ink: dark ? "#f3f2ea" : "#1b1c17",
+    soft: dark ? "rgba(243,242,234,.64)" : "rgba(27,28,23,.62)",
+    accent: css(dark ? mix(tint, [255, 255, 255], 0.55) : mix(tint, [20, 20, 18], 0.45)),
+    gold: dark ? "#e6c27a" : "#8a6a2f",
+  };
+}
+
+/** The medal standing in a pool of its own colour, its contact shadow at the visible foot (the bake keeps a tenth clear). */
+function medal(content: AchievementShareContent, p: Palette, cx: number, cy: number, size: number): string {
+  if (!content.medalDataUrl) return "";
+  return '<circle cx="' + cx + '" cy="' + cy + '" r="' + size * 0.78 + '" fill="url(#pool)"/>'
+    + '<ellipse cx="' + cx + '" cy="' + (cy + size * 0.4) + '" rx="' + size * 0.28 + '" ry="' + size * 0.027 + '" fill="#000" opacity="' + (p.dark ? 0.55 : 0.22) + '" filter="url(#soft)"/>'
+    + '<image x="' + (cx - size / 2) + '" y="' + (cy - size / 2) + '" width="' + size + '" height="' + size + '" href="' + content.medalDataUrl + '"/>';
+}
+
+/** Drifty's hourglass beside its address, one lockup in the corner as Cursor signs its cards. */
+function lockup(p: Palette, x: number, baseline: number, size: number): string {
+  const markHeight = size * 1.25;
+  const markWidth = markHeight * (316 / 471);
+  return '<svg x="' + x + '" y="' + (baseline - markHeight * 0.86) + '" width="' + markWidth + '" height="' + markHeight + '" viewBox="' + MARK_VIEWBOX + '"><image width="2030" height="1035" href="' + driftyWordmarkDataUrl + '"' + (p.dark ? ' filter="url(#invert)"' : "") + "/></svg>"
+    + '<text x="' + (x + markWidth + size * 0.45) + '" y="' + baseline + '" font-family="' + FONT + '" font-size="' + size + '" font-weight="500" fill="' + p.ink + '" opacity=".78" letter-spacing="0.3">drifty.so</text>';
+}
+
+function wrap(content: AchievementShareContent, p: Palette, body: string, poolCenter: { readonly cx: number; readonly cy: number }): string {
+  const { width: W, height: H } = ACHIEVEMENT_SHARE_SIZES[content.format];
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" lang="' + escapeXml(content.language) + '" role="img" aria-label="' + escapeXml(content.name) + '"><defs>'
+    + '<radialGradient id="ground" cx="' + poolCenter.cx + '" cy="' + poolCenter.cy + '" r=".9"><stop offset="0" stop-color="' + css(p.ground) + '"/><stop offset="1" stop-color="' + css(p.groundEdge) + '"/></radialGradient>'
+    + '<radialGradient id="pool" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="' + css(p.light) + '" stop-opacity="' + (p.dark ? 0.5 : 0.75) + '"/><stop offset=".55" stop-color="' + css(p.light) + '" stop-opacity="' + (p.dark ? 0.16 : 0.25) + '"/><stop offset="1" stop-color="' + css(p.light) + '" stop-opacity="0"/></radialGradient>'
+    + '<filter id="soft" x="-50%" y="-300%" width="200%" height="700%"><feGaussianBlur stdDeviation="16"/></filter>'
+    + '<filter id="invert"><feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0"/></filter>'
+    + '</defs><rect width="' + W + '" height="' + H + '" fill="url(#ground)"/>' + body + "</svg>";
+}
+
+/** The day and what it reached as one line ("November 20 · 6h 12m tracked, no drift"). */
+function dayLine(content: AchievementShareContent): string | null {
+  return [content.day, content.figure].filter(Boolean).join(" · ") || null;
+}
+
+/** Square: the medal over a centred column, the share of users as the closing figure, the lockup bottom left. */
+function renderSquare(content: AchievementShareContent): string {
+  const p = palette(content);
+  const { width: W, height: H } = ACHIEVEMENT_SHARE_SIZES.square;
+  const cx = W / 2;
+  const textWidth = 900;
+  const nameSize = nameSizeFor(content.name, 66, 46, textWidth);
+  const entries: Entry[] = [];
+  wrapLines(content.name, nameSize, textWidth / 1.1, 2).forEach((text, index) => entries.push({ text, size: nameSize, fill: p.ink, weight: 700, gap: index ? nameSize * 1.12 : 0 }));
+  wrapLines(content.condition, 28, textWidth, 2).forEach((text, index) => entries.push({ text, size: 28, fill: p.soft, weight: 400, gap: index ? 40 : 52 }));
+  const day = dayLine(content);
+  if (day) entries.push({ text: day, size: 28, fill: p.ink, weight: 500, gap: 58 });
+  if (content.rarity) {
+    entries.push({ text: content.rarity.figure, size: 76, fill: content.rarity.notable ? p.gold : p.ink, weight: 700, spacing: -1, gap: 96 });
+    entries.push({ text: content.rarity.caption, size: 24, fill: p.soft, weight: 400, gap: 38 });
+  }
+  const medalSize = 440;
+  // The medal and the words are one block, centred between the eyebrow and the lockup.
+  // The bake keeps a tenth clear around the medal, so its visible height is about 0.8 of its box.
+  const textHeight = entries.reduce((sum, entry) => sum + entry.gap, 0) + nameSize * 0.8 + 30;
+  const blockHeight = medalSize * 0.82 + 52 + textHeight;
+  const top = 120 + Math.max(0, (H - 120 - 130 - blockHeight) / 2);
+  const medalCy = top + medalSize * 0.41;
+  let y = top + medalSize * 0.82 + 52 + nameSize * 0.8;
+  const text: string[] = [];
+  entries.forEach((entry, index) => {
+    if (index) y += entry.gap;
+    text.push(textAt(entry, cx, y, "middle"));
+  });
+  // "New achievement" sits just over the medal, part of the same block.
+  const eyebrow = textAt({ text: content.eyebrow, size: 26, fill: p.accent, weight: 700, gap: 0, spacing: 0.5 }, cx, top - 14, "middle");
+  return wrap(content, p, medal(content, p, cx, medalCy, medalSize) + eyebrow + text.join("") + lockup(p, 72, H - 64, 30), { cx: 0.5, cy: 0.3 });
+}
+
+/** 16:9: the medal large on the left, the words reading down the right and centred on it, the lockup bottom left. */
+function renderWide(content: AchievementShareContent): string {
+  const p = palette(content);
+  const { height: H } = ACHIEVEMENT_SHARE_SIZES.wide;
+  const medalSize = 500;
+  const medalCx = 430;
+  const medalCy = 420;
+  const x = 820;
+  const textWidth = 680;
+  const nameSize = nameSizeFor(content.name, 70, 48, textWidth);
+  const entries: Entry[] = [];
+  entries.push({ text: content.eyebrow, size: 26, fill: p.accent, weight: 700, spacing: 0.5, gap: 0 });
+  wrapLines(content.name, nameSize, textWidth / 1.1, 2).forEach((text, index) => entries.push({ text, size: nameSize, fill: p.ink, weight: 700, gap: index ? nameSize * 1.12 : 26 + nameSize * 0.97 }));
+  wrapLines(content.condition, 29, textWidth, 2).forEach((text, index) => entries.push({ text, size: 29, fill: p.soft, weight: 400, gap: index ? 41 : 54 }));
+  const day = dayLine(content);
+  if (day) entries.push({ text: day, size: 29, fill: p.ink, weight: 500, gap: 66 });
+  if (content.rarity) {
+    entries.push({ text: content.rarity.figure, size: 88, fill: content.rarity.notable ? p.gold : p.ink, weight: 700, spacing: -1, gap: 108 });
+    entries.push({ text: content.rarity.caption, size: 25, fill: p.soft, weight: 400, gap: 42 });
+  }
+  const height = entries.reduce((sum, entry) => sum + entry.gap, 0);
+  let y = medalCy - height / 2 + 6;
+  const text: string[] = [];
+  entries.forEach((entry, index) => {
+    if (index) y += entry.gap;
+    text.push(textAt(entry, x, y, "start"));
+  });
+  return wrap(content, p, medal(content, p, medalCx, medalCy, medalSize) + text.join("") + lockup(p, 84, H - 66, 32), { cx: 0.27, cy: 0.46 });
 }
 
 /**
- * The new-achievement share image. The medal is large on the left, standing in
- * a pool of its own enamel colour on a ground tinted the same way, so it belongs
- * to the card; the name, rule, day and share of users read down the right; the
- * Drifty mark sits at the foot.
+ * The new-achievement share image, square or 16:9. The medal stands in a pool
+ * of its own enamel colour on a ground tinted the same way, so it belongs to
+ * the card; the name, rule, day and share of users read around it; Drifty's
+ * hourglass and address sit together in the bottom-left corner.
  */
 export function renderAchievementShareSvg(content: AchievementShareContent): string {
-  const { width: W, height: H } = ACHIEVEMENT_SHARE_SIZE;
-  const dark = content.theme === "dark";
-  const tint = parseHex(content.tint);
-  const ground = dark ? mix(tint, [14, 15, 13], 0.86) : mix(tint, [245, 243, 236], 0.9);
-  const groundEdge = dark ? mix(tint, [8, 9, 8], 0.93) : mix(tint, [238, 235, 226], 0.86);
-  const light = dark ? mix(tint, [255, 255, 255], 0.15) : mix(tint, [255, 255, 255], 0.35);
-  const ink = dark ? "#f3f2ea" : "#1b1c17";
-  const soft = dark ? "rgba(243,242,234,.64)" : "rgba(27,28,23,.62)";
-  const accent = css(dark ? mix(tint, [255, 255, 255], 0.55) : mix(tint, [20, 20, 18], 0.45));
-  const gold = dark ? "#e6c27a" : "#8a6a2f";
-
-  // The words, laid out first so the block can be centred on the medal.
-  // Bold Latin runs about a tenth wider than ems() counts. The name shrinks to 44 to stay on one line
-  // before it breaks, so "Not a moment adrift" never leaves one word stranded below.
-  const nameWidth = COLUMN.width / 1.1;
-  const nameSize = Math.max(44, Math.min(64, nameWidth / Math.max(1, ems(content.name))));
-  const lines: (Omit<Line, "y"> & { readonly gap: number })[] = [];
-  lines.push({ text: content.eyebrow, size: 24, fill: accent, weight: 700, spacing: 0.5, gap: 24 });
-  wrapLines(content.name, nameSize, nameWidth, 2).forEach((text, index) => lines.push({ text, size: nameSize, fill: ink, weight: 700, gap: index ? nameSize * 1.12 : 26 + nameSize * 0.97 }));
-  wrapLines(content.condition, 27, COLUMN.width, 3).forEach((text, index) => lines.push({ text, size: 27, fill: soft, weight: 400, gap: index ? 38 : 52 }));
-  const ruleGap = 40;
-  const facts: (Omit<Line, "y"> & { readonly gap: number })[] = [];
-  if (content.day) facts.push({ text: content.day, size: 28, fill: ink, weight: 500, gap: 56 });
-  if (content.figure) facts.push({ text: content.figure, size: 26, fill: soft, weight: 400, gap: content.day ? 38 : 56 });
-  if (content.rarity) {
-    facts.push({ text: content.rarity.figure, size: 84, fill: content.rarity.notable ? gold : ink, weight: 700, spacing: -1, gap: facts.length ? 86 : 100 });
-    facts.push({ text: content.rarity.caption, size: 24, fill: soft, weight: 400, gap: 40 });
-  }
-  const height = [...lines, ...facts].reduce((sum, entry) => sum + entry.gap, 0) + (facts.length ? ruleGap : 0);
-  let y = MEDAL.cy - height / 2 + 10;
-  const text: string[] = [];
-  for (const entry of lines) {
-    y += entry.gap;
-    text.push(line({ ...entry, y }));
-  }
-  if (facts.length) {
-    y += ruleGap;
-    text.push('<rect x="' + COLUMN.x + '" y="' + (y - 20).toFixed(1) + '" width="56" height="3" rx="1.5" fill="' + accent + '" opacity=".7"/>');
-    for (const entry of facts) {
-      y += entry.gap;
-      text.push(line({ ...entry, y }));
-    }
-  }
-
-  const { size: M, cx, cy } = MEDAL;
-  const medal = content.medalDataUrl
-    ? '<circle cx="' + cx + '" cy="' + cy + '" r="380" fill="url(#pool)"/>'
-      // The baked medal keeps a tenth clear on each side; its contact shadow sits at the visible foot.
-      + '<ellipse cx="' + cx + '" cy="' + (cy + M * 0.4) + '" rx="' + M * 0.28 + '" ry="14" fill="#000" opacity="' + (dark ? 0.55 : 0.22) + '" filter="url(#soft)"/>'
-      + '<image x="' + (cx - M / 2) + '" y="' + (cy - M / 2) + '" width="' + M + '" height="' + M + '" href="' + content.medalDataUrl + '"/>'
-    : "";
-  const mark = '<svg x="84" y="796" width="140" height="38" viewBox="48 236 1680 471" preserveAspectRatio="xMinYMid meet"><image width="2030" height="1035" href="' + driftyWordmarkDataUrl + '"' + (dark ? ' filter="url(#invert)"' : "") + "/></svg>";
-  const site = '<text x="1116" y="830" font-family="' + FONT + '" font-size="30" fill="' + soft + '" text-anchor="end">drifty.so</text>';
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" lang="' + escapeXml(content.language) + '" role="img" aria-label="' + escapeXml(content.name) + '"><defs>'
-    + '<radialGradient id="ground" cx=".27" cy=".46" r=".9"><stop offset="0" stop-color="' + css(ground) + '"/><stop offset="1" stop-color="' + css(groundEdge) + '"/></radialGradient>'
-    + '<radialGradient id="pool" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="' + css(light) + '" stop-opacity="' + (dark ? 0.5 : 0.75) + '"/><stop offset=".55" stop-color="' + css(light) + '" stop-opacity="' + (dark ? 0.16 : 0.25) + '"/><stop offset="1" stop-color="' + css(light) + '" stop-opacity="0"/></radialGradient>'
-    + '<filter id="soft" x="-50%" y="-300%" width="200%" height="700%"><feGaussianBlur stdDeviation="16"/></filter>'
-    + '<filter id="invert"><feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0"/></filter>'
-    + '</defs><rect width="' + W + '" height="' + H + '" fill="url(#ground)"/>' + medal + text.join("") + mark + site + "</svg>";
+  return content.format === "wide" ? renderWide(content) : renderSquare(content);
 }
 
 /** Read a bundled image into a data URL for the share image; null when it cannot be read. */

@@ -7,7 +7,7 @@ import { buildShareComposerUrl } from "../../../share/shareCardSocial";
 import { achievementBadgeStage, achievementBadgeUrl } from "../../achievementBadge";
 import { achievementCondition, achievementDay, achievementName, formatAchievementDay, shownRarity } from "../../achievementCopy";
 import { formatRarityPercent } from "../../achievementRarity";
-import { ACHIEVEMENT_SHARE_SIZE, imageDataUrl, renderAchievementShareSvg, type AchievementShareTheme } from "../../achievementShareCard";
+import { ACHIEVEMENT_SHARE_SIZES, imageDataUrl, renderAchievementShareSvg, type AchievementShareFormat, type AchievementShareTheme } from "../../achievementShareCard";
 import { mutedBadgeHex } from "../../render3d/palette";
 import type { AchievementItem } from "../../useAchievements";
 import { dayFigure, RARE_BELOW_PERCENT } from "./c15Copy";
@@ -35,6 +35,9 @@ export function C15Share({ item, onBack, onShared }: { readonly item: Achievemen
   const [busy, setBusy] = useState<Action | null>(null);
   const [done, setDone] = useState<Action | null>(null);
   const [failed, setFailed] = useState(false);
+  // Square by default, as desktop share cards mostly are; 16:9 for link-style posts. The tone starts from the app's theme.
+  const [format, setFormat] = useState<AchievementShareFormat>("square");
+  const [theme, setTheme] = useState<AchievementShareTheme>(appTheme);
   useEffect(() => {
     let alive = true;
     const url = achievementBadgeUrl(id, stage);
@@ -48,7 +51,6 @@ export function C15Share({ item, onBack, onShared }: { readonly item: Achievemen
   }, [done]);
 
   const name = achievementName(item, t);
-  const theme = appTheme();
   const svg = useMemo(() => {
     if (medal === undefined) return null;
     const day = achievementDay(item);
@@ -63,11 +65,12 @@ export function C15Share({ item, onBack, onShared }: { readonly item: Achievemen
       medalDataUrl: medal,
       tint: mutedBadgeHex(id),
       theme,
+      format,
       language: effectiveLanguage,
     });
-  }, [effectiveLanguage, id, item, medal, name, t, theme]);
+  }, [effectiveLanguage, format, id, item, medal, name, t, theme]);
 
-  const { width, height } = ACHIEVEMENT_SHARE_SIZE;
+  const { width, height } = ACHIEVEMENT_SHARE_SIZES[format];
   // Each action keeps its button's footprint: busy, then a done label for a moment; a failure says so under the buttons.
   const run = (action: Action, work: Promise<boolean>) => {
     setBusy(action);
@@ -84,7 +87,7 @@ export function C15Share({ item, onBack, onShared }: { readonly item: Achievemen
   };
   // The copy must start inside the click: WebKit takes the image only as a promise made in the gesture.
   const copy = () => { if (svg) run("copy", copyShareCardPng(svg, width, height).then(() => true)); };
-  const save = () => { if (svg) run("save", saveShareCardWithDialog(svg, width, height, "drifty-" + id + ".png").then((result) => !result.cancelled)); };
+  const save = () => { if (svg) run("save", saveShareCardWithDialog(svg, width, height, "drifty-" + id + "-" + format + ".png").then((result) => !result.cancelled)); };
   const post = () => {
     if (!svg) return;
     const url = buildShareComposerUrl("x", t("achievements.c15.share.caption", { name }), detectHostPlatform());
@@ -105,8 +108,24 @@ export function C15Share({ item, onBack, onShared }: { readonly item: Achievemen
       {/* A failure takes the title's place, a slot the sheet already has, so nothing below moves. */}
       <h2 className="c15-share__title" data-failed={failed ? "true" : undefined}>{failed ? t("achievements.c15.share.failed") : t("achievements.c15.share.title")}</h2>
       <p className="c15-sr" role="status">{failed ? t("achievements.c15.share.failed") : null}</p>
-      <div className="c15-share__preview" data-theme={theme}>
+      <div className="c15-share__preview" data-theme={theme} data-format={format}>
         {svg ? <img src={shareCardSvgDataUrl(svg)} alt={t("achievements.c15.share.alt", { name })} draggable={false} /> : null}
+      </div>
+      <div className="c15-share__options">
+        <div className="seg" role="group" aria-label={t("achievements.c15.share.format")}>
+          {(["square", "wide"] as const).map((value) => (
+            <button key={value} type="button" aria-pressed={format === value} className={format === value ? "on" : undefined} onClick={() => setFormat(value)}>
+              {t(value === "square" ? "achievements.c15.share.square" : "achievements.c15.share.wide")}
+            </button>
+          ))}
+        </div>
+        <div className="seg" role="group" aria-label={t("achievements.c15.share.tone")}>
+          {(["light", "dark"] as const).map((value) => (
+            <button key={value} type="button" aria-pressed={theme === value} className={theme === value ? "on" : undefined} onClick={() => setTheme(value)}>
+              {t(value === "light" ? "achievements.c15.share.light" : "achievements.c15.share.dark")}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="c15-card__actions c15-share__actions">
         <button type="button" className="modal-btn modal-btn--primary" disabled={!svg || busy !== null} onClick={copy}>{label("copy")}</button>
