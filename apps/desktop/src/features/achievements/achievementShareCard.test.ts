@@ -30,6 +30,15 @@ describe("renderAchievementShareSvg", () => {
     }
   });
 
+  it("keeps the small words legible in a feed and the share of users the largest", () => {
+    const svg = renderAchievementShareSvg({ ...base, format: "landscape" });
+    const size = (text: string) => Number(new RegExp('font-size="([\\d.]+)"[^>]*>' + text).exec(svg)![1]);
+    // A feed shows the 1200px image about 500px wide: the rule and caption stay at 12px or more there.
+    expect(size("A day of 4\\+") * 500 / 1200).toBeGreaterThanOrEqual(12.5);
+    expect(size("of Drifty users") * 500 / 1200).toBeGreaterThanOrEqual(12);
+    expect(size("0\\.7%")).toBeGreaterThan(size("Not a moment adrift"));
+  });
+
   it("signs with the hourglass beside drifty.so in the bottom-left corner", () => {
     const svg = renderAchievementShareSvg(base);
     // The mark is cut tight and stands on the address's baseline.

@@ -191,23 +191,52 @@ function renderSquare(content: AchievementShareContent): string {
   return wrap(content, p, medal(content, p, cx, medalCy, medalSize) + text.join("") + lockup(p, 72, H - 64, 30), { cx: 0.5, cy: 0.3 });
 }
 
+/** The 4:3 image's type scale and layout, in pixels of the 1200×900 image. */
+export type AchievementShareType = {
+  readonly medal: number;
+  readonly medalCx: number;
+  /** Left edge and width of the words' column. */
+  readonly x: number;
+  readonly width: number;
+  /** The name's size, and the smallest it shrinks to to stay on one line. */
+  readonly name: number;
+  readonly nameMin: number;
+  readonly condition: number;
+  readonly conditionLines: number;
+  readonly rarity: number;
+  readonly caption: number;
+  readonly lockup: number;
+};
+
+/**
+ * Sized for where the image is seen: a feed shows it about 500px wide (0.42×), a phone 375px
+ * (0.31×). At 500px the rule reads at 13px and the caption at 12px, and the share of users is
+ * the largest thing on the card, as one number leads shared cards (Duolingo, Apple Music).
+ * Chosen from six scales over all 21 achievements in Korean and English (type-loop review).
+ */
+export const ACHIEVEMENT_SHARE_TYPE: AchievementShareType = {
+  medal: 400, medalCx: 290, x: 548, width: 580,
+  name: 68, nameMin: 48, condition: 32, conditionLines: 3, rarity: 108, caption: 29, lockup: 32,
+};
+
 /** 4:3: the medal large on the left, the words reading down the right and centred on it, the lockup bottom left. */
-function renderLandscape(content: AchievementShareContent): string {
+function renderLandscape(content: AchievementShareContent, type: AchievementShareType): string {
   const p = palette(content);
   const { height: H } = ACHIEVEMENT_SHARE_SIZES.landscape;
-  const medalSize = 440;
-  const medalCx = 312;
+  const medalSize = type.medal;
+  const medalCx = type.medalCx;
   const medalCy = 410;
-  const x = 590;
-  const textWidth = 530;
-  const nameSize = nameSizeFor(content.name, 60, 40, textWidth);
+  const x = type.x;
+  const textWidth = type.width;
+  const nameSize = nameSizeFor(content.name, type.name, type.nameMin, textWidth);
   const entries: Entry[] = [];
   // The name leads the column.
   wrapLines(content.name, nameSize, textWidth / 1.1, 2).forEach((text, index) => entries.push({ text, size: nameSize, fill: p.ink, weight: 700, gap: index ? nameSize * 1.12 : 0 }));
-  wrapLines(content.condition, 26, textWidth, 2).forEach((text, index) => entries.push({ text, size: 26, fill: p.soft, weight: 400, gap: index ? 37 : 48 }));
+  const c = type.condition;
+  wrapLines(content.condition, c, textWidth, type.conditionLines).forEach((text, index) => entries.push({ text, size: c, fill: p.soft, weight: 400, gap: index ? c * 1.42 : c * 1.85 }));
   if (content.rarity) {
-    entries.push({ text: content.rarity.figure, size: 80, fill: content.rarity.notable ? p.gold : p.ink, weight: 700, spacing: -1, gap: 98 });
-    entries.push({ text: content.rarity.caption, size: 23, fill: p.soft, weight: 400, gap: 38 });
+    entries.push({ text: content.rarity.figure, size: type.rarity, fill: content.rarity.notable ? p.gold : p.ink, weight: 700, spacing: -1, gap: type.rarity * 1.22 });
+    entries.push({ text: content.rarity.caption, size: type.caption, fill: p.soft, weight: 400, gap: type.caption * 1.65 });
   }
   const height = entries.reduce((sum, entry) => sum + entry.gap, 0);
   // The first line is the name's baseline; lift by its cap height so the block's ink is centred on the medal.
@@ -217,7 +246,7 @@ function renderLandscape(content: AchievementShareContent): string {
     if (index) y += entry.gap;
     text.push(textAt(entry, x, y, "start"));
   });
-  return wrap(content, p, medal(content, p, medalCx, medalCy, medalSize) + text.join("") + lockup(p, 72, H - 62, 28), { cx: 0.26, cy: 0.46 });
+  return wrap(content, p, medal(content, p, medalCx, medalCy, medalSize) + text.join("") + lockup(p, 72, H - 62, type.lockup), { cx: 0.26, cy: 0.46 });
 }
 
 /**
@@ -226,8 +255,8 @@ function renderLandscape(content: AchievementShareContent): string {
  * the card; the name, rule, day and share of users read around it; Drifty's
  * hourglass and address sit together in the bottom-left corner.
  */
-export function renderAchievementShareSvg(content: AchievementShareContent): string {
-  return content.format === "landscape" ? renderLandscape(content) : renderSquare(content);
+export function renderAchievementShareSvg(content: AchievementShareContent, type: AchievementShareType = ACHIEVEMENT_SHARE_TYPE): string {
+  return content.format === "landscape" ? renderLandscape(content, type) : renderSquare(content);
 }
 
 /** Read a bundled image into a data URL for the share image; null when it cannot be read. */
