@@ -17,7 +17,7 @@ export function resolveBriefLayout(search = typeof window === "undefined" ? "" :
 }
 
 /** Background candidates for review (?briefBg=), dev server only: the morning wash stays the default until one is chosen. */
-export const BRIEF_BACKGROUNDS = ["wash", "flat", "step", "band"] as const;
+export const BRIEF_BACKGROUNDS = ["wash", "flat", "step", "band", "soft", "dawn", "sky", "corner", "horizon", "palette", "paper"] as const;
 export type BriefBackground = (typeof BRIEF_BACKGROUNDS)[number];
 
 export function resolveBriefBackground(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefBackground {

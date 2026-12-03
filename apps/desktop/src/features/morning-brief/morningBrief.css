@@ -2579,9 +2579,7 @@
 /* ---- Background candidates (dev review, ?briefBg=) ----
    wash: the green morning wash. flat: the Calendar panel's own surface. step: one neutral
    step down, with the content on the panel surface. band: a neutral header band over a flat body. */
-.morning-brief[data-bg="flat"],
-.morning-brief[data-bg="step"],
-.morning-brief[data-bg="band"] {
+.morning-brief[data-bg]:not([data-bg="wash"]) {
   --brief-morning: var(--surface);
 }
 
@@ -2620,4 +2618,54 @@
   padding: var(--space-6) calc(max(0px, (100% - 52rem) / 2) + var(--modal-close-gutter)) var(--space-5) calc(max(0px, (100% - 52rem) / 2) + var(--space-5));
   border-bottom: 1px solid var(--line);
   background: var(--surface-strong);
+}
+
+/* Gradient candidates: the same top-down light, with other colours and shapes. Each one
+   fades into the panel surface, so the list itself always sits on the plain surface. */
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="soft"] {
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--accent-soft) 45%, var(--surface)), var(--surface) 10rem);
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="dawn"] {
+  background: linear-gradient(to bottom,
+    color-mix(in oklab, var(--warn-soft) 60%, var(--surface)),
+    color-mix(in oklab, var(--gold-soft) 55%, var(--surface)) 6rem,
+    var(--surface) 16rem);
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="sky"] {
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--blue-soft) 75%, var(--surface)), var(--surface) 15rem);
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="corner"] {
+  background:
+    radial-gradient(ellipse 65% 60% at 0% 0%, color-mix(in oklab, var(--gold-soft) 90%, var(--surface)), transparent 72%),
+    var(--surface);
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="horizon"] {
+  background:
+    linear-gradient(to bottom, transparent, var(--surface) 13rem),
+    linear-gradient(to right,
+      color-mix(in oklab, var(--accent-soft) 75%, var(--surface)),
+      color-mix(in oklab, var(--gold-soft) 75%, var(--surface)) 55%,
+      color-mix(in oklab, var(--blue-soft) 70%, var(--surface)));
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="palette"] {
+  background:
+    linear-gradient(to bottom, transparent, var(--surface) 9rem),
+    linear-gradient(to right,
+      color-mix(in oklab, var(--category-workspace) 16%, var(--surface)),
+      color-mix(in oklab, var(--category-learning) 14%, var(--surface)) 35%,
+      color-mix(in oklab, var(--category-communication) 14%, var(--surface)) 65%,
+      color-mix(in oklab, var(--category-entertainment) 12%, var(--surface)));
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="paper"] {
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--surface) 88%, var(--text)), var(--surface) 12rem);
+}
+
+:root[data-theme="light"] .auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="paper"] {
+  background: linear-gradient(to bottom, var(--on-accent), var(--surface) 9rem, var(--surface-strong));
 }
