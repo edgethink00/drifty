@@ -20,7 +20,7 @@ import {
 import { SettingsSelect } from "../settings/SettingsSelect";
 import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfShare";
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
-import { TEAM_MEMBER_TOOLS, TEAM_NO_PROJECTS, type TeamMemberSelfView } from "./teamPreviewScenarios";
+import { TEAM_MEMBER_TOOLS, TEAM_NO_PROJECTS, TEAM_START_COMPANION, TEAM_START_DESIGN, TEAM_START_PLACE, type TeamMemberSelfView } from "./teamPreviewScenarios";
 import { TeamGettingStarted } from "./TeamGettingStarted";
 import { TEAM_PROJECT_GAP_COPY, TeamNoProjectsCard, TeamNoProjectsHint, type TeamProjectGap } from "./TeamNoProjects";
 
@@ -273,13 +273,18 @@ export function TeamOverviewView({
         <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={false} aside={<TeamNoProjectsHint {...gapProps} />} />
       </div>
     ) : null
-  ) : noProjectsView === "start" ? (
-    // Beside shared focus the steps take the project panel's place, as A's card does; alone they take the row.
-    <div className={"team-focus__panels" + (focusAlone ? "" : " team-focus__panels--single")}>
-      {focusAlone}
-      <TeamGettingStarted projectCount={0} memberCount={model.memberCount} onInvite={onInvite} onProjects={() => onCreateProject?.()} />
-    </div>
-  ) : null;
+  ) : noProjectsView === "start" ? (() => {
+    // Beside shared focus the steps take the project panel's place (right) or come first (left); alone they take the row.
+    const steps = <TeamGettingStarted projectCount={0} memberCount={model.memberCount} onInvite={onInvite} onProjects={() => onCreateProject?.()} design={TEAM_START_DESIGN.read()} />;
+    const companion = TEAM_START_COMPANION.read() === "focus" ? focusAlone : null;
+    const left = TEAM_START_PLACE.read() === "left";
+    return (
+      <div className={"team-focus__panels" + (companion ? (left ? " team-focus__panels--steps-first" : "") : " team-focus__panels--single")}>
+        {left ? steps : companion}
+        {left ? companion : steps}
+      </div>
+    );
+  })() : null;
 
   const panels = noProjectsView !== "current" ? noProjectsPanels : (!totalsHidden && showByDay ? (
     <div className={"team-focus__panels" + (projectsShared ? "" : " team-focus__panels--single")} aria-hidden={pending || undefined}>

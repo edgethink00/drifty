@@ -7512,3 +7512,134 @@ button.team-matrix__cell:disabled {
 .content--team .team-tile:not(:has(.team-tile__figure)) {
   grid-template-rows: auto;
 }
+
+/* Candidate C's other looks (under review 2026-12-03). 1 · Quiet list. */
+.content--team .team-start-quiet {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.content--team .team-start-quiet__step {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.content--team .team-start-quiet__num {
+  padding-top: 0.15rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption-size);
+}
+
+.content--team .team-start-quiet__num svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent-strong);
+}
+
+.content--team .team-start-quiet__copy {
+  display: grid;
+  gap: 0.15rem;
+  font-size: var(--text-sm);
+  color: var(--text-soft);
+}
+
+.content--team .team-start-quiet__copy strong {
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.content--team .team-start-quiet__step.is-done .team-start-quiet__copy strong {
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.content--team .team-start-quiet__action {
+  margin-top: var(--space-2);
+}
+
+/* 2 · The next step: Classification's empty-state type, with the finished step as one line. */
+.content--team .team-start-next {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--space-2);
+  min-height: clamp(7.6rem, 12vw, 8.8rem);
+}
+
+.content--team .team-start-next > strong {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.content--team .team-start-next > p {
+  margin: 0 0 var(--space-1);
+  max-width: 40ch;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.content--team .team-start-next > .team-start-next__done {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.content--team .team-start-next__done svg {
+  width: 12px;
+  height: 12px;
+  color: var(--accent-strong);
+}
+
+/* 3 · Progress bar. */
+.content--team .team-start-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: var(--space-1);
+}
+
+.content--team .team-start-bar > span {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.content--team .team-start-bar > span.is-done {
+  background: var(--accent);
+}
+
+.content--team .team-start-bar__labels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.content--team .team-start-bar__labels .is-current {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.content--team .team-start-next--under-bar {
+  min-height: 0;
+  margin-top: var(--space-3);
+}
+
+
+/* Candidate C with its steps first: the day chart, pinned to the first column elsewhere, moves to the second. */
+@media (min-width: 961px) {
+  .content--team .team-focus__panels--steps-first > .team-card--chart { grid-column: 2; grid-row: 1; }
+  .content--team .team-focus__panels--steps-first > .team-start { grid-column: 1; grid-row: 1; }
+}

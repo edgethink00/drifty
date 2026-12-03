@@ -19,6 +19,10 @@ import {
 import {
   DEFAULT_TEAM_PREVIEW_SCENARIO,
   TEAM_NO_PROJECTS,
+  TEAM_START_COMPANION,
+  TEAM_START_DESIGN,
+  TEAM_START_PLACE,
+  setTeamReviewOverride,
   buildTeamPreviewFixture,
   parseTeamPreviewScenario,
   teamPreviewScenarioKey,
@@ -67,10 +71,23 @@ export function applyTeamReviewLink(search: string): void {
     viewer: params.get("teamViewer") ?? DEFAULT_TEAM_PREVIEW_SCENARIO.viewer,
   });
   if (scenario) persistTeamPreviewScenario(scenario);
-  const candidate = TEAM_NO_PROJECTS.options.find((option) => option.id === params.get("teamNoProjects"));
-  if (candidate) TEAM_NO_PROJECTS.write(candidate.id);
+  // Candidates stay in this window's memory, so review frames side by side do not overwrite each other.
+  const pins = [
+    [TEAM_NO_PROJECTS, "teamNoProjects"],
+    [TEAM_START_DESIGN, "teamStartDesign"],
+    [TEAM_START_PLACE, "teamStartPlace"],
+    [TEAM_START_COMPANION, "teamStartCompanion"],
+  ] as const;
+  for (const [candidate, param] of pins) {
+    const value = params.get(param);
+    if (value) setTeamReviewOverride(candidate.key, value);
+  }
   // A fresh browser would open on onboarding; a review link goes straight to the screen under review.
   try {
+    const theme = params.get("theme");
+    if (theme === "light" || theme === "dark") window.localStorage.setItem("drifty.theme", theme);
+    const lang = params.get("lang");
+    if (lang === "ko" || lang === "en") window.localStorage.setItem("drifty.displayLanguage.v2", lang);
     const key = getUserOnboardingStorageKey("local");
     if (!window.localStorage.getItem(key)) {
       window.localStorage.setItem(key, JSON.stringify({ version: 2, completed: true, displayName: "Review", completedAt: new Date().toISOString() }));
