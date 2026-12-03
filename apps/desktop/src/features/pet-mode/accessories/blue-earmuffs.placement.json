@@ -11,10 +11,10 @@
  "sprites": {
   "sleep": {
    "href": "/pet-mode/accessories/blue-earmuffs/sleep.png",
-   "x": 86.0,
-   "y": 54.0,
-   "width": 35,
-   "height": 26
+   "x": 95.0,
+   "y": 71.0,
+   "width": 33,
+   "height": 17
   }
  },
  "frames": {
@@ -1000,12 +1000,12 @@
   },
   "sleep": {
    "m": [
-    0.8752,
-    0.092,
-    -0.092,
-    0.8752,
-    -8.243,
-    -22.0663
+    1.0,
+    0.0,
+    0.0,
+    1.0,
+    -23.3906,
+    -46.1875
    ],
    "sprite": "sleep"
   },
