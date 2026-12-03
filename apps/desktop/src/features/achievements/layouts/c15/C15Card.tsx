@@ -9,6 +9,7 @@ import type { AchievementItem } from "../../useAchievements";
 import type { AchievementLayoutCardProps } from "../types";
 import { C15Medal, C15SpinMedal } from "./C15Medal";
 import { C15Share } from "./C15Share";
+import { ShareIcon } from "../../../share/ShareIcon";
 import { dayFigure, medalEngraving, medalTint, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
 import { formatLocalizedCompactDurationFromSeconds } from "../../../../lib/formatting";
 import type { AppStepArrival } from "../../appMilestones";
@@ -229,14 +230,19 @@ export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, a
   if (sharing && shareable) return <C15Share item={shareable} onBack={() => setSharing(false)} onShared={onShared} />;
   return (
     <>
+      {/* Sharing waits in the corner beside ×, as on Whoop's card: there when wanted, never the card's main ask. */}
+      {shareable ? (
+        <button type="button" className="modal-x c15-card__share-open" aria-label={t("achievements.c15.share.open")} title={t("achievements.c15.share.open")} onClick={() => setSharing(true)}>
+          <ShareIcon />
+        </button>
+      ) : null}
       {showFirstLook ? <FirstLook ordered={ordered} apps={apps} titleId={titleId} />
         : total > 1 ? <Several lead={lead} others={others} apps={apps} titleId={titleId} today={today} onOpenDay={onOpenDay} />
           : lead ? <Single lead={lead} titleId={titleId} allItems={allItems} today={today} onOpenDay={onOpenDay} />
             : apps[0] ? <AppSingle arrival={apps[0]} titleId={titleId} /> : null}
       {/* One way on: the corner ×, Escape and a click outside already close the card, so it carries no second Close. */}
       <div className="c15-card__actions">
-        {shareable ? <button type="button" className="modal-btn modal-btn--primary" onClick={() => setSharing(true)}>{t("achievements.c15.share.open")}</button> : null}
-        <button type="button" className={"modal-btn " + (shareable ? "modal-btn--secondary" : "modal-btn--primary")} onClick={onView}>{t("achievements.dialog.view")}</button>
+        <button type="button" className="modal-btn modal-btn--primary" onClick={onView}>{t("achievements.dialog.view")}</button>
       </div>
     </>
   );

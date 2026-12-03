@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { renderAchievementShareSvg } from "./achievementShareCard";
+import { renderAchievementShareSvg, type AchievementShareContent } from "./achievementShareCard";
 
-const base = {
+const base: AchievementShareContent = {
   eyebrow: "New achievement",
   name: "Not a moment adrift",
-  condition: "A day with 4+ tracked hours and 2+ hours of focus, without a minute of drift",
-  day: "November 20 · 6h 12m tracked, no drift",
-  rarity: "Earned by 0.7% of Drifty users",
+  condition: "A day of 4+ recorded hours, 2+ of them focused, with no drift at all",
+  day: "November 20",
+  figure: "6h 12m tracked, no drift",
+  rarity: { figure: "0.7%", caption: "of Drifty users have earned this", notable: true },
   medalDataUrl: "data:image/webp;base64,AAAA",
+  tint: "#8fd3e6",
+  theme: "dark",
   language: "en",
 };
 
@@ -15,16 +18,30 @@ describe("renderAchievementShareSvg", () => {
   it("draws the medal, name, rule, day and share at the share cards' size", () => {
     const svg = renderAchievementShareSvg(base);
     expect(svg).toMatch(/^<svg [^>]*width="1200" height="900"/);
-    for (const part of ["New achievement", "Not a moment adrift", "November 20 · 6h 12m tracked, no drift", "Earned by 0.7% of Drifty users", "drifty.so"]) {
+    for (const part of ["New achievement", "Not a moment adrift", "November 20", "6h 12m tracked, no drift", "0.7%", "of Drifty users have earned this", "drifty.so"]) {
       expect(svg).toContain(part);
     }
     expect(svg).toContain('href="data:image/webp;base64,AAAA"');
   });
 
+  it("tints the ground with the medal's colour, light or dark", () => {
+    const dark = renderAchievementShareSvg(base);
+    const light = renderAchievementShareSvg({ ...base, theme: "light" });
+    const ground = (svg: string) => /id="ground"[^>]*><stop offset="0" stop-color="rgb\((\d+),(\d+),(\d+)\)"/.exec(svg)!.slice(1).map(Number);
+    const [dr, , db] = ground(dark);
+    const [lr, lg, lb] = ground(light);
+    expect(Math.max(...ground(dark))).toBeLessThan(60);
+    expect(Math.min(lr!, lg!, lb!)).toBeGreaterThan(200);
+    // The ice-blue medal leaves its blue in both grounds.
+    expect(db!).toBeGreaterThan(dr!);
+    expect(lb!).toBeGreaterThanOrEqual(lr!);
+  });
+
   it("leaves out what is not known and escapes what it prints", () => {
-    const svg = renderAchievementShareSvg({ ...base, name: "Fish & <chips>", day: null, rarity: null, medalDataUrl: null });
+    const svg = renderAchievementShareSvg({ ...base, name: "Fish & <chips>", day: null, figure: null, rarity: null, medalDataUrl: null });
     expect(svg).toContain("Fish &amp; &lt;chips&gt;");
     expect(svg).not.toContain("Drifty users");
     expect(svg).not.toContain("data:image/webp");
   });
 });
+

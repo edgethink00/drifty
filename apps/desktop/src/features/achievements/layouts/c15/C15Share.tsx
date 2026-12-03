@@ -7,14 +7,20 @@ import { buildShareComposerUrl } from "../../../share/shareCardSocial";
 import { achievementBadgeStage, achievementBadgeUrl } from "../../achievementBadge";
 import { achievementCondition, achievementDay, achievementName, formatAchievementDay, shownRarity } from "../../achievementCopy";
 import { formatRarityPercent } from "../../achievementRarity";
-import { ACHIEVEMENT_SHARE_SIZE, imageDataUrl, renderAchievementShareSvg } from "../../achievementShareCard";
+import { ACHIEVEMENT_SHARE_SIZE, imageDataUrl, renderAchievementShareSvg, type AchievementShareTheme } from "../../achievementShareCard";
+import { mutedBadgeHex } from "../../render3d/palette";
 import type { AchievementItem } from "../../useAchievements";
-import { dayFigure } from "./c15Copy";
+import { dayFigure, RARE_BELOW_PERCENT } from "./c15Copy";
 
 type Action = "copy" | "save" | "x";
 
 /** How long a finished action keeps its done label. */
 const DONE_MS = 2200;
+
+/** The image takes the app's theme, so it looks like the card it came from. */
+function appTheme(): AchievementShareTheme {
+  return typeof document !== "undefined" && document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
 
 /**
  * The card turned over to share it: the image as it will post, then copy,
@@ -42,21 +48,24 @@ export function C15Share({ item, onBack, onShared }: { readonly item: Achievemen
   }, [done]);
 
   const name = achievementName(item, t);
+  const theme = appTheme();
   const svg = useMemo(() => {
     if (medal === undefined) return null;
     const day = achievementDay(item);
-    const figure = day ? dayFigure(item, item.historyFacts?.[day], t, effectiveLanguage) : null;
     const rarity = shownRarity(item);
     return renderAchievementShareSvg({
       eyebrow: t("achievements.dialog.eyebrow"),
       name,
       condition: achievementCondition(item, t),
-      day: day ? [formatAchievementDay(day, effectiveLanguage), figure].filter(Boolean).join(" · ") : null,
-      rarity: rarity ? t("achievements.c15.share.rarity", { percent: formatRarityPercent(rarity.percent, effectiveLanguage) }) : null,
+      day: day ? formatAchievementDay(day, effectiveLanguage) : null,
+      figure: day ? dayFigure(item, item.historyFacts?.[day], t, effectiveLanguage) : null,
+      rarity: rarity ? { figure: formatRarityPercent(rarity.percent, effectiveLanguage) + "%", caption: t("achievements.c15.share.rarity"), notable: rarity.percent < RARE_BELOW_PERCENT } : null,
       medalDataUrl: medal,
+      tint: mutedBadgeHex(id),
+      theme,
       language: effectiveLanguage,
     });
-  }, [effectiveLanguage, item, medal, name, t]);
+  }, [effectiveLanguage, id, item, medal, name, t, theme]);
 
   const { width, height } = ACHIEVEMENT_SHARE_SIZE;
   // Each action keeps its button's footprint: busy, then a done label for a moment; a failure says so under the buttons.
@@ -94,7 +103,7 @@ export function C15Share({ item, onBack, onShared }: { readonly item: Achievemen
     <div className="c15-share">
       <button type="button" className="c15-share__back" onClick={onBack}><span aria-hidden="true">‹ </span>{t("achievements.c15.share.back")}</button>
       <h2 className="c15-share__title">{t("achievements.c15.share.title")}</h2>
-      <div className="c15-share__preview">
+      <div className="c15-share__preview" data-theme={theme}>
         {svg ? <img src={shareCardSvgDataUrl(svg)} alt={t("achievements.c15.share.alt", { name })} draggable={false} /> : null}
       </div>
       <div className="c15-card__actions c15-share__actions">
