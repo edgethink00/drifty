@@ -60,6 +60,20 @@ describe("pet accessories on the cat", () => {
     expect(container.querySelector(".pet-mode-cat__accessory")).toBeNull();
   });
 
+  it("keeps glasses above an expression's redrawn face so the eyes stay behind the lenses", () => {
+    const { container } = render(<PetModeCat phase="happy" facing="right" pawFrame={0} accessory="jazz-sunglasses" publishHitRegion={false} />);
+    const glasses = container.querySelector(".pet-mode-cat__face-accessory [data-accessory='jazz-sunglasses']");
+    expect(glasses).not.toBeNull();
+    // Drawn after the expression, outside the body layer it would otherwise sit under.
+    expect(glasses?.closest(".pet-mode-cat__motion")).toBeNull();
+    const expression = container.querySelector(".pet-mode-cat__expression");
+    expect(expression).not.toBeNull();
+    expect(expression!.compareDocumentPosition(glasses!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A hat stays in the body layer.
+    const hat = render(<PetModeCat phase="happy" facing="right" pawFrame={0} accessory="santa-hat" publishHitRegion={false} />).container;
+    expect(hat.querySelector(".pet-mode-cat__motion [data-accessory='santa-hat']")).not.toBeNull();
+  });
+
   it("keeps the held and resting layers' items on their own timelines while dragging", () => {
     const { container } = render(<PetModeCat phase="drag" facing="right" pawFrame={0} accessory="santa-hat" dragPickupPose="sit" publishHitRegion={false} />);
     expect(container.querySelector(".pet-mode-cat__drag-pending-rest [data-accessory-frame]")?.getAttribute("data-accessory-frame"))

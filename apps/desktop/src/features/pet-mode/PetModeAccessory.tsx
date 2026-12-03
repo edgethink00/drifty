@@ -56,7 +56,13 @@ export type PetAccessoryPlacement = {
   readonly frames: Readonly<Record<string, PetAccessoryFrame>>;
 };
 
-export type PetAccessorySlot = "head" | "body";
+/**
+ * head: rides the head (and the walking head's own swing).
+ * face: like head, but also drawn above the redrawn face of an expression
+ *   (blink, happy, drowsy) so the eyes stay behind the glasses.
+ * body: stays with the torso while the walking head turns.
+ */
+export type PetAccessorySlot = "head" | "face" | "body";
 
 export const PET_ACCESSORY_PLACEMENTS: Readonly<Record<PetAccessoryId, PetAccessoryPlacement>> = {
   "santa-hat": santaHatPlacement,

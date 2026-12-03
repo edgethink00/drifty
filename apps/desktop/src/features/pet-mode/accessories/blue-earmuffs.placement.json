@@ -9,12 +9,12 @@
   "height": 26
  },
  "sprites": {
-  "front": {
-   "href": "/pet-mode/accessories/blue-earmuffs/front.png",
-   "x": 86.0,
-   "y": 54.0,
-   "width": 40,
-   "height": 26
+  "sleep": {
+   "href": "/pet-mode/accessories/blue-earmuffs/sleep.png",
+   "x": 89.0,
+   "y": 78.0,
+   "width": 37,
+   "height": 18
   }
  },
  "frames": {
@@ -1000,14 +1000,14 @@
   },
   "sleep": {
    "m": [
-    1.1277,
-    -0.0627,
-    0.0627,
-    1.1277,
-    -40.4774,
-    -30.7608
+    1.0,
+    0.0,
+    0.0,
+    1.0,
+    -23.3906,
+    -46.1875
    ],
-   "sprite": "front"
+   "sprite": "sleep"
   },
   "sit:d-lifted-tail-live": {
    "m": [
