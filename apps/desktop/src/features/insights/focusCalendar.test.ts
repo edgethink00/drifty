@@ -33,6 +33,17 @@ describe("focus calendar", () => {
     const days = buildFocusCalendar([segment("2026-09-08T03:00:00", "2026-09-09T05:00:00")], "2026-09-08", "2026-09-09", undefined, 240);
     expect(days.map(day => day.focusSeconds)).toEqual([24 * 3600, 3600]);
   });
+  it("keeps both sides of the boundary when records on the same civil date are out of order", () => {
+    const afterBoundary = segment("2026-09-09T06:00:00", "2026-09-09T06:30:00", "drift");
+    const acrossBoundary = segment("2026-09-09T03:45:00", "2026-09-09T04:15:00");
+    const beforeBoundary = segment("2026-09-09T03:00:00", "2026-09-09T03:15:00");
+    const days = buildFocusCalendar([afterBoundary, acrossBoundary, beforeBoundary], "2026-09-08", "2026-09-09", undefined, 240);
+    expect(days.map(day => [day.trackedSeconds, day.focusSeconds])).toEqual([[1800, 1800], [2700, 900]]);
+
+    const corrected = { ...acrossBoundary, classification: afterBoundary.classification };
+    const remaining = buildFocusCalendar([afterBoundary, corrected], "2026-09-08", "2026-09-09", undefined, 240);
+    expect(remaining.map(day => [day.trackedSeconds, day.focusSeconds])).toEqual([[900, 0], [2700, 0]]);
+  });
   it("preserves the recorded duration of a newly sampled point", () => {
     const point = { ...segment("2026-09-09T09:00:00", "2026-09-09T09:00:00"), durationSeconds: 30 };
     expect(buildFocusCalendar([point], "2026-09-09", "2026-09-09")[0].focusSeconds).toBe(30);
