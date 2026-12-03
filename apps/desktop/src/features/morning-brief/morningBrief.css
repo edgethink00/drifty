@@ -2761,6 +2761,86 @@
 }
 
 
+/* ---- Glass candidates (dev review, ?briefBg=) ----
+   Like Recall, the sheet is the window's own glass: while it is open the Calendar beneath is
+   hidden, so the desktop shows through the same material as the sidebar. The sheet adds only
+   a tint of the panel colour (no new hue and no CSS blur, which the native window supplies),
+   and the blocks inside are that glass a step clearer (--surface) or a step deeper
+   (--surface-strong). frost is the other kind: glass over the Calendar itself. */
+.app-shell:has(.morning-brief[data-frame="cover"]:is([data-bg="veil"], [data-bg="vivid"], [data-bg="tone"], [data-bg="pane"], [data-bg="deep"])) .content {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.morning-brief[data-frame="cover"]:is([data-bg="veil"], [data-bg="vivid"], [data-bg="tone"], [data-bg="pane"], [data-bg="deep"], [data-bg="frost"]) {
+  --brief-morning: transparent;
+  --brief-glass-sheet: color-mix(in srgb, var(--brief-panel) 56%, transparent);
+  --brief-glass-edge: color-mix(in srgb, white 55%, transparent);
+  --surface: color-mix(in srgb, white 52%, transparent);
+  --surface-strong: color-mix(in srgb, white 30%, transparent);
+}
+
+.morning-brief[data-frame="cover"][data-bg="vivid"] { --brief-glass-sheet: color-mix(in srgb, var(--brief-panel) 46%, transparent); }
+.morning-brief[data-frame="cover"][data-bg="deep"] { --brief-glass-sheet: color-mix(in srgb, var(--brief-panel) 64%, transparent); --surface: color-mix(in srgb, white 66%, transparent); --surface-strong: color-mix(in srgb, white 26%, transparent); }
+.morning-brief[data-frame="cover"][data-bg="tone"] { --brief-glass-sheet: color-mix(in srgb, var(--brief-panel) 44%, transparent); --surface: color-mix(in srgb, white 74%, transparent); --surface-strong: color-mix(in srgb, var(--brief-panel) 34%, transparent); }
+.morning-brief[data-frame="cover"][data-bg="pane"] { --brief-glass-sheet: color-mix(in srgb, var(--brief-panel) 22%, transparent); --surface: color-mix(in srgb, white 66%, transparent); --surface-strong: color-mix(in srgb, white 40%, transparent); }
+.morning-brief[data-frame="cover"][data-bg="frost"] { --brief-glass-sheet: color-mix(in srgb, var(--brief-panel) 72%, transparent); }
+
+/* vivid thins the window's own tint on the content side, so more of the desktop shows. */
+.app-shell:has(.morning-brief[data-frame="cover"][data-bg="vivid"]) {
+  background: linear-gradient(to right, var(--shell-glass-bg) var(--sidebar-expanded-width), color-mix(in srgb, var(--brief-panel, var(--surface)) 50%, transparent) var(--sidebar-expanded-width));
+}
+
+:root[data-theme="dark"] .morning-brief[data-frame="cover"]:is([data-bg="veil"], [data-bg="vivid"], [data-bg="tone"], [data-bg="pane"], [data-bg="deep"], [data-bg="frost"]) {
+  --brief-glass-sheet: color-mix(in srgb, var(--canvas) 56%, transparent);
+  --brief-glass-edge: color-mix(in srgb, white 10%, transparent);
+  --surface: color-mix(in srgb, white 8%, transparent);
+  --surface-strong: color-mix(in srgb, white 4%, transparent);
+}
+
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="vivid"] { --brief-glass-sheet: color-mix(in srgb, var(--canvas) 50%, transparent); }
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="deep"] { --brief-glass-sheet: color-mix(in srgb, var(--canvas) 66%, transparent); --surface-strong: color-mix(in srgb, white 5%, transparent); }
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="tone"] { --brief-glass-sheet: color-mix(in srgb, var(--canvas) 46%, transparent); --surface: color-mix(in srgb, var(--canvas) 55%, transparent); --surface-strong: color-mix(in srgb, var(--canvas) 30%, transparent); }
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="pane"] { --brief-glass-sheet: color-mix(in srgb, var(--canvas) 30%, transparent); --surface: color-mix(in srgb, white 9%, transparent); --surface-strong: color-mix(in srgb, white 5%, transparent); }
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="frost"] { --brief-glass-sheet: color-mix(in srgb, var(--canvas) 78%, transparent); }
+:root[data-theme="dark"] .app-shell:has(.morning-brief[data-frame="cover"][data-bg="vivid"]) {
+  background: linear-gradient(to right, var(--shell-glass-bg) var(--sidebar-expanded-width), color-mix(in srgb, var(--canvas) 46%, transparent) var(--sidebar-expanded-width));
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"]:is([data-bg="veil"], [data-bg="vivid"], [data-bg="tone"], [data-bg="pane"], [data-bg="deep"], [data-bg="frost"]) {
+  border-color: var(--brief-glass-edge);
+  background: var(--brief-glass-sheet);
+  box-shadow: inset 0 1px 0 var(--brief-glass-edge);
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"][data-bg="frost"] {
+  -webkit-backdrop-filter: blur(48px) saturate(140%);
+  backdrop-filter: blur(48px) saturate(140%);
+}
+
+.morning-brief[data-frame="cover"]:is([data-bg="veil"], [data-bg="vivid"], [data-bg="tone"], [data-bg="pane"], [data-bg="deep"], [data-bg="frost"]) :is(.mb-drawer__list > li[data-open], .morning-brief__prompt, .v2-df__table, .mb-strip__pin) {
+  box-shadow: inset 0 0 0 1px var(--brief-glass-edge);
+}
+
+/* pane: the list and the strip sit on frosted panes, as Recall groups its snapshots. */
+.morning-brief[data-frame="cover"][data-bg="pane"] .mb-list .mb-drawer__list,
+.morning-brief[data-frame="cover"][data-bg="pane"] .mb-strip {
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--brief-panel) 52%, transparent);
+  box-shadow: inset 0 0 0 1px var(--brief-glass-edge);
+}
+
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="pane"] .mb-list .mb-drawer__list,
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="pane"] .mb-strip {
+  background: color-mix(in srgb, var(--canvas) 48%, transparent);
+}
+
+.morning-brief[data-frame="cover"][data-bg="pane"] .mb-list > .mb-strip {
+  margin: 0 auto var(--space-3);
+  padding-top: var(--space-4);
+}
+
+
 /* ---- Yesterday's strip: the day in category colours, items pinned where they stopped ---- */
 .mb-strip {
   display: grid;
