@@ -449,6 +449,26 @@ class TrackerDatabaseTests(unittest.TestCase):
 
         self.assertEqual([item["windowTitle"] for item in page["items"]], ["Project board"])
 
+    def test_search_timeline_page_keeps_mixed_case_and_localized_matching(self) -> None:
+        self._insert_activity_segment(0, app_name="Editor", window_title="UPPERCASE 한글")
+        self._insert_activity_segment(1, app_name="Editor", window_title="UPPERCASE 日本語")
+
+        page = self.database.search_timeline_page("UpPeRcAsE 한글 editor")
+
+        self.assertEqual([item["windowTitle"] for item in page["items"]], ["UPPERCASE 한글"])
+
+    def test_search_timeline_page_keeps_ascii_matching_with_case_sensitive_like(self) -> None:
+        conn = self.database.connect()
+        conn.execute("PRAGMA case_sensitive_like = ON")
+        if conn.execute("SELECT 'a' LIKE 'A'").fetchone()[0]:
+            self.skipTest("SQLite build does not support case_sensitive_like")
+
+        self._insert_activity_segment(0, window_title="UPPERCASE")
+
+        page = self.database.search_timeline_page("uppercase")
+
+        self.assertEqual([item["windowTitle"] for item in page["items"]], ["UPPERCASE"])
+
     def test_search_timeline_page_treats_like_wildcards_as_literals(self) -> None:
         self._insert_activity_segment(0, window_title="Budget 100%_done")
         self._insert_activity_segment(1, window_title="Budget 100xxdone")

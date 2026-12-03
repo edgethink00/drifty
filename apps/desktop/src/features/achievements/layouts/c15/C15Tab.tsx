@@ -7,7 +7,7 @@ import { reportAchievementDetailOpened } from "../../achievementAnalytics";
 import type { AlmostThereEntry } from "../../achievementCollection";
 import { achievementName } from "../../achievementCopy";
 import { progressNote } from "../../achievementProgress";
-import { achievementRowParts } from "../../achievementRows";
+import { achievementRowParts, earnedTiles } from "../../achievementRows";
 import type { AchievementItem } from "../../useAchievements";
 import type { AppMilestoneItem } from "../../appMilestones";
 import type { AchievementLayoutTabProps } from "../types";
@@ -121,7 +121,8 @@ function HiddenTile({ items, onOpen }: { readonly items: readonly AchievementIte
 /**
  * Insights › Achievements: up to three goals under way lead with their bars,
  * then the medals as a grid in two parts, earned (new since the last visit
- * first, then most often) and not yet (furthest along first, then the hidden
+ * first, then rarest first, app medals placed by their step, a drifting day
+ * and very long hours last) and not yet (furthest along first, then the hidden
  * ones, as one medal when several are left). Each opens its popup.
  */
 export function C15Tab({ model }: AchievementLayoutTabProps) {
@@ -129,11 +130,11 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
   const { status, items, failedEmpty, choose, isNew, onOpenDay, onRetry, apps, appIcons } = model;
   // Focus with apps joins the achievements: one app's next step among the goals under way, each app's highest step among the earned medals.
   const appGoal = closestAppGoal(apps);
-  const appTiles = apps.filter((item) => item.tier !== null);
   const parts = useMemo(
-    () => achievementRowParts(items, { almost: C15_GOALS_SHOWN - (appGoal ? 1 : 0), earned: "most" }),
+    () => achievementRowParts(items, { almost: C15_GOALS_SHOWN - (appGoal ? 1 : 0), earned: "rarest" }),
     [appGoal, items],
   );
+  const earned = useMemo(() => earnedTiles(parts.earned, apps), [parts.earned, apps]);
   const [popupId, setPopupId] = useState<AchievementId | null>(null);
   const [appPopupKey, setAppPopupKey] = useState<string | null>(null);
   const appPopup = appPopupKey ? apps.find((item) => item.source.key === appPopupKey) ?? null : null;
@@ -148,7 +149,8 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
   const popupItem = popupId ? items.find((item) => item.definition.id === popupId) ?? null : null;
   const tile = (item: AchievementItem) => <Tile key={item.definition.id} item={item} isNew={isNew(item)} onOpen={open} />;
   // What the card announced, or what arrived quietly, leads the earned medals so the visit starts with it.
-  const earned = [...parts.earned.filter(isNew), ...parts.earned.filter((item) => !isNew(item))];
+  const isNewEntry = (entry: (typeof earned)[number]) => entry.kind === "achievement" && isNew(entry.item);
+  const earnedShown = [...earned.filter(isNewEntry), ...earned.filter((entry) => !isNewEntry(entry))];
   const hiddenTogether = parts.hidden.length > 1;
   const later = hiddenTogether ? parts.notYet : [...parts.notYet, ...parts.hidden];
 
@@ -178,12 +180,13 @@ export function C15Tab({ model }: AchievementLayoutTabProps) {
         </section>
       ) : null}
 
-      {earned.length > 0 || appTiles.length > 0 ? (
+      {earnedShown.length > 0 ? (
         <section className="c15-part" aria-labelledby="c15-part-earned">
           <h2 id="c15-part-earned" className="c15-part__label">{t("achievements.c15.part.earned")}</h2>
           <ol className="c15-grid">
-            {earned.map(tile)}
-            {appTiles.map((item) => <AppAchievementTile key={item.source.key} item={item} appIcons={appIcons} onOpen={setAppPopupKey} />)}
+            {earnedShown.map((entry) => entry.kind === "achievement"
+              ? tile(entry.item)
+              : <AppAchievementTile key={entry.item.source.key} item={entry.item} appIcons={appIcons} onOpen={setAppPopupKey} />)}
           </ol>
         </section>
       ) : null}
