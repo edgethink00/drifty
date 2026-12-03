@@ -11,6 +11,7 @@ import { localizedCategoryLabel, localizedProductivityLabel } from "../localizat
 import { DEEP_FOCUS_MIN_SECONDS, type HomeBlock, type HomeDayWork, type HomeModel, type HomeWork } from "./homeModel";
 import { formatClock, formatDuration, formatShortDuration, type HomeLang } from "./homeCards";
 import { ItemIcon } from "./homeVoice";
+import { SettingsSelect } from "../settings/SettingsSelect";
 import "./home-ds.css";
 import "./home-f7.css";
 import "../dashboard/your-day-rows.css";
@@ -46,12 +47,12 @@ function ScreenStandIn({ work }: { readonly work: HomeWork }) {
   const kind = /code|cursor|xcode|terminal|iterm|warp/.test(app) ? "code" : /figma|sketch|framer/.test(app) ? "design" : work.siteDomain ? "web" : "doc";
   return (
     <span className={"pk-screen pk-screen--" + kind} aria-hidden="true">
-      <span className="pk-screen__bar"><i /><i /><i /><b>{work.label}</b></span>
+      {kind === "code" || kind === "design" ? <span className="pk-screen__side" /> : null}
       <span className="pk-screen__body">
-        {kind === "code" ? [72, 54, 88, 40, 66, 30, 80, 58, 46].map((width, index) => <span key={index} className="pk-screen__code" style={{ width: width + "%", marginLeft: (index % 3) * 8 + "%" }} />) : null}
-        {kind === "design" ? <><span className="pk-screen__frame" /><span className="pk-screen__frame pk-screen__frame--b" /><span className="pk-screen__panel" /></> : null}
-        {kind === "web" ? <><span className="pk-screen__hero" /><span className="pk-screen__line" /><span className="pk-screen__line pk-screen__line--s" /><span className="pk-screen__tiles"><i /><i /><i /></span></> : null}
-        {kind === "doc" ? <><span className="pk-screen__title" /><span className="pk-screen__line" /><span className="pk-screen__line" /><span className="pk-screen__line pk-screen__line--s" /><span className="pk-screen__line" /></> : null}
+        {kind === "code" ? [62, 44, 70, 36, 58, 28, 66].map((width, index) => <span key={index} className="pk-screen__line" style={{ width: width + "%", marginLeft: (index % 3) * 6 + "%" }} />) : null}
+        {kind === "design" ? <span className="pk-screen__frames"><i /><i /></span> : null}
+        {kind === "web" ? <><span className="pk-screen__hero" /><span className="pk-screen__line" style={{ width: "70%" }} /><span className="pk-screen__line" style={{ width: "48%" }} /></> : null}
+        {kind === "doc" ? <><span className="pk-screen__line pk-screen__line--title" style={{ width: "46%" }} /><span className="pk-screen__line" style={{ width: "88%" }} /><span className="pk-screen__line" style={{ width: "80%" }} /><span className="pk-screen__line" style={{ width: "62%" }} /></> : null}
       </span>
     </span>
   );
@@ -103,12 +104,13 @@ function WorkCard({ work, day, model, lang, appIcons, bottom, onOpen }: { readon
   );
 }
 
-function Head({ title, link, onLink }: { readonly title: string; readonly link?: string; readonly onLink?: () => void }) {
+/** The compact charts' head (title left, its one figure right), as Your Day's breakdown sets it. */
+function Head({ title, value }: { readonly title: string; readonly value?: string }) {
   return (
-    <div className="pk-head">
-      <span className="insight-section__label">{title}</span>
-      {link ? <button type="button" className="pk-link" onClick={onLink}>{link} →</button> : null}
-    </div>
+    <span className="flow-compact-split-chart__head pk-head2">
+      <span className="label-mono">{title}</span>
+      {value ? <strong>{value}</strong> : null}
+    </span>
   );
 }
 
@@ -130,15 +132,15 @@ function FigureBlocks({ model, lang, appIcons, onOpenDay, onOpenWeek }: { readon
         <CompactRingChart title={L(lang, "오늘 생산성", "Productivity today")} entries={buildProductivityRingEntries(productivity).map((entry) => ({ ...entry, label: localizedProductivityLabel(entry.key as "focus" | "neutral" | "drift", t) }))} totalSeconds={model.now.focus}
           centerPercent={buildProductivityCenterPercent(productivity)} flowBlocks={[]} appIcons={appIcons} getAppBreakdown={() => []} />
       </section>
-      <section className="pk-fig" aria-label={L(lang, "목표와 집중 품질", "Goal and focus quality")}>
-        <Head title={L(lang, "목표와 집중 품질", "Goal and quality")} link={L(lang, "오늘", "Today")} onLink={onOpenDay} />
-        <div className="pk-metrics">
-          <div className="h7-metric"><Dial ratio={goal} /><span className="h7-metric__text"><span className="h7-name">{L(lang, "목표", "Goal")}</span><span className="h7-sub">{remaining > 0 ? L(lang, formatDuration(remaining, lang) + " 남음", formatDuration(remaining, lang) + " to go") : L(lang, "달성", "Met")}</span></span><span className="h7-figure">{Math.round(goal * 100)}%</span></div>
-          <div className="h7-metric"><Dial ratio={quality} /><span className="h7-metric__text"><span className="h7-name">{L(lang, "집중 품질", "Focus quality")}</span><span className="h7-sub">{qualityReady && longest ? L(lang, "가장 긴 집중 " + formatDuration(longest.seconds, lang), "Longest " + formatDuration(longest.seconds, lang)) : L(lang, "25분 넘게 집중하면 보여요", "After 25 minutes")}</span></span><span className="h7-figure">{qualityReady ? Math.round(quality * 100) + "%" : "\u2014"}</span></div>
-        </div>
-      </section>
+      <button type="button" className="pk-fig pk-fig--btn" aria-label={L(lang, "목표와 집중 품질", "Goal and focus quality")} onClick={onOpenDay}>
+        <Head title={L(lang, "목표와 집중 품질", "Goal and focus quality")} value={L(lang, "목표 ", "Goal ") + formatDuration(model.goalSeconds, lang)} />
+        <span className="pk-metrics">
+          <span className="h7-metric"><Dial ratio={goal} /><span className="h7-metric__text"><span className="h7-name">{L(lang, "목표", "Goal")}</span><span className="h7-sub">{remaining > 0 ? L(lang, formatDuration(remaining, lang) + " 남음", formatDuration(remaining, lang) + " to go") : L(lang, "달성", "Met")}</span></span><span className="h7-figure">{Math.round(goal * 100)}%</span></span>
+          <span className="h7-metric"><Dial ratio={quality} /><span className="h7-metric__text"><span className="h7-name">{L(lang, "집중 품질", "Focus quality")}</span><span className="h7-sub">{qualityReady && longest ? L(lang, "가장 긴 집중 " + formatDuration(longest.seconds, lang), "Longest " + formatDuration(longest.seconds, lang)) : L(lang, "25분 넘게 집중하면 보여요", "After 25 minutes")}</span></span><span className="h7-figure">{qualityReady ? Math.round(quality * 100) + "%" : "\u2014"}</span></span>
+        </span>
+      </button>
       <button type="button" className="pk-fig pk-fig--btn" onClick={onOpenWeek}>
-        <span className="pk-head"><span className="insight-section__label">{L(lang, "최근 7일 집중", "Focus, last 7 days")}</span><span className="pk-meta">{L(lang, model.goalMetDays + "일 달성", "Met " + model.goalMetDays)}</span></span>
+        <span className="flow-compact-split-chart__head pk-head2"><span className="label-mono">{L(lang, "최근 7일 집중", "Focus, last 7 days")}</span><strong>{L(lang, model.goalMetDays + "일 달성", "Met on " + model.goalMetDays)}</strong></span>
         <span className="wt-plot h7-plot pk-plot">
           <span className="wt-grid h7-plot__grid" aria-hidden="true"><span className="wt-gridline" style={{ top: (1 - model.goalSeconds / top) * 100 + "%" }} /></span>
           <span className="wt-cols">
@@ -168,13 +170,10 @@ export function PickupHome({ concept, model, lang, appIcons, onOpenDay, onOpenWe
   // The day's figures first (owner review 2026-12-03), the work to pick up under them.
   return (
     <div className="page hf pk pk2">
-      <div className="pg-head pk2__head">
-        <h1>{greeting(model, lang)}</h1>
-        <p className="pk2__sub">{L(lang, "지금까지의 하루와 이어서 할 일이에요.", "The day so far, and where you left off.")}</p>
-      </div>
+      <div className="pg-head"><h1>{greeting(model, lang)}</h1></div>
       <FigureBlocks model={model} lang={lang} appIcons={appIcons} onOpenDay={onOpenDay} onOpenWeek={onOpenWeek} />
       <section className="pk-sec" aria-label={L(lang, "이어서 하기", "Pick up")}>
-        <Head title={isToday ? L(lang, "이어서 하기", "Pick up where you left off") : L(lang, "어제 하던 일", "Yesterday's work")} link={L(lang, "캘린더에서 보기", "Open Calendar")} onLink={onOpenDay} />
+        <div className="pk-sechead"><span className="insight-section__label">{isToday ? L(lang, "이어서 하기", "Pick up where you left off") : L(lang, "어제 하던 일", "Yesterday's work")}</span><button type="button" className="pk-link" onClick={onOpenDay}>{L(lang, "캘린더에서 보기 →", "Open Calendar →")}</button></div>
         <div className="pk-row3">
           {day.cards.slice(0, 3).map((card) => <WorkCard key={card.id} work={card} day={day} model={model} lang={lang} appIcons={appIcons} bottom={bottom} onOpen={onOpenDay} />)}
         </div>
@@ -210,16 +209,16 @@ export function TimingHome({ variant, model, lang, appIcons, phone, phoneYesterd
   const showMac = device !== "phone";
   const showPhone = device !== "mac" && phoneBlocks.length > 0;
   const total = (showMac ? macSeconds : 0) + (showPhone ? phoneSeconds : 0);
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
   const top = Math.max(1, ...day.tree.map((category) => category.seconds));
 
   const tree = (
     <ul>
       {day.tree.map((category) => {
-        const open = !closed[category.category];
+        const open = openMap[category.category] ?? category.seconds >= 10 * 60;
         return (
           <li key={category.category}>
-            <button type="button" className="pk-row pk-row--cat" aria-expanded={open} onClick={() => setClosed((current) => ({ ...current, [category.category]: open }))}>
+            <button type="button" className="pk-row pk-row--cat" aria-expanded={open} onClick={() => setOpenMap((current) => ({ ...current, [category.category]: !open }))}>
               <span className="pk-row__dur">{formatDuration(category.seconds, lang)}</span>
               <span className={"pk-chev" + (open ? " is-open" : "")} aria-hidden="true" />
               <i className="pk-row__dot" style={{ background: CATEGORY_COLORS[category.category] }} />
@@ -228,7 +227,7 @@ export function TimingHome({ variant, model, lang, appIcons, phone, phoneYesterd
             </button>
             {open ? (
               <ul>
-                {category.apps.slice(0, 3).map((app) => (
+                {category.apps.slice(0, 2).map((app) => (
                   <li key={app.item.id}>
                     <span className="pk-row pk-row--app"><span className="pk-row__dur">{formatDuration(app.seconds, lang)}</span><ItemIcon item={app.item} appIcons={appIcons} /><span className="pk-row__name">{app.item.label}</span>{app.titles[0] ? <span className="pk-row__hint">{app.titles[0].label}</span> : null}</span>
                   </li>
@@ -251,17 +250,21 @@ export function TimingHome({ variant, model, lang, appIcons, phone, phoneYesterd
 
   return (
     <div className="page hf pk pk--t">
-      <div className="pg-head pk-thead">
-        <h1>{dayKey === "today" ? L(lang, "오늘 ", "Today, ") : L(lang, "어제 ", "Yesterday, ")}<span className="pk-thead__figure">{formatDuration(total, lang)}</span></h1>
-        <span className="pk-thead__split">
-          <span><MacGlyph />{L(lang, "이 Mac", "This Mac")} <b>{formatDuration(macSeconds, lang)}</b></span>
-          {phoneBlocks.length > 0 ? <span><PhoneGlyph />iPhone <b>{formatDuration(phoneSeconds, lang)}</b></span> : null}
-        </span>
-        <div className="seg" role="group" aria-label={L(lang, "기기", "Device")}>
-          {(["all", "mac", "phone"] as const).map((key) => <button key={key} type="button" aria-pressed={device === key} className={device === key ? "on" : undefined} onClick={() => setDevice(key)}>{key === "all" ? L(lang, "모든 기기", "All") : key === "mac" ? L(lang, "이 Mac", "Mac") : "iPhone"}</button>)}
-        </div>
-        <div className="seg" role="group" aria-label={L(lang, "보는 날", "Day")}>
-          {(["today", "yesterday"] as const).map((key) => <button key={key} type="button" aria-pressed={dayKey === key} className={dayKey === key ? "on" : undefined} onClick={() => setDayKey(key)}>{key === "today" ? L(lang, "오늘", "Today") : L(lang, "어제", "Yesterday")}</button>)}
+      <div className="pg-head dashboard-page-head dashboard-page-head--today pk-thead">
+        <div className="dashboard-page-head__row">
+          <div className="dashboard-page-head__primary">
+            <h1 className="dashboard-page-head__title">
+              <span className="dashboard-page-head__focus-value">{formatDuration(total, lang)}</span>
+              <span className="dashboard-page-head__focus-word">{dayKey === "today" ? L(lang, "오늘 기록했어요", "recorded today") : L(lang, "어제 기록했어요", "recorded yesterday")}</span>
+            </h1>
+          </div>
+          <div className="dashboard-page-head__side dashboard-page-head__side--period-toggle dashboard-page-head__side--device-select">
+            <SettingsSelect<DeviceKey> ariaLabel={L(lang, "기기", "Device")} className="dashboard-device-select" triggerVariant="header-action" value={device} placement="below"
+              options={[{ value: "all", label: L(lang, "모든 기기", "All devices") }, { value: "mac", label: L(lang, "이 Mac", "This Mac") }, { value: "phone", label: "iPhone" }]} onChange={setDevice} />
+            <div className="seg" role="group" aria-label={L(lang, "보는 날", "Day")}>
+              {(["today", "yesterday"] as const).map((key) => <button key={key} type="button" aria-pressed={dayKey === key} className={dayKey === key ? "on" : undefined} onClick={() => setDayKey(key)}>{key === "today" ? L(lang, "오늘", "Today") : L(lang, "어제", "Yesterday")}</button>)}
+            </div>
+          </div>
         </div>
       </div>
       <div className="pk-tgrid">
@@ -321,7 +324,7 @@ function Lanes({ day, model, lang, appIcons, phone, mac, lanes, onOpen }: { read
   };
   return (
     <div className={"pk-tl your-day-rows flow-chart-card" + (phoneLane ? " pk-tl--lanes" : "")} aria-label={L(lang, "하루 흐름", "The day")}>
-      {phoneLane ? <div className="pk-tl__lanehead"><span><MacGlyph />Mac</span><span><PhoneGlyph />iPhone</span></div> : null}
+      {phoneLane ? <div className="pk-tl__lanehead"><span><MacGlyph />Mac <b>{formatDuration(day.tracked, lang)}</b></span><span><PhoneGlyph />iPhone <b>{formatDuration(phone.reduce((total, block) => total + (block.endMs - block.startMs) / 1000, 0), lang)}</b></span></div> : null}
       <div ref={ref} className="pk-tl__body">
         {hours.map((at) => <span key={at} className="pk-tl__hour" style={{ top: y(at) }}><span>{new Date(at).getHours()}</span></span>)}
         <div className="your-day-lane your-day-lane--notes pk-tl__lane">

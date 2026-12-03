@@ -11,31 +11,10 @@
 .pk-empty { margin: 0; color: var(--text-soft); font-size: var(--text-sm); }
 
 
-/* The drawn stand-in for a saved screen. */
-.pk-screen { display: flex; flex-direction: column; aspect-ratio: 16 / 10; margin-bottom: var(--space-2); overflow: hidden; border-radius: var(--radius-sm); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
-.pk-screen__bar { display: flex; align-items: center; gap: 3px; flex: none; height: 14px; padding: 0 6px; background: color-mix(in srgb, var(--text) 6%, var(--surface)); }
-.pk-screen__bar i { width: 5px; height: 5px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text) 22%, transparent); }
-.pk-screen__bar b { overflow: hidden; margin-left: var(--space-1); color: var(--text-soft); font-size: var(--text-2xs); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.pk-screen__body { position: relative; flex: 1; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; }
-.pk-screen--code .pk-screen__body { background: color-mix(in srgb, var(--text) 88%, var(--surface)); }
-.pk-screen__code { display: block; height: 4px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--accent) 55%, var(--surface)); opacity: 0.75; }
-.pk-screen__code:nth-child(3n) { background: color-mix(in srgb, var(--category-communication) 70%, var(--surface)); }
-.pk-screen__code:nth-child(4n) { background: color-mix(in srgb, var(--surface) 55%, transparent); }
-.pk-screen--design .pk-screen__body { background: color-mix(in srgb, var(--text) 7%, var(--surface)); }
-.pk-screen__frame { position: absolute; left: 12%; top: 18%; width: 34%; height: 62%; border-radius: var(--radius-xs); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
-.pk-screen__frame--b { left: 52%; width: 26%; }
-.pk-screen__panel { position: absolute; right: 0; top: 0; bottom: 0; width: 14%; background: var(--surface); box-shadow: -1px 0 0 var(--line); }
-.pk-screen__hero { display: block; height: 34%; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--category-entertainment) 30%, var(--surface)); }
-.pk-screen__title { display: block; width: 55%; height: 7px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text) 40%, transparent); }
-.pk-screen__line { display: block; height: 4px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text) 14%, transparent); }
-.pk-screen__line--s { width: 60%; }
-.pk-screen__tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; flex: 1; }
-.pk-screen__tiles i { border-radius: var(--radius-xs); background: color-mix(in srgb, var(--text) 8%, transparent); }
 
 
 
 /* Timing: the tree and the day beside it */
-.pk-thead { display: flex; align-items: center; gap: var(--space-4); }
 .pk-thead h1 { margin: 0; }
 .pk-thead__figure { font-variant-numeric: tabular-nums; }
 .pk-thead__split { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-right: auto; color: var(--text-soft); font-size: var(--text-sm); }
@@ -122,7 +101,6 @@
 .pk-tree { padding-bottom: var(--space-3); }
 
 /* A code editor stays dark in dark mode too. */
-:root[data-theme="dark"] .pk-screen--code .pk-screen__body { background: var(--canvas); }
 
 /* The day in Your Day's lane cards. */
 .pk-tl.flow-chart-card { padding: 0; border: 0; background: none; box-shadow: none; }
@@ -141,3 +119,28 @@
 /* In its own lane the head already says iPhone; the note keeps its swatch and length. */
 .pk-tl__phone.is-lane .your-day-phone-note { grid-template-columns: 14px max-content; justify-content: space-between; }
 .pk-tl__phone.is-lane .your-day-phone-note__label { display: none; }
+
+/* Loop 3 (owner review 2026-12-03): one head form, a quieter screen stand-in, the dashboard's header parts. */
+.pk-head2 { margin-bottom: var(--space-4); }
+.pk-sechead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+.pk-fig .pk-head2 + * { flex: 1; }
+
+/* What a saved screen will be: a plain screenshot-shaped image, no drawn window chrome. */
+.pk-screen { display: flex; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--radius-sm); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.pk-screen__side { flex: 0 0 18%; background: color-mix(in srgb, var(--text) 4%, var(--surface)); box-shadow: 1px 0 0 var(--line); }
+.pk-screen__body { flex: 1; display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 12px 14px; }
+.pk-screen__line { display: block; height: 5px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text) 12%, transparent); }
+.pk-screen--code .pk-screen__line:nth-child(3n + 1) { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+.pk-screen--code .pk-screen__line:nth-child(4n + 2) { background: color-mix(in srgb, var(--category-communication) 40%, transparent); }
+.pk-screen__line--title { height: 8px; background: color-mix(in srgb, var(--text) 30%, transparent); margin-bottom: 4px; }
+.pk-screen__hero { display: block; height: 42%; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--text) 7%, transparent); margin-bottom: 4px; }
+.pk-screen__frames { flex: 1; display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; padding: 8px 4px; }
+.pk-screen__frames i { border-radius: var(--radius-xs); background: color-mix(in srgb, var(--text) 4%, var(--surface)); box-shadow: inset 0 0 0 1px var(--line); }
+.pk-card2--bleed .pk-screen { box-shadow: inset 0 -1px 0 var(--line); }
+
+.pk-tl__lanehead b { margin-left: var(--space-1); color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.pk-thead .dashboard-page-head__side { display: flex; align-items: center; gap: var(--space-2); }
+/* Lane head: two labels over their lanes, figures in the soft ink. */
+.pk-tl__lanehead { margin-top: 0; }
+.pk-tl__lanehead b { color: var(--text-soft); font-weight: 400; }
+.pk-tside .pk-head { margin-bottom: var(--space-2); }
