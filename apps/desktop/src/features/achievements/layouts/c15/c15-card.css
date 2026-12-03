@@ -259,14 +259,7 @@
 /* On the dark theme the image matches the sheet; a hairline keeps its edge. */
 :root[data-theme="dark"] :where(.achievement-unlock[data-layout="c15"]) .c15-share__preview { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1); }
 
-:where(.achievement-unlock[data-layout="c15"]) .c15-share__status {
-  min-height: 1.4em;
-  margin: var(--space-2) 0 calc(-1 * var(--space-2));
-  color: var(--danger, var(--text));
-  font-size: var(--type-caption-size);
-  line-height: 1.4;
-  text-align: center;
-}
+:where(.achievement-unlock[data-layout="c15"]) .c15-share__title[data-failed="true"] { color: var(--danger, var(--text)); font-weight: 500; }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-share__actions { margin-top: var(--space-4); }
 :where(.achievement-unlock[data-layout="c15"]) .c15-share__more { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }

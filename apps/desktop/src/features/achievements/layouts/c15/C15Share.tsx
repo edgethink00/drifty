@@ -102,7 +102,9 @@ export function C15Share({ item, onBack, onShared }: { readonly item: Achievemen
   return (
     <div className="c15-share">
       <button type="button" className="c15-share__back" onClick={onBack}><span aria-hidden="true">‹ </span>{t("achievements.c15.share.back")}</button>
-      <h2 className="c15-share__title">{t("achievements.c15.share.title")}</h2>
+      {/* A failure takes the title's place, a slot the sheet already has, so nothing below moves. */}
+      <h2 className="c15-share__title" data-failed={failed ? "true" : undefined}>{failed ? t("achievements.c15.share.failed") : t("achievements.c15.share.title")}</h2>
+      <p className="c15-sr" role="status">{failed ? t("achievements.c15.share.failed") : null}</p>
       <div className="c15-share__preview" data-theme={theme}>
         {svg ? <img src={shareCardSvgDataUrl(svg)} alt={t("achievements.c15.share.alt", { name })} draggable={false} /> : null}
       </div>
@@ -113,7 +115,6 @@ export function C15Share({ item, onBack, onShared }: { readonly item: Achievemen
           <button type="button" className="modal-btn modal-btn--secondary" disabled={!svg || busy !== null} onClick={post}>{label("x")}</button>
         </div>
       </div>
-      <p className="c15-share__status" role="status">{failed ? t("achievements.c15.share.failed") : null}</p>
     </div>
   );
 }

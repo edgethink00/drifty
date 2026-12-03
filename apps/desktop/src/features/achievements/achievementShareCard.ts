@@ -110,10 +110,13 @@ export function renderAchievementShareSvg(content: AchievementShareContent): str
   const gold = dark ? "#e6c27a" : "#8a6a2f";
 
   // The words, laid out first so the block can be centred on the medal.
-  const nameSize = Math.max(50, Math.min(64, COLUMN.width / Math.max(1, ems(content.name))));
+  // Bold Latin runs about a tenth wider than ems() counts. The name shrinks to 44 to stay on one line
+  // before it breaks, so "Not a moment adrift" never leaves one word stranded below.
+  const nameWidth = COLUMN.width / 1.1;
+  const nameSize = Math.max(44, Math.min(64, nameWidth / Math.max(1, ems(content.name))));
   const lines: (Omit<Line, "y"> & { readonly gap: number })[] = [];
   lines.push({ text: content.eyebrow, size: 24, fill: accent, weight: 700, spacing: 0.5, gap: 24 });
-  wrapLines(content.name, nameSize, COLUMN.width, 2).forEach((text, index) => lines.push({ text, size: nameSize, fill: ink, weight: 700, gap: index ? nameSize * 1.12 : 26 + nameSize * 0.97 }));
+  wrapLines(content.name, nameSize, nameWidth, 2).forEach((text, index) => lines.push({ text, size: nameSize, fill: ink, weight: 700, gap: index ? nameSize * 1.12 : 26 + nameSize * 0.97 }));
   wrapLines(content.condition, 27, COLUMN.width, 3).forEach((text, index) => lines.push({ text, size: 27, fill: soft, weight: 400, gap: index ? 38 : 52 }));
   const ruleGap = 40;
   const facts: (Omit<Line, "y"> & { readonly gap: number })[] = [];
