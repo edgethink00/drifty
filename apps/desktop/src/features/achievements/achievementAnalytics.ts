@@ -41,7 +41,7 @@ function counted(): boolean {
 }
 
 /** The app opens the card itself, so its showing counts once a day; closing it or going to the tab is the person's choice. */
-export function reportAchievementCard(action: "card_shown" | "card_opened_tab" | "card_opened_day" | "card_closed", card: AchievementCardAnalytics): void {
+export function reportAchievementCard(action: "card_shown" | "card_opened_tab" | "card_opened_day" | "card_shared" | "card_closed", card: AchievementCardAnalytics): void {
   if (!counted()) return;
   if (action === "card_shown") {
     capturePostHogDailyEvent("achievement_action", `card_shown:${card.card_kind}:${card.rarity_band}`, { action, ...card });

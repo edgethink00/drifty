@@ -6,6 +6,7 @@ import { EMPTY_ACHIEVEMENT_STORE, mergeAchievementFacts } from "./achievementSto
 import { buildAchievementItems, type AchievementsSnapshot } from "./useAchievements";
 import { AchievementsPanel } from "./AchievementsPanel";
 import { AchievementUnlockDialog } from "./AchievementUnlockDialog";
+import { REVIEW_APP_MILESTONES } from "./appMilestoneReview";
 
 // These describe the production layout (c15): goals under way with their bars, then a medal grid, each opening its own popup.
 
@@ -142,5 +143,25 @@ describe("AchievementUnlockDialog", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog.querySelector('[data-history-day="2026-11-03"]')?.textContent).toMatch(/^November 3/);
     expect(dialog.textContent).not.toMatch(/Yesterday/);
+  });
+
+  it("leads with sharing a new achievement, and turns to the image and back", () => {
+    const items = snapshot().items.filter((item) => item.definition.id === "driftDay");
+    render(<AchievementUnlockDialog items={items} firstLook={false} onClose={vi.fn()} onView={vi.fn()} />);
+    const dialog = screen.getByRole("dialog");
+    // The corner × closes the card; the footer carries no second Close.
+    expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Share" }));
+    expect(within(dialog).getByRole("heading", { name: "Share this achievement" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Copy image" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
+    expect(within(dialog).getByRole("heading", { name: "Adrift" })).toBeTruthy();
+  });
+
+  it("offers no sharing for an app's step, whose name stays on this computer", () => {
+    const app = REVIEW_APP_MILESTONES.find((item) => item.tier !== null)!;
+    render(<AchievementUnlockDialog items={[]} apps={[{ item: app, hours: app.tier! }]} firstLook={false} onClose={vi.fn()} onView={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+    expect(screen.getByRole("button", { name: "View achievements" })).toBeTruthy();
   });
 });

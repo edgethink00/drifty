@@ -36,6 +36,8 @@ export type AchievementLayoutCardProps = {
   readonly today?: string;
   /** Open the day an achievement was earned; absent where the card cannot leave for it. */
   readonly onOpenDay?: (day: string) => void;
+  /** The leading achievement's image was copied, saved or posted. */
+  readonly onShared?: () => void;
   readonly onClose: () => void;
   readonly onView: () => void;
 };

@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { shiftIsoDate } from "@drifty/domain";
 import { useLocalization } from "../../../localization/LocalizationContext";
 import { achievementCondition, achievementDay, achievementName, formatAchievementDay, shownRarity } from "../../achievementCopy";
@@ -8,6 +8,7 @@ import { carriesOn, progressShare, progressText, remainingText } from "../../ach
 import type { AchievementItem } from "../../useAchievements";
 import type { AchievementLayoutCardProps } from "../types";
 import { C15Medal, C15SpinMedal } from "./C15Medal";
+import { C15Share } from "./C15Share";
 import { dayFigure, medalEngraving, medalTint, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
 import { formatLocalizedCompactDurationFromSeconds } from "../../../../lib/formatting";
 import type { AppStepArrival } from "../../appMilestones";
@@ -219,9 +220,13 @@ function FirstLook({ ordered, apps, titleId }: { readonly ordered: readonly Achi
   );
 }
 
-export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, allItems, today, onOpenDay, onView }: AchievementLayoutCardProps) {
+export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, allItems, today, onOpenDay, onShared, onView }: AchievementLayoutCardProps) {
   const { t } = useLocalization();
+  const [sharing, setSharing] = useState(false);
   const total = ordered.length + apps.length;
+  // The leading achievement can be shared; the first look's list and an app's step (whose name stays on this computer) cannot.
+  const shareable = !showFirstLook && lead ? lead : null;
+  if (sharing && shareable) return <C15Share item={shareable} onBack={() => setSharing(false)} onShared={onShared} />;
   return (
     <>
       {showFirstLook ? <FirstLook ordered={ordered} apps={apps} titleId={titleId} />
@@ -230,7 +235,8 @@ export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, a
             : apps[0] ? <AppSingle arrival={apps[0]} titleId={titleId} /> : null}
       {/* One way on: the corner ×, Escape and a click outside already close the card, so it carries no second Close. */}
       <div className="c15-card__actions">
-        <button type="button" className="modal-btn modal-btn--primary" onClick={onView}>{t("achievements.dialog.view")}</button>
+        {shareable ? <button type="button" className="modal-btn modal-btn--primary" onClick={() => setSharing(true)}>{t("achievements.c15.share.open")}</button> : null}
+        <button type="button" className={"modal-btn " + (shareable ? "modal-btn--secondary" : "modal-btn--primary")} onClick={onView}>{t("achievements.dialog.view")}</button>
       </div>
     </>
   );

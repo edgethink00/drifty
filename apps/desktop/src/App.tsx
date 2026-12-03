@@ -13564,6 +13564,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           allItems={achievements.snapshot.items}
           today={todayDay}
           onOpenDay={openDayFromAchievementDialog}
+          onShared={() => { if (achievementCardShownRef.current) reportAchievementCard("card_shared", achievementCardShownRef.current); }}
           onClose={closeAchievementDialog}
           onView={viewAchievementsFromDialog}
         />

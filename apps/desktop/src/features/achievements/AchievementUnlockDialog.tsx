@@ -23,12 +23,14 @@ export type AchievementUnlockDialogProps = {
   readonly today?: string;
   /** Open the day the leading achievement was earned. */
   readonly onOpenDay?: (day: string) => void;
+  /** The leading achievement's share image was copied, saved or posted. */
+  readonly onShared?: () => void;
   readonly onClose: () => void;
   readonly onView: () => void;
 };
 
 /** Opens with the app when achievements arrived since it was last shown. */
-export function AchievementUnlockDialog({ items, apps = [], firstLook, allItems, today, onOpenDay, onClose, onView }: AchievementUnlockDialogProps) {
+export function AchievementUnlockDialog({ items, apps = [], firstLook, allItems, today, onOpenDay, onShared, onClose, onView }: AchievementUnlockDialogProps) {
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
   useModalDismiss(onClose);
@@ -55,7 +57,7 @@ export function AchievementUnlockDialog({ items, apps = [], firstLook, allItems,
         onClick={(event) => event.stopPropagation()}
       >
         <ModalCloseButton label={t("achievements.dialog.close")} onClick={onClose} />
-        <Card ordered={ordered} lead={lead} others={others} apps={apps} showFirstLook={showFirstLook} titleId={titleId} allItems={allItems} today={today} onOpenDay={onOpenDay} onClose={onClose} onView={onView} />
+        <Card ordered={ordered} lead={lead} others={others} apps={apps} showFirstLook={showFirstLook} titleId={titleId} allItems={allItems} today={today} onOpenDay={onOpenDay} onShared={onShared} onClose={onClose} onView={onView} />
       </section>
     </div>
   );

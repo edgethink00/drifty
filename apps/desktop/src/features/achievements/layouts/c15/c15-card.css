@@ -84,7 +84,8 @@
   color: var(--text-soft);
   font-size: var(--type-setting-desc-size);
   line-height: 1.5;
-  text-wrap: pretty;
+  /* Balanced, so a rule that runs to two lines never leaves one word ("at all") on the second. */
+  text-wrap: balance;
 }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__rarity {
@@ -207,6 +208,62 @@
 }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__next-figure { color: var(--text); font-weight: 500; }
+
+/* Share: the image as it will post, then copy (first) or save and post on X. */
+:where(.achievement-unlock[data-layout="c15"]) .c15-share { display: flex; flex-direction: column; }
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-share__title {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--type-setting-desc-size);
+  font-weight: 600;
+  line-height: var(--modal-close-size, 1.75rem);
+  text-align: center;
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-share__back {
+  position: absolute;
+  top: var(--modal-close-top, var(--space-4));
+  left: var(--modal-shell-inset, var(--space-5));
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--type-setting-desc-size);
+  cursor: pointer;
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-share__back:hover { color: var(--text); }
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-share__preview {
+  aspect-ratio: 4 / 3;
+  margin-top: var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-lg, 12px);
+  background: #171914;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+  animation: c15-enter 240ms var(--ease-out-quart) 60ms both;
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-share__preview > img { display: block; width: 100%; height: 100%; }
+
+/* On the dark theme the image matches the sheet; a hairline keeps its edge. */
+:root[data-theme="dark"] :where(.achievement-unlock[data-layout="c15"]) .c15-share__preview { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1); }
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-share__status {
+  min-height: 1.4em;
+  margin: var(--space-2) 0 calc(-1 * var(--space-2));
+  color: var(--danger, var(--text));
+  font-size: var(--type-caption-size);
+  line-height: 1.4;
+  text-align: center;
+}
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-share__actions { margin-top: var(--space-4); }
+:where(.achievement-unlock[data-layout="c15"]) .c15-share__more { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__share-caption {
   color: var(--text-soft);
