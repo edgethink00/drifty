@@ -84,7 +84,8 @@
   color: var(--text-soft);
   font-size: var(--type-setting-desc-size);
   line-height: 1.5;
-  text-wrap: pretty;
+  /* Balanced, so a rule that runs to two lines never leaves one word ("at all") on the second. */
+  text-wrap: balance;
 }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__rarity {
@@ -207,6 +208,21 @@
 }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__next-figure { color: var(--text); font-weight: 500; }
+
+/* Share: the image as it will post, then copy (first) or save and post on X. */
+.achievement-unlock[data-layout="c15"] .modal-x.c15-card__share-open {
+  right: calc(var(--modal-shell-inset) + var(--modal-close-gutter));
+}
+
+.achievement-unlock[data-layout="c15"] .c15-card__share-open > svg { width: 17px; height: 17px; }
+
+/* The share dialog is the day share's (share-card.css); only a square image needs its own preview size. */
+.c15-share__stage[data-format="square"] .share-card-stage__preview {
+  aspect-ratio: 1 / 1;
+  width: min(400px, calc(100% - 96px), calc(100vh - 330px));
+}
+
+/* The achievement share uses the shared share frame (share/share-card.css). */
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__share-caption {
   color: var(--text-soft);

@@ -8,6 +8,7 @@ import { carriesOn, progressShare, progressText, remainingText } from "../../ach
 import type { AchievementItem } from "../../useAchievements";
 import type { AchievementLayoutCardProps } from "../types";
 import { C15Medal, C15SpinMedal } from "./C15Medal";
+import { ShareIcon } from "../../../share/ShareIcon";
 import { dayFigure, medalEngraving, medalTint, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
 import { formatLocalizedCompactDurationFromSeconds } from "../../../../lib/formatting";
 import type { AppStepArrival } from "../../appMilestones";
@@ -219,11 +220,19 @@ function FirstLook({ ordered, apps, titleId }: { readonly ordered: readonly Achi
   );
 }
 
-export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, allItems, today, onOpenDay, onView }: AchievementLayoutCardProps) {
+export function C15Card({ ordered, lead, others, apps, showFirstLook, titleId, allItems, today, onOpenDay, onShare, onView }: AchievementLayoutCardProps) {
   const { t } = useLocalization();
   const total = ordered.length + apps.length;
+  // The leading achievement can be shared; the first look's list and an app's step (whose name stays on this computer) cannot.
+  const shareable = !showFirstLook && lead && onShare ? lead : null;
   return (
     <>
+      {/* Sharing waits in the corner beside ×, as on Whoop's card: there when wanted, never the card's main ask. */}
+      {shareable ? (
+        <button type="button" className="modal-x c15-card__share-open" aria-label={t("achievements.c15.share.open")} title={t("achievements.c15.share.open")} onClick={() => onShare?.(shareable)}>
+          <ShareIcon />
+        </button>
+      ) : null}
       {showFirstLook ? <FirstLook ordered={ordered} apps={apps} titleId={titleId} />
         : total > 1 ? <Several lead={lead} others={others} apps={apps} titleId={titleId} today={today} onOpenDay={onOpenDay} />
           : lead ? <Single lead={lead} titleId={titleId} allItems={allItems} today={today} onOpenDay={onOpenDay} />

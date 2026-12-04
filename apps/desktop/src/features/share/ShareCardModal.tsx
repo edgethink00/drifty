@@ -75,7 +75,7 @@ const LIVE_RANK_STORY_PERIOD: Partial<Record<UnifiedShareStoryId, "daily" | "wee
   WR4: "weekly",
 };
 
-type ExportState =
+export type ExportState =
   | { readonly kind: "idle" }
   | { readonly kind: "working"; readonly action: "copy" | "save" | ShareCardDestination }
   | { readonly kind: "copied" }
@@ -444,7 +444,7 @@ export function ShareCardModal({ card, defaultTheme, accountScope = null, compar
   );
 }
 
-function ShareCardToast({ state, hostPlatform }: { readonly state: ExportState; readonly hostPlatform: HostPlatform }) {
+export function ShareCardToast({ state, hostPlatform }: { readonly state: ExportState; readonly hostPlatform: HostPlatform }) {
   const { t } = useLocalization();
   if (state.kind === "idle" || state.kind === "working" || state.kind === "error") return null;
 
@@ -470,7 +470,7 @@ function ShareCardToast({ state, hostPlatform }: { readonly state: ExportState; 
  * full-size "in" painted over it in the button's colour, so the letters ran to
  * the square's edges and its corners showed only in slivers.
  */
-function LinkedInIcon() {
+export function LinkedInIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
@@ -478,7 +478,7 @@ function LinkedInIcon() {
   );
 }
 
-function XIcon() {
+export function XIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.2-8.2L2.8 2h6.4l4.4 5.8L18.9 2Zm-1.1 17.9h1.7L8.3 4H6.5l11.3 15.9Z" />
@@ -486,7 +486,7 @@ function XIcon() {
   );
 }
 
-function CopyIcon() {
+export function CopyIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M9 8h10v11H9zM5 16H3V4h11v2" />
@@ -511,7 +511,7 @@ function CheckIcon() {
   );
 }
 
-function DownloadIcon() {
+export function DownloadIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 3v11m-4-4 4 4 4-4M5 19h14" />
@@ -519,7 +519,7 @@ function DownloadIcon() {
   );
 }
 
-function ChevronIcon({ direction }: { readonly direction: "previous" | "next" }) {
+export function ChevronIcon({ direction }: { readonly direction: "previous" | "next" }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d={direction === "previous" ? "m14.5 5-7 7 7 7" : "m9.5 5 7 7-7 7"} />
