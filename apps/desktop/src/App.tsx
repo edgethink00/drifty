@@ -12591,7 +12591,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       </SiteIconProvider>
 
       {/* ── Main content ── */}
-      <MainContentShell activeTab={activeTab} loading={loading} hasLoadedOnce={hasLoadedOnce} error={error} contentRef={contentRef}>
+      <MainContentShell activeTab={activeTab} error={error} contentRef={contentRef}>
         <Suspense fallback={<DeferredPageImportFallback label={activeTab} />}>
         {/* Dev-server review only: the day note's own page covers the tab under it. */}
         {DayNotePagePreview && dayNotePageOpen ? (

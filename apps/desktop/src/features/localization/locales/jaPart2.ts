@@ -57,7 +57,6 @@ export const JAPANESE_PART_2 = {
   "shell.toggleTheme": "テーマを切り替える",
   "shell.switchToLightMode": "ライトモードに切り替える",
   "shell.switchToDarkMode": "ダークモードに切り替える",
-  "shell.refreshingTracker": "記録データを更新中…",
   "shell.error.storageBusy": "別のタスクがアクティビティのデータベースを使用していました。しばらくしてから再試行してください。",
   "shell.error.timeout": "Driftyの応答に時間がかかりすぎました。しばらくしてから再試行してください。",
   "shell.error.network": "インターネット接続を確認して、再試行してください。",
