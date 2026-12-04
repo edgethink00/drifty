@@ -444,6 +444,7 @@ class TrackerDatabaseTests(unittest.TestCase):
         self._insert_activity_segment(0, app_name="Arc", window_title="Project board", site_domain="example.com")
         self._insert_activity_segment(1, app_name="Arc", window_title="Personal board", site_domain="example.com")
         self._insert_activity_segment(2, app_name="Code", window_title="Project editor", site_domain="internal.test")
+        self._insert_activity_segment(3, app_name="Arc", window_title=None)
 
         page = self.database.search_timeline_page("arc project")
 
