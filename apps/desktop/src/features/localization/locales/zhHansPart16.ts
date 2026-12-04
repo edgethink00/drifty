@@ -70,6 +70,7 @@ export const SIMPLIFIED_CHINESE_PART_16 = {
   "team.focus.headline.teamProjects": "团队项目用时 {{duration}}",
   "team.focus.figure.focus": "专注时间",
   "team.focus.figure.projects": "团队项目用时",
+  "team.overview.noSharedRecordForDay": "当天没有共享记录",
   "team.focus.sort.projectTime": "排序：项目用时",
   "team.focus.headline.projects": "{{name}} 在团队项目上花费了 {{duration}}",
   "team.focus.sub.avgPerDay": "每人每天约 {{duration}}",

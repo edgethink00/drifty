@@ -47,6 +47,8 @@ export type TeamOverviewViewProps = {
   /** Per-item sharing: whether project time is shared at all, and per person. */
   readonly projectsShared?: boolean;
   readonly memberProjectFigure?: boolean;
+  /** Set on a live Day view, or null while the selected day is loading. */
+  readonly dayRecords?: ReadonlySet<string> | null;
   /** No one else's cards: a manager with team totals, or a team that shares nothing per person. Teams still show; with none, the section goes. */
   readonly peopleHidden?: boolean;
   /** For a manager, which teams they manage and how far they see. */
@@ -112,6 +114,7 @@ export function TeamOverviewView({
   summaryHidden = false,
   projectsShared = true,
   memberProjectFigure: memberProjectFigureProp = true,
+  dayRecords,
   peopleHidden = false,
   scopeLine = null,
   organizationReachable = true,
@@ -233,6 +236,7 @@ export function TeamOverviewView({
     showTeamFocus: teamFocus,
     showProjectFigure: memberProjectFigure,
     showGroupProjects: projectsShared,
+    dayRecords,
     figureLabel,
     groupColumnLabel,
     peopleColumnLabel: t("team.focus.members"),

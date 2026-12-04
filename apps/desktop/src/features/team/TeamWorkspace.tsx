@@ -48,7 +48,7 @@ import {
 } from "./teamPreviewScenarios";
 import { buildTeamMemberDetailModel, buildTeamOverviewModel, groupPath, membersInContainer, scopeDatasetToGroups, type TeamFocusDataset } from "./teamFocusModel";
 import { teamMemberGroupKey } from "./teamMemberIdentity";
-import { datasetFromProjectRows, datasetFromTeamTotals } from "./teamFocusAdapters";
+import { datasetFromProjectRows, datasetFromTeamTotals, includeTeamDayMembers } from "./teamFocusAdapters";
 import { quietTeamMemberCount, teamQuietWindow, useTeamQuietMembers } from "./teamQuietMembers";
 import { datasetWithWorkBlocks, previewTeamWorkBlockRows, teamWorkTitlesByDay } from "./teamWorkBlocks";
 import { TeamMemberWorkTitles } from "./TeamMemberWorkTitles";
@@ -306,6 +306,11 @@ export function TeamWorkspace({
   const invitePreview = useTeamInvitePreview(inviteKey, !qaMock && canUse && addOpen && addTab === "join");
   // A server that stores per-item sharing reports it on the team; otherwise the single scope applies.
   const teamPolicy = controller.handleSetSharingPolicy ? selectedTeam?.sharing_policy ?? null : null;
+  const dayRosterTeamId = canUse && !qaMock && period === "daily" && isTeamAdmin(selectedTeam)
+    && teamPolicy && teamSharingVisibility(teamPolicy).personal ? selectedTeam?.organization_id : null;
+  useEffect(() => {
+    if (dayRosterTeamId) void refreshMembers(dayRosterTeamId);
+  }, [dayRosterTeamId, refreshMembers]);
   const realProjects = useTeamProjects({
     enabled: canUse && !qaMock,
     organizationId: selectedTeam?.organization_id ?? null,
@@ -353,7 +358,7 @@ export function TeamWorkspace({
   // A server that predates sharing scopes keeps the project-totals dashboard.
   const focusDashboards = qaMock || teamPolicy !== null || (selectedTeam?.sharing_scope ?? null) !== null;
   const createdGroups = controller.createdGroups;
-  const fullDataset: TeamFocusDataset = useMemo(() => {
+  const { fullDataset, dayRecords } = useMemo(() => {
     // A server that stores sharing returns figures by day (people's, or only the team's for a seat shown totals); otherwise the breakdown's window totals.
     const totals = realProjects.totals;
     const byDay = totals !== null && totals.length > 0;
@@ -361,7 +366,9 @@ export function TeamWorkspace({
       ? preview.dataset
       : byDay ? datasetFromTeamTotals(totals) : datasetFromProjectRows(realProjects.members, realProjects.window, selectedTeam?.member_display_name ?? null);
     // Times of day go on each person's days, so the work calendar draws them.
-    const read = datasetWithWorkBlocks(days, qaMock ? (teamPolicy?.tasks === "hourly" ? previewTeamWorkBlockRows(days, true) : []) : realProjects.workBlocks);
+    const work = qaMock ? (teamPolicy?.tasks === "hourly" ? previewTeamWorkBlockRows(days, true) : []) : realProjects.workBlocks;
+    const day = !qaMock && period === "daily" ? includeTeamDayMembers(days, dayRosterTeamId ? members : [], work) : null;
+    const read: TeamFocusDataset = datasetWithWorkBlocks(day?.dataset ?? days, work);
     const base = qaMock || livePresence.length === 0 ? read : { ...read, presence: livePresence };
     // A team made from the members list shows at once, before anyone is in it; on a live
     // organization each person goes in the team the server keeps them in.
@@ -382,8 +389,8 @@ export function TeamWorkspace({
       presence: withCreated.presence.filter((row) => !purged.has(row.member_key) && !former.has(row.member_key)),
     };
     // Settings › Teams: renamed, moved and deleted teams apply over the data.
-    return applyTeamGroupEdits(withFormer, controller.groupEdits);
-  }, [controller.formerMembers, controller.groupEdits, controller.memberGroups, controller.purgedMemberKeys, createdGroups, livePresence, preview.dataset, qaMock, realProjects.members, realProjects.totals, realProjects.window, realProjects.workBlocks, selectedTeam?.member_display_name, t, teamPolicy?.tasks]);
+    return { fullDataset: applyTeamGroupEdits(withFormer, controller.groupEdits), dayRecords: day?.recorded };
+  }, [controller.formerMembers, controller.groupEdits, controller.memberGroups, controller.purgedMemberKeys, createdGroups, dayRosterTeamId, livePresence, members, period, preview.dataset, qaMock, realProjects.members, realProjects.totals, realProjects.window, realProjects.workBlocks, selectedTeam?.member_display_name, t, teamPolicy?.tasks]);
   // Every group, for walking up to a division's policy; the seat's dataset keeps only its part.
   const allGroups = fullDataset.groups;
   const seatDataset = useMemo(() => scopeDatasetToGroups(fullDataset, viewerScopeGroupIds), [fullDataset, viewerScopeGroupIds]);
@@ -752,7 +759,8 @@ export function TeamWorkspace({
   const refreshTeamView = useCallback(() => {
     void projects.refresh();
     void refreshTeamData();
-  }, [projects, refreshTeamData]);
+    if (dayRosterTeamId) void refreshMembers(dayRosterTeamId);
+  }, [dayRosterTeamId, projects, refreshMembers, refreshTeamData]);
   const autoRefreshRef = useRef(refreshTeamView);
   autoRefreshRef.current = refreshTeamView;
   const autoRefreshActive = canUse && hasTeam && !qaMock;
@@ -1490,6 +1498,7 @@ export function TeamWorkspace({
             summaryHidden={teamSummaryHidden}
             projectsShared={activePolicy ? activePolicy.projects !== "off" : true}
             memberProjectFigure={memberProjectFigure}
+            dayRecords={dayRecords && (projects.hasLoaded ? dayRecords : null)}
             peopleHidden={peopleHidden || (viewerRole === "member" && selfView === "ownRow" && !selfPersonal)}
             scopeLine={viewerReachLabel}
             organizationReachable={leadGroupId === null}

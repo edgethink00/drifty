@@ -1959,6 +1959,10 @@
   color: var(--text-soft);
 }
 
+.content--team .team-person__no-record {
+  color: var(--text-soft);
+}
+
 .content--team .team-focus__caption,
 .content--team .team-focus__live {
   font-family: var(--font-mono);
