@@ -257,11 +257,15 @@ export function buildIsoDayList(startDay: string, endDay: string): string[] {
   return days;
 }
 
+let calendarMinuteFormatter: Intl.DateTimeFormat | undefined;
+const localizedCalendarMinuteFormatters = new Map<DisplayLanguage, { locale: string; formatter: Intl.DateTimeFormat }>();
+
 export function formatCalendarMinuteLabel(day: string, minuteOfDay: number, startOfDayMinutes = 0): string {
   void day;
   const clockMinute = ((startOfDayMinutes + minuteOfDay) % (24 * 60) + 24 * 60) % (24 * 60);
   const clock = new Date(Date.UTC(2000, 0, 1, 0, clockMinute));
-  return new Intl.DateTimeFormat(UI_LOCALE, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(clock);
+  calendarMinuteFormatter ??= new Intl.DateTimeFormat(UI_LOCALE, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+  return calendarMinuteFormatter.format(clock);
 }
 
 export function formatLocalizedCalendarMinuteLabel(
@@ -273,17 +277,21 @@ export function formatLocalizedCalendarMinuteLabel(
   void day;
   const clockMinute = ((startOfDayMinutes + minuteOfDay) % (24 * 60) + 24 * 60) % (24 * 60);
   const clock = new Date(Date.UTC(2000, 0, 1, 0, clockMinute));
-  if (language !== "en" && language !== "ko") {
-    return new Intl.DateTimeFormat(localeForDisplayLanguage(language), {
-      hour: "numeric", minute: "2-digit", timeZone: "UTC",
-    }).format(clock);
+  const locale = language === "en" ? UI_LOCALE : localeForDisplayLanguage(language);
+  let cached = localizedCalendarMinuteFormatters.get(language);
+  if (cached?.locale !== locale) {
+    cached = {
+      locale,
+      formatter: new Intl.DateTimeFormat(locale, {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: language === "en" || language === "ko" ? true : undefined,
+        timeZone: "UTC",
+      }),
+    };
+    localizedCalendarMinuteFormatters.set(language, cached);
   }
-  return new Intl.DateTimeFormat(language === "en" ? UI_LOCALE : "ko-KR", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    timeZone: "UTC",
-  }).format(clock);
+  return cached.formatter.format(clock);
 }
 
 export function formatCompactHourLabel(hour: number): string {
