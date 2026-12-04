@@ -6,6 +6,7 @@ import { EMPTY_ACHIEVEMENT_STORE, mergeAchievementFacts } from "./achievementSto
 import { buildAchievementItems, type AchievementsSnapshot } from "./useAchievements";
 import { AchievementsPanel } from "./AchievementsPanel";
 import { AchievementUnlockDialog } from "./AchievementUnlockDialog";
+import { REVIEW_APP_MILESTONES } from "./appMilestoneReview";
 
 // These describe the production layout (c15): goals under way with their bars, then a medal grid, each opening its own popup.
 
@@ -142,5 +143,30 @@ describe("AchievementUnlockDialog", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog.querySelector('[data-history-day="2026-11-03"]')?.textContent).toMatch(/^November 3/);
     expect(dialog.textContent).not.toMatch(/Yesterday/);
+  });
+
+  it("opens sharing from the corner into the day share's dialog, whose × closes the card", () => {
+    const items = snapshot().items.filter((item) => item.definition.id === "driftDay");
+    const onClose = vi.fn();
+    render(<AchievementUnlockDialog items={items} firstLook={false} onClose={onClose} onView={vi.fn()} />);
+    const dialog = screen.getByRole("dialog");
+    // The corner × closes the card; the footer carries no second Close.
+    expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Share" }));
+    const share = screen.getByRole("dialog", { name: "Share this achievement" });
+    expect(share.classList.contains("share-card-modal")).toBe(true);
+    // The same actions as sharing a day: Copy image, then Save, X and LinkedIn as icons; no back or title row.
+    for (const name of ["Copy image", "Save PNG", "X", "LinkedIn"]) expect(within(share).getByRole("button", { name })).toBeTruthy();
+    expect(within(share).queryByRole("button", { name: /Back/ })).toBeNull();
+    expect(within(share).queryByRole("heading")).toBeNull();
+    fireEvent.click(within(share).getByRole("button", { name: "Close share card" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("offers no sharing for an app's step, whose name stays on this computer", () => {
+    const app = REVIEW_APP_MILESTONES.find((item) => item.tier !== null)!;
+    render(<AchievementUnlockDialog items={[]} apps={[{ item: app, hours: app.tier! }]} firstLook={false} onClose={vi.fn()} onView={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+    expect(screen.getByRole("button", { name: "View achievements" })).toBeTruthy();
   });
 });

@@ -6145,7 +6145,11 @@ class TrackerDatabase:
         folds_ascii_like = conn.execute(
             "SELECT 'a' LIKE 'A' ESCAPE '\\' AND lower('Ä') = 'Ä'"
         ).fetchone()[0]
-        field_expression = "coalesce({}, '')" if folds_ascii_like else "lower(coalesce({}, ''))"
+        field_expression = "lower(coalesce({}, ''))"
+        if folds_ascii_like:
+            # Nonempty patterns cannot match an empty field. SQLite can stop
+            # reading a LIKE pattern at an embedded NUL, so keep that fallback.
+            field_expression = "coalesce({}, '')" if "\0" in query else "{}"
         for token in tokens:
             field_predicates = [
                 f"{field_expression.format(field)} LIKE ? ESCAPE '\\'"
