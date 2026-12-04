@@ -1740,6 +1740,9 @@ def search_timeline(payload: dict):
 def get_dashboard_week_timeline(payload: dict):
     db = database()
     start, end = day_bounds(payload)
+    snapshot = payload.get("snapshot")
+    if isinstance(snapshot, dict):
+        return response(True, db.dashboard_week_timeline_snapshot(start, end, snapshot.get("reuse")))
     return response(True, db.dashboard_week_timeline(start, end))
 
 
@@ -3301,11 +3304,15 @@ def _safe_request_command(request: dict | None) -> str:
 SERVE_RESPONSE_UNAVAILABLE = "tracker_response_unavailable"
 
 
-def _encode_response(envelope: dict) -> str:
+def _encode_response(envelope: dict, *, command: str | None = None) -> str:
     data = envelope.get("data")
     if isinstance(data, EncodedTimeline):
         header = {key: value for key, value in envelope.items() if key != "data"}
         return json.dumps(header)[:-1] + ', "data": ' + data.json + '}'
+    if command == "get_dashboard_week_timeline":
+        # These responses can cross the native pipe and webview with tens of
+        # thousands of rows. Keep the same JSON values with fewer bytes.
+        return json.dumps(envelope, separators=(",", ":"))
     return json.dumps(envelope)
 
 
@@ -3373,7 +3380,7 @@ def serve():
         if request_id is not None:
             envelope = {**envelope, "id": request_id}
         try:
-            serialized = _encode_response(envelope)
+            serialized = _encode_response(envelope, command=_safe_request_command(request))
         except (MemoryError, TypeError, ValueError, RecursionError) as exc:
             shape = _response_shape(envelope)
             # Clear both our reference and completed encoder frames before

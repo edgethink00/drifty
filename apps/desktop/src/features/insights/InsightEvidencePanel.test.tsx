@@ -27,7 +27,7 @@ const segments = [
   talk("b", "2026-10-15T09:00:00", 12),
   talk("c", "2026-10-15T11:00:00", 20),
 ];
-const item = buildInsightSourceLists(segments, "drift").apps[0]!;
+const item = buildInsightSourceLists(segments).drift.apps[0]!;
 
 afterEach(cleanup);
 

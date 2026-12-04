@@ -2264,8 +2264,9 @@
   border-radius: var(--content-panel-radius);
 }
 
-/* Collapsed breakdown: the pre-redesign dashed pill — no inner-block chrome. */
-.content--dashboard .week-v2-grid--calendar:not(.week-v2-grid--side-open) .week-v2-side {
+/* Collapsed breakdown: the pre-redesign dashed pill — no inner-block chrome.
+   Agents shares the panel, so its rail gets the same full column width. */
+:is(.content--dashboard, .content--agents) .week-v2-grid--calendar:not(.week-v2-grid--side-open) .week-v2-side {
   padding: 0;
   background: transparent;
   border: 0;

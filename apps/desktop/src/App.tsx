@@ -67,7 +67,7 @@ import type { SocialSection } from "./features/social/SocialPage";
 import { useFocusCard } from "./features/share/useFocusCard";
 import { useAccountStatsPublisher } from "./features/account-stats/useAccountStatsPublisher";
 import { useDailyProductivitySeries, type DailyProductivityPoint } from "./features/share/dailyProductivity";
-import { isTeamQaMockEnabled, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture } from "./features/team/teamPreview";
+import { isTeamQaMockEnabled, isTeamReviewLink, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture } from "./features/team/teamPreview";
 import type { TeamPreviewScenario } from "./features/team/teamPreviewScenarios";
 import { useTeamController } from "./features/team/useTeamController";
 import { useTeamPauseLock } from "./features/team/useTeamPauseLock";
@@ -643,7 +643,7 @@ import { useMemoryMarkdownExport } from "./features/memory/memoryExport";
 import { MemoryAgentsLine, memoryAgentsScenario, useMemoryOnForAgents } from "./features/settings/MemoryAgentsRow";
 import { clearReopenAfterGrant, memoryStartReopens, type MemoryInstaller } from "./features/memory/memoryInstaller";
 import type { LocalAiClassificationOptions } from "./features/settings/localAiClassificationOptions";
-import { compactHistoryRangeContains, compactHistoryRangeKey, findDisplayableCompactHistoryLoad, findFreshCompactHistoryLoad, pruneCompactHistoryLoads, type CompactHistoryLoad, type CompactHistoryRange } from "./features/dashboard/compactHistoryCache";
+import { compactHistoryRangeContains, compactHistoryRangeKey, findDisplayableCompactHistoryLoad, findFreshCompactHistoryLoad, findFreshCompactHistorySuffix, pruneCompactHistoryLoads, restoreCompactHistorySnapshot, type CompactHistoryLoad, type CompactHistoryRange } from "./features/dashboard/compactHistoryCache";
 import { getDriftAlarmPollTimelineRange, mergeDriftAlarmSegments, pruneExpiredDriftAlarmAiRetries, rememberDriftAlarmSourceSegment, type DriftAlarmEvaluationInput, type DriftAlarmEvaluator, type DriftAlarmTrayPublishOptions } from "./features/companion/driftAlarmEvaluation";
 import { EMPTY_ACTIVITY_SEGMENTS, latestActivitySegmentCursor, mergeActivitySegments } from "./lib/activitySegments";
 import { scheduleIdleWork } from "./lib/scheduleIdleWork";
@@ -821,7 +821,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         ? "settings"
         : import.meta.env.DEV && readDayNotePreview()?.place === "insights" ? "trends"
           // Leaderboard review links (?lbFixture=review) open straight onto the board.
-          : import.meta.env.DEV && ["review", "live"].includes(new URLSearchParams(window.location.search).get("lbFixture") ?? "") ? "leaderboard" : "dashboard",
+          : import.meta.env.DEV && ["review", "live"].includes(new URLSearchParams(window.location.search).get("lbFixture") ?? "") ? "leaderboard"
+            // Team review links (?team=<scenario>) open on Team.
+            : import.meta.env.DEV && isTeamReviewLink(window.location.search) ? "team" : "dashboard",
       dashPeriod: resolveInitialDashboardPeriod(),
     }],
     index: 0,
@@ -3481,7 +3483,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     return () => scope.abort();
   }, [shouldBlockLocalTrackerAccess]);
 
-  const loadCompactHistoryRange = useCallback((historyTimelineRange: CompactHistoryRange): Promise<CompactHistoryLoad> => {
+  const loadCompactHistoryRange = useCallback((historyTimelineRange: CompactHistoryRange, snapshot?: "remember" | "calendar"): Promise<CompactHistoryLoad> => {
     const key = compactHistoryRangeKey(historyTimelineRange);
     const cached = findFreshCompactHistoryLoad(compactHistoryCacheRef.current, historyTimelineRange);
     if (cached) {
@@ -3497,15 +3499,26 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     const generation = compactHistoryCacheGenerationRef.current;
     const readScope = compactHistoryReadScopeRef.current;
     const promise = retryTrackerDatabaseRead(
-      () => trackerClient.getDashboardWeekTimeline(historyTimelineRange),
+      async () => {
+        if (!snapshot) return { rows: await trackerClient.getDashboardWeekTimeline(historyTimelineRange) };
+        const suffix = snapshot === "calendar" ? findFreshCompactHistorySuffix(compactHistoryCacheRef.current, historyTimelineRange) : undefined;
+        const reuse = suffix && { start: suffix.start, end: suffix.end, token: suffix.token };
+        const reply = await trackerClient.getDashboardWeekTimelineSnapshot(historyTimelineRange, reuse);
+        const load = restoreCompactHistorySnapshot(reply, suffix?.rows)
+          ?? restoreCompactHistorySnapshot(await trackerClient.getDashboardWeekTimelineSnapshot(historyTimelineRange));
+        if (!load) throw new Error("Tracker returned unresolved compact history rows");
+        return load;
+      },
       () => readScope?.aborted === false && compactHistoryCacheGenerationRef.current === generation,
-    ).then((archiveTimelines) => {
+    ).then(({ rows, token, revision }) => {
       const nextLoad: CompactHistoryLoad = {
         key,
         start: historyTimelineRange.start,
         end: historyTimelineRange.end,
         loadedAtMs: Date.now(),
-        materialized: materializeBuiltInHeuristicTimeline(archiveTimelines),
+        materialized: materializeBuiltInHeuristicTimeline(rows),
+        revision,
+        sourceSnapshot: snapshot === "remember" && token ? { token, rows } : undefined,
       };
       if (compactHistoryCacheGenerationRef.current === generation) {
         compactHistoryCacheRef.current.set(key, nextLoad);
@@ -3523,6 +3536,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     compactHistoryInFlightRef.current.set(key, { range: historyTimelineRange, promise });
     return promise;
   }, [materializeBuiltInHeuristicTimeline]);
+  const loadCalendarHistory = useCallback(
+    (range: CompactHistoryRange) => loadCompactHistoryRange(range, "calendar"),
+    [loadCompactHistoryRange],
+  );
   const loadMissingAppIcons = useCallback(({ segments: segmentsToInspect, shouldReportFailure, failureMessage }: AppIconLoadRequest) => {
     void (async () => {
       const missingIconRequests = collectMissingAppIconRequests(segmentsToInspect, appIconsRef.current).filter((identity) => {
@@ -4657,7 +4674,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               nextCursor: page.nextCursor,
             }))
           : shouldLoadCompactHistory
-            ? loadCompactHistoryRange(historyTimelineRange).then((load) => ({
+            ? loadCompactHistoryRange(historyTimelineRange, activeTab === "trends" && trendsRange === "90Day" ? "remember" : undefined).then((load) => ({
                 hasMore: false,
                 loadedRange: historyTimelineRange,
                 materialized: load.materialized,
@@ -5006,7 +5023,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       }
 
       const materializedArchiveTimelines = shouldLoadCompactHistory
-        ? (await loadCompactHistoryRange(historyTimelineRange)).materialized
+        ? (await loadCompactHistoryRange(historyTimelineRange, activeTab === "trends" && trendsRange === "90Day" ? "remember" : undefined)).materialized
         : materializeBuiltInHeuristicTimeline(await trackerClient.getTimeline(historyTimelineRange));
 
       if (historyRefreshRequestRef.current !== requestId) return false;
@@ -9305,12 +9322,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     () => buildAttentionRhythm(activeInsightSegments, insightClassificationOptions, insightRhythmVisibility),
     [activeInsightSegments, insightClassificationOptions, insightRhythmVisibility],
   );
-  const driftSourceLists = useMemo(
-    () => buildInsightSourceLists(activeInsightSegments, "drift", insightClassificationOptions),
-    [activeInsightSegments, insightClassificationOptions],
-  );
-  const focusSourceLists = useMemo(
-    () => buildInsightSourceLists(activeInsightSegments, "focus", insightClassificationOptions),
+  const { drift: driftSourceLists, focus: focusSourceLists } = useMemo(
+    () => buildInsightSourceLists(activeInsightSegments, insightClassificationOptions),
     [activeInsightSegments, insightClassificationOptions],
   );
   const alarmFollowThrough = useMemo(
@@ -9534,19 +9547,25 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // segment rows remain as fallback for days that have not been re-analyzed yet,
   // and manual segment assignments override every overlapping AI slice.
   const insightProjectProjection = useMemo(
-    () => buildPersonalProjectSliceProjection(
-      activeInsightSegments,
-      projectClassification.insightWindowAssignments,
-      projectClassification.insightAssignments,
-    ),
+    () => {
+      // The Project chart is unavailable without an assignment. Skip building
+      // unassigned slices until a range has a saved project decision.
+      if (!projectClassification.insightAssignments.length && !projectClassification.insightWindowAssignments.length) return null;
+      return buildPersonalProjectSliceProjection(
+        activeInsightSegments,
+        projectClassification.insightWindowAssignments,
+        projectClassification.insightAssignments,
+      );
+    },
     [activeInsightSegments, projectClassification.insightAssignments, projectClassification.insightWindowAssignments],
   );
-  const insightProjectBySegmentId = insightProjectProjection.projectBySegmentId;
+  const insightProjectBySegmentId = insightProjectProjection?.projectBySegmentId;
+  const insightProjectSegments = insightProjectProjection?.segments ?? EMPTY_ACTIVITY_SEGMENTS;
   const weeklyProjectChart = useMemo(() => {
     const NO_PROJECT_SERIES_COLOR = "#9ca3af";
     const totals = new Map<string, number>();
-    for (const segment of insightProjectProjection.segments) {
-      const projectId = insightProjectBySegmentId.get(segment.id);
+    for (const segment of insightProjectSegments) {
+      const projectId = insightProjectBySegmentId?.get(segment.id);
       if (!projectId) continue;
       totals.set(projectId, (totals.get(projectId) ?? 0) + segment.durationSeconds);
     }
@@ -9560,16 +9579,16 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     const series = available ? [...realSeries, { key: NO_PROJECT_KEY, color: NO_PROJECT_SERIES_COLOR }] : [];
     if (available) meta.set(NO_PROJECT_KEY, { label: localization.t("projects.chart.noProject"), color: NO_PROJECT_SERIES_COLOR });
     return { series, meta, available };
-  }, [insightProjectBySegmentId, insightProjectProjection.segments, localization, projectClassification.projects]);
+  }, [insightProjectBySegmentId, insightProjectSegments, localization, projectClassification.projects]);
   const weeklyBreakdown = useMemo(
     () => buildWeeklyBreakdown(
       activeInsightSegments,
       insightClassificationOptions,
       insightWeekVisibility,
       insightProjectBySegmentId,
-      insightProjectProjection.segments,
+      insightProjectSegments,
     ),
-    [activeInsightSegments, insightClassificationOptions, insightWeekVisibility, insightProjectBySegmentId, insightProjectProjection.segments],
+    [activeInsightSegments, insightClassificationOptions, insightWeekVisibility, insightProjectBySegmentId, insightProjectSegments],
   );
   const selectedDayProjectProjection = useMemo(
     () => buildPersonalProjectSliceProjection(
@@ -12860,7 +12879,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           <TrendsPage
             calendarEndDay={selectedDay}
             calendarStartOfDayMinutes={startOfDayMinutes}
-            loadCalendarHistory={loadCompactHistoryRange}
+            loadCalendarHistory={trendsRange === "90Day" ? loadCalendarHistory : loadCompactHistoryRange}
+            calendarLiveSegments={segmentsLoadedDay === selectedDay ? segments : EMPTY_ACTIVITY_SEGMENTS}
             activeInsightCategoryTotals={activeInsightCategoryTotals}
             activeInsightProductivityTotals={activeInsightProductivityTotals}
             appIcons={appIcons}
@@ -12883,7 +12903,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             weeklyProjectSeries={weeklyProjectChart.series}
             weeklyProjectMeta={weeklyProjectChart.meta}
             weeklyProjectBySegmentId={insightProjectBySegmentId}
-            weeklyProjectSegments={insightProjectProjection.segments}
+            weeklyProjectSegments={insightProjectSegments}
             projectModeAvailable={weeklyProjectChart.available}
             weeklyChartMode={weeklyChartMode}
             onNextInsightRange={() => {

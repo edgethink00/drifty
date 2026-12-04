@@ -1,6 +1,6 @@
 import {
   aggregateDeviceElapsedTime, activitySecondsWithinInterval, activityTimeBounds, classifyActivity, logicalDayEndExclusiveMs, logicalDayIsoDateForDate,
-  logicalDayStartMs, shiftIsoDate,
+  logicalDayStartMs, normalizeStartOfDayMinutes, shiftIsoDate,
   type ActivitySegment, type ClassificationOptions,
 } from "@drifty/domain";
 
@@ -52,6 +52,40 @@ export function focusCalendarLevel(seconds: number, quartiles: FocusCalendarQuar
   return Math.floor((lowerLevel + upperLevel) / 2);
 }
 
+type CalendarBucket = { day: string; end: number };
+
+function createCalendarBucketLookup(startOfDayMinutes: number) {
+  const boundaryMinutes = normalizeStartOfDayMinutes(startOfDayMinutes);
+  let year = Number.NaN;
+  let month = Number.NaN;
+  let date = Number.NaN;
+  let boundary = Number.NaN;
+  let buckets: { before?: CalendarBucket; after?: CalendarBucket } = {};
+
+  return (timestamp: number): CalendarBucket => {
+    const local = new Date(timestamp);
+    const localYear = local.getFullYear();
+    const localMonth = local.getMonth();
+    const localDate = local.getDate();
+    if (year !== localYear || month !== localMonth || date !== localDate) {
+      year = localYear;
+      month = localMonth;
+      date = localDate;
+      boundary = new Date(year, month, date, 0, boundaryMinutes).getTime();
+      buckets = {};
+    }
+    // A civil date can contain parts of two logical days. Compare against
+    // the same local-clock boundary as logicalDayIsoDateForDate.
+    const side = timestamp < boundary ? "before" : "after";
+    const cached = buckets[side];
+    if (cached) return cached;
+    const day = logicalDayIsoDateForDate(local, boundaryMinutes);
+    const bucket = { day, end: logicalDayEndExclusiveMs(day, boundaryMinutes) };
+    buckets[side] = bucket;
+    return bucket;
+  };
+}
+
 export function buildFocusCalendar(
   segments: readonly ActivitySegment[], startDay: string, endDay: string,
   options?: ClassificationOptions, startOfDayMinutes = 0, calibrationEndDay = endDay,
@@ -59,29 +93,30 @@ export function buildFocusCalendar(
   const totals = new Map<string, { trackedSeconds: number; focusSeconds: number }>();
   const rangeStart = logicalDayStartMs(startDay, startOfDayMinutes);
   const rangeEnd = logicalDayEndExclusiveMs(endDay, startOfDayMinutes);
+  const findBucket = createCalendarBucketLookup(startOfDayMinutes);
+  const add = (day: string, seconds: number, focus: boolean) => {
+    const total = totals.get(day) ?? { trackedSeconds: 0, focusSeconds: 0 };
+    total.trackedSeconds += seconds;
+    if (focus) total.focusSeconds += seconds;
+    totals.set(day, total);
+  };
   for (const segment of aggregateDeviceElapsedTime(segments)) {
     const { start, end } = activityTimeBounds(segment);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
     const focus = classifyActivity(segment, options).productivity === "focus";
-    const add = (day: string, seconds: number) => {
-      const total = totals.get(day) ?? { trackedSeconds: 0, focusSeconds: 0 };
-      total.trackedSeconds += seconds;
-      if (focus) total.focusSeconds += seconds;
-      totals.set(day, total);
-    };
     // Match the shared focus totals' handling of newly sampled point segments.
     if (start === end) {
       if (start >= rangeStart && start < rangeEnd && Number.isFinite(segment.durationSeconds)) {
-        add(logicalDayIsoDateForDate(new Date(start), startOfDayMinutes), Math.max(0, segment.durationSeconds));
+        add(findBucket(start).day, Math.max(0, segment.durationSeconds), focus);
       }
       continue;
     }
     let cursor = Math.max(start, rangeStart);
     const clippedEnd = Math.min(end, rangeEnd);
     while (cursor < clippedEnd) {
-      const day = logicalDayIsoDateForDate(new Date(cursor), startOfDayMinutes);
-      const next = Math.min(clippedEnd, logicalDayEndExclusiveMs(day, startOfDayMinutes));
-      add(day, activitySecondsWithinInterval(segment, cursor, next));
+      const bucket = findBucket(cursor);
+      const next = Math.min(clippedEnd, bucket.end);
+      add(bucket.day, activitySecondsWithinInterval(segment, cursor, next), focus);
       cursor = next;
     }
   }

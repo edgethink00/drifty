@@ -21,6 +21,7 @@ import { SettingsSelect } from "../settings/SettingsSelect";
 import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfShare";
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
 import { TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
+import { TeamGapDayPanel, TeamGapSharePanel, type TeamProjectGap } from "./TeamNoProjects";
 
 export type TeamOverviewViewProps = {
   readonly teamName: string;
@@ -81,6 +82,10 @@ export type TeamOverviewViewProps = {
   readonly privacyNoteShown?: boolean;
   /** Decision candidates B and C: the page title holds the path, so the small one above the headline goes. */
   readonly crumbsInTitle?: boolean;
+  /** Opens the team's first project; offered while the team has none. */
+  readonly onCreateProject?: () => void;
+  /** Opens the team's Projects tab. */
+  readonly onOpenProjects?: () => void;
 };
 
 /**
@@ -106,7 +111,7 @@ export function TeamOverviewView({
   projectPanel = "donut",
   summaryHidden = false,
   projectsShared = true,
-  memberProjectFigure = true,
+  memberProjectFigure: memberProjectFigureProp = true,
   peopleHidden = false,
   scopeLine = null,
   organizationReachable = true,
@@ -119,6 +124,8 @@ export function TeamOverviewView({
   focusNote = null,
   privacyNoteShown = true,
   crumbsInTitle = false,
+  onCreateProject,
+  onOpenProjects,
 }: TeamOverviewViewProps): JSX.Element {
   const { effectiveLanguage, t } = useLocalization();
   const [sort, setSort] = useState<TeamPeopleSort>("name");
@@ -134,6 +141,15 @@ export function TeamOverviewView({
   const AUTO_LIST_AFTER = 12;
   const teamFocus = scopeSharesTeamFocus(scope);
   const memberFocus = scopeSharesMemberFocus(scope);
+  // A team with no project, or a period with no project time (a project made a moment ago has none yet),
+  // has nothing for the project panels to chart; an empty ring there read as a fault (owner decision 2026-12-03).
+  const projectSeconds = model.focusByProject.reduce((sum, share) => sum + share.seconds, 0);
+  const projectGap: TeamProjectGap | null = !projectsShared || pending || summaryHidden ? null
+    : _projects.length === 0 ? "noProjects" : projectSeconds <= 0 ? "noTime" : null;
+  // Without focus every figure is project time. With no project the headline keeps its zero, which the
+  // card below explains, but each person's zero only repeats it; a period with no project time while
+  // the team has projects is a measured zero (a past week too), so it keeps them (owner decision 2026-12-03).
+  const memberProjectFigure = memberProjectFigureProp && !(projectGap === "noProjects" && !teamFocus);
   const [membersLayout, setMembersLayout] = useState<TeamMembersLayout>(readTeamMembersLayout);
   const chooseLayout = (next: TeamMembersLayout) => {
     setMembersLayout(next);
@@ -235,7 +251,19 @@ export function TeamOverviewView({
   // A member's own part: what their managers see of them (candidate A), or their card with one line (B).
   const selfPreview = viewerRole === "member" && memberPolicy !== null && selfView === "preview";
 
-  const panels = !totalsHidden && showByDay ? (
+  // The panels keep their places: the share panel its ring, the day chart's panel its slot. The first empty
+  // panel says why; with shared focus the day chart shows focus, as when a team shares no project time.
+  const gapWords = projectGap ? { gap: projectGap, onCreate: onCreateProject, onOpenProjects } : null;
+  const gapPanels = gapWords ? (
+    <div className="team-focus__panels">
+      {teamFocus
+        ? <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={false} />
+        : <TeamGapDayPanel {...gapWords} title={t("team.focus.projectByDay")} />}
+      <TeamGapSharePanel words={teamFocus ? gapWords : null} />
+    </div>
+  ) : null;
+
+  const panels = gapPanels ?? (!totalsHidden && showByDay ? (
     <div className={"team-focus__panels" + (projectsShared ? "" : " team-focus__panels--single")} aria-hidden={pending || undefined}>
       {pending ? (
         <>
@@ -261,7 +289,7 @@ export function TeamOverviewView({
         </>
       )}
     </div>
-  ) : null;
+  ) : null);
 
   // C puts the member's own page where the people would be; D gives it a tab and leaves the totals here.
   // E keeps a member's own records in the personal views, as Rize and RescueTime do: nothing of theirs here.
