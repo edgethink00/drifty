@@ -229,6 +229,25 @@
 .share-card-stage--dark.c15-share__stage { background: color-mix(in srgb, var(--text) 10%, var(--surface)); }
 .share-card-stage--dark.c15-share__stage .share-card-stage__preview { box-shadow: 0 14px 34px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.06); }
 
+/* The achievement share's frame, measured even: the close sits centred in a band of its own above
+   the stage; the stage holds the image with the same 32px on every side (it was 65 beside and 30
+   above and below) and shrinks with it in short windows; the buttons sit 24px under the stage and
+   32px over the foot (they were 11 and 33); corners step down 26 → 18 → 12. */
+.share-card-modal.c15-share { padding-top: 56px; }
+.c15-share .share-card-modal__body { gap: var(--space-5); }
+.share-card-stage.c15-share__stage {
+  justify-self: center;
+  min-height: 0;
+  padding: 32px;
+  border-radius: var(--radius-lg);
+}
+.c15-share__stage .share-card-stage__preview {
+  width: min(560px, calc(100vw - 32px - 128px), calc((100vh - 290px) * 4 / 3));
+  max-width: none;
+  border-radius: var(--block-radius);
+}
+.c15-share .share-card-destinations { padding-top: 0; }
+
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__share-caption {
   color: var(--text-soft);
   font-size: var(--type-caption-size);

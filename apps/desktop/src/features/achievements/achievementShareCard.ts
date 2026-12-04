@@ -195,6 +195,8 @@ function renderSquare(content: AchievementShareContent): string {
 export type AchievementShareType = {
   readonly medal: number;
   readonly medalCx: number;
+  /** Vertical centre of the medal and the words. */
+  readonly medalCy: number;
   /** Left edge and width of the words' column. */
   readonly x: number;
   readonly width: number;
@@ -215,7 +217,7 @@ export type AchievementShareType = {
  * Chosen from six scales over all 21 achievements in Korean and English (type-loop review).
  */
 export const ACHIEVEMENT_SHARE_TYPE: AchievementShareType = {
-  medal: 400, medalCx: 290, x: 548, width: 580,
+  medal: 400, medalCx: 290, medalCy: 432, x: 548, width: 580,
   name: 68, nameMin: 48, condition: 32, conditionLines: 3, rarity: 108, caption: 29, lockup: 32,
 };
 
@@ -225,7 +227,7 @@ function renderLandscape(content: AchievementShareContent, type: AchievementShar
   const { height: H } = ACHIEVEMENT_SHARE_SIZES.landscape;
   const medalSize = type.medal;
   const medalCx = type.medalCx;
-  const medalCy = 410;
+  const medalCy = type.medalCy;
   const x = type.x;
   const textWidth = type.width;
   const nameSize = nameSizeFor(content.name, type.name, type.nameMin, textWidth);
