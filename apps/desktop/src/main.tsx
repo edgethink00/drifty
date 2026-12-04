@@ -38,6 +38,7 @@ import {
 import { DEV_SETTINGS_ENABLED } from "./appFeatureSwitches";
 import { DEV_MODE_STORAGE_KEY } from "./features/settings/settingsStorage";
 import { installDarkPalettePreviewStorageSync } from "./features/settings/darkPalettePreview";
+import { seedRailFocusReview } from "./features/focus-session/railFocusTimerVariant";
 import { applyTeamReviewLink } from "./features/team/teamPreview";
 
 declare global {
@@ -53,6 +54,7 @@ window.__DRIFTY_SET_BOOT_STATUS__ = (message: string) => {
 };
 window.__DRIFTY_SET_BOOT_STATUS__?.("main.tsx loaded");
 if (import.meta.env.DEV) applyTeamReviewLink(window.location.search);
+if (import.meta.env.DEV) seedRailFocusReview(window.location.search);
 localizeBootShell();
 const initialSurface = resolveLocationSurface(window.location);
 if (initialSurface !== "app") document.documentElement.dataset.surface = initialSurface;
