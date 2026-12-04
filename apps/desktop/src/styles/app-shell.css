@@ -552,6 +552,75 @@
   margin: 0;
 }
 
+/* Collapsed, the focus timer is laid out like a rail row: its ring on a chip
+   where the menu icons sit and the time left under it where their names sit.
+   The open chip ("3/4 · 7:23" beside the ring) is wider than the rail, and
+   the rail's foot is only as wide as the account chip, so the status takes
+   the rail's width as the menu rows do. The round and the end time are in
+   the panel the timer opens. */
+.app-shell--sidebar-only .sidebar--collapsed .sidebar-status {
+  width: calc(100% + var(--sidebar-collapsed-gutter) * 2 - 8px);
+  margin-inline: calc(4px - var(--sidebar-collapsed-gutter));
+}
+
+.sidebar--collapsed .sidebar-status > .fs-titlebar {
+  align-self: center;
+  overflow: visible;
+}
+
+.sidebar--collapsed .sidebar-status > .fs-titlebar .fs-titlebar__button {
+  flex-direction: column;
+  gap: 5px;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  padding: 0 0 2px;
+  background: transparent;
+}
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__ring {
+  width: var(--sidebar-collapsed-chip-size);
+  height: var(--sidebar-collapsed-chip-size);
+  border-radius: var(--sidebar-collapsed-chip-radius);
+  background: var(--accent-soft);
+  transition: background var(--transition-fast);
+}
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__button:is(:hover, [aria-expanded="true"]) .fs-titlebar__ring {
+  background: color-mix(in srgb, var(--accent-soft) 80%, var(--accent));
+}
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__button.is-break .fs-titlebar__ring {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__button.is-break:is(:hover, [aria-expanded="true"]) .fs-titlebar__ring {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+}
+
+.sidebar--collapsed .sidebar-status .fs-ring {
+  width: 18px;
+  height: 18px;
+}
+
+.sidebar--collapsed .sidebar-status .fs-ring circle {
+  vector-effect: non-scaling-stroke;
+}
+
+.sidebar--collapsed .sidebar-status :is(.fs-titlebar__state, .fs-titlebar__separator) {
+  display: none;
+}
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__time {
+  font-size: var(--type-rail-label-size);
+  line-height: 1.2;
+}
+
+/* Folding, the time fades in with the menu names once the rail is narrow. */
+.app-shell--sidebar-only .sidebar[data-rail-motion="closing"].sidebar--collapsed .sidebar-status .fs-titlebar__time {
+  animation: rail-names-fold 200ms ease-out 140ms both;
+}
+
 @keyframes sidebar-status-in {
   from {
     opacity: 0;
@@ -739,7 +808,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-shell--sidebar-only .sidebar[data-rail-motion] :is(.nav-label, .nav-item > span) {
+  .app-shell--sidebar-only .sidebar[data-rail-motion] :is(.nav-label, .nav-item > span, .sidebar-status .fs-titlebar__time) {
     animation: none;
   }
 }
