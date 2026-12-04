@@ -2779,77 +2779,93 @@
 /* ---- Glass candidates (dev review, ?briefBg=) ----
    Like Recall, the brief is the window's own glass: while it is open the Calendar panel steps
    aside and the material the sidebar uses carries on behind the brief. No CSS backdrop-filter
-   (it drops out on the transparent macOS webview) and no new hue: the sheet only thins,
-   shades or thickens the same glass, and the blocks inside are that glass a step clearer
-   (--surface) or a step deeper (--surface-strong), each with a thin light edge. */
+   (it drops out on the transparent macOS webview) and no new hue. Each candidate is a set of
+   numbers, so the review can load one as a preset and tune it with sliders:
+   --g-sheet  panel colour laid over the glass, %        --g-shade  dark shade over the glass, %
+   --g-clear  raised blocks (prompt, pins), white %      --g-deep   open row and strip track: + white % / - ink %
+   --g-edge   thin light edge, white %                   --g-ink    secondary text moved toward the main ink, %
+   --g-pane   panes under the strip and the list, %      --g-tint   the window's own tint behind the brief, % (on .app-shell) */
+.app-shell:has(.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"])) {
+  --g-tint: 100;
+  background: linear-gradient(to right, var(--shell-glass-bg) var(--sidebar-expanded-width), color-mix(in srgb, var(--shell-glass-bg) calc(var(--g-tint) * 1%), transparent) var(--sidebar-expanded-width));
+}
+
+.app-shell--sidebar-collapsed:has(.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"])) {
+  background: linear-gradient(to right, var(--shell-glass-bg) var(--sidebar-collapsed-width), color-mix(in srgb, var(--shell-glass-bg) calc(var(--g-tint) * 1%), transparent) var(--sidebar-collapsed-width));
+}
+
+.app-shell:has(.morning-brief[data-frame="cover"][data-bg="vivid"]) { --g-tint: 60; }
+
 .app-shell:has(.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"])) .content {
   opacity: 0;
   pointer-events: none;
 }
 
 .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
-  /* Glass is busier than a panel, so secondary ink moves a step toward the main ink. */
-  --text-soft: color-mix(in oklab, var(--brief-soft) 55%, var(--brief-ink));
-  --text-muted: var(--text-soft);
-  --text-faint: color-mix(in srgb, var(--brief-ink) 62%, transparent);
-  --brief-morning: transparent;
-  --brief-glass-sheet: transparent;
-  --brief-glass-edge: color-mix(in srgb, white 55%, transparent);
-  --surface: color-mix(in srgb, white 55%, transparent);
-  --surface-strong: color-mix(in srgb, white 30%, transparent);
+  --g-sheet: 0; --g-shade: 0; --g-clear: 55; --g-deep: 30; --g-edge: 55; --g-ink: 45; --g-pane: 0;
 }
 
-.morning-brief[data-frame="cover"][data-bg="tone"] { --surface: color-mix(in srgb, white 78%, transparent); --surface-strong: color-mix(in srgb, var(--brief-ink) 5%, transparent); }
-.morning-brief[data-frame="cover"][data-bg="pane"] { --surface: color-mix(in srgb, white 66%, transparent); --surface-strong: color-mix(in srgb, white 40%, transparent); }
-.morning-brief[data-frame="cover"][data-bg="vivid"] { --surface: color-mix(in srgb, white 62%, transparent); --surface-strong: color-mix(in srgb, white 36%, transparent); }
-.morning-brief[data-frame="cover"][data-bg="shade"] { --brief-glass-sheet: color-mix(in srgb, var(--brief-ink) 6%, transparent); --surface: color-mix(in srgb, white 64%, transparent); --surface-strong: color-mix(in srgb, var(--brief-ink) 4%, transparent); }
-.morning-brief[data-frame="cover"][data-bg="deep"] { --brief-glass-sheet: color-mix(in srgb, var(--brief-panel) 62%, transparent); --surface: color-mix(in srgb, white 72%, transparent); --surface-strong: color-mix(in srgb, var(--brief-ink) 4%, transparent); }
+.morning-brief[data-frame="cover"][data-bg="tone"] { --g-clear: 78; --g-deep: -5; }
+.morning-brief[data-frame="cover"][data-bg="pane"] { --g-clear: 66; --g-deep: 40; --g-pane: 40; }
+.morning-brief[data-frame="cover"][data-bg="vivid"] { --g-clear: 62; --g-deep: 36; }
+.morning-brief[data-frame="cover"][data-bg="shade"] { --g-shade: 6; --g-clear: 64; --g-deep: -4; }
+.morning-brief[data-frame="cover"][data-bg="deep"] { --g-sheet: 62; --g-clear: 72; --g-deep: -4; }
 
-/* vivid thins the window's own tint behind the brief, so more of the desktop's colour shows. */
-.app-shell:has(.morning-brief[data-frame="cover"][data-bg="vivid"]) {
-  background: linear-gradient(to right, var(--shell-glass-bg) var(--sidebar-expanded-width), color-mix(in srgb, var(--shell-glass-bg) 60%, transparent) var(--sidebar-expanded-width));
+:root[data-theme="dark"] .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
+  --g-sheet: 0; --g-shade: 12; --g-clear: 7; --g-deep: 4; --g-edge: 10; --g-ink: 45; --g-pane: 0;
+}
+
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="tone"] { --g-clear: 11; --g-deep: -22; }
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="pane"] { --g-clear: 9; --g-deep: 5; --g-pane: 5; }
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="vivid"] { --g-shade: 26; }
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="shade"] { --g-shade: 26; --g-clear: 8; --g-deep: -18; }
+:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="deep"] { --g-sheet: 62; --g-shade: 0; --g-deep: 5; }
+
+.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
+  /* Glass is busier than a panel, so secondary ink moves toward the main ink. */
+  --text-soft: color-mix(in oklab, var(--brief-soft) calc((100 - var(--g-ink)) * 1%), var(--brief-ink));
+  --text-muted: var(--text-soft);
+  --text-faint: color-mix(in srgb, var(--brief-ink) calc((45 + var(--g-ink) * 0.4) * 1%), transparent);
+  --brief-morning: transparent;
+  --brief-shade-ink: var(--brief-ink);
+  --brief-glass-edge: color-mix(in srgb, white calc(var(--g-edge) * 1%), transparent);
+  --surface: color-mix(in srgb, white calc(var(--g-clear) * 1%), transparent);
+  /* Positive --g-deep whitens the open row, negative darkens it with ink. */
+  --surface-strong: color-mix(in srgb, var(--brief-shade-ink) calc(max(0, -1 * var(--g-deep)) * 1%), color-mix(in srgb, white calc(max(0, var(--g-deep)) * 1%), transparent));
 }
 
 :root[data-theme="dark"] .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
-  /* The dark material lifts the desktop toward mid-grey, so the sheet adds a faint shade to keep ink readable. */
-  --brief-glass-sheet: color-mix(in srgb, black 12%, transparent);
-  --brief-glass-edge: color-mix(in srgb, white 10%, transparent);
-  --surface: color-mix(in srgb, white 7%, transparent);
-  --surface-strong: color-mix(in srgb, white 4%, transparent);
+  --brief-shade-ink: black;
 }
-
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="tone"] { --surface: color-mix(in srgb, white 11%, transparent); --surface-strong: color-mix(in srgb, black 22%, transparent); }
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="pane"] { --surface: color-mix(in srgb, white 9%, transparent); --surface-strong: color-mix(in srgb, white 5%, transparent); }
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="shade"] { --brief-glass-sheet: color-mix(in srgb, black 26%, transparent); --surface: color-mix(in srgb, white 8%, transparent); --surface-strong: color-mix(in srgb, black 18%, transparent); }
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="vivid"] { --brief-glass-sheet: color-mix(in srgb, black 26%, transparent); }
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="deep"] { --brief-glass-sheet: color-mix(in srgb, var(--canvas) 62%, transparent); --surface-strong: color-mix(in srgb, white 5%, transparent); }
 
 .auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
   border-color: var(--brief-glass-edge);
-  background: var(--brief-glass-sheet);
+  background:
+    linear-gradient(color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent), color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent)),
+    color-mix(in srgb, var(--brief-panel) calc(var(--g-sheet) * 1%), transparent);
   box-shadow: inset 0 1px 0 var(--brief-glass-edge);
+}
+
+:root[data-theme="dark"] .auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
+  background:
+    linear-gradient(color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent), color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent)),
+    color-mix(in srgb, var(--canvas) calc(var(--g-sheet) * 1%), transparent);
 }
 
 .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) :is(.mb-drawer__list > li[data-open], .morning-brief__prompt, .v2-df__table, .mb-strip__pin) {
   box-shadow: inset 0 0 0 1px var(--brief-glass-edge);
 }
 
-/* pane: the list and the strip sit on panes of the same glass, as Recall groups its snapshots. */
-.morning-brief[data-frame="cover"][data-bg="pane"] .mb-list .mb-drawer__list,
-.morning-brief[data-frame="cover"][data-bg="pane"] .mb-list > .mb-strip {
+/* Panes under the strip and the list, as Recall groups its snapshots. 0 leaves them out. */
+.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) :is(.mb-list .mb-drawer__list, .mb-list > .mb-strip) {
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, white 40%, transparent);
-  box-shadow: inset 0 0 0 1px var(--brief-glass-edge);
+  background: color-mix(in srgb, white calc(var(--g-pane) * 1%), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, white calc(min(1, var(--g-pane)) * var(--g-edge) * 1%), transparent);
 }
 
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="pane"] .mb-list .mb-drawer__list,
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="pane"] .mb-list > .mb-strip {
-  background: color-mix(in srgb, white 5%, transparent);
-}
-
-.morning-brief[data-frame="cover"][data-bg="pane"] .mb-list > .mb-strip {
-  margin: 0 auto var(--space-3);
-  padding-top: var(--space-4);
+.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) .mb-list > .mb-strip {
+  margin: 0 auto calc(min(1, var(--g-pane)) * var(--space-3));
+  padding-top: calc(var(--space-1) + min(1, var(--g-pane)) * (var(--space-4) - var(--space-1)));
 }
 
 
