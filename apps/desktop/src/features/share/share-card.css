@@ -318,17 +318,9 @@
 }
 
 .share-card-destination--linkedin svg {
-  fill: none;
-  height: 21px;
-  width: 21px;
-}
-
-.share-card-destination--linkedin svg rect {
   fill: currentColor;
-}
-
-.share-card-destination--linkedin svg path {
-  fill: #efede5;
+  height: 19px;
+  width: 19px;
 }
 
 .share-card-destination--x {
@@ -495,15 +487,8 @@
   color: var(--text);
 }
 
-:root[data-theme="dark"] .share-card-destination--linkedin svg path {
-  fill: var(--bg-2);
-}
-
 :root[data-theme="dark"] .share-card-destination:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 14%, var(--bg-2));
   box-shadow: none;
 }
 
-:root[data-theme="dark"] .share-card-destination--linkedin:hover:not(:disabled) svg path {
-  fill: color-mix(in srgb, var(--text) 14%, var(--bg-2));
-}
