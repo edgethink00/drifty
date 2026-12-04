@@ -4,6 +4,7 @@ import type { ActivitySegment, AppIconMap, ClassificationOptions, ExcludedAppRul
 import { buildHistoryDayGroups, buildHistoryRows, buildHistoryRowsWindow } from "./historyGroups";
 import type { HistoryRow as HistoryRowModel } from "./historyGroups";
 import { HistoryRow } from "./HistoryRow";
+import { createTimeLabelFormatters, localeForDisplayLanguage } from "../../lib/formatting";
 import { historyPageDestination } from "./historyPageUrl";
 import type { HistoryRecordSurface, HistoryRowMenuActions } from "./HistoryRowMenu";
 import { historyToolbarActionReserve } from "./historyToolbar";
@@ -270,6 +271,16 @@ export function HistoryView({
   }, [hasMoreRows, loadMoreError, loadingMore, loadMore, renderedRows.length]);
 
   const groups = useMemo(() => buildHistoryDayGroups(renderedRows, startOfDayMinutes, effectiveLanguage), [effectiveLanguage, renderedRows, startOfDayMinutes]);
+  // Keep the formatter stable for memoized rows and refresh it on a region or
+  // time zone change. English and Korean rows use the existing direct formats.
+  const timeLabelLocale = renderedRows.length > 1 && effectiveLanguage !== "en" && effectiveLanguage !== "ko"
+    ? localeForDisplayLanguage(effectiveLanguage)
+    : null;
+  const timeLabelZone = timeLabelLocale === null ? null : Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const timeLabelFormatters = useMemo(
+    () => timeLabelLocale && timeLabelZone ? createTimeLabelFormatters(timeLabelLocale, timeLabelZone) : undefined,
+    [timeLabelLocale, timeLabelZone],
+  );
 
   const locatedRowId = useMemo(() => {
     if (!locateSegmentId) return null;
@@ -569,6 +580,7 @@ export function HistoryView({
                     pageUrl={historyPageDestination(row, segmentsById)}
                     row={row}
                     selected={row.segmentIds.every((segmentId) => selectedIds.has(segmentId))}
+                    timeLabelFormatters={timeLabelFormatters}
                   />
                 ))}
               </div>

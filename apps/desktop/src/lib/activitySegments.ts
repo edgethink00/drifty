@@ -12,6 +12,57 @@ export function activitySegmentEndedAtMs(segment: ActivitySegment): number {
   return Number.isFinite(endedAtMs) ? endedAtMs : Number.NEGATIVE_INFINITY;
 }
 
+/**
+ * Keeps `previous` when a re-read returns the same records in the same order.
+ * Every Insights and calendar model is memoized on the loaded array, so handing
+ * React an equal copy rebuilds 90 days of models after each window return.
+ */
+export function reuseUnchangedSegments(previous: ActivitySegment[], next: ActivitySegment[]): ActivitySegment[] {
+  if (previous === next || previous.length !== next.length) return next;
+  // Reclassification and new captures show in these fields, so a real change
+  // is found without walking every nested value of an unchanged 90-day range.
+  for (let index = 0; index < next.length; index += 1) {
+    if (!sameSegmentSummary(previous[index], next[index])) return next;
+  }
+  for (let index = next.length - 1; index >= 0; index -= 1) {
+    if (!sameJsonValue(previous[index], next[index])) return next;
+  }
+  return previous;
+}
+
+function sameSegmentSummary(left: ActivitySegment, right: ActivitySegment): boolean {
+  if (left === right) return true;
+  return left.id === right.id
+    && left.revision === right.revision
+    && left.endedAt === right.endedAt
+    && left.durationSeconds === right.durationSeconds
+    && left.classification?.category === right.classification?.category
+    && left.classification?.productivity === right.classification?.productivity
+    && left.classification?.source === right.classification?.source;
+}
+
+function sameJsonValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) return false;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+      if (!sameJsonValue(left[index], right[index])) return false;
+    }
+    return true;
+  }
+  const leftRecord = left as Record<string, unknown>;
+  const rightRecord = right as Record<string, unknown>;
+  let leftKeyCount = 0;
+  for (const key in leftRecord) {
+    leftKeyCount += 1;
+    if (!Object.prototype.hasOwnProperty.call(rightRecord, key) || !sameJsonValue(leftRecord[key], rightRecord[key])) return false;
+  }
+  let rightKeyCount = 0;
+  for (const _key in rightRecord) rightKeyCount += 1;
+  return leftKeyCount === rightKeyCount;
+}
+
 export function latestActivitySegmentCursor(segments: readonly ActivitySegment[]): LiveTailCursor {
   let latestSegment: ActivitySegment | null = null;
   let latestEndedAtMs = Number.NEGATIVE_INFINITY;

@@ -2,7 +2,7 @@ import { memo } from "react";
 import { isExcludedSegment, type AppIconMap } from "@drifty/domain";
 import { AppGlyph } from "../../components/AppGlyph";
 import { SiteFavicon } from "../../components/SiteFavicon";
-import { formatLocalizedCompactTimeRange, formatLocalizedShortDurationFromSeconds } from "../../lib/formatting";
+import { formatLocalizedCompactTimeRange, formatLocalizedShortDurationFromSeconds, type TimeLabelFormatters } from "../../lib/formatting";
 import { historyRowTitle } from "./historyGroups";
 import type { HistoryRow as HistoryRowModel } from "./historyGroups";
 import { excludedActivityLabel, localizedCategoryLabel } from "../localization/activityTranslations";
@@ -21,6 +21,7 @@ type HistoryRowProps = {
   readonly onSelectedChange: (segmentIds: readonly string[], selected: boolean) => void;
   readonly row: HistoryRowModel;
   readonly selected: boolean;
+  readonly timeLabelFormatters?: TimeLabelFormatters;
 };
 
 export const HistoryRow = memo(function HistoryRow({
@@ -31,6 +32,7 @@ export const HistoryRow = memo(function HistoryRow({
   selected,
   menu,
   pageUrl,
+  timeLabelFormatters,
 }: HistoryRowProps) {
   const { effectiveLanguage, t } = useLocalization();
   const title = isExcludedSegment(row) ? excludedActivityLabel(row.exclusionSource, t) : historyRowTitle(row);
@@ -60,8 +62,8 @@ export const HistoryRow = memo(function HistoryRow({
         />
       </span>
       <div className="history-row__time">
-        <span>{formatLocalizedCompactTimeRange(row.startedAt, row.endedAt, effectiveLanguage)}</span>
-        <strong>{formatLocalizedShortDurationFromSeconds(row.durationSeconds, effectiveLanguage)}</strong>
+        <span>{formatLocalizedCompactTimeRange(row.startedAt, row.endedAt, effectiveLanguage, timeLabelFormatters?.timeRange)}</span>
+        <strong>{formatLocalizedShortDurationFromSeconds(row.durationSeconds, effectiveLanguage, timeLabelFormatters?.durationUnit)}</strong>
       </div>
       <div className="history-row__identity">
         <span className="usage-identity-icon usage-identity-icon--sm history-row__identity-icon">

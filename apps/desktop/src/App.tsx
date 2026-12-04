@@ -622,6 +622,7 @@ import type {
   ActivityInspectorSegmentValues,
 } from "./features/dashboard/WeekActivityInspector";
 import { useStickyDuringLoad } from "./features/dashboard/useStickyDuringLoad";
+import { useStableSegments } from "./features/dashboard/useStableSegments";
 import { useDayNavigationSnapshot } from "./features/dashboard/useDayNavigationSnapshot";
 import type { CompactRingEntry } from "./features/dashboard/CompactRingChart";
 import { selectDashboardSegments, type DashboardHistoryRange, type DashboardSegmentSource } from "./features/dashboard/dashboardWeekData";
@@ -645,7 +646,7 @@ import { clearReopenAfterGrant, memoryStartReopens, type MemoryInstaller } from 
 import type { LocalAiClassificationOptions } from "./features/settings/localAiClassificationOptions";
 import { compactHistoryRangeContains, compactHistoryRangeKey, findDisplayableCompactHistoryLoad, findFreshCompactHistoryLoad, findFreshCompactHistorySuffix, pruneCompactHistoryLoads, restoreCompactHistorySnapshot, type CompactHistoryLoad, type CompactHistoryRange } from "./features/dashboard/compactHistoryCache";
 import { getDriftAlarmPollTimelineRange, mergeDriftAlarmSegments, pruneExpiredDriftAlarmAiRetries, rememberDriftAlarmSourceSegment, type DriftAlarmEvaluationInput, type DriftAlarmEvaluator, type DriftAlarmTrayPublishOptions } from "./features/companion/driftAlarmEvaluation";
-import { EMPTY_ACTIVITY_SEGMENTS, latestActivitySegmentCursor, mergeActivitySegments } from "./lib/activitySegments";
+import { EMPTY_ACTIVITY_SEGMENTS, latestActivitySegmentCursor, mergeActivitySegments, reuseUnchangedSegments } from "./lib/activitySegments";
 import { scheduleIdleWork } from "./lib/scheduleIdleWork";
 
 
@@ -4763,8 +4764,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       }
       if (ownsTimeline) {
         pendingFullDayRecoveryRef.current = null;
-        segmentsRef.current = materializedTimeline.segments;
-        setSegments(materializedTimeline.segments);
+        // A window return or an empty classification batch usually re-reads
+        // the same day; keeping the array spares every derived model a rebuild.
+        const nextSegments = reuseUnchangedSegments(segmentsRef.current, materializedTimeline.segments);
+        segmentsRef.current = nextSegments;
+        setSegments(nextSegments);
         setSegmentsLoadedDay(day);
       }
       if (archiveTimelineLoad !== null && !shouldLoadDashboardWeekHistory) {
@@ -8292,7 +8296,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   );
   const isInsightHistoryRangeReady = historySegmentsLoadedRange !== null && compactHistoryRangeContains(historySegmentsLoadedRange, insightRange);
   const isTrendsDataReady = trendsRange === "Week" ? cachedInsightWeekHistory !== null || isInsightHistoryRangeReady : isInsightHistoryRangeReady;
-  const insightSegments = useMemo(
+  const selectedInsightSegments = useMemo(
     () => {
       if (!shouldBuildInsightModels || !isTrendsDataReady) return EMPTY_ACTIVITY_SEGMENTS;
       const historySourceSegments = trendsRange === "Week" && cachedInsightWeekHistory
@@ -8311,6 +8315,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     },
     [cachedInsightWeekHistory, historySegments, insightRange, isTrendsDataReady, segments, shouldBuildInsightModels, startOfDayMinutes, trendsRange],
   );
+  // Reloads and cache swaps rebuild the selection with the same records; keep
+  // the array so the Insights models below do not all recompute.
+  const insightSegments = useStableSegments(selectedInsightSegments);
   const isTrendsBodyReady = activeTab === "trends" && isDeferredTabBodyReady && isTrendsDataReady;
   const activeInsightSegments = isTrendsBodyReady ? insightSegments : EMPTY_ACTIVITY_SEGMENTS;
   const insightWeekVisibility = useMemo(
