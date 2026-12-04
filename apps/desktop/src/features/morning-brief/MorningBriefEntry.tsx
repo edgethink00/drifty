@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
+import { closesIntoButton, resolveBriefMotion } from "./briefMotion";
 import type { BriefDay } from "./briefTypes";
 import "./morningBrief.css";
 
@@ -17,7 +18,7 @@ export function MorningBriefEntry({ active, unseen, brief, onOpen }: {
   const wasActive = useRef(active);
   const [landed, setLanded] = useState(false);
   useEffect(() => {
-    if (wasActive.current && !active) {
+    if (wasActive.current && !active && closesIntoButton(resolveBriefMotion())) {
       setLanded(true);
       const timer = window.setTimeout(() => setLanded(false), 700);
       wasActive.current = active;

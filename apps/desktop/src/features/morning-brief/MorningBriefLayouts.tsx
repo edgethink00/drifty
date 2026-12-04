@@ -17,26 +17,15 @@ export function resolveBriefLayout(search = typeof window === "undefined" ? "" :
   return dev && (BRIEF_LAYOUTS as readonly string[]).includes(value ?? "") ? value as BriefLayout : "sheet";
 }
 
-/**
- * How the sheet opens over the Calendar and closes again (?briefMotion=, dev review).
- * unfold: grows out of the Calendar button, its parts settle in one after another, and it closes back into the button.
- * grow: the same without the parts settling. rise: lifts into place and fades. pop: the shared dialog scale.
- */
-export const BRIEF_MOTIONS = ["unfold", "grow", "rise", "pop"] as const;
-export type BriefMotion = (typeof BRIEF_MOTIONS)[number];
+export { BRIEF_MOTIONS, resolveBriefMotion, type BriefMotion } from "./briefMotion";
 
-export function resolveBriefMotion(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefMotion {
-  const value = new URLSearchParams(search).get("briefMotion");
-  return dev && (BRIEF_MOTIONS as readonly string[]).includes(value ?? "") ? value as BriefMotion : "unfold";
-}
-
-/** Gradient candidates for review (?briefBg=), dev server only: the morning wash stays the default until one is chosen. */
+/** Background candidates for review (?briefBg=), dev server only. F, the thick glass, is the chosen default. */
 export const BRIEF_BACKGROUNDS = ["wash", "sunrise", "mesh", "card", "window", "dusk", "flat", "ivory", "cream", "linen", "sand", "sage", "mist", "blush", "lilac", "stone", "ink", "same", "tone", "pane", "vivid", "shade", "deep"] as const;
 export type BriefBackground = (typeof BRIEF_BACKGROUNDS)[number];
 
 export function resolveBriefBackground(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefBackground {
   const value = new URLSearchParams(search).get("briefBg");
-  return dev && (BRIEF_BACKGROUNDS as readonly string[]).includes(value ?? "") ? value as BriefBackground : "wash";
+  return dev && (BRIEF_BACKGROUNDS as readonly string[]).includes(value ?? "") ? value as BriefBackground : "deep";
 }
 
 /**

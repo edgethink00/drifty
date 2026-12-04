@@ -382,7 +382,7 @@
 .morning-brief__rail-item[aria-current="true"] .morning-brief__num {
   border-color: var(--text);
   background: var(--text);
-  color: var(--surface);
+  color: var(--canvas);
 }
 
 .morning-brief__rail-item[data-feedback="done"] .morning-brief__rail-title,
@@ -630,7 +630,7 @@
 .morning-brief__art-row[data-on] .morning-brief__art-num {
   border-color: var(--text);
   background: var(--text);
-  color: var(--surface);
+  color: var(--canvas);
 }
 
 .morning-brief__art-pane {
@@ -1445,8 +1445,9 @@
   gap: var(--space-2);
   padding: 2px var(--space-2);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--text) 78%, transparent);
-  color: var(--surface);
+  /* It sits on a photo of a screen, so it keeps a dark scrim in either theme. */
+  background: color-mix(in srgb, black 64%, transparent);
+  color: white;
   font-size: var(--text-2xs);
   white-space: nowrap;
 }
@@ -2223,7 +2224,7 @@
 .v2-ss__check[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--accent);
-  color: var(--surface);
+  color: var(--on-accent);
 }
 
 .v2-ss__tag {
