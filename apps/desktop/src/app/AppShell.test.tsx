@@ -37,8 +37,6 @@ describe("MainContentShell", () => {
     render(
       <MainContentShell
         activeTab="dashboard"
-        loading={false}
-        hasLoadedOnce
         error="Tracker connection failed"
       >
         <p>Dashboard content</p>
@@ -55,7 +53,7 @@ describe("MainContentShell", () => {
 
   it("names a busy activity database instead of showing the SQLite message", () => {
     render(
-      <MainContentShell activeTab="dashboard" loading={false} hasLoadedOnce error="database is locked">
+      <MainContentShell activeTab="dashboard" error="database is locked">
         <p>Dashboard content</p>
       </MainContentShell>,
     );

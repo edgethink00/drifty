@@ -268,25 +268,19 @@ export function WindowsTitlebar({ leading, trailing, maximizable = true }: Windo
 
 type MainContentShellProps = {
   activeTab: TabId;
-  loading: boolean;
-  hasLoadedOnce: boolean;
   error: string | null;
   contentRef?: RefObject<HTMLElement>;
   children: ReactNode;
 };
 
-export function MainContentShell({ activeTab, loading, hasLoadedOnce, error, contentRef, children }: MainContentShellProps) {
+export function MainContentShell({ activeTab, error, contentRef, children }: MainContentShellProps) {
   const { t } = useLocalization();
-  const isRefreshing = loading && hasLoadedOnce;
   // Errors reach here as the tracker or network worded them, in English; the
   // notice reads in the app language and keeps that wording on hover.
   const described = error ? describeBackgroundError(error, t) : null;
 
   return (
     <main ref={contentRef} className={`content content--${activeTab}`}>
-      <div className="refresh-indicator" data-active={isRefreshing} aria-live="polite" aria-hidden={!isRefreshing}>
-        {t("shell.refreshingTracker")}
-      </div>
       {described ? <div className="notice notice--error" role="alert" title={described.detail ?? undefined}>{described.message}{described.detail ? <span className="sr-only"> {described.detail}</span> : null}</div> : null}
       {children}
     </main>

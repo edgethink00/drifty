@@ -57,7 +57,6 @@ export const SIMPLIFIED_CHINESE_PART_2 = {
   "shell.toggleTheme": "切换主题",
   "shell.switchToLightMode": "切换到浅色模式",
   "shell.switchToDarkMode": "切换到深色模式",
-  "shell.refreshingTracker": "正在刷新跟踪器数据…",
   "shell.error.storageBusy": "其他任务正在使用活动数据库。请稍后重试。",
   "shell.error.timeout": "Drifty 响应超时。请稍后重试。",
   "shell.error.network": "请检查网络连接后重试。",
