@@ -16,6 +16,12 @@
   min-height: 0;
 }
 
+/* The chart and the Breakdown end --breakdown-edge-gap above the panel's
+   bottom edge, as on Calendar Day and Week. */
+.content--agents > .page--agents-view {
+  padding-bottom: var(--breakdown-edge-gap);
+}
+
 .page--agents-view > .agents-view-grid {
   flex: 1 1 auto;
   grid-template-rows: minmax(0, 1fr);
@@ -38,6 +44,12 @@
   height: 100%;
   overflow-y: auto;
   grid-auto-rows: max-content;
+}
+
+/* Work by day lines up with the other Breakdown headings, as Calendar
+   Week's Weekly breakdown does. */
+.page--agents-week .week-v2-side__content .week-v2-side-card--weekly-breakdown > .label-mono {
+  padding-left: 0;
 }
 
 /* ── Shared frame ─────────────────────────────────────────────────────── */

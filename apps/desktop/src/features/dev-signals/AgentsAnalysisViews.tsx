@@ -174,7 +174,7 @@ export function AgentsDayColumns({ day, runs, commitsByRepo, grouping, onGroupin
           </div>
           <div className="flow-chart-legend" aria-label={t("agentsView.dayAria")}>
             {tools.map((provider) => (
-              <span key={provider} className="flow-chart-legend__group">
+              <span key={provider} className="flow-chart-legend__group flow-chart-legend__group--categories">
                 <span className="flow-chart-legend__parent">{agentToolName(provider)}</span>
                 <span className="flow-chart-legend__categories"><span className="flow-chart-legend__dot" style={{ background: agentToolColor(provider) }} /></span>
               </span>
@@ -390,12 +390,12 @@ export function AgentsWeekChart({ days, color, onColorChange, pinned, onPin, onO
             {color === "all" ? (
               <span className="agents-view__key">{t("agentsView.heightNote", { value: String(Math.round(maxAverage * 10) / 10) })}</span>
             ) : color === "tool" ? tools.map((provider) => (
-              <span key={provider} className="flow-chart-legend__group">
+              <span key={provider} className="flow-chart-legend__group flow-chart-legend__group--categories">
                 <span className="flow-chart-legend__parent">{agentToolName(provider)}</span>
                 <span className="flow-chart-legend__categories"><span className="flow-chart-legend__dot" style={{ background: agentToolColor(provider) }} /></span>
               </span>
             )) : [...topRepos, ...(repoTotals.size > topRepos.length ? ["\u0000other"] : [])].map((repo) => (
-              <span key={repo} className="flow-chart-legend__group">
+              <span key={repo} className="flow-chart-legend__group flow-chart-legend__group--categories">
                 <span className="flow-chart-legend__parent">{repo === "\u0000other" ? other : repoName(repo, t)}</span>
                 <span className="flow-chart-legend__categories"><span className="flow-chart-legend__dot" style={{ background: repo === "\u0000other" ? OTHER_COLOR : agentsRepoColor(repo) }} /></span>
               </span>
