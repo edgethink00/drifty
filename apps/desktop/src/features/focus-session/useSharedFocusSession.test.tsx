@@ -11,7 +11,7 @@ import {
   skipFocusBreak,
   startFocusSession,
 } from "./focusSession";
-import { fromSharedWire, toSharedWire, useSharedFocusSession } from "./useSharedFocusSession";
+import { SHARED_FOCUS_RECHECK_MS, fromSharedWire, toSharedWire, useSharedFocusDevices, useSharedFocusSession } from "./useSharedFocusSession";
 
 vi.mock("../../lib/api/previewData", () => ({ shouldUsePreviewData: () => false }));
 vi.mock("../device-sync/deviceSyncApi", () => ({
@@ -79,6 +79,14 @@ describe("sharing a focus session", () => {
     expect(readFocusSessionState().active).toEqual(before);
   });
 
+  it("keeps a session started here over one that started earlier elsewhere", () => {
+    const mine = startFocusSession({ mode: "single", minutes: 30, now: now() });
+    expect(adoptSharedFocusSession(fromSharedWire(phoneSession(now() - 10 * MINUTE, 1))!)).toBe(false);
+    expect(readFocusSessionState().active?.sharedId).toBe(mine.sharedId);
+    expect(adoptSharedFocusSession(fromSharedWire({ ...phoneSession(now() + 1000, 1) })!)).toBe(true);
+    expect(readFocusSessionState().active?.sharedId).toBe(SHARED_ID);
+  });
+
   it("applies the account's session on the first read and reports it applied", async () => {
     vi.mocked(fetchSharedFocusSession).mockResolvedValue({ session: phoneSession(now() - 5 * MINUTE, 2), receipts: [] });
     renderHook(() => useSharedFocusSession({ active: true, accountId: "a", deviceKind: "mac" }));
@@ -114,6 +122,39 @@ describe("sharing a focus session", () => {
     vi.mocked(putSharedFocusSession).mockResolvedValue({ accepted: false, session: ended });
     await act(async () => {});
     await waitFor(() => expect(readFocusSessionState().active).toBeNull());
+  });
+
+  it("shows the iPhone holding the session only at the latest revision", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const start = now() - 5 * MINUTE;
+      vi.mocked(fetchSharedFocusSession).mockResolvedValue({
+        session: phoneSession(start, 2), receipts: [{ deviceKind: "iphone", revision: 2, receivedAt: new Date().toISOString() }],
+      });
+      const devices = renderHook(() => useSharedFocusDevices());
+      renderHook(() => useSharedFocusSession({ active: true, accountId: "a", deviceKind: "mac" }));
+      await waitFor(() => expect(devices.result.current).toEqual({ sharedId: SHARED_ID, onIPhone: true }));
+
+      // A change from this computer: the iPhone has not applied it yet.
+      vi.mocked(putSharedFocusSession).mockImplementation(async (_account, session) => ({ accepted: true, session: { ...session, revision: 3 } }));
+      vi.mocked(fetchSharedFocusSession).mockResolvedValue({
+        session: phoneSession(start, 3), receipts: [{ deviceKind: "iphone", revision: 2, receivedAt: new Date().toISOString() }],
+      });
+      await act(async () => { endFocusSession(); startFocusSession({ mode: "single", minutes: 30, now: now() }); });
+      await waitFor(() => expect(devices.result.current.onIPhone).toBe(false));
+
+      // It applies it; the next look shortly after shows it again.
+      const mine = readFocusSessionState().active!;
+      vi.mocked(fetchSharedFocusSession).mockResolvedValue({
+        session: { ...toSharedWire(mine)!, revision: 3 }, receipts: [{ deviceKind: "iphone", revision: 3, receivedAt: new Date().toISOString() }],
+      });
+      const calls = vi.mocked(fetchSharedFocusSession).mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_RECHECK_MS + 100); });
+      expect(vi.mocked(fetchSharedFocusSession).mock.calls.length).toBeGreaterThan(calls);
+      await waitFor(() => expect(devices.result.current).toEqual({ sharedId: mine.sharedId, onIPhone: true }));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stays quiet without Pro access or an account", async () => {

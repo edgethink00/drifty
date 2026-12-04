@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { shouldUsePreviewData } from "../../lib/api/previewData";
 import {
   acknowledgeSharedFocusSession,
@@ -17,7 +17,30 @@ import {
 } from "./focusSession";
 
 export const SHARED_FOCUS_POLL_MS = 30_000;
+/** After sending a change, look again this soon for the iPhone applying it. */
+export const SHARED_FOCUS_RECHECK_MS = 10_000;
 const DEVICE_KEY_STORAGE = "drifty.focusShare.deviceKey.v1";
+
+/** Which shared session the iPhone has applied at its latest revision. */
+export type SharedFocusDevices = { readonly sharedId: string | null; readonly onIPhone: boolean };
+const NO_DEVICES: SharedFocusDevices = { sharedId: null, onIPhone: false };
+let devices = NO_DEVICES;
+const deviceListeners = new Set<() => void>();
+
+function setDevices(next: SharedFocusDevices): void {
+  if (next.sharedId === devices.sharedId && next.onIPhone === devices.onIPhone) return;
+  devices = next;
+  deviceListeners.forEach((listener) => listener());
+}
+
+/** Whether the running shared session also holds the iPhone's apps. */
+export function useSharedFocusDevices(): SharedFocusDevices {
+  return useSyncExternalStore(
+    (listener) => { deviceListeners.add(listener); return () => deviceListeners.delete(listener); },
+    () => devices,
+    () => NO_DEVICES,
+  );
+}
 
 type Options = {
   /** Signed in with Pro access and online; sharing is a Pro feature. */
@@ -83,6 +106,7 @@ export function useSharedFocusSession({ active, accountId, deviceKind }: Options
   const { active: session } = useFocusSessionState();
   // The session as the account last had it: sent from here or applied here.
   const synced = useRef<{ key: string | null; session: FocusSession | null }>({ key: null, session: null });
+  const pullSoon = useRef<() => void>(() => undefined);
   // Changes go up only after the first read, so a relaunch does not resend.
   const [ready, setReady] = useState(false);
   const busy = useRef(Promise.resolve());
@@ -102,15 +126,21 @@ export function useSharedFocusSession({ active, accountId, deviceKind }: Options
   useEffect(() => {
     if (!enabled || !accountId) {
       setReady(false);
+      setDevices(NO_DEVICES);
       return undefined;
     }
     let disposed = false;
     let first = true;
+    let recheck: number | undefined;
     const pull = () => serial(async () => {
       if (disposed) return;
       const response = await fetchSharedFocusSession(accountId).catch(() => null);
       if (disposed || !response) return;
       const shared = fromSharedWire(response.session ?? null);
+      const running = shared && shared.endedAt === undefined && shared.endsAt > Date.now() ? shared : null;
+      setDevices(running
+        ? { sharedId: running.id.toLowerCase(), onIPhone: (response.receipts ?? []).some((receipt) => receipt.deviceKind === "iphone" && receipt.revision >= running.revision) }
+        : NO_DEVICES);
       const matches = shared ? adoptSharedFocusSession(shared) : false;
       if (shared && matches && shared.endedAt === undefined && shared.endsAt > Date.now()) {
         void acknowledgeSharedFocusSession(accountId, { deviceKind, deviceKey: deviceKey(), sessionId: shared.id, revision: shared.revision })
@@ -126,12 +156,18 @@ export function useSharedFocusSession({ active, accountId, deviceKind }: Options
       setReady(true);
     });
     void pull();
+    pullSoon.current = () => {
+      window.clearTimeout(recheck);
+      recheck = window.setTimeout(() => void pull(), SHARED_FOCUS_RECHECK_MS);
+    };
     const timer = window.setInterval(() => void pull(), SHARED_FOCUS_POLL_MS);
     const onOnline = () => void pull();
     window.addEventListener("online", onOnline);
     return () => {
       disposed = true;
       window.clearInterval(timer);
+      window.clearTimeout(recheck);
+      pullSoon.current = () => undefined;
       window.removeEventListener("online", onOnline);
     };
   }, [enabled, accountId, deviceKind]);
@@ -156,12 +192,25 @@ export function useSharedFocusSession({ active, accountId, deviceKind }: Options
           ? await putSharedFocusSession(accountId, wire, deviceKind, sameSession ? session.sharedRevision ?? null : null).catch(() => null)
           : null;
         const stored = fromSharedWire(result?.session);
-        if (result?.accepted && stored) noteSharedFocusRevision(stored.id, stored.revision);
-        else if (result && result.accepted === false && stored) adoptSharedFocusSession(stored);
+        if (result?.accepted && stored) {
+          noteSharedFocusRevision(stored.id, stored.revision);
+          // The iPhone has not applied this revision yet; look again shortly.
+          setDevices({ sharedId: stored.id.toLowerCase(), onIPhone: false });
+          pullSoon.current();
+        } else if (result && result.accepted === false && stored) adoptSharedFocusSession(stored);
       }
       markSynced();
     });
     // Mark at once so a re-render before the request returns sends nothing twice.
     synced.current = { key, session };
   }, [enabled, accountId, deviceKind, session, ready]);
+
+  // Browser previews (`?driftyPreview=1&previewSharedIPhone=1`) show a running
+  // session as applied on the iPhone, for review captures. It runs after the
+  // effects above, which clear the state while sharing is off.
+  const previewSharedId = session?.sharedId?.toLowerCase() ?? null;
+  useEffect(() => {
+    if (!shouldUsePreviewData() || new URLSearchParams(window.location.search).get("previewSharedIPhone") !== "1") return;
+    setDevices(previewSharedId ? { sharedId: previewSharedId, onIPhone: true } : NO_DEVICES);
+  }, [previewSharedId]);
 }

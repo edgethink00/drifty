@@ -448,6 +448,9 @@ export function adoptSharedFocusSession(shared: SharedFocusSession, now = Date.n
     write({ ...current, active: { ...active, endsAt: shared.endsAt, anchorAt: shared.anchorAt, sharedRevision: shared.revision } });
     return true;
   }
+  // A session that started earlier never replaces one running here, as on
+  // the account; this one goes up instead.
+  if (active && now < active.endsAt && shared.startedAt < active.startedAt) return false;
   const finished = active ? finishedState(current, now, null) : current;
   const session: FocusSession = {
     id: `focus-${shared.startedAt.toString(36)}`,
