@@ -56,19 +56,12 @@
 .fs-titlebar__time {
   font-variant-numeric: tabular-nums;
 }
-/* The parts of the timer. The title bar and open sidebar show the ring and
-   one line ("3/4 · 7:23"); the minutes in the ring and the round dots exist
-   for the collapsed rail (app-shell.css, .sidebar-status[data-rail-focus]). */
-.fs-titlebar__dial {
-  position: relative;
+/* The ring sits in its own box so the collapsed rail can put it on a chip. */
+.fs-titlebar__ring {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-}
-.fs-titlebar__minutes,
-.fs-titlebar__rounds {
-  display: none;
 }
 .fs-titlebar__button:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);

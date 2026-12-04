@@ -145,51 +145,36 @@ export function FocusSessionTitlebarTimer({ focusSecondsToday }: { readonly focu
   if (!running) return null;
   const phase = focusPhaseAt(running, now);
   const onBreak = phase?.kind === "break";
-  const phaseLeftMs = (phase?.end ?? running.endsAt) - now;
-  const left = formatCountdown(phaseLeftMs);
+  const left = formatCountdown((phase?.end ?? running.endsAt) - now);
   const progress = (now - running.startedAt) / (running.endsAt - running.startedAt);
   const pomodoroPhase = running.mode === "pomodoro" && phase ? phase : null;
-  // Reads "3/4 · 7:23", "Break 4:59" or "Focusing 45:00"; the parts are
-  // separate so the collapsed rail can lay them out on its narrow axis.
+  // Reads "3/4 · 7:23", "Break 4:59" or "Focusing 45:00". The parts are
+  // separate because the collapsed rail keeps only the time, under the ring.
   const state = onBreak
     ? t("focus.session.break")
     : pomodoroPhase
       ? pomodoroPhase.round + "/" + pomodoroPhase.rounds
       : t("focus.session.focusing");
   const separator = !onBreak && pomodoroPhase ? " · " : " ";
-  // Whole minutes, as the countdown reads them ("7" for 7:23).
-  const minutesLeft = Math.max(0, Math.floor(Math.ceil(phaseLeftMs / 1000) / 60));
   return (
     <div className="fs-titlebar">
       <button
         ref={setAnchor}
         type="button"
         className={"fs-titlebar__button is-running" + (onBreak ? " is-break" : "")}
-        style={{ "--fs-progress": Math.min(1, Math.max(0, progress)) } as CSSProperties}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={t("focus.session.aria", { time: formatCountdown(running.endsAt - now) })}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="fs-titlebar__dial">
+        <span className="fs-titlebar__ring">
           <ProgressRing value={progress} />
-          <span className="fs-titlebar__minutes" aria-hidden="true">{minutesLeft}</span>
         </span>
         <span className="fs-titlebar__time">
           <span className="fs-titlebar__state">{state}</span>
           <span className="fs-titlebar__separator">{separator}</span>
           <span className="fs-titlebar__left">{left}</span>
         </span>
-        {pomodoroPhase ? (
-          <span className="fs-titlebar__rounds" aria-hidden="true">
-            {Array.from({ length: pomodoroPhase.rounds }, (_, index) => (
-              <i
-                key={index}
-                data-round={index + 1 < pomodoroPhase.round ? "done" : index + 1 === pomodoroPhase.round ? "now" : "next"}
-              />
-            ))}
-          </span>
-        ) : null}
       </button>
       {open ? <RunningPanel session={running} now={now} anchor={anchor} onClose={() => setOpen(false)} focusSecondsToday={focusSecondsToday} /> : null}
     </div>

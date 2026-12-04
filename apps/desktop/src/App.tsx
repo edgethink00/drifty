@@ -554,7 +554,6 @@ import { isQuietHoursActiveAt, useQuietHoursActive } from "./features/companion/
 import { noteFocusSessionIntervention, setAutoCloseScope, useAutoCloseScope, useFocusCatEffect, type AutoCloseMode } from "./features/focus-session/focusSession";
 import { FocusSessionRuntime } from "./features/focus-session/FocusSessionRuntime";
 import { FocusSessionTitlebarTimer } from "./features/focus-session/FocusSessionViews";
-import { resolveRailFocusTimerVariant } from "./features/focus-session/railFocusTimerVariant";
 import { FeedbackRequestsRuntime } from "./features/feedback-requests/FeedbackRequestsRuntime";
 import { useRecordingHoursPause } from "./features/feedback-requests/FeedbackRequestSettingsRows";
 import { AGENTS_BETA_STORAGE_KEY, MEMORY_BETA_STORAGE_KEY, AI_NOTICE_BETA_STORAGE_KEY, resolveInitialAiNoticeBetaEnabled, AI_AVAILABILITY_GATE_DEV_DISABLED_STORAGE_KEY, AI_CLASSIFICATION_VISIBILITY_STORAGE_KEY, CATEGORY_COLOR_OPTIONS, FLOATING_COMPANION_DEV_STORAGE_KEY, DEV_MODE_STORAGE_KEY, WEB_ACCOUNT_PREVIEW_STORAGE_KEY, TEAMS_BETA_STORAGE_KEY, PROFILE_BETA_STORAGE_KEY, FORCE_BROWSER_HISTORY_URL_FALLBACK_STORAGE_KEY, FORCE_CHROMIUM_AX_CAPTURE_STORAGE_KEY, FORCE_CHROMIUM_AX_EXTREME_NUDGE_STORAGE_KEY, FORCE_FRONTMOST_FALLBACK_CAPTURE_STORAGE_KEY, SIDEBAR_COLLAPSED_STORAGE_KEY, START_OF_DAY_STORAGE_KEY, START_OF_WEEK_STORAGE_KEY, applyAppThemeColorOverrides, hourlyStartOfDayValueToMinutes, isHexColor, minutesToHourlyStartOfDayValue, persistBreakdownPatternsPreviewEnabled, persistBuiltInHeuristicsUnavailableSince, persistDashboardPeriod, persistWindowsBlurEnabled, persistDailyRecordPreviewEnabled, persistDemoDashboardReplaySettings, persistDeviceSyncEnabled, resetDemoDashboardReplaySettings, resolveDeviceSyncEnabled, resolveInitialAgentsBetaEnabled, resolveInitialMemoryBetaEnabled, resolveInitialAiAvailabilityGateDevDisabled, resolveInitialAiClassificationVisibility, resolveInitialAppThemeColorOverrides, resolveInitialBreakdownPatternsPreviewEnabled, resolveInitialBuiltInHeuristicsUnavailableSince, resolveInitialCategoryColorOverrides, resolveInitialDashboardPeriod, resolveInitialFloatingCompanionDevEnabled, resolveInitialDailyRecordPreviewEnabled, resolveInitialDemoDashboardReplaySettings, resolveInitialDevModeEnabled, resolveInitialWindowsBlurEnabled, resolveInitialWebAccountPreviewEnabled, resolveInitialTeamsBetaEnabled, resolveInitialProfileBetaEnabled, resolveInitialForceBrowserHistoryUrlFallbackEnabled, resolveInitialForceChromiumAxCaptureEnabled, resolveInitialForceChromiumAxExtremeNudgeEnabled, resolveInitialForceFrontmostFallbackCaptureEnabled, resolveInitialSidebarCollapsed, resolveInitialStartOfDayMinutes, resolveInitialStartOfWeek, retireLegacyDeviceSyncEnabledPreference , LEGACY_DEVICE_SYNC_ENABLED_STORAGE_KEY, persistAppThemeColorOverrides, persistCategoryColorOverrides} from "./features/settings/settingsStorage";
@@ -792,7 +791,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const companionLanguage = localization.effectiveLanguage;
   const companionTranslate = useMemo(() => translateFor(companionLanguage), [companionLanguage]);
   const sidebarTeamReviewVariant = resolveSidebarTeamReviewVariant();
-  const railFocusTimerVariant = resolveRailFocusTimerVariant();
   const devSettingsReviewSubsection = resolveDevSettingsReviewSubsection(window.location.search);
   const agentsSettingsReviewLink = isAgentsSettingsReviewLink(window.location.search);
   const memoryAgentsPreview = shouldUsePreviewData() ? memoryAgentsScenario(window.location.search) : null;
@@ -12460,7 +12458,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               connection appears only when it needs the person, or not at all
               with the corner AI notice beta; the theme is chosen in Settings. */}
           {sidebarOnlyLayout ? (
-            <div className="sidebar-status" data-rail-focus={railFocusTimerVariant}>
+            <div className="sidebar-status">
               <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
               {titlebarUpdateVersion ? (
                 <TopbarUpdateButton

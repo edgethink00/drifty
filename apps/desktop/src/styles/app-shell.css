@@ -552,183 +552,73 @@
   margin: 0;
 }
 
-/* ── Focus timer on the collapsed rail (dev review: ?railFocusVariant=) ──
-   The open sidebar's one-line chip ("3/4 · 7:23" with its ring) is wider than
-   the 80px rail and clipped on both sides: the rail's foot is only as wide as
-   the account chip (32px). Each variant takes the rail's width, as the menu
-   rows do, and fits its axis. */
-.app-shell--sidebar-only .sidebar--collapsed .sidebar-status:not([data-rail-focus="current"]) {
+/* Collapsed, the focus timer is laid out like a rail row: its ring on a chip
+   where the menu icons sit and the time left under it where their names sit.
+   The open chip ("3/4 · 7:23" beside the ring) is wider than the rail, and
+   the rail's foot is only as wide as the account chip, so the status takes
+   the rail's width as the menu rows do. The round and the end time are in
+   the panel the timer opens. */
+.app-shell--sidebar-only .sidebar--collapsed .sidebar-status {
   width: calc(100% + var(--sidebar-collapsed-gutter) * 2 - 8px);
   margin-inline: calc(4px - var(--sidebar-collapsed-gutter));
 }
 
-.sidebar--collapsed .sidebar-status:not([data-rail-focus="current"]) > .fs-titlebar {
+.sidebar--collapsed .sidebar-status > .fs-titlebar {
   align-self: center;
-  width: 100%;
-  justify-content: center;
   overflow: visible;
 }
 
-:where(.sidebar--collapsed .sidebar-status:not([data-rail-focus="current"]) > .fs-titlebar) .fs-titlebar__button {
-  position: relative;
-  width: auto;
-  max-width: 100%;
-}
-
-.sidebar--collapsed .sidebar-status:not([data-rail-focus="current"]) .fs-ring circle {
-  vector-effect: non-scaling-stroke;
-}
-
-/* A. Ring only: a rail chip like the AI status chip; the time is in the panel. */
-.sidebar--collapsed .sidebar-status[data-rail-focus="ring"] .fs-titlebar__button {
-  width: var(--sidebar-collapsed-chip-size);
-  height: var(--sidebar-collapsed-chip-size);
-  padding: 0;
-  border-radius: var(--sidebar-collapsed-chip-radius);
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="ring"] .fs-ring {
-  width: 18px;
-  height: 18px;
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="ring"] .fs-titlebar__time {
-  display: none;
-}
-
-/* B. Rail grammar: the ring on a chip with the time under it, as Teams sits
-   under its icon. The round moves to the panel. */
-.sidebar--collapsed .sidebar-status[data-rail-focus="stack"] .fs-titlebar__button {
+.sidebar--collapsed .sidebar-status > .fs-titlebar .fs-titlebar__button {
   flex-direction: column;
   gap: 5px;
   width: auto;
+  max-width: 100%;
   height: auto;
   padding: 0 0 2px;
   background: transparent;
 }
-.sidebar--collapsed .sidebar-status[data-rail-focus="stack"] .fs-titlebar__dial {
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__ring {
   width: var(--sidebar-collapsed-chip-size);
   height: var(--sidebar-collapsed-chip-size);
   border-radius: var(--sidebar-collapsed-chip-radius);
   background: var(--accent-soft);
   transition: background var(--transition-fast);
 }
-.sidebar--collapsed .sidebar-status[data-rail-focus="stack"] .fs-titlebar__button:is(:hover, [aria-expanded="true"]) .fs-titlebar__dial {
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__button:is(:hover, [aria-expanded="true"]) .fs-titlebar__ring {
   background: color-mix(in srgb, var(--accent-soft) 80%, var(--accent));
 }
-.sidebar--collapsed .sidebar-status[data-rail-focus="stack"] .fs-titlebar__button.is-break .fs-titlebar__dial {
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__button.is-break .fs-titlebar__ring {
   background: color-mix(in srgb, var(--text) 7%, transparent);
 }
-.sidebar--collapsed .sidebar-status[data-rail-focus="stack"] .fs-ring {
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__button.is-break:is(:hover, [aria-expanded="true"]) .fs-titlebar__ring {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+}
+
+.sidebar--collapsed .sidebar-status .fs-ring {
   width: 18px;
   height: 18px;
 }
-.sidebar--collapsed .sidebar-status[data-rail-focus="stack"] :is(.fs-titlebar__state, .fs-titlebar__separator) {
+
+.sidebar--collapsed .sidebar-status .fs-ring circle {
+  vector-effect: non-scaling-stroke;
+}
+
+.sidebar--collapsed .sidebar-status :is(.fs-titlebar__state, .fs-titlebar__separator) {
   display: none;
 }
-.sidebar--collapsed .sidebar-status[data-rail-focus="stack"] .fs-titlebar__time {
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__time {
   font-size: var(--type-rail-label-size);
   line-height: 1.2;
 }
 
-/* C. Dial: minutes left inside a larger ring, the rounds as dots under it. */
-.sidebar--collapsed .sidebar-status[data-rail-focus="dial"] .fs-titlebar__button {
-  flex-direction: column;
-  gap: 5px;
-  width: auto;
-  height: auto;
-  padding: 2px 6px 4px;
-  background: transparent;
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="dial"] .fs-titlebar__button:is(:hover, [aria-expanded="true"]) {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="dial"] .fs-ring {
-  width: 32px;
-  height: 32px;
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="dial"] .fs-ring__value {
-  stroke-width: 2.5;
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="dial"] .fs-titlebar__minutes {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="dial"] .fs-titlebar__time {
-  display: none;
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="dial"] .fs-titlebar__rounds {
-  display: flex;
-  gap: 3px;
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="dial"] .fs-titlebar__rounds i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: color-mix(in srgb, currentColor 25%, transparent);
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="dial"] .fs-titlebar__rounds i:is([data-round="done"], [data-round="now"]) {
-  background: currentColor;
-}
-
-/* D. Two lines: the same chip, the round over the time and the session's
-   progress as a line along its foot. */
-.sidebar--collapsed .sidebar-status[data-rail-focus="twoline"] .fs-titlebar__button {
-  flex-direction: column;
-  gap: 1px;
-  width: calc(100% - 8px);
-  height: auto;
-  padding: 5px 4px 8px;
-  border-radius: var(--sidebar-collapsed-chip-radius);
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="twoline"] .fs-titlebar__button::after {
-  content: "";
-  position: absolute;
-  left: 9px;
-  right: 9px;
-  bottom: 4px;
-  height: 2px;
-  border-radius: 1px;
-  background: linear-gradient(
-    to right,
-    currentColor calc(var(--fs-progress, 0) * 100%),
-    color-mix(in srgb, currentColor 20%, transparent) 0
-  );
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="twoline"] :is(.fs-titlebar__dial, .fs-titlebar__separator) {
-  display: none;
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="twoline"] .fs-titlebar__time {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  max-width: 100%;
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="twoline"] .fs-titlebar__state {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--type-rail-label-size);
-  font-weight: 500;
-  line-height: 1.2;
-  opacity: 0.75;
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="twoline"] .fs-titlebar__left {
-  font-size: 13px;
-  line-height: 1.2;
-}
-
-/* E. Time only: the open chip less its ring and round. */
-.sidebar--collapsed .sidebar-status[data-rail-focus="time"] .fs-titlebar__button {
-  width: auto;
-  padding: 0 9px;
-}
-.sidebar--collapsed .sidebar-status[data-rail-focus="time"] :is(.fs-titlebar__dial, .fs-titlebar__state, .fs-titlebar__separator) {
-  display: none;
+/* Folding, the time fades in with the menu names once the rail is narrow. */
+.app-shell--sidebar-only .sidebar[data-rail-motion="closing"].sidebar--collapsed .sidebar-status .fs-titlebar__time {
+  animation: rail-names-fold 200ms ease-out 140ms both;
 }
 
 @keyframes sidebar-status-in {
@@ -918,7 +808,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-shell--sidebar-only .sidebar[data-rail-motion] :is(.nav-label, .nav-item > span) {
+  .app-shell--sidebar-only .sidebar[data-rail-motion] :is(.nav-label, .nav-item > span, .sidebar-status .fs-titlebar__time) {
     animation: none;
   }
 }
