@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
-import { ItemLead, ScreenShot, type BriefLayoutProps } from "./MorningBriefLayouts";
+import { ItemLead, Reveal, ScreenShot, type BriefLayoutProps } from "./MorningBriefLayouts";
 import { FeedbackButtons, PromptBox, SourceChip, ThreadGlyph, useCopy } from "./MorningBriefParts";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import type { BriefDay, BriefItem } from "./briefTypes";
@@ -152,7 +152,7 @@ function DayflowLayout({ brief, items, controller, icons }: BriefLayoutProps) {
                 <span className="v2-df__prompt">{item.prompt}</span>
                 <span className="v2-df__status" data-status={feedback ?? "new"}>{c.status[feedback ?? "new"]}</span>
               </button>
-              {isOpen ? (
+              <Reveal open={isOpen}>
                 <div className="v2-df__detail">
                   <div className="v2-df__why">
                     <p>{item.why}</p>
@@ -167,7 +167,7 @@ function DayflowLayout({ brief, items, controller, icons }: BriefLayoutProps) {
                     </div>
                   </div>
                 </div>
-              ) : null}
+              </Reveal>
             </div>
           );
         })}

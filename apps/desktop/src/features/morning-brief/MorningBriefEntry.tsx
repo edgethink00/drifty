@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { BriefDay } from "./briefTypes";
 import "./morningBrief.css";
@@ -12,6 +13,19 @@ export function MorningBriefEntry({ active, unseen, brief, onOpen }: {
 }) {
   const { t } = useLocalization();
   const label = t("brief.nav");
+  // When the sheet closes back into the button, the button answers once, so people see where it went.
+  const wasActive = useRef(active);
+  const [landed, setLanded] = useState(false);
+  useEffect(() => {
+    if (wasActive.current && !active) {
+      setLanded(true);
+      const timer = window.setTimeout(() => setLanded(false), 700);
+      wasActive.current = active;
+      return () => window.clearTimeout(timer);
+    }
+    wasActive.current = active;
+    return undefined;
+  }, [active]);
   const items = brief?.items ?? [];
   // What is still left: items not yet marked done or not useful.
   const left = items.filter((_, index) => {
@@ -25,6 +39,7 @@ export function MorningBriefEntry({ active, unseen, brief, onOpen }: {
       type="button"
       className="morning-brief__entry"
       data-count={left > 0 ? true : undefined}
+      data-landed={landed || undefined}
       aria-label={accessible}
       aria-pressed={active}
       title={accessible}

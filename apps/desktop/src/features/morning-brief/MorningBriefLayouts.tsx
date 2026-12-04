@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { AppGlyph } from "../../components/AppGlyph";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
 import { useLocalization } from "../localization/LocalizationContext";
@@ -15,6 +15,19 @@ export type BriefLayout = (typeof BRIEF_LAYOUTS)[number];
 export function resolveBriefLayout(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefLayout {
   const value = new URLSearchParams(search).get("briefLayout");
   return dev && (BRIEF_LAYOUTS as readonly string[]).includes(value ?? "") ? value as BriefLayout : "sheet";
+}
+
+/**
+ * How the sheet opens over the Calendar and closes again (?briefMotion=, dev review).
+ * unfold: grows out of the Calendar button, its parts settle in one after another, and it closes back into the button.
+ * grow: the same without the parts settling. rise: lifts into place and fades. pop: the shared dialog scale.
+ */
+export const BRIEF_MOTIONS = ["unfold", "grow", "rise", "pop"] as const;
+export type BriefMotion = (typeof BRIEF_MOTIONS)[number];
+
+export function resolveBriefMotion(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefMotion {
+  const value = new URLSearchParams(search).get("briefMotion");
+  return dev && (BRIEF_MOTIONS as readonly string[]).includes(value ?? "") ? value as BriefMotion : "unfold";
 }
 
 /** Gradient candidates for review (?briefBg=), dev server only: the morning wash stays the default until one is chosen. */
@@ -38,7 +51,15 @@ export function useContentPanelRect(active: boolean): CSSProperties | undefined 
       const panel = document.querySelector(".content");
       if (!panel) return setStyle(undefined);
       const rect = panel.getBoundingClientRect();
-      setStyle({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
+      // The Calendar button the sheet opens from and closes back into.
+      const entry = document.querySelector(".morning-brief__entry")?.getBoundingClientRect();
+      const origin = entry && entry.width > 0 && rect.width > 0 ? {
+        "--brief-origin-x": entry.left + entry.width / 2 - rect.left + "px",
+        "--brief-origin-y": entry.top + entry.height / 2 - rect.top + "px",
+        "--brief-shrink-x": String(entry.width / rect.width),
+        "--brief-shrink-y": String(entry.height / rect.height),
+      } : {};
+      setStyle({ top: rect.top, left: rect.left, width: rect.width, height: rect.height, ...origin } as CSSProperties);
     };
     measure();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
@@ -114,6 +135,18 @@ export type BriefLayoutProps = {
 };
 
 export type AppIconLookup = Readonly<Record<string, string | null>>;
+
+/**
+ * A row's body that opens in place: it stays mounted so it can grow from nothing and fold back,
+ * and while folded it is hidden from the keyboard and screen readers.
+ */
+export function Reveal({ open, children }: { readonly open: boolean; readonly children: ReactNode }) {
+  return (
+    <div className="mb-reveal" data-open={open || undefined} aria-hidden={!open || undefined}>
+      <div className="mb-reveal__inner"><div className="mb-reveal__content">{children}</div></div>
+    </div>
+  );
+}
 
 const PIN_GAP_PERCENT = 4;
 
@@ -559,20 +592,20 @@ function ListLayout({ brief, items, controller, icons }: BriefLayoutProps) {
                 </span>
                 <svg className="mb-drawer__chevron" viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
               </button>
-              {open === index ? (
+              <Reveal open={open === index}>
                 <div className="mb-drawer__body">
                   <div className="mb-list__work mb-list__work--shot">
                     <ScreenShot item={item} icons={icons} />
                     <PromptBox item={item} compact onCopied={() => controller.reportCopy(index + 1)} />
                   </div>
                   <div className="mb-list__foot">
-                    <button type="button" className="morning-brief__link" aria-expanded={evidence} onClick={() => setEvidence(!evidence)}>{evidence ? c.hideEvidence : c.showEvidence}</button>
+                    <button type="button" className="morning-brief__link" aria-expanded={evidence && open === index} onClick={() => setEvidence(!evidence)}>{evidence && open === index ? c.hideEvidence : c.showEvidence}</button>
                     <span className="morning-brief__spacer" />
                     <Feedback brief={brief} position={index + 1} controller={controller} />
                   </div>
-                  {evidence ? <Evidence item={item} /> : null}
+                  {evidence && open === index ? <Evidence item={item} /> : null}
                 </div>
-              ) : null}
+              </Reveal>
             </li>
           );
         })}

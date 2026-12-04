@@ -2796,7 +2796,8 @@
 
 .app-shell:has(.morning-brief[data-frame="cover"][data-bg="vivid"]) { --g-tint: 60; }
 
-.app-shell:has(.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"])) .content {
+/* The Calendar steps aside while a glass sheet is open, and comes back as the sheet closes. */
+.app-shell:has([data-modal-presence]:not([data-modal-presence="exiting"]) .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"])) .content {
   opacity: 0;
   pointer-events: none;
 }
@@ -2809,7 +2810,7 @@
 .morning-brief[data-frame="cover"][data-bg="pane"] { --g-clear: 66; --g-deep: 40; --g-pane: 40; }
 .morning-brief[data-frame="cover"][data-bg="vivid"] { --g-clear: 62; --g-deep: 36; }
 .morning-brief[data-frame="cover"][data-bg="shade"] { --g-shade: 6; --g-clear: 64; --g-deep: -4; }
-.morning-brief[data-frame="cover"][data-bg="deep"] { --g-sheet: 62; --g-clear: 72; --g-deep: -4; }
+.morning-brief[data-frame="cover"][data-bg="deep"] { --g-sheet: 75; --g-clear: 72; --g-deep: -4; }
 
 :root[data-theme="dark"] .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
   --g-sheet: 0; --g-shade: 12; --g-clear: 7; --g-deep: 4; --g-edge: 10; --g-ink: 45; --g-pane: 0;
@@ -2976,4 +2977,189 @@
 
 .mb-strip__ticks span[data-edge="end"] {
   transform: translateX(-100%);
+}
+
+/* ---- Motion ----
+   The sheet opens out of the Calendar button and closes back into it (?briefMotion= picks a
+   review variant; unfold is the default). Rows open in place instead of appearing at full height. */
+[data-modal-presence] .morning-brief[data-frame="cover"] {
+  transform-origin: var(--brief-origin-x, 100%) var(--brief-origin-y, 0px);
+}
+
+/* The cover overlay is transparent; the sheet carries its own fade, so the overlay must not
+   fade the whole sheet away before it has shrunk into the button. */
+[data-modal-presence] > .auth-modal__overlay[data-brief-frame="cover"] {
+  opacity: 1;
+  transition: none;
+}
+
+[data-modal-presence] .morning-brief[data-frame="cover"]:is([data-motion="unfold"], [data-motion="grow"]) {
+  transition: transform 380ms cubic-bezier(.22, 1, .36, 1), opacity 140ms ease-out;
+}
+
+[data-modal-presence="entering"] .morning-brief[data-frame="cover"]:is([data-motion="unfold"], [data-motion="grow"]) {
+  transform: scale(.96);
+  opacity: 0;
+}
+
+[data-modal-presence="exiting"] .morning-brief[data-frame="cover"]:is([data-motion="unfold"], [data-motion="grow"]) {
+  /* Land in the button: shrink to its size, fading only over the last part. */
+  transform: scale(var(--brief-shrink-x, .1), var(--brief-shrink-y, .1));
+  opacity: 0;
+  transition: transform 280ms cubic-bezier(.55, 0, .7, .25), opacity 110ms ease-in 160ms;
+}
+
+/* What shrinks into the button is the sheet itself: its contents leave first, so the
+   text never smears across the Calendar on the way down. */
+[data-modal-presence="exiting"] .morning-brief[data-frame="cover"]:is([data-motion="unfold"], [data-motion="grow"]) > * {
+  opacity: 0;
+  transition: opacity 90ms ease-in;
+}
+
+[data-modal-presence] .morning-brief[data-frame="cover"][data-motion="rise"] {
+  transition: transform 360ms cubic-bezier(.22, 1, .36, 1), opacity 220ms ease-out;
+}
+
+[data-modal-presence="entering"] .morning-brief[data-frame="cover"][data-motion="rise"] {
+  transform: translateY(14px);
+  opacity: 0;
+}
+
+[data-modal-presence="exiting"] .morning-brief[data-frame="cover"][data-motion="rise"] {
+  transform: translateY(8px);
+  opacity: 0;
+  transition: transform 180ms ease-in, opacity 160ms ease-in;
+}
+
+/* unfold and rise: the header, the strip and each row settle in one after another. */
+@keyframes brief-settle {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.morning-brief[data-frame="cover"]:is([data-motion="unfold"], [data-motion="rise"]) :is(
+  .mb-list > .morning-brief__hero, .mb-list > .mb-strip, .mb-drawer__list > li,
+  .v2-df__head, .v2-df__row, .v2-df__section,
+  .morning-brief__rail > .morning-brief__hero, .morning-brief__rail-list > li, .morning-brief__pane > *
+) {
+  animation: brief-settle 380ms cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: calc(30ms + var(--brief-step, 0) * 35ms);
+}
+
+.morning-brief[data-frame="cover"] :is(.mb-list > .mb-strip, .v2-df__row:nth-child(2), .morning-brief__rail-list > li:nth-child(1), .morning-brief__pane > *) { --brief-step: 1; }
+.morning-brief[data-frame="cover"] :is(.mb-drawer__list > li:nth-child(1), .v2-df__row:nth-child(3), .morning-brief__rail-list > li:nth-child(2)) { --brief-step: 2; }
+.morning-brief[data-frame="cover"] :is(.mb-drawer__list > li:nth-child(2), .v2-df__row:nth-child(4), .morning-brief__rail-list > li:nth-child(3)) { --brief-step: 3; }
+.morning-brief[data-frame="cover"] :is(.mb-drawer__list > li:nth-child(3), .v2-df__row:nth-child(5), .morning-brief__rail-list > li:nth-child(4)) { --brief-step: 4; }
+.morning-brief[data-frame="cover"] :is(.mb-drawer__list > li:nth-child(n+4), .v2-df__row:nth-child(n+6), .morning-brief__rail-list > li:nth-child(n+5), .v2-df__section) { --brief-step: 5; }
+
+/* Under a glass sheet the Calendar fades out quickly, and comes back only once the closing
+   sheet has mostly gone, so the two never show through each other. Scoped to while a brief is
+   mounted, so the panel keeps its own transitions otherwise. */
+.app-shell:has(.morning-brief[data-frame="cover"]) .content {
+  transition:
+    opacity 140ms ease-out 20ms,
+    background var(--transition-base),
+    border-radius var(--sidebar-duration) var(--sidebar-ease),
+    box-shadow var(--transition-base);
+}
+
+.app-shell:has([data-modal-presence]:not([data-modal-presence="exiting"]) .morning-brief[data-frame="cover"]) .content {
+  transition:
+    opacity 120ms ease-out,
+    background var(--transition-base),
+    border-radius var(--sidebar-duration) var(--sidebar-ease),
+    box-shadow var(--transition-base);
+}
+
+/* A row's body grows from nothing; its content fades in a beat after the space opens. */
+.mb-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 240ms cubic-bezier(.4, 0, .2, 1), visibility 0s linear 240ms;
+}
+
+.mb-reveal[data-open] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows 340ms cubic-bezier(.22, 1, .36, 1), visibility 0s;
+}
+
+.mb-reveal__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mb-reveal__content {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 140ms ease-out, transform 240ms cubic-bezier(.4, 0, .2, 1);
+}
+
+.mb-reveal[data-open] .mb-reveal__content {
+  opacity: 1;
+  transform: none;
+  transition: opacity 240ms ease-out 70ms, transform 340ms cubic-bezier(.22, 1, .36, 1) 40ms;
+}
+
+.mb-drawer__list > li {
+  transition: background-color 240ms ease-out;
+}
+
+.mb-list .mb-drawer__chevron {
+  transition: transform 300ms cubic-bezier(.22, 1, .36, 1), color 160ms ease-out;
+}
+
+.v2-df__row[data-open] .v2-df__prompt {
+  visibility: visible;
+  opacity: 0;
+}
+
+.v2-df__prompt {
+  transition: opacity 160ms ease-out;
+}
+
+/* Picking another item in the sheet layout: its details settle in rather than swap. */
+.morning-brief__pane > .morning-brief__detail {
+  animation: brief-settle 300ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+/* The button answers when the sheet lands in it. */
+@keyframes brief-entry-land {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.12); }
+  70% { transform: scale(.97); }
+  100% { transform: scale(1); }
+}
+
+.morning-brief__entry[data-landed] {
+  animation: brief-entry-land 520ms cubic-bezier(.22, 1, .36, 1) 220ms;
+}
+
+/* Scrolling stays, the bar goes: the sheet's lists and panes scroll by trackpad, wheel and
+   keyboard without a visible bar, as the app's tab strips and settings rails already do. */
+.morning-brief,
+.morning-brief * {
+  scrollbar-width: none;
+}
+
+.morning-brief::-webkit-scrollbar,
+.morning-brief ::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .morning-brief[data-frame="cover"] *,
+  .morning-brief__entry[data-landed],
+  .mb-reveal,
+  .mb-reveal__content {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .app-shell:has(.morning-brief[data-frame="cover"]) .content {
+    transition: none !important;
+  }
 }
