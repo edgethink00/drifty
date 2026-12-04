@@ -173,7 +173,13 @@ export function AchievementReviewBridge({ items: recorded, unannounced, onOpenTa
 
   // The arrival waits for its medal the way the app's card does.
   const arrivalHero = arrival ? achievementCardHeroUrl(items, arrival, []) : null;
-  const arrivalReady = useImageReady(arrivalHero);
+  // Once the card is up it stays up: sample records loading behind it (?driftyPreview=1) can change
+  // the lead medal's metal, and a fresh wait would unmount the card and lose an open share.
+  const heroReady = useImageReady(arrivalHero);
+  const shownArrival = useRef<AchievementAnnouncement | null>(null);
+  if (arrival && heroReady) shownArrival.current = arrival;
+  if (!arrival) shownArrival.current = null;
+  const arrivalReady = heroReady || shownArrival.current === arrival;
   if (arrival) {
     if (!arrivalReady) return null;
     const shown = items.filter((item) => item.earned && arrival.ids.includes(item.definition.id));
