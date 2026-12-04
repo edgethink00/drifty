@@ -8342,8 +8342,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     [insightRange.endDay, insightRange.startDay, trendsRange],
   );
   const insightClassificationOptions = useMemo<ClassificationOptions>(
-    () => ({ fallbackCandidates: activeInsightSegments, includeAiClassifications: showAiClassificationImpact, includeBuiltInHeuristics: allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, categoryProductivity, deletedCategories }),
-    [categoryProductivity, deletedCategories, activeInsightSegments, allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, showAiClassificationImpact],
+    // Independent of the records, so a new live record keeps the same options
+    // and the Focus Calendar can reuse each unchanged record's classification.
+    () => ({ includeAiClassifications: showAiClassificationImpact, includeBuiltInHeuristics: allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, categoryProductivity, deletedCategories }),
+    [categoryProductivity, deletedCategories, allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, showAiClassificationImpact],
   );
   // Achievements summarise finished days with the same classification the
   // rest of the app shows; the records loaded for each day supply the fallbacks.
