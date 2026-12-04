@@ -1,11 +1,38 @@
 import { describe, expect, it } from "vitest";
 import type { ActivitySegment } from "@drifty/domain";
-import { latestActivitySegmentCursor, selectActivitySegment } from "./activitySegments";
+import { latestActivitySegmentCursor, reuseUnchangedSegments, selectActivitySegment } from "./activitySegments";
 import { loadActivityRevisionFixture } from "../test/activityRevisionFixture";
 
 const segment = (id: string, endedAt: string): ActivitySegment => ({
   id, startedAt: endedAt, endedAt, durationSeconds: 5,
   appName: "Synthetic QA", platform: "windows", source: "accessibility",
+});
+
+describe("reuseUnchangedSegments", () => {
+  const detailed = (id: string, keywords: string[]): ActivitySegment => ({
+    ...segment(id, "2026-10-03T12:00:00Z"),
+    youtubeKeywords: keywords,
+    browserContentContext: null,
+  });
+
+  it("keeps the loaded array when a re-read returns equal records", () => {
+    const loaded = [detailed("1", ["focus"]), detailed("2", ["music"])];
+    expect(reuseUnchangedSegments(loaded, [detailed("1", ["focus"]), detailed("2", ["music"])])).toBe(loaded);
+  });
+
+  it("takes the re-read when any record, nested value, order or count differs", () => {
+    const loaded = [detailed("1", ["focus"]), detailed("2", ["music"])];
+    const reclassified: ActivitySegment[] = [
+      detailed("1", ["focus"]),
+      { ...detailed("2", ["music"]), classification: { category: "entertainment", productivity: "drift", source: "llm", confidence: 0.9 } },
+    ];
+    const nested = [detailed("1", ["focus"]), detailed("2", ["podcast"])];
+    const reordered = [detailed("2", ["music"]), detailed("1", ["focus"])];
+    const extended = [...loaded.map((item) => ({ ...item })), detailed("3", [])];
+    for (const next of [reclassified, nested, reordered, extended]) {
+      expect(reuseUnchangedSegments(loaded, next)).toBe(next);
+    }
+  });
 });
 
 describe("latestActivitySegmentCursor", () => {
