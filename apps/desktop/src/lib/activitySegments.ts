@@ -61,6 +61,7 @@ export function mergeActivitySegments(baseSegments: readonly ActivitySegment[], 
   }
   for (const segment of liveSegments) {
     const existing = segmentsById.get(segment.id) ?? null;
+    if (existing === segment) continue;
     segmentsById.set(segment.id, existing ? selectActivitySegment(existing, segment) : segment);
   }
 
