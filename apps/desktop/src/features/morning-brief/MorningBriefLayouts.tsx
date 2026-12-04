@@ -19,15 +19,6 @@ export function resolveBriefLayout(search = typeof window === "undefined" ? "" :
 
 export { BRIEF_MOTIONS, resolveBriefMotion, type BriefMotion } from "./briefMotion";
 
-/** Background candidates for review (?briefBg=), dev server only. F, the thick glass, is the chosen default. */
-export const BRIEF_BACKGROUNDS = ["wash", "sunrise", "mesh", "card", "window", "dusk", "flat", "ivory", "cream", "linen", "sand", "sage", "mist", "blush", "lilac", "stone", "ink", "same", "tone", "pane", "vivid", "shade", "deep"] as const;
-export type BriefBackground = (typeof BRIEF_BACKGROUNDS)[number];
-
-export function resolveBriefBackground(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefBackground {
-  const value = new URLSearchParams(search).get("briefBg");
-  return dev && (BRIEF_BACKGROUNDS as readonly string[]).includes(value ?? "") ? value as BriefBackground : "deep";
-}
-
 /**
  * The list covers the content panel, as Dayflow's brief does: the sidebar stays visible
  * and usable, and the brief takes the panel's place until it is closed.

@@ -1,5 +1,5 @@
-/* Morning brief ("Pick up next"). Quiet chrome: neutral surfaces, one dark
-   action, and only a faint morning tint at the top of the header and pictures. */
+/* Morning brief ("Pick up next"). Quiet chrome: neutral surfaces and one dark action.
+   Over the Calendar it is the window's own glass (see "Glass" below). */
 
 .morning-brief.modal-shell {
   display: flex;
@@ -9,7 +9,8 @@
   padding: 0;
   overflow: hidden;
   --brief-icon: calc(var(--space-6) + var(--space-1));
-  --brief-morning: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+  /* The morning tint was dropped with the gradients; the header reads as plain surface. */
+  --brief-morning: var(--surface);
 }
 
 .morning-brief[data-layout="sheet"] {
@@ -2591,239 +2592,45 @@
   color: var(--text-faint);
 }
 
-/* ---- Gradient candidates (dev review, ?briefBg=) ----
-   Each light has a source (a low sun, clouds along the top, a window, the header card or a
-   horizon). Soft shapes are drawn on a blurred layer behind the content, so they have no
-   edge to find, and a fine grain sits over them so colour steps never band. */
-.morning-brief[data-bg]:not([data-bg="wash"]) {
-  --brief-morning: var(--surface);
-  --brief-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .05 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
-  --brief-peach: color-mix(in oklab, var(--warn-soft) 70%, var(--gold-soft));
-  --brief-apricot: color-mix(in oklab, var(--category-entertainment) 22%, var(--surface));
-  --brief-gold: color-mix(in oklab, var(--category-shopping) 16%, var(--surface));
-  --brief-sage: color-mix(in oklab, var(--accent-wash) 30%, var(--surface));
-  --brief-sky: color-mix(in oklab, var(--category-communication) 22%, var(--surface));
-}
-
-/* On dark surfaces the same light turns muddy, so it is drawn fainter there. */
-:root:not([data-theme="light"]) .morning-brief[data-bg]:not([data-bg="wash"]) {
-  --brief-apricot: color-mix(in oklab, var(--category-entertainment) 14%, var(--surface));
-  --brief-gold: color-mix(in oklab, var(--category-shopping) 10%, var(--surface));
-  --brief-sage: color-mix(in oklab, var(--accent-wash) 18%, var(--surface));
-  --brief-sky: color-mix(in oklab, var(--category-communication) 18%, var(--surface));
-}
-
-.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"]:not([data-bg="wash"]) {
-  background: var(--surface);
-}
-
-.morning-brief[data-frame="cover"]:is([data-bg="sunrise"], [data-bg="mesh"], [data-bg="window"])::before,
-.morning-brief[data-frame="cover"]:is([data-bg="sunrise"], [data-bg="mesh"], [data-bg="window"])::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-}
-
-.morning-brief[data-frame="cover"]:is([data-bg="sunrise"], [data-bg="mesh"], [data-bg="window"])::before {
-  inset: -80px;
-  filter: blur(48px);
-}
-
-.morning-brief[data-frame="cover"]:is([data-bg="sunrise"], [data-bg="mesh"], [data-bg="window"])::after {
-  inset: 0;
-  background: var(--brief-grain);
-}
-
-/* A. Sunrise: a low sun behind the cat, its warmth reaching across the header. */
-.morning-brief[data-frame="cover"][data-bg="sunrise"]::before {
-  filter: blur(36px);
-  background:
-    radial-gradient(circle 110px at right 225px top 185px, var(--brief-apricot) 0%, var(--brief-apricot) 40%, transparent 100%),
-    radial-gradient(ellipse 640px 330px at right 210px top 160px, var(--brief-gold) 0%, color-mix(in oklab, var(--brief-gold) 60%, transparent) 40%, transparent 100%);
-}
-
-/* B. Mesh: three clouds along the top, sage, sand and sky. */
-.morning-brief[data-frame="cover"][data-bg="mesh"]::before {
-  filter: blur(56px);
-  background:
-    radial-gradient(ellipse 480px 250px at left 230px top 140px, var(--brief-sage) 0%, var(--brief-sage) 40%, transparent 75%),
-    radial-gradient(ellipse 420px 230px at 52% 115px, var(--brief-gold) 0%, var(--brief-gold) 40%, transparent 75%),
-    radial-gradient(ellipse 480px 250px at right 190px top 150px, var(--brief-sky) 0%, var(--brief-sky) 40%, transparent 75%);
-}
-
-/* D. Window light: sun through a window at the top right, two panes of light on the wall. */
-.morning-brief[data-frame="cover"][data-bg="window"]::before {
-  filter: blur(18px);
-  background:
-    linear-gradient(122deg, transparent 0 47%, color-mix(in oklab, var(--brief-gold) 85%, transparent) 50%, color-mix(in oklab, var(--brief-gold) 85%, transparent) 55%, transparent 58%, transparent 61%, color-mix(in oklab, var(--brief-gold) 70%, transparent) 64%, color-mix(in oklab, var(--brief-gold) 70%, transparent) 69%, transparent 72%),
-    radial-gradient(ellipse 520px 420px at right 80px top 80px, var(--brief-gold) 0%, color-mix(in oklab, var(--brief-gold) 50%, transparent) 45%, transparent 100%);
-  mask-image: radial-gradient(ellipse 80% 90% at 100% 0%, black 0%, black 30%, transparent 78%);
-}
-
-/* C. Card: the gradient lives inside the header card, so it has an edge; the panel stays plain.
-   E. Dusk band: a sky across the header that ends at a horizon line instead of fading. */
-.morning-brief[data-bg="card"] {
-  --brief-card: var(--brief-grain),
-    radial-gradient(ellipse 65% 120% at 0% 0%, var(--brief-apricot) 0%, color-mix(in oklab, var(--brief-apricot) 45%, transparent) 50%, transparent 100%),
-    radial-gradient(ellipse 60% 120% at 100% 100%, var(--brief-sky) 0%, color-mix(in oklab, var(--brief-sky) 45%, transparent) 50%, transparent 100%),
-    color-mix(in oklab, var(--brief-gold) 55%, var(--surface));
-}
-
-.morning-brief[data-bg="dusk"] {
-  --brief-band: var(--brief-grain),
-    radial-gradient(ellipse 280px 120px at right 16% bottom -40px, var(--brief-apricot) 0%, color-mix(in oklab, var(--brief-apricot) 55%, transparent) 50%, transparent 100%),
-    linear-gradient(to bottom, var(--brief-sky) 0%, color-mix(in oklab, var(--brief-sky) 45%, var(--brief-gold)) 55%, color-mix(in oklab, var(--brief-gold) 55%, var(--brief-apricot)) 100%);
-}
-
-.morning-brief[data-frame="cover"][data-bg="card"] .mb-list > .morning-brief__hero {
-  margin: 0 auto var(--space-4);
-  padding: var(--space-6) var(--space-6) var(--space-5);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--brief-card);
-}
-
-.morning-brief[data-bg="card"] .v2-df__head {
-  width: min(100%, 54rem);
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-6) var(--space-5);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--brief-card);
-}
-
-.morning-brief[data-frame="cover"][data-bg="dusk"] .mb-list {
-  padding-top: 0;
-}
-
-.morning-brief[data-frame="cover"][data-bg="dusk"] .mb-list > .morning-brief__hero {
-  width: 100%;
-  padding: var(--space-7) calc(max(0px, (100% - 52rem) / 2) + var(--modal-close-gutter)) var(--space-5) calc(max(0px, (100% - 52rem) / 2) + var(--space-5));
-  border-bottom: 1px solid color-mix(in oklab, var(--brief-peach) 50%, var(--line-strong));
-  background: var(--brief-band);
-}
-
-.morning-brief[data-bg="dusk"] .v2-df__head {
-  margin: calc(-1 * var(--space-7)) calc(-1 * var(--space-8)) 0;
-  padding: var(--space-7) var(--modal-close-gutter) var(--space-6);
-  border-bottom: 1px solid color-mix(in oklab, var(--brief-peach) 50%, var(--line-strong));
-  background: var(--brief-band);
-}
-
-
-/* ---- Solid candidates (dev review, ?briefBg=) ----
-   One colour for the whole sheet, so the list reads as a sheet laid over the Calendar. The
-   sheet's own surfaces follow it: --surface (cards, pins, the prompt) is the sheet lifted,
-   --surface-strong (the open row, the strip track) is the sheet one step down, both in its hue. */
+/* ---- Glass ----
+   Like Recall, the brief is the window's own glass: while it is open the Calendar panel steps
+   aside and the material the sidebar uses carries on behind the brief. No CSS backdrop-filter
+   (it drops out on the transparent macOS webview) and no new hue. The values are the owner's
+   tuning of the thick glass (2026-12-04). They stay numbers so a review can tune them live:
+   --g-sheet  panel colour laid over the glass, %        --g-shade  dark shade over the glass, %
+   --g-clear  raised blocks (prompt, pins), white %      --g-deep   open row and strip track: + white % / - ink %
+   --g-edge   thin light edge, white %                   --g-ink    secondary text moved toward the main ink, %
+   --g-pane   panes under the strip and the list, %      --g-tint   the window's own tint behind the brief, % (on .app-shell) */
 .auth-modal__overlay[data-brief-frame="cover"] {
   --brief-panel: var(--surface);
   --brief-ink: var(--text);
   --brief-soft: var(--text-soft);
 }
 
-.morning-brief[data-bg="cream"] { --brief-sheet: color-mix(in oklab, var(--gold-soft) 50%, var(--brief-panel)); }
-.morning-brief[data-bg="linen"] { --brief-sheet: color-mix(in oklab, color-mix(in oklab, var(--gold-soft) 45%, var(--bg-2)) 45%, var(--brief-panel)); }
-.morning-brief[data-bg="ivory"] { --brief-sheet: color-mix(in oklab, var(--gold-soft) 25%, var(--brief-panel)); }
-.morning-brief[data-bg="sand"] { --brief-sheet: color-mix(in oklab, var(--gold-soft) 70%, var(--brief-panel)); }
-.morning-brief[data-bg="sage"] { --brief-sheet: color-mix(in oklab, var(--accent-soft) 45%, var(--brief-panel)); }
-.morning-brief[data-bg="mist"] { --brief-sheet: color-mix(in oklab, var(--blue-soft) 45%, var(--brief-panel)); }
-.morning-brief[data-bg="blush"] { --brief-sheet: color-mix(in oklab, var(--warn-soft) 40%, var(--brief-panel)); }
-.morning-brief[data-bg="lilac"] { --brief-sheet: color-mix(in oklab, var(--purple-soft) 45%, var(--brief-panel)); }
-.morning-brief[data-bg="stone"] { --brief-sheet: color-mix(in oklab, var(--bg-2) 60%, var(--brief-panel)); }
-.morning-brief[data-bg="ink"] { --brief-sheet: color-mix(in oklab, var(--brief-ink) 92%, var(--brief-panel)); }
-
-.morning-brief[data-frame="cover"]:is([data-bg="ivory"], [data-bg="cream"], [data-bg="linen"], [data-bg="sand"], [data-bg="sage"], [data-bg="mist"], [data-bg="blush"], [data-bg="lilac"], [data-bg="stone"], [data-bg="ink"]) {
-  --brief-morning: var(--brief-sheet);
-  --surface: color-mix(in oklab, var(--brief-sheet) 55%, white);
-  --surface-strong: color-mix(in oklab, var(--brief-sheet) 97.5%, var(--brief-ink));
-}
-
-.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"]:is([data-bg="ivory"], [data-bg="cream"], [data-bg="linen"], [data-bg="sand"], [data-bg="sage"], [data-bg="mist"], [data-bg="blush"], [data-bg="lilac"], [data-bg="stone"], [data-bg="ink"]) {
-  background: var(--brief-sheet);
-}
-
-/* Dark: the sheet starts one step above the panel so it reads as raised; the open row lifts
-   a little more and the cards inside it sit a step below the sheet, as in the plain panel. */
-:root[data-theme="dark"] .auth-modal__overlay[data-brief-frame="cover"] {
-  --brief-panel: color-mix(in oklab, var(--surface-strong) 96%, var(--text));
-}
-
-:root[data-theme="dark"] .morning-brief[data-frame="cover"]:is([data-bg="ivory"], [data-bg="cream"], [data-bg="linen"], [data-bg="sand"], [data-bg="sage"], [data-bg="mist"], [data-bg="blush"], [data-bg="lilac"], [data-bg="stone"]) {
-  --surface: color-mix(in oklab, var(--brief-sheet) 80%, black);
-  --surface-strong: color-mix(in oklab, var(--brief-sheet) 95%, var(--brief-ink));
-}
-
-/* Dark greens read stronger than the other hues at the same mix. */
-:root[data-theme="dark"] .morning-brief[data-bg="sage"] { --brief-sheet: color-mix(in oklab, var(--accent-soft) 28%, var(--brief-panel)); }
-
-/* Ink in light: a dark sheet over the light Calendar, with its own light text. In dark it is
-   the panel one step darker. */
-:root[data-theme="dark"] .morning-brief[data-bg="ink"] { --brief-sheet: color-mix(in oklab, var(--canvas) 70%, black); }
-
-:root[data-theme="light"] .morning-brief[data-frame="cover"][data-bg="ink"] {
-  --text: color-mix(in oklab, var(--brief-panel) 94%, var(--brief-ink));
-  --text-soft: color-mix(in oklab, var(--brief-panel) 62%, var(--brief-ink));
-  --text-faint: color-mix(in oklab, var(--brief-panel) 45%, var(--brief-ink));
-  --text-muted: var(--text-soft);
-  --line: color-mix(in srgb, var(--brief-panel) 12%, transparent);
-  --line-strong: color-mix(in srgb, var(--brief-panel) 22%, transparent);
-  --canvas: var(--brief-sheet);
-  --surface: color-mix(in oklab, var(--brief-sheet) 80%, black);
-  --surface-strong: color-mix(in oklab, var(--brief-sheet) 94%, white);
-  --accent-soft: color-mix(in oklab, var(--accent) 22%, var(--brief-sheet));
-  --accent-strong: color-mix(in oklab, var(--accent-soft) 30%, white);
-  color: var(--text);
-}
-
-
-/* ---- Glass candidates (dev review, ?briefBg=) ----
-   Like Recall, the brief is the window's own glass: while it is open the Calendar panel steps
-   aside and the material the sidebar uses carries on behind the brief. No CSS backdrop-filter
-   (it drops out on the transparent macOS webview) and no new hue. Each candidate is a set of
-   numbers, so the review can load one as a preset and tune it with sliders:
-   --g-sheet  panel colour laid over the glass, %        --g-shade  dark shade over the glass, %
-   --g-clear  raised blocks (prompt, pins), white %      --g-deep   open row and strip track: + white % / - ink %
-   --g-edge   thin light edge, white %                   --g-ink    secondary text moved toward the main ink, %
-   --g-pane   panes under the strip and the list, %      --g-tint   the window's own tint behind the brief, % (on .app-shell) */
-.app-shell:has(.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"])) {
+.app-shell:has(.morning-brief[data-frame="cover"]) {
   --g-tint: 100;
   background: linear-gradient(to right, var(--shell-glass-bg) var(--sidebar-expanded-width), color-mix(in srgb, var(--shell-glass-bg) calc(var(--g-tint) * 1%), transparent) var(--sidebar-expanded-width));
 }
 
-.app-shell--sidebar-collapsed:has(.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"])) {
+.app-shell--sidebar-collapsed:has(.morning-brief[data-frame="cover"]) {
   background: linear-gradient(to right, var(--shell-glass-bg) var(--sidebar-collapsed-width), color-mix(in srgb, var(--shell-glass-bg) calc(var(--g-tint) * 1%), transparent) var(--sidebar-collapsed-width));
 }
 
-.app-shell:has(.morning-brief[data-frame="cover"][data-bg="vivid"]) { --g-tint: 60; }
-
 /* The Calendar steps aside while a glass sheet is open, and comes back as the sheet closes. */
-.app-shell:has([data-modal-presence]:not([data-modal-presence="exiting"]) .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"])) .content {
+.app-shell:has([data-modal-presence]:not([data-modal-presence="exiting"]) .morning-brief[data-frame="cover"]) .content {
   opacity: 0;
   pointer-events: none;
 }
 
-.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
-  --g-sheet: 0; --g-shade: 0; --g-clear: 55; --g-deep: 30; --g-edge: 55; --g-ink: 45; --g-pane: 0;
+.morning-brief[data-frame="cover"] {
+  --g-sheet: 75; --g-shade: 0; --g-clear: 72; --g-deep: -4; --g-edge: 55; --g-ink: 45; --g-pane: 0;
 }
 
-.morning-brief[data-frame="cover"][data-bg="tone"] { --g-clear: 78; --g-deep: -5; }
-.morning-brief[data-frame="cover"][data-bg="pane"] { --g-clear: 66; --g-deep: 40; --g-pane: 40; }
-.morning-brief[data-frame="cover"][data-bg="vivid"] { --g-clear: 62; --g-deep: 36; }
-.morning-brief[data-frame="cover"][data-bg="shade"] { --g-shade: 6; --g-clear: 64; --g-deep: -4; }
-.morning-brief[data-frame="cover"][data-bg="deep"] { --g-sheet: 75; --g-clear: 72; --g-deep: -4; }
-
-:root[data-theme="dark"] .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
-  --g-sheet: 0; --g-shade: 12; --g-clear: 7; --g-deep: 4; --g-edge: 10; --g-ink: 45; --g-pane: 0;
+:root[data-theme="dark"] .morning-brief[data-frame="cover"] {
+  --g-sheet: 62; --g-shade: 0; --g-clear: 7; --g-deep: 5; --g-edge: 10; --g-ink: 45; --g-pane: 0;
 }
 
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="tone"] { --g-clear: 11; --g-deep: -22; }
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="pane"] { --g-clear: 9; --g-deep: 5; --g-pane: 5; }
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="vivid"] { --g-shade: 26; }
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="shade"] { --g-shade: 26; --g-clear: 8; --g-deep: -18; }
-:root[data-theme="dark"] .morning-brief[data-frame="cover"][data-bg="deep"] { --g-sheet: 62; --g-shade: 0; --g-deep: 5; }
-
-.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
+.morning-brief[data-frame="cover"] {
   /* Glass is busier than a panel, so secondary ink moves toward the main ink. */
   --text-soft: color-mix(in oklab, var(--brief-soft) calc((100 - var(--g-ink)) * 1%), var(--brief-ink));
   --text-muted: var(--text-soft);
@@ -2836,11 +2643,11 @@
   --surface-strong: color-mix(in srgb, var(--brief-shade-ink) calc(max(0, -1 * var(--g-deep)) * 1%), color-mix(in srgb, white calc(max(0, var(--g-deep)) * 1%), transparent));
 }
 
-:root[data-theme="dark"] .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
+:root[data-theme="dark"] .morning-brief[data-frame="cover"] {
   --brief-shade-ink: black;
 }
 
-.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"] {
   border-color: var(--brief-glass-edge);
   background:
     linear-gradient(color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent), color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent)),
@@ -2848,24 +2655,24 @@
   box-shadow: inset 0 1px 0 var(--brief-glass-edge);
 }
 
-:root[data-theme="dark"] .auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) {
+:root[data-theme="dark"] .auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"] {
   background:
     linear-gradient(color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent), color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent)),
     color-mix(in srgb, var(--canvas) calc(var(--g-sheet) * 1%), transparent);
 }
 
-.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) :is(.mb-drawer__list > li[data-open], .morning-brief__prompt, .v2-df__table, .mb-strip__pin) {
+.morning-brief[data-frame="cover"] :is(.mb-drawer__list > li[data-open], .morning-brief__prompt, .v2-df__table, .mb-strip__pin) {
   box-shadow: inset 0 0 0 1px var(--brief-glass-edge);
 }
 
 /* Panes under the strip and the list, as Recall groups its snapshots. 0 leaves them out. */
-.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) :is(.mb-list .mb-drawer__list, .mb-list > .mb-strip) {
+.morning-brief[data-frame="cover"] :is(.mb-list .mb-drawer__list, .mb-list > .mb-strip) {
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, white calc(var(--g-pane) * 1%), transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, white calc(min(1, var(--g-pane)) * var(--g-edge) * 1%), transparent);
 }
 
-.morning-brief[data-frame="cover"]:is([data-bg="same"], [data-bg="tone"], [data-bg="pane"], [data-bg="vivid"], [data-bg="shade"], [data-bg="deep"]) .mb-list > .mb-strip {
+.morning-brief[data-frame="cover"] .mb-list > .mb-strip {
   margin: 0 auto calc(min(1, var(--g-pane)) * var(--space-3));
   padding-top: calc(var(--space-1) + min(1, var(--g-pane)) * (var(--space-4) - var(--space-1)));
 }
