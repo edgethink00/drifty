@@ -222,30 +222,33 @@
   width: min(400px, calc(100% - 96px), calc(100vh - 330px));
 }
 
-/* The achievement image is pale paper, close to the day share's stage, so here the stage sits a
-   step deeper and the image lifts off it with a soft shadow, as a card laid on a table. */
-.share-card-stage.c15-share__stage { background: color-mix(in srgb, var(--text) 9%, var(--surface)); }
-.share-card-stage.c15-share__stage .share-card-stage__preview { box-shadow: 0 14px 34px rgb(30 28 22 / 0.16), 0 2px 6px rgb(30 28 22 / 0.08); }
-.share-card-stage--dark.c15-share__stage { background: color-mix(in srgb, var(--text) 10%, var(--surface)); }
-.share-card-stage--dark.c15-share__stage .share-card-stage__preview { box-shadow: 0 14px 34px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.06); }
-
-/* The achievement share's frame, measured even: the close sits centred in a band of its own above
-   the stage; the stage holds the image with the same 32px on every side (it was 65 beside and 30
-   above and below) and shrinks with it in short windows; the buttons sit 24px under the stage and
-   32px over the foot (they were 11 and 33); corners step down 26 → 18 → 12. */
-.share-card-modal.c15-share { padding-top: 56px; }
+/* The achievement share has no inner block: the dialog itself takes the block's colour, a step
+   deeper than the app's surface, and the image lies on it as a card, lifted by a soft shadow with
+   no outline. The close sits in a band of its own above the image; the buttons sit 24px under it
+   and 32px over the foot. */
+.share-card-modal.c15-share {
+  --c15-share-ground: color-mix(in srgb, var(--text) 9%, var(--surface));
+  padding-top: 56px;
+  background: var(--c15-share-ground);
+}
+:root[data-theme="dark"] .share-card-modal.c15-share { --c15-share-ground: color-mix(in srgb, var(--text) 10%, var(--surface)); }
 .c15-share .share-card-modal__body { gap: var(--space-5); }
 .share-card-stage.c15-share__stage {
   justify-self: center;
   min-height: 0;
-  padding: 32px;
-  border-radius: var(--radius-lg);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
 }
 .c15-share__stage .share-card-stage__preview {
-  width: min(560px, calc(100vw - 32px - 128px), calc((100vh - 290px) * 4 / 3));
+  width: var(--c15-share-image, min(560px, calc(100vw - 32px - 128px), calc((100vh - 290px) * 4 / 3)));
   max-width: none;
   border-radius: var(--block-radius);
+  box-shadow: 0 18px 40px rgb(30 28 22 / 0.18), 0 3px 8px rgb(30 28 22 / 0.08);
 }
+.share-card-stage--dark.c15-share__stage .share-card-stage__preview { box-shadow: 0 18px 44px rgb(0 0 0 / 0.5), 0 3px 10px rgb(0 0 0 / 0.3); }
 .c15-share .share-card-destinations { padding-top: 0; }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__share-caption {
