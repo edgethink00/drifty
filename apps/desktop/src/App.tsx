@@ -658,8 +658,9 @@ const LazyAchievementReviewBridge = import.meta.env.DEV
   ? lazy(async () => ({ default: (await import("./features/achievements/AchievementReviewBridge")).AchievementReviewBridge }))
   : null;
 import { exclusionHistoryQuery, type HistoryExclusionOutcome, type HistoryExclusionRequest } from "./features/history/historyExclusion";
+const loadHistoryView = () => import("./features/history/HistoryView");
 const LazyHistoryView = lazy(async () => ({
-  default: (await import("./features/history/HistoryView")).HistoryView,
+  default: (await loadHistoryView()).HistoryView,
 }));
 const LazyProjectsPage = lazy(async () => ({
   default: (await import("./features/projects/ProjectsPage")).ProjectsPage,
@@ -4959,6 +4960,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     }
   }
 
+  // Keep the first-load skeleton until a real answer so History does not
+  // announce an empty list during the request. Later refreshes keep the list.
+  const historyAwaitingFirstPage = !shouldBlockLocalTrackerAccess && !isHistorySearchActive
+    && !historyFirstPageSettled && historySegments.length === 0;
+
   async function refreshHistoryData(day = selectedDay): Promise<boolean> {
     if (shouldBlockLocalTrackerAccess) {
       historyRefreshRequestRef.current += 1;
@@ -5006,10 +5012,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
     try {
       if (activeTab === "history") {
-        const timelinePage = await trackerClient.getTimelinePage({
+        const timelinePageRequest = trackerClient.getTimelinePage({
           ...historyTimelineRange,
           limit: HISTORY_TIMELINE_PAGE_SIZE,
         });
+        // Fetch the lazy view while the first tracker request is in flight.
+        // The lazy render still handles fallback and import errors.
+        if (historyAwaitingFirstPage) void loadHistoryView().catch(() => {});
+        const timelinePage = await timelinePageRequest;
         const materializedRecentTimeline = materializeBuiltInHeuristicTimeline(timelinePage.items);
 
         if (historyRefreshRequestRef.current !== requestId) return false;
@@ -11988,12 +11998,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const displayedHistoryLoadMoreError = isHistorySearchActive ? historySearchError : historyLoadMoreError;
   const displayedHistoryLoadMore = isHistorySearchActive ? loadMoreHistorySearchSegments : loadMoreHistorySegments;
   const historyInitialLoading = isHistorySearchActive && historySearchLoading && historySearchSegments.length === 0;
-  // History's first page is still on its way: keep its loading skeleton up
-  // instead of the empty list, which would claim there are no records. Only the
-  // first answer counts, so later reloads keep the list (or its empty state) in
-  // place; a blocked tracker falls through to the view's own states.
-  const historyAwaitingFirstPage = !shouldBlockLocalTrackerAccess && !isHistorySearchActive
-    && !historyFirstPageSettled && historySegments.length === 0;
   // Permissions no longer have their own Settings page, so a missing required
   // Accessibility grant marks General in the settings rail.
   const settingsAttentionSections = settingsSectionsNeedingAttention({
