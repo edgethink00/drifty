@@ -116,6 +116,14 @@ class BrowserContentSettingsFailureTests(unittest.TestCase):
 
 
 class TrackerMainTests(unittest.TestCase):
+    def assert_audio_diagnostics_reset(self, db: MagicMock, reason: str) -> None:
+        db.set_meta_values.assert_any_call({
+            "foreground_audio_detection_available": "false",
+            "foreground_audio_active": "false",
+            "foreground_audio_reason": reason,
+            "passive_lease_remaining_seconds": "",
+        })
+
     @unittest.skipUnless(sys.platform == "win32", "requires the Windows read-only file attribute")
     def test_cold_rule_and_project_reads_work_on_readonly_database(self) -> None:
         with temp_dir_closing_databases() as tmp:
@@ -2876,10 +2884,7 @@ class TrackerMainTests(unittest.TestCase):
         self.assertTrue(should_skip)
         mock_db.trim_latest_segment.assert_called_once_with(observed_at.isoformat())
         mock_db.set_meta.assert_any_call(tracker_main.PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY, "")
-        mock_db.set_meta.assert_any_call("foreground_audio_detection_available", "false")
-        mock_db.set_meta.assert_any_call("foreground_audio_active", "false")
-        mock_db.set_meta.assert_any_call("foreground_audio_reason", "power_suppressed")
-        mock_db.set_meta.assert_any_call("passive_lease_remaining_seconds", "")
+        self.assert_audio_diagnostics_reset(mock_db, "power_suppressed")
         mock_db.set_meta.assert_any_call("tracker_mode", "suppressed")
         mock_db.set_meta.assert_any_call("capture_suppressed_reason", "non_user_visible_wake_type:darkwake")
         mock_db.set_meta.assert_any_call("last_capture_suppressed_at", observed_at.isoformat())
@@ -3008,8 +3013,7 @@ class TrackerMainTests(unittest.TestCase):
         mock_db.set_meta.assert_any_call("idle_detection_available", "true")
         mock_db.set_meta.assert_any_call("idle_seconds", "179.999")
         mock_db.set_meta.assert_any_call(tracker_main.PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY, "")
-        mock_db.set_meta.assert_any_call("foreground_audio_reason", "interactive_input")
-        mock_db.set_meta.assert_any_call("passive_lease_remaining_seconds", "")
+        self.assert_audio_diagnostics_reset(mock_db, "interactive_input")
 
     def test_engagement_decision_preserves_capture_when_idle_detection_is_unavailable(self) -> None:
         mock_db = MagicMock()
@@ -3022,8 +3026,7 @@ class TrackerMainTests(unittest.TestCase):
         mock_db.latest_local_engagement_evidence.assert_not_called()
         mock_db.set_meta.assert_any_call("idle_detection_available", "false")
         mock_db.set_meta.assert_any_call(tracker_main.PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY, "")
-        mock_db.set_meta.assert_any_call("foreground_audio_reason", "idle_detection_unavailable")
-        mock_db.set_meta.assert_any_call("passive_lease_remaining_seconds", "")
+        self.assert_audio_diagnostics_reset(mock_db, "idle_detection_unavailable")
 
     def test_engagement_decision_contains_unexpected_audio_probe_failure(self) -> None:
         mock_db = MagicMock()
@@ -3179,16 +3182,10 @@ class TrackerMainTests(unittest.TestCase):
         keep_db.trim_latest_segment.assert_not_called()
         trim_db.trim_latest_segment.assert_called_once_with((now - timedelta(seconds=300)).isoformat())
         keep_db.set_meta.assert_any_call(tracker_main.PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY, "")
-        keep_db.set_meta.assert_any_call("foreground_audio_detection_available", "false")
-        keep_db.set_meta.assert_any_call("foreground_audio_active", "false")
-        keep_db.set_meta.assert_any_call("foreground_audio_reason", "engagement_stopped")
-        keep_db.set_meta.assert_any_call("passive_lease_remaining_seconds", "")
+        self.assert_audio_diagnostics_reset(keep_db, "engagement_stopped")
         keep_db.set_meta.assert_any_call("tracker_mode", "idle")
         trim_db.set_meta.assert_any_call(tracker_main.PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY, "")
-        trim_db.set_meta.assert_any_call("foreground_audio_detection_available", "false")
-        trim_db.set_meta.assert_any_call("foreground_audio_active", "false")
-        trim_db.set_meta.assert_any_call("foreground_audio_reason", "engagement_stopped")
-        trim_db.set_meta.assert_any_call("passive_lease_remaining_seconds", "")
+        self.assert_audio_diagnostics_reset(trim_db, "engagement_stopped")
         trim_db.set_meta.assert_any_call("tracker_mode", "idle")
 
     @patch("app.main.sys.platform", "darwin")
@@ -3583,10 +3580,7 @@ class TrackerMainTests(unittest.TestCase):
                     tracker_main.daemon()
 
         mock_db.set_meta.assert_any_call(tracker_main.TRACKER_RUNTIME_FINGERPRINT_META_KEY, "runtime-fp")
-        mock_db.set_meta.assert_any_call("foreground_audio_detection_available", "false")
-        mock_db.set_meta.assert_any_call("foreground_audio_active", "false")
-        mock_db.set_meta.assert_any_call("foreground_audio_reason", "daemon_started")
-        mock_db.set_meta.assert_any_call("passive_lease_remaining_seconds", "")
+        self.assert_audio_diagnostics_reset(mock_db, "daemon_started")
 
     @patch("app.main.sys.platform", "darwin")
     def test_daemon_checks_for_a_due_backup_while_it_remains_running(self) -> None:
