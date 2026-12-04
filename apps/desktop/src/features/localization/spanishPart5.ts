@@ -653,6 +653,7 @@ export const SPANISH_PART_5 = {
   "team.focus.headline.teamProjects": "{{duration}} en proyectos del equipo",
   "team.focus.figure.focus": "Tiempo de concentración",
   "team.focus.figure.projects": "Tiempo en proyectos del equipo",
+  "team.overview.noSharedRecordForDay": "No hay registros compartidos para este día",
   "team.focus.sort.projectTime": "Ordenar: tiempo en proyectos",
   "team.focus.headline.projects": "{{name}} dedicó {{duration}} a proyectos del equipo",
   "team.focus.sub.avgPerDay": "unas {{duration}} por persona al día",

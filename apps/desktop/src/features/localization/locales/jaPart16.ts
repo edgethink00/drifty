@@ -70,6 +70,7 @@ export const JAPANESE_PART_16 = {
   "team.focus.headline.teamProjects": "チームプロジェクトに{{duration}}",
   "team.focus.figure.focus": "集中時間",
   "team.focus.figure.projects": "チームプロジェクトの時間",
+  "team.overview.noSharedRecordForDay": "この日に共有された記録はありません",
   "team.focus.sort.projectTime": "並べ替え: プロジェクト時間",
   "team.focus.headline.projects": "{{name}}がチームプロジェクトに{{duration}}を使用",
   "team.focus.sub.avgPerDay": "1人1日あたり約{{duration}}",

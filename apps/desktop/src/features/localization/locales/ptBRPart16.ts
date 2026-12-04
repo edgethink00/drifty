@@ -70,6 +70,7 @@ export const BRAZILIAN_PORTUGUESE_PART_16 = {
   "team.focus.headline.teamProjects": "{{duration}} em projetos da equipe",
   "team.focus.figure.focus": "Tempo de foco",
   "team.focus.figure.projects": "Tempo em projetos da equipe",
+  "team.overview.noSharedRecordForDay": "Nenhum registro compartilhado neste dia",
   "team.focus.sort.projectTime": "Ordenar: Tempo em projetos",
   "team.focus.headline.projects": "{{name}} dedicou {{duration}} a projetos da equipe",
   "team.focus.sub.avgPerDay": "cerca de {{duration}} por pessoa por dia",

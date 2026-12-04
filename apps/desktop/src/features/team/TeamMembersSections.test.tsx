@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { LocalizationTestProvider } from "../localization/LocalizationContext";
-import { TeamFocusByDayPanel } from "./TeamMembersSections";
+import { TeamFocusByDayPanel, TeamPeopleGrid, TeamPeopleList } from "./TeamMembersSections";
 import { buildTeamOverviewModel, type TeamProjectShare } from "./teamFocusModel";
 import { buildTeamPreviewFixture } from "./teamPreviewScenarios";
 
@@ -28,6 +28,19 @@ function model() {
     focusByProject: [project],
   };
 }
+
+it.each([TeamPeopleGrid, TeamPeopleList])("distinguishes zero project time from a missing record in Day", (People) => {
+  const [first, second] = model().memberCards;
+  const zero = { ...first!, projects: [], member: { ...first!.member, display_name: "Rina" } };
+  const missing = { ...second!, projects: [], member: { ...second!.member, display_name: "Cam" } };
+  render(<LocalizationTestProvider language="ko">
+    <People language="ko" cards={[zero, missing]} groupCards={[]} groups={[]} sort="name"
+      showFocus={false} showTeamFocus={false} figureLabel="팀 프로젝트에 쓴 시간"
+      dayRecords={new Set([zero.member.member_key])} onOpenMember={vi.fn()} onOpenGroup={vi.fn()} />
+  </LocalizationTestProvider>);
+  expect(within(screen.getByRole("button", { name: /Rina/ })).getByText("0분")).toBeTruthy();
+  expect(within(screen.getByRole("button", { name: /Cam/ })).getByTitle("이날 공유된 기록 없음").textContent).toBe("—");
+});
 
 describe("the Overview's daily chart", () => {
   it("names recorded project time accurately even when focus is also shared", () => {
