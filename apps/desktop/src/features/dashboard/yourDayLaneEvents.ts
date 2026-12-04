@@ -17,10 +17,11 @@ export function buildYourDayLaneEvents({ day, segments, classificationOptions, s
   readonly activityLabels: ActivityLabelsController | null;
   readonly revealSegmentId?: string | null;
 }): { readonly events: readonly WeekCalendarEvent[]; readonly names: ReadonlyMap<string, WeekCardBlockName> | null } {
-  const model = buildWeekDashboardDayModel({ day, segments: [...segments], classificationOptions, startOfDayMinutes });
-  if (!activityLabels) return { events: model.calendarEvents, names: null };
+  const events = activityLabels?.weekCalendarEvents?.get(day)
+    ?? buildWeekDashboardDayModel({ day, segments: [...segments], classificationOptions, startOfDayMinutes }).calendarEvents;
+  if (!activityLabels) return { events, names: null };
   const arranged = arrangeWeekCardBlocks(
-    new Map([[day, activityLabels.weekCalendarEvents?.get(day) ?? model.calendarEvents]]),
+    new Map([[day, events]]),
     activityLabels.index,
     { startOfDayMinutes, keepSegmentId: revealSegmentId, loneBlockShare: LONE_BLOCK_SHARE, mergedTitles: activityLabels.mergedTitles },
   );
