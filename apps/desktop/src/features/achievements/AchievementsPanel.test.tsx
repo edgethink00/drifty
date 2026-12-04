@@ -145,14 +145,18 @@ describe("AchievementUnlockDialog", () => {
     expect(dialog.textContent).not.toMatch(/Yesterday/);
   });
 
-  it("opens sharing from the corner into the day share's dialog, whose × closes the card", () => {
+  it("opens sharing from a button beside View achievements into the day share's dialog, whose × closes the card", () => {
     const items = snapshot().items.filter((item) => item.definition.id === "driftDay");
     const onClose = vi.fn();
     render(<AchievementUnlockDialog items={items} firstLook={false} onClose={onClose} onView={vi.fn()} />);
     const dialog = screen.getByRole("dialog");
     // The corner × closes the card; the footer carries no second Close.
     expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(1);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Share" }));
+    // Share sits in the footer, before the main action.
+    const footer = within(dialog).getByRole("button", { name: "View achievements" }).parentElement!;
+    const shareButton = within(footer).getByRole("button", { name: "Share" });
+    expect(shareButton.compareDocumentPosition(within(footer).getByRole("button", { name: "View achievements" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(shareButton);
     const share = screen.getByRole("dialog", { name: "Share this achievement" });
     expect(share.classList.contains("share-card-modal")).toBe(true);
     // The same actions as sharing a day: Copy image, then Save, X and LinkedIn as icons; no back or title row.

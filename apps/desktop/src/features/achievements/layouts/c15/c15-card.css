@@ -209,12 +209,15 @@
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__next-figure { color: var(--text); font-weight: 500; }
 
-/* Share: the image as it will post, then copy (first) or save and post on X. */
-.achievement-unlock[data-layout="c15"] .modal-x.c15-card__share-open {
-  right: calc(var(--modal-shell-inset) + var(--modal-close-gutter));
+/* Share: a secondary button beside View achievements, its icon before the word. */
+.achievement-unlock[data-layout="c15"] .c15-card__share-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
 }
 
-.achievement-unlock[data-layout="c15"] .c15-card__share-open > svg { width: 17px; height: 17px; }
+.achievement-unlock[data-layout="c15"] .c15-card__share-open > svg { flex: none; width: 16px; height: 16px; }
 
 /* The share dialog is the day share's (share-card.css); only a square image needs its own preview size. */
 .c15-share__stage[data-format="square"] .share-card-stage__preview {
@@ -381,6 +384,8 @@
   margin-top: var(--space-5);
   animation: c15-enter 220ms var(--ease-out-quart) 300ms both;
 }
+
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__actions[data-count="2"] { grid-template-columns: 1fr 1fr; }
 
 .achievement-unlock[data-layout="c15"] .c15-card__actions .modal-btn:focus-visible {
   outline: 2px solid var(--focus-ring);
