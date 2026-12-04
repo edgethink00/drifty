@@ -113,9 +113,9 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
     if (exit.cancelled || exit.code !== 0 || stream.terminalError) {
       throw new BriefRunError(failureCode((stream.error ?? "") + " " + exit.stderrTail));
     }
-    const items = parseBriefAnswer(chatStreamAnswer(stream).answer, activity.contexts, block.index);
-    if (!items) throw new BriefRunError("invalid_response");
-    return { ...base, generatedAt: now().toISOString(), status: "ready", items };
+    const standup = parseBriefAnswer(chatStreamAnswer(stream).answer, activity.contexts, block.index);
+    if (!standup) throw new BriefRunError("invalid_response");
+    return { ...base, generatedAt: now().toISOString(), status: "ready", items: standup.items, done: standup.done };
   } finally {
     if (timer) clearTimeout(timer);
   }

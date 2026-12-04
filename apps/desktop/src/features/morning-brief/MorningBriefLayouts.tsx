@@ -7,9 +7,10 @@ import { BriefHeader, Evidence, FeedbackButtons, MorningCat, PromptBox, SourceCh
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import type { BriefDay, BriefItem } from "./briefTypes";
 import { BRIEF_V2_LAYOUTS, BriefV2View } from "./MorningBriefV2";
+import { BRIEF_STANDUP_LAYOUTS, BriefStandupView, type BriefStandupLayout } from "./MorningBriefStandup";
 
 /** Review candidates for the brief's list. Dev server only (?briefLayout=); production shows the sheet. */
-export const BRIEF_LAYOUTS = ["sheet", "deck", "letter", "timeline", "drawer", "chat", "list", "gallery", ...BRIEF_V2_LAYOUTS] as const;
+export const BRIEF_LAYOUTS = ["sheet", "deck", "letter", "timeline", "drawer", "chat", "list", "gallery", ...BRIEF_V2_LAYOUTS, ...BRIEF_STANDUP_LAYOUTS] as const;
 export type BriefLayout = (typeof BRIEF_LAYOUTS)[number];
 
 export function resolveBriefLayout(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefLayout {
@@ -144,10 +145,26 @@ function useStripSubtitle(brief: BriefDay): string | undefined {
  * Yesterday as one strip in the Calendar's category colours, with each item pinned at the
  * time its work stopped. The colour on the page comes from the person's own day.
  */
-export function DayStrip({ brief, items, icons, active, hover = -1, onPick }: {
+/**
+ * Minutes after the source day's midnight a stop may sit at: the recorded day with an hour and a
+ * half either side, or the whole logical day when nothing was recorded. Work that ended outside it,
+ * like the night before, is not drawn on this day.
+ */
+export function dayWindow(brief: BriefDay): readonly [number, number] {
+  const runs = brief.dayRuns ?? [];
+  if (runs.length === 0) return [0, 28 * 60];
+  return [Math.max(0, runs[0].from - 90), Math.min(28 * 60, runs[runs.length - 1].to + 90)];
+}
+
+/** What the strip can pin: an item to pick up or a piece of done work. */
+export type StripEntry = Pick<BriefItem, "title" | "threads" | "apps">;
+
+export function DayStrip({ brief, items, icons, active, hover = -1, onPick, marks = "pins" }: {
   readonly brief: BriefDay;
-  readonly items: readonly BriefItem[];
+  readonly items: readonly StripEntry[];
   readonly icons: AppIconLookup;
+  /** pins: an app icon per item above the track; ticks: a small mark on the track, for done work. */
+  readonly marks?: "pins" | "ticks";
   readonly active: number;
   /** The list row under the pointer, so its pin lights up with it. */
   readonly hover?: number;
@@ -160,9 +177,12 @@ export function DayStrip({ brief, items, icons, active, hover = -1, onPick }: {
   const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
   const [year, month, date] = brief.sourceDay.split("-").map(Number);
   const midnight = new Date(year, month - 1, date).getTime();
+  const window = dayWindow(brief);
   const stops = items.flatMap((item, index) => {
     const at = latest(item.threads.map((thread) => thread.lastAt).filter((value): value is string => Boolean(value)));
-    return at ? [{ item, index, at, minute: (Date.parse(at) - midnight) / 60000 }] : [];
+    const minute = at ? (Date.parse(at) - midnight) / 60000 : NaN;
+    // A thread that last moved away from this day has no place on it.
+    return at && minute >= window[0] && minute < window[1] ? [{ item, index, at, minute }] : [];
   });
   const start = Math.floor(Math.min(runs[0].from, ...stops.map((stop) => stop.minute)) / 60) * 60;
   const end = Math.ceil(Math.max(runs[runs.length - 1].to, ...stops.map((stop) => stop.minute)) / 60) * 60;
@@ -185,8 +205,11 @@ export function DayStrip({ brief, items, icons, active, hover = -1, onPick }: {
   });
   return (
     <section className="mb-strip" aria-label={briefDayLabel(brief.sourceDay, effectiveLanguage)}>
-      <div className="mb-strip__chart">
-        {pins.map(({ item, index, at, left, level }) => (
+      <div className="mb-strip__chart" data-marks={marks}>
+        {marks === "ticks" ? pins.map(({ item, index, at, left }) => (
+          <span key={index} className="mb-strip__tick" style={{ left: left + "%" }} title={item.title + " · " + timeLabel.format(new Date(at))} />
+        )) : null}
+        {marks === "pins" ? pins.map(({ item, index, at, left, level }) => (
           <button
             key={index}
             type="button"
@@ -203,7 +226,7 @@ export function DayStrip({ brief, items, icons, active, hover = -1, onPick }: {
               ? <AppGlyph appName={item.apps[0]} iconSrc={icons[item.apps[0]] ?? null} size="sm" />
               : <span className="mb-strip__pin-num">{index + 1}</span>}
           </button>
-        ))}
+        )) : null}
         <div className="mb-strip__track">
           {runs.map((run, index) => (
             <span
@@ -293,7 +316,7 @@ function CopyButton({ item, onCopied, quiet = false }: { readonly item: BriefIte
   const { copied, copy } = useCopy(onCopied);
   if (!item.prompt) return null;
   return (
-    <button type="button" className={quiet ? "morning-brief__link morning-brief__copy-link" : "modal-btn modal-btn--primary morning-brief__copy"} onClick={() => copy(item.prompt)}>
+    <button type="button" className={quiet ? "morning-brief__link morning-brief__copy-link" : "modal-btn modal-btn--primary morning-brief__copy"} onClick={() => copy(item.prompt ?? "")}>
       {copied ? c.copied : c.copy}
     </button>
   );
@@ -632,6 +655,7 @@ export function BriefLayoutView({ layout, ...props }: BriefLayoutProps & { reado
     case "chat": return <ChatLayout {...props} />;
     case "list": return <ListLayout {...props} />;
     case "gallery": return <GalleryLayout {...props} />;
+    case "standup-a": case "standup-b": case "standup-c": return <BriefStandupView layout={layout as BriefStandupLayout} {...props} />;
     default: return <BriefV2View layout={layout} {...props} />;
   }
 }

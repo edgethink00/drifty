@@ -28,15 +28,35 @@ export function SourceChip({ thread }: { readonly thread: BriefItemThread }) {
   );
 }
 
+/** Copies through a selected text area, for pages the Clipboard API is not offered to (plain http). */
+function copyWithSelection(text: string): boolean {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
 export function useCopy(onCopied: () => void) {
   const [copied, setCopied] = useState(false);
+  const done = () => {
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
   return {
     copied,
     copy: (text: string) => {
-      void navigator.clipboard?.writeText(text).then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1500);
-      }).catch(() => undefined);
+      if (navigator.clipboard) void navigator.clipboard.writeText(text).then(done).catch(() => undefined);
+      else if (copyWithSelection(text)) done();
       onCopied();
     },
   };
@@ -51,7 +71,7 @@ export function PromptBox({ item, onCopied, compact = false }: { readonly item: 
     <div className={"morning-brief__prompt" + (compact ? " morning-brief__prompt--compact" : "")}>
       <div className="morning-brief__prompt-head">
         <p className="morning-brief__label">{t("brief.detail.prompt")}</p>
-        <button type="button" className="modal-btn modal-btn--primary morning-brief__copy" onClick={() => copy(item.prompt)}>
+        <button type="button" className="modal-btn modal-btn--primary morning-brief__copy" onClick={() => copy(item.prompt ?? "")}>
           {copied ? t("brief.copied") : t("brief.copyPrompt")}
         </button>
       </div>

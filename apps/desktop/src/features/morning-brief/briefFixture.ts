@@ -30,6 +30,7 @@ const KOREAN_ITEMS: BriefDay["items"] = [
     title: "가격 페이지 시안 세 개 중 하나 고르기",
     why: "A, B, C 세 시안을 만들었고, 대화는 어느 것을 남길지 묻는 데서 끝났다.",
     openSignal: "A, B, C 중 어느 걸로 갈까요?",
+    waiting: "A, B, C 중 남길 시안 하나 고르기",
     prompt: "가든 플래너 가격 페이지 시안 A, B, C를 비교해서 하나를 추천하고, 가장 큰 이유 두 가지를 알려줘.",
     threads: [{ app: "claude", title: "가격 페이지 시안", folder: "garden-site", host: "local", lastAgent: "…세 시안 모두 리뷰 페이지에 올렸어요. A, B, C 중 어느 걸로 갈까요?" }],
     activity: ["Pricing — Figma"],
@@ -38,17 +39,48 @@ const KOREAN_ITEMS: BriefDay["items"] = [
     title: "동기화 충돌을 겪은 베타 테스터에게 답장하기",
     why: "동기화 충돌 답장 초안을 쓰다가 보내지 않았다.",
     openSignal: "초안 저장, 아직 안 보냄",
+    waiting: "저장된 답장 초안을 그대로 보내도 되는지 답하기",
     prompt: "동기화 뒤 같은 식물이 두 개 보였다는 베타 테스터에게 짧고 친절한 답장 초안을 써줘. 무슨 일이 있었고 무엇을 바꿨는지 설명해줘.",
     threads: [{ app: "codex", title: "동기화 충돌 제보", folder: "garden-planner", host: "home-mini", lastAgent: "…답장 초안을 저장해 뒀어요. 보내기 전에 한 번 확인해 주세요." }],
     activity: [],
   },
 ];
 
+const KOREAN_DONE: NonNullable<BriefDay["done"]> = [
+  { title: "물 주기 알림 모델과 설정 줄 추가", threads: [{ app: "codex", title: "가든 플래너 알림", folder: "garden-planner", host: "local" }], activity: [], apps: ["Visual Studio Code"] },
+  { title: "가격 페이지 시안 A·B·C 리뷰 페이지에 올림", threads: [{ app: "claude", title: "가격 페이지 시안", folder: "garden-site", host: "local" }], activity: ["Pricing — Figma"], apps: ["Safari"] },
+  { title: "동기화 충돌 원인 찾아 수정 머지", threads: [{ app: "codex", title: "동기화 충돌 제보", folder: "garden-planner", host: "home-mini" }], activity: [] },
+];
+
+const ENGLISH_DONE: NonNullable<BriefDay["done"]> = [
+  { title: "Reminder model and settings row added", threads: [{ app: "codex", title: "Garden planner reminders", folder: "garden-planner", host: "local" }], activity: [], apps: ["Visual Studio Code"] },
+  { title: "Pricing drafts A, B and C posted for review", threads: [{ app: "claude", title: "Pricing page drafts", folder: "garden-site", host: "local" }], activity: ["Pricing — Figma"], apps: ["Safari"] },
+  { title: "Sync conflict cause found and fix merged", threads: [{ app: "codex", title: "Sync conflict report", folder: "garden-planner", host: "local" }], activity: [] },
+];
+
+/** When each preview piece of done work last moved on the source day. */
+function withDoneTimes(done: NonNullable<BriefDay["done"]>, sourceDay: string): NonNullable<BriefDay["done"]> {
+  const hours = ["10:40", "14:10", "20:05"];
+  return done.map((entry, index) => {
+    const at = new Date(sourceDay + "T" + hours[index % hours.length] + ":00").toISOString();
+    return { ...entry, threads: entry.threads.map((thread) => ({ ...thread, lastAt: at })) };
+  });
+}
+
+/**
+ * A real standup for design review only: on the dev server, ?briefData=<URL of a BriefDay JSON>
+ * replaces the preview list. Made from the person's own records, so it stays out of Git.
+ */
+export function previewBriefDataUrl(): string | null {
+  if (typeof window === "undefined" || !import.meta.env.DEV) return null;
+  return new URLSearchParams(window.location.search).get("briefData");
+}
+
 /** A finished list for the browser preview and design review, in Korean or English. */
 export function previewBriefDay(today: string, sourceDay: string, language: string = "en"): BriefDay {
   const english = englishPreviewDay(today, sourceDay);
   const items = language === "ko" ? KOREAN_ITEMS : english.items;
-  return { ...english, items: withPreviewTimes(items, sourceDay) };
+  return { ...english, items: withPreviewTimes(items, sourceDay), done: withDoneTimes(language === "ko" ? KOREAN_DONE : ENGLISH_DONE, sourceDay) };
 }
 
 /**
@@ -71,11 +103,11 @@ const PREVIEW_LOOKS: readonly { readonly apps: readonly string[]; readonly file:
  * Real app icons for design review only: on the dev server, ?briefIcons=<folder URL>
  * points at <app-name>.png files. The app itself shows the icons it already loaded.
  */
-export function previewAppIcons(): Readonly<Record<string, string>> {
+export function previewAppIcons(extraApps: readonly string[] = []): Readonly<Record<string, string>> {
   if (typeof window === "undefined" || !import.meta.env.DEV) return {};
   const base = new URLSearchParams(window.location.search).get("briefIcons");
   if (!base) return {};
-  const apps = [...new Set(PREVIEW_LOOKS.flatMap((look) => look.apps))];
+  const apps = [...new Set([...PREVIEW_LOOKS.flatMap((look) => look.apps), ...extraApps])];
   return Object.fromEntries(apps.map((app) => [app, base.replace(/\/?$/, "/") + app.toLowerCase().replace(/\s+/g, "-") + ".png"]));
 }
 
@@ -130,6 +162,7 @@ function englishPreviewDay(today: string, sourceDay: string): BriefDay {
         title: "Pick a pricing page layout from the three drafts",
         why: "Three layouts were drafted and the thread ends asking which one to keep.",
         openSignal: "Which of A, B or C should we keep?",
+        waiting: "Pick the pricing draft to keep: A, B or C",
         prompt: "Compare pricing page drafts A, B and C for the garden planner and recommend one, with the two strongest reasons.",
         threads: [{ app: "claude", title: "Pricing page drafts", folder: "garden-site", host: "local" }],
         activity: ["Pricing — Figma"],
@@ -138,6 +171,7 @@ function englishPreviewDay(today: string, sourceDay: string): BriefDay {
         title: "Answer the beta tester about sync conflicts",
         why: "A draft reply about sync conflicts was started but not sent.",
         openSignal: "Draft saved, not sent",
+        waiting: "Say whether the saved draft can go out as it is",
         prompt: "Draft a short, friendly reply to a beta tester who saw two versions of the same plant after syncing. Explain what happened and what we changed.",
         threads: [{ app: "codex", title: "Sync conflict report", folder: "garden-planner", host: "local" }],
         activity: [],

@@ -108,7 +108,7 @@ function CopyPill({ item, onCopied }: { readonly item: BriefItem; readonly onCop
   const { copied, copy } = useCopy(onCopied);
   if (!item.prompt) return null;
   return (
-    <button type="button" className="v2-pill" onClick={() => copy(item.prompt)}>
+    <button type="button" className="v2-pill" onClick={() => copy(item.prompt ?? "")}>
       <svg viewBox="0 0 24 24" width={13} height={13} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></svg>
       {copied ? t("brief.copied") : t("brief.copyPrompt")}
     </button>

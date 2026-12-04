@@ -18,10 +18,10 @@ function client(send: ChatClient["send"]): ChatClient {
 const input = { today: "2026-12-02", startOfDayMinutes: 240, provider: "codex" as const, language: "en" as const, sourceDayLabel: "Monday, December 1", sshHosts: ["build-box"] };
 
 describe("morning brief run", () => {
-  it("asks the CLI once without tools and keeps the cited items", async () => {
+  it("asks the CLI once without tools and keeps the cited standup", async () => {
     const send = vi.fn<ChatClient["send"]>(async (_, line) => {
-      line(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: JSON.stringify({ next: [
-        { title: "Write the reminder copy", why: "The agent said the copy is left.", open_signal: "Left: the reminder copy", refs: ["t1"], prompt: "Write the copy." },
+      line(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: JSON.stringify({ done: [{ title: "Watering reminders added", refs: ["t1"] }], next: [
+        { title: "Write the reminder copy", why: "The agent said the copy is left.", open_signal: "Left: the reminder copy", waiting: "", refs: ["t1"] },
       ] }) } }));
       line("{\"type\":\"turn.completed\"}");
       return { code: 0, cancelled: false, stderrTail: "" };
@@ -37,6 +37,7 @@ describe("morning brief run", () => {
     expect(getTimeline.mock.calls[0][0]).toEqual({ start: "2026-12-01T04:00:00", end: "2026-12-02T03:59:59" });
     expect(brief).toMatchObject({ day: "2026-12-02", sourceDay: "2026-12-01", status: "ready", threadCount: 1, hasActivity: false, failedHosts: ["build-box"] });
     expect(brief.items.map((item) => item.title)).toEqual(["Write the reminder copy"]);
+    expect(brief.done?.map((entry) => entry.title)).toEqual(["Watering reminders added"]);
   });
 
   it("does not call a model when there are no recent threads", async () => {

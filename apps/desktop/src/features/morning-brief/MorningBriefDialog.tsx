@@ -59,7 +59,11 @@ export type MorningBriefDialogProps = {
 
 /** The morning brief: the introduction until it is on, then today's list beside the chosen task. */
 export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons = {} }: MorningBriefDialogProps) {
-  const appIcons = useMemo(() => ({ ...loadedIcons, ...previewAppIcons() }), [loadedIcons]);
+  const reviewApps = useMemo(() => {
+    const entries = [...(controller.brief?.items ?? []), ...(controller.brief?.done ?? [])];
+    return [...entries.flatMap((entry) => entry.apps ?? []), "ChatGPT", "Claude"];
+  }, [controller.brief]);
+  const appIcons = useMemo(() => ({ ...loadedIcons, ...previewAppIcons(reviewApps) }), [loadedIcons, reviewApps]);
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
   const close = onClose;
