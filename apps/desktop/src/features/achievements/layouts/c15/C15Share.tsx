@@ -4,7 +4,7 @@ import { ModalCloseButton } from "../../../../components/ModalCloseButton";
 import { detectHostPlatform } from "../../../../lib/api/accessibilityClient";
 import { describeActionError } from "../../../../lib/actionErrors";
 import { useLocalization } from "../../../localization/LocalizationContext";
-import { CopyIcon, DownloadIcon, LinkedInIcon, ShareCardToast, XIcon, type ExportState } from "../../../share/ShareCardModal";
+import { ChevronIcon, CopyIcon, DownloadIcon, LinkedInIcon, ShareCardToast, XIcon, type ExportState } from "../../../share/ShareCardModal";
 import { copyShareCardPng, openShareComposer, saveShareCardWithDialog, shareCardSvgDataUrl } from "../../../share/shareCardExport";
 import { buildShareComposerUrl, type ShareCardDestination } from "../../../share/shareCardSocial";
 import { achievementBadgeStage, achievementBadgeUrl } from "../../achievementBadge";
@@ -23,13 +23,16 @@ function appTheme(): AchievementShareTheme {
 /**
  * Sharing a new achievement, in the same dialog as sharing a day or a week
  * (ShareCardModal): the image on its stage, then Copy image with Save, X and
- * LinkedIn beside it, and the same confirmation toast. The image carries the
- * achievement, the day that earned it and the share of users; never an app's
- * name or any other record.
+ * LinkedIn beside it, and the same confirmation toast. When several arrived
+ * together, the chevrons and dots move between them as the day share moves
+ * between its stories. The image carries the achievement and the share of
+ * users; never an app's name or any other record.
  */
-export function C15Share({ item, onClose, onShared }: { readonly item: AchievementItem; readonly onClose: () => void; readonly onShared?: () => void }) {
+export function C15Share({ items, initial = 0, onClose, onShared }: { readonly items: readonly AchievementItem[]; readonly initial?: number; readonly onClose: () => void; readonly onShared?: () => void }) {
   const { effectiveLanguage, t } = useLocalization();
   const hostPlatform = useMemo(() => detectHostPlatform(), []);
+  const [index, setIndex] = useState(initial);
+  const item = items[index] ?? items[0]!;
   const { id } = item.definition;
   const stage = achievementBadgeStage(item);
   const theme = useMemo(appTheme, []);
@@ -67,6 +70,13 @@ export function C15Share({ item, onClose, onShared }: { readonly item: Achieveme
   const { width, height } = ACHIEVEMENT_SHARE_SIZES[format];
   const working = exportState.kind === "working";
   const disabled = !svg || working;
+  const several = items.length > 1;
+  const select = (next: number) => {
+    if (working || !several) return;
+    setIndex((next + items.length) % items.length);
+    setMedal(undefined);
+    setExportState({ kind: "idle" });
+  };
   const settle = (state: ExportState) => {
     setExportState(state);
     if (state.kind === "copied" || state.kind === "saved" || state.kind === "shared") onShared?.();
@@ -109,8 +119,27 @@ export function C15Share({ item, onClose, onShared }: { readonly item: Achieveme
         <ModalCloseButton label={t("share.close")} onClick={onClose} />
         <div className="share-card-modal__body">
           <div className={"share-card-stage share-card-stage--" + theme + " c15-share__stage"} data-format={format}>
+            {several ? (
+              <button type="button" className="share-card-stage__arrow share-card-stage__arrow--previous" aria-label={t("share.previous")} disabled={working} onClick={() => select(index - 1)}>
+                <ChevronIcon direction="previous" />
+              </button>
+            ) : null}
             {svg ? <img className="share-card-stage__preview c15-share__preview" src={shareCardSvgDataUrl(svg)} alt={t("achievements.c15.share.alt", { name })} draggable={false} /> : null}
+            {several ? (
+              <button type="button" className="share-card-stage__arrow share-card-stage__arrow--next" aria-label={t("share.next")} disabled={working} onClick={() => select(index + 1)}>
+                <ChevronIcon direction="next" />
+              </button>
+            ) : null}
           </div>
+          {several ? (
+            <div className="share-card-gallery-meta">
+              <div className="share-card-gallery-dots" role="radiogroup" aria-label={t("achievements.c15.share.which")}>
+                {items.map((entry, position) => (
+                  <button key={entry.definition.id} type="button" role="radio" aria-checked={position === index} className={position === index ? "is-active" : ""} aria-label={achievementName(entry, t)} disabled={working} onClick={() => select(position)} />
+                ))}
+              </div>
+            </div>
+          ) : null}
           <div className="share-card-options" aria-label={t("share.optionsAria")}>
             <div className="share-card-destinations">
               <div className="share-card-destinations__grid">

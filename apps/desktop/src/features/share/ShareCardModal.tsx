@@ -514,7 +514,7 @@ export function DownloadIcon() {
   );
 }
 
-function ChevronIcon({ direction }: { readonly direction: "previous" | "next" }) {
+export function ChevronIcon({ direction }: { readonly direction: "previous" | "next" }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d={direction === "previous" ? "m14.5 5-7 7 7 7" : "m9.5 5 7 7-7 7"} />

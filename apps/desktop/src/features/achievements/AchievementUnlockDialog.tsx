@@ -46,9 +46,11 @@ export function AchievementUnlockDialog({ items, apps = [], firstLook, allItems,
   const others = ordered.slice(1);
 
   if (sharing) {
+    // Every achievement on the card can be shared from here; apps' steps never are.
+    const shareable = showFirstLook ? [sharing] : ordered;
     return (
       <div className="auth-modal__overlay" {...overlayDismiss}>
-        <Share item={sharing} onClose={onClose} onShared={onShared} />
+        <Share items={shareable} initial={Math.max(0, shareable.indexOf(sharing))} onClose={onClose} onShared={onShared} />
       </div>
     );
   }
