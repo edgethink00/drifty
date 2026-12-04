@@ -104,7 +104,7 @@ export function FocusCalendarCard({ endDay, endDayIsInProgress = false, startOfD
       ? recentSegments
       : (liveSegments ?? []).filter((segment) => (segment.revision ?? 0) > revision);
     const segments = mergeActivitySegments(history.segments, overlay);
-    return buildFocusCalendar(segments, startDay, gridEndDay, { ...classificationOptions, fallbackCandidates: segments }, startOfDayMinutes, calibrationEndDay)
+    return buildFocusCalendar(segments, startDay, gridEndDay, classificationOptions, startOfDayMinutes, calibrationEndDay)
       .map(day => day.day > endDay ? { ...day, trackedSeconds: 0, focusSeconds: 0, level: 0 } : day);
   }, [ready, history, recentSegments, liveSegments, startDay, gridEndDay, endDay, calibrationEndDay, classificationOptions, startOfDayMinutes]);
   const hasRelativeBasis = days.some(day => day.day <= calibrationEndDay && day.focusSeconds > 0);

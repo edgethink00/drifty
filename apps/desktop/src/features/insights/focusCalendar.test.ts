@@ -80,4 +80,28 @@ describe("focus calendar", () => {
     ], "2026-09-05", "2026-09-09", undefined, 0, "2026-09-08");
     expect(days.map(day => day.level)).toEqual([1, 2, 3, 4, 4]);
   });
+  it("splits the same records again when the window or day boundary changes", () => {
+    const records = [
+      segment("2026-09-08T02:00:00", "2026-09-08T06:00:00"),
+      segment("2026-09-09T10:00:00", "2026-09-09T11:00:00", "drift"),
+    ];
+    const copies = () => records.map((record) => ({ ...record }));
+    const midnight = buildFocusCalendar(records, "2026-09-08", "2026-09-09");
+
+    // A 04:00 day start moves two hours of the early record into 2026-09-07.
+    const fourAm = buildFocusCalendar(records, "2026-09-08", "2026-09-09", undefined, 240);
+    expect(fourAm).toEqual(buildFocusCalendar(copies(), "2026-09-08", "2026-09-09", undefined, 240));
+    expect(fourAm[0].trackedSeconds).toBe(2 * 3600);
+    expect(buildFocusCalendar(records, "2026-09-09", "2026-09-09")).toEqual(buildFocusCalendar(copies(), "2026-09-09", "2026-09-09"));
+    expect(buildFocusCalendar(records, "2026-09-08", "2026-09-09")).toEqual(midnight);
+    expect(midnight[0].trackedSeconds).toBe(4 * 3600);
+  });
+  it("classifies the same records again when the options change", () => {
+    const record: ActivitySegment = {
+      ...segment("2026-09-09T10:00:00", "2026-09-09T11:00:00"),
+      classification: { category: "workspace", productivity: "focus", source: "llm", confidence: 0.9 },
+    };
+    expect(buildFocusCalendar([record], "2026-09-09", "2026-09-09", {})[0].focusSeconds).toBe(3600);
+    expect(buildFocusCalendar([record], "2026-09-09", "2026-09-09", { categoryProductivity: { workspace: "drift" } })[0].focusSeconds).toBe(0);
+  });
 });

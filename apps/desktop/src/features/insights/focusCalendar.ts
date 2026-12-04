@@ -53,6 +53,51 @@ export function focusCalendarLevel(seconds: number, quartiles: FocusCalendarQuar
 }
 
 type CalendarBucket = { day: string; end: number };
+type DayShare = { readonly day: string; readonly seconds: number };
+
+// Splitting a record into logical-day shares parses its times and walks day
+// boundaries. Insights redraws the calendar for each new live record, so the
+// shares of unchanged records are kept per record and calendar window.
+const dayShareCache = new WeakMap<ActivitySegment, { readonly key: string; readonly shares: readonly DayShare[] }>();
+const focusCache = new WeakMap<ActivitySegment, { readonly options: ClassificationOptions | undefined; readonly focus: boolean }>();
+
+// Classification reads only the record and the options, so an unchanged record
+// keeps its answer while the caller passes the same options object.
+function isFocusRecord(segment: ActivitySegment, options: ClassificationOptions | undefined): boolean {
+  const cached = focusCache.get(segment);
+  if (cached && cached.options === options) return cached.focus;
+  const focus = classifyActivity(segment, options).productivity === "focus";
+  focusCache.set(segment, { options, focus });
+  return focus;
+}
+
+function recordDayShares(
+  segment: ActivitySegment, key: string, rangeStart: number, rangeEnd: number, findBucket: (timestamp: number) => CalendarBucket,
+): readonly DayShare[] {
+  const cached = dayShareCache.get(segment);
+  if (cached?.key === key) return cached.shares;
+  const shares: DayShare[] = [];
+  const { start, end } = activityTimeBounds(segment);
+  if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+    // Match the shared focus totals' handling of newly sampled point segments.
+    if (start === end) {
+      if (start >= rangeStart && start < rangeEnd && Number.isFinite(segment.durationSeconds)) {
+        shares.push({ day: findBucket(start).day, seconds: Math.max(0, segment.durationSeconds) });
+      }
+    } else {
+      let cursor = Math.max(start, rangeStart);
+      const clippedEnd = Math.min(end, rangeEnd);
+      while (cursor < clippedEnd) {
+        const bucket = findBucket(cursor);
+        const next = Math.min(clippedEnd, bucket.end);
+        shares.push({ day: bucket.day, seconds: activitySecondsWithinInterval(segment, cursor, next) });
+        cursor = next;
+      }
+    }
+  }
+  dayShareCache.set(segment, { key, shares });
+  return shares;
+}
 
 function createCalendarBucketLookup(startOfDayMinutes: number) {
   const boundaryMinutes = normalizeStartOfDayMinutes(startOfDayMinutes);
@@ -94,6 +139,7 @@ export function buildFocusCalendar(
   const rangeStart = logicalDayStartMs(startDay, startOfDayMinutes);
   const rangeEnd = logicalDayEndExclusiveMs(endDay, startOfDayMinutes);
   const findBucket = createCalendarBucketLookup(startOfDayMinutes);
+  const shareKey = `${rangeStart}|${rangeEnd}|${normalizeStartOfDayMinutes(startOfDayMinutes)}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
   const add = (day: string, seconds: number, focus: boolean) => {
     const total = totals.get(day) ?? { trackedSeconds: 0, focusSeconds: 0 };
     total.trackedSeconds += seconds;
@@ -101,24 +147,10 @@ export function buildFocusCalendar(
     totals.set(day, total);
   };
   for (const segment of aggregateDeviceElapsedTime(segments)) {
-    const { start, end } = activityTimeBounds(segment);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
-    const focus = classifyActivity(segment, options).productivity === "focus";
-    // Match the shared focus totals' handling of newly sampled point segments.
-    if (start === end) {
-      if (start >= rangeStart && start < rangeEnd && Number.isFinite(segment.durationSeconds)) {
-        add(findBucket(start).day, Math.max(0, segment.durationSeconds), focus);
-      }
-      continue;
-    }
-    let cursor = Math.max(start, rangeStart);
-    const clippedEnd = Math.min(end, rangeEnd);
-    while (cursor < clippedEnd) {
-      const bucket = findBucket(cursor);
-      const next = Math.min(clippedEnd, bucket.end);
-      add(bucket.day, activitySecondsWithinInterval(segment, cursor, next), focus);
-      cursor = next;
-    }
+    const shares = recordDayShares(segment, shareKey, rangeStart, rangeEnd, findBucket);
+    if (shares.length === 0) continue;
+    const focus = isFocusRecord(segment, options);
+    for (const share of shares) add(share.day, share.seconds, focus);
   }
   const result: Array<Omit<FocusCalendarDay, "level">> = [];
   for (let day = startDay; day <= endDay; day = shiftIsoDate(day, 1)) {

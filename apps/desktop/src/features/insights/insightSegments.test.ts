@@ -31,6 +31,19 @@ const monthClipWindow = {
 };
 
 describe("selectInsightSegments", () => {
+  it("filters the same loaded history again when the window moves", () => {
+    const history = [
+      segmentBetween("earlier", "2026-09-07T10:00:00", "2026-09-07T11:00:00"),
+      segmentBetween("later", "2026-09-09T10:00:00", "2026-09-09T11:00:00"),
+    ];
+    const ids = (start: string, end: string) => selectInsightSegments({ historySegments: history, selectedDaySegments: [], range: { start, end } })
+      .map((selected) => selected.id);
+
+    expect(ids("2026-09-07T00:00:00", "2026-09-09T23:59:59")).toEqual(["earlier", "later"]);
+    expect(ids("2026-09-08T00:00:00", "2026-09-09T23:59:59")).toEqual(["later"]);
+    expect(ids("2026-09-07T00:00:00", "2026-09-09T23:59:59")).toEqual(["earlier", "later"]);
+  });
+
   it("keeps the final second of the display window separate from the query's inclusive end", () => {
     const crossing = segmentBetween("crossing", "2026-07-03T03:59:00", "2026-07-03T04:01:00");
     const original = JSON.stringify(crossing);
