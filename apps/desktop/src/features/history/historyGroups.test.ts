@@ -214,6 +214,22 @@ describe("buildHistoryDayGroups", () => {
     expect(firstGroup.dayKey).not.toBe(startedAt.slice(0, 10));
     expect(firstGroup.rows.map((row) => row.segmentIds)).toEqual([["local-morning"]]);
   });
+
+  it("keeps the relative headings and year across the logical New Year boundary", () => {
+    const rows = buildHistoryRows([
+      historySegment("new-year", new Date(2027, 0, 1, 8).toISOString(), new Date(2027, 0, 1, 8, 5).toISOString(), 300),
+      historySegment("year-end", new Date(2026, 11, 31, 8).toISOString(), new Date(2026, 11, 31, 8, 5).toISOString(), 300),
+      historySegment("previous-day", new Date(2026, 11, 30, 8).toISOString(), new Date(2026, 11, 30, 8, 5).toISOString(), 300),
+    ]);
+
+    const groups = buildHistoryDayGroups(rows, 4 * 60, "ko", new Date(2027, 0, 2, 2, 30));
+
+    expect(groups.map(({ dayKey, label }) => [dayKey, label])).toEqual([
+      ["2027-01-01", "오늘 · 1월 1일 (금)"],
+      ["2026-12-31", "어제 · 2026년 12월 31일 목"],
+      ["2026-12-30", "2026년 12월 30일 수"],
+    ]);
+  });
 });
 
 describe("formatHistoryDayLabel", () => {
