@@ -2614,10 +2614,12 @@ def apply_engagement_stop(
 
 
 def reset_foreground_audio_diagnostics(db: TrackerDatabase, reason: str) -> None:
-    db.set_meta("foreground_audio_detection_available", "false")
-    db.set_meta("foreground_audio_active", "false")
-    db.set_meta("foreground_audio_reason", reason)
-    db.set_meta("passive_lease_remaining_seconds", "")
+    db.set_meta_values({
+        "foreground_audio_detection_available": "false",
+        "foreground_audio_active": "false",
+        "foreground_audio_reason": reason,
+        "passive_lease_remaining_seconds": "",
+    })
 
 
 def handle_power_state_sample(db: TrackerDatabase, power_state: PowerStateSample,
