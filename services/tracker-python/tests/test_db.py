@@ -18,6 +18,7 @@ SERVICE_ROOT = Path(__file__).resolve().parents[1]
 if str(SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(SERVICE_ROOT))
 
+from app.storage import db as tracker_storage
 from app.storage.classification_rule_url import canonicalize_classification_rule_site_url
 from app.storage.db import BrowserHistoryBackfillConfig, TrackerDatabase
 from app.tracker.browser_automation import BrowserMetadata
@@ -388,6 +389,27 @@ class TrackerDatabaseTests(unittest.TestCase):
         self.assertTrue(tiny_page["hasMore"])
         self.assertEqual(len(large_page["items"]), 500)
         self.assertTrue(large_page["hasMore"])
+
+    def test_sparse_first_page_uses_one_snapshot_if_a_candidate_is_deleted(self) -> None:
+        self._insert_activity_segment(
+            0, started_at="2026-04-01T10:00:00+00:00", ended_at="2026-04-01T10:05:00+00:00",
+        )
+        self._insert_activity_segment(1)
+        start, end = "2026-04-06T00:00:00+00:00", "2026-04-06T23:59:59+00:00"
+        fetch_rows = tracker_storage.fetch_row_dicts
+
+        def delete_before_fetch(conn, query, params):
+            with closing(sqlite3.connect(self.db_path)) as writer, writer:
+                writer.execute("DELETE FROM activity_segments WHERE window_title = ?", ("Window 1",))
+            return fetch_rows(conn, query, params)
+
+        with patch.object(tracker_storage, "fetch_row_dicts", side_effect=delete_before_fetch):
+            page = self.database.timeline_page(start, end)
+
+        self.assertEqual([item["windowTitle"] for item in page["items"]], ["Window 1"])
+        self.assertFalse(page["hasMore"])
+        self.assertIsNone(page["nextCursor"])
+        self.assertEqual(self.database.timeline_page(start, end), {"items": [], "hasMore": False, "nextCursor": None})
 
     def test_timeline_page_cursor_handles_duplicate_ended_at_without_gaps(self) -> None:
         duplicate_ended_at = "2026-04-06T10:00:00+00:00"

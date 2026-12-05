@@ -6127,11 +6127,30 @@ class TrackerDatabase:
                 )
             """
             params.extend([normalized_before_ended_at, normalized_before_ended_at, cursor_segment_id])
-        query += " ORDER BY datetime(activity_segments.ended_at) DESC, activity_segments.id DESC LIMIT ?"
-        params.append(page_limit + 1)
-
         with self.connect() as conn:
-            rows = fetch_row_dicts(conn, query, tuple(params))
+            candidate_ids = None
+            if start and before_ended_at is None and before_segment_id is None and not self.read_only:
+                # A quiet period above a long archive can make the end-ordered
+                # scan cross the whole table. The existing sampled-end index
+                # finds a bounded set of candidates without that scan.
+                # Keep the candidate IDs and payload on the same snapshot.
+                if not conn.in_transaction:
+                    conn.execute("BEGIN")
+                candidate_ids = [row[0] for row in conn.execute(
+                    f"SELECT id FROM activity_segments WHERE ({_SAMPLED_END_SQL}) >= julianday(?) LIMIT ?",
+                    (self._normalize_range_bound(start), page_limit + 1),
+                )]
+
+            if candidate_ids == []:
+                rows = []
+            else:
+                if candidate_ids is not None and len(candidate_ids) <= page_limit:
+                    placeholders = ", ".join("?" for _ in candidate_ids)
+                    query += f" AND activity_segments.id IN ({placeholders})"
+                    params.extend(candidate_ids)
+                query += " ORDER BY datetime(activity_segments.ended_at) DESC, activity_segments.id DESC LIMIT ?"
+                params.append(page_limit + 1)
+                rows = fetch_row_dicts(conn, query, tuple(params))
 
         page_rows = rows[:page_limit]
         has_more = len(rows) > page_limit
