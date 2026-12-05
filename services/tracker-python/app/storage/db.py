@@ -4720,7 +4720,16 @@ class TrackerDatabase:
             return correct_project_assignment(conn, correction)
 
     def get_project_assignments(self, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
-        query = """
+        with self.connect() as conn:
+            # Overlap needs both bounds, but an index walk can use only one. Walk
+            # the side with fewer rows: a recent day or week ends near the newest
+            # record, while the start-time index would read almost every row.
+            segments = (
+                "activity_segments s INDEXED BY idx_activity_segments_ended_at"
+                if self._end_bound_is_nearer(conn, start, end)
+                else "activity_segments s"
+            )
+            query = f"""
             SELECT
                 a.segment_id,
                 a.project_id,
@@ -4732,15 +4741,35 @@ class TrackerDatabase:
                 a.assigned_at,
                 a.stale
             FROM activity_project_assignments a
-            JOIN activity_segments s ON s.id = a.segment_id
+            JOIN {segments} ON s.id = a.segment_id
             WHERE 1 = 1
         """
-        params: list[Any] = []
-        query = self._append_overlap_filters(query, params, start, end, table_name="s")
-        query += " ORDER BY datetime(s.started_at) ASC, a.segment_id ASC"
-        with self.connect() as conn:
+            params: list[Any] = []
+            query = self._append_overlap_filters(query, params, start, end, table_name="s")
+            query += " ORDER BY datetime(s.started_at) ASC, a.segment_id ASC"
             rows = conn.execute(query, params).fetchall()
         return [project_assignment_from_row(row) for row in rows]
+
+    @staticmethod
+    def _end_bound_is_nearer(conn: sqlite3.Connection, start: str | None, end: str | None) -> bool:
+        """Whether fewer records end after `start` than begin before `end`.
+
+        Compares the window against the newest end and oldest start, which the
+        expression indexes return directly, as a proxy for the row counts.
+        """
+        if not start:
+            return False
+        if not end:
+            return True
+        newer, older = conn.execute(
+            """
+            SELECT
+                (SELECT julianday(max(datetime(ended_at))) FROM activity_segments) - julianday(datetime(?)),
+                julianday(datetime(?)) - (SELECT julianday(min(datetime(started_at))) FROM activity_segments)
+            """,
+            (TrackerDatabase._normalize_range_bound(start), TrackerDatabase._normalize_range_bound(end)),
+        ).fetchone()
+        return newer is not None and older is not None and newer <= older
 
     def save_project_window_assignments(self, assignments: list[dict[str, Any]]) -> dict[str, int]:
         saved = 0
@@ -5190,7 +5219,14 @@ class TrackerDatabase:
     def get_team_project_assignments(
         self, start: str | None = None, end: str | None = None
     ) -> list[dict[str, Any]]:
-        query = """
+        with self.connect() as conn:
+            # Same overlap walk as get_project_assignments.
+            segments = (
+                "activity_segments s INDEXED BY idx_activity_segments_ended_at"
+                if self._end_bound_is_nearer(conn, start, end)
+                else "activity_segments s"
+            )
+            query = f"""
             SELECT
                 a.segment_id,
                 a.team_project_id,
@@ -5201,13 +5237,12 @@ class TrackerDatabase:
                 a.assigned_at,
                 a.stale
             FROM team_project_assignments a
-            JOIN activity_segments s ON s.id = a.segment_id
+            JOIN {segments} ON s.id = a.segment_id
             WHERE 1 = 1
         """
-        params: list[Any] = []
-        query = self._append_overlap_filters(query, params, start, end, table_name="s")
-        query += " ORDER BY datetime(s.started_at) ASC, a.segment_id ASC"
-        with self.connect() as conn:
+            params: list[Any] = []
+            query = self._append_overlap_filters(query, params, start, end, table_name="s")
+            query += " ORDER BY datetime(s.started_at) ASC, a.segment_id ASC"
             rows = conn.execute(query, params).fetchall()
         return [
             {

@@ -3743,6 +3743,25 @@ class TrackerDatabaseTests(unittest.TestCase):
         day1 = self.database.get_project_assignments("2026-04-06T00:00:00+00:00", "2026-04-06T23:59:59+00:00")
         self.assertEqual([a["segmentId"] for a in day1], [str(seg_day1)])
 
+    def test_get_project_assignments_matches_recent_and_old_windows(self) -> None:
+        project_id = self.database.save_project({"name": "P", "description": "d"})["id"]
+        oldest = self._insert_segment_returning_id("2025-01-06T09:00:00+00:00")
+        middle = self._insert_segment_returning_id("2025-09-10T09:00:00+00:00")
+        newest = self._insert_segment_returning_id("2026-04-07T09:00:00+00:00")
+        self.database.save_project_assignments(
+            [{"segmentId": segment, "projectId": project_id, "source": "ai"} for segment in (newest, oldest, middle)]
+        )
+
+        # A window near the newest record walks the end-time index, one near the
+        # oldest walks the start-time index; both must return the same rows.
+        def ids(start: str, end: str) -> list[str]:
+            return [a["segmentId"] for a in self.database.get_project_assignments(start, end)]
+
+        self.assertEqual(ids("2026-04-07T00:00:00+00:00", "2026-04-07T23:59:59+00:00"), [str(newest)])
+        self.assertEqual(ids("2025-01-06T00:00:00+00:00", "2025-01-06T23:59:59+00:00"), [str(oldest)])
+        self.assertEqual(ids("2025-09-01T00:00:00+00:00", "2025-09-30T23:59:59+00:00"), [str(middle)])
+        self.assertEqual(ids("2024-01-01T00:00:00+00:00", "2026-12-31T23:59:59+00:00"), [str(oldest), str(middle), str(newest)])
+
     def test_delete_project_nulls_assignments(self) -> None:
         project_id = self.database.save_project({"name": "P", "description": "d"})["id"]
         seg = self._insert_segment_returning_id("2026-04-06T09:00:00+00:00")
@@ -4146,6 +4165,11 @@ class TrackerDatabaseTests(unittest.TestCase):
         self.assertEqual([a["segmentId"] for a in day1], [str(seg_day1)])
         self.assertEqual(day1[0]["teamProjectId"], "tp-a")
         self.assertEqual(day1[0]["source"], "manual")
+        # The later day sits nearer the newest record and walks the end-time index.
+        day2 = self.database.get_team_project_assignments(
+            "2026-04-07T00:00:00+00:00", "2026-04-07T23:59:59+00:00"
+        )
+        self.assertEqual([a["segmentId"] for a in day2], [str(seg_day2)])
 
     def test_record_project_pass(self) -> None:
         result = self.database.record_project_pass(
