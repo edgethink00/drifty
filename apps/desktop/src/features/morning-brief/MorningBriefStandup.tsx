@@ -44,7 +44,6 @@ const COPY = {
     noNext: "이어서 할 일은 없어요",
     noWaiting: "지금 기다리는 답은 없어요",
     noTime: "그 밖에",
-    subtitle: (day: string, recorded: string) => day + " " + recorded + " 기록과 최근 에이전트 대화에서",
     duration: (hours: number, minutes: number) => (hours > 0 ? hours + "시간 " : "") + minutes + "분",
     asked: "묻는 것",
     yesterdayWord: "어제",
@@ -81,7 +80,6 @@ const COPY = {
     noNext: "Nothing to pick up",
     noWaiting: "Nothing is waiting on you",
     noTime: "Also",
-    subtitle: (day: string, recorded: string) => "From " + recorded + " recorded on " + day + " and your recent agent threads",
     duration: (hours: number, minutes: number) => (hours > 0 ? hours + "h " : "") + minutes + "m",
     asked: "Asked",
     yesterdayWord: "Yesterday",
@@ -168,21 +166,14 @@ function StandupCopyButton({ brief }: { readonly brief: BriefDay }) {
   );
 }
 
+/** The date and the headline, with the copy action; no beta mark or source line, the page says enough. */
 function StandupHeader({ brief, title }: { readonly brief: BriefDay; readonly title: string }) {
   const { effectiveLanguage, t } = useLocalization();
-  const c = useStandupCopy();
-  const runs = brief.dayRuns ?? [];
-  const recorded = runs.reduce((sum, run) => sum + run.to - run.from, 0);
-  const day = briefDayLabel(brief.sourceDay, effectiveLanguage);
   return (
     <header className="morning-brief__hero sb-head">
       <div className="morning-brief__hero-text">
-        <p className="morning-brief__kicker">
-          {t("brief.header.kicker", { date: briefDayLabel(shiftIsoDate(brief.sourceDay, 1), effectiveLanguage) })}
-          <span className="status-badge status-badge--beta morning-brief__badge">{t("common.beta")}</span>
-        </p>
+        <p className="morning-brief__kicker">{t("brief.header.kicker", { date: briefDayLabel(shiftIsoDate(brief.sourceDay, 1), effectiveLanguage) })}</p>
         <h2 className="morning-brief__headline">{title}</h2>
-        <p className="morning-brief__subtitle">{recorded > 0 ? c.subtitle(day, c.duration(Math.floor(recorded / 60), recorded % 60)) : t("brief.subtitle", { date: day })}</p>
       </div>
       <StandupCopyButton brief={brief} />
     </header>

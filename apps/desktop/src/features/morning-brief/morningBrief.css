@@ -3887,3 +3887,14 @@
 .sb-rail .mb-strip__ticks span:not(:first-child):not(:last-child) {
   visibility: hidden;
 }
+
+/* While the brief covers the panel, the window's back and forward would only move the page
+   hidden under it, so they step out of the way. They keep their room so the theme button
+   beside them stays put. The Windows title bar sits outside the app shell, hence :root. */
+:root:has(.morning-brief[data-frame="cover"]) :is(.window-nav-button, .windows-titlebar-nav__history) {
+  visibility: hidden;
+}
+
+.sb-head {
+  padding-top: var(--space-5);
+}
