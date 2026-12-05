@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { shiftIsoDate } from "@drifty/domain";
 import { AppGlyph } from "../../components/AppGlyph";
+import type { ActivityCategory } from "@drifty/domain";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
+import { localizedCategoryLabel } from "../localization/activityTranslations";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { DayStrip, Reveal, dayWindow, type AppIconLookup, type BriefLayoutProps } from "./MorningBriefLayouts";
@@ -16,8 +18,10 @@ import type { BriefDay, BriefDone, BriefItemThread } from "./briefTypes";
  * A note: yesterday, today, then what waits on the person, read top to bottom like the copy.
  * B inbox: what waits on the person first, as questions; yesterday last, as a receipt.
  * C split: yesterday on the left along the day it happened, today on the right.
+ * C1-C4 keep C's left and right: two equal panels, one spine with done and open work on its
+ * two sides, one row per project, and a narrow yesterday rail beside a wide today.
  */
-export const BRIEF_STANDUP_LAYOUTS = ["standup-a", "standup-b", "standup-c"] as const;
+export const BRIEF_STANDUP_LAYOUTS = ["standup-a", "standup-b", "standup-c", "standup-c1", "standup-c2", "standup-c3", "standup-c4"] as const;
 export type BriefStandupLayout = (typeof BRIEF_STANDUP_LAYOUTS)[number];
 
 const COPY = {
@@ -43,6 +47,20 @@ const COPY = {
     subtitle: (day: string, recorded: string) => day + " " + recorded + " 기록과 최근 에이전트 대화에서",
     duration: (hours: number, minutes: number) => (hours > 0 ? hours + "시간 " : "") + minutes + "분",
     asked: "묻는 것",
+    yesterdayWord: "어제",
+    recordedShort: (time: string) => time + " 기록",
+    recordedWord: "기록",
+    counts: (waiting: number, next: number) => "답할 것 " + waiting + " · 이어갈 것 " + next,
+    spineTitle: "어제 하루에서 오늘로",
+    spineDone: "끝낸 일",
+    spineOpen: "멈춘 일, 오늘 할 일",
+    stoppedAt: (time: string) => time + "에 멈춤",
+    noTimeToday: "시간 없는 일",
+    projectsTitle: "프로젝트별 어제와 오늘",
+    otherProject: "그 밖에",
+    projectCounts: (done: number, waiting: number, next: number) => [done > 0 ? "한 일 " + done : "", waiting > 0 ? "답할 것 " + waiting : "", next > 0 ? "이어갈 것 " + next : ""].filter(Boolean).join(" · "),
+    projectNoDone: "어제는 없어요",
+    projectNoToday: "오늘은 없어요",
   },
   en: {
     noteTitle: "Today's standup",
@@ -66,6 +84,20 @@ const COPY = {
     subtitle: (day: string, recorded: string) => "From " + recorded + " recorded on " + day + " and your recent agent threads",
     duration: (hours: number, minutes: number) => (hours > 0 ? hours + "h " : "") + minutes + "m",
     asked: "Asked",
+    yesterdayWord: "Yesterday",
+    recordedShort: (time: string) => time + " recorded",
+    recordedWord: "recorded",
+    counts: (waiting: number, next: number) => waiting + " to answer · " + next + " to pick up",
+    spineTitle: "From yesterday into today",
+    spineDone: "Done",
+    spineOpen: "Left open, for today",
+    stoppedAt: (time: string) => "Stopped at " + time,
+    noTimeToday: "No time",
+    projectsTitle: "Yesterday and today by project",
+    otherProject: "Other",
+    projectCounts: (done: number, waiting: number, next: number) => [done > 0 ? done + " done" : "", waiting > 0 ? waiting + " to answer" : "", next > 0 ? next + " to pick up" : ""].filter(Boolean).join(" · "),
+    projectNoDone: "Nothing yesterday",
+    projectNoToday: "Nothing today",
   },
 };
 
@@ -190,7 +222,7 @@ function DoneList({ brief, done, compact = false }: { readonly brief: BriefDay; 
 }
 
 /** One of today's items: the action, then the question it waits on or why it is open; opens in place for the evidence. */
-function ItemRow({ brief, entry, open, onToggle, controller, icons, first }: {
+function ItemRow({ brief, entry, open, onToggle, controller, icons, first, askFirst = false, bare = false }: {
   readonly brief: BriefDay;
   readonly entry: PlacedItem;
   readonly open: boolean;
@@ -198,19 +230,24 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first }: {
   readonly controller: MorningBriefController;
   readonly icons: AppIconLookup;
   readonly first: boolean;
+  /** Lead with what the person is asked, the item's title under it. */
+  readonly askFirst?: boolean;
+  /** No icon or folder, where the row already sits under its project. */
+  readonly bare?: boolean;
 }) {
   const c = useStandupCopy();
   const clock = useClock();
   const { item, position } = entry;
+  const leadsWithAsk = askFirst && Boolean(item.waiting);
   const time = clock(stopOf(item.threads, brief));
-  const folder = item.threads[0]?.folder;
+  const folder = bare ? undefined : item.threads[0]?.folder;
   return (
-    <li data-open={open || undefined} data-waiting={item.waiting ? true : undefined} data-feedback={brief.feedback[String(position)] ?? undefined}>
+    <li data-open={open || undefined} data-bare={bare || undefined} data-waiting={item.waiting ? true : undefined} data-feedback={brief.feedback[String(position)] ?? undefined}>
       <button type="button" className={"mb-drawer__row" + (first ? " morning-brief__initial" : "")} aria-expanded={open} onClick={onToggle}>
-        <Lead apps={item.apps} threads={item.threads} icons={icons} />
+        {bare ? <span className="sb-mark" data-waiting={item.waiting ? true : undefined} aria-hidden="true" /> : <Lead apps={item.apps} threads={item.threads} icons={icons} />}
         <span className="mb-drawer__titles">
-          <strong>{item.title}</strong>
-          {item.waiting ? <span className="sb-ask"><b>{c.asked}</b>{item.waiting}</span> : <span>{item.why}</span>}
+          <strong>{leadsWithAsk ? item.waiting : item.title}</strong>
+          {leadsWithAsk ? <span className="sb-about">{item.title}</span> : item.waiting ? <span className="sb-ask"><b>{c.asked}</b>{item.waiting}</span> : <span>{item.why}</span>}
           {time || folder ? <em className="mb-list__meta">{[time, folder].filter(Boolean).join(" · ")}</em> : null}
         </span>
         <svg className="mb-drawer__chevron" viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
@@ -229,7 +266,7 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first }: {
   );
 }
 
-function ItemList({ brief, entries, controller, icons, open, setOpen, firstPosition }: {
+function ItemList({ brief, entries, controller, icons, open, setOpen, firstPosition, askFirst = false, bare = false }: {
   readonly brief: BriefDay;
   readonly entries: readonly PlacedItem[];
   readonly controller: MorningBriefController;
@@ -237,6 +274,8 @@ function ItemList({ brief, entries, controller, icons, open, setOpen, firstPosit
   readonly open: number;
   readonly setOpen: (position: number) => void;
   readonly firstPosition: number;
+  readonly askFirst?: boolean;
+  readonly bare?: boolean;
 }) {
   return (
     <ol className="mb-drawer__list sb-items">
@@ -250,6 +289,8 @@ function ItemList({ brief, entries, controller, icons, open, setOpen, firstPosit
           onToggle={() => { setOpen(open === entry.position ? -1 : entry.position); if (open !== entry.position) controller.reportWhy(entry.position); }}
           controller={controller}
           icons={icons}
+          askFirst={askFirst}
+          bare={bare}
         />
       ))}
     </ol>
@@ -435,10 +476,314 @@ function SplitLayout({ brief, controller, icons }: BriefLayoutProps) {
   );
 }
 
+
+/** Measures each label after layout and whenever it resizes (a row opening), so stacked labels never touch. */
+function useHeights(count: number) {
+  const nodes = useRef<(HTMLElement | null)[]>([]);
+  const [heights, setHeights] = useState<readonly number[]>([]);
+  useLayoutEffect(() => {
+    const read = () => {
+      const next = nodes.current.slice(0, count).map((node) => node?.offsetHeight ?? RIBBON_LABEL_GUESS);
+      setHeights((previous) => (next.length === previous.length && next.every((value, index) => value === previous[index]) ? previous : next));
+    };
+    read();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(read) : null;
+    nodes.current.slice(0, count).forEach((node) => { if (node) observer?.observe(node); });
+    return () => observer?.disconnect();
+  }, [count]);
+  return { nodes, heights };
+}
+
+/** Puts labels in time order next to their dots, each pushed down just enough to clear the one above. */
+function stackLabels(stops: readonly { readonly minute: number }[], heights: readonly number[], y: (minute: number) => number) {
+  let floor = -Infinity;
+  return stops.map((stop, index) => {
+    const dot = y(stop.minute);
+    const top = Math.max(dot - 12, floor);
+    floor = top + (heights[index] ?? RIBBON_LABEL_GUESS) + RIBBON_LABEL_GAP;
+    return { dot, top, bottom: floor };
+  });
+}
+
+/** Today's work for the split candidates: what waits on the person first, led by the question. */
+function TodayLists({ brief, controller, icons, open, setOpen, waitingLabel, nextLabel }: {
+  readonly brief: BriefDay;
+  readonly controller: MorningBriefController;
+  readonly icons: AppIconLookup;
+  readonly open: number;
+  readonly setOpen: (position: number) => void;
+  readonly waitingLabel?: string;
+  readonly nextLabel?: string;
+}) {
+  const c = useStandupCopy();
+  const parts = standupParts(brief);
+  const first = (parts.waiting[0] ?? parts.next[0])?.position ?? -1;
+  return (
+    <>
+      <Section label={waitingLabel ?? c.waiting} count={parts.waiting.length}>
+        {parts.waiting.length > 0 ? <ItemList brief={brief} entries={parts.waiting} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} askFirst /> : <Empty>{c.noWaiting}</Empty>}
+      </Section>
+      <Section label={nextLabel ?? c.today} count={parts.next.length}>
+        {parts.next.length > 0 ? <ItemList brief={brief} entries={parts.next} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} /> : <Empty>{c.noNext}</Empty>}
+      </Section>
+    </>
+  );
+}
+
+function useRecorded(brief: BriefDay) {
+  const c = useStandupCopy();
+  const runs = brief.dayRuns ?? [];
+  const recorded = runs.reduce((sum, run) => sum + run.to - run.from, 0);
+  return recorded > 0 ? c.duration(Math.floor(recorded / 60), recorded % 60) : null;
+}
+
+/** C1. Two equal panels, yesterday and today, like the day note's settled 5:5 frame. */
+function HalvesLayout({ brief, controller, icons }: BriefLayoutProps) {
+  const c = useStandupCopy();
+  const { effectiveLanguage } = useLocalization();
+  const parts = standupParts(brief);
+  const recorded = useRecorded(brief);
+  const [open, setOpen] = useState(-1);
+  return (
+    <div className="mb-drawer mb-list sb sb--wide sb--halves">
+      <StandupHeader brief={brief} title={c.splitTitle} />
+      <div className="sb-halves">
+        <section className="sb-half">
+          <header className="sb-half__head">
+            <h3>{c.yesterdayWord}</h3>
+            <p>{[briefDayLabel(brief.sourceDay, effectiveLanguage), recorded ? c.recordedShort(recorded) : null].filter(Boolean).join(" · ")}</p>
+          </header>
+          <DayStrip brief={brief} items={parts.done} icons={icons} active={-1} onPick={() => undefined} marks="ticks" />
+          <Section label={c.yesterday} count={parts.done.length}>
+            {parts.done.length > 0 ? <DoneList brief={brief} done={parts.done} /> : <Empty>{c.noDone}</Empty>}
+          </Section>
+        </section>
+        <section className="sb-half">
+          <header className="sb-half__head">
+            <h3>{c.todayPane}</h3>
+            <p>{[briefDayLabel(shiftIsoDate(brief.sourceDay, 1), effectiveLanguage), c.counts(parts.waiting.length, parts.next.length)].join(" · ")}</p>
+          </header>
+          <TodayLists brief={brief} controller={controller} icons={icons} open={open} setOpen={setOpen} />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+const SPINE_HEIGHT = 520;
+
+/** C2. Yesterday as one spine: done work on its left at the time it finished, today's work on its right where it stopped. */
+function SpineLayout(props: BriefLayoutProps) {
+  const { brief, controller, icons } = props;
+  const c = useStandupCopy();
+  const clock = useClock();
+  const { effectiveLanguage } = useLocalization();
+  const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
+  const hourLabel = new Intl.DateTimeFormat(locale, { hour: "numeric" });
+  const parts = standupParts(brief);
+  const runs = brief.dayRuns ?? [];
+  const minute = dayClock(brief.sourceDay);
+  const done = parts.done.map((entry) => ({ entry, at: stopOf(entry.threads, brief) }));
+  const today = [...parts.waiting, ...parts.next].map((entry) => ({ entry, at: stopOf(entry.item.threads, brief) }));
+  const leftTimed = done.filter((stop): stop is { entry: BriefDone; at: string } => Boolean(stop.at)).map((stop) => ({ ...stop, minute: minute(stop.at) })).sort((a, b) => a.minute - b.minute);
+  const rightTimed = today.filter((stop): stop is { entry: PlacedItem; at: string } => Boolean(stop.at)).map((stop) => ({ ...stop, minute: minute(stop.at) })).sort((a, b) => a.minute - b.minute);
+  const left = useHeights(leftTimed.length);
+  const right = useHeights(rightTimed.length);
+  const [open, setOpen] = useState(-1);
+  const minutes = [...runs.flatMap((run) => [run.from, run.to]), ...leftTimed.map((stop) => stop.minute), ...rightTimed.map((stop) => stop.minute)];
+  // Nothing to hang on the spine (all of it ended the night before or after): the two panels say it better.
+  if (minutes.length === 0 || leftTimed.length + rightTimed.length === 0) return <HalvesLayout {...props} />;
+  const start = Math.floor(Math.min(...minutes) / 60) * 60;
+  const end = Math.ceil(Math.max(...minutes) / 60) * 60;
+  const span = Math.max(60, end - start);
+  const y = (value: number) => ((value - start) / span) * SPINE_HEIGHT;
+  const step = span > 12 * 60 ? 3 : 2;
+  const ticks: number[] = [];
+  for (let hour = Math.ceil(start / 60 / step) * step; hour * 60 <= end; hour += step) ticks.push(hour);
+  const lp = stackLabels(leftTimed, left.heights, y);
+  const rp = stackLabels(rightTimed, right.heights, y);
+  const height = Math.max(SPINE_HEIGHT, ...lp.map((place) => place.bottom), ...rp.map((place) => place.bottom));
+  const looseDone = done.filter((stop) => !stop.at).map((stop) => stop.entry);
+  const looseToday = today.filter((stop) => !stop.at).map((stop) => stop.entry);
+  const curve = (from: number, to: number, mirror: boolean) => mirror
+    ? "M28 " + from + " C 12 " + from + ", 16 " + to + ", 0 " + to
+    : "M0 " + from + " C 16 " + from + ", 12 " + to + ", 28 " + to;
+  return (
+    <div className="mb-drawer mb-list sb sb--wide sb--spine">
+      <StandupHeader brief={brief} title={c.spineTitle} />
+      <div className="sb-spine__heads" aria-hidden="true">
+        <span>{c.spineDone}</span><span>{briefDayLabel(brief.sourceDay, effectiveLanguage)}</span><span>{c.spineOpen}</span>
+      </div>
+      <div className="sb-spine" style={{ height }}>
+        <div className="sb-spine__grid" aria-hidden="true">
+          {ticks.map((hour) => <span key={hour} style={{ top: y(hour * 60) }}><em>{hourLabel.format(new Date(2000, 0, 1, hour % 24))}</em></span>)}
+        </div>
+        <ol className="sb-spine__col sb-spine__col--done" aria-label={c.yesterday}>
+          {leftTimed.map((stop, index) => (
+            <li key={index} ref={(node) => { left.nodes.current[index] = node; }} style={{ top: lp[index]?.top ?? 0 }}>
+              <span className="sb-spine__text"><strong>{stop.entry.title}</strong><em>{clock(stop.at)}</em></span>
+              <CheckGlyph />
+            </li>
+          ))}
+        </ol>
+        <svg className="sb-spine__links" height={height} aria-hidden="true">
+          {leftTimed.map((_, index) => lp[index] ? <path key={index} d={curve(lp[index].top + 12, lp[index].dot, false)} /> : null)}
+        </svg>
+        <div className="sb-spine__axis" aria-hidden="true">
+          <div className="sb-spine__track">
+            {runs.map((run, index) => (
+              <span key={index} style={{ top: y(run.from), height: Math.max(1, y(run.to) - y(run.from)), background: "color-mix(in srgb, " + (CATEGORY_COLORS[run.category as keyof typeof CATEGORY_COLORS] ?? "var(--category-unknown)") + " 80%, var(--surface))" }} />
+            ))}
+          </div>
+          {lp.map((place, index) => <span key={"d" + index} className="sb-spine__dot" data-side="done" style={{ top: place.dot }} />)}
+          {rp.map((place, index) => <span key={"o" + index} className="sb-spine__dot" data-side="open" data-waiting={rightTimed[index].entry.item.waiting ? true : undefined} style={{ top: place.dot }} />)}
+        </div>
+        <svg className="sb-spine__links" height={height} aria-hidden="true">
+          {rightTimed.map((_, index) => rp[index] ? <path key={index} d={curve(rp[index].top + 12, rp[index].dot, true)} /> : null)}
+        </svg>
+        <ol className="sb-spine__col sb-spine__col--open" aria-label={c.todayPane}>
+          {rightTimed.map((stop, index) => {
+            const { item, position } = stop.entry;
+            const isOpen = open === position;
+            return (
+              <li key={position} ref={(node) => { right.nodes.current[index] = node; }} style={{ top: rp[index]?.top ?? 0 }} data-waiting={item.waiting ? true : undefined} data-open={isOpen || undefined}>
+                <button type="button" className={"sb-spine__item" + (index === 0 ? " morning-brief__initial" : "")} aria-expanded={isOpen} onClick={() => { setOpen(isOpen ? -1 : position); if (!isOpen) controller.reportWhy(position); }}>
+                  <strong>{item.waiting ?? item.title}</strong>
+                  <span>{item.waiting ? item.title : item.why}</span>
+                  <em>{c.stoppedAt(clock(stop.at) ?? "")}</em>
+                </button>
+                {isOpen ? (
+                  <div className="sb-spine__detail">
+                    {item.waiting ? <p className="sb-why">{item.why}</p> : null}
+                    <Evidence item={item} />
+                    <FeedbackButtons showLabels value={brief.feedback[String(position)]} onChange={(next) => controller.setFeedback(brief.day, position, next)} />
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      {looseDone.length > 0 || looseToday.length > 0 ? (
+        <div className="sb-spine__loose">
+          <div>{looseDone.length > 0 ? <><p className="sb-section__label">{c.noTime}</p><DoneList brief={brief} done={looseDone} compact /></> : null}</div>
+          <div>{looseToday.length > 0 ? <><p className="sb-section__label">{c.noTimeToday}</p><ItemList brief={brief} entries={looseToday} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={-1} askFirst /></> : null}</div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** C3. One row per project: what got done there yesterday on the left, what it needs today on the right. */
+function ProjectsLayout({ brief, controller, icons }: BriefLayoutProps) {
+  const c = useStandupCopy();
+  const parts = standupParts(brief);
+  const [open, setOpen] = useState(-1);
+  type Group = { name: string; done: BriefDone[]; waiting: PlacedItem[]; next: PlacedItem[] };
+  const groups = new Map<string, Group>();
+  const group = (folder: string | undefined) => {
+    const name = folder || c.otherProject;
+    const found = groups.get(name) ?? { name, done: [], waiting: [], next: [] };
+    groups.set(name, found);
+    return found;
+  };
+  parts.done.forEach((entry) => group(entry.threads[0]?.folder).done.push(entry));
+  parts.waiting.forEach((entry) => group(entry.item.threads[0]?.folder).waiting.push(entry));
+  parts.next.forEach((entry) => group(entry.item.threads[0]?.folder).next.push(entry));
+  const ordered = [...groups.values()].sort((a, b) =>
+    (a.name === c.otherProject ? 1 : 0) - (b.name === c.otherProject ? 1 : 0)
+    || b.waiting.length - a.waiting.length
+    || (b.waiting.length + b.next.length + b.done.length) - (a.waiting.length + a.next.length + a.done.length));
+  const first = (ordered.find((entry) => entry.waiting.length + entry.next.length > 0)?.waiting[0] ?? ordered.find((entry) => entry.next.length > 0)?.next[0])?.position ?? -1;
+  return (
+    <div className="mb-drawer mb-list sb sb--wide sb--projects">
+      <StandupHeader brief={brief} title={c.projectsTitle} />
+      <div className="sb-projects__head" aria-hidden="true"><span>{c.yesterday}</span><span>{c.todayPane}</span></div>
+      <div className="sb-projects">
+        {ordered.map((entry) => (
+          <section key={entry.name} className="sb-project">
+            <h3 className="sb-project__name">{entry.name}<span className="sb-project__counts">{c.projectCounts(entry.done.length, entry.waiting.length, entry.next.length)}</span></h3>
+            <div className="sb-project__cols">
+              <div className="sb-project__done">{entry.done.length > 0 ? <DoneList brief={brief} done={entry.done} compact /> : <Empty>{c.projectNoDone}</Empty>}</div>
+              <div className="sb-project__today">
+                {entry.waiting.length + entry.next.length > 0
+                  ? <ItemList brief={brief} entries={[...entry.waiting, ...entry.next]} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} askFirst bare />
+                  : <Empty>{c.projectNoToday}</Empty>}
+              </div>
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Yesterday's categories as one proportion bar, with the three largest named. */
+function CategoryBar({ brief }: { readonly brief: BriefDay }) {
+  const c = useStandupCopy();
+  const { t } = useLocalization();
+  const totals = new Map<string, number>();
+  for (const run of brief.dayRuns ?? []) totals.set(run.category, (totals.get(run.category) ?? 0) + run.to - run.from);
+  const sorted = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+  const sum = sorted.reduce((total, [, minutes]) => total + minutes, 0);
+  if (sum === 0) return null;
+  const color = (category: string) => "color-mix(in srgb, " + (CATEGORY_COLORS[category as keyof typeof CATEGORY_COLORS] ?? "var(--category-unknown)") + " 80%, var(--surface))";
+  return (
+    <div className="sb-cats">
+      <div className="sb-cats__bar" aria-hidden="true">{sorted.map(([category, minutes]) => <span key={category} style={{ width: (minutes / sum) * 100 + "%", background: color(category) }} />)}</div>
+      <ul className="sb-cats__legend">
+        {sorted.slice(0, 3).map(([category, minutes]) => (
+          <li key={category}><i style={{ background: color(category) }} />{localizedCategoryLabel(category as ActivityCategory, t)}<em>{c.duration(Math.floor(minutes / 60), minutes % 60)}</em></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** C4. Today wide, led by its questions; yesterday a narrow rail of the record and what got done. */
+function RailLayout({ brief, controller, icons }: BriefLayoutProps) {
+  const c = useStandupCopy();
+  const { effectiveLanguage } = useLocalization();
+  const parts = standupParts(brief);
+  const recorded = useRecorded(brief);
+  const [open, setOpen] = useState(-1);
+  return (
+    <div className="mb-drawer mb-list sb sb--wide sb--rail">
+      <StandupHeader brief={brief} title={c.inboxTitle(parts.waiting.length, parts.next.length)} />
+      <div className="sb-railsplit">
+        <aside className="sb-rail">
+          <p className="sb-rail__day">{c.yesterdayPane(briefDayLabel(brief.sourceDay, effectiveLanguage))}</p>
+          {recorded ? <p className="sb-rail__big">{recorded}<small>{c.recordedWord}</small></p> : null}
+          <CategoryBar brief={brief} />
+          <DayStrip brief={brief} items={parts.done} icons={icons} active={-1} onPick={() => undefined} marks="ticks" />
+          <p className="sb-section__label">{c.yesterday}<span className="sb-section__count">{parts.done.length}</span></p>
+          {parts.done.length > 0 ? <DoneList brief={brief} done={parts.done} compact /> : <Empty>{c.noDone}</Empty>}
+        </aside>
+        <section className="sb-railtoday">
+          {parts.waiting.length > 0 ? (
+            <Section label={c.waiting} count={parts.waiting.length}>
+              <ol className="sb-cards">
+                {parts.waiting.map((entry, index) => <AskCard key={entry.position} brief={brief} entry={entry} controller={controller} icons={icons} first={index === 0} />)}
+              </ol>
+            </Section>
+          ) : null}
+          <Section label={c.today} count={parts.next.length}>
+            {parts.next.length > 0 ? <ItemList brief={brief} entries={parts.next} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={parts.waiting.length > 0 ? -1 : parts.next[0].position} /> : <Empty>{c.noNext}</Empty>}
+          </Section>
+        </section>
+      </div>
+    </div>
+  );
+}
+
 export function BriefStandupView({ layout, ...props }: BriefLayoutProps & { readonly layout: BriefStandupLayout }) {
   switch (layout) {
     case "standup-a": return <NoteLayout {...props} />;
     case "standup-b": return <InboxLayout {...props} />;
+    case "standup-c1": return <HalvesLayout {...props} />;
+    case "standup-c2": return <SpineLayout {...props} />;
+    case "standup-c3": return <ProjectsLayout {...props} />;
+    case "standup-c4": return <RailLayout {...props} />;
     default: return <SplitLayout {...props} />;
   }
 }
