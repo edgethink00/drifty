@@ -148,18 +148,25 @@
   color: var(--text-faint, var(--text-soft));
 }
 
-/* What the card is, named over the medal. */
+/* What the card is, named in the corner opposite the close button, on its row,
+   as a dialog title sits; the medal then starts right under the card's edge.
+   Several cards keep it in the flow over their lead, on the same row. */
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__eyebrow {
-  margin: 0 0 var(--space-1);
+  position: absolute;
+  top: var(--modal-close-top);
+  left: var(--modal-shell-inset);
+  margin: 0;
   color: var(--c15-gold);
   font-size: var(--type-caption-size);
   font-weight: 600;
-  line-height: 1.4;
-  text-align: center;
+  line-height: var(--modal-close-size);
+  text-align: left;
   animation: c15-enter 220ms var(--ease-out-quart) 0ms both;
 }
 
-:where(.achievement-unlock[data-layout="c15"]) .c15-card__eyebrow--start { text-align: left; }
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__eyebrow--start {
+  position: static;
+}
 
 /* The next step up: its medal, name and how far along, in one quiet panel under the story. */
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__next {

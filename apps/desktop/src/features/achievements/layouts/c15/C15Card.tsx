@@ -157,7 +157,7 @@ function Single({ lead, titleId, allItems, today, onOpenDay }: { readonly lead: 
   const next = allItems ? nextAchievementStep(lead, allItems) : null;
   return (
     <>
-      {/* Named over the medal, as milestone cards do ("New achievement"), so the card says what it is before anything else. */}
+      {/* Named in the top corner, on the close button's row, as milestone cards do ("New achievement"), so the card says what it is before anything else. */}
       <p className="c15-card__eyebrow">{t("achievements.dialog.eyebrow")}</p>
       <div className="c15-card__stage">
         <C15SpinMedal item={lead} engraving={medalEngraving(lead, t, effectiveLanguage)} className="c15-medal c15-card__hero" />
