@@ -10,6 +10,7 @@ import {
   reviewEarnedExample,
   reviewFirstEarned,
   useAchievementReviewState,
+  withReviewProgress,
   type AchievementReviewHolding,
 } from "./achievementDesignReview";
 import type { AchievementItem, AchievementsSnapshot } from "./useAchievements";
@@ -40,7 +41,7 @@ export function itemsForReviewHolding(items: readonly AchievementItem[], holding
   return items.map((item) => {
     const first = firsts.get(item.definition.id);
     if (first) return { ...item, earned: first.earned, history: first.history, best: null };
-    return item.earned ? { ...item, earned: null, history: null, historyFacts: undefined } : item;
+    return withReviewProgress(item.earned ? { ...item, earned: null, history: null, historyFacts: undefined } : item);
   });
 }
 

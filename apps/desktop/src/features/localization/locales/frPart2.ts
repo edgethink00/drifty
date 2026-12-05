@@ -57,7 +57,6 @@ export const FRENCH_PART_2 = {
   "shell.toggleTheme": "Changer de thème",
   "shell.switchToLightMode": "Passer au mode clair",
   "shell.switchToDarkMode": "Passer au mode sombre",
-  "shell.refreshingTracker": "Actualisation des données de suivi…",
   "shell.error.storageBusy": "Une autre tâche utilisait la base de données d’activité. Réessayez dans un instant.",
   "shell.error.timeout": "Drifty a mis trop de temps à répondre. Réessayez dans un instant.",
   "shell.error.network": "Vérifiez votre connexion Internet et réessayez.",

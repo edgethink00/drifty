@@ -51,6 +51,50 @@ class ProjectSegmentAssignmentTests(unittest.TestCase):
         manual = self.db.get_project_assignments()[0]
         self.assertEqual((manual["source"], manual["projectId"]), ("manual", None))
 
+    def test_single_correction_undo_reveals_latest_ai_without_touching_other_records(self):
+        activity, other = self.ids
+        other_project = self.db.save_project({"name": "Atlas"})["id"]
+        self.db.save_project_window_assignments([self.decision(activity, projectId=None)])
+        self.db.save_project_assignments([{"segmentId": other, "projectId": self.project, "source": "manual"}])
+
+        token = self.db.correct_project_assignment({"action": "apply", "segmentId": activity, "projectId": self.project})["undo"]
+        self.assertIsNone(token["previous"])
+        self.db.save_project_window_assignments([self.decision(activity, projectId=other_project)])
+        request = {"action": "undo", "undo": token}
+        self.assertEqual(self.db.correct_project_assignment(request)["saved"], 1)
+        self.assertEqual(self.db.correct_project_assignment(request)["saved"], 1)
+        self.db.close()
+        self.db = TrackerDatabase(self.path)
+        self.assertEqual([row["segmentId"] for row in self.db.get_project_assignments()], [other])
+        self.assertEqual(self.db.get_project_window_assignments()[0]["projectId"], other_project)
+
+    def test_single_correction_undo_preserves_legacy_ai_and_explicit_manual_none(self):
+        for source, project in [("ai", self.project), ("manual", None)]:
+            self.db.save_project_assignments([{
+                "segmentId": self.ids[0], "projectId": project, "source": source,
+                "confidence": 0.8, "reason": "Existing assignment", "passId": 3,
+                "chunkFingerprint": "existing-fingerprint", "assignedAt": "2026-04-06T08:56:00Z", "stale": True,
+            }])
+            original = self.db.get_project_assignments()
+            token = self.db.correct_project_assignment({
+                "action": "apply", "segmentId": self.ids[0], "projectId": self.project,
+            })["undo"]
+            self.db.correct_project_assignment({"action": "undo", "undo": token})
+            self.assertEqual(self.db.get_project_assignments(), original)
+
+    def test_undo_cannot_overwrite_a_newer_manual_change(self):
+        activity = self.ids[0]
+        first = self.db.correct_project_assignment({
+            "action": "apply", "segmentId": activity, "projectId": self.project,
+        })["undo"]
+        second = self.db.correct_project_assignment({
+            "action": "apply", "segmentId": activity, "projectId": None,
+        })["undo"]
+        with self.assertRaisesRegex(ValueError, "changed after"):
+            self.db.correct_project_assignment({"action": "undo", "undo": first})
+        self.assertEqual(self.db.get_project_assignments()[0]["assignedAt"], second["assignedAt"])
+        self.assertIsNone(self.db.get_project_assignments()[0]["projectId"])
+
     def test_delete_cascades_and_late_response_cannot_restore_the_record(self):
         value = self.decision(self.ids[0])
         self.db.save_project_window_assignments([value])

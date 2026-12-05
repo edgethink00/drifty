@@ -55,6 +55,7 @@ export interface ProjectDetailViewProps {
   readonly busy?: boolean;
   /** Opens the category editor on this project (where it is also archived or deleted). */
   readonly onEdit: () => void;
+  readonly onOpenSessionRecord?: (segment: ActivitySegment) => void;
 }
 
 type Selection =
@@ -353,6 +354,21 @@ function SessionInspector({ session, props, format, back, footer }: { readonly s
           <p className="pd-evidence">{evidenceLine}</p>
           {evidence?.reason ? <p className="pd-evidence__reason">{evidence.reason}</p> : null}
         </RailPart>
+      ) : null}
+      {props.onOpenSessionRecord ? (
+        <details className="pd-session-records">
+          <summary>{t("projects.detail.openRecordInCalendar")}</summary>
+          <ul>
+            {session.segments.map((segment) => (
+              <li key={segment.id}>
+                <button type="button" className="app-btn app-btn--secondary" onClick={() => props.onOpenSessionRecord?.(segment)}>
+                  <time dateTime={segment.startedAt}>{format.clockRange(Date.parse(segment.startedAt), Date.parse(segment.endedAt))}</time>
+                  <span>{segment.siteTitle || segment.windowTitle || segment.appName}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
       {footer ? <div className="pd-session-detail__footer">{footer}</div> : null}
     </>

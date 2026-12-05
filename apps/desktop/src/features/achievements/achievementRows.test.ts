@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACHIEVEMENT_DEFINITIONS, type AchievementId } from "./achievementCatalog";
-import { achievementRowParts } from "./achievementRows";
+import { achievementRowParts, earnedTiles } from "./achievementRows";
+import { appMilestoneItem } from "./appMilestones";
 import type { AchievementItem } from "./useAchievements";
 
 function item(id: AchievementId, patch: Partial<AchievementItem> = {}): AchievementItem {
@@ -34,9 +35,17 @@ describe("achievementRowParts", () => {
     expect(ids(parts.hidden)).toEqual(["noDriftDay"]);
   });
 
-  it("orders earned rows rarest first or most times first", () => {
-    expect(ids(achievementRowParts(ITEMS, { earned: "rarest" }).earned)).toEqual(["driftDay", "comeback", "flow90", "firstFlow"]);
+  it("orders earned rows rarest first, a drifting day last, or most times first", () => {
+    expect(ids(achievementRowParts(ITEMS, { earned: "rarest" }).earned)).toEqual(["comeback", "flow90", "firstFlow", "driftDay"]);
     expect(ids(achievementRowParts(ITEMS, { earned: "most" }).earned)).toEqual(["flow90", "driftDay", "firstFlow", "comeback"]);
+  });
+
+  it("places app medals by their step among the earned, before the ones that trail", () => {
+    const app = (key: string, hours: number) => appMilestoneItem({ key, label: key, appName: key, bundleId: null, domain: null }, hours * 3600);
+    const earned = achievementRowParts(ITEMS, { earned: "rarest" }).earned;
+    const tiles = earnedTiles(earned, [app("fixture-editor", 300), app("fixture-notes", 120), app("fixture-sketch", 40)]);
+    expect(tiles.map((tile) => (tile.kind === "app" ? tile.item.source.key : tile.item.definition.id)))
+      .toEqual(["comeback", "fixture-editor", "fixture-notes", "flow90", "firstFlow", "driftDay"]);
   });
 
   it("leaves every under-way goal in not yet when nothing leads", () => {

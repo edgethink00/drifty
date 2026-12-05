@@ -5,6 +5,7 @@ import {
   previewAppIcons,
   previewDeleteActivitySegments,
   previewDeleteProject,
+  previewCorrectProjectAssignment,
   previewProjectAssignments,
   previewProjects,
   previewSaveClassifications,
@@ -99,6 +100,14 @@ describe("previewData", () => {
       projectId: "preview-project-research",
       source: "manual",
     }]);
+
+    const other = previewTimeline(query).find((record) => record.id !== segment.id)!;
+    const before = previewProjectAssignments(query).find((assignment) => assignment.segmentId === other.id);
+    const trial = previewCorrectProjectAssignment({ action: "apply", segmentId: other.id, projectId: "preview-project-launch" });
+    expect(trial.undo?.previous).toBeNull();
+    expect(previewProjectAssignments(query).find((assignment) => assignment.segmentId === other.id)?.source).toBe("manual");
+    expect(previewCorrectProjectAssignment({ action: "undo", undo: trial.undo! }).saved).toBe(1);
+    expect(previewProjectAssignments(query).find((assignment) => assignment.segmentId === other.id)).toEqual(before);
 
     const edited = previewTimeline(query).find((item) => item.id === segment.id)!;
     expect(edited.classification).toMatchObject({ category: "learning", productivity: "focus", source: "manual" });

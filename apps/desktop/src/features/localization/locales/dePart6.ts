@@ -60,6 +60,7 @@ export const GERMAN_PART_6 = {
   "projects.detail.records": "Einträge: {{count}}",
   "projects.detail.recordsOne": "1 Eintrag",
   "projects.detail.work": "Arbeit",
+  "projects.detail.openRecordInCalendar": "Eintrag im Kalender öffnen",
   "projects.detail.evidence": "Warum in diesem Projekt",
   "projects.detail.evidenceAi": "Von der KI zugeordnet",
   "projects.detail.evidenceConfidence": "{{pct}} sicher",

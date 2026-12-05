@@ -70,6 +70,7 @@ export const GERMAN_PART_16 = {
   "team.focus.headline.teamProjects": "{{duration}} für Teamprojekte",
   "team.focus.figure.focus": "Fokuszeit",
   "team.focus.figure.projects": "Zeit für Teamprojekte",
+  "team.overview.noSharedRecordForDay": "Keine geteilten Aufzeichnungen für diesen Tag",
   "team.focus.sort.projectTime": "Sortieren: Projektzeit",
   "team.focus.headline.projects": "{{name}} hat {{duration}} für Teamprojekte aufgewendet",
   "team.focus.sub.avgPerDay": "etwa {{duration}} pro Person und Tag",

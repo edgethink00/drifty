@@ -1,7 +1,7 @@
 import type { TeamFocusDataset, TeamPooledTotals, TeamWindow } from "./teamFocusModel";
 import { isOwnTeamMemberRow, teamMemberGroupKey } from "./teamMemberIdentity";
-import type { TeamTotalsRow } from "./teamSharingService";
-import type { TeamDirectoryMember, TeamMemberProjectDay, TeamProjectMemberRow } from "./teamTypes";
+import type { TeamTotalsRow, TeamWorkBlockRow } from "./teamSharingService";
+import type { TeamDirectoryMember, TeamMember, TeamMemberProjectDay, TeamProjectMemberRow } from "./teamTypes";
 
 /**
  * Builds a focus dataset from the project-totals breakdown a current server
@@ -90,5 +90,36 @@ export function datasetFromTeamTotals(rows: readonly TeamTotalsRow[]): TeamFocus
   }
   const teamOnly = !othersShown && (pooled.projectDays.length > 0 || pooled.focusDays.length > 0);
   return { members: [...members.values()], groups: [], focusDays, projectDays, presence: [], ...(teamOnly ? { teamTotals: pooled } : {}) };
+}
+
+/** Both inputs are scoped by the server. Only the organization admin can supply the roster. */
+export function includeTeamDayMembers(
+  dataset: TeamFocusDataset,
+  roster: readonly TeamMember[],
+  work: readonly TeamWorkBlockRow[],
+) {
+  const people = new Map(dataset.members.map((person) => [person.member_key, person]));
+  // The totals adapters keep the person even when their shared row has zero seconds.
+  const recorded = new Set(people.keys());
+  for (const row of work) {
+    recorded.add(row.member_key);
+    if (!people.has(row.member_key)) {
+      people.set(row.member_key, {
+        member_key: row.member_key,
+        display_name: row.member_display_name,
+        is_self: row.is_self,
+        membership_role: "member",
+        role_label: "",
+        group_id: null,
+        weekly_goal_seconds: null,
+      });
+    }
+  }
+  for (const { joined_at: _joinedAt, ...person } of roster) {
+    if (!people.has(person.member_key)) {
+      people.set(person.member_key, { ...person, group_id: null, weekly_goal_seconds: null });
+    }
+  }
+  return { dataset: { ...dataset, members: [...people.values()] }, recorded };
 }
 

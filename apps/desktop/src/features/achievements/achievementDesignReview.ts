@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { shiftIsoDate } from "@drifty/domain";
-import type { AchievementDefinition, AchievementId } from "./achievementCatalog";
+import type { AchievementDefinition, AchievementId, AchievementProgress } from "./achievementCatalog";
+import type { AchievementDayFacts } from "./achievementFacts";
 import type { AchievementHistory } from "./achievementHistory";
 import type { AchievementRarity } from "./achievementRarity";
 import type { EarnedAchievement } from "./achievementStore";
@@ -190,17 +191,63 @@ const REVIEW_EARNED: Readonly<Partial<Record<AchievementId, { readonly count: nu
 };
 
 const REVIEW_LAST_DAY = "2026-11-20";
+/** The review reads as the morning after the example record's last day, when its newest achievements arrive. */
+export const REVIEW_TODAY = shiftIsoDate(REVIEW_LAST_DAY, 1);
 /** How far before the oldest kept example day the folded-away times began. */
 const REVIEW_FOLDED_SPAN_DAYS = 400;
 
+const HOUR = 3600;
+/** Example figures the last day reached, per achievement judged on one day, so the card and popup show "what the day reached". */
+const REVIEW_DAY_FIGURES: Readonly<Partial<Record<AchievementId, Partial<Omit<AchievementDayFacts, "day">>>>> = {
+  firstFlow: { longestFocusRunSeconds: 0.55 * HOUR },
+  flow90: { longestFocusRunSeconds: 1.7 * HOUR },
+  flow180: { longestFocusRunSeconds: 3.2 * HOUR },
+  flow300: { longestFocusRunSeconds: 5.15 * HOUR },
+  focusDay8h: { focusSeconds: 8.4 * HOUR },
+  focusDay12h: { focusSeconds: 12.25 * HOUR },
+  weekendShift: { focusSeconds: 2.5 * HOUR },
+  earlyStart: { earlyFocusSeconds: 0.7 * HOUR },
+  nightOwl: { lateFocusSeconds: 0.65 * HOUR },
+  noDriftDay: { trackedSeconds: 6.2 * HOUR, focusSeconds: 4.1 * HOUR },
+  driftDay: { trackedSeconds: 5 * HOUR, driftSeconds: 2.9 * HOUR },
+  allDayer: { trackedSeconds: 20.6 * HOUR },
+};
+
+function reviewDayFacts(id: AchievementId, day: string): Record<string, AchievementDayFacts> {
+  const figures = REVIEW_DAY_FIGURES[id];
+  if (!figures) return {};
+  return { [day]: { day, trackedSeconds: 0, focusSeconds: 0, driftSeconds: 0, longestFocusRunSeconds: 0, earlyFocusSeconds: 0, lateFocusSeconds: 0, ...figures } };
+}
+
+/** Example progress for goals not reached yet, where the browser preview has no records of its own. */
+const REVIEW_PROGRESS: Readonly<Partial<Record<AchievementId, AchievementProgress>>> = {
+  flow90: { current: 1.2 * HOUR, target: 1.5 * HOUR, unit: "seconds" },
+  flow180: { current: 1.7 * HOUR, target: 3 * HOUR, unit: "seconds" },
+  flow300: { current: 3.4 * HOUR, target: 5 * HOUR, unit: "seconds" },
+  focusDay8h: { current: 6.4 * HOUR, target: 8 * HOUR, unit: "seconds" },
+  focusDay12h: { current: 9.1 * HOUR, target: 12 * HOUR, unit: "seconds" },
+  streak30: { current: 12, target: 30, unit: "days" },
+  streak100: { current: 41, target: 100, unit: "days" },
+  focus100h: { current: 62 * HOUR, target: 100 * HOUR, unit: "seconds" },
+  focus1000h: { current: 318 * HOUR, target: 1000 * HOUR, unit: "seconds" },
+};
+
+/** Design review only: a goal not reached yet with example progress when it has none of its own. */
+export function withReviewProgress<T extends { readonly definition: AchievementDefinition; readonly earned: unknown; readonly progress: AchievementProgress | null }>(item: T): T {
+  if (item.earned || (item.progress && item.progress.current > 0)) return item;
+  const progress = REVIEW_PROGRESS[item.definition.id];
+  return progress ? { ...item, progress } : item;
+}
+
 /** Design review only: an earned record and history for an achievement drawn as earned. */
-export function reviewEarnedExample(definition: AchievementDefinition): { readonly earned: EarnedAchievement; readonly history: AchievementHistory } {
+export function reviewEarnedExample(definition: AchievementDefinition): { readonly earned: EarnedAchievement; readonly history: AchievementHistory; readonly historyFacts: Readonly<Record<string, AchievementDayFacts>> } {
   const example = definition.repeatable ? REVIEW_EARNED[definition.id] : undefined;
-  if (!example) return { earned: { firstDay: REVIEW_LAST_DAY, lastDay: REVIEW_LAST_DAY, count: 1 }, history: { days: [REVIEW_LAST_DAY], earlier: 0 } };
+  const historyFacts = reviewDayFacts(definition.id, REVIEW_LAST_DAY);
+  if (!example) return { earned: { firstDay: REVIEW_LAST_DAY, lastDay: REVIEW_LAST_DAY, count: 1 }, history: { days: [REVIEW_LAST_DAY], earlier: 0 }, historyFacts };
   const days = Array.from({ length: example.kept }, (_, index) => shiftIsoDate(REVIEW_LAST_DAY, -index * example.every));
   const earlier = example.count - example.kept;
   const firstDay = earlier > 0 ? shiftIsoDate(days[days.length - 1], -REVIEW_FOLDED_SPAN_DAYS) : days[days.length - 1];
-  return { earned: { firstDay, lastDay: REVIEW_LAST_DAY, count: example.count }, history: { days, earlier } };
+  return { earned: { firstDay, lastDay: REVIEW_LAST_DAY, count: example.count }, history: { days, earlier }, historyFacts };
 }
 
 /** Example figures for reviewing how rarity reads; not measured from anyone. */

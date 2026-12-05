@@ -35,6 +35,7 @@ type TrendsPageProps = {
   readonly calendarEndDay: string;
   readonly calendarStartOfDayMinutes: number;
   readonly loadCalendarHistory: FocusCalendarCardProps["loadHistory"];
+  readonly calendarLiveSegments?: ActivitySegment[];
   readonly activeInsightCategoryTotals: CategoryDuration[];
   readonly activeInsightProductivityTotals: ProductivityDuration[];
   readonly appIcons: AppIconMap;
@@ -77,6 +78,7 @@ export function TrendsPage({
   calendarEndDay,
   calendarStartOfDayMinutes,
   loadCalendarHistory,
+  calendarLiveSegments,
   activeInsightCategoryTotals,
   activeInsightProductivityTotals,
   appIcons,
@@ -267,7 +269,7 @@ export function TrendsPage({
       ) : bodyReady ? (
         <Suspense fallback={bodyFallback ?? null}>
           <TrendsPageBody
-            calendar={<FocusCalendarCard endDay={calendarEndDay} endDayIsInProgress={isTodaySelected} startOfDayMinutes={calendarStartOfDayMinutes} loadHistory={loadCalendarHistory} recentSegments={insightSegments} classificationOptions={insightClassificationOptions} />}
+            calendar={<FocusCalendarCard endDay={calendarEndDay} endDayIsInProgress={isTodaySelected} startOfDayMinutes={calendarStartOfDayMinutes} loadHistory={loadCalendarHistory} recentSegments={insightSegments} liveSegments={calendarLiveSegments} classificationOptions={insightClassificationOptions} />}
             activeTab={visibleTab}
             readToolbar={readToolbar}
             weekly={weeklyBreakdown}

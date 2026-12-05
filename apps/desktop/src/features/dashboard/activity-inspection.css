@@ -625,6 +625,17 @@
   line-height: 1.45;
 }
 
+.activity-detail-log__list > li[aria-current="true"] {
+  border-radius: var(--radius-sm);
+  outline: 1px solid var(--field-line);
+  outline-offset: 2px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.activity-detail-log__list > li[aria-current="true"] .activity-detail-log__name {
+  font-weight: 600;
+}
+
 .activity-detail-log__row time {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
@@ -714,3 +725,24 @@
   color: var(--text);
   font: inherit;
 }
+
+.activity-record-project {
+  border-top: 1px solid var(--line);
+  margin: 0.65rem 0 0;
+  padding-top: 0.55rem;
+  font-size: var(--text-xs);
+}
+.activity-record-project summary { cursor: pointer; font-weight: 600; }
+.activity-record-project label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.5rem;
+}
+.activity-record-project select {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+}
+.activity-record-project > button { margin-top: 0.5rem; width: 100%; }

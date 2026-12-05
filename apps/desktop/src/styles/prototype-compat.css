@@ -426,28 +426,6 @@ body:has(.account-popover) .sidebar:not(.sidebar--collapsed) .sidebar-cta-slot-w
   padding-bottom: calc(var(--space-2) - 1px);
 }
 
-/* 24h timeline */
-
-.refresh-indicator {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 30;
-  height: 2px;
-  overflow: hidden;
-  color: transparent;
-  pointer-events: none;
-  transform: scaleX(0);
-  transform-origin: left;
-  background: var(--accent);
-  transition: transform 180ms ease-out;
-}
-
-.refresh-indicator[data-active="true"] {
-  transform: scaleX(1);
-}
-
 /* Flow chart */
 
 .category-hover-card {

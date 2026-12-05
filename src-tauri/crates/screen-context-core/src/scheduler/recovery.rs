@@ -12,7 +12,8 @@ const PERMISSION_RECHECK_DELAYS: [Duration; 3] = [
     Duration::from_secs(15),
     Duration::from_secs(30),
 ];
-const PERMISSION_RECHECK_LIMIT: Duration = Duration::from_secs(300);
+const SCREEN_RECORDING_RECHECK_LIMIT: Duration = Duration::from_secs(300);
+const ACCESSIBILITY_RECHECK_LIMIT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CaptureRecoveryStatus {
@@ -24,6 +25,7 @@ pub enum CaptureRecoveryStatus {
 #[derive(Default)]
 pub(super) struct CaptureRecovery {
     status: Option<CaptureRecoveryStatus>,
+    retry_cause: Option<CaptureFailure>,
     retry_at: Option<Instant>,
     failures: usize,
     permission_checks: usize,
@@ -32,6 +34,10 @@ pub(super) struct CaptureRecovery {
 impl CaptureRecovery {
     pub(super) fn status(&self) -> Option<CaptureRecoveryStatus> {
         self.status
+    }
+
+    pub(super) fn retry_cause(&self) -> Option<CaptureFailure> {
+        self.retry_cause
     }
 
     pub(super) fn allows_request(&self, now: Instant) -> bool {
@@ -47,10 +53,18 @@ impl CaptureRecovery {
 
     fn wait_for_permission(&mut self, now: Instant, status: CaptureRecoveryStatus) {
         self.status = Some(status);
+        self.retry_cause = None;
+        // A running macOS process can retain its previous Accessibility result.
+        // Keep the helper's prompt-free checks frequent enough to notice a grant.
+        let limit = if status == CaptureRecoveryStatus::Accessibility {
+            ACCESSIBILITY_RECHECK_LIMIT
+        } else {
+            SCREEN_RECORDING_RECHECK_LIMIT
+        };
         let delay = PERMISSION_RECHECK_DELAYS
             .get(self.permission_checks)
             .copied()
-            .unwrap_or(PERMISSION_RECHECK_LIMIT);
+            .unwrap_or(limit);
         self.retry_at = Some(now + delay);
     }
 
@@ -93,7 +107,8 @@ impl CaptureRecovery {
             Err(CaptureFailure::AccessibilityPermission) => {
                 self.wait_for_permission(now, CaptureRecoveryStatus::Accessibility);
             }
-            Err(CaptureFailure::CaptureService | CaptureFailure::Deadline) => {
+            Err(cause @ (CaptureFailure::CaptureService | CaptureFailure::Deadline)) => {
+                self.retry_cause = Some(cause);
                 self.retry_at = Some(now + RETRY_DELAYS[self.failures]);
                 self.failures = (self.failures + 1).min(RETRY_DELAYS.len() - 1);
                 self.status = Some(CaptureRecoveryStatus::Retrying);
@@ -107,7 +122,7 @@ impl CaptureRecovery {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{lock, CAPTURE_DEADLINE};
+    use super::super::{lock, CaptureDrop, CaptureStage, CAPTURE_DEADLINE};
     use super::*;
     use crate::{
         unix_millis, Cancellation, CaptureBackend, CapturePolicy, NativeCapture,
@@ -162,7 +177,7 @@ mod tests {
         }
     }
 
-    fn make_permission_recheck_due(service: &ScreenContextService) {
+    fn make_retry_due(service: &ScreenContextService) {
         lock(&service.shared).recovery.as_mut().unwrap().retry_at = Some(Instant::now());
     }
 
@@ -177,7 +192,7 @@ mod tests {
         );
         assert!(!service.request_sample());
         for expected in 1..=PERMISSION_RECHECK_DELAYS.len() {
-            make_permission_recheck_due(&service);
+            make_retry_due(&service);
             assert!(service.request_sample());
             wait_for(|| {
                 lock(&service.shared)
@@ -195,10 +210,73 @@ mod tests {
         }
         assert!(!service.request_sample());
         assert!(service.list_page(None, 20).unwrap().records.is_empty());
-        make_permission_recheck_due(&service);
+        make_retry_due(&service);
         assert!(service.request_sample());
         wait_for(|| !service.status().running && !service.status().pending);
         assert_eq!(service.status().dropped, 1);
+        assert_eq!(
+            service.status().last_drop,
+            Some(CaptureDrop {
+                reason: CaptureFailure::Permission,
+                stage: CaptureStage::Capture,
+            }),
+        );
+    }
+
+    #[derive(Default)]
+    struct PreparationTimeout(AtomicUsize);
+
+    impl CaptureBackend for PreparationTimeout {
+        fn prepare(&self, _: &CapturePolicy, _: &Cancellation) -> Result<(), CaptureFailure> {
+            match self.0.fetch_add(1, Ordering::Relaxed) {
+                0 => Err(CaptureFailure::Deadline),
+                _ => Ok(()),
+            }
+        }
+
+        fn capture(
+            &self,
+            _: &CapturePolicy,
+            _: &Cancellation,
+        ) -> Result<NativeCapture, CaptureFailure> {
+            Err(CaptureFailure::Excluded)
+        }
+    }
+
+    #[test]
+    fn retrying_preserves_the_actual_drop_and_its_stage() {
+        let (_directory, service) = active_service(Arc::new(PreparationTimeout::default()));
+        assert!(service.request_sample());
+        wait_for(|| service.status().dropped == 1);
+        let status = service.status();
+        assert_eq!(status.recovery, Some(CaptureRecoveryStatus::Retrying));
+        assert_eq!(
+            status.last_drop,
+            Some(CaptureDrop {
+                reason: CaptureFailure::Deadline,
+                stage: CaptureStage::Preparation,
+            }),
+        );
+
+        make_retry_due(&service);
+        assert!(service.request_sample());
+        wait_for(|| service.status().dropped == 2);
+        let status = service.status();
+        assert_eq!(status.recovery, Some(CaptureRecoveryStatus::Retrying));
+        assert_eq!(status.retry_cause, Some(CaptureFailure::Deadline));
+        assert_eq!(
+            status.last_drop,
+            Some(CaptureDrop {
+                reason: CaptureFailure::Excluded,
+                stage: CaptureStage::Capture,
+            }),
+        );
+        service.resume_capture().unwrap();
+        assert_eq!(service.status().recovery, None);
+        assert_eq!(service.status().retry_cause, None);
+        assert_eq!(service.status().last_drop, status.last_drop);
+        service.replace_store(None).unwrap();
+        assert_eq!(service.status().last_drop, None);
     }
 
     #[derive(Default)]
@@ -226,7 +304,7 @@ mod tests {
         assert!(service.request_sample());
         wait_for(|| service.status().recovery == Some(CaptureRecoveryStatus::Accessibility));
         assert!(!service.request_sample());
-        make_permission_recheck_due(&service);
+        make_retry_due(&service);
         service.set_capture_suspended(true).unwrap();
         assert!(!service.request_sample());
         service.set_capture_suspended(false).unwrap();
@@ -293,13 +371,27 @@ mod tests {
             assert!(!recovery.checking_permission());
             assert!(recovery.allows_request(now));
         }
+        recovery.observe(now, Err(CaptureFailure::Permission));
+        assert_eq!(recovery.status(), Some(CaptureRecoveryStatus::Permission));
+        assert!(!recovery.allows_request(now + Duration::from_secs(299)));
+        assert!(recovery.allows_request(now + Duration::from_secs(300)));
+    }
+
+    #[test]
+    fn checks_accessibility_again_in_half_a_minute_even_after_repeated_denials() {
+        let mut recovery = CaptureRecovery::default();
+        let mut now = Instant::now();
         recovery.observe(now, Err(CaptureFailure::AccessibilityPermission));
-        assert_eq!(
-            recovery.status(),
-            Some(CaptureRecoveryStatus::Accessibility)
-        );
-        assert!(!recovery.allows_request(now + PERMISSION_RECHECK_LIMIT - Duration::from_millis(1)));
-        assert!(recovery.allows_request(now + PERMISSION_RECHECK_LIMIT));
+        for seconds in [5, 15, 30, 30, 30] {
+            assert_eq!(recovery.status(), Some(CaptureRecoveryStatus::Accessibility));
+            assert!(!recovery.allows_request(now + Duration::from_secs(seconds - 1)));
+            now += Duration::from_secs(seconds);
+            assert!(recovery.allows_request(now));
+            recovery.observe_permission_check(now, Err(CaptureFailure::AccessibilityPermission));
+        }
+        recovery.observe_permission_check(now + Duration::from_secs(30), Ok(()));
+        assert!(recovery.allows_request(now + Duration::from_secs(30)));
+        assert_eq!(recovery.status(), None);
     }
 
     #[test]

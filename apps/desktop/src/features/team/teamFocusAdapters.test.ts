@@ -1,12 +1,31 @@
 import { describe, expect, it } from "vitest";
 
-import { datasetFromTeamTotals } from "./teamFocusAdapters";
+import { datasetFromTeamTotals, includeTeamDayMembers } from "./teamFocusAdapters";
 import { buildTeamOverviewModel, buildTeamMemberDetailModel } from "./teamFocusModel";
 import type { TeamTotalsRow } from "./teamSharingService";
 
 const row = (overrides: Partial<TeamTotalsRow>): TeamTotalsRow => ({
   row_kind: "member_project", organization_project_id: "p1", member_key: "k-ana", member_display_name: "Ana",
   is_self: false, activity_date: "2026-10-20", seconds: 3600, ...overrides,
+});
+
+it("keeps Day roster names and distinguishes zero totals, work-only records, and absent records", () => {
+  const dataset = datasetFromTeamTotals([
+    row({ seconds: 0 }),
+    row({ row_kind: "team_project", member_key: null, seconds: 1800 }),
+  ]);
+  const day = includeTeamDayMembers(dataset, [{
+    member_key: "k-bo", display_name: "Bo", membership_role: "member", role_label: "",
+    is_self: false, joined_at: "2026-10-10T00:00:00Z",
+  }], [{
+    member_key: "k-cam", member_display_name: "Cam", activity_date: "2026-10-20",
+    is_self: false, organization_project_id: null, title: "Planning", seconds: 600,
+    started_at: null, ended_at: null, is_focus: null,
+  }]);
+  expect(day.dataset.members.map((member) => member.member_key)).toEqual(["k-ana", "k-cam", "k-bo"]);
+  expect([...day.recorded]).toEqual(["k-ana", "k-cam"]);
+  expect(day.dataset.projectDays).toEqual([]);
+  expect(day.dataset.teamTotals).toBe(dataset.teamTotals);
 });
 
 describe("datasetFromTeamTotals", () => {

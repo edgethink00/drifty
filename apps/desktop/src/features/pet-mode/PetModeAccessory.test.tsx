@@ -43,6 +43,20 @@ describe("pet accessories on the cat", () => {
     for (const frame of SHIPPED_FRAMES) expect(placement.frames[frame]?.m).toHaveLength(6);
   });
 
+  // A head does not change size while the cat walks, runs or stretches. Fitting
+  // each frame on its own let the hat grow and shrink by up to 18% between
+  // neighbouring frames, which read as a flickering hat in motion.
+  it.each(PET_ACCESSORY_IDS)("keeps %s one size through each animation", (item) => {
+    const placement = PET_ACCESSORY_PLACEMENTS[item];
+    for (const [prefix, count] of [["paw", PAW_FRAME_COUNT], ["run", PET_MODE_RUN_FRAME_COUNT], ["gait", PET_MODE_GAIT_FRAME_COUNT], ["stretch", PET_MODE_LIFE_MOTION_FRAME_COUNT], ["tail", PET_MODE_LIFE_MOTION_FRAME_COUNT]] as const) {
+      const scales = range(count, prefix).map((frame) => {
+        const [a, b] = placement.frames[frame]!.m;
+        return Math.hypot(a!, b!);
+      });
+      expect({ prefix, spread: Math.max(...scales) / Math.min(...scales) - 1 }).toEqual({ prefix, spread: expect.closeTo(0, 2) });
+    }
+  });
+
   it("draws gap fill, multiplied shadow and hat inside the frame's own layer", () => {
     const { container } = render(<PetModeCat phase="idle" facing="left" pawFrame={0} coat="charcoal" accessory="santa-hat" publishHitRegion={false} />);
     const layer = container.querySelector(".pet-mode-cat__motion > .pet-mode-cat__accessory");

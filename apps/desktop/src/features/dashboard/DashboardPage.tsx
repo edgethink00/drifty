@@ -140,8 +140,9 @@ type DashboardPageProps = {
   readonly onDeleteDashboardActivity?: (segmentIds: readonly string[]) => Promise<void>;
   /** Opens the category editor from the legend, the breakdown, and the activity inspector. */
   readonly onEditCategories?: (target: CategoryEditorTarget) => void;
-  /** A record opened from History; the Day or Week view opens its block's card. */
+  /** A record opened from another surface; the Day or Week view opens its card. */
   readonly revealSegmentId?: string | null;
+  readonly selectRevealedProjectRecord?: boolean;
   readonly onRevealSettled?: () => void;
   /** Hours down unless the person chose the previous layout in Settings (dashboardLayout.ts). */
   readonly yourDayRows?: boolean;
@@ -219,6 +220,7 @@ export function DashboardPage({
   onDeleteDashboardActivity,
   onEditCategories,
   revealSegmentId = null,
+  selectRevealedProjectRecord = false,
   onRevealSettled,
   yourDayRows = true,
   phoneTimeBlocks,
@@ -466,6 +468,7 @@ export function DashboardPage({
           onDeleteActivity={onDeleteDashboardActivity}
           onEditCategories={onEditCategories}
           revealSegmentId={revealSegmentId}
+          selectRevealedProjectRecord={selectRevealedProjectRecord}
           onRevealSettled={onRevealSettled}
         />
       ) : dashPeriod === "Month" ? (initialDataLoading ? <MonthDashboardLoadingSkeleton /> : (

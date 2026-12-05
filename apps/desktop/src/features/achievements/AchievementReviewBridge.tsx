@@ -7,11 +7,13 @@ import {
   ACHIEVEMENT_REVIEW_HOLDINGS,
   ACHIEVEMENT_REVIEW_HOLDING_LABELS,
   isAchievementReviewHolding,
+  REVIEW_TODAY,
   setAchievementReviewState,
   useAchievementReviewState,
   type AchievementReviewHolding,
 } from "./achievementDesignReview";
 import { achievementBadgeStage, achievementBadgeUrl } from "./achievementBadge";
+import { achievementCardHeroUrl, useImageReady } from "./achievementCardHero";
 import { achievementName, asEarnedForReview } from "./AchievementsPanel";
 import { AchievementUnlockDialog } from "./AchievementUnlockDialog";
 import type { AchievementItem } from "./useAchievements";
@@ -169,12 +171,25 @@ export function AchievementReviewBridge({ items: recorded, unannounced, onOpenTa
     return () => window.removeEventListener("message", handleMessage);
   }, [onOpenTab]);
 
+  // The arrival waits for its medal the way the app's card does.
+  const arrivalHero = arrival ? achievementCardHeroUrl(items, arrival, []) : null;
+  // Once the card is up it stays up: sample records loading behind it (?driftyPreview=1) can change
+  // the lead medal's metal, and a fresh wait would unmount the card and lose an open share.
+  const heroReady = useImageReady(arrivalHero);
+  const shownArrival = useRef<AchievementAnnouncement | null>(null);
+  if (arrival && heroReady) shownArrival.current = arrival;
+  if (!arrival) shownArrival.current = null;
+  const arrivalReady = heroReady || shownArrival.current === arrival;
   if (arrival) {
+    if (!arrivalReady) return null;
     const shown = items.filter((item) => item.earned && arrival.ids.includes(item.definition.id));
     return (
       <AchievementUnlockDialog
         items={shown}
         firstLook={arrival.firstLook}
+        allItems={items}
+        today={REVIEW_TODAY}
+        onOpenDay={() => { onSeen(arrival.ids); setArrival(null); onOpenDashboard(); }}
         onClose={() => { onSeen(arrival.ids); setArrival(null); }}
         onView={() => { setArrival(null); onOpenTab(); }}
       />
@@ -186,6 +201,9 @@ export function AchievementReviewBridge({ items: recorded, unannounced, onOpenTa
       items={!rarest || preview === "app" ? [] : preview === "single" ? [rarest] : preview === "several" ? [rarest, ...earned.filter((item) => item !== rarest).slice(0, 1)] : earned}
       apps={preview === "app" || preview === "several" ? REVIEW_APP_ARRIVALS.slice(0, 1) : preview === "firstLook" ? REVIEW_APP_ARRIVALS : []}
       firstLook={preview === "firstLook"}
+      allItems={items}
+      today={REVIEW_TODAY}
+      onOpenDay={() => { setPreview(null); onOpenDashboard(); }}
       onClose={() => setPreview(null)}
       onView={() => { setPreview(null); onOpenTab(); }}
     />

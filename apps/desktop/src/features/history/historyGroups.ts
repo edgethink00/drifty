@@ -142,21 +142,37 @@ export function buildHistoryRowsWindow(segments: readonly ActivitySegment[], lim
    the current year. It used to be the bare date with the year ("2026년 11월
    10일"), so the reader could not tell which group was today. */
 export function formatHistoryDayLabel(dayKey: string, language: DisplayLanguage, startOfDayMinutes = 0, now: Date = new Date()): string {
+  return createHistoryDayLabelFormatter(language, startOfDayMinutes, now)(dayKey);
+}
+
+function createHistoryDayLabelFormatter(language: DisplayLanguage, startOfDayMinutes: number, now: Date): (dayKey: string) => string {
   const today = logicalDayIsoDateForDate(now, startOfDayMinutes);
-  const date = new Date(dayKey + "T12:00:00");
-  const sameYear = dayKey.slice(0, 4) === today.slice(0, 4);
-  const formatted = new Intl.DateTimeFormat(localeForDisplayLanguage(language), {
+  const year = today.slice(0, 4);
+  const yesterday = shiftIsoDate(today, -1);
+  const locale = localeForDisplayLanguage(language);
+  const dateOptions: Intl.DateTimeFormatOptions = {
     weekday: "short",
     day: "numeric",
     month: language === "ko" ? "long" : "short",
-    ...(sameYear ? {} : { year: "numeric" as const }),
-  }).format(date);
-  if (dayKey !== today && dayKey !== shiftIsoDate(today, -1)) return formatted;
-  const relative = new Intl.RelativeTimeFormat(localeForDisplayLanguage(language), { numeric: "auto" }).format(dayKey === today ? 0 : -1, "day");
-  return relative.charAt(0).toLocaleUpperCase(localeForDisplayLanguage(language)) + relative.slice(1) + " · " + formatted;
+  };
+  let dateThisYear: Intl.DateTimeFormat | undefined;
+  let dateWithYear: Intl.DateTimeFormat | undefined;
+  let relativeDay: Intl.RelativeTimeFormat | undefined;
+
+  return (dayKey) => {
+    const formatter = dayKey.slice(0, 4) === year
+      ? (dateThisYear ??= new Intl.DateTimeFormat(locale, dateOptions))
+      : (dateWithYear ??= new Intl.DateTimeFormat(locale, { ...dateOptions, year: "numeric" }));
+    const formatted = formatter.format(new Date(dayKey + "T12:00:00"));
+    if (dayKey !== today && dayKey !== yesterday) return formatted;
+    const relative = (relativeDay ??= new Intl.RelativeTimeFormat(locale, { numeric: "auto" }))
+      .format(dayKey === today ? 0 : -1, "day");
+    return relative.charAt(0).toLocaleUpperCase(locale) + relative.slice(1) + " · " + formatted;
+  };
 }
 
 export function buildHistoryDayGroups(rows: readonly HistoryRow[], startOfDayMinutes = 0, language: DisplayLanguage = "en", now: Date = new Date()): readonly HistoryDayGroup[] {
+  if (rows.length === 0) return [];
   const groups = new Map<string, HistoryRow[]>();
   for (const row of rows) {
     const dayKey = logicalDayIsoDateForDate(new Date(row.startedAt), startOfDayMinutes);
@@ -165,9 +181,10 @@ export function buildHistoryDayGroups(rows: readonly HistoryRow[], startOfDayMin
     groups.set(dayKey, dayRows);
   }
 
+  const formatLabel = createHistoryDayLabelFormatter(language, startOfDayMinutes, now);
   return Array.from(groups.entries()).map(([dayKey, dayRows]) => ({
     dayKey,
-    label: formatHistoryDayLabel(dayKey, language, startOfDayMinutes, now),
+    label: formatLabel(dayKey),
     rows: dayRows,
   }));
 }

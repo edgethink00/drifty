@@ -77,15 +77,46 @@ export function formatCompactDurationFromSeconds(totalSeconds: number): string {
   return `${h}h ${m}m`;
 }
 
-export function formatLocalizedDuration(totalSeconds: number, language: DisplayLanguage): string {
+type DurationUnit = "hour" | "minute" | "second";
+type DurationUnitFormatter = (unit: DurationUnit) => Intl.NumberFormat;
+
+export type TimeLabelFormatters = {
+  readonly timeRange: Intl.DateTimeFormat;
+  readonly durationUnit: DurationUnitFormatter;
+};
+
+function createDurationUnitFormatter(locale: string, unit: DurationUnit): Intl.NumberFormat {
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit,
+    unitDisplay: "short",
+    ...(unit === "second" ? {} : { maximumFractionDigits: 0 }),
+  });
+}
+
+export function createTimeLabelFormatters(locale: string, timeZone: string): TimeLabelFormatters {
+  const durationUnits = new Map<DurationUnit, Intl.NumberFormat>();
+  return {
+    timeRange: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone }),
+    durationUnit(unit) {
+      let formatter = durationUnits.get(unit);
+      if (!formatter) {
+        formatter = createDurationUnitFormatter(locale, unit);
+        durationUnits.set(unit, formatter);
+      }
+      return formatter;
+    },
+  };
+}
+
+export function formatLocalizedDuration(totalSeconds: number, language: DisplayLanguage, durationUnit?: DurationUnitFormatter): string {
   if (language === "en") return formatRoundedDuration(totalSeconds);
   const totalMinutes = Math.max(0, Math.round(totalSeconds / 60));
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   if (language !== "ko" && language !== "es") {
-    const unit = (value: number, name: "hour" | "minute") => new Intl.NumberFormat(localeForDisplayLanguage(language), {
-      style: "unit", unit: name, unitDisplay: "short", maximumFractionDigits: 0,
-    }).format(value);
+    const unit = (value: number, name: "hour" | "minute") =>
+      (durationUnit?.(name) ?? createDurationUnitFormatter(localeForDisplayLanguage(language), name)).format(value);
     if (hours === 0) return unit(minutes, "minute");
     if (minutes === 0) return unit(hours, "hour");
     return `${unit(hours, "hour")} ${unit(minutes, "minute")}`;
@@ -100,9 +131,9 @@ export function formatLocalizedDuration(totalSeconds: number, language: DisplayL
   return `${hours}시간 ${minutes}분`;
 }
 
-export function formatLocalizedCompactDurationFromSeconds(totalSeconds: number, language: DisplayLanguage): string {
+export function formatLocalizedCompactDurationFromSeconds(totalSeconds: number, language: DisplayLanguage, durationUnit?: DurationUnitFormatter): string {
   if (language === "en") return formatCompactDurationFromSeconds(totalSeconds);
-  return formatLocalizedDuration(totalSeconds, language);
+  return formatLocalizedDuration(totalSeconds, language, durationUnit);
 }
 
 export function formatTimeLabel(value: string | Date): string {
@@ -130,11 +161,12 @@ export function formatLocalizedCompactTimeRange(
   startedAt: string | Date,
   endedAt: string | Date,
   language: DisplayLanguage,
+  timeRange?: Intl.DateTimeFormat,
 ): string {
   const start = typeof startedAt === "string" ? new Date(startedAt) : startedAt;
   const end = typeof endedAt === "string" ? new Date(endedAt) : endedAt;
   if (language !== "en" && language !== "ko") {
-    const formatter = new Intl.DateTimeFormat(localeForDisplayLanguage(language), { hour: "numeric", minute: "2-digit" });
+    const formatter = timeRange ?? new Intl.DateTimeFormat(localeForDisplayLanguage(language), { hour: "numeric", minute: "2-digit" });
     if (Math.floor(start.getTime() / 60_000) === Math.floor(end.getTime() / 60_000)) return formatter.format(start);
     return formatIntlRange(formatter, start, end);
   }
@@ -159,14 +191,14 @@ export function formatLocalizedCompactTimeRange(
  * Sub-minute durations read as seconds ("54초", "54s") because minute-rounding
  * would print them as 0; anything longer keeps the compact minute format.
  */
-export function formatLocalizedShortDurationFromSeconds(totalSeconds: number, language: DisplayLanguage): string {
+export function formatLocalizedShortDurationFromSeconds(totalSeconds: number, language: DisplayLanguage, durationUnit?: DurationUnitFormatter): string {
   const seconds = Math.max(0, Math.round(totalSeconds));
   if (seconds < 60) {
     if (language === "en") return `${seconds}s`;
     if (language === "ko") return `${seconds}초`;
-    return new Intl.NumberFormat(localeForDisplayLanguage(language), { style: "unit", unit: "second", unitDisplay: "short" }).format(seconds);
+    return (durationUnit?.("second") ?? createDurationUnitFormatter(localeForDisplayLanguage(language), "second")).format(seconds);
   }
-  return formatLocalizedCompactDurationFromSeconds(totalSeconds, language);
+  return formatLocalizedCompactDurationFromSeconds(totalSeconds, language, durationUnit);
 }
 
 export function formatRelativeTime(value: string, locale = "en-US"): string {
@@ -257,11 +289,15 @@ export function buildIsoDayList(startDay: string, endDay: string): string[] {
   return days;
 }
 
+let calendarMinuteFormatter: Intl.DateTimeFormat | undefined;
+const localizedCalendarMinuteFormatters = new Map<DisplayLanguage, { locale: string; formatter: Intl.DateTimeFormat }>();
+
 export function formatCalendarMinuteLabel(day: string, minuteOfDay: number, startOfDayMinutes = 0): string {
   void day;
   const clockMinute = ((startOfDayMinutes + minuteOfDay) % (24 * 60) + 24 * 60) % (24 * 60);
   const clock = new Date(Date.UTC(2000, 0, 1, 0, clockMinute));
-  return new Intl.DateTimeFormat(UI_LOCALE, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(clock);
+  calendarMinuteFormatter ??= new Intl.DateTimeFormat(UI_LOCALE, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+  return calendarMinuteFormatter.format(clock);
 }
 
 export function formatLocalizedCalendarMinuteLabel(
@@ -273,17 +309,21 @@ export function formatLocalizedCalendarMinuteLabel(
   void day;
   const clockMinute = ((startOfDayMinutes + minuteOfDay) % (24 * 60) + 24 * 60) % (24 * 60);
   const clock = new Date(Date.UTC(2000, 0, 1, 0, clockMinute));
-  if (language !== "en" && language !== "ko") {
-    return new Intl.DateTimeFormat(localeForDisplayLanguage(language), {
-      hour: "numeric", minute: "2-digit", timeZone: "UTC",
-    }).format(clock);
+  const locale = language === "en" ? UI_LOCALE : localeForDisplayLanguage(language);
+  let cached = localizedCalendarMinuteFormatters.get(language);
+  if (cached?.locale !== locale) {
+    cached = {
+      locale,
+      formatter: new Intl.DateTimeFormat(locale, {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: language === "en" || language === "ko" ? true : undefined,
+        timeZone: "UTC",
+      }),
+    };
+    localizedCalendarMinuteFormatters.set(language, cached);
   }
-  return new Intl.DateTimeFormat(language === "en" ? UI_LOCALE : "ko-KR", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    timeZone: "UTC",
-  }).format(clock);
+  return cached.formatter.format(clock);
 }
 
 export function formatCompactHourLabel(hour: number): string {

@@ -216,7 +216,7 @@ export const GERMAN_PART_8 = {
   "onboarding.setup.localUnavailable": "Nicht verfügbar",
   "onboarding.setup.localUnavailableDescription": "Auf diesem Gerät kann kein lokales Modell ausgeführt werden. Wähle Cloud AI, um fortzufahren.",
   "onboarding.setup.ownProvider": "Eigenen KI-Anbieter verbinden",
-  "onboarding.setup.byokDescription": "Nutze deinen eigenen OpenRouter-API-Schlüssel. Etwa $2-4/Monat, je nach Nutzung.",
+  "onboarding.setup.byokDescription": "Nutze deinen eigenen OpenRouter-API-Schlüssel. Etwa $4-9/Monat, je nach Nutzung.",
   "onboarding.setup.byok": "Eigenen Schlüssel verwenden",
   "onboarding.setup.customDescription": "Verbinde Drifty mit einem beliebigen OpenAI-kompatiblen Endpunkt und einem Modell, das du betreibst.",
   "onboarding.setup.custom": "Eigener Endpunkt",

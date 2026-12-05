@@ -1542,6 +1542,16 @@
 
 .work-memory-graph-panel .work-memory-block__head { flex-wrap: wrap; row-gap: 0; }
 
+/*
+ * The panel is about half as wide as a page read on its own, so its text steps down
+ * one size (owner review 2026-12-02): a 20px title, a 15px summary over 14px lists,
+ * which keeps about 24–26 Korean characters a line at the default 400px width.
+ */
+.work-memory-graph-panel .work-memory-title { font-size: var(--text-2xl); }
+.work-memory-graph-panel .work-memory-prose { font-size: var(--text-md); line-height: 1.6; }
+.work-memory-graph-panel .work-memory-prose__lead { font-size: var(--text-lg); line-height: 1.65; }
+.work-memory-graph-panel .work-memory-rows.is-body .work-memory-row__text { font-size: var(--text-lg); line-height: 1.65; }
+
 @media (prefers-reduced-motion: reduce) {
   .work-memory-graph__dot,
   .work-memory-graph__node,

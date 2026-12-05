@@ -1740,6 +1740,9 @@ def search_timeline(payload: dict):
 def get_dashboard_week_timeline(payload: dict):
     db = database()
     start, end = day_bounds(payload)
+    snapshot = payload.get("snapshot")
+    if isinstance(snapshot, dict):
+        return response(True, db.dashboard_week_timeline_snapshot(start, end, snapshot.get("reuse")))
     return response(True, db.dashboard_week_timeline(start, end))
 
 
@@ -2215,6 +2218,11 @@ def delete_project_anchor(payload: dict):
 
 
 def save_project_assignments(payload: dict):
+    if "correction" in payload:
+        try:
+            return response(True, database().correct_project_assignment(payload["correction"]))
+        except ValueError as exc:
+            return response(False, error=str(exc))
     assignments = payload.get("assignments", [])
     if not isinstance(assignments, list):
         return response(False, error="assignments must be a list")
@@ -2606,10 +2614,12 @@ def apply_engagement_stop(
 
 
 def reset_foreground_audio_diagnostics(db: TrackerDatabase, reason: str) -> None:
-    db.set_meta("foreground_audio_detection_available", "false")
-    db.set_meta("foreground_audio_active", "false")
-    db.set_meta("foreground_audio_reason", reason)
-    db.set_meta("passive_lease_remaining_seconds", "")
+    db.set_meta_values({
+        "foreground_audio_detection_available": "false",
+        "foreground_audio_active": "false",
+        "foreground_audio_reason": reason,
+        "passive_lease_remaining_seconds": "",
+    })
 
 
 def handle_power_state_sample(db: TrackerDatabase, power_state: PowerStateSample,
@@ -3296,11 +3306,15 @@ def _safe_request_command(request: dict | None) -> str:
 SERVE_RESPONSE_UNAVAILABLE = "tracker_response_unavailable"
 
 
-def _encode_response(envelope: dict) -> str:
+def _encode_response(envelope: dict, *, command: str | None = None) -> str:
     data = envelope.get("data")
     if isinstance(data, EncodedTimeline):
         header = {key: value for key, value in envelope.items() if key != "data"}
         return json.dumps(header)[:-1] + ', "data": ' + data.json + '}'
+    if command == "get_dashboard_week_timeline":
+        # These responses can cross the native pipe and webview with tens of
+        # thousands of rows. Keep the same JSON values with fewer bytes.
+        return json.dumps(envelope, separators=(",", ":"))
     return json.dumps(envelope)
 
 
@@ -3368,7 +3382,7 @@ def serve():
         if request_id is not None:
             envelope = {**envelope, "id": request_id}
         try:
-            serialized = _encode_response(envelope)
+            serialized = _encode_response(envelope, command=_safe_request_command(request))
         except (MemoryError, TypeError, ValueError, RecursionError) as exc:
             shape = _response_shape(envelope)
             # Clear both our reference and completed encoder frames before

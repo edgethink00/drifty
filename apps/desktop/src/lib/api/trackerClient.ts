@@ -27,6 +27,7 @@ import type {
   ClassificationRuleCandidate,
   ClassificationRuleCandidateQuery,
   ClassificationRuleInput,
+  CompactHistoryReuseHint,
   DeleteHistoryRangeQuery,
   DeleteHistoryRangeResult,
   DeveloperDiagnosticsSettings,
@@ -37,6 +38,7 @@ import type {
   Project,
   ProjectAnchor,
   ProjectAnchorKind,
+  ProjectAssignmentCorrection,
   ProjectAssignmentRecord,
   ProjectAssignmentsSaveResult,
   ProjectInput,
@@ -77,6 +79,7 @@ import type {
 } from "@drifty/domain";
 import {
   previewAppIcons,
+  previewCorrectProjectAssignment,
   previewClassificationRule,
   previewDeleteActivityBlockUserLabel,
   previewGetActivityBlockLabels,
@@ -246,6 +249,11 @@ export const trackerClient: TrackerApi = {
   async getDashboardWeekTimeline(query) {
     if (shouldUsePreviewData()) return previewTimeline(query);
     const result = await safeInvoke("tracker_get_dashboard_week_timeline", { query });
+    return Array.isArray(result) ? result : [];
+  },
+  async getDashboardWeekTimelineSnapshot(query, reuse?: CompactHistoryReuseHint) {
+    if (shouldUsePreviewData()) return previewTimeline(query);
+    const result = await safeInvoke("tracker_get_dashboard_week_timeline", { query, snapshot: reuse ? { reuse } : {} });
     return result ?? [];
   },
   async getProjectTrendTimeline(query) {
@@ -562,6 +570,11 @@ export const trackerClient: TrackerApi = {
   async saveProjectAssignments(assignments: ProjectAssignmentRecord[]) {
     if (shouldUsePreviewData()) return previewSaveProjectAssignments(assignments);
     const result = await safeInvoke("tracker_save_project_assignments", { query: { assignments } });
+    return result ?? { saved: 0, skippedManual: 0 };
+  },
+  async correctProjectAssignment(correction: ProjectAssignmentCorrection) {
+    if (shouldUsePreviewData()) return previewCorrectProjectAssignment(correction);
+    const result = await safeInvoke("tracker_save_project_assignments", { query: { correction } });
     return result ?? { saved: 0, skippedManual: 0 };
   },
   async getProjectAssignments(query: TimelineQuery) {

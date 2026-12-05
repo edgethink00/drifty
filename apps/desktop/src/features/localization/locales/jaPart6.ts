@@ -60,6 +60,7 @@ export const JAPANESE_PART_6 = {
   "projects.detail.records": "記録{{count}}件",
   "projects.detail.recordsOne": "記録1件",
   "projects.detail.work": "作業",
+  "projects.detail.openRecordInCalendar": "カレンダーで記録を開く",
   "projects.detail.evidence": "このプロジェクトに入った理由",
   "projects.detail.evidenceAi": "AIが関連付けました",
   "projects.detail.evidenceConfidence": "確信度 {{pct}}",

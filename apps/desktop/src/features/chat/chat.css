@@ -1342,6 +1342,24 @@
   opacity: 0.55;
 }
 
+/* The list keeps its place, invisible, until the local summary is read. */
+.chat-tasks--pending {
+  visibility: hidden;
+}
+
+.chat-tasks--reveal {
+  animation: chat-tasks-reveal 180ms ease-out;
+}
+
+@keyframes chat-tasks-reveal {
+  from { opacity: 0; }
+}
+
+/* Before the first connection check answers, a task waits without fading. */
+.chat-tasks--checking .chat-task:disabled {
+  opacity: 1;
+}
+
 .chat-task__title {
   min-width: 0;
   overflow: hidden;
@@ -1678,6 +1696,7 @@
 @media (prefers-reduced-motion: reduce) {
   .chat-task,
   .chat-steps-summary__chevron { transition: none; }
+  .chat-tasks--reveal { animation: none; }
 }
 
 

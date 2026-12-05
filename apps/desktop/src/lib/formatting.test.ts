@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatCompactDurationFromSeconds, formatDateRangeLabel, formatLocalizedDateRangeLabel, formatLocalizedDayLabel, formatLocalizedHourLabel, formatLocalizedCompactHourLabel, localeForDisplayLanguage, formatDeviceTimeZone, formatLocalizedCompactTimeRange, formatLocalizedDuration, formatLocalizedShortDurationFromSeconds, formatRelativeTime } from "./formatting";
+import { createTimeLabelFormatters, formatCompactDurationFromSeconds, formatDateRangeLabel, formatIntlRange, formatLocalizedDateRangeLabel, formatLocalizedDayLabel, formatLocalizedHourLabel, formatLocalizedCompactHourLabel, localeForDisplayLanguage, formatDeviceTimeZone, formatLocalizedCompactTimeRange, formatLocalizedDuration, formatLocalizedShortDurationFromSeconds, formatRelativeTime } from "./formatting";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -109,6 +109,38 @@ describe("formatLocalizedCompactTimeRange", () => {
   it("keeps both meridiems when the range crosses noon or midnight", () => {
     expect(formatLocalizedCompactTimeRange(at(23, 58), at(0, 4), "ko")).toBe("오후 11:58 – 오전 12:04");
     expect(formatLocalizedCompactTimeRange(at(23, 58), at(0, 4), "en")).toBe("11:58 PM – 12:04 AM");
+  });
+});
+
+describe("shared record time formatters", () => {
+  it("keeps the clock labels across a daylight-saving change and a different device zone", () => {
+    vi.stubGlobal("navigator", { languages: ["fr-CA"], language: "fr-CA" });
+    const start = new Date("2026-11-01T08:45:00Z");
+    const end = new Date("2026-11-01T09:20:00Z");
+    for (const timeZone of ["America/Los_Angeles", "Asia/Seoul"]) {
+      const labels = createTimeLabelFormatters("fr-CA", timeZone);
+      const clock = new Intl.DateTimeFormat("fr-CA", { hour: "numeric", minute: "2-digit", timeZone });
+      expect(formatLocalizedCompactTimeRange(start, end, "fr", labels.timeRange)).toBe(formatIntlRange(clock, start, end));
+      expect(formatLocalizedCompactTimeRange(start, new Date(start.getTime() + 1_000), "fr", labels.timeRange))
+        .toBe(clock.format(start));
+    }
+  });
+
+  it("reuses the duration units with the same rounding and regional labels", () => {
+    for (const locale of ["es-MX", "es-ES"]) {
+      vi.stubGlobal("navigator", { languages: [locale], language: locale });
+      const labels = createTimeLabelFormatters(locale, "Asia/Seoul");
+      for (const duration of [0, 28, 54, 60, 3_599, 5_399]) {
+        expect(formatLocalizedShortDurationFromSeconds(duration, "es", labels.durationUnit))
+          .toBe(formatLocalizedShortDurationFromSeconds(duration, "es"));
+      }
+      expect(labels.durationUnit("second")).toBe(labels.durationUnit("second"));
+    }
+    const labels = createTimeLabelFormatters(localeForDisplayLanguage("ja"), "Asia/Seoul");
+    for (const duration of [44, 3_599, 5_399]) {
+      expect(formatLocalizedShortDurationFromSeconds(duration, "ja", labels.durationUnit))
+        .toBe(formatLocalizedShortDurationFromSeconds(duration, "ja"));
+    }
   });
 });
 

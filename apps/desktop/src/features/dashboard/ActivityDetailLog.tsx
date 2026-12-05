@@ -71,8 +71,9 @@ export function ActivityLogMeta({ startMs, endMs, recordedSeconds, identities, a
  * Beside a replay of saved screens, a line that has screens plays from its first one, and the line
  * on screen is marked.
  */
-export function ActivityDetailLog({ runs, replay }: {
+export function ActivityDetailLog({ runs, replay, selectedRecordId }: {
   readonly runs: readonly ActivityCardDetailRun[];
+  readonly selectedRecordId?: string;
   readonly replay?: {
     readonly frameTimes: readonly number[];
     /** The index of the line on screen in the replay. */
@@ -82,6 +83,7 @@ export function ActivityDetailLog({ runs, replay }: {
 }) {
   const { effectiveLanguage, t } = useLocalization();
   if (runs.length === 0) return null;
+  const selectedLine = selectedRecordId ? runs.findIndex((run) => run.segmentIds.includes(selectedRecordId)) : -1;
   const minutes = allotWholeMinutes(runs.map((run) => run.totalSeconds));
   // A block under a minute in all reads its lines in seconds too, so they add up to the header.
   const inSeconds = runs.reduce((total, run) => total + run.totalSeconds, 0) < 60;
@@ -102,12 +104,13 @@ export function ActivityDetailLog({ runs, replay }: {
               : formatLocalizedCompactDurationFromSeconds(Math.max(1, minutes[index]) * 60, effectiveLanguage)}</strong>
           </>;
           const key = run.startMs + ":" + run.label;
+          const selected = selectedLine === index ? "true" : undefined;
           if (!replay || firstScreenIndexIn(replay.frameTimes, run.startMs, run.endMs) < 0) {
-            return <li key={key} className={className}>{content}</li>;
+            return <li key={key} className={className} aria-current={selected}>{content}</li>;
           }
           const onScreen = replay.currentLine === index;
           return (
-            <li key={key} className="activity-detail-log__item">
+            <li key={key} className="activity-detail-log__item" aria-current={selected}>
               <button
                 type="button"
                 className={className + " activity-detail-log__row--seek"}

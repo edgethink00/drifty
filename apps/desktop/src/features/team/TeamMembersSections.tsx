@@ -50,6 +50,7 @@ export type PeopleProps = {
   readonly showProjectFigure?: boolean;
   /** Whether project time is shared at all, so a team's card can show its projects. */
   readonly showGroupProjects?: boolean;
+  readonly dayRecords?: ReadonlySet<string> | null;
   /** What the one figure is ("Focus time", "Time on team projects"); null when people carry no figure. */
   readonly figureLabel: string | null;
   /** The list's first column heads, named for what each table lists ("Teams", "Divisions", "Members"). */
@@ -58,6 +59,18 @@ export type PeopleProps = {
   readonly onOpenMember: (memberKey: string) => void;
   readonly onOpenGroup: (groupId: string) => void;
 };
+
+function PersonDuration({ card, showFocus, dayRecords, language }: Pick<PeopleProps, "showFocus" | "dayRecords" | "language"> & {
+  readonly card: TeamMemberCardModel;
+}): JSX.Element {
+  const { t } = useLocalization();
+  const missing = dayRecords != null && !dayRecords.has(card.member.member_key);
+  const label = missing ? t("team.overview.noSharedRecordForDay") : undefined;
+  if (missing || dayRecords === null) {
+    return <span className="team-person__no-record" title={label}>—</span>;
+  }
+  return <>{formatLocalizedCompactDurationFromSeconds(memberFigureSeconds(card, showFocus), language)}</>;
+}
 
 function StatusDot({ tracking }: { readonly tracking: boolean | null }): JSX.Element | null {
   const { t } = useLocalization();
@@ -161,12 +174,11 @@ function GroupTracking({ card }: { readonly card: TeamGroupCardModel }): JSX.Ele
  * people follow them (an organization admin outside any team), they get their
  * own run of tiles under a small head, as the list gives them their own table.
  */
-export function TeamPeopleGrid({ language, cards, groupCards, groups, sort, showFocus, showTeamFocus, showProjectFigure = true, showGroupProjects = true, figureLabel, peopleColumnLabel, onOpenMember, onOpenGroup }: PeopleProps): JSX.Element {
+export function TeamPeopleGrid({ language, cards, groupCards, groups, sort, showFocus, showTeamFocus, showProjectFigure = true, showGroupProjects = true, dayRecords, figureLabel, peopleColumnLabel, onOpenMember, onOpenGroup }: PeopleProps): JSX.Element {
   const { t } = useLocalization();
   const figure = (card: TeamMemberCardModel) => memberFigureSeconds(card, showFocus);
   const sorted = sortMembers(cards, sort, groups, figure);
   const showFigure = showFocus || (!showTeamFocus && showProjectFigure);
-  const duration = (seconds: number) => formatLocalizedCompactDurationFromSeconds(seconds, language);
   const groupTiles = groupCards.map((card) => {
         const mix = showGroupProjects ? <GroupProjectMix card={card} language={language} withTime /> : null;
         return (
@@ -184,11 +196,12 @@ export function TeamPeopleGrid({ language, cards, groupCards, groups, sort, show
   const personTiles = sorted.map((card) => {
         const note = sparseNote(card, t);
         return (
-          <button type="button" key={card.member.member_key} className="team-tile" onClick={() => onOpenMember(card.member.member_key)} aria-label={t("team.focus.openMemberAria", { name: card.member.display_name })}>
+          <button type="button" key={card.member.member_key} className="team-tile" onClick={() => onOpenMember(card.member.member_key)} aria-label={t("team.focus.openMemberAria", { name: card.member.display_name })}
+            aria-description={showFigure && dayRecords && !dayRecords.has(card.member.member_key) ? t("team.overview.noSharedRecordForDay") : undefined}>
             <span className="team-tile__head"><TeamAvatar name={card.member.display_name} size="md" /><PersonName card={card} /></span>
             {showFigure ? (
               <span className="team-tile__figure">
-                <strong>{duration(figure(card))}</strong>
+                <strong><PersonDuration card={card} showFocus={showFocus} dayRecords={dayRecords} language={language} /></strong>
                 {note ? <small>{note}</small> : null}
               </span>
             ) : null}
@@ -213,7 +226,7 @@ export function TeamPeopleGrid({ language, cards, groupCards, groups, sort, show
  * (a project split against one figure), so each gets its own table with its
  * own heads; an organization admin's own row sits under the teams.
  */
-export function TeamPeopleList({ language, cards, groupCards, groups, sort, showFocus, showTeamFocus, showProjectFigure = true, showGroupProjects = true, figureLabel, groupColumnLabel, peopleColumnLabel, onOpenMember, onOpenGroup }: PeopleProps): JSX.Element {
+export function TeamPeopleList({ language, cards, groupCards, groups, sort, showFocus, showTeamFocus, showProjectFigure = true, showGroupProjects = true, dayRecords, figureLabel, groupColumnLabel, peopleColumnLabel, onOpenMember, onOpenGroup }: PeopleProps): JSX.Element {
   const { t } = useLocalization();
   const figure = (card: TeamMemberCardModel) => memberFigureSeconds(card, showFocus);
   const sorted = sortMembers(cards, sort, groups, figure);
@@ -252,14 +265,15 @@ export function TeamPeopleList({ language, cards, groupCards, groups, sort, show
         const note = sparseNote(card, t);
         return (
           <div className="projects-table__rowwrap" key={card.member.member_key}>
-            <button type="button" className="projects-table__row team-people-table__cols" onClick={() => onOpenMember(card.member.member_key)} aria-label={t("team.focus.openMemberAria", { name: card.member.display_name })}>
+            <button type="button" className="projects-table__row team-people-table__cols" onClick={() => onOpenMember(card.member.member_key)} aria-label={t("team.focus.openMemberAria", { name: card.member.display_name })}
+              aria-description={showFigure && dayRecords && !dayRecords.has(card.member.member_key) ? t("team.overview.noSharedRecordForDay") : undefined}>
               <span className="team-people-table__who">
                 <TeamAvatar name={card.member.display_name} size="sm" />
                 <PersonName card={card} />
                 {sort === "group" && card.member.group_id ? <span className="team-people-table__group">{groupName(card.member.group_id)}</span> : null}
               </span>
               <span className="pt-total">
-                <b>{showFigure ? duration(figure(card)) : ""}</b>
+                <b>{showFigure ? <PersonDuration card={card} showFocus={showFocus} dayRecords={dayRecords} language={language} /> : null}</b>
                 {showFigure && note ? <small className="team-person__sparse">{note}</small> : null}
               </span>
               <span className="team-people-table__chev" aria-hidden="true">›</span>

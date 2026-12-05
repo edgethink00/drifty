@@ -56,6 +56,16 @@ describe("additional display languages", () => {
     expect(localeForDisplayLanguage("pt-BR")).toBe("pt-BR");
   });
 
+  it("keeps calendar clock labels current when the device changes region within Spanish", () => {
+    const preferences = vi.spyOn(navigator, "languages", "get");
+    const clock = new Date(Date.UTC(2000, 0, 1, 14, 5));
+    for (const locale of ["es-MX", "es-ES"]) {
+      preferences.mockReturnValue([locale]);
+      const expected = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(clock);
+      expect(formatLocalizedCalendarMinuteLabel("2026-10-16", 605, "es", 240)).toBe(expected);
+    }
+  });
+
   it.each(languages)("formats %s time, seconds and relative days without Korean fallthrough", (language) => {
     const time = formatLocalizedCompactTimeRange(new Date(2026, 9, 16, 14, 5), new Date(2026, 9, 16, 14, 25), language);
     expect(time).not.toMatch(/오전|오후|undefined/u);

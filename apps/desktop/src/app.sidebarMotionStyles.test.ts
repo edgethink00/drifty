@@ -496,4 +496,21 @@ describe("sidebar motion styles", () => {
     expect(chipBlock).toContain("border-radius: var(--sidebar-collapsed-chip-radius);");
     expect(styles).not.toContain(".sidebar-status .window-theme-toggle");
   });
+
+  it("lays the focus timer out as a rail row when the sidebar is collapsed", () => {
+    const styles = readStyles();
+    const statusBlock = cssBlock(styles, ".app-shell--sidebar-only .sidebar--collapsed .sidebar-status");
+    const buttonBlock = cssBlock(styles, ".sidebar--collapsed .sidebar-status > .fs-titlebar .fs-titlebar__button");
+    const ringBlock = cssBlock(styles, ".sidebar--collapsed .sidebar-status .fs-titlebar__ring");
+
+    // The rail's foot is only as wide as the account chip; the timer takes the
+    // rail's width, as the menu rows do, instead of clipping on both sides.
+    expect(statusBlock).toContain("width: calc(100% + var(--sidebar-collapsed-gutter) * 2 - 8px);");
+    expect(statusBlock).toContain("margin-inline: calc(4px - var(--sidebar-collapsed-gutter));");
+    expect(buttonBlock).toContain("flex-direction: column;");
+    expect(ringBlock).toContain("width: var(--sidebar-collapsed-chip-size);");
+    expect(ringBlock).toContain("border-radius: var(--sidebar-collapsed-chip-radius);");
+    expect(cssBlock(styles, ".sidebar--collapsed .sidebar-status :is(.fs-titlebar__state, .fs-titlebar__separator)")).toContain("display: none;");
+    expect(cssBlock(styles, ".sidebar--collapsed .sidebar-status .fs-titlebar__time")).toContain("font-size: var(--type-rail-label-size);");
+  });
 });

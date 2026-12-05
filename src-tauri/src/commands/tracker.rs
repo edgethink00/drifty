@@ -323,7 +323,9 @@ pub struct ProjectAnchorDeleteQuery {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectAssignmentsSaveQuery {
+    #[serde(default)]
     pub assignments: serde_json::Value,
+    pub correction: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -661,11 +663,12 @@ pub async fn tracker_get_dashboard_week_timeline(
     app: AppHandle,
     controller: State<'_, TrackerController>,
     query: DayQuery,
+    snapshot: Option<serde_json::Value>,
 ) -> Result<Box<serde_json::value::RawValue>, String> {
     let controller = *controller.inner();
     async_runtime::spawn_blocking(move || {
         controller
-            .get_dashboard_week_timeline(&app, query.start, query.end)
+            .get_dashboard_week_timeline(&app, query.start, query.end, snapshot)
             .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
@@ -1356,7 +1359,7 @@ pub async fn tracker_save_project_assignments(
     let controller = *controller.inner();
     async_runtime::spawn_blocking(move || {
         controller
-            .save_project_assignments(&app, query.assignments)
+            .save_project_assignments(&app, query.assignments, query.correction)
             .map_err(|error| error.to_string())
     })
     .await
