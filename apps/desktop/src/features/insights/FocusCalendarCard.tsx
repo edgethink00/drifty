@@ -94,6 +94,9 @@ export function FocusCalendarCard({ endDay, endDayIsInProgress = false, startOfD
   }, [tooltip]);
   const ready = history?.key === key;
   const calibrationEndDay = endDayIsInProgress ? shiftIsoDate(endDay, -1) : endDay;
+  // Versioned reads only take newer live rows; older reads take the Insights
+  // copy. Depend on the one in use so an Insights range switch keeps the days.
+  const overlaySource = history?.revision === undefined ? recentSegments : liveSegments;
   const days = useMemo(() => {
     if (!ready || !history) return [];
     const revision = history.revision;
@@ -101,12 +104,12 @@ export function FocusCalendarCard({ endDay, endDayIsInProgress = false, startOfD
     // live rows can supplement it, or the old Insights copy could restore a
     // row that was edited or deleted before the calendar read.
     const overlay = revision === undefined
-      ? recentSegments
-      : (liveSegments ?? []).filter((segment) => (segment.revision ?? 0) > revision);
+      ? overlaySource ?? []
+      : (overlaySource ?? []).filter((segment) => (segment.revision ?? 0) > revision);
     const segments = mergeActivitySegments(history.segments, overlay);
     return buildFocusCalendar(segments, startDay, gridEndDay, classificationOptions, startOfDayMinutes, calibrationEndDay)
       .map(day => day.day > endDay ? { ...day, trackedSeconds: 0, focusSeconds: 0, level: 0 } : day);
-  }, [ready, history, recentSegments, liveSegments, startDay, gridEndDay, endDay, calibrationEndDay, classificationOptions, startOfDayMinutes]);
+  }, [ready, history, overlaySource, startDay, gridEndDay, endDay, calibrationEndDay, classificationOptions, startOfDayMinutes]);
   const hasRelativeBasis = days.some(day => day.day <= calibrationEndDay && day.focusSeconds > 0);
   const offset = (new Date(`${startDay}T12:00:00`).getDay() + 6) % 7;
   const columns = Math.ceil((offset + days.length) / 7);
