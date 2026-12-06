@@ -58,4 +58,10 @@
 .pet-skin-dialog.pet-accessory-dialog .pet-skin-group {
   grid-template-columns: 72px minmax(0, 1fr);
 }
+/* The item list is short, so the try-on button sits in the preview column's flow
+   (the skin dialog floats it under the preview, beside its long list). */
+.pet-skin-dialog.pet-accessory-dialog .pet-skin-preview__action {
+  position: static;
+  margin-top: 12px;
+}
 

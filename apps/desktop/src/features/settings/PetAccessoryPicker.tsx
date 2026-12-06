@@ -152,9 +152,11 @@ function PetAccessoryChip({ id, selected, trying, locked, onPick, describedBy }:
     >
       <span className="pet-coat-swatch__cat pet-accessory-chip__art" aria-hidden="true">
         {id ? <img src={petAccessoryChipImage(id)} alt="" draggable={false} /> : <PetAccessoryNoneMark />}
+        {/* On the plate's corner: item names are longer than coat names and the
+            chip's own corner would cover their last letters. */}
+        {locked ? <ProLookLockBadge /> : null}
       </span>
       <span className="pet-coat-swatch__label">{name}</span>
-      {locked ? <ProLookLockBadge /> : null}
     </button>
   );
 }
