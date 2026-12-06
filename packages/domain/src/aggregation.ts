@@ -924,9 +924,29 @@ export function buildRollingFocusSeconds(segments: ActivitySegment[], startDay: 
   return totalSeconds;
 }
 
+const activityClassificationCache = Symbol("activityClassificationCache");
+type CachedClassificationOptions = ClassificationOptions & {
+  readonly [activityClassificationCache]?: WeakMap<ActivitySegment, ActivityClassification>;
+};
+
+/** Share inferred results among models reading the same immutable record and settings. */
+export function withActivityClassificationCache(options: ClassificationOptions): ClassificationOptions {
+  // A spread with changes to the options must start with the original classifier.
+  return Object.defineProperty({ ...options }, activityClassificationCache, {
+    value: new WeakMap<ActivitySegment, ActivityClassification>(),
+  });
+}
+
 export function classifyActivity(segment: ActivitySegment, options?: ClassificationOptions): ActivityClassification {
+  const availableCache = (options as CachedClassificationOptions | undefined)?.[activityClassificationCache];
+  const cache = availableCache && !segment.classification ? availableCache : undefined;
+  const cached = cache?.get(segment);
+  if (cached) return { ...cached };
+
   const { category, productivity } = classifyActivityDetailed(segment, options);
-  return { category, productivity };
+  const result = { category, productivity };
+  if (cache) cache.set(segment, { ...result });
+  return result;
 }
 
 export function classifyActivityDetailed(segment: ActivitySegment, options?: ClassificationOptions): ActivityClassificationDetail {

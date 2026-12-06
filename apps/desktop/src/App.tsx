@@ -33,6 +33,7 @@ import {
   shiftIsoDate,
   todayIsoDate,
   totalDurationSeconds,
+  withActivityClassificationCache,
 } from "@drifty/domain";
 import logoUrl from "./assets/drifty-mark.svg";
 import {
@@ -9341,32 +9342,42 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     present: presentScheduledDayReview,
   });
 
-  const insightCategoryTotals = useMemo(() => buildCategoryDurations(activeInsightSegments, insightClassificationOptions), [activeInsightSegments, insightClassificationOptions]);
+  const shouldCacheInsightClassifications = useMemo(
+    () => activeInsightSegments.length >= 1_000 && activeInsightSegments.some((segment) => !segment.classification),
+    [activeInsightSegments],
+  );
+  // Older stored timestamps can lack an offset. Drop cached decisions when the local zone changes.
+  const insightClassificationTimeZone = shouldCacheInsightClassifications ? Intl.DateTimeFormat().resolvedOptions().timeZone : null;
+  const insightSummaryClassificationOptions = useMemo(
+    () => insightClassificationTimeZone === null ? insightClassificationOptions : withActivityClassificationCache(insightClassificationOptions),
+    [insightClassificationOptions, insightClassificationTimeZone],
+  );
+  const insightCategoryTotals = useMemo(() => buildCategoryDurations(activeInsightSegments, insightSummaryClassificationOptions), [activeInsightSegments, insightSummaryClassificationOptions]);
   const activeInsightCategoryTotals = useMemo(
     () => insightCategoryTotals.filter((entry) => entry.totalSeconds > 0).sort((left, right) => right.totalSeconds - left.totalSeconds),
     [insightCategoryTotals],
   );
-  const insightProductivityTotals = useMemo(() => buildProductivityDurations(activeInsightSegments, insightClassificationOptions), [activeInsightSegments, insightClassificationOptions]);
+  const insightProductivityTotals = useMemo(() => buildProductivityDurations(activeInsightSegments, insightSummaryClassificationOptions), [activeInsightSegments, insightSummaryClassificationOptions]);
   const activeInsightProductivityTotals = useMemo(() => insightProductivityTotals.filter((entry) => entry.totalSeconds > 0), [insightProductivityTotals]);
   // weeklyBreakdown is declared below, after insightProjectBySegmentId, so the
   // Project weekly buckets can read the segment→project map without a TDZ.
   const attentionRhythm = useMemo(
-    () => buildAttentionRhythm(activeInsightSegments, insightClassificationOptions, insightRhythmVisibility),
-    [activeInsightSegments, insightClassificationOptions, insightRhythmVisibility],
+    () => buildAttentionRhythm(activeInsightSegments, insightSummaryClassificationOptions, insightRhythmVisibility),
+    [activeInsightSegments, insightSummaryClassificationOptions, insightRhythmVisibility],
   );
   const { drift: driftSourceLists, focus: focusSourceLists } = useMemo(
-    () => buildInsightSourceLists(activeInsightSegments, insightClassificationOptions),
-    [activeInsightSegments, insightClassificationOptions],
+    () => buildInsightSourceLists(activeInsightSegments, insightSummaryClassificationOptions),
+    [activeInsightSegments, insightSummaryClassificationOptions],
   );
   const alarmFollowThrough = useMemo(
     () => buildAlarmFollowThrough({
       interactions: driftAlarmInteractions,
       segments: activeInsightSegments,
-      classificationOptions: insightClassificationOptions,
+      classificationOptions: insightSummaryClassificationOptions,
       rangeStart: insightRange.start,
       rangeEnd: insightRange.end,
     }),
-    [activeInsightSegments, driftAlarmInteractions, insightClassificationOptions, insightRange.end, insightRange.start],
+    [activeInsightSegments, driftAlarmInteractions, insightSummaryClassificationOptions, insightRange.end, insightRange.start],
   );
   const selectedDayRange = useMemo(() => getLogicalDayRange(selectedDay, selectedDay, startOfDayMinutes), [selectedDay, startOfDayMinutes]);
   const updateSharedCustomEndpoint = useCallback((next: { readonly baseUrl: string; readonly apiKey: string }) => {
@@ -9615,12 +9626,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const weeklyBreakdown = useMemo(
     () => buildWeeklyBreakdown(
       activeInsightSegments,
-      insightClassificationOptions,
+      insightSummaryClassificationOptions,
       insightWeekVisibility,
       insightProjectBySegmentId,
       insightProjectSegments,
     ),
-    [activeInsightSegments, insightClassificationOptions, insightWeekVisibility, insightProjectBySegmentId, insightProjectSegments],
+    [activeInsightSegments, insightSummaryClassificationOptions, insightWeekVisibility, insightProjectBySegmentId, insightProjectSegments],
   );
   const selectedDayProjectProjection = useMemo(
     () => buildPersonalProjectSliceProjection(
