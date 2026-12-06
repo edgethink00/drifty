@@ -1,6 +1,6 @@
 import { useActivityInspection } from "./ActivityInspectionContext";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { isSystemSurfaceApp, logicalDayStartMs, logicalMinuteOfDay, type AppIconMap, type ClassificationOptions, type ActivitySegment, type FlowBlock } from "@drifty/domain";
+import { isSystemSurfaceApp, logicalDayStartMs, logicalMinuteOfDay, type AppIconMap, type ClassificationOptions, type ActivitySegment } from "@drifty/domain";
 import { CATEGORY_COLORS, PRODUCTIVITY_COLORS } from "../../lib/activityLabels";
 import { formatLocalizedCalendarMinuteLabel, formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
 import { useActivityLabels } from "../activity-labels/ActivityLabelsContext";
@@ -16,7 +16,7 @@ import { weekNextBlockTopMinutes } from "./weekCardBlocks";
 import { buildYourDayLaneEvents } from "./yourDayLaneEvents";
 import type { WeekCalendarEvent } from "./weekCalendar";
 import { WeekCalendarIdentityIcon } from "./WeekDashboard";
-import { LaneNotes, type LaneNotesProps, type LaneInteract, type LaneItem, type LaneMicroTick, type LaneRange } from "./yourDayLaneNotes";
+import { LaneNotes, type LaneNotesProps, type LaneInteract, type LaneItem, type LaneRange } from "./yourDayLaneNotes";
 import type { FlowBlockHoverGroup } from "../flow-chart/flowHoverGroups";
 import { buildFlowHoverOverlaySegments } from "../flow-chart/flowHoverOverlay";
 
@@ -56,9 +56,6 @@ type YourDayCardLaneProps = YourDayLaneSource & {
   readonly detail?: boolean;
   /** Dev-server preview: iPhone time in its own column (see LaneNotesProps.phoneColumn). */
   readonly phoneColumn?: boolean;
-  /** Dev-server preview: the chart's buckets, drawn inside each card's colour mark at their minutes. */
-  readonly microBlocks?: readonly FlowBlock[];
-  readonly microIntervalMinutes?: number;
 };
 
 /** The chart's cell length; the lane highlights cells in these steps. */
@@ -163,7 +160,7 @@ function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes,
   }, [activityLabels, colorMode, day, effectiveLanguage, events, productivityLevels, projectBySegmentId, projectLegend, startOfDayMinutes, t]);
 }
 
-export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, phoneCellsByMinute, detail = false, phoneColumn = false, microBlocks, microIntervalMinutes = 4, ...source }: YourDayCardLaneProps) {
+export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, phoneCellsByMinute, detail = false, phoneColumn = false, ...source }: YourDayCardLaneProps) {
   const { effectiveLanguage, t } = useLocalization();
   const inspection = useActivityInspection();
   const items = useLaneItems(source);
@@ -245,26 +242,6 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
       </span>
     ) : null;
   };
-  // Preview: what the chart showed at its grain, inside each card's mark, so a short visit stays visible.
-  const microTicks = useMemo(() => {
-    if (!microBlocks?.length) return undefined;
-    const ticks = new Map<string, LaneMicroTick[]>();
-    for (const item of items) {
-      const span = item.drawnBottom - item.drawnTop;
-      if (span <= 0) continue;
-      const list: LaneMicroTick[] = [];
-      for (const block of microBlocks) {
-        const start = logicalMinuteOfDay(block.minuteOfDay, source.startOfDayMinutes);
-        const end = start + microIntervalMinutes;
-        if (end <= item.drawnTop || start >= item.drawnBottom) continue;
-        const from = Math.max(start, item.drawnTop);
-        const to = Math.min(end, item.drawnBottom);
-        list.push({ top: (from - item.drawnTop) / span * 100, height: (to - from) / span * 100, color: source.colorMode === "productivity" ? PRODUCTIVITY_COLORS[block.productivity] : CATEGORY_COLORS[block.category] });
-      }
-      ticks.set(item.event.id, list);
-    }
-    return ticks;
-  }, [items, microBlocks, microIntervalMinutes, source.startOfDayMinutes, source.colorMode]);
   const notes: LaneNotesProps = {
     items,
     interact,
@@ -276,7 +253,6 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
     naming: { chip: t("dashboard.today.laneNaming"), note: t("dashboard.today.laneNamingNote") },
     detail,
     phoneColumn,
-    microTicks,
   };
 
   return (

@@ -41,9 +41,6 @@ export type LaneItem = {
   readonly more?: number;
 };
 
-/** Preview: one chart bucket inside a card's mark, in percent of the card. */
-export type LaneMicroTick = { readonly top: number; readonly height: number; readonly color: string };
-
 export type LaneRange = { readonly start: number; readonly end: number };
 
 /** Pointing at an entry lights these ranges' cells; clicking it opens the activity card at openAt. */
@@ -71,8 +68,6 @@ export type LaneNotesProps = {
   readonly detail?: boolean;
   /** Dev-server preview: iPhone time in its own column beside the cards, at its full length (Timing's device columns). */
   readonly phoneColumn?: boolean;
-  /** Dev-server preview: the chart's buckets inside each card's colour mark, by event id. */
-  readonly microTicks?: ReadonlyMap<string, readonly LaneMicroTick[]>;
 };
 
 type CardStyle = CSSProperties & { "--event-tone": string; "--lane-content-offset"?: string };
@@ -223,7 +218,7 @@ function phoneNotePlaces(
 /** Each card sits at its exact time and is as tall as that time on the chart's scale; zoom
  *  changes only the density. Names wrap within that height rather than enlarging the card;
  *  only a card too short for one line is raised to it, where the lane has room (laneCardPlaces). */
-export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, icon, naming, detail = false, phoneColumn = false, microTicks }: LaneNotesProps) {
+export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, icon, naming, detail = false, phoneColumn = false }: LaneNotesProps) {
   const { effectiveLanguage, t } = useLocalization();
   const sorted = useMemo(() => byTime(items), [items]);
   const places = useMemo(() => laneCardPlaces(sorted, height), [sorted, height]);
@@ -259,11 +254,6 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
         data-work-label-origin={item.origin}
         data-naming={chip ? true : undefined}
         {...interact([rangeOf(item)], item.openMinute)}>
-        {microTicks?.get(item.event.id)?.length ? (
-          <span className="your-day-micro" aria-hidden="true">
-            {microTicks.get(item.event.id)!.map((tick, index) => <i key={index} style={{ top: tick.top + "%", height: tick.height + "%", background: tick.color }} />)}
-          </span>
-        ) : null}
         <span className="your-day-notes__line">
           {icon(item, "your-day-icon")}
           <span className={nameClass(item)}

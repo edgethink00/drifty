@@ -96,21 +96,8 @@
 .your-day-rows--strip .flow-chart-minutes__track { visibility: hidden; }
 .your-day-rows--strip .flow-chart-now-marker__label { display: none; }
 
-/* k6: k4 with the chart's grain inside each card. The colour mark becomes a
-   thin strip of the card's own minutes, so a short visit inside a long block
-   shows as a tick of its colour. */
-.your-day-rows--timeline-k6 .your-day-lane .your-day-anchored-card:has(.your-day-micro) { background-image: none; padding-left: 16px; }
-.your-day-micro {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 4px;
-  width: 5px;
-  overflow: hidden;
-  border-radius: calc(var(--radius-xs) / 3);
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-}
-.your-day-micro i { position: absolute; right: 0; left: 0; min-height: 2px; }
+/* k6 is k4 now: the chart's grain inside the cards was dropped (owner review
+   2026-12-07); the card keeps origin main's single colour mark. */
 
 /* Time axis variants on the k4/k6 timeline (owner review 2026-12-06),
    ?calendarAxis=t0…t5. t1 is k6 as it stands: hour lines and a dot. */

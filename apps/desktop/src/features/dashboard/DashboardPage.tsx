@@ -419,8 +419,6 @@ export function DashboardPage({
         onOpenMinute={openYourDayMinute}
         detail={PREVIEW_DAY_LAYOUT === "k2"}
         phoneColumn={PREVIEW_DAY_LAYOUT === "k4" || PREVIEW_DAY_LAYOUT === "k6"}
-        microBlocks={PREVIEW_DAY_LAYOUT === "k6" ? flowBlocks : undefined}
-        microIntervalMinutes={YOUR_DAY_FLOW_INTERVAL_MINUTES}
       />
     ),
     // Earlier records do not change whether this computer is recording now.
