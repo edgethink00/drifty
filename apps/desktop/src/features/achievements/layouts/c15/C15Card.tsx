@@ -148,7 +148,39 @@ function AppSingle({ arrival, titleId }: { readonly arrival: AppStepArrival; rea
         <AppMedal hours={arrival.hours} className="c15-medal c15-card__hero" />
       </div>
       <AppStory arrival={arrival} titleId={titleId} level="single" />
+      <AppNextStep arrival={arrival} />
     </>
+  );
+}
+
+/**
+ * The app's next step of focus, as an achievement's card points at its next
+ * step: the step's medal and name, focus so far over it and what is left.
+ * Focus with an app only adds up, so what is left really is left. None past
+ * the last step.
+ */
+function AppNextStep({ arrival }: { readonly arrival: AppStepArrival }) {
+  const { effectiveLanguage, t } = useLocalization();
+  const { item } = arrival;
+  const next = item.next;
+  if (!next) return null;
+  const target = next * 3600;
+  const left = Math.max(0, target - item.totalSeconds);
+  return (
+    <section className="c15-card__next" aria-label={t("achievements.c15.card.next")} data-next-app-step={next}>
+      <AppMedal hours={next} small className="c15-medal c15-card__next-medal" />
+      <span className="c15-card__next-text">
+        <span className="c15-card__next-head">
+          <span className="c15-card__next-label">{t("achievements.c15.card.next")}</span>
+          <span className="c15-card__next-name">{appMilestoneName(item, next, t, effectiveLanguage)}</span>
+        </span>
+        <span className="c15-card__next-bar" style={{ "--c15-bar-fill": appStepHex(next) } as CSSProperties} aria-hidden="true"><span style={{ width: Math.round(Math.min(1, item.totalSeconds / target) * 100) + "%" }} /></span>
+        <span className="c15-card__next-ends">
+          <span className="c15-card__next-figure">{formatLocalizedCompactDurationFromSeconds(item.totalSeconds, effectiveLanguage)} / {tierLabel(next, effectiveLanguage)}</span>
+          <span className="c15-card__next-left">{t("achievements.left", { amount: formatLocalizedCompactDurationFromSeconds(left, effectiveLanguage) })}</span>
+        </span>
+      </span>
+    </section>
   );
 }
 

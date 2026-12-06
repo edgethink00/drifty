@@ -7,6 +7,7 @@ import { buildAchievementItems, type AchievementsSnapshot } from "./useAchieveme
 import { AchievementsPanel } from "./AchievementsPanel";
 import { AchievementUnlockDialog } from "./AchievementUnlockDialog";
 import { REVIEW_APP_MILESTONES } from "./appMilestoneReview";
+import { appMilestoneItem } from "./appMilestones";
 
 // These describe the production layout (c15): goals under way with their bars, then a medal grid, each opening its own popup.
 
@@ -172,5 +173,19 @@ describe("AchievementUnlockDialog", () => {
     render(<AchievementUnlockDialog items={[]} apps={[{ item: app, hours: app.tier! }]} firstLook={false} onClose={vi.fn()} onView={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
     expect(screen.getByRole("button", { name: "View achievements" })).toBeTruthy();
+  });
+
+  it("points an app's new step at its next one, with the focus so far and what is left, and at none past the last", () => {
+    const xcode = appMilestoneItem({ key: "xcode", label: "Xcode", appName: "Xcode", bundleId: "com.apple.dt.Xcode", domain: null }, 612 * 3600);
+    const { unmount } = render(<AchievementUnlockDialog items={[]} apps={[{ item: xcode, hours: 500 }]} firstLook={false} onClose={vi.fn()} onView={vi.fn()} />);
+    const next = screen.getByRole("region", { name: "Next" });
+    expect(next.getAttribute("data-next-app-step")).toBe("1000");
+    expect(next.textContent).toContain("1000h focused in Xcode");
+    expect(next.textContent).toContain("612h / 1000h");
+    expect(next.textContent).toContain("388h to go");
+    unmount();
+    const done = appMilestoneItem(xcode.source, 1003 * 3600);
+    render(<AchievementUnlockDialog items={[]} apps={[{ item: done, hours: 1000 }]} firstLook={false} onClose={vi.fn()} onView={vi.fn()} />);
+    expect(screen.queryByRole("region", { name: "Next" })).toBeNull();
   });
 });
