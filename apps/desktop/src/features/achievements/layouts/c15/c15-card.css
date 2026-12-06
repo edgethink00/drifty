@@ -189,7 +189,9 @@
   text-decoration-color: currentColor;
 }
 
-/* The next step up: its medal, name and how far along, in one quiet panel under the story. */
+/* The next step up: its medal, name and how far along, in one quiet filled block
+   under the story. No outline, as the card has none; the fill keeps the medal's
+   light from showing through the panel, so it reads apart from the celebration. */
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__next {
   display: grid;
   grid-template-columns: 2.75rem minmax(0, 1fr);
@@ -197,8 +199,9 @@
   align-items: center;
   margin: var(--space-4) 0 0;
   padding: var(--space-3);
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius-lg, 12px);
+  background: color-mix(in srgb, var(--text) 5%, var(--surface));
   text-align: left;
   animation: c15-enter 240ms var(--ease-out-quart) 300ms both;
 }
