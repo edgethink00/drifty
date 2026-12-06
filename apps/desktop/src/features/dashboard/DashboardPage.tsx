@@ -70,13 +70,14 @@ const PREVIEW_DAY_LAYOUT = import.meta.env.DEV && typeof window !== "undefined"
 const PREVIEW_DAY_AXIS = import.meta.env.DEV && typeof window !== "undefined"
   ? new URLSearchParams(window.location.search).get("calendarAxis") ?? "t2"
   : null;
-// ?calendarHead=h0…h5 and ?calendarTick=a0…a4: the device column heads and
-// how the hour labels meet the hour lines (owner review 2026-12-06).
+// ?calendarHead=b0…b6: how the device columns are told apart (owner review
+// 2026-12-06: icon and name only, left on each column, no total).
+// ?calendarTick=a0…a4: how the hour labels meet the hour lines; the owner chose a1.
 const PREVIEW_DAY_HEAD = import.meta.env.DEV && typeof window !== "undefined"
-  ? new URLSearchParams(window.location.search).get("calendarHead") ?? "h0"
-  : "h0";
+  ? new URLSearchParams(window.location.search).get("calendarHead") ?? "b0"
+  : "b0";
 const PREVIEW_DAY_TICK = import.meta.env.DEV && typeof window !== "undefined"
-  ? new URLSearchParams(window.location.search).get("calendarTick")
+  ? new URLSearchParams(window.location.search).get("calendarTick") ?? "a1"
   : null;
 
 function PreviewDeviceGlyph({ kind }: { readonly kind: "mac" | "phone" }) {
@@ -85,14 +86,9 @@ function PreviewDeviceGlyph({ kind }: { readonly kind: "mac" | "phone" }) {
     : <svg className="your-day-device-glyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M7 12.4h2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>;
 }
 
-/** Preview: one device column's head in the chosen form. */
-function PreviewDeviceHead({ kind, total }: { readonly kind: "mac" | "phone"; readonly total: string }) {
-  const name = kind === "mac" ? "Mac" : "iPhone";
-  if (PREVIEW_DAY_HEAD === "h1") return <span className="flow-compact-split-chart__head your-day-device-head"><span className="label-mono">{name}</span><strong>{total}</strong></span>;
-  if (PREVIEW_DAY_HEAD === "h2") return <span className="your-day-device-head" aria-label={name}><PreviewDeviceGlyph kind={kind} /><b>{total}</b></span>;
-  if (PREVIEW_DAY_HEAD === "h3") return <span className="your-day-device-head flow-chart-legend__parent flow-chart-legend__parent--tone">{kind === "phone" ? <span className="flow-phone-swatch" aria-hidden="true" /> : <PreviewDeviceGlyph kind="mac" />}<span>{name}</span><b>{total}</b></span>;
-  if (PREVIEW_DAY_HEAD === "h4") return <span className="your-day-device-head"><span>{name}</span><b>{total}</b></span>;
-  return <span className="your-day-device-head">{name} <b>{total}</b></span>;
+/** Preview: one device column's head, its icon and name. */
+function PreviewDeviceHead({ kind }: { readonly kind: "mac" | "phone" }) {
+  return <span className={"your-day-device-head your-day-device-head--" + kind}><PreviewDeviceGlyph kind={kind} /><span>{kind === "mac" ? "Mac" : "iPhone"}</span></span>;
 }
 
 type DashboardPageProps = {
@@ -387,8 +383,8 @@ export function DashboardPage({
   const yourDayRowAside: FlowChartRowAside | undefined = yourDayRows ? {
     header: PREVIEW_DAY_LAYOUT === "k4" || PREVIEW_DAY_LAYOUT === "k6" ? (
       <span className="your-day-device-heads">
-        <PreviewDeviceHead kind="mac" total={formatLocalizedDuration(totalSeconds, effectiveLanguage)} />
-        <PreviewDeviceHead kind="phone" total={formatLocalizedDuration((phoneTimeBlocks ?? []).reduce((sum, block) => sum + block.minutes, 0) * 60, effectiveLanguage)} />
+        <PreviewDeviceHead kind="mac" />
+        <PreviewDeviceHead kind="phone" />
       </span>
     ) : <YourDayLaneTitle />,
     overlay: (phoneCellsByMinute) => (
