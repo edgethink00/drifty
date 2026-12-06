@@ -1,0 +1,125 @@
+/* A drawn macOS notification banner (option C's picture, the stand-in permission window). */
+.reach-banner {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  width: 300px;
+  padding: 11px 13px 12px 11px;
+  border: 0.5px solid rgba(0, 0, 0, 0.12); /* token-exempt: macOS material, not Drifty chrome */
+  border-radius: 16px;
+  background: rgba(246, 246, 246, 0.86); /* token-exempt: macOS light notification material */
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.08); /* token-exempt */
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  color: #1d1d1f; /* token-exempt: macOS label color */
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-ui, system-ui), sans-serif;
+  text-align: left;
+  transition: opacity 180ms ease-out, filter 180ms ease-out;
+}
+.reach-banner[data-dimmed] { opacity: 0.38; filter: grayscale(1); }
+.reach-banner__icon { width: 32px; height: 32px; border-radius: 7px; } /* token-exempt: drawing of a macOS notification, sized like macOS */
+.reach-banner__copy { display: grid; gap: 2px; min-width: 0; }
+.reach-banner__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 1.3; } /* token-exempt: drawing of a macOS notification, sized like macOS */
+.reach-banner__head strong { font-weight: 600; min-width: 0; }
+.reach-banner__time { flex: none; color: rgba(0, 0, 0, 0.45); font-size: 11.5px; } /* token-exempt: drawing of a macOS notification, sized like macOS */
+.reach-banner__clock { white-space: nowrap; }
+.reach-banner__body { font-size: 12.5px; line-height: 1.35; color: rgba(0, 0, 0, 0.78); word-break: keep-all; overflow-wrap: anywhere; } /* token-exempt: drawing of a macOS notification, sized like macOS */
+
+/* Option C: the banner arrives over the intro's last picture, in the top-right like macOS. */
+.guide-evening-banner {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 2;
+  width: min(300px, calc(100% - 36px));
+  animation: reach-banner-enter 420ms cubic-bezier(.2, .8, .2, 1) 260ms both;
+}
+@keyframes reach-banner-enter {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .guide-evening-banner { animation: none; } }
+
+/* Option C: the switch under the last card's copy. */
+.guide-evening {
+  display: grid;
+  gap: 2px;
+  margin-top: 14px;
+  padding: 9px 12px 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.guide-evening__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--text-sm); font-weight: 500; }
+.guide-evening__note { color: var(--text-muted); font-size: var(--text-xs); line-height: 1.45; }
+
+/* Development review: the stand-in permission window and its label. */
+.reach-prompt-layer {
+  position: fixed;
+  top: 10px;
+  right: 12px;
+  z-index: 2147483000;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  animation: reach-banner-enter 300ms ease-out both;
+}
+.reach-prompt__tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62); /* token-exempt: review label */
+  color: white;
+  font-size: 11px; /* token-exempt: drawing of a macOS notification, sized like macOS */
+}
+.reach-prompt {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 372px;
+  padding: 11px 0 11px 11px;
+  border: 0.5px solid rgba(0, 0, 0, 0.12); /* token-exempt */
+  border-radius: 16px; /* token-exempt: drawing of a macOS notification, sized like macOS */
+  background: rgba(246, 246, 246, 0.92); /* token-exempt */
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22); /* token-exempt */
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  color: #1d1d1f; /* token-exempt: drawing of a macOS notification, sized like macOS */
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-ui, system-ui), sans-serif;
+}
+.reach-prompt__copy { display: grid; gap: 2px; font-size: 12.5px; line-height: 1.35; } /* token-exempt: drawing of a macOS notification, sized like macOS */
+.reach-prompt__copy strong { font-size: 13px; font-weight: 600; } /* token-exempt: drawing of a macOS notification, sized like macOS */
+.reach-prompt__copy span { color: rgba(0, 0, 0, 0.72); } /* token-exempt */
+.reach-prompt__actions { display: grid; align-self: stretch; border-left: 0.5px solid rgba(0, 0, 0, 0.14); } /* token-exempt */
+.reach-prompt__actions button {
+  min-width: 92px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: #1d1d1f; /* token-exempt: drawing of a macOS notification, sized like macOS */
+  font: inherit;
+  font-size: 12.5px; /* token-exempt: drawing of a macOS notification, sized like macOS */
+  font-weight: 500;
+  cursor: pointer;
+}
+.reach-prompt__actions button + button { border-top: 0.5px solid rgba(0, 0, 0, 0.14); } /* token-exempt */
+.reach-prompt__actions button:hover { background: rgba(0, 0, 0, 0.05); } /* token-exempt */
+
+/* Option D: the refused review's corner card, in the GitHub star card's frame. */
+.reach-missed__label { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; color: var(--text-muted); font-size: var(--text-2xs); }
+/* The quoted notification sits flat inside the card: the card already floats. */
+.reach-missed__banner {
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px 10px 9px;
+  border-radius: 12px; /* token-exempt: drawing of a macOS notification, sized like macOS */
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); /* token-exempt */
+}
+.reach-missed__banner .reach-banner__icon { width: 28px; height: 28px; }
+.reach-missed__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.reach-missed__bell { width: 12px; height: 12px; flex: none; }
+.reach-missed__note { margin-top: 6px; color: var(--text-muted); font-size: var(--text-2xs); line-height: 1.45; text-wrap: pretty; }
+.reach-missed__on { display: inline-flex; align-items: center; gap: 6px; }
+.reach-missed__on .reach-missed__bell { color: var(--focus, currentColor); }

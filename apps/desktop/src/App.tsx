@@ -255,7 +255,7 @@ import { resolveFirstDayTargetDay, useFirstDayPreparation } from "./features/onb
 import { FIRST_RUN_BROWSER_HISTORY_LOOKBACK_DAYS } from "./lib/browserHistoryImportWindow";
 import { readFirstDayCloudBacklog, resumeFirstDayCloudBacklog, updateFirstDayCloudBacklog } from "./features/onboarding/firstDayCloudBacklog";
 import { useIntroReviewOverrides } from "./features/onboarding/introReviewOverrides";
-import { PostOnboardingSidebarGuide, type GuideDecision } from "./features/onboarding/PostOnboardingSidebarGuideOverlay";
+import { PostOnboardingSidebarGuide, type GuideDecision, type GuideEvening } from "./features/onboarding/PostOnboardingSidebarGuideOverlay";
 import { isPostOnboardingGuideLastStep, isPostOnboardingSidebarGuideReviewEnabled, POST_ONBOARDING_SIDEBAR_GUIDE_STEPS, postOnboardingStorySteps } from "./features/onboarding/postOnboardingSidebarGuide";
 import { usePostOnboardingSidebarGuide } from "./features/onboarding/usePostOnboardingSidebarGuide";
 import type { WatcherPeekEvent, WatcherPeekResponse } from "./features/companion/watcherPeekTypes";
@@ -496,7 +496,15 @@ import {
   endOfDayReviewValueToMinute,
   resolveInitialEndOfDayReviewMinute,
 } from "./features/companion/endOfDayReviewSchedule";
-import { reportDayReviewNotificationOpened, sendDayReviewNotification } from "./features/companion/dayReviewNotification";
+import { buildDayReviewNotification, reportDayReviewNotificationOpened, sendDayReviewNotification } from "./features/companion/dayReviewNotification";
+import {
+  isMissedReviewCardDone, markMissedReviewCardDone, missedReviewCardDue, notificationAskPlacement, readMissedDayReview,
+  recordMissedDayReview, useNotificationPermission, type MissedDayReview,
+} from "./features/notification-reach/notificationReach";
+import { eveningTimeLabel } from "./features/notification-reach/notificationReachCopy";
+import { introEveningBanner } from "./features/notification-reach/introEvening";
+import { MissedReviewCard } from "./features/notification-reach/MissedReviewCard";
+import { NotificationPermissionPreviewAlert } from "./features/notification-reach/NotificationPermissionPreviewAlert";
 import { listenForNativeNotificationOpened } from "./lib/api/nativeNotificationClient";
 import {
   acknowledgeDayReview,
@@ -2497,6 +2505,29 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     }
     advancePostOnboardingSidebarGuide();
   }, [advancePostOnboardingSidebarGuide, introSequence, postOnboardingSidebarGuideSkipped, postOnboardingSidebarGuideStep, reportIntroEnd]);
+  /* Option C (review 2026-12-06): the intro's last card asks for macOS notifications for the evening
+     summary, only while macOS has not asked yet. Finish with the switch on shows macOS's question
+     over the card; off turns the evening summary off instead of leaving a question for 8 PM. */
+  const notificationPermission = useNotificationPermission();
+  const { request: requestNotificationPermission } = notificationPermission;
+  const [introEveningOn, setIntroEveningOn] = useState(true);
+  const introEvening = useMemo<GuideEvening | undefined>(() => {
+    if (notificationAskPlacement() !== "intro" || introHostPlatform === "windows" || !dayReviewEnabled) return undefined;
+    if (notificationPermission.authorization !== "notDetermined") return undefined;
+    return {
+      on: introEveningOn,
+      onChange: setIntroEveningOn,
+      timeLabel: eveningTimeLabel(endOfDayReviewMinute, localization.effectiveLanguage),
+      banner: introEveningBanner(introStory.recap ?? null, localization.effectiveLanguage),
+    };
+  }, [dayReviewEnabled, endOfDayReviewMinute, introEveningOn, introHostPlatform, introStory.recap, localization.effectiveLanguage, notificationPermission.authorization]);
+  const advanceIntroWithEvening = useCallback(() => {
+    const last = postOnboardingSidebarGuideStep !== null
+      && isPostOnboardingGuideLastStep(postOnboardingSidebarGuideStep, introSequence, postOnboardingSidebarGuideSkipped);
+    if (!last || !introEvening || postOnboardingSidebarGuideStep !== "handoff") { advanceIntro(); return; }
+    if (!introEvening.on) { setDayReviewEnabled(false); advanceIntro(); return; }
+    void requestNotificationPermission().finally(advanceIntro);
+  }, [advanceIntro, introEvening, introSequence, postOnboardingSidebarGuideSkipped, postOnboardingSidebarGuideStep, requestNotificationPermission, setDayReviewEnabled]);
   const dismissIntro = useCallback(() => {
     reportIntroEnd("dismissed");
     dismissPostOnboardingSidebarGuide();
@@ -9170,6 +9201,27 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   useEffect(() => {
     if (githubStarCardReady && githubStar.availability) setGitHubStarCardAvailability((current) => current ?? githubStar.availability);
   }, [githubStar.availability, githubStarCardReady]);
+  /* Option D (review 2026-12-06): an evening review macOS refused, shown once in the same corner on the
+     next quiet visit to the main window, with the way to turn notifications on. Never beside the star card. */
+  const [missedDayReview, setMissedDayReview] = useState<MissedDayReview | null>(readMissedDayReview);
+  const [missedReviewDone, setMissedReviewDone] = useState(isMissedReviewCardDone);
+  const [missedReviewCardShown, setMissedReviewCardShown] = useState<MissedDayReview | null>(null);
+  const missedReviewCardReady = missedReviewCardDue({
+    review: missedDayReview,
+    authorization: notificationPermission.authorization,
+    dayReviewEnabled,
+    done: missedReviewDone,
+    now: new Date(),
+  }) && !isSettingsTab && !updateDialogBlocked && visibleUpdate === null && !preparingFirstDay && !automaticSheetShownThisLaunch
+    && !postOnboardingSidebarGuideActive && !(githubStarCardAvailability && !githubStarCardClosed);
+  useEffect(() => {
+    if (missedReviewCardReady) setMissedReviewCardShown((current) => current ?? missedDayReview);
+  }, [missedDayReview, missedReviewCardReady]);
+  const closeMissedReviewCard = useCallback(() => {
+    markMissedReviewCardDone();
+    setMissedReviewDone(true);
+    setMissedReviewCardShown(null);
+  }, []);
 
   const activeSlots = dayField.filter((slot) => slot.totalSeconds > 0);
   const activeHours = Array.from(new Set(activeSlots.map((slot) => slot.hour)));
@@ -9314,7 +9366,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     const delivery = await sendDayReviewNotification(deliveredEvent, companionLanguage, request.commitPresentation);
     if (delivery === "cancelled") return "cancelled";
     if (delivery === "sent") return "displayed";
-    if (delivery === "denied") return "dropped_surface_disabled";
+    if (delivery === "denied") {
+      // Option D: keep what tonight's notification would have said, for the main window's corner.
+      recordMissedDayReview(request.day, buildDayReviewNotification(deliveredEvent, companionLanguage));
+      setMissedDayReview(readMissedDayReview());
+      return "dropped_surface_disabled";
+    }
     return "failed";
   }, [buildEndOfDayReviewEvent, companionLanguage, isPolicySignedIn, isSupabaseConfigured, loadPreviousReviewDaySegments, startOfDayMinutes, waitForDailyLeaderboardCheckpoint]);
 
@@ -12134,6 +12191,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               showGoogleSignIn={authModalShowsGoogle}
             />
           ) : onboardingModal}
+          {import.meta.env.DEV ? <NotificationPermissionPreviewAlert /> : null}
           <ModalPresence>{authModalOpen && !promoAuthOnboardingOpen ? (
             <AuthModal intent={authModalIntent} onClose={handleCloseAuthModal} showGoogleSignIn={authModalShowsGoogle} />
           ) : null}</ModalPresence>
@@ -12601,7 +12659,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         sequence={introSequence}
         recap={introStory.recap}
         decision={introDecision}
-        onAdvance={advanceIntro}
+        evening={introEvening}
+        onAdvance={advanceIntroWithEvening}
         onBack={retreatPostOnboardingSidebarGuide}
         onDismiss={dismissIntro}
         onSkip={skipIntro}
@@ -13634,6 +13693,17 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           onShown={markGitHubStarCornerShown}
         />
       ) : null}
+      {missedReviewCardShown && !isSettingsTab ? (
+        <MissedReviewCard
+          review={missedReviewCardShown}
+          authorization={notificationPermission.authorization}
+          reviewTimeLabel={eveningTimeLabel(endOfDayReviewMinute, localization.effectiveLanguage)}
+          onTurnOn={notificationPermission.openSettings}
+          onDismiss={closeMissedReviewCard}
+          onClose={closeMissedReviewCard}
+        />
+      ) : null}
+      {import.meta.env.DEV ? <NotificationPermissionPreviewAlert /> : null}
       <ModalPresence>{phoneAppQrPhase !== "ended" ? (
         <PhoneAppQrDialog
           phase={phoneAppQrPhase}

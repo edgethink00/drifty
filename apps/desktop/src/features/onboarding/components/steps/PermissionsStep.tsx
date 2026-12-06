@@ -7,6 +7,9 @@ import { openSystemSettingsPane } from "../../../../lib/api/systemSettingsClient
 import { useAccessibilityPaneIsDeviceControl } from "../../../../lib/api/accessibilityPaneName";
 import { ScreenRecordingOnboardingContext, type ScreenRecordingOnboardingChoice } from "../../../screen-context/ScreenRecordingOnboardingContext";
 import { isMacScreenRecording, replayAppNames, requestScreenRecordingPermission, useScreenRecording } from "../../../screen-context/useScreenRecording";
+import { notificationAskPlacement, useNotificationPermission } from "../../../notification-reach/notificationReach";
+import { eveningTimeLabel, notificationReachCopy } from "../../../notification-reach/notificationReachCopy";
+import { resolveInitialEndOfDayReviewMinute } from "../../../companion/endOfDayReviewSchedule";
 
 export function PermissionsStep({ flow }: { readonly flow: OnboardingFlow }) {
   const { t } = useLocalization();
@@ -61,6 +64,9 @@ export function PermissionsStep({ flow }: { readonly flow: OnboardingFlow }) {
             onClick={() => void flow.handleNotificationPermissionClick()}
           />
         )}
+        {/* Option B (review 2026-12-06): on macOS the row now asks macOS itself, through
+            UNUserNotificationCenter, so it can say what was answered. */}
+        {flow.accessibilityRequired && notificationAskPlacement() === "onboarding" ? <MacNotificationRow /> : null}
         {safariHistory.show ? (
           <PermissionRow
             icon="safari"
@@ -123,6 +129,37 @@ function ScreenRecordingRow({ choice }: { readonly choice: ScreenRecordingOnboar
       busy={busy}
       actionLabel={mac ? t("onboarding.permissions.allowInSettings") : t("screenRecording.permission.turnOn")}
       onClick={!mac ? choice.choose : denied ? openSettings : allow}
+    />
+  );
+}
+
+/**
+ * Option B: macOS notifications in setup. Allow asks macOS in place (no System Settings detour, unlike
+ * the other macOS rows), names the evening summary it is for, and after a refusal points to Settings,
+ * the only place macOS lets the person change the answer.
+ */
+function MacNotificationRow() {
+  const { effectiveLanguage } = useLocalization();
+  const copy = notificationReachCopy(effectiveLanguage);
+  const { authorization, request, openSettings } = useNotificationPermission();
+  const [busy, setBusy] = useState(false);
+  if (authorization === "unavailable") return null;
+  const denied = authorization === "denied";
+  const time = eveningTimeLabel(resolveInitialEndOfDayReviewMinute(), effectiveLanguage);
+  return (
+    <PermissionRow
+      icon="notifications"
+      title={copy.permissionRowTitle}
+      description={denied ? copy.permissionRowDenied : copy.permissionRowDescription(time)}
+      priority="recommended"
+      done={authorization === "authorized"}
+      disabled={busy || authorization === null}
+      busy={busy}
+      actionLabel={denied ? copy.allowInSettings : copy.allow}
+      onClick={denied ? openSettings : () => {
+        setBusy(true);
+        void request().finally(() => setBusy(false));
+      }}
     />
   );
 }

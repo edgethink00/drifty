@@ -24,6 +24,8 @@ import { storyKindsList } from "./storyCategories";
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedTimeLabel, localeForDisplayLanguage } from "../../lib/formatting";
 import "./post-onboarding-sidebar-guide.css";
 import type { AutoCloseMode } from "../focus-session/focusSession";
+import { NotificationBannerMock } from "../notification-reach/NotificationBannerMock";
+import { notificationReachCopy } from "../notification-reach/notificationReachCopy";
 
 /**
  * The intro's drift decision, the same two independent choices the first-run setup used to offer:
@@ -44,6 +46,20 @@ const DECISION_MODES: readonly { readonly value: AutoCloseMode; readonly label: 
   { value: "off", label: "autoClose.mode.off", description: "autoClose.intro.off" },
 ];
 
+/**
+ * Option C (review 2026-12-06): the last card shows the evening notification in the person's own
+ * numbers, with one switch. Finish with it on asks macOS; off turns the evening summary off, so macOS
+ * never asks out of nowhere at the review time.
+ */
+export type GuideEvening = {
+  readonly on: boolean;
+  readonly onChange: (on: boolean) => void;
+  /** "저녁 8시" / "8 PM". */
+  readonly timeLabel: string;
+  /** The notification as it would read for the day the story told. */
+  readonly banner: { readonly title: string; readonly body: string };
+};
+
 type GuideProps = {
   /** The cards in order; the story sequence opens on the user's own first day. */
   readonly sequence?: PostOnboardingGuideSequence;
@@ -51,6 +67,8 @@ type GuideProps = {
   readonly recap?: FirstDayRecap | null;
   /** The drift decision card's live choice. Without it the card stays the Automatic close explainer. */
   readonly decision?: GuideDecision;
+  /** Option C: the last card's evening summary switch. */
+  readonly evening?: GuideEvening;
   readonly onAdvance: () => void;
   readonly onBack: () => void;
   readonly onDismiss: () => void;
@@ -250,8 +268,8 @@ function DecisionControls({ decision, shownMode, active, onChooseMode, petName =
 
 
 function GuideCopy({
-  step, hostPlatform, active = false, recap, decision, shownMode, onChooseMode, petName, greetSignal, onRequestNaming,
-}: Pick<GuideProps, "hostPlatform" | "recap" | "decision"> & {
+  step, hostPlatform, active = false, recap, decision, evening, shownMode, onChooseMode, petName, greetSignal, onRequestNaming,
+}: Pick<GuideProps, "hostPlatform" | "recap" | "decision" | "evening"> & {
   readonly step: PostOnboardingSidebarGuideStep;
   readonly active?: boolean;
   readonly shownMode?: AutoCloseMode;
@@ -271,6 +289,20 @@ function GuideCopy({
     </>;
   }
   const copy = cardCopy(step, hostPlatform === "windows");
+  if (step === "handoff" && evening) {
+    const reach = notificationReachCopy(effectiveLanguage);
+    return <>
+      <h2 id={titleId}><GuidePhrases text={t(copy.title)} language={effectiveLanguage} /></h2>
+      <p id={active ? "post-onboarding-sidebar-guide-body" : undefined}><GuidePhrases text={reach.introBody(evening.timeLabel)} language={effectiveLanguage} /></p>
+      <div className="guide-evening">
+        <div className="guide-evening__row">
+          <span>{reach.introToggle}</span>
+          <Toggle checked={evening.on} onChange={evening.onChange} ariaLabel={reach.introToggle} />
+        </div>
+        <span className="guide-evening__note">{evening.on ? reach.introToggleOn : reach.introToggleOff}</span>
+      </div>
+    </>;
+  }
   const text = storyText(step, recap, t, effectiveLanguage) ?? { title: t(copy.title), body: t(copy.body) };
   return <>
     <h2 id={titleId}><GuidePhrases text={text.title} language={effectiveLanguage} /></h2>
@@ -318,7 +350,7 @@ export function PostOnboardingSidebarGuide({
 
 function GuideLayer({
   step, exiting, onAdvance, onBack, onDismiss, onSkip, skipped = false, skippedFrom = null, hostPlatform = "macos", theme = "light",
-  sequence = POST_ONBOARDING_SIDEBAR_GUIDE_STEPS, recap = null, decision,
+  sequence = POST_ONBOARDING_SIDEBAR_GUIDE_STEPS, recap = null, decision, evening,
 }: GuideProps & { readonly step: PostOnboardingSidebarGuideStep; readonly exiting: boolean }) {
   const { t } = useLocalization();
   const [confirmingMode, setConfirmingMode] = useState<AutoCloseMode | null>(null);
@@ -415,12 +447,12 @@ function GuideLayer({
           </div>);
   const copy = (<div ref={copyRef} className="post-onboarding-sidebar-guide__copy" data-overflow={copyOverflow} role="status" aria-live="polite" aria-atomic="true">
             <div className="post-onboarding-sidebar-guide__copy-inner" key={step}>
-              <GuideCopy step={step} hostPlatform={hostPlatform} recap={recap} decision={decision}
+              <GuideCopy step={step} hostPlatform={hostPlatform} recap={recap} decision={decision} evening={evening}
                 shownMode={shownMode} onChooseMode={chooseMode} active
                 petName={petName} greetSignal={greetSignal} onRequestNaming={() => setNamingOpen(true)} />
             </div>
             {transition.previous && <div className="post-onboarding-sidebar-guide__copy-previous" key={`previous-${transition.previous}`} aria-hidden="true" ref={keepPageInert}>
-              <GuideCopy step={transition.previous} hostPlatform={hostPlatform} recap={recap} decision={decision} shownMode={shownMode} petName={petName} />
+              <GuideCopy step={transition.previous} hostPlatform={hostPlatform} recap={recap} decision={decision} evening={evening} shownMode={shownMode} petName={petName} />
             </div>}
           </div>);
   const actions = (<div className="post-onboarding-sidebar-guide__actions">
@@ -444,6 +476,10 @@ function GuideLayer({
   const visual = (<div className="post-onboarding-sidebar-guide__visual">
           <div className="post-onboarding-sidebar-guide__visual-page" key={step}>
             {illustration(step)}
+            {step === "handoff" && evening ? (
+              <NotificationBannerMock className="guide-evening-banner" title={evening.banner.title} body={evening.banner.body}
+                time={evening.timeLabel} dimmed={!evening.on} />
+            ) : null}
           </div>
           {transition.previous && <div className="post-onboarding-sidebar-guide__visual-page post-onboarding-sidebar-guide__visual-page--previous" key={`previous-${transition.previous}`} aria-hidden="true" ref={keepPageInert}>
             {illustration(transition.previous, true)}
