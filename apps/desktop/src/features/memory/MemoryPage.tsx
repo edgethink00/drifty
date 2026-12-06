@@ -565,7 +565,8 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
               {currentStatus?.supported && !enabled ? <button type="button" className="work-memory-link" onClick={onOpenSettings}>{copy.turnOn}</button> : null}
             </p>
           ) : null}
-          <button type="button" className="work-memory-rail__foot-item" aria-pressed={managing} disabled={idle} onClick={() => setManaging((value) => !value)}><Icon name="manage" size={16} />{copy.manage}</button>
+          {/* Manage is a place like the views: choosing a view or an entry leaves it, pressing it again stays. */}
+          <button type="button" className="work-memory-rail__foot-item" aria-current={managing ? "page" : undefined} disabled={idle} onClick={() => setManaging(true)}><Icon name="manage" size={16} />{copy.manage}</button>
           <button type="button" className="work-memory-rail__foot-item" onClick={onOpenSettings}><Icon name="sliders" size={16} />{copy.settings}</button>
         </div>
       </aside>
