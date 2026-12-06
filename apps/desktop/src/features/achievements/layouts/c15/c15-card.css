@@ -184,16 +184,6 @@
   color: var(--text-faint, var(--text-soft));
 }
 
-/* Several name how many arrived, on the close button's row. */
-:where(.achievement-unlock[data-layout="c15"]) .c15-card__eyebrow {
-  margin: 0;
-  color: var(--c15-gold);
-  font-size: var(--type-caption-size);
-  font-weight: 600;
-  line-height: var(--modal-close-size);
-  animation: c15-enter 220ms var(--ease-out-quart) 0ms both;
-}
-
 /* The next step up: its medal, name and how far along, in one quiet panel under the story. */
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__next {
   display: grid;
@@ -274,13 +264,13 @@
   --c15-lead-medal: 8.5rem;
   --c15-glow-r: 200px;
   --c15-glow-x: calc(var(--modal-shell-inset) + var(--c15-lead-medal) / 2);
-  /* The medal is centred in the row, under its 4px top padding. */
-  --c15-glow-y: calc(50% + 2px);
+  /* The medal is centred in the row, under its top padding. */
+  --c15-glow-y: calc(50% + var(--space-2) / 2);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) var(--c15-row-fact, 4.75rem);
   column-gap: var(--space-4);
   align-items: center;
-  padding-top: var(--space-1);
+  padding-top: var(--space-2);
 }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__hero--lead {
@@ -458,7 +448,7 @@
 
 /* Reduced motion: nothing moves; each part fades in where it stands. */
 @media (prefers-reduced-motion: reduce) {
-  :where(.achievement-unlock[data-layout="c15"]) :is(.c15-card__hero, .c15-card__story, .c15-card__rows-label, .c15-cardrow, .c15-card__look, .c15-card__actions, .c15-card__eyebrow, .c15-card__next) {
+  :where(.achievement-unlock[data-layout="c15"]) :is(.c15-card__hero, .c15-card__story, .c15-card__rows-label, .c15-cardrow, .c15-card__look, .c15-card__actions, .c15-card__next) {
     animation: c15-fade 160ms linear both;
   }
 }
