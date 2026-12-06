@@ -70,12 +70,9 @@ const PREVIEW_DAY_LAYOUT = import.meta.env.DEV && typeof window !== "undefined"
 const PREVIEW_DAY_AXIS = import.meta.env.DEV && typeof window !== "undefined"
   ? new URLSearchParams(window.location.search).get("calendarAxis") ?? "t2"
   : null;
-// ?calendarHead=b0…b6: how the device columns are told apart (owner review
-// 2026-12-06: icon and name only, left on each column, no total).
+// Device column heads: icon and name in a filled badge at the left of each
+// column, no total (owner decision 2026-12-07, b2).
 // ?calendarTick=a0…a4: how the hour labels meet the hour lines; the owner chose a1.
-const PREVIEW_DAY_HEAD = import.meta.env.DEV && typeof window !== "undefined"
-  ? new URLSearchParams(window.location.search).get("calendarHead") ?? "b0"
-  : "b0";
 const PREVIEW_DAY_TICK = import.meta.env.DEV && typeof window !== "undefined"
   ? new URLSearchParams(window.location.search).get("calendarTick") ?? "a1"
   : null;
@@ -555,7 +552,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + " your-day-rows--head-" + PREVIEW_DAY_HEAD + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}

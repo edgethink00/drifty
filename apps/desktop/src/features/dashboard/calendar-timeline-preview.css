@@ -151,55 +151,17 @@
   background: repeating-linear-gradient(to bottom, var(--line-strong) 0 1px, transparent 1px 25%);
 }
 
-/* Device column heads (owner review 2026-12-06), ?calendarHead=b0…b6. Each
-   head is the device's icon and name at the left of its column, no total; the
-   variants change how the two columns are told apart. */
+/* Device column heads (owner decision 2026-12-07): the device's icon and name
+   in a filled badge at the left of its column, no total. */
 .your-day-device-heads { align-items: center; font-family: var(--font-ui); }
 .your-day-device-glyph { flex: none; width: 14px; height: 14px; color: var(--text-soft); }
-.your-day-device-head { display: inline-flex; align-items: center; gap: var(--space-1); justify-self: start; min-width: 0; color: var(--text-soft); font-size: var(--text-xs); font-weight: 500; }
+.your-day-device-head { display: inline-flex; align-items: center; gap: var(--space-1); justify-self: start; min-width: 0; padding: 0.14rem 0.5rem 0.14rem 0.4rem; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--text) 6%, var(--surface)); color: var(--text); font-size: var(--text-xs); font-weight: 500; }
 
-/* b1: an outlined badge, the legend chip's form. */
-.your-day-rows--head-b1 .your-day-device-head { padding: 0.12rem 0.5rem 0.12rem 0.4rem; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); }
-
-/* b2: a filled badge, no outline. */
-.your-day-rows--head-b2 .your-day-device-head { padding: 0.14rem 0.5rem 0.14rem 0.4rem; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--text) 6%, var(--surface)); color: var(--text); }
-
-/* b3, b5: each column is a faint panel down the whole day. */
-.your-day-rows:is(.your-day-rows--head-b3, .your-day-rows--head-b5) .your-day-lane::before,
-.your-day-rows:is(.your-day-rows--head-b3, .your-day-rows--head-b5) .your-day-lane::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--text) 3%, transparent);
-  pointer-events: none;
-}
-.your-day-rows:is(.your-day-rows--head-b3, .your-day-rows--head-b5) .your-day-lane::before { left: 0; right: calc(var(--your-day-phone-column) + var(--space-2)); }
-.your-day-rows:is(.your-day-rows--head-b3, .your-day-rows--head-b5) .your-day-lane::after { right: 0; width: var(--your-day-phone-column); }
-.your-day-rows--head-b3 .your-day-device-head { padding-left: var(--space-2); }
-
-/* b5: the head is a tab on top of its panel, like a folder. */
-.your-day-rows--head-b5 .your-day-device-heads { align-self: stretch; align-items: end; }
-.your-day-rows--head-b5 .your-day-device-head { justify-self: stretch; height: 100%; padding: 0 var(--space-2); border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: color-mix(in srgb, var(--text) 3%, transparent); }
-.your-day-rows--head-b5 .your-day-lane::before,
-.your-day-rows--head-b5 .your-day-lane::after { border-top-left-radius: 0; border-top-right-radius: 0; }
-.your-day-rows--head-b5 .flow-chart-row-aside--head { align-self: stretch; padding-top: 0; }
-
-/* b4: a rule between the columns down the whole day. */
-.your-day-rows--head-b4 .your-day-lane::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: calc(var(--your-day-phone-column) + var(--space-2) / 2);
-  border-left: 1px solid var(--line-strong);
-  pointer-events: none;
-}
-.your-day-rows--head-b4 .your-day-device-head--phone { margin-left: calc(var(--space-2) / 2 * -1); padding-left: calc(var(--space-2) / 2 + var(--space-1)); border-left: 1px solid var(--line-strong); }
-
-/* b6: a rule as wide as the column under each head. */
-.your-day-rows--head-b6 .your-day-device-head { justify-self: stretch; padding-bottom: var(--space-1); border-bottom: 1px solid var(--line-strong); }
+/* The first hour label sits on its line like the others: the scroll area gets
+   room above the first row instead of the label being dropped below it, which
+   made the first hour look shorter than the rest (owner review 2026-12-07). */
+.your-day-rows--timeline .flow-chart-scroll-area { padding-top: 0.375rem; }
+.your-day-rows--timeline .flow-chart-scroll-area .flow-chart-row--hour:first-child .flow-chart-row-label { transform: translateY(-50%); }
 
 /* How the hour labels meet the hour lines, ?calendarTick=a0…a4. a0 is now:
    a 3px dark tick in the rail, then a lighter line. */
