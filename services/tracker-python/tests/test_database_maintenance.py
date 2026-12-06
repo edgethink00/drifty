@@ -68,6 +68,23 @@ class DatabaseMaintenanceTests(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         self.assertEqual(results, [False])
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows keeps mapped files from being renamed or deleted")
+    def test_checked_file_can_be_replaced_and_removed_immediately(self) -> None:
+        # Recovery quarantines the source and rotation deletes old backups
+        # right after a check; the Windows prefetch must not still hold it.
+        database = TrackerDatabase(self.db_path)
+        self._insert_marker(database, "replace-after-check")
+        database.close()
+        moved = self.db_path.with_name("moved.sqlite3")
+        for _ in range(5):
+            self.assertTrue(quick_check_database(self.db_path))
+            os.replace(self.db_path, moved)
+            os.replace(moved, self.db_path)
+        self.assertTrue(quick_check_database(self.db_path))
+        for suffix in ("", "-wal", "-shm"):
+            Path(f"{self.db_path}{suffix}").unlink(missing_ok=True)
+        self.assertFalse(self.db_path.exists())
+
     def test_directory_at_database_path_is_preserved_without_bootstrapping(self) -> None:
         self.db_path.mkdir()
         marker = self.db_path / "preserved.txt"
