@@ -100,26 +100,11 @@ fn keeps_the_first_message_and_the_newest_turns_in_the_window() {
         .collect();
     let thread = Thread { app: "codex".into(), id: "t".into(), title: String::new(), folder: String::new(), host: "local".into(), turns };
     let since = epoch_seconds("2026-11-02T00:00:00Z").unwrap();
-    let kept = window(thread.clone(), since, None).expect("in window");
+    let kept = window(thread.clone(), since).expect("in window");
     assert_eq!(kept.turns.len(), MAX_WINDOW_TURNS + 1);
     assert_eq!(kept.turns[0].user, "m0");
     assert_eq!(kept.turns.last().unwrap().user, "m11");
-    assert!(window(thread, epoch_seconds("2026-12-01T00:00:00Z").unwrap(), None).is_none());
-}
-
-#[test]
-fn an_end_time_reads_the_thread_as_it_was_that_morning() {
-    let turns = (0..12)
-        .map(|day| Turn { ts: format!("2026-11-{:02}T10:00:00Z", day + 1), user: format!("m{day}"), agent: String::new() })
-        .collect();
-    let thread = Thread { app: "codex".into(), id: "t".into(), title: String::new(), folder: String::new(), host: "local".into(), turns };
-    let since = epoch_seconds("2026-11-02T00:00:00Z").unwrap();
-    let until = epoch_seconds("2026-11-06T00:00:00Z").unwrap();
-    let kept = window(thread.clone(), since, Some(until)).expect("in window");
-    let users: Vec<&str> = kept.turns.iter().map(|turn| turn.user.as_str()).collect();
-    assert_eq!(users, ["m0", "m1", "m2", "m3", "m4"]);
-    // A thread that only started after that morning was not there yet.
-    assert!(window(thread, epoch_seconds("2026-10-25T00:00:00Z").unwrap(), Some(epoch_seconds("2026-10-30T00:00:00Z").unwrap())).is_none());
+    assert!(window(thread, epoch_seconds("2026-12-01T00:00:00Z").unwrap()).is_none());
 }
 
 #[test]
@@ -151,7 +136,7 @@ fn collects_recent_local_files_including_compressed_and_split_ones() {
     file.write_all(&compressed).unwrap();
     fs::write(home.path().join(".codex/session_index.jsonl"), r#"{"id":"thread-1","thread_name":"Launch plan"}"#).unwrap();
     let since = SystemTime::now() - std::time::Duration::from_secs(3600);
-    let threads = collect_local(home.path(), since, epoch_seconds("2026-11-18T00:00:00Z").unwrap(), None);
+    let threads = collect_local(home.path(), since, epoch_seconds("2026-11-18T00:00:00Z").unwrap());
     assert_eq!(threads.len(), 1);
     assert_eq!(threads[0].title, "Launch plan");
     assert_eq!(threads[0].turns.len(), 2);
@@ -169,7 +154,7 @@ fn reads_this_computers_recent_threads() {
     let since = SystemTime::now() - std::time::Duration::from_secs(3 * 86_400);
     let since_epoch = since.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs() as i64;
     let started = std::time::Instant::now();
-    let threads = collect_local(&home, since, since_epoch, None);
+    let threads = collect_local(&home, since, since_epoch);
     let turns: usize = threads.iter().map(|thread| thread.turns.len()).sum();
     let answered: usize = threads.iter().flat_map(|thread| &thread.turns).filter(|turn| !turn.agent.is_empty()).count();
     println!("threads {} turns {} answered {} in {:?}", threads.len(), turns, answered, started.elapsed());

@@ -41,15 +41,13 @@ export function parseAgentThreadsResult(value: unknown): AgentThreadsResult {
 }
 
 /**
- * The person's Codex and Claude Code threads active since sinceMs (and before untilMs, for a
- * past morning), from this computer and the SSH hosts they added under Agents, each turn
- * already cut short by the native reader.
+ * The person's Codex and Claude Code threads active since sinceMs, from this computer and
+ * the SSH hosts they added under Agents, each turn already cut short by the native reader.
  */
-export async function readRecentAgentThreads(sinceMs: number, sshHosts: readonly string[], untilMs?: number): Promise<AgentThreadsResult> {
+export async function readRecentAgentThreads(sinceMs: number, sshHosts: readonly string[]): Promise<AgentThreadsResult> {
   if (!isTauri()) {
     return shouldUsePreviewData() ? PREVIEW_AGENT_THREADS : { threads: [], sources: [] };
   }
-  const request = { sinceMs, sshHosts: [...sshHosts], ...(untilMs === undefined ? {} : { untilMs }) };
-  return parseAgentThreadsResult(await invoke("agent_threads_recent", { request }));
+  return parseAgentThreadsResult(await invoke("agent_threads_recent", { request: { sinceMs, sshHosts: [...sshHosts] } }));
 }
 

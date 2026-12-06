@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { shiftIsoDate } from "@drifty/domain";
 import { AppGlyph } from "../../components/AppGlyph";
 import type { ActivityCategory } from "@drifty/domain";
@@ -7,8 +7,7 @@ import { localizedCategoryLabel } from "../localization/activityTranslations";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { DayStrip, Reveal, dayWindow, type AppIconLookup, type BriefLayoutProps } from "./MorningBriefLayouts";
-import { BriefDayControl, BriefDayKicker, resolveBriefNav } from "./MorningBriefDayNav";
-import { Evidence, FeedbackButtons, PROVIDER_NAMES, useCopy } from "./MorningBriefParts";
+import { Evidence, FeedbackButtons, useCopy } from "./MorningBriefParts";
 import { standupParts, standupText, type PlacedItem } from "./briefStandup";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import type { BriefDay, BriefDone, BriefItemThread } from "./briefTypes";
@@ -100,35 +99,9 @@ const COPY = {
   },
 };
 
-type StandupCopy = typeof COPY.ko;
-
-/** The brief a standup layout shows, so its words can name the day it read. */
-const StandupBriefContext = createContext<BriefDay | null>(null);
-
-/**
- * When the day before had little or nothing recorded, the brief read the last day the person
- * worked; "yesterday" then names that day instead.
- */
-function sourceDayCopy(base: StandupCopy, brief: BriefDay | null, language: string): StandupCopy {
-  if (!brief || brief.sourceDay === shiftIsoDate(brief.day, -1)) return base;
-  const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === language)?.locale ?? "en-US";
-  const [year, month, date] = brief.sourceDay.split("-").map(Number);
-  const short = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(new Date(year, month - 1, date));
-  return language === "ko"
-    ? {
-      ...base, yesterday: short + " 한 일", yesterdayPane: (day: string) => "마지막 기록 · " + day, textYesterday: (day: string) => day,
-      noDone: "그날 끝낸 일은 기록에서 찾지 못했어요", yesterdayWord: short, spineTitle: short + "에서 오늘로", projectNoDone: "그날은 없어요",
-    }
-    : {
-      ...base, yesterday: "Done on " + short, yesterdayPane: (day: string) => "Last recorded · " + day, textYesterday: (day: string) => day,
-      noDone: "No finished work found in that day's records", yesterdayWord: short, spineTitle: "From " + short + " into today", projectNoDone: "Nothing that day",
-    };
-}
-
-function useStandupCopy(): StandupCopy {
+function useStandupCopy() {
   const { effectiveLanguage } = useLocalization();
-  const brief = useContext(StandupBriefContext);
-  return sourceDayCopy(effectiveLanguage === "ko" ? COPY.ko : COPY.en, brief, effectiveLanguage);
+  return effectiveLanguage === "ko" ? COPY.ko : COPY.en;
 }
 
 /** The app an agent works in, by the name the tracker sees: Codex lives in the ChatGPT app on a Mac without the Codex app. */
@@ -193,75 +166,17 @@ function StandupCopyButton({ brief }: { readonly brief: BriefDay }) {
   );
 }
 
-/** The day and the headline, with stepping between days and the copy action; no beta mark or source line, the page says enough. */
+/** The date and the headline, with the copy action; no beta mark or source line, the page says enough. */
 function StandupHeader({ brief, title }: { readonly brief: BriefDay; readonly title: string }) {
-  const variant = resolveBriefNav();
+  const { effectiveLanguage, t } = useLocalization();
   return (
     <header className="morning-brief__hero sb-head">
       <div className="morning-brief__hero-text">
-        <BriefDayKicker day={brief.day} variant={variant} />
+        <p className="morning-brief__kicker">{t("brief.header.kicker", { date: briefDayLabel(shiftIsoDate(brief.sourceDay, 1), effectiveLanguage) })}</p>
         <h2 className="morning-brief__headline">{title}</h2>
       </div>
-      <div className="sb-head__actions">
-        <BriefDayControl variant={variant} />
-        <StandupCopyButton brief={brief} />
-      </div>
+      <StandupCopyButton brief={brief} />
     </header>
-  );
-}
-
-const EMPTY_DAY_COPY = {
-  ko: {
-    none: "이날 브리프는 없어요", noneBody: "그날 아침까지의 기록과 대화로 만들어요", make: "만들기",
-    making: "만들고 있어요", makingBody: "1분쯤 걸려요", nothing: "이날은 정리할 일이 없었어요", noThreads: "이날은 읽을 대화가 없었어요",
-  },
-  en: {
-    none: "No brief for this day", noneBody: "Made from that morning's records and conversations", make: "Make it",
-    making: "Making it", makingBody: "This takes about a minute", nothing: "Nothing to sort out that day", noThreads: "No conversations to read that day",
-  },
-};
-
-/** A day with nothing to show yet: make a past day's list, wait for one being made, or see why it could not be. */
-export function StandupEmptyDay({ day, controller }: { readonly day: string; readonly controller: MorningBriefController }) {
-  const { effectiveLanguage, t } = useLocalization();
-  const c = effectiveLanguage === "ko" ? EMPTY_DAY_COPY.ko : EMPTY_DAY_COPY.en;
-  const variant = resolveBriefNav();
-  const brief = controller.briefFor(day);
-  const running = controller.runningDay === day;
-  const error = controller.errorFor(day);
-  const isToday = day === controller.today;
-  const providerName = controller.provider ? PROVIDER_NAMES[controller.provider] : "Codex";
-  let state = "none";
-  let title = c.none;
-  let body: string | null = c.noneBody;
-  let action: ReactNode = (
-    <button type="button" className="modal-btn modal-btn--primary sb-emptyday__make" disabled={!controller.available || controller.runningDay !== null} onClick={() => controller.make(day)}>{c.make}</button>
-  );
-  if (running) {
-    state = "running"; title = c.making; body = c.makingBody; action = <span className="sb-emptyday__bar" aria-hidden="true" />;
-  } else if (error) {
-    state = "error"; title = t(`brief.error.${error}.title`, { provider: providerName }); body = t(`brief.error.${error}.body`, { provider: providerName });
-    action = <button type="button" className="modal-btn modal-btn--secondary" disabled={controller.runningDay !== null} onClick={() => (isToday ? controller.retry() : controller.make(day))}>{t("brief.retry")}</button>;
-  } else if (brief) {
-    state = "quiet"; title = brief.status === "no_threads" ? c.noThreads : c.nothing; body = null; action = null;
-  } else if (isToday) {
-    state = "waiting"; title = controller.available ? c.making : t("brief.needsCli"); body = controller.available ? c.makingBody : null;
-    action = controller.available ? <span className="sb-emptyday__bar" aria-hidden="true" /> : null;
-  }
-  return (
-    <div className="mb-drawer mb-list sb sb--wide sb--empty" data-state={state}>
-      <header className="morning-brief__hero sb-head">
-        <div className="morning-brief__hero-text">
-          <BriefDayKicker day={day} variant={variant} />
-          <h2 className="morning-brief__headline" role={state === "error" ? "alert" : undefined}>{title}</h2>
-        </div>
-        <div className="sb-head__actions"><BriefDayControl variant={variant} /></div>
-      </header>
-      <div className="sb-emptyday" role="status">
-        {body ? <p className="sb-emptyday__body">{body}</p> : null}
-        {action}
-      </div>
-    </div>
   );
 }
 
@@ -852,7 +767,7 @@ function RailLayout({ brief, controller, icons }: BriefLayoutProps) {
   );
 }
 
-function StandupLayout({ layout, ...props }: BriefLayoutProps & { readonly layout: BriefStandupLayout }) {
+export function BriefStandupView({ layout, ...props }: BriefLayoutProps & { readonly layout: BriefStandupLayout }) {
   switch (layout) {
     case "standup-a": return <NoteLayout {...props} />;
     case "standup-b": return <InboxLayout {...props} />;
@@ -862,8 +777,4 @@ function StandupLayout({ layout, ...props }: BriefLayoutProps & { readonly layou
     case "standup-c4": return <RailLayout {...props} />;
     default: return <SplitLayout {...props} />;
   }
-}
-
-export function BriefStandupView(props: BriefLayoutProps & { readonly layout: BriefStandupLayout }) {
-  return <StandupBriefContext.Provider value={props.brief}><StandupLayout {...props} /></StandupBriefContext.Provider>;
 }
