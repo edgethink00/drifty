@@ -14,7 +14,6 @@ function controller(state: Partial<BriefState>, overrides: Partial<MorningBriefC
   return {
     available: true, provider: "codex", defaultOn: false, state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
     running: false, error: null, autoOpen: null, firstOpenPending: false,
-    earliestDay: "2026-11-19", runningDay: null, briefFor: (day) => full.days.find((entry) => entry.day === day) ?? null, errorFor: () => null, make: vi.fn(), reportPastDay: vi.fn(),
     enable: vi.fn(), later: vi.fn(), switchedOn: true, setEnabled: vi.fn(), retry: vi.fn(), markOpened: vi.fn(), setFeedback: vi.fn(), reportCopy: vi.fn(), reportWhy: vi.fn(),
     ...overrides,
   };
@@ -80,7 +79,7 @@ describe("morning brief dialog", () => {
   });
 
   it("says why the list could not be made and offers a retry", () => {
-    const brief = controller({ consent: "on" }, { error: "authentication", errorFor: (day) => (day === "2026-12-02" ? "authentication" : null) });
+    const brief = controller({ consent: "on" }, { error: "authentication" });
     render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
     expect(screen.getByText("Codex is signed out")).toBeTruthy();
     expect(screen.getByText("Sign in to Codex again in Terminal, then try again.")).toBeTruthy();
@@ -89,34 +88,6 @@ describe("morning brief dialog", () => {
   });
 });
 
-
-describe("morning brief days", () => {
-  const made = (day: string, sourceDay: string) => ({ ...previewBriefDay(day, sourceDay, "ko"), done: [{ title: sourceDay + "에 끝낸 일", threads: [], activity: [] }] });
-
-  it("steps back to a day without a standup, which can be made from that morning", () => {
-    const brief = controller({ consent: "on", days: [made("2026-12-02", "2026-12-01"), made("2026-11-30", "2026-11-29")] });
-    render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={vi.fn()} /></LocalizationTestProvider>);
-    expect(screen.getByText("2026-12-01에 끝낸 일")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "다음 날" }).hasAttribute("disabled")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "이전 날" }));
-    expect(screen.getByText("아직 만들지 않았어요")).toBeTruthy();
-    expect(brief.reportPastDay).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "만들기" }));
-    expect(brief.make).toHaveBeenCalledWith("2026-12-01");
-    // The arrow keys step too, and a day with a standup shows it.
-    fireEvent.keyDown(window, { key: "ArrowLeft" });
-    expect(screen.getByText("2026-11-29에 끝낸 일")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "오늘" }));
-    expect(screen.getByText("2026-12-01에 끝낸 일")).toBeTruthy();
-  });
-
-  it("names the last recorded day when the day before had too little recorded", () => {
-    const brief = controller({ consent: "on", days: [made("2026-12-02", "2026-11-28")] });
-    render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={vi.fn()} /></LocalizationTestProvider>);
-    expect(screen.getByText(/^마지막 기록 · 11월 28일/)).toBeTruthy();
-    expect(screen.getByText("11월 28일 한 일")).toBeTruthy();
-  });
-});
 
 describe("morning brief dialog on by default", () => {
   it("opens straight to the list, with no note or switch of its own", () => {

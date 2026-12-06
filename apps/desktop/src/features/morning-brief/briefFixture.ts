@@ -66,23 +66,9 @@ function withDoneTimes(done: NonNullable<BriefDay["done"]>, sourceDay: string): 
  * A real standup for design review only: on the dev server, ?briefData=<URL of a BriefDay JSON>
  * replaces the preview list. Made from the person's own records, so it stays out of Git.
  */
-/** Real standups for design review (?briefData=url|url, dev server only), each kept on its own day. */
-export function previewBriefDataUrls(): readonly string[] {
-  if (typeof window === "undefined" || !import.meta.env.DEV) return [];
-  return (new URLSearchParams(window.location.search).get("briefData") ?? "").split("|").filter(Boolean);
-}
-
-/** Standups the review's "Make it" brings in for past days (?briefMakeData=url|url, dev server only). */
-export function previewBriefMakeUrls(): readonly string[] {
-  if (typeof window === "undefined" || !import.meta.env.DEV) return [];
-  return (new URLSearchParams(window.location.search).get("briefMakeData") ?? "").split("|").filter(Boolean);
-}
-
-/** The review's "today" (?briefToday=2026-12-06); by default the newest standup's day. */
-export function previewBriefToday(): string | null {
+export function previewBriefDataUrl(): string | null {
   if (typeof window === "undefined" || !import.meta.env.DEV) return null;
-  const value = new URLSearchParams(window.location.search).get("briefToday");
-  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+  return new URLSearchParams(window.location.search).get("briefData");
 }
 
 /** A finished list for the browser preview and design review, in Korean or English. */

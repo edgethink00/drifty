@@ -370,15 +370,14 @@ pub fn epoch_seconds(ts: &str) -> Option<i64> {
     Some(days * 86_400 + hour * 3600 + minute * 60 + second - offset)
 }
 
-/// Keeps the thread's first message and its newest turns at or after `since` and, when
-/// given, before `until` (a past morning reads as it was then), or None when none of its
-/// turns fall in the window.
-pub fn window(mut thread: Thread, since_epoch: i64, until_epoch: Option<i64>) -> Option<Thread> {
+/// Keeps the thread's first message and its newest turns at or after `since`, or None
+/// when none of its turns fall in the window.
+pub fn window(mut thread: Thread, since_epoch: i64) -> Option<Thread> {
     let in_window: Vec<usize> = thread
         .turns
         .iter()
         .enumerate()
-        .filter(|(_, turn)| epoch_seconds(&turn.ts).is_some_and(|at| at >= since_epoch && until_epoch.is_none_or(|until| at < until)))
+        .filter(|(_, turn)| epoch_seconds(&turn.ts).is_some_and(|at| at >= since_epoch))
         .map(|(index, _)| index)
         .collect();
     if in_window.is_empty() {
@@ -451,8 +450,8 @@ pub fn add_thread(found: &mut Vec<Thread>, thread: Thread) {
 }
 
 /// Every thread under this home folder whose files changed since `since`, cut to the
-/// window from `since_epoch` to `until_epoch` (open when None), newest first.
-pub fn collect_local(home: &Path, since: SystemTime, since_epoch: i64, until_epoch: Option<i64>) -> Vec<Thread> {
+/// window that starts at `since_epoch`, newest first.
+pub fn collect_local(home: &Path, since: SystemTime, since_epoch: i64) -> Vec<Thread> {
     let mut found: Vec<Thread> = Vec::new();
     let mut codex_files = Vec::new();
     let is_rollout = |path: &Path| path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("rollout-") && (name.ends_with(".jsonl") || name.ends_with(".jsonl.zst")));
@@ -476,11 +475,11 @@ pub fn collect_local(home: &Path, since: SystemTime, since_epoch: i64, until_epo
         }
     }
     let titles = codex_titles(home);
-    finish(found, &titles, since_epoch, until_epoch)
+    finish(found, &titles, since_epoch)
 }
 
 /// Titles, the time window and newest-first order for collected threads.
-pub fn finish(found: Vec<Thread>, titles: &HashMap<String, String>, since_epoch: i64, until_epoch: Option<i64>) -> Vec<Thread> {
+pub fn finish(found: Vec<Thread>, titles: &HashMap<String, String>, since_epoch: i64) -> Vec<Thread> {
     let mut threads: Vec<Thread> = found
         .into_iter()
         .map(|mut thread| {
@@ -489,7 +488,7 @@ pub fn finish(found: Vec<Thread>, titles: &HashMap<String, String>, since_epoch:
             thread.title = clip(named.as_deref().unwrap_or(&fallback), 120);
             thread
         })
-        .filter_map(|thread| window(thread, since_epoch, until_epoch))
+        .filter_map(|thread| window(thread, since_epoch))
         .collect();
     threads.sort_by(|a, b| {
         let last = |thread: &Thread| thread.turns.last().map(|turn| turn.ts.clone()).unwrap_or_default();

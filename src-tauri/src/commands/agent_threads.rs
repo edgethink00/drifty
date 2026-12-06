@@ -25,9 +25,6 @@ const MAX_SSH_HOSTS: usize = 5;
 pub struct AgentThreadsRequest {
     /// Start of the window, in milliseconds since 1970.
     pub since_ms: i64,
-    /// End of the window, for a past morning's brief; absent reads up to now.
-    #[serde(default)]
-    pub until_ms: Option<i64>,
     /// SSH hosts the person added under Agents.
     #[serde(default)]
     pub ssh_hosts: Vec<String>,
@@ -69,17 +66,14 @@ fn ssh_program() -> &'static str {
     }
 }
 
-fn read_remote(host: &str, since_epoch: i64, until_epoch: Option<i64>) -> Result<Vec<Thread>, String> {
+fn read_remote(host: &str, since_epoch: i64) -> Result<Vec<Thread>, String> {
     if !valid_ssh_host(host) {
         return Err("That SSH host name is not valid.".into());
     }
     let mut child = Command::new(ssh_program())
         .args(["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ConnectionAttempts=1", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2"])
         .arg(host)
-        .arg(match until_epoch {
-            Some(until) => format!("python3 - {since_epoch} {until}"),
-            None => format!("python3 - {since_epoch}"),
-        })
+        .arg(format!("python3 - {since_epoch}"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -126,9 +120,8 @@ fn read_remote(host: &str, since_epoch: i64, until_epoch: Option<i64>) -> Result
 
 fn collect(home: std::path::PathBuf, request: AgentThreadsRequest) -> AgentThreadsResult {
     let since_epoch = request.since_ms.div_euclid(1000);
-    let until_epoch = request.until_ms.map(|until| until.div_euclid(1000));
     let since = UNIX_EPOCH + Duration::from_secs(since_epoch.max(0) as u64);
-    let local = collect_local(&home, since.min(SystemTime::now()), since_epoch, until_epoch);
+    let local = collect_local(&home, since.min(SystemTime::now()), since_epoch);
     let mut sources = vec![AgentThreadSource { host: "local".into(), ok: true, threads: local.len(), message: None }];
     let mut all = local;
     let mut hosts: Vec<String> = Vec::new();
@@ -138,7 +131,7 @@ fn collect(home: std::path::PathBuf, request: AgentThreadsRequest) -> AgentThrea
         }
     }
     for host in hosts {
-        match read_remote(&host, since_epoch, until_epoch) {
+        match read_remote(&host, since_epoch) {
             Ok(threads) => {
                 sources.push(AgentThreadSource { host: host.clone(), ok: true, threads: threads.len(), message: None });
                 for thread in threads {
@@ -149,7 +142,7 @@ fn collect(home: std::path::PathBuf, request: AgentThreadsRequest) -> AgentThrea
         }
     }
     // Titles were already applied on each computer; this keeps them and re-sorts after merging.
-    let threads = finish(all, &HashMap::new(), since_epoch, until_epoch);
+    let threads = finish(all, &HashMap::new(), since_epoch);
     AgentThreadsResult { threads, sources }
 }
 
