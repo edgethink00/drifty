@@ -1,7 +1,7 @@
 import { formatLocalizedDuration } from "../../lib/formatting";
 import { useProFunnelExposure } from "../../lib/analytics/useProFunnelExposure";
 import { classifiedDashboardSegmentIds } from "./hasClassifiedDashboardResult";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ModalPresence } from "../../components/ModalPresence";
 import type { ActivityCategory, ActivitySegment, AppIconMap, CategoryDuration, ClassificationOptions, DeviceTimelineFilter, FlowBlock, ProductivityDuration, ProductivityLabel, ProjectAssignmentRecord, ProjectWindowAssignmentRecord } from "@drifty/domain";
 import type { BillingInterval } from "../billing/billingService";
@@ -84,6 +84,17 @@ function PreviewDeviceGlyph({ kind }: { readonly kind: "mac" | "phone" }) {
   return kind === "mac"
     ? <svg className="your-day-device-glyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M1 13h14" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
     : <svg className="your-day-device-glyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M7 12.4h2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>;
+}
+
+// Preview option across every two-column variant (owner review 2026-12-06):
+// cut the hour lines in the gap between the Mac and iPhone columns. G toggles
+// it, the choice is kept for every preview link; ?calendarGap=cut|line sets it.
+const PREVIEW_GAP_KEY = "drifty.preview.calendarGapCut";
+function initialPreviewGapCut(): boolean {
+  if (!import.meta.env.DEV || typeof window === "undefined") return false;
+  const param = new URLSearchParams(window.location.search).get("calendarGap");
+  if (param) return param === "cut";
+  try { return window.localStorage.getItem(PREVIEW_GAP_KEY) === "1"; } catch { return false; }
 }
 
 /** Preview: one device column's head, its icon and name. */
@@ -261,6 +272,21 @@ export function DashboardPage({
   phoneTimeBlocks,
 }: DashboardPageProps) {
   const { effectiveLanguage, t } = useLocalization();
+  const [previewGapCut, setPreviewGapCut] = useState(initialPreviewGapCut);
+  useEffect(() => {
+    if (!import.meta.env.DEV || !PREVIEW_DAY_LAYOUT) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "g" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      setPreviewGapCut((current) => {
+        try { window.localStorage.setItem(PREVIEW_GAP_KEY, current ? "0" : "1"); } catch { /* preview only */ }
+        return !current;
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // The hours-down layout brings its settled activity details unless a caller chooses others.
   // The hours-down Day opens activities in the Breakdown panel; the hours-across layout keeps the popover.
   const inspection = yourDayRows ? YOUR_DAY_ROWS_INSPECTION : undefined;
@@ -529,7 +555,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + " your-day-rows--head-" + PREVIEW_DAY_HEAD + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + " your-day-rows--head-" + PREVIEW_DAY_HEAD + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}

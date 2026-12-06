@@ -235,3 +235,17 @@
   pointer-events: none;
 }
 .your-day-rows--timeline.your-day-rows--tick-a4 .flow-chart-row--hour::before { border-top-color: var(--line-strong); opacity: 0.6; }
+
+/* Option on every two-column variant: the hour lines stop at the gap between
+   the Mac and iPhone columns. The line box starts at the rail and the lane
+   ends at its right edge; the lane is that width less var(--space-3), and the
+   iPhone column is 24% of the lane. */
+.your-day-rows--timeline-k4.your-day-rows--gap-cut {
+  --your-day-gap-end: calc((100% - var(--space-3)) * 0.24);
+  --your-day-gap-mask: linear-gradient(to right, #000 calc(100% - var(--your-day-gap-end) - var(--space-2)), transparent 0, transparent calc(100% - var(--your-day-gap-end)), #000 0);
+}
+.your-day-rows--timeline-k4.your-day-rows--gap-cut .flow-chart-row--hour::before,
+.your-day-rows--timeline-k4.your-day-rows--gap-cut .flow-chart-row--hour::after {
+  -webkit-mask-image: var(--your-day-gap-mask);
+  mask-image: var(--your-day-gap-mask);
+}
