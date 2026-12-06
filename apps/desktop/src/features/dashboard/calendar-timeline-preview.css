@@ -151,3 +151,69 @@
   border-left: 1px solid var(--line-strong);
   background: repeating-linear-gradient(to bottom, var(--line-strong) 0 1px, transparent 1px 25%);
 }
+
+/* Device column heads (owner review 2026-12-06), ?calendarHead=h0…h5.
+   h0 is k4/k6 as it stands. */
+.your-day-device-glyph { flex: none; width: 14px; height: 14px; color: var(--text-soft); }
+.your-day-device-head { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.your-day-device-head b { margin-left: 0; }
+.your-day-rows--head-h0 .your-day-device-head b { margin-left: var(--space-1); }
+
+/* h1: the Breakdown's block head per column, name left and figure at the
+   column's right edge, over a hairline. */
+.your-day-rows--head-h1 .your-day-device-head { display: flex; justify-content: space-between; padding-bottom: var(--space-1); border-bottom: 1px solid var(--line); }
+.your-day-rows--head-h1 .your-day-device-head .label-mono { color: var(--text-soft); }
+.your-day-rows--head-h1 .your-day-device-head strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* h2: the device's glyph names it; only the figure is text. */
+.your-day-rows--head-h2 .your-day-device-head b { font-weight: 600; }
+
+/* h3: the legend's chip, so the column heads read like the iPhone key. */
+.your-day-rows--head-h3 .your-day-device-heads { align-items: end; }
+.your-day-rows--head-h3 .your-day-device-head { justify-self: start; }
+.your-day-rows--head-h3 .your-day-device-head .your-day-device-glyph { width: 0.5625rem; height: 0.5625rem; }
+.your-day-rows--head-h3 .your-day-device-head b { color: var(--text); font-weight: 600; }
+
+/* h4: the Breakdown's stat tile, name over a larger figure. */
+.your-day-rows--head-h4 .flow-chart-minutes { height: auto; min-height: 2.6rem; }
+.your-day-rows--head-h4 .your-day-device-head { flex-direction: column; align-items: flex-start; gap: 2px; }
+.your-day-rows--head-h4 .your-day-device-head b { color: var(--text); font-size: var(--text-md); font-weight: 600; }
+
+/* h5: no head row; the iPhone column says what it is through its hatch, and
+   the totals live in the Breakdown. */
+.your-day-rows--head-h5 .flow-chart-minutes { display: none; }
+
+/* How the hour labels meet the hour lines, ?calendarTick=a0…a4. a0 is now:
+   a 3px dark tick in the rail, then a lighter line. */
+/* a1: no tick; the line alone starts at the rail, one tone. */
+.your-day-rows--tick-a1 .flow-chart-row-label::after { display: none; }
+
+/* a2: Google Calendar's join: a short tick in the line's own tone that runs
+   straight into the line, labels a little further left. */
+.your-day-rows--tick-a2 .flow-chart-card--hours-down { --flow-axis-gutter: 2.5rem; }
+.your-day-rows--tick-a2 .flow-chart-row-label::after { display: none; }
+.your-day-rows--tick-a2 .flow-chart-time-label__text { right: 12px; }
+.your-day-rows--timeline.your-day-rows--tick-a2 .flow-chart-row--hour::before { left: calc(var(--flow-axis-gutter) - 8px); }
+
+/* a3: the label sits just above its line (Fantastical), the line runs from
+   the page edge so label and line read as one mark. */
+.your-day-rows--tick-a3 .flow-chart-row-label::after { display: none; }
+.your-day-rows--tick-a3 .flow-chart-row-label { transform: translateY(calc(-100% - 1px)); }
+.your-day-rows--tick-a3 .flow-chart-time-label__text { right: auto; left: 0; }
+.your-day-rows--timeline.your-day-rows--tick-a3 .flow-chart-row--hour::before { left: 0; }
+
+/* a4: a rail. A vertical line at the gutter's edge; each hour line leaves it,
+   labels to its left. */
+.your-day-rows--tick-a4 .flow-chart-row-label::after { width: 6px; right: 0; opacity: 1; background: var(--line-strong); }
+.your-day-rows--tick-a4 .flow-chart-time-label__text { right: 9px; }
+.your-day-rows--tick-a4 .flow-chart-row--hour { box-shadow: inset calc(var(--flow-axis-gutter) + 1px) 0 0 -1px transparent; }
+.your-day-rows--tick-a4 .flow-chart-scroll-area .flow-chart-grid--hours-down::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--flow-axis-gutter) - 1px);
+  border-left: 1px solid var(--line-strong);
+  pointer-events: none;
+}
+.your-day-rows--timeline.your-day-rows--tick-a4 .flow-chart-row--hour::before { border-top-color: var(--line-strong); opacity: 0.6; }

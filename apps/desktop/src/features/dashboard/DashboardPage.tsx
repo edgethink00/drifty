@@ -70,6 +70,30 @@ const PREVIEW_DAY_LAYOUT = import.meta.env.DEV && typeof window !== "undefined"
 const PREVIEW_DAY_AXIS = import.meta.env.DEV && typeof window !== "undefined"
   ? new URLSearchParams(window.location.search).get("calendarAxis") ?? "t2"
   : null;
+// ?calendarHead=h0…h5 and ?calendarTick=a0…a4: the device column heads and
+// how the hour labels meet the hour lines (owner review 2026-12-06).
+const PREVIEW_DAY_HEAD = import.meta.env.DEV && typeof window !== "undefined"
+  ? new URLSearchParams(window.location.search).get("calendarHead") ?? "h0"
+  : "h0";
+const PREVIEW_DAY_TICK = import.meta.env.DEV && typeof window !== "undefined"
+  ? new URLSearchParams(window.location.search).get("calendarTick")
+  : null;
+
+function PreviewDeviceGlyph({ kind }: { readonly kind: "mac" | "phone" }) {
+  return kind === "mac"
+    ? <svg className="your-day-device-glyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M1 13h14" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
+    : <svg className="your-day-device-glyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M7 12.4h2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>;
+}
+
+/** Preview: one device column's head in the chosen form. */
+function PreviewDeviceHead({ kind, total }: { readonly kind: "mac" | "phone"; readonly total: string }) {
+  const name = kind === "mac" ? "Mac" : "iPhone";
+  if (PREVIEW_DAY_HEAD === "h1") return <span className="flow-compact-split-chart__head your-day-device-head"><span className="label-mono">{name}</span><strong>{total}</strong></span>;
+  if (PREVIEW_DAY_HEAD === "h2") return <span className="your-day-device-head" aria-label={name}><PreviewDeviceGlyph kind={kind} /><b>{total}</b></span>;
+  if (PREVIEW_DAY_HEAD === "h3") return <span className="your-day-device-head flow-chart-legend__parent flow-chart-legend__parent--tone">{kind === "phone" ? <span className="flow-phone-swatch" aria-hidden="true" /> : <PreviewDeviceGlyph kind="mac" />}<span>{name}</span><b>{total}</b></span>;
+  if (PREVIEW_DAY_HEAD === "h4") return <span className="your-day-device-head"><span>{name}</span><b>{total}</b></span>;
+  return <span className="your-day-device-head">{name} <b>{total}</b></span>;
+}
 
 type DashboardPageProps = {
   readonly funnelEnabled?: boolean;
@@ -363,8 +387,8 @@ export function DashboardPage({
   const yourDayRowAside: FlowChartRowAside | undefined = yourDayRows ? {
     header: PREVIEW_DAY_LAYOUT === "k4" || PREVIEW_DAY_LAYOUT === "k6" ? (
       <span className="your-day-device-heads">
-        <span>Mac <b>{formatLocalizedDuration(totalSeconds, effectiveLanguage)}</b></span>
-        <span>iPhone <b>{formatLocalizedDuration((phoneTimeBlocks ?? []).reduce((sum, block) => sum + block.minutes, 0) * 60, effectiveLanguage)}</b></span>
+        <PreviewDeviceHead kind="mac" total={formatLocalizedDuration(totalSeconds, effectiveLanguage)} />
+        <PreviewDeviceHead kind="phone" total={formatLocalizedDuration((phoneTimeBlocks ?? []).reduce((sum, block) => sum + block.minutes, 0) * 60, effectiveLanguage)} />
       </span>
     ) : <YourDayLaneTitle />,
     overlay: (phoneCellsByMinute) => (
@@ -509,7 +533,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + " your-day-rows--head-" + PREVIEW_DAY_HEAD + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}
