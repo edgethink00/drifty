@@ -25,7 +25,9 @@ describe("morning brief prompt", () => {
     const prompt = buildBriefPrompt({ language: "ko", sourceDayLabel: "December 1", activityText: "c1 | 09:00–10:00 | 1h 00m | Figma | Pricing", threadText: "t1 | Codex" });
     expect(prompt).toContain("Write in Korean");
     expect(prompt).toContain("\"done\"");
-    expect(prompt).toContain("waiting:");
+    expect(prompt).not.toContain("waiting:");
+    expect(prompt).toContain("Do not make an item only to answer, approve or reply to something an agent asked.");
+    expect(prompt).toContain("Each item is a piece of work, not a message.");
     expect(prompt).not.toContain("prompt:");
     expect(prompt).toContain("해요 style");
     expect(buildBriefPrompt({ language: "en", sourceDayLabel: "December 1", activityText: "", threadText: "t1" })).not.toContain("해요");
@@ -57,7 +59,7 @@ describe("morning brief prompt", () => {
     expect(standup?.done).toEqual([]);
   });
 
-  it("reads what got done and what waits on the person's answer", () => {
+  it("reads what got done and what to carry on with, without a question split out", () => {
     const threads = { t1: thread("a", [{ ts: "2026-11-30T09:00:00Z", user: "Merge it", agent: "Merged. Pick A or B for the icon." }]) };
     const contexts = { c1: { app: "Figma", site: "", title: "Pricing", seconds: 600 } };
     const standup = parseBriefAnswer(JSON.stringify({
@@ -72,7 +74,8 @@ describe("morning brief prompt", () => {
     expect(standup?.done).toHaveLength(5);
     expect(standup?.done[0]).toMatchObject({ title: "Reminder copy merged", threads: [{ app: "codex", lastAgent: "Merged. Pick A or B for the icon.", turnTimes: ["2026-11-30T09:00:00Z"] }], activity: [] });
     expect(standup?.done.map((entry) => entry.title)).not.toContain("Made up");
-    expect(standup?.items[0]).toMatchObject({ title: "Pick the icon", waiting: "A or B for the approval icon" });
+    expect(standup?.items[0]).toMatchObject({ title: "Pick the icon" });
+    expect(standup?.items[0]).not.toHaveProperty("waiting");
   });
 
   it("shows an agent's answer as plain words", () => {

@@ -4144,3 +4144,93 @@
   left: calc(3.6rem + var(--graph-w) + 6px + 28px + var(--space-1));
 }
 
+
+
+/* ---- R-1…R-6: C's one ribbon, dressed six ways (review candidates) ---- */
+.sb-ribbon[data-skin] .sb-ribbon__track {
+  width: var(--track-w);
+}
+
+.sb-ribbon[data-skin] .sb-ribbon__dot {
+  left: calc(3.6rem + var(--track-w) / 2);
+}
+
+.sb-ribbon[data-skin] .sb-ribbon__links {
+  left: calc(3.6rem + var(--track-w));
+}
+
+.sb-ribbon[data-skin] .sb-ribbon__stops,
+.sb-ribbon[data-skin] .sb-ribbon__beside {
+  left: calc(3.6rem + var(--track-w) + 28px + var(--space-1));
+}
+
+.sb-ribbon[data-skin="thick"] .sb-ribbon__dot {
+  width: 8px;
+  height: 8px;
+  background: var(--canvas);
+  box-shadow: 0 0 0 2.5px var(--text);
+}
+
+.sb-ribbon[data-skin="bare"] .sb-ribbon__track {
+  overflow: visible;
+  background: transparent;
+}
+
+.sb-ribbon__rest {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 1px dashed color-mix(in srgb, var(--text) 24%, transparent);
+}
+
+.sb-ribbon__blend {
+  position: absolute;
+  inset: 0;
+}
+
+/* A glass tube the day fills: a clear wall with a light edge, the colours a narrower core inside. */
+.sb-ribbon[data-skin="glass"] .sb-ribbon__track {
+  background: linear-gradient(to right, color-mix(in srgb, var(--canvas) 70%, transparent), color-mix(in srgb, var(--canvas) 25%, transparent) 60%, color-mix(in srgb, var(--canvas) 55%, transparent));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent),
+    0 1px 2px color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.sb-ribbon[data-skin="glass"] .sb-ribbon__track span {
+  right: 4px;
+  left: 4px;
+}
+
+.sb-ribbon__ruler i {
+  position: absolute;
+  left: calc(3.6rem - 4px);
+  width: calc(var(--track-w) + 8px);
+  height: 1px;
+  background: color-mix(in srgb, var(--text) 32%, transparent);
+}
+
+.sb-ribbon__ruler i[data-minor] {
+  left: calc(3.6rem - 3px);
+  width: 3px;
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+}
+
+.sb-ribbon[data-skin="ruler"] .sb-ribbon__track {
+  border-radius: var(--radius-xs);
+}
+
+.sb-ribbon[data-skin="hatch"] .sb-ribbon__track {
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--text) 14%, transparent) 0 1.5px, transparent 1.5px 5px);
+}
+
+
+.sb-ribbon[data-skin="outline"] .sb-ribbon__track {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 30%, transparent);
+}
+
+.sb-ribbon[data-skin="outline"] .sb-ribbon__track span {
+  right: 2px;
+  left: 2px;
+}

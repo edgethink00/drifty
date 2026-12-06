@@ -9,30 +9,28 @@ const brief = (feedback: BriefDay["feedback"] = {}): BriefDay => ({
   done: [{ title: "1.25.4 released", threads: [], activity: [] }, { title: "Team overview empty state merged", threads: [], activity: [] }],
   items: [item("Recheck memory on the reporting Mac"), item("iPad summary before/after", "Approve the merge and version 1.1.0"), item("Achievement share copy", "First-person copy or the rule")],
 });
-const labels = { yesterday: "Yesterday (Thu, Dec 3)", today: "Today", waiting: "Waiting on me" };
+const labels = { yesterday: "Yesterday (Thu, Dec 3)", today: "Today" };
 
 describe("morning standup", () => {
-  it("splits today's list into work and what waits on the person, keeping each item's place", () => {
+  it("keeps today's work in one list, older lists' questions folded into their work, each item in its place", () => {
     const parts = standupParts(brief());
     expect(parts.done.map((entry) => entry.title)).toEqual(["1.25.4 released", "Team overview empty state merged"]);
-    expect(parts.next.map((entry) => entry.position)).toEqual([1]);
-    expect(parts.waiting.map((entry) => entry.position)).toEqual([2, 3]);
+    expect(parts.next.map((entry) => entry.position)).toEqual([1, 2, 3]);
+    expect(parts.waiting).toEqual([]);
   });
 
-  it("copies the three parts as headed lists", () => {
+  it("copies yesterday and today as headed lists", () => {
     expect(standupText(brief(), labels)).toBe([
       "Yesterday (Thu, Dec 3)", "- 1.25.4 released", "- Team overview empty state merged", "",
-      "Today", "- Recheck memory on the reporting Mac", "",
-      "Waiting on me", "- Approve the merge and version 1.1.0", "- First-person copy or the rule",
+      "Today", "- Recheck memory on the reporting Mac", "- iPad summary before/after", "- Achievement share copy",
     ].join("\n"));
   });
 
   it("leaves out items marked done or not useful, and parts left empty", () => {
     const text = standupText(brief({ "1": "done", "3": "not_useful", "2": "useful" }), labels);
-    expect(text).not.toContain("Today");
     expect(text).not.toContain("Recheck memory");
-    expect(text).toContain("- Approve the merge and version 1.1.0");
-    expect(text).not.toContain("First-person copy or the rule");
+    expect(text).toContain("- iPad summary before/after");
+    expect(text).not.toContain("Achievement share copy");
     expect(standupText({ ...brief(), done: undefined, items: [] }, labels)).toBe("");
   });
 });

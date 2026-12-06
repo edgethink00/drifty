@@ -21,7 +21,7 @@ const LANGUAGE_NAMES: Record<DisplayLanguage, string> = {
 
 /** How the app itself talks in a language, where a model's default register differs from it. */
 const STYLE_NOTES: Partial<Record<DisplayLanguage, string>> = {
-  ko: "In Korean, write why in the polite 해요 style the app uses (예: 남았어요, 기다리고 있어요), never the plain 했다 or casual 했어 endings. Titles and waiting stay short noun phrases (예: MeMo 덱 9장·21장 표 형식 결정).",
+  ko: "In Korean, write why in the polite 해요 style the app uses (예: 남았어요, 기다리고 있어요), never the plain 했다 or casual 했어 endings. Titles stay short noun phrases (예: MeMo 덱 9장·21장 표 형식 정리).",
 };
 
 function showAgent(text: string, head = 120, tail = 280): string {
@@ -65,28 +65,29 @@ export function buildBriefPrompt(input: {
   readonly threadText: string;
 }): string {
   return [
-    "You write a person's morning standup in Drifty, a time-tracking app: what they got done yesterday, what they should pick up today because yesterday left it open, and what is waiting on their own answer.",
+    "You write a person's morning standup in Drifty, a time-tracking app: what they got done yesterday and what they carry on with today, inferred from their computer activity and their own AI agent threads.",
     "",
     "Below are yesterday's computer activity from Drifty (app, website and window or page title with time; no contents) and the person's own AI agent threads (Codex and Claude Code) from the last three days, newest first. Each thread shows its title, folder, its first message and its last few turns with their times: the person's message and the agent's final answer, cut short. The threads are usually where the real state of the work is: what was asked, what the agent finished, and what it said remains.",
     "",
     "Write in " + LANGUAGE_NAMES[input.language] + ", plainly, the way the person would write their own standup." + (STYLE_NOTES[input.language] ? " " + STYLE_NOTES[input.language] : ""),
     "",
     "Return only one JSON object:",
-    "{\"done\": [{\"title\": \"...\", \"refs\": [\"t2\"]}], \"next\": [{\"title\": \"...\", \"why\": \"...\", \"open_signal\": \"...\", \"waiting\": \"...\", \"refs\": [\"t3\", \"c12\"]}]}",
+    "{\"done\": [{\"title\": \"...\", \"refs\": [\"t2\"]}], \"next\": [{\"title\": \"...\", \"why\": \"...\", \"open_signal\": \"...\", \"refs\": [\"t3\", \"c12\"]}]}",
     "",
     "done, what got done yesterday (" + input.sourceDayLabel + "):",
     "- 0 to 5 items, the ones that mattered most first.",
     "- Only work the records show was finished or clearly moved forward that day: merged, shipped, sent, published, decided, a draft, version or review made. Use the turn times; work from earlier days does not count.",
     "- title: one short line naming what got done, the way a standup lists it, without a full-sentence ending.",
     "",
-    "next, what to pick up today:",
+    "next, what to carry on with today:",
     "- 0 to 6 items, best first. Fewer real items beat many weak ones; an empty list is fine.",
-    "- An item must rest on something the records show as unfinished: a next step the agent or the person named, a review or answer still waiting, a failing check, a question left unanswered. Being open on screen alone does not show that work is unfinished.",
+    "- Each item is a piece of work, not a message. When several threads or activities are about the same work, make one item and cite them all.",
+    "- An item must rest on something the records show as unfinished: work in progress, a next step the agent or the person named, a failing check. Being open on screen alone does not show that work is unfinished.",
+    "- Do not make an item only to answer, approve or reply to something an agent asked. A question an agent left counts only as part of the work it belongs to: name the work and where it stands, not the question.",
     "- Do not suggest work the records show as finished (merged, sent, submitted, published, answered).",
-    "- title: what to do today, one short line naming the action.",
-    "- why: one sentence on what the records show is still open.",
+    "- title: the work to carry on with today, one short line.",
+    "- why: one sentence on where the work stands and what is left.",
     "- open_signal: the words in the cited records that show it is unfinished, quoted or closely paraphrased, at most 80 characters.",
-    "- waiting: when the next step is the person's own answer that an agent or someone else is waiting for (a decision, a choice between options, an approval, a review, a reply), one short line naming exactly what has to be decided or answered and what it is about, so it reads on its own, written as the person would note it for themselves rather than as a request to them, at most 80 characters. Otherwise an empty string.",
     "- The same work may appear in done and in next only when a step of it was finished and another is left; give them different titles.",
     "",
     "Both lists:",
@@ -188,8 +189,7 @@ export function parseBriefAnswer(
     const why = field(entry.why, 300);
     const cited = citedRecords(entry, contexts, threads);
     if (!cited || !title || !why) continue;
-    const waiting = field(entry.waiting, 160);
-    items.push({ title, why, openSignal: field(entry.open_signal, 160), ...(waiting ? { waiting } : {}), ...cited });
+    items.push({ title, why, openSignal: field(entry.open_signal, 160), ...cited });
     if (items.length === MAX_BRIEF_ITEMS) break;
   }
   const done: BriefDone[] = [];

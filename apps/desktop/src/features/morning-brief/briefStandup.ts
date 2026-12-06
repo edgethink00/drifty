@@ -3,7 +3,11 @@ import type { BriefDay, BriefDone, BriefItem } from "./briefTypes";
 /** A list item with its 1-based place in the brief, the key its feedback is stored under. */
 export type PlacedItem = { readonly item: BriefItem; readonly position: number };
 
-/** The standup's three parts: yesterday's done work, today's work, and what waits on the person. */
+/**
+ * The standup's parts: yesterday's done work and today's work. What an agent left waiting on the
+ * person is folded into the work it belongs to, so nothing is split out as waiting any more; the
+ * empty list stays for the layout candidates that still read it until one is chosen.
+ */
 export type StandupParts = {
   readonly done: readonly BriefDone[];
   readonly next: readonly PlacedItem[];
@@ -11,23 +15,17 @@ export type StandupParts = {
 };
 
 export function standupParts(brief: BriefDay): StandupParts {
-  const placed = brief.items.map((item, index) => ({ item, position: index + 1 }));
-  return {
-    done: brief.done ?? [],
-    next: placed.filter(({ item }) => !item.waiting),
-    waiting: placed.filter(({ item }) => Boolean(item.waiting)),
-  };
+  return { done: brief.done ?? [], next: brief.items.map((item, index) => ({ item, position: index + 1 })), waiting: [] };
 }
 
 export type StandupLabels = {
   /** Heading for yesterday, already naming its date. */
   readonly yesterday: string;
   readonly today: string;
-  readonly waiting: string;
 };
 
 /**
- * The standup as plain text for a team channel or a note: the three parts as headed lists,
+ * The standup as plain text for a team channel or a note: yesterday and today as headed lists,
  * leaving out today's items the person marked already done or not useful, and empty parts.
  */
 export function standupText(brief: BriefDay, labels: StandupLabels): string {
@@ -40,7 +38,5 @@ export function standupText(brief: BriefDay, labels: StandupLabels): string {
   return [
     block(labels.yesterday, parts.done.map((entry) => entry.title)),
     block(labels.today, parts.next.filter(kept).map(({ item }) => item.title)),
-    // The question names what it is about, so it stands alone without the item's title.
-    block(labels.waiting, parts.waiting.filter(kept).map(({ item }) => item.waiting ?? item.title)),
   ].filter(Boolean).join("\n\n");
 }

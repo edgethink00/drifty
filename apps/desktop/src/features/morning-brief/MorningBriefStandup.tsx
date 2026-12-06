@@ -25,6 +25,7 @@ export const BRIEF_STANDUP_LAYOUTS = [
   "standup-a", "standup-b", "standup-c", "standup-c1", "standup-c2", "standup-c3", "standup-c4",
   "standup-cn1", "standup-cn2", "standup-cn3", "standup-cn4", "standup-cn5", "standup-cn6",
   "standup-g1", "standup-g2", "standup-g3", "standup-g4", "standup-g5",
+  "standup-r1", "standup-r2", "standup-r3", "standup-r4", "standup-r5", "standup-r6", "standup-r7",
 ] as const;
 export type BriefStandupLayout = (typeof BRIEF_STANDUP_LAYOUTS)[number];
 
@@ -43,7 +44,6 @@ const COPY = {
     copyHint: "어제 한 일, 오늘 할 일, 기다리는 일을 그대로 복사해요",
     textYesterday: (day: string) => "어제 (" + day + ")",
     textToday: "오늘",
-    textWaiting: "내 답을 기다리는 일",
     noDone: "어제 끝낸 일은 기록에서 찾지 못했어요",
     noNext: "이어서 할 일은 없어요",
     noWaiting: "지금 기다리는 답은 없어요",
@@ -80,7 +80,6 @@ const COPY = {
     copyHint: "Copy what you did, what's next and what waits on you",
     textYesterday: (day: string) => "Yesterday (" + day + ")",
     textToday: "Today",
-    textWaiting: "Waiting on me",
     noDone: "No finished work found in yesterday's records",
     noNext: "Nothing to pick up",
     noWaiting: "Nothing is waiting on you",
@@ -164,7 +163,7 @@ function StandupCopyButton({ brief }: { readonly brief: BriefDay }) {
   const c = useStandupCopy();
   const { effectiveLanguage } = useLocalization();
   const { copied, copy } = useCopy(() => undefined);
-  const text = () => standupText(brief, { yesterday: c.textYesterday(briefDayLabel(brief.sourceDay, effectiveLanguage)), today: c.textToday, waiting: c.textWaiting });
+  const text = () => standupText(brief, { yesterday: c.textYesterday(briefDayLabel(brief.sourceDay, effectiveLanguage)), today: c.textToday });
   return (
     <button type="button" className="modal-btn modal-btn--secondary sb-copy" title={c.copyHint} data-copied={copied || undefined} onClick={() => copy(text())}>
       <svg viewBox="0 0 24 24" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -222,7 +221,7 @@ function DoneList({ brief, done, compact = false }: { readonly brief: BriefDay; 
 }
 
 /** One of today's items: the action, then the question it waits on or why it is open; opens in place for the evidence. */
-function ItemRow({ brief, entry, open, onToggle, controller, icons, first, askFirst = false, bare = false }: {
+function ItemRow({ brief, entry, open, onToggle, controller, icons, first, bare = false }: {
   readonly brief: BriefDay;
   readonly entry: PlacedItem;
   readonly open: boolean;
@@ -230,31 +229,26 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, askFi
   readonly controller: MorningBriefController;
   readonly icons: AppIconLookup;
   readonly first: boolean;
-  /** Lead with what the person is asked, the item's title under it. */
-  readonly askFirst?: boolean;
   /** No icon or folder, where the row already sits under its project. */
   readonly bare?: boolean;
 }) {
-  const c = useStandupCopy();
   const clock = useClock();
   const { item, position } = entry;
-  const leadsWithAsk = askFirst && Boolean(item.waiting);
   const time = clock(stopOf(item.threads, brief));
   const folder = bare ? undefined : item.threads[0]?.folder;
   return (
-    <li data-open={open || undefined} data-bare={bare || undefined} data-waiting={item.waiting ? true : undefined} data-feedback={brief.feedback[String(position)] ?? undefined}>
+    <li data-open={open || undefined} data-bare={bare || undefined} data-feedback={brief.feedback[String(position)] ?? undefined}>
       <button type="button" className={"mb-drawer__row" + (first ? " morning-brief__initial" : "")} aria-expanded={open} onClick={onToggle}>
-        {bare ? <span className="sb-mark" data-waiting={item.waiting ? true : undefined} aria-hidden="true" /> : <Lead apps={item.apps} threads={item.threads} icons={icons} />}
+        {bare ? <span className="sb-mark" aria-hidden="true" /> : <Lead apps={item.apps} threads={item.threads} icons={icons} />}
         <span className="mb-drawer__titles">
-          <strong>{leadsWithAsk ? item.waiting : item.title}</strong>
-          {leadsWithAsk ? <span className="sb-about">{item.title}</span> : item.waiting ? <span className="sb-ask"><b>{c.asked}</b>{item.waiting}</span> : <span>{item.why}</span>}
+          <strong>{item.title}</strong>
+          <span>{item.why}</span>
           {time || folder ? <em className="mb-list__meta">{[time, folder].filter(Boolean).join(" · ")}</em> : null}
         </span>
         <svg className="mb-drawer__chevron" viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
       <Reveal open={open}>
         <div className="mb-drawer__body">
-          {item.waiting ? <p className="sb-why">{item.why}</p> : null}
           <Evidence item={item} />
           <div className="mb-list__foot">
             <span className="morning-brief__spacer" />
@@ -266,7 +260,7 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, askFi
   );
 }
 
-function ItemList({ brief, entries, controller, icons, open, setOpen, firstPosition, askFirst = false, bare = false }: {
+function ItemList({ brief, entries, controller, icons, open, setOpen, firstPosition, bare = false }: {
   readonly brief: BriefDay;
   readonly entries: readonly PlacedItem[];
   readonly controller: MorningBriefController;
@@ -274,7 +268,6 @@ function ItemList({ brief, entries, controller, icons, open, setOpen, firstPosit
   readonly open: number;
   readonly setOpen: (position: number) => void;
   readonly firstPosition: number;
-  readonly askFirst?: boolean;
   readonly bare?: boolean;
 }) {
   return (
@@ -289,7 +282,6 @@ function ItemList({ brief, entries, controller, icons, open, setOpen, firstPosit
           onToggle={() => { setOpen(open === entry.position ? -1 : entry.position); if (open !== entry.position) controller.reportWhy(entry.position); }}
           controller={controller}
           icons={icons}
-          askFirst={askFirst}
           bare={bare}
         />
       ))}
@@ -313,9 +305,7 @@ function NoteLayout({ brief, controller, icons }: BriefLayoutProps) {
       <Section label={c.today} count={parts.next.length}>
         {parts.next.length > 0 ? <ItemList brief={brief} entries={parts.next} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} /> : <Empty>{c.noNext}</Empty>}
       </Section>
-      <Section label={c.waiting} count={parts.waiting.length}>
-        {parts.waiting.length > 0 ? <ItemList brief={brief} entries={parts.waiting} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} /> : <Empty>{c.noWaiting}</Empty>}
-      </Section>
+
     </div>
   );
 }
@@ -385,8 +375,11 @@ const RIBBON_BREAK = 30;
  * g1…g5 keep C's links and labels and draw the day another way: hour cells, a stream that widens
  * with the work, a lane per category, sittings, and a dot every ten minutes.
  */
-type SplitTune = "c" | "cn1" | "cn2" | "cn3" | "cn4" | "cn5" | "cn6" | "g1" | "g2" | "g3" | "g4" | "g5";
-type RibbonStyle = { readonly links: "curve" | "elbow"; readonly summary?: boolean; readonly notes?: boolean; readonly fold?: boolean; readonly graph?: RibbonGraphKind };
+type SplitTune = "c" | "cn1" | "cn2" | "cn3" | "cn4" | "cn5" | "cn6" | "g1" | "g2" | "g3" | "g4" | "g5" | "r1" | "r2" | "r3" | "r4" | "r5" | "r6" | "r7";
+/** C's one ribbon dressed seven ways (r1…r7): thick, bare, watercolour, a glass tube, an hour ruler, hatched rest, an outline. */
+type RibbonSkin = "thick" | "bare" | "blend" | "glass" | "ruler" | "hatch" | "outline";
+const SKIN_WIDTH: Record<RibbonSkin, number> = { thick: 18, bare: 6, blend: 12, glass: 16, ruler: 8, hatch: 10, outline: 10 };
+type RibbonStyle = { readonly links: "curve" | "elbow"; readonly summary?: boolean; readonly notes?: boolean; readonly fold?: boolean; readonly graph?: RibbonGraphKind; readonly skin?: RibbonSkin };
 const RIBBON_STYLES: Record<SplitTune, RibbonStyle> = {
   c: { links: "curve" },
   cn1: { links: "elbow" },
@@ -400,7 +393,31 @@ const RIBBON_STYLES: Record<SplitTune, RibbonStyle> = {
   g3: { links: "curve", graph: "lanes" },
   g4: { links: "curve", graph: "sessions" },
   g5: { links: "curve", graph: "dots" },
+  r1: { links: "curve", skin: "thick" },
+  r2: { links: "curve", skin: "bare" },
+  r3: { links: "curve", skin: "blend" },
+  r4: { links: "curve", skin: "glass" },
+  r5: { links: "curve", skin: "ruler" },
+  r6: { links: "curve", skin: "hatch" },
+  r7: { links: "curve", skin: "outline" },
 };
+
+/**
+ * One watercolour ribbon: every twenty minutes takes the colour of what the time around it was
+ * mostly, as strong as how much of it was recorded, and the stops blend into each other.
+ */
+function blendedRibbon(runs: readonly BriefDayRun[], axis: RibbonAxis, height: number): string {
+  const at = (minute: number) => Math.min(100, Math.max(0, (axis.y(minute) / height) * 100)).toFixed(2) + "%";
+  const stops: string[] = ["transparent 0%"];
+  for (let bin = axis.start; bin < axis.end; bin += 20) {
+    const around = [...minutesIn(runs, bin - 10, bin + 30).entries()].sort((a, b) => b[1] - a[1]);
+    const share = Math.min(1, [...minutesIn(runs, bin, bin + 20).values()].reduce((sum, minutes) => sum + minutes, 0) / 20);
+    const colour = around[0] && share > 0.05 ? "color-mix(in srgb, " + categoryColor(around[0][0], 100) + " " + Math.round(25 + share * 75) + "%, transparent)" : "transparent";
+    stops.push(colour + " " + at(bin + 10));
+  }
+  stops.push("transparent 100%");
+  return "linear-gradient(to bottom, " + stops.join(", ") + ")";
+}
 
 function categoryColor(category: string, strength = 80): string {
   return "color-mix(in srgb, " + (CATEGORY_COLORS[category as keyof typeof CATEGORY_COLORS] ?? "var(--category-unknown)") + " " + strength + "%, var(--surface))";
@@ -642,7 +659,8 @@ function DayRibbon({ brief, done, tune = "c" }: { readonly brief: BriefDay; read
       data-links={style.links}
       data-notes={style.notes || undefined}
       data-graph={style.graph}
-      style={style.graph ? { "--graph-w": graphWidth(style.graph, runs) + "px" } as CSSProperties : undefined}
+      data-skin={style.skin}
+      style={style.graph ? { "--graph-w": graphWidth(style.graph, runs) + "px" } as CSSProperties : style.skin ? { "--track-w": SKIN_WIDTH[style.skin] + "px" } as CSSProperties : undefined}
     >
       {style.graph === "lanes" ? <LaneKey runs={runs} /> : null}
       <div className="sb-ribbon__chart" style={{ height }}>
@@ -653,11 +671,21 @@ function DayRibbon({ brief, done, tune = "c" }: { readonly brief: BriefDay; read
           {axis.ticks.map((tick) => <span key={tick} style={{ top: axis.y(tick) }}>{hourLabel.format(new Date(2000, 0, 1, Math.floor(tick / 60) % 24))}</span>)}
         </div>
         {style.graph ? <RibbonGraph kind={style.graph} runs={runs} axis={axis} height={height} /> : null}
+        {style.skin === "ruler" ? (
+          <div className="sb-ribbon__ruler" aria-hidden="true">
+            {Array.from({ length: Math.max(0, Math.round((axis.end - axis.start) / 30)) + 1 }, (_, index) => axis.start + index * 30).map((minute) => (
+              <i key={minute} data-minor={minute % 60 !== 0 || undefined} style={{ top: axis.y(minute) }} />
+            ))}
+          </div>
+        ) : null}
         <div className="sb-ribbon__track" data-folded={axis.breaks.length > 0 || undefined} hidden={Boolean(style.graph)} aria-hidden="true">
           {axis.breaks.length > 0 ? axis.parts.map((part, index) => <i key={"part" + index} className="sb-ribbon__part" style={{ top: part.top, height: part.height }} />) : null}
-          {runs.map((run, index) => (
-            <span key={index} style={{ top: axis.y(run.from), height: Math.max(1, axis.y(run.to) - axis.y(run.from)), background: categoryColor(run.category) }} />
-          ))}
+          {style.skin === "bare" ? <i className="sb-ribbon__rest" /> : null}
+          {style.skin === "blend"
+            ? <i className="sb-ribbon__blend" style={{ background: blendedRibbon(runs, axis, height) }} />
+            : runs.map((run, index) => (
+              <span key={index} style={{ top: axis.y(run.from), height: Math.max(1, axis.y(run.to) - axis.y(run.from)), background: categoryColor(run.category) }} />
+            ))}
         </div>
         {axis.breaks.map((gap, index) => (
           <span key={"gap" + index} className="sb-ribbon__gap" style={{ top: gap.y }} aria-hidden="true">{gap.minutes >= 60 ? c.hours(Math.round(gap.minutes / 60)) : c.duration(0, gap.minutes)}</span>
@@ -733,9 +761,6 @@ function SplitLayout({ brief, controller, icons, tune = "c" }: BriefLayoutProps 
         </section>
         <section className="sb-pane sb-pane--today">
           <h3 className="sb-pane__title">{c.todayPane}</h3>
-          <Section label={c.waiting} count={parts.waiting.length}>
-            {parts.waiting.length > 0 ? <ItemList brief={brief} entries={parts.waiting} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} askFirst={tune === "cn5" || tune === "cn6"} /> : <Empty>{c.noWaiting}</Empty>}
-          </Section>
           <Section label={c.today} count={parts.next.length}>
             {parts.next.length > 0 ? <ItemList brief={brief} entries={parts.next} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} /> : <Empty>{c.noNext}</Empty>}
           </Section>
@@ -788,9 +813,11 @@ function TodayLists({ brief, controller, icons, open, setOpen, waitingLabel, nex
   const first = (parts.waiting[0] ?? parts.next[0])?.position ?? -1;
   return (
     <>
-      <Section label={waitingLabel ?? c.waiting} count={parts.waiting.length}>
-        {parts.waiting.length > 0 ? <ItemList brief={brief} entries={parts.waiting} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} askFirst /> : <Empty>{c.noWaiting}</Empty>}
-      </Section>
+      {parts.waiting.length > 0 ? (
+        <Section label={waitingLabel ?? c.waiting} count={parts.waiting.length}>
+          <ItemList brief={brief} entries={parts.waiting} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} />
+        </Section>
+      ) : null}
       <Section label={nextLabel ?? c.today} count={parts.next.length}>
         {parts.next.length > 0 ? <ItemList brief={brief} entries={parts.next} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} /> : <Empty>{c.noNext}</Empty>}
       </Section>
@@ -935,7 +962,7 @@ function SpineLayout(props: BriefLayoutProps) {
       {looseDone.length > 0 || looseToday.length > 0 ? (
         <div className="sb-spine__loose">
           <div>{looseDone.length > 0 ? <><p className="sb-section__label">{c.noTime}</p><DoneList brief={brief} done={looseDone} compact /></> : null}</div>
-          <div>{looseToday.length > 0 ? <><p className="sb-section__label">{c.noTimeToday}</p><ItemList brief={brief} entries={looseToday} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={-1} askFirst /></> : null}</div>
+          <div>{looseToday.length > 0 ? <><p className="sb-section__label">{c.noTimeToday}</p><ItemList brief={brief} entries={looseToday} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={-1} /></> : null}</div>
         </div>
       ) : null}
     </div>
@@ -975,7 +1002,7 @@ function ProjectsLayout({ brief, controller, icons }: BriefLayoutProps) {
               <div className="sb-project__done">{entry.done.length > 0 ? <DoneList brief={brief} done={entry.done} compact /> : <Empty>{c.projectNoDone}</Empty>}</div>
               <div className="sb-project__today">
                 {entry.waiting.length + entry.next.length > 0
-                  ? <ItemList brief={brief} entries={[...entry.waiting, ...entry.next]} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} askFirst bare />
+                  ? <ItemList brief={brief} entries={[...entry.waiting, ...entry.next]} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} bare />
                   : <Empty>{c.projectNoToday}</Empty>}
               </div>
             </div>
@@ -1063,6 +1090,13 @@ export function BriefStandupView({ layout, ...props }: BriefLayoutProps & { read
     case "standup-g3": return <SplitLayout {...props} tune="g3" />;
     case "standup-g4": return <SplitLayout {...props} tune="g4" />;
     case "standup-g5": return <SplitLayout {...props} tune="g5" />;
+    case "standup-r1": return <SplitLayout {...props} tune="r1" />;
+    case "standup-r2": return <SplitLayout {...props} tune="r2" />;
+    case "standup-r3": return <SplitLayout {...props} tune="r3" />;
+    case "standup-r4": return <SplitLayout {...props} tune="r4" />;
+    case "standup-r5": return <SplitLayout {...props} tune="r5" />;
+    case "standup-r6": return <SplitLayout {...props} tune="r6" />;
+    case "standup-r7": return <SplitLayout {...props} tune="r7" />;
     default: return <SplitLayout {...props} />;
   }
 }

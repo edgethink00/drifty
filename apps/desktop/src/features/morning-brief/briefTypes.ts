@@ -57,7 +57,7 @@ export type BriefItem = {
   readonly openSignal: string;
   /** Lists made before the standup carried a prompt to paste into an agent; new ones do not. */
   readonly prompt?: string;
-  /** What the person is asked when the next step is their own answer (a choice, an approval, a reply). */
+  /** Lists made before 2026-12-06 named what the person was asked; new ones fold it into the work and leave this out. */
   readonly waiting?: string;
   readonly threads: readonly BriefItemThread[];
   /** Titles of yesterday's activity it cites. */
