@@ -125,6 +125,32 @@ describe("openNativePetModeMenu", () => {
     expect(nativeMenu.create.mock.calls[2][0].items[2].item).toBe("Separator");
   });
 
+  it("marks Pro items the person cannot use yet and opens their try-on in Settings instead", async () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal("window", { localStorage: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value); },
+      removeItem: (key: string) => { stored.delete(key); },
+    } });
+    const onAccessoryChange = vi.fn();
+    const actions = {
+      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHideForOneHour: vi.fn(),
+      onPresenceModeChange: vi.fn(), onTurnOffPet: vi.fn(), onAccessoryChange,
+    };
+    const available = ["santa-hat", "blue-earmuffs", "amber-glasses"] as const;
+    await openNativePetModeMenu(actions, { language: "ko", accessory: { shown: null, available, locked: ["blue-earmuffs"] } });
+    const calls = nativeMenu.create.mock.calls;
+    const submenu = calls[calls.length - 1][0].items[2];
+    expect(submenu.items.map((item: { text: string }) => item.text)).toEqual(["산타 모자", "귀마개 · Pro", "뿔테 안경"]);
+    submenu.items[1].action();
+    expect(onAccessoryChange).not.toHaveBeenCalled();
+    expect(actions.onOpenSettings).toHaveBeenCalledOnce();
+    expect(JSON.parse(stored.get("drifty.pet.accessoryTryOnRequest")!)).toMatchObject({ id: "blue-earmuffs" });
+    submenu.items[2].action();
+    expect(onAccessoryChange).toHaveBeenLastCalledWith("amber-glasses");
+    vi.unstubAllGlobals();
+  });
+
   it("retains action resources until native selection and releases them after dismissal", async () => {
     const actions = {
       onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHideForOneHour: vi.fn(),

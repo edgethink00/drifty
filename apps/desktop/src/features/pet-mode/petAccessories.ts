@@ -21,6 +21,17 @@ export const PET_ACCESSORY_IDS = [
 export type PetAccessoryId = (typeof PET_ACCESSORY_IDS)[number];
 
 export const PET_ACCESSORY_STORAGE_KEY = "drifty.pet.accessory";
+/** The item tried on while a locked Pro item's preview is open; never saved. */
+export const PET_ACCESSORY_PREVIEW_STORAGE_KEY = "drifty.pet.accessoryPreview";
+/**
+ * The Pro items the person cannot put on right now, written by the main window
+ * (which knows the plan) so the pet's own menu can mark them without asking.
+ */
+export const PET_ACCESSORY_LOCKED_STORAGE_KEY = "drifty.pet.accessoryLocked";
+/** A locked item picked from the pet's menu, for Settings to open its try-on. */
+export const PET_ACCESSORY_TRY_ON_REQUEST_STORAGE_KEY = "drifty.pet.accessoryTryOnRequest";
+/** How long a try-on request from the menu stays fresh. */
+const TRY_ON_REQUEST_MS = 60_000;
 
 type PetAccessorySeasonKind = "christmas";
 
@@ -142,12 +153,72 @@ export type PetAccessoryMenuState = {
   readonly shown: PetAccessoryId | null;
   /** What can be put on now, in display order. */
   readonly available: readonly PetAccessoryId[];
+  /** Pro items among them that need a trial or Pro first. */
+  readonly locked?: readonly PetAccessoryId[];
 };
 
 /** What the pet's menu offers, read at the moment it opens. */
 export function petAccessoryMenuState(now: Date = new Date()): PetAccessoryMenuState | null {
   const available = availablePetAccessories(now);
-  return available.length > 0 ? { shown: resolveShownPetAccessory(now), available } : null;
+  if (available.length === 0) return null;
+  const shown = resolveShownPetAccessory(now);
+  const locked = readLockedPetAccessories().filter((id) => available.includes(id) && id !== shown);
+  return { shown, available, ...(locked.length > 0 ? { locked } : {}) };
+}
+
+function readIdList(key: string): readonly PetAccessoryId[] {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
+    return Array.isArray(value) ? value.filter(isPetAccessoryId) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function readLockedPetAccessories(): readonly PetAccessoryId[] {
+  return readIdList(PET_ACCESSORY_LOCKED_STORAGE_KEY);
+}
+
+export function writeLockedPetAccessories(ids: readonly PetAccessoryId[]): void {
+  try {
+    const next = JSON.stringify(ids);
+    if (window.localStorage.getItem(PET_ACCESSORY_LOCKED_STORAGE_KEY) !== next) {
+      window.localStorage.setItem(PET_ACCESSORY_LOCKED_STORAGE_KEY, next);
+    }
+  } catch {
+    // Without storage the menu simply offers every item; Settings still locks.
+  }
+}
+
+export function readPetAccessoryPreview(): PetAccessoryId | null {
+  try {
+    const value = window.localStorage.getItem(PET_ACCESSORY_PREVIEW_STORAGE_KEY);
+    return isPetAccessoryId(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A locked item picked from the pet's menu: Settings opens its try-on next. */
+export function requestPetAccessoryTryOn(id: PetAccessoryId, now: number = Date.now()): void {
+  try {
+    window.localStorage.setItem(PET_ACCESSORY_TRY_ON_REQUEST_STORAGE_KEY, JSON.stringify({ id, at: now }));
+  } catch {
+    // Settings still opens; the person picks the item there.
+  }
+}
+
+/** The pending try-on request, cleared as it is read; stale requests are dropped. */
+export function takePetAccessoryTryOnRequest(now: number = Date.now()): PetAccessoryId | null {
+  try {
+    const raw = window.localStorage.getItem(PET_ACCESSORY_TRY_ON_REQUEST_STORAGE_KEY);
+    if (raw === null) return null;
+    window.localStorage.removeItem(PET_ACCESSORY_TRY_ON_REQUEST_STORAGE_KEY);
+    const { id, at } = JSON.parse(raw) as { id?: unknown; at?: unknown };
+    return isPetAccessoryId(id) && typeof at === "number" && now - at >= 0 && now - at < TRY_ON_REQUEST_MS ? id : null;
+  } catch {
+    return null;
+  }
 }
 
 const PET_ACCESSORY_CHANGE_EVENT = "drifty:pet-accessory-change";
@@ -165,15 +236,49 @@ export function savePetAccessory(id: PetAccessoryId | null, source: PetAccessory
   window.dispatchEvent(new CustomEvent(PET_ACCESSORY_CHANGE_EVENT));
 }
 
+/**
+ * Forget the person's choice, so the cat wears what it would by default: the
+ * season's item during a season, nothing otherwise. Used when Pro ends and a
+ * Pro item is put away.
+ */
+export function resetPetAccessoryChoice(): void {
+  try {
+    window.localStorage.removeItem(PET_ACCESSORY_STORAGE_KEY);
+  } catch {
+    // Nothing saved to forget.
+  }
+  window.dispatchEvent(new CustomEvent(PET_ACCESSORY_CHANGE_EVENT));
+}
+
+/** The pet window shows this item while a locked item is being tried on. */
+export function writePetAccessoryPreview(id: PetAccessoryId | null): void {
+  try {
+    if (id) window.localStorage.setItem(PET_ACCESSORY_PREVIEW_STORAGE_KEY, id);
+    else window.localStorage.removeItem(PET_ACCESSORY_PREVIEW_STORAGE_KEY);
+  } catch {
+    // The preview is cosmetic; the saved choice stays authoritative.
+  }
+  window.dispatchEvent(new CustomEvent(PET_ACCESSORY_CHANGE_EVENT));
+}
+
 export type PetAccessoryState = {
   /** What the cat wears now. */
   readonly shown: PetAccessoryId | null;
   /** What can be picked now; empty outside every season. */
   readonly available: readonly PetAccessoryId[];
+  /** A locked item being tried on from Settings; the pet window shows it instead. */
+  readonly preview: PetAccessoryId | null;
+  /** Whether the person has made a choice (false: the cat wears its default). */
+  readonly chosen: boolean;
 };
 
 function readState(now: Date = new Date()): PetAccessoryState {
-  return { shown: resolveShownPetAccessory(now), available: availablePetAccessories(now) };
+  return {
+    shown: resolveShownPetAccessory(now),
+    available: availablePetAccessories(now),
+    preview: typeof window === "undefined" ? null : readPetAccessoryPreview(),
+    chosen: readPetAccessoryChoice() !== null,
+  };
 }
 
 /**
@@ -186,11 +291,12 @@ export function usePetAccessory(): readonly [PetAccessoryState, (id: PetAccessor
     const refresh = () => {
       const next = readState();
       setState((current) => current.shown === next.shown && current.available.join() === next.available.join()
+        && current.preview === next.preview && current.chosen === next.chosen
         ? current
         : next);
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === PET_ACCESSORY_STORAGE_KEY) refresh();
+      if (event.key === null || event.key === PET_ACCESSORY_STORAGE_KEY || event.key === PET_ACCESSORY_PREVIEW_STORAGE_KEY) refresh();
     };
     window.addEventListener("storage", onStorage);
     window.addEventListener(PET_ACCESSORY_CHANGE_EVENT, refresh);

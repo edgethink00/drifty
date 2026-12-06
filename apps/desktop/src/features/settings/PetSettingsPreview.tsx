@@ -17,7 +17,9 @@ export function PetSettingsPreview({ enabled, coat, size }: {
   const [happy, setHappy] = useState(false);
   const wasEnabled = useRef(enabled);
   const looks = useProLooks();
-  const [{ shown: accessory }] = usePetAccessory();
+  const [{ shown: wornAccessory }] = usePetAccessory();
+  // A locked item being tried on shows here and on the desktop, unsaved.
+  const accessory = looks?.preview?.kind === "accessory" ? looks.preview.id : wornAccessory;
   const shownCoat = looks?.preview?.kind === "coat" ? looks.preview.id : coat;
   const spec = getPetModeCoatSpec(shownCoat);
   const previewLabel = t(enabled ? "settings.pet.preview" : "settings.pet.previewOff", {

@@ -9,7 +9,7 @@ import { resolveInitialDriftAlertsEnabled, resolveInitialExtremeNudgeEnabled } f
 import { automaticClosePausedStateLabel, copyFor } from "./petModeQuickControlsCopy";
 import { getNativePetQuickControlsState, triggerNativePetQuickControlsAction } from "./petModeBridge";
 import type { PetPresenceMode } from "./petPresenceMode";
-import type { PetAccessoryId, PetAccessoryMenuState } from "./petAccessories";
+import { requestPetAccessoryTryOn, type PetAccessoryId, type PetAccessoryMenuState } from "./petAccessories";
 import { PET_ACCESSORY_MENU_LABEL_KEYS } from "./petAccessoryLabels";
 import type {
   PetQuickControlsAction,
@@ -211,8 +211,9 @@ async function automaticCloseSubmenu(language: DisplayLanguage) {
 
 function accessorySubmenu(
   language: DisplayLanguage,
-  { shown, available }: PetAccessoryMenuState,
+  { shown, available, locked = [] }: PetAccessoryMenuState,
   onChange: (id: PetAccessoryId | null) => void,
+  onLockedPick: (id: PetAccessoryId) => void,
 ) {
   const name = (id: PetAccessoryId) => copyFor(language, PET_ACCESSORY_MENU_LABEL_KEYS[id]);
   const current = shown ? name(shown) : copyFor(language, "settings.pet.accessoryNone");
@@ -226,8 +227,10 @@ function accessorySubmenu(
       ] : []),
       ...available.filter((id) => id !== shown).map((id) => ({
         id: `pet-accessory-${id}`,
-        text: name(id),
-        action: () => onChange(id),
+        // A Pro item the person cannot use yet says so, and opens its try-on in
+        // Settings instead of going on.
+        text: locked.includes(id) ? `${name(id)} · Pro` : name(id),
+        action: () => (locked.includes(id) ? onLockedPick(id) : onChange(id)),
       })),
     ],
   };
@@ -266,7 +269,10 @@ export async function openNativePetModeMenu(
       action: actions.onOpenSettings,
     },
     // Like Automatic close, the submenu title says what the cat wears now.
-    ...(accessory && onAccessoryChange ? [accessorySubmenu(language, accessory, onAccessoryChange)] : []),
+    ...(accessory && onAccessoryChange ? [accessorySubmenu(language, accessory, onAccessoryChange, (id) => {
+      requestPetAccessoryTryOn(id);
+      actions.onOpenSettings();
+    })] : []),
     { item: "Separator" },
     await automaticCloseSubmenu(language),
     {

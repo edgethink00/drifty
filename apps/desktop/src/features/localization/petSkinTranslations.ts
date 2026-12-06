@@ -53,7 +53,15 @@ export const PET_SKIN_EN = {
   "settings.pet.accessoryNames.gingerbread-pin": "Gingerbread",
   "settings.pet.accessoryGroupSeason": "This season",
   "settings.pet.accessoryGroupEveryday": "Anytime",
-  "settings.pet.accessoryTakeOff": "Take Off"
+  "settings.pet.accessoryTakeOff": "Take Off",
+  "settings.proLooks.accessoryTitle": "‘{{name}}’ is a Pro accessory",
+  "settings.proLooks.accessoryPreviewTitle": "Trying on ‘{{name}}’",
+  "settings.proLooks.accessoryGuest": "Sign in to try every accessory free for 7 days.",
+  "settings.proLooks.accessoryUpgrade": "Pro includes every pet accessory.",
+  "settings.proLooks.accessoryPreviewHint": "Close this to take it off again.",
+  "settings.proLooks.accessoryPutAway": "Pro ended, so your pet took off ‘{{name}}’. Start Pro and it goes back on.",
+  "billing.proSheet.lookAccessoryFact": "Start Pro and your desktop cat puts it on right away. Cloud AI classification comes with it.",
+  "billing.proStarted.lookAccessoryDetail": "Your desktop cat now wears ‘{{name}}’, and Claude 5.5 classifies your activity."
 } as const;
 
 export const PET_SKIN_KO = {
@@ -111,7 +119,15 @@ export const PET_SKIN_KO = {
   "settings.pet.accessoryNames.gingerbread-pin": "진저브레드",
   "settings.pet.accessoryGroupSeason": "이번 시즌",
   "settings.pet.accessoryGroupEveryday": "언제나",
-  "settings.pet.accessoryTakeOff": "벗기기"
+  "settings.pet.accessoryTakeOff": "벗기기",
+  "settings.proLooks.accessoryTitle": "‘{{name}}’ 액세서리는 Pro에서 쓸 수 있어요",
+  "settings.proLooks.accessoryPreviewTitle": "액세서리 미리보기 · ‘{{name}}’",
+  "settings.proLooks.accessoryGuest": "로그인하면 7일 동안 모든 액세서리를 무료로 써 볼 수 있어요.",
+  "settings.proLooks.accessoryUpgrade": "Pro에서 모든 액세서리를 쓸 수 있어요.",
+  "settings.proLooks.accessoryPreviewHint": "닫으면 원래대로 돌아가요.",
+  "settings.proLooks.accessoryPutAway": "Pro 이용이 끝나 ‘{{name}}’ 액세서리를 벗었어요. Pro를 시작하면 다시 씌워 드려요.",
+  "billing.proSheet.lookAccessoryFact": "Pro를 시작하면 데스크톱 고양이가 바로 착용해요. Cloud AI 분류도 함께 열려요.",
+  "billing.proStarted.lookAccessoryDetail": "데스크톱 고양이에게 ‘{{name}}’ 액세서리를 씌웠어요. 이제 Claude 5.5가 분류해요."
 } as const;
 
 export const PET_SKIN_ES = {
@@ -169,7 +185,15 @@ export const PET_SKIN_ES = {
   "settings.pet.accessoryNames.gingerbread-pin": "Galleta",
   "settings.pet.accessoryGroupSeason": "Esta temporada",
   "settings.pet.accessoryGroupEveryday": "Siempre",
-  "settings.pet.accessoryTakeOff": "Quitar"
+  "settings.pet.accessoryTakeOff": "Quitar",
+  "settings.proLooks.accessoryTitle": "«{{name}}» es un accesorio Pro",
+  "settings.proLooks.accessoryPreviewTitle": "Probando «{{name}}»",
+  "settings.proLooks.accessoryGuest": "Inicia sesión para probar todos los accesorios gratis durante 7 días.",
+  "settings.proLooks.accessoryUpgrade": "Pro incluye todos los accesorios de la mascota.",
+  "settings.proLooks.accessoryPreviewHint": "Cierra la vista previa para volver a como estaba.",
+  "settings.proLooks.accessoryPutAway": "Pro terminó y tu mascota se quitó «{{name}}». Activa Pro y se lo vuelve a poner.",
+  "billing.proSheet.lookAccessoryFact": "Activa Pro y tu gato de escritorio se lo pondrá de inmediato. Incluye clasificación con Cloud AI.",
+  "billing.proStarted.lookAccessoryDetail": "Tu gato de escritorio ya lleva «{{name}}» y Claude 5.5 clasifica tu actividad."
 } as const;
 
 export const PET_SKIN_JA = {
@@ -227,7 +251,15 @@ export const PET_SKIN_JA = {
   "settings.pet.accessoryNames.gingerbread-pin": "ジンジャー",
   "settings.pet.accessoryGroupSeason": "今シーズン",
   "settings.pet.accessoryGroupEveryday": "いつでも",
-  "settings.pet.accessoryTakeOff": "外す"
+  "settings.pet.accessoryTakeOff": "外す",
+  "settings.proLooks.accessoryTitle": "「{{name}}」はProのアクセサリーです",
+  "settings.proLooks.accessoryPreviewTitle": "アクセサリー「{{name}}」を試着中",
+  "settings.proLooks.accessoryGuest": "ログインすると、すべてのアクセサリーを7日間無料で試せます。",
+  "settings.proLooks.accessoryUpgrade": "Proではすべてのアクセサリーが使えます。",
+  "settings.proLooks.accessoryPreviewHint": "これを閉じると、元に戻ります。",
+  "settings.proLooks.accessoryPutAway": "Proの利用が終了したため、「{{name}}」を外しました。Proを開始すると、また身につけます。",
+  "billing.proSheet.lookAccessoryFact": "Proを始めると、デスクトップの猫がすぐに身につけます。Cloud AIによる分類も利用できます。",
+  "billing.proStarted.lookAccessoryDetail": "デスクトップの猫が「{{name}}」を身につけ、Claude 5.5がアクティビティを分類するようになりました。"
 } as const;
 
 export const PET_SKIN_PTBR = {
@@ -285,7 +317,15 @@ export const PET_SKIN_PTBR = {
   "settings.pet.accessoryNames.gingerbread-pin": "Biscoito",
   "settings.pet.accessoryGroupSeason": "Esta temporada",
   "settings.pet.accessoryGroupEveryday": "Sempre",
-  "settings.pet.accessoryTakeOff": "Tirar"
+  "settings.pet.accessoryTakeOff": "Tirar",
+  "settings.proLooks.accessoryTitle": "‘{{name}}’ é um acessório Pro",
+  "settings.proLooks.accessoryPreviewTitle": "Experimentando ‘{{name}}’",
+  "settings.proLooks.accessoryGuest": "Entre para experimentar todos os acessórios grátis por 7 dias.",
+  "settings.proLooks.accessoryUpgrade": "O Pro inclui todos os acessórios do mascote.",
+  "settings.proLooks.accessoryPreviewHint": "Feche esta prévia para voltar ao que era antes.",
+  "settings.proLooks.accessoryPutAway": "O Pro terminou, então seu mascote tirou ‘{{name}}’. Ative o Pro e ele volta a usar.",
+  "billing.proSheet.lookAccessoryFact": "Assine o Pro e seu gato da área de trabalho já passa a usá-lo. A classificação com Cloud AI vem junto.",
+  "billing.proStarted.lookAccessoryDetail": "Seu gato da área de trabalho agora usa ‘{{name}}’, e Claude 5.5 classifica suas atividades."
 } as const;
 
 export const PET_SKIN_ZHHANS = {
@@ -343,7 +383,15 @@ export const PET_SKIN_ZHHANS = {
   "settings.pet.accessoryNames.gingerbread-pin": "姜饼人",
   "settings.pet.accessoryGroupSeason": "本季",
   "settings.pet.accessoryGroupEveryday": "随时",
-  "settings.pet.accessoryTakeOff": "摘下"
+  "settings.pet.accessoryTakeOff": "摘下",
+  "settings.proLooks.accessoryTitle": "“{{name}}”是 Pro 配饰",
+  "settings.proLooks.accessoryPreviewTitle": "正在试戴“{{name}}”",
+  "settings.proLooks.accessoryGuest": "登录即可免费试用所有配饰 7 天。",
+  "settings.proLooks.accessoryUpgrade": "Pro 包含全部宠物配饰。",
+  "settings.proLooks.accessoryPreviewHint": "关闭此预览即可恢复原样。",
+  "settings.proLooks.accessoryPutAway": "Pro 已结束，你的宠物已摘下“{{name}}”。开通 Pro 即可重新戴上。",
+  "billing.proSheet.lookAccessoryFact": "开通 Pro，桌面猫咪即可立即戴上。同时包含 Cloud AI 分类。",
+  "billing.proStarted.lookAccessoryDetail": "桌面猫咪现已戴上「{{name}}」，Claude 5.5 正在为你的活动分类。"
 } as const;
 
 export const PET_SKIN_FR = {
@@ -401,7 +449,15 @@ export const PET_SKIN_FR = {
   "settings.pet.accessoryNames.gingerbread-pin": "Pain d’épices",
   "settings.pet.accessoryGroupSeason": "Cette saison",
   "settings.pet.accessoryGroupEveryday": "Toujours",
-  "settings.pet.accessoryTakeOff": "Retirer"
+  "settings.pet.accessoryTakeOff": "Retirer",
+  "settings.proLooks.accessoryTitle": "« {{name}} » est un accessoire Pro",
+  "settings.proLooks.accessoryPreviewTitle": "Essai de « {{name}} »",
+  "settings.proLooks.accessoryGuest": "Connectez-vous pour essayer gratuitement tous les accessoires pendant 7 jours.",
+  "settings.proLooks.accessoryUpgrade": "Pro inclut tous les accessoires de votre animal.",
+  "settings.proLooks.accessoryPreviewHint": "Fermez cet aperçu pour revenir à l’état précédent.",
+  "settings.proLooks.accessoryPutAway": "Votre accès Pro a pris fin : votre animal a retiré « {{name}} ». Activez Pro pour qu’il le remette.",
+  "billing.proSheet.lookAccessoryFact": "Passez à Pro et votre chat de bureau le porte aussitôt. La classification Cloud AI est incluse.",
+  "billing.proStarted.lookAccessoryDetail": "Votre chat de bureau porte désormais « {{name}} », et Claude 5.5 classe votre activité."
 } as const;
 
 export const PET_SKIN_DE = {
@@ -459,5 +515,13 @@ export const PET_SKIN_DE = {
   "settings.pet.accessoryNames.gingerbread-pin": "Lebkuchen",
   "settings.pet.accessoryGroupSeason": "Diese Saison",
   "settings.pet.accessoryGroupEveryday": "Immer",
-  "settings.pet.accessoryTakeOff": "Abnehmen"
+  "settings.pet.accessoryTakeOff": "Abnehmen",
+  "settings.proLooks.accessoryTitle": "„{{name}}“ ist ein Pro-Accessoire",
+  "settings.proLooks.accessoryPreviewTitle": "Anprobe: „{{name}}“",
+  "settings.proLooks.accessoryGuest": "Melde dich an, um alle Accessoires 7 Tage lang kostenlos auszuprobieren.",
+  "settings.proLooks.accessoryUpgrade": "Pro enthält alle Accessoires für dein Haustier.",
+  "settings.proLooks.accessoryPreviewHint": "Schließe die Vorschau, um zum vorherigen Zustand zurückzukehren.",
+  "settings.proLooks.accessoryPutAway": "Pro ist abgelaufen, daher hat dein Haustier „{{name}}“ abgelegt. Starte Pro, und es trägt es wieder.",
+  "billing.proSheet.lookAccessoryFact": "Starte Pro, und deine Desktop-Katze trägt es sofort. Cloud AI-Klassifizierung ist inklusive.",
+  "billing.proStarted.lookAccessoryDetail": "Deine Desktop-Katze trägt jetzt „{{name}}“, und Claude 5.5 klassifiziert deine Aktivitäten."
 } as const;

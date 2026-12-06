@@ -102,9 +102,10 @@ describe("pet accessories", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(december);
     const { result } = renderHook(() => usePetAccessory());
-    expect(result.current[0]).toEqual({ shown: "santa-hat", available: availablePetAccessories(december) });
+    expect(result.current[0]).toEqual({ shown: "santa-hat", available: availablePetAccessories(december), preview: null, chosen: false });
     act(() => result.current[1](null));
     expect(result.current[0].shown).toBeNull();
+    expect(result.current[0].chosen).toBe(true);
     act(() => {
       window.localStorage.setItem(PET_ACCESSORY_STORAGE_KEY, JSON.stringify({ id: "santa-hat", season: "christmas-2026" }));
       window.dispatchEvent(new StorageEvent("storage", { key: PET_ACCESSORY_STORAGE_KEY }));

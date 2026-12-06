@@ -203,7 +203,9 @@
   filter: drop-shadow(0 0.5px 1px rgb(0 0 0 / 0.24));
 }
 
-.pro-look-thumb--coat {
+/* A coat or an accessory in a Pro sheet header sits on its chip's grey plate. */
+.pro-look-thumb--coat,
+.pro-look-thumb--accessory {
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -233,6 +235,14 @@
 .pro-look-thumb--coat .pet-coat-swatch__face {
   fill: var(--pet-coat-ink);
   stroke: var(--pet-coat-ink);
+}
+
+.pro-look-thumb--accessory img {
+  position: absolute;
+  inset: 14%;
+  width: 72%;
+  height: 72%;
+  object-fit: contain;
 }
 
 /* An accent in a Pro sheet header: a small app window painted in that color. */

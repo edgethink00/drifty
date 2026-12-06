@@ -233,7 +233,9 @@ export function PetModeWindowApp() {
   const heldSleepFacingRef = useRef<"left" | "right" | null>(null);
   const initialPhase: PetModeCatPhase = timedPauseUntil !== null ? "sleep" : initialAppearance.phase;
   const [shownCoat, setShownCoat] = useState(resolvePetModeCoatShown);
-  const [{ shown: shownAccessory }] = usePetAccessory();
+  // A locked Pro item being tried on in Settings shows here until its preview closes.
+  const [{ shown: wornAccessory, preview: accessoryPreview }] = usePetAccessory();
+  const shownAccessory = accessoryPreview ?? wornAccessory;
   const [phase, setPhase] = useState<PetModeCatPhase>(initialPhase);
   const [dragPickupPose, setDragPickupPose] = useState<PetModeRestPose>("idle");
   const [dragReleasePose, setDragReleasePose] = useState<PetModeRestPose>("idle");

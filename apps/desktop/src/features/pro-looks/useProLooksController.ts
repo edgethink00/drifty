@@ -6,6 +6,7 @@ import {
   setAppIconVariant,
   type AppIconVariantId,
 } from "../../lib/api/appIconClient";
+import { writeLockedPetAccessories, writePetAccessoryPreview, type PetAccessoryId } from "../pet-mode/petAccessories";
 import type { PetModeCoat } from "../pet-mode/petModeData";
 import {
   accentLookId,
@@ -15,10 +16,12 @@ import {
   FREE_APP_ICONS,
   FREE_FALLBACK_APP_ICON,
   FREE_FALLBACK_PET_COAT,
+  FREE_PET_ACCESSORIES,
   FREE_PET_COATS,
   isKnownWithoutPro,
   isLookLocked,
   isProLook,
+  PRO_PET_ACCESSORIES,
   readRevertedLooks,
   resolveKeptAccent,
   resolveKeptCoat,
@@ -51,6 +54,14 @@ export type ProLooksControllerInput = {
   readonly accent?: string;
   /** Saves an accent; null clears it back to Moss. */
   readonly setAccent?: (accent: string | null) => void;
+  /** The item the desktop cat wears now, if any. */
+  readonly accessory?: PetAccessoryId | null;
+  /** Puts an item on (null takes it off). */
+  readonly setAccessory?: (id: PetAccessoryId | null) => void;
+  /** Forgets the person's item choice, so the cat wears its default again. */
+  readonly resetAccessory?: () => void;
+  /** Whether the person has chosen an item since it was last reset. */
+  readonly accessoryChosen?: boolean;
   /** Sign-in, the Pro sheet, a trial start or a checkout is on screen or in progress. */
   readonly flowOpen: boolean;
   readonly requestSignIn: () => void;
@@ -72,6 +83,8 @@ export type ProLooksController = {
   readonly accent: string;
   /** An accent in use before accents were locked; it stays open. */
   readonly keptAccent: string | null;
+  /** The item the desktop cat wears now, if any. */
+  readonly accessory: PetAccessoryId | null;
   readonly popover: ProLooksPopover | null;
   /** The look tried on in the Dock, on the desktop pet or across the app right now. */
   readonly preview: ProLook | null;
@@ -100,6 +113,8 @@ export type ProLooksController = {
 export function useProLooksController(input: ProLooksControllerInput): ProLooksController {
   const { access, appIconsSupported, coat, setCoat, flowOpen } = input;
   const accent = accentLookId(input.accent);
+  const accessory = input.accessory ?? null;
+  const accessoryChosen = input.accessoryChosen ?? true;
   const latest = useRef(input);
   latest.current = input;
 
@@ -122,7 +137,7 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
   pendingRef.current = pending;
 
   const setReverted = useCallback((next: RevertedLooks | null) => {
-    const value = next && (next.icon || next.coat || next.accent) ? next : null;
+    const value = next && (next.icon || next.coat || next.accent || next.accessory) ? next : null;
     revertedRef.current = value;
     writeRevertedLooks(value);
     setRevertedState(value);
@@ -131,6 +146,7 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
   // A try-on never survives a relaunch, even after a crash.
   useEffect(() => {
     writePetCoatPreview(null);
+    writePetAccessoryPreview(null);
   }, []);
 
   useEffect(() => {
@@ -174,8 +190,10 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
   }, []);
 
   const isLocked = useCallback(
-    (look: ProLook) => isLookLocked(look, { access, currentIcon: appIcon, currentCoat: coat, keptCoat, currentAccent: accent, keptAccent }),
-    [access, accent, appIcon, coat, keptAccent, keptCoat],
+    (look: ProLook) => isLookLocked(look, {
+      access, currentIcon: appIcon, currentCoat: coat, keptCoat, currentAccent: accent, keptAccent, currentAccessory: accessory,
+    }),
+    [access, accent, accessory, appIcon, coat, keptAccent, keptCoat],
   );
 
   const isInUse = useCallback(
@@ -184,9 +202,10 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
         case "icon": return look.id === appIcon;
         case "coat": return look.id === coat || look.id === keptCoat;
         case "accent": return look.id === accent || look.id === keptAccent;
+        case "accessory": return look.id === accessory;
       }
     },
-    [accent, appIcon, coat, keptAccent, keptCoat],
+    [accent, accessory, appIcon, coat, keptAccent, keptCoat],
   );
 
   const apply = useCallback((look: ProLook) => {
@@ -202,11 +221,14 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
       if (look.id === CUSTOM_ACCENT) return;
       if (look.id !== accent) latest.current.setAccent?.(look.id === DEFAULT_ACCENT ? null : look.id);
       forgetReverted("accent", remembered);
+    } else if (look.kind === "accessory") {
+      if (look.id !== accessory) latest.current.setAccessory?.(look.id);
+      forgetReverted("accessory", remembered);
     } else {
       if (look.id !== coat) setCoat(look.id);
       forgetReverted("coat", remembered);
     }
-  }, [accent, appIcon, appIconFailure, coat, forgetReverted, iconSaving, saveAppIcon, setCoat]);
+  }, [accent, accessory, appIcon, appIconFailure, coat, forgetReverted, iconSaving, saveAppIcon, setCoat]);
 
   const endFlow = useCallback(() => {
     setPending(null);
@@ -278,6 +300,7 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
     if (kind === "icon" && reverted?.icon) look = { kind: "icon", id: reverted.icon };
     else if (kind === "coat" && reverted?.coat) look = { kind: "coat", id: reverted.coat };
     else if (kind === "accent" && reverted?.accent) look = { kind: "accent", id: reverted.accent };
+    else if (kind === "accessory" && reverted?.accessory) look = { kind: "accessory", id: reverted.accessory };
     if (!look) return;
     setPopover(null);
     setPreview(null);
@@ -349,7 +372,7 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
   // quietly. They are remembered, so starting Pro again brings them back.
   useEffect(() => {
     if (pending || !isKnownWithoutPro(access)) return;
-    const next: { icon?: AppIconVariantId; coat?: PetModeCoat; accent?: string } = { ...(reverted ?? {}) };
+    const next: { icon?: AppIconVariantId; coat?: PetModeCoat; accent?: string; accessory?: PetAccessoryId } = { ...(reverted ?? {}) };
     let changed = false;
     if (appIconsSupported && appIcon !== null && !FREE_APP_ICONS.has(appIcon) && !iconSaving && !appIconFailure) {
       next.icon = appIcon;
@@ -367,8 +390,16 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
       saveAccent(null);
       changed = true;
     }
+    // A Pro item comes off; the cat goes back to what it wears by default (the
+    // season's free item during a season, nothing otherwise).
+    const resetAccessory = latest.current.resetAccessory;
+    if (resetAccessory && accessory && !FREE_PET_ACCESSORIES.has(accessory)) {
+      next.accessory = accessory;
+      resetAccessory();
+      changed = true;
+    }
     if (changed) setReverted(next);
-  }, [access, accent, appIcon, appIconFailure, appIconsSupported, coat, iconSaving, keptAccent, keptCoat, pending, reverted, saveAppIcon, setCoat, setReverted]);
+  }, [access, accent, accessory, appIcon, appIconFailure, appIconsSupported, coat, iconSaving, keptAccent, keptCoat, pending, reverted, saveAppIcon, setCoat, setReverted]);
 
   useEffect(() => {
     if (access.state !== "open" || !reverted) return;
@@ -386,7 +417,12 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
       if (accent === DEFAULT_ACCENT) latest.current.setAccent(reverted.accent);
       forgetReverted("accent", reverted.accent);
     }
-  }, [access.state, accent, appIcon, appIconFailure, appIconsSupported, coat, forgetReverted, iconSaving, reverted, saveAppIcon, setCoat]);
+    // Back on, unless the person has picked something else since.
+    if (reverted.accessory && latest.current.setAccessory) {
+      if (!accessoryChosen) latest.current.setAccessory(reverted.accessory);
+      forgetReverted("accessory", reverted.accessory);
+    }
+  }, [access.state, accent, accessoryChosen, appIcon, appIconFailure, appIconsSupported, coat, forgetReverted, iconSaving, reverted, saveAppIcon, setCoat]);
 
   // The try-on lasts while its bubble is open, or while the unlock it started
   // is still under way.
@@ -396,6 +432,7 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
     : null;
   const shownIcon = shownPreview?.kind === "icon" ? shownPreview.id : null;
   const shownCoat = shownPreview?.kind === "coat" ? shownPreview.id : null;
+  const shownAccessory = shownPreview?.kind === "accessory" ? shownPreview.id : null;
   const dockPreviewActive = useRef(false);
   useEffect(() => {
     if (!appIconsSupported) return;
@@ -411,6 +448,15 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
   useEffect(() => {
     writePetCoatPreview(shownCoat);
   }, [shownCoat]);
+  useEffect(() => {
+    writePetAccessoryPreview(shownAccessory);
+  }, [shownAccessory]);
+
+  // The pet's own menu cannot read the plan, so it reads which items are locked.
+  const lockedAccessories = PRO_PET_ACCESSORIES.filter((id) => isLocked({ kind: "accessory", id })).join();
+  useEffect(() => {
+    writeLockedPetAccessories(lockedAccessories ? lockedAccessories.split(",") as PetAccessoryId[] : []);
+  }, [lockedAccessories]);
 
   return {
     access,
@@ -421,6 +467,7 @@ export function useProLooksController(input: ProLooksControllerInput): ProLooksC
     keptCoat,
     accent,
     keptAccent,
+    accessory,
     popover,
     preview: shownPreview,
     reverted,
