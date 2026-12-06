@@ -8,6 +8,8 @@ mod auth_session_writes;
 mod bounded_process;
 mod cloud_device_store;
 mod commands;
+#[cfg(target_os = "macos")]
+mod macos_update;
 mod correction_evidence_store;
 mod custom_endpoint_key_store;
 mod dock_visibility;
@@ -1020,6 +1022,10 @@ pub fn run() {
                             reveal_main_window(app);
                         }
                     }
+                    #[cfg(target_os = "macos")]
+                    tauri::RunEvent::ExitRequested { api, .. } if macos_update::installation_in_progress(app) => {
+                        api.prevent_exit();
+                    }
                     // ExitRequested can still be prevented by another listener. Run irreversible
                     // cleanup only once the runtime commits to Exit.
                     tauri::RunEvent::Exit => {
@@ -1153,6 +1159,9 @@ pub fn run() {
     let builder = builder.manage(commands::ScreenContextAccount::default());
     #[cfg(drifty_screen_context_excluded)]
     let builder = builder.manage(auth_session_writes::AuthSessionWrites::default());
+
+    #[cfg(target_os = "macos")]
+    let builder = builder.manage(macos_update::MacosUpdateState::default());
 
     let app_result = builder
         .setup(|app| {
@@ -1366,6 +1375,12 @@ pub fn run() {
             focus_session_set,
             focus_session_get,
             app_restart_after_update,
+            #[cfg(target_os = "macos")]
+            macos_update::macos_download_stable_update,
+            #[cfg(target_os = "macos")]
+            macos_update::macos_install_prepared_stable_update,
+            #[cfg(target_os = "macos")]
+            macos_update::macos_clear_prepared_stable_update,
             #[cfg(target_os = "windows")]
             windows_download_stable_update,
             #[cfg(target_os = "windows")]

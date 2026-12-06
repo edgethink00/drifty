@@ -3,7 +3,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { checkMock, invokeMock } = vi.hoisted(() => ({ checkMock: vi.fn(), invokeMock: vi.fn() }));
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: checkMock }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock, Channel: class {} }));
 vi.mock("./updatePolicy", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./updatePolicy")>();
   return { ...actual, fetchUpdatePolicy: vi.fn(async (version: string) => actual.fallbackUpdatePolicy(version)) };
@@ -18,7 +18,7 @@ type DownloadEvent =
   | { readonly event: "Progress"; readonly data: { readonly chunkLength: number } }
   | { readonly event: "Finished" };
 function update(version = "1.10.9") {
-  return { version, body: null, close: vi.fn().mockResolvedValue(undefined), download: vi.fn().mockResolvedValue(undefined), install: vi.fn().mockResolvedValue(undefined), downloadAndInstall: vi.fn().mockResolvedValue(undefined) };
+  return { rid: 42, version, body: null, close: vi.fn().mockResolvedValue(undefined), download: vi.fn().mockResolvedValue(undefined), install: vi.fn().mockResolvedValue(undefined), downloadAndInstall: vi.fn().mockResolvedValue(undefined) };
 }
 function restartInvocations() {
   return invokeMock.mock.calls.filter((call) => call[0] === "app_restart_after_update");
@@ -944,5 +944,36 @@ describe("automatic prompt after an answer", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("macOS prepared update", () => {
+  it("downloads through the native command and restarts only after guarded installation", async () => {
+    const release = update();
+    checkMock.mockResolvedValue(release);
+    const { result } = renderHook(() => useUpdateController({
+      hostPlatform: "macos", backgroundPreparationSupported: false,
+    }));
+    await act(async () => { await result.current.handleCheckForUpdates("manual"); });
+    await act(async () => { await result.current.handleInstallUpdate(); });
+    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([
+      "macos_download_stable_update", "macos_install_prepared_stable_update", "app_restart_after_update",
+    ]);
+    expect(invokeMock).toHaveBeenCalledWith("macos_install_prepared_stable_update", { expectedVersion: release.version });
+    expect(release.downloadAndInstall).not.toHaveBeenCalled();
+  });
+
+  it("keeps the old app open when the guarded install fails", async () => {
+    checkMock.mockResolvedValue(update());
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "macos_install_prepared_stable_update") throw new Error("update failed");
+    });
+    const { result } = renderHook(() => useUpdateController({
+      hostPlatform: "macos", backgroundPreparationSupported: false,
+    }));
+    await act(async () => { await result.current.handleCheckForUpdates("manual"); });
+    await act(async () => { await result.current.handleInstallUpdate(); });
+    expect(result.current.updaterError).toContain("update failed");
+    expect(restartInvocations()).toHaveLength(0);
   });
 });

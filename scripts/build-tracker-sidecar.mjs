@@ -1,4 +1,4 @@
-import { accessSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { accessSync, appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { access, constants } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -20,16 +20,10 @@ const remoteExporterSources = ["git_commits.py", "agent_sessions.py", "adapters.
 // time with a missing resource.
 const exeSuffix = process.platform === "win32" ? ".exe" : "";
 
-// Windows builds a directory bundle (--onedir), not a single file. A onefile
-// executable self-extracts to a fresh temp directory on every launch, and the
-// Windows tracker spawns itself repeatedly (request process, daemon, status
-// polls), so every spawn paid a full re-extract plus a Defender scan of the
-// new files: measured 1.6s for one get_status and 17.7s for start_tracking on
-// the test host, against a 3s recovery budget in the app. onedir keeps the
-// runtime as stable on-disk files, so a spawn pays only a normal process
-// start. macOS keeps --onefile: its single extraction is fast enough there
-// and the externalBin flow expects one file.
-const useOneDir = process.platform === "win32";
+// Keep the frozen runtime on disk on macOS and Windows. Re-extracting and
+// rescanning it on every serve/daemon launch dominates startup on newer macOS.
+const macosBundle = process.platform === "darwin";
+const useOneDir = macosBundle || process.platform === "win32";
 const WINDOWS_RELEASE_PYTHON = Object.freeze({ major: 3, minor: 14, patch: 0 });
 const WINDOWS_RELEASE_PACKAGES = Object.freeze({
   "altgraph": "0.17.5",
@@ -489,7 +483,8 @@ async function main() {
   assertReleasePythonHasSentrySdk(pythonBin);
   const pyInstallerVersion = assertPyInstaller(pythonBin);
   const outputPath = resolve(binariesDir, `${artifactBaseName}-${target}${useOneDir ? "" : exeSuffix}`);
-  const outputExecutable = useOneDir
+  const macosSupportPath = `${outputPath}-runtime`;
+  const outputExecutable = useOneDir && !macosBundle
     ? resolve(outputPath, `${artifactBaseName}${exeSuffix}`)
     : outputPath;
   const chatgptHelperOutput = process.platform === "darwin"
@@ -527,50 +522,56 @@ async function main() {
       PYTHONPATH: trackerPythonRoot,
     };
 
-    const result = run(
-      pythonBin,
-      [
-        "-m",
-        "PyInstaller",
-        useOneDir ? "--onedir" : "--onefile",
-        "--clean",
-        "--noconfirm",
-        "--name",
-        artifactBaseName,
-        "--paths",
-        trackerPythonRoot,
-        "--distpath",
-        distPath,
-        "--workpath",
-        buildPath,
-        "--specpath",
-        specPath,
-        ...remoteExporterPyInstallerArgs(),
-        ...extraPyInstallerArgs(),
-        trackerEntry,
-      ],
-      { env },
-    );
-    if (result.status !== 0) {
-      fail(`PyInstaller build failed with exit status ${result.status}`);
-    }
+    const pyInstallerArgs = [
+      useOneDir ? "--onedir" : "--onefile",
+      "--name", artifactBaseName,
+      "--paths", trackerPythonRoot,
+      "--specpath", specPath,
+      ...remoteExporterPyInstallerArgs(),
+      ...extraPyInstallerArgs(),
+      trackerEntry,
+    ];
+    const buildArgs = ["--clean", "--noconfirm", "--distpath", distPath, "--workpath", buildPath];
+    let smokeExecutable = outputExecutable;
+    if (macosBundle) {
+      // Use PyInstaller's macOS bundle layout for code, sealed resources and
+      // relative links, while keeping the console bootloader for tracker IPC.
+      const spec = run(pythonBin, ["-m", "PyInstaller.utils.cliutils.makespec", ...pyInstallerArgs], { env });
+      if (spec.status !== 0) fail("Could not generate macOS tracker build spec");
+      const specFile = resolve(specPath, `${artifactBaseName}.spec`);
+      appendFileSync(specFile, `
+bundle = BUNDLE(coll, name='${artifactBaseName}.app')
+`);
+      const result = run(pythonBin, ["-m", "PyInstaller", ...buildArgs, specFile], { env });
+      if (result.status !== 0) fail(`PyInstaller build failed with exit status ${result.status}`);
 
-    if (!existsSync(builtBinary) || !statSync(builtBinary).isFile()) {
-      fail(`PyInstaller did not produce expected binary: ${builtBinary}`);
-    }
-    if (useOneDir) {
-      // The exe is useless without its `_internal` runtime, so ship the whole
-      // directory PyInstaller produced.
-      cpSync(dirname(builtBinary), outputPath, { recursive: true });
+      const contents = resolve(distPath, `${artifactBaseName}.app`, "Contents");
+      smokeExecutable = resolve(contents, "MacOS", artifactBaseName);
+      rmSync(macosSupportPath, { recursive: true, force: true });
+      for (const directory of ["Frameworks", "Resources"]) {
+        cpSync(resolve(contents, directory), resolve(macosSupportPath, directory), {
+          recursive: true, verbatimSymlinks: true,
+        });
+      }
+      copyFileSync(smokeExecutable, outputExecutable);
+      chmodSync(outputExecutable, 0o755);
+      assertMacosBinaryArchitecture(outputExecutable, target);
     } else {
-      copyFileSync(builtBinary, outputPath);
-      chmodSync(outputPath, 0o755);
+      const result = run(pythonBin, ["-m", "PyInstaller", ...buildArgs, ...pyInstallerArgs], { env });
+      if (result.status !== 0) fail(`PyInstaller build failed with exit status ${result.status}`);
+      if (useOneDir) {
+        // The executable needs the adjacent runtime produced by PyInstaller.
+        cpSync(dirname(builtBinary), outputPath, { recursive: true });
+      } else {
+        copyFileSync(builtBinary, outputPath);
+        chmodSync(outputPath, 0o755);
+      }
     }
     await assertExecutable(outputExecutable);
-    assertSmokeTest(outputExecutable);
+    assertSmokeTest(smokeExecutable);
+    assertBundledSentrySdk(smokeExecutable);
     signWindowsReleaseArtifact(outputExecutable);
     if (process.env.DRIFTY_WINDOWS_SIGN_RELEASE === "1") assertSmokeTest(outputExecutable);
-    assertBundledSentrySdk(outputExecutable);
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
@@ -578,6 +579,7 @@ async function main() {
   console.log(`elapsed_ms=${Date.now() - startedAt}`);
   console.log(`created=${outputPath}`);
   if (chatgptHelperOutput) console.log(`created=${chatgptHelperOutput}`);
+  if (macosBundle) console.log(`created=${macosSupportPath}`);
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;

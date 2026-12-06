@@ -403,6 +403,25 @@ async function main(argv = process.argv.slice(2)) {
     );
   }
 
+  if (process.platform === "darwin" && command === "build") {
+    const host = process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
+    const targetArgument = args.find((argument) => argument.startsWith("--target="));
+    const targetIndex = args.indexOf("--target");
+    const target = targetArgument?.slice("--target=".length)
+      ?? (targetIndex >= 0 ? args[targetIndex + 1] : host);
+    if (target !== host) throw new Error("Build the macOS tracker and app on the target architecture.");
+    const runtime = `binaries/drifty-tracker-${target}-runtime`;
+    if (!existsSync(resolve(repoRoot, "src-tauri", runtime, "Frameworks", "Python3"))) {
+      throw new Error("macOS onedir runtime is missing. Run npm run build:tracker-sidecar first.");
+    }
+    args.push("--config", JSON.stringify({
+      bundle: { macOS: { files: {
+        Frameworks: `${runtime}/Frameworks`,
+        Resources: `${runtime}/Resources`,
+      } } },
+    }));
+  }
+
   const hostPlatform = process.platform === "win32"
     ? "windows"
     : process.platform === "darwin"

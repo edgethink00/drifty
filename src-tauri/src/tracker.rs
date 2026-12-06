@@ -465,6 +465,8 @@ impl TrackerController {
     /// Optional support evidence must not occupy the tracking operation lock or
     /// shared serve process. A disposable read child has its own short budget.
     pub(crate) fn get_feedback_status(&self, app: &AppHandle) -> Result<TrackerStatus, TrackerError> {
+        #[cfg(target_os = "macos")]
+        let _bundle = tracker_bundle_access()?;
         read_feedback_status(&resolve_tracker_runtime(app)?, &resolve_db_path(app))
     }
 
@@ -541,6 +543,8 @@ impl TrackerController {
         command: &str,
         deadline: Instant,
     ) -> Result<T, TrackerError> {
+        #[cfg(target_os = "macos")]
+        let _bundle = tracker_bundle_access()?;
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return Err(TrackerError::ServeTimedOut(START_RECOVERY_TOTAL_BUDGET));
@@ -599,6 +603,8 @@ impl TrackerController {
         app: &AppHandle,
         intent_generation: u64,
     ) -> Result<TrackerStatus, TrackerError> {
+        #[cfg(target_os = "macos")]
+        let _bundle = tracker_bundle_access()?;
         if !tracking_activation::is_activated(app)
             || !tracking_pause::start_intent_is_current(app, intent_generation)
         {
@@ -621,6 +627,8 @@ impl TrackerController {
     }
 
     pub fn activity_import(&self, app: &AppHandle, query: Value) -> Result<Value, TrackerError> {
+        #[cfg(target_os = "macos")]
+        let _bundle = tracker_bundle_access()?;
         if query
             .get("contents")
             .and_then(Value::as_str)
@@ -1007,6 +1015,8 @@ impl TrackerController {
         payload: Value,
         deletion_effects: bool,
     ) -> Result<Vec<u8>, TrackerError> {
+        #[cfg(target_os = "macos")]
+        let _bundle = tracker_bundle_access()?;
         let runtime = resolve_tracker_runtime(app)?;
         let db_path = resolve_db_path(app);
         let retry_safety = sidecar_command_retry_safety(command);
@@ -1865,6 +1875,54 @@ fn serve_retry_attempts(retry_safety: SidecarCommandRetrySafety) -> usize {
     }
 }
 
+// A frozen onedir process can still open code and data from the installed
+// bundle after startup. Drain tracker requests and stop both resident
+// processes before handing the install path to Tauri.
+#[cfg(target_os = "macos")]
+static TRACKER_BUNDLE: std::sync::RwLock<()> = std::sync::RwLock::new(());
+#[cfg(target_os = "macos")]
+static TRACKER_BUNDLE_REPLACED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "macos")]
+fn tracker_bundle_access() -> Result<std::sync::RwLockReadGuard<'static, ()>, TrackerError> {
+    let guard = TRACKER_BUNDLE.try_read().map_err(|_| TrackerError::ShuttingDown)?;
+    if TRACKER_BUNDLE_REPLACED.load(Ordering::Acquire) {
+        return Err(TrackerError::ShuttingDown);
+    }
+    Ok(guard)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn replace_tracker_bundle(
+    app: &AppHandle,
+    replace: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let _bundle = TRACKER_BUNDLE.try_write()
+        .map_err(|_| "Drifty is still using the tracker. Try installing again.".to_string())?;
+    if TRACKER_BUNDLE_REPLACED.load(Ordering::Acquire) {
+        return Err("Drifty needs to restart to finish the previous update.".into());
+    }
+    let runtime = resolve_tracker_runtime(app).map_err(|error| error.to_string())?;
+    if runtime.kind != TrackerRuntimeKind::PackagedSidecar {
+        return Err("Bundle updates require an installed copy of Drifty.".into());
+    }
+
+    shutdown_serve_process();
+    let db = resolve_db_path(app);
+    let request = json!({ "command": "stop_tracking", "payload": {} });
+    let reply = invoke_one_shot_with_timeout(&runtime, &db, &request, Duration::from_secs(15))
+        .map_err(|error| error.to_string())?;
+    let status: TrackerStatus = parse_envelope(&reply).map_err(|error| error.to_string())?;
+    if status.running {
+        return Err("Drifty could not confirm the tracker stopped.".into());
+    }
+
+    replace()?;
+    // No request from this app instance may load the replacement tracker.
+    TRACKER_BUNDLE_REPLACED.store(true, Ordering::Release);
+    Ok(())
+}
+
 const EXIT_STOP_TRACKING_WAIT: Duration = Duration::from_secs(3);
 
 /// Best-effort stop of the detached sampling daemon on app exit so activity
@@ -1872,6 +1930,8 @@ const EXIT_STOP_TRACKING_WAIT: Duration = Duration::from_secs(3);
 /// and the one-shot Stop share one budget; the caller reaps its Stop child
 /// before returning to the app's final exit.
 pub fn stop_tracking_daemon_for_app_exit(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    let Ok(_bundle) = tracker_bundle_access() else { return };
     let app = app.clone();
     let _ = stop_tracking_daemon_for_app_exit_with(move || {
         Ok((resolve_tracker_runtime(&app)?, resolve_db_path(&app)))
@@ -2132,6 +2192,10 @@ pub(crate) fn resolve_tracker_cli_invocation(
 
 fn resolve_tracker_runtime(app: &AppHandle) -> Result<TrackerRuntime, TrackerError> {
     let resource_dir = app.path().resource_dir().ok();
+    // The macOS sidecar needs the Frameworks and Resources beside MacOS.
+    // A plain development executable uses the source runtime.
+    #[cfg(target_os = "macos")]
+    let resource_dir = resource_dir.filter(|dir| is_packaged_resource_dir(dir));
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     resolve_tracker_runtime_from_paths(resource_dir.as_deref(), cwd.as_path())
 }
@@ -2198,6 +2262,8 @@ pub(crate) fn screen_activity_reader(
 #[cfg(not(drifty_screen_context_excluded))]
 pub(crate) fn screen_activity_producer_current(app: &AppHandle) -> bool {
     let inspect = || -> Result<bool, TrackerError> {
+        #[cfg(target_os = "macos")]
+        let _bundle = tracker_bundle_access()?;
         let database = app
             .path()
             .app_local_data_dir()
