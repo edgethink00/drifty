@@ -1,7 +1,9 @@
 import type { BriefConsent, BriefDay, BriefFeedback, BriefState } from "./briefTypes";
 
 export const MORNING_BRIEF_STORAGE_KEY = "drifty.morningBrief.v1";
-const KEPT_DAYS = 14;
+/** Lists are kept this many days, and the brief steps back as far. */
+export const BRIEF_KEPT_DAYS = 14;
+const KEPT_DAYS = BRIEF_KEPT_DAYS;
 export const MAX_AUTOMATIC_ATTEMPTS = 2;
 
 export const EMPTY_BRIEF_STATE: BriefState = { consent: null, introShownOn: null, days: [], attempts: null };

@@ -4,7 +4,8 @@ import { AppGlyph } from "../../components/AppGlyph";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
-import { Evidence, FeedbackButtons, useCopy } from "./MorningBriefParts";
+import { BriefDayControl, BriefDayKicker, resolveBriefNav } from "./MorningBriefDayNav";
+import { Evidence, FeedbackButtons, PROVIDER_NAMES, useCopy } from "./MorningBriefParts";
 import { standupParts, standupText, type PlacedItem } from "./briefStandup";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import type { BriefDay, BriefDone, BriefItemThread } from "./briefTypes";
@@ -49,9 +50,25 @@ const COPY = {
   },
 };
 
-function useStandupCopy() {
+type StandupCopy = typeof COPY.ko;
+
+/**
+ * When the day before had under an hour recorded, the standup read the last day the person
+ * worked; "yesterday" then names that day instead.
+ */
+function sourceDayCopy(base: StandupCopy, brief: BriefDay | undefined, language: string): StandupCopy {
+  if (!brief || brief.sourceDay === shiftIsoDate(brief.day, -1)) return base;
+  const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === language)?.locale ?? "en-US";
+  const [year, month, date] = brief.sourceDay.split("-").map(Number);
+  const short = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(new Date(year, month - 1, date));
+  return language === "ko"
+    ? { ...base, yesterday: short + " 한 일", yesterdayPane: (day: string) => "마지막 기록 · " + day, textYesterday: (day: string) => day, noDone: "그날 끝낸 일은 기록에서 찾지 못했어요" }
+    : { ...base, yesterday: "Done on " + short, yesterdayPane: (day: string) => "Last recorded · " + day, textYesterday: (day: string) => day, noDone: "No finished work found in that day's records" };
+}
+
+function useStandupCopy(brief?: BriefDay): StandupCopy {
   const { effectiveLanguage } = useLocalization();
-  return effectiveLanguage === "ko" ? COPY.ko : COPY.en;
+  return sourceDayCopy(effectiveLanguage === "ko" ? COPY.ko : COPY.en, brief, effectiveLanguage);
 }
 
 /** The app an agent works in, by the name the tracker sees: Codex lives in the ChatGPT app on a Mac without the Codex app. */
@@ -131,7 +148,7 @@ function CheckGlyph() {
 }
 
 function StandupCopyButton({ brief, onCopied }: { readonly brief: BriefDay; readonly onCopied: () => void }) {
-  const c = useStandupCopy();
+  const c = useStandupCopy(brief);
   const { effectiveLanguage } = useLocalization();
   const { copied, copy } = useCopy(onCopied);
   const text = () => standupText(brief, { yesterday: c.textYesterday(briefDayLabel(brief.sourceDay, effectiveLanguage)), today: c.textToday });
@@ -145,17 +162,20 @@ function StandupCopyButton({ brief, onCopied }: { readonly brief: BriefDay; read
   );
 }
 
-/** The morning's date and the headline, with the copy action once there is a standup to copy. */
+/** The morning and the headline, with stepping between days and, once there is a standup, the copy action. */
 function StandupHeader({ morning, brief, onCopied }: { readonly morning: string; readonly brief?: BriefDay; readonly onCopied?: () => void }) {
   const c = useStandupCopy();
-  const { effectiveLanguage, t } = useLocalization();
+  const variant = resolveBriefNav();
   return (
     <header className="morning-brief__hero sb-head">
       <div className="morning-brief__hero-text">
-        <p className="morning-brief__kicker">{t("brief.header.kicker", { date: briefDayLabel(morning, effectiveLanguage) })}</p>
+        <BriefDayKicker day={morning} variant={variant} />
         <h2 className="morning-brief__headline">{c.title}</h2>
       </div>
-      {brief ? <StandupCopyButton brief={brief} onCopied={onCopied ?? (() => undefined)} /> : null}
+      <div className="sb-head__actions">
+        {brief ? <StandupCopyButton brief={brief} onCopied={onCopied ?? (() => undefined)} /> : null}
+        <BriefDayControl variant={variant} />
+      </div>
     </header>
   );
 }
@@ -247,7 +267,7 @@ function ribbonAxis(minutes: readonly number[]) {
  * Korean the small hours read 자정 and 새벽.
  */
 function DayRibbon({ brief, done }: { readonly brief: BriefDay; readonly done: readonly BriefDone[] }) {
-  const c = useStandupCopy();
+  const c = useStandupCopy(brief);
   const clock = useClock();
   const { effectiveLanguage } = useLocalization();
   const locale = useLocale();
@@ -345,14 +365,14 @@ export function BriefStandupView({ brief, controller, icons }: {
   readonly controller: MorningBriefController;
   readonly icons: AppIconLookup;
 }) {
-  const c = useStandupCopy();
+  const c = useStandupCopy(brief);
   const { effectiveLanguage, t } = useLocalization();
   const parts = standupParts(brief);
   const [open, setOpen] = useState(-1);
   const first = parts.next[0]?.position ?? -1;
   return (
     <div className="mb-drawer mb-list sb sb--split">
-      <StandupHeader morning={shiftIsoDate(brief.sourceDay, 1)} brief={brief} onCopied={controller.reportCopy} />
+      <StandupHeader morning={brief.day} brief={brief} onCopied={controller.reportCopy} />
       <div className="sb-split">
         <section className="sb-pane sb-pane--yesterday">
           <h3 className="sb-pane__title">{c.yesterdayPane(briefDayLabel(brief.sourceDay, effectiveLanguage))}</h3>
@@ -387,13 +407,56 @@ export function BriefStandupView({ brief, controller, icons }: {
   );
 }
 
-/** Before there is a standup to show: the same header, then what is happening or what went wrong. */
-export function BriefStandupStatus({ morning, children }: { readonly morning: string; readonly children: ReactNode }) {
+const EMPTY_DAY_COPY = {
+  ko: {
+    none: "아직 만들지 않았어요", noneBody: "그날 아침까지의 기록과 대화로 만들어요", make: "만들기",
+    making: "만들고 있어요", makingBody: "1분쯤 걸려요", nothing: "이날은 정리할 일이 없었어요",
+  },
+  en: {
+    none: "Not made yet", noneBody: "Made from that morning's records and conversations", make: "Make it",
+    making: "Making it", makingBody: "This takes about a minute", nothing: "Nothing to sort out that day",
+  },
+};
+
+/**
+ * A morning with no standup to show: today's while it is made or when it could not be, and a past
+ * day's, which can be made from that morning's records.
+ */
+export function StandupEmptyDay({ day, controller }: { readonly day: string; readonly controller: MorningBriefController }) {
+  const { effectiveLanguage, t } = useLocalization();
+  const c = effectiveLanguage === "ko" ? EMPTY_DAY_COPY.ko : EMPTY_DAY_COPY.en;
+  const brief = controller.briefFor(day);
+  const running = controller.runningDay === day;
+  const error = controller.errorFor(day);
+  const isToday = day === controller.today;
+  const providerName = controller.provider ? PROVIDER_NAMES[controller.provider] : "Codex";
+  const busy = controller.runningDay !== null;
+  let state: "none" | "running" | "error" | "quiet" | "unavailable" = "none";
+  let title = c.none;
+  let body: string | null = c.noneBody;
+  let action: ReactNode = (
+    <button type="button" className="modal-btn modal-btn--primary sb-emptyday__make morning-brief__initial" disabled={!controller.available || busy} onClick={() => controller.make(day)}>{c.make}</button>
+  );
+  if (running) {
+    state = "running"; title = c.making; body = c.makingBody; action = <span className="sb-emptyday__bar" aria-hidden="true" />;
+  } else if (error) {
+    state = "error"; title = t(`brief.error.${error}.title`, { provider: providerName }); body = t(`brief.error.${error}.body`, { provider: providerName });
+    action = <button type="button" className="modal-btn modal-btn--secondary" disabled={busy} onClick={() => (isToday ? controller.retry() : controller.make(day))}>{t("brief.retry")}</button>;
+  } else if (brief) {
+    state = "quiet"; title = brief.status === "no_threads" ? t("brief.noThreads") : c.nothing; body = null; action = null;
+  } else if (!controller.available) {
+    state = "unavailable"; title = t("brief.needsCli"); body = null; action = null;
+  } else if (isToday) {
+    state = "running"; title = c.making; body = c.makingBody; action = <span className="sb-emptyday__bar" aria-hidden="true" />;
+  }
   return (
-    <div className="mb-drawer mb-list sb sb--split">
-      <StandupHeader morning={morning} />
-      <div className="sb-status">{children}</div>
+    <div className="mb-drawer mb-list sb sb--split sb--empty" data-state={state}>
+      <StandupHeader morning={day} />
+      <div className="sb-status sb-emptyday" role={state === "error" ? "alert" : "status"}>
+        <p className="sb-emptyday__title">{title}</p>
+        {body ? <p className="sb-emptyday__body">{body}</p> : null}
+        {action}
+      </div>
     </div>
   );
 }
-

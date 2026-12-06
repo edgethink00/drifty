@@ -11,8 +11,12 @@ import { summarizeBriefActivity, summarizeDayRuns } from "./briefActivity";
 import { BRIEF_INSTRUCTIONS, buildBriefPrompt, buildThreadBlock, parseBriefAnswer } from "./briefPrompt";
 import type { AgentThreadsResult, BriefDay } from "./briefTypes";
 
-/** Threads from the three logical days ending yesterday, and today so far. */
+/** Threads from the three logical days ending with the source day, and the brief's own day so far. */
 export const BRIEF_LOOKBACK_DAYS = 3;
+/** A day with less recorded than this counts as a day off: the brief reads the last day before it with more. */
+export const BRIEF_SOURCE_MINUTES = 60;
+/** How far back the brief looks for that day. */
+export const BRIEF_SOURCE_DAYS_BACK = 7;
 const RUN_TIMEOUT_MS = 5 * 60_000;
 
 export type BriefErrorCode = "not_installed" | "authentication" | "rate_limited" | "timeout" | "invalid_response" | "unavailable";
@@ -27,17 +31,21 @@ export class BriefRunError extends Error {
 export type BriefRunDeps = {
   readonly client: ChatClient;
   readonly getTimeline: (range: { start: string; end: string }) => Promise<readonly ActivitySegment[]>;
-  readonly readThreads: (sinceMs: number, sshHosts: readonly string[]) => Promise<AgentThreadsResult>;
+  readonly readThreads: (sinceMs: number, sshHosts: readonly string[], untilMs?: number) => Promise<AgentThreadsResult>;
   readonly now?: () => Date;
   readonly requestId?: () => string;
 };
 
 export type BriefRunInput = {
+  /** The logical day the brief is for: today, or a past day the person opened. */
   readonly today: string;
   readonly startOfDayMinutes: number;
   readonly provider: ChatProvider;
   readonly language: DisplayLanguage;
-  readonly sourceDayLabel: string;
+  /** A logical day's name for the prompt, such as "Monday, December 1". */
+  readonly dayLabel: (day: string) => string;
+  /** A past day's brief reads the threads only up to this time, the start of that day. */
+  readonly untilMs?: number;
   readonly sshHosts: readonly string[];
   /** Only threads from these apps; absent reads both Codex and Claude Code. */
   readonly apps?: readonly ("codex" | "claude")[];
@@ -54,15 +62,38 @@ function randomId(): string {
   return "brief-" + (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : String(Date.now()));
 }
 
-/** Makes today's list: reads yesterday and the recent threads, asks the person's CLI once. */
+function recordedMinutes(segments: readonly ActivitySegment[]): number {
+  return segments.reduce((sum, segment) => sum + Math.max(0, segment.durationSeconds), 0) / 60;
+}
+
+/**
+ * The day a brief reads: the day before it when that day has enough recorded, otherwise the
+ * latest day before that which does, within a week (a weekend or a day away). With none, the
+ * day before.
+ */
+export async function pickSourceDay(
+  day: string,
+  startOfDayMinutes: number,
+  getTimeline: BriefRunDeps["getTimeline"],
+): Promise<{ readonly sourceDay: string; readonly segments: readonly ActivitySegment[] }> {
+  let dayBefore: { sourceDay: string; segments: readonly ActivitySegment[] } | null = null;
+  for (let back = 1; back <= BRIEF_SOURCE_DAYS_BACK; back += 1) {
+    const candidate = shiftIsoDate(day, -back);
+    const segments = await getTimeline(getLogicalDayRange(candidate, candidate, startOfDayMinutes)).catch(() => [] as readonly ActivitySegment[]);
+    dayBefore ??= { sourceDay: candidate, segments };
+    if (recordedMinutes(segments) >= BRIEF_SOURCE_MINUTES) return { sourceDay: candidate, segments };
+  }
+  return dayBefore ?? { sourceDay: shiftIsoDate(day, -1), segments: [] };
+}
+
+/** Makes a day's list: reads the last worked day and the threads around it, asks the person's CLI once. */
 export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunDeps): Promise<BriefDay> {
   const now = deps.now ?? (() => new Date());
-  const sourceDay = shiftIsoDate(input.today, -1);
-  const sinceMs = logicalDayStartMs(shiftIsoDate(input.today, -BRIEF_LOOKBACK_DAYS), input.startOfDayMinutes);
-  const [segments, allThreads] = await Promise.all([
-    deps.getTimeline(getLogicalDayRange(sourceDay, sourceDay, input.startOfDayMinutes)).catch(() => [] as readonly ActivitySegment[]),
-    deps.readThreads(sinceMs, input.sshHosts),
-  ]);
+  const { sourceDay, segments } = await pickSourceDay(input.today, input.startOfDayMinutes, deps.getTimeline);
+  const sinceMs = logicalDayStartMs(shiftIsoDate(sourceDay, 1 - BRIEF_LOOKBACK_DAYS), input.startOfDayMinutes);
+  const allThreads = input.untilMs === undefined
+    ? await deps.readThreads(sinceMs, input.sshHosts)
+    : await deps.readThreads(sinceMs, input.sshHosts, input.untilMs);
   const threadResult = input.apps
     ? { ...allThreads, threads: allThreads.threads.filter((thread) => input.apps?.includes(thread.app)) }
     : allThreads;
@@ -84,7 +115,13 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
     return { ...base, generatedAt: now().toISOString(), status: "no_threads", items: [] };
   }
   const block = buildThreadBlock(threadResult.threads);
-  const prompt = buildBriefPrompt({ language: input.language, sourceDayLabel: input.sourceDayLabel, activityText: activity.text, threadText: block.text });
+  const prompt = buildBriefPrompt({
+    language: input.language,
+    sourceDayLabel: input.dayLabel(sourceDay),
+    lastWorkedDay: sourceDay !== shiftIsoDate(input.today, -1),
+    activityText: activity.text,
+    threadText: block.text,
+  });
   const defaults = CHAT_CLI_DEFAULTS[input.provider];
   const requestId = (deps.requestId ?? randomId)();
   let stream = EMPTY_CHAT_STREAM;
