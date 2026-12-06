@@ -313,6 +313,10 @@ describe("work memory page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Manage" }));
     expect(screen.getByRole("tab", { name: "Flow" }).getAttribute("aria-selected")).toBe("false");
     const table = screen.getByRole("table");
+    // Manage is a place, not a toggle: pressing it again stays there.
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    expect(screen.getByRole("button", { name: "Manage" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("table")).toBe(table);
     expect(within(table).getAllByRole("row")).toHaveLength(4);
     fireEvent.click(screen.getByRole("radio", { name: /^Has earlier versions/ }));
     expect(within(table).getAllByRole("row")).toHaveLength(2);

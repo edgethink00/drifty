@@ -422,7 +422,8 @@ body:has(.account-popover) .sidebar:not(.sidebar--collapsed) .sidebar-cta-slot-w
   background: color-mix(in srgb, var(--surface) 90%, transparent);
 }
 
-.content--dashboard:has(.dashboard-page-head--today) > .page {
+/* Only the dashboard page itself: Memory, Chat or a daily record can cover it in the same panel. */
+.content--dashboard > .page:has(.dashboard-page-head--today) {
   padding-bottom: calc(var(--space-2) - 1px);
 }
 

@@ -355,14 +355,16 @@
 
 .work-memory-rail__foot-item svg { color: var(--text-soft); }
 .work-memory-rail__foot-item:hover:not(:disabled) { background: var(--memory-hover); color: var(--text); }
-.work-memory-rail__foot-item[aria-pressed="true"] { background: var(--memory-selected); color: var(--text); font-weight: 500; }
-.work-memory-rail__foot-item[aria-pressed="true"] svg { color: var(--text); }
+.work-memory-rail__foot-item[aria-current] { background: var(--memory-selected); color: var(--text); font-weight: 500; }
+.work-memory-rail__foot-item[aria-current] svg { color: var(--text); }
 .work-memory-rail__foot-item:disabled { cursor: default; opacity: 0.5; }
 
 /*
  * In the graph the canvas runs under the rail: its list gives way (the graph
- * is the list there) and its controls stay exactly where they are, over a
- * backing in the canvas colour that is invisible until a page passes under it.
+ * is the list there) and its controls, top and foot alike, stay exactly where
+ * and as they are, over a backing in the canvas colour that is invisible until
+ * a page passes under it. Manage opens the rail again with its button under
+ * the pointer, unmoved.
  */
 .work-memory-layout.is-graph > .work-memory-main { grid-column: 1 / -1; grid-row: 1; }
 
@@ -383,26 +385,7 @@
 }
 
 .work-memory-layout.is-graph .work-memory-rail__top { padding-bottom: var(--space-3); }
-
-/* Manage and settings become a small toolbar, framed like the zoom buttons in the opposite corner. */
-.work-memory-layout.is-graph .work-memory-rail__foot {
-  flex-flow: row wrap;
-  align-self: flex-start;
-  gap: 0;
-  /* Still at the foot of the rail, where it is in every other view. */
-  margin: auto 0 var(--space-3) var(--space-3);
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--graph-stage);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-.work-memory-layout.is-graph .work-memory-rail__foot-item { width: auto; padding: 0 var(--space-3); border-radius: 0; }
-.work-memory-layout.is-graph .work-memory-rail__foot-item + .work-memory-rail__foot-item { border-left: 1px solid var(--line); }
-.work-memory-layout.is-graph .work-memory-rail__status { flex-basis: 100%; padding: var(--space-2) var(--space-3) 0; }
+.work-memory-layout.is-graph .work-memory-rail__foot { border-top-color: transparent; }
 
 /* ── Main: the opened session, page, graph or Manage table ── */
 
