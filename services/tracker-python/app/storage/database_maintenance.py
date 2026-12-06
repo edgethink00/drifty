@@ -7,6 +7,7 @@ import sqlite3
 import stat
 import struct
 import sys
+import threading
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
@@ -152,33 +153,59 @@ def quick_check_database(path: Path, *, immutable: bool = False) -> bool:
     ever lead the caller to quarantine a user's source-of-truth database.
     """
 
-    _advise_sequential_read(path)
-    try:
-        return _quick_check_database(path, immutable=immutable, mode="ro")
-    except sqlite3.OperationalError as error:
-        if (
-            not immutable
-            and str(error) == "unable to open database file"
-            and _wal_sidecars_can_be_initialized(path)
-        ):
-            # Some system SQLite builds need writable startup to recreate a
-            # closed WAL's disposable files. Never use immutable on a live DB:
-            # it would ignore committed WAL pages. `rw` cannot create a DB.
-            return _quick_check_database(path, immutable=False, mode="rw")
-        raise
+    with _prefetched_for_check(path):
+        try:
+            return _quick_check_database(path, immutable=immutable, mode="ro")
+        except sqlite3.OperationalError as error:
+            if (
+                not immutable
+                and str(error) == "unable to open database file"
+                and _wal_sidecars_can_be_initialized(path)
+            ):
+                # Some system SQLite builds need writable startup to recreate a
+                # closed WAL's disposable files. Never use immutable on a live DB:
+                # it would ignore committed WAL pages. `rw` cannot create a DB.
+                return _quick_check_database(path, immutable=False, mode="rw")
+            raise
 
 
-def _advise_sequential_read(path: Path) -> None:
-    """Ask macOS to prefetch the whole file before quick_check walks it.
+@contextmanager
+def _prefetched_for_check(path: Path) -> Iterator[None]:
+    """Prefetch the whole file while quick_check walks it.
 
     quick_check visits every page in b-tree order. When the file is not in the
     page cache (after a restart, or a day-old backup) that is one small random
-    read per page, about 1.1s for a 150 MB history. One advisory read-ahead
-    turns it into a sequential prefetch. The hint never changes what is
-    checked: any failure here leaves the check and its errors as before.
+    read per page: about 1.1s on macOS and 5.5s on Windows for a 540,000-record
+    history. A prefetch turns it into large sequential reads. It never changes
+    what is checked: any failure leaves the check and its errors as before.
     """
-    if sys.platform != "darwin":
+    if sys.platform == "darwin":
+        _advise_sequential_read(path)
+        yield
         return
+    if sys.platform != "win32":
+        yield
+        return
+    # Requesting the prefetch costs about 34ms for a 150 MB file even when it
+    # is already cached, so it runs beside the check instead of before it.
+    worker = threading.Thread(
+        target=_prefetch_windows_file, args=(path,), name="tracker-db-prefetch", daemon=True
+    )
+    try:
+        worker.start()
+    except RuntimeError:
+        worker = None
+    try:
+        yield
+    finally:
+        # Callers hold the maintenance lock and may rename or delete the file
+        # next. The prefetch mapping must be gone before the check returns.
+        if worker is not None:
+            worker.join()
+
+
+def _advise_sequential_read(path: Path) -> None:
+    """Ask macOS for one advisory read-ahead of the whole file."""
     try:
         import fcntl
 
@@ -201,6 +228,74 @@ def _advise_sequential_read(path: Path) -> None:
         return
     finally:
         os.close(descriptor)
+
+
+def _prefetch_windows_file(path: Path) -> None:
+    """Ask Windows to read a read-only view of the file into the cache."""
+    try:
+        _request_windows_prefetch(path)
+    except Exception:  # noqa: BLE001 - a best-effort hint must not surface
+        return
+
+
+def _request_windows_prefetch(path: Path) -> None:
+    import ctypes
+    from ctypes import wintypes
+
+    class MemoryRange(ctypes.Structure):
+        # WIN32_MEMORY_RANGE_ENTRY
+        _fields_ = [("VirtualAddress", ctypes.c_void_p), ("NumberOfBytes", ctypes.c_size_t)]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    kernel32.GetFileSizeEx.restype = wintypes.BOOL
+    kernel32.GetFileSizeEx.argtypes = [wintypes.HANDLE, ctypes.POINTER(ctypes.c_longlong)]
+    kernel32.CreateFileMappingW.restype = wintypes.HANDLE
+    kernel32.CreateFileMappingW.argtypes = [
+        wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.LPCWSTR,
+    ]
+    kernel32.MapViewOfFile.restype = ctypes.c_void_p
+    kernel32.MapViewOfFile.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t]
+    kernel32.UnmapViewOfFile.restype = wintypes.BOOL
+    kernel32.UnmapViewOfFile.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.PrefetchVirtualMemory.restype = wintypes.BOOL
+    kernel32.PrefetchVirtualMemory.argtypes = [
+        wintypes.HANDLE, ctypes.c_size_t, ctypes.POINTER(MemoryRange), wintypes.ULONG,
+    ]
+
+    generic_read, share_all, open_existing, normal = 0x80000000, 0x7, 3, 0x80
+    # Sharing read, write and delete keeps SQLite and other tracker processes
+    # free to use the file while it is open here.
+    handle = kernel32.CreateFileW(str(path), generic_read, share_all, None, open_existing, normal, None)
+    if not handle or handle == ctypes.c_void_p(-1).value:
+        return
+    try:
+        size = ctypes.c_longlong()
+        if not kernel32.GetFileSizeEx(handle, ctypes.byref(size)) or size.value <= 0:
+            return
+        mapping = kernel32.CreateFileMappingW(handle, None, 0x02, 0, 0, None)  # PAGE_READONLY
+        if not mapping:
+            return
+        try:
+            view = kernel32.MapViewOfFile(mapping, 0x0004, 0, 0, 0)  # FILE_MAP_READ
+            if not view:
+                return
+            try:
+                entry = MemoryRange(view, size.value)
+                kernel32.PrefetchVirtualMemory(kernel32.GetCurrentProcess(), 1, ctypes.byref(entry), 0)
+            finally:
+                kernel32.UnmapViewOfFile(view)
+        finally:
+            kernel32.CloseHandle(mapping)
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def _wal_sidecars_can_be_initialized(path: Path) -> bool:
