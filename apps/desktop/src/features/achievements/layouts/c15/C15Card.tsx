@@ -9,7 +9,7 @@ import type { AchievementItem } from "../../useAchievements";
 import type { AchievementLayoutCardProps } from "../types";
 import { C15Medal, C15SpinMedal } from "./C15Medal";
 import { ShareIcon } from "../../../share/ShareIcon";
-import { dayFigure, medalEngraving, medalGlow, medalTint, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
+import { medalEngraving, medalGlow, medalTint, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
 import { appStepHex, mutedBadgeHex } from "../../render3d/palette";
 import { formatLocalizedCompactDurationFromSeconds } from "../../../../lib/formatting";
 import type { AppStepArrival } from "../../appMilestones";
@@ -46,21 +46,20 @@ function NextStep({ item }: { readonly item: AchievementItem }) {
 /**
  * The day it came from: achievements are judged once a day has ended, so the
  * card arrives the morning after and says which day earned it ("Yesterday ·
- * December 1"), with what that day reached. The date opens that day.
+ * December 1"). The date opens that day; what the day reached is shown there
+ * and on the achievement's own page, so the card keeps to one quiet line.
  */
-function CardDay({ item, today, onOpenDay, withFigure = true }: { readonly item: AchievementItem; readonly withFigure?: boolean } & DayProps) {
+function CardDay({ item, today, onOpenDay }: { readonly item: AchievementItem } & DayProps) {
   const { effectiveLanguage, t } = useLocalization();
   const day = achievementDay(item);
   if (!day) return null;
   const date = formatAchievementDay(day, effectiveLanguage);
   const label = today && day === shiftIsoDate(today, -1) ? t("achievements.c15.card.yesterday", { date }) : date;
-  const figure = withFigure ? dayFigure(item, item.historyFacts?.[day], t, effectiveLanguage) : null;
   return (
     <p className="c15-card__day" data-history-day={day}>
       {onOpenDay ? (
         <button type="button" className="c15-card__day-link" aria-label={t("achievements.c15.card.openDay", { date })} onClick={() => onOpenDay(day)}>{label}</button>
       ) : <span className="c15-card__day-date">{label}</span>}
-      {figure ? <span className="c15-card__day-figure">{figure}</span> : null}
     </p>
   );
 }
@@ -72,8 +71,7 @@ function Story({ item, titleId, level, today, onOpenDay }: { readonly item: Achi
     <div className={"c15-card__story c15-card__story--" + level}>
       <h2 id={titleId} className="c15-card__title">{achievementName(item, t)}</h2>
       <p className="c15-card__condition">{achievementCondition(item, t)}</p>
-      {/* Beside its medal on a card of several, the lead keeps to its date; the day's figures stay on the single card and the day itself. */}
-      <CardDay item={item} today={today} onOpenDay={onOpenDay} withFigure={level === "single"} />
+      <CardDay item={item} today={today} onOpenDay={onOpenDay} />
       {/* The share as the card's figure: large, gold when rare as in the list, its words small under it. */}
       {rarity && level === "single" ? (
         <p className="c15-card__rarity" data-notable={rarity.percent < RARE_BELOW_PERCENT ? "true" : undefined}>
