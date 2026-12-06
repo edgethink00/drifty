@@ -1,31 +1,36 @@
-import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import { ModalCloseButton } from "../../components/ModalCloseButton";
 import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { useLocalization } from "../localization/LocalizationContext";
-import { BriefHeader, BriefIntro, Evidence, FeedbackButtons, PROVIDER_NAMES, PromptBox } from "./MorningBriefParts";
+import { BriefIntro, PROVIDER_NAMES } from "./MorningBriefParts";
+import { BriefStandupStatus, BriefStandupView, type AppIconLookup } from "./MorningBriefStandup";
 import type { MorningBriefController } from "./useMorningBrief";
-import { BriefLayoutView, ItemLead, ScreenShot, resolveBriefLayout, resolveBriefMotion, useContentPanelRect, type AppIconLookup } from "./MorningBriefLayouts";
-import type { BriefDay, BriefItem } from "./briefTypes";
 import { previewAppIcons } from "./briefFixture";
 import "./morningBrief.css";
 
-function Detail({ day, item, position, total, controller, icons }: { readonly day: BriefDay; readonly item: BriefItem; readonly position: number; readonly total: number; readonly controller: MorningBriefController; readonly icons: AppIconLookup }) {
-  const { t } = useLocalization();
-  return (
-    <article className="morning-brief__detail" aria-live="polite">
-      <p className="morning-brief__detail-count">{position} / {total}</p>
-      <h3 className="morning-brief__detail-title">{item.title}</h3>
-      <p className="morning-brief__detail-why">{item.why}</p>
-      <ScreenShot item={item} icons={icons} wide />
-      <PromptBox item={item} onCopied={() => controller.reportCopy(position)} />
-      <Evidence item={item} />
-      <div className="morning-brief__detail-feedback">
-        <p className="morning-brief__label">{t("brief.feedback.question")}</p>
-        <FeedbackButtons showLabels value={day.feedback[String(position)]} onChange={(next) => controller.setFeedback(day.day, position, next)} />
-      </div>
-    </article>
-  );
+/**
+ * The brief covers the Calendar's content panel: the sidebar stays visible and usable, and the
+ * brief takes the panel's place until it is closed.
+ */
+function useContentPanelRect(active: boolean): CSSProperties | undefined {
+  const [style, setStyle] = useState<CSSProperties | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!active) { setStyle(undefined); return; }
+    const measure = () => {
+      const panel = document.querySelector(".content");
+      if (!panel) return setStyle(undefined);
+      const rect = panel.getBoundingClientRect();
+      setStyle({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
+    };
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    const panel = document.querySelector(".content");
+    if (observer && panel) observer.observe(panel);
+    window.addEventListener("resize", measure);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [active]);
+  return style;
 }
 
 function Status({ controller }: { readonly controller: MorningBriefController }) {
@@ -33,7 +38,6 @@ function Status({ controller }: { readonly controller: MorningBriefController })
   const { brief } = controller;
   const providerName = controller.provider ? PROVIDER_NAMES[controller.provider] : "Codex";
   if (brief?.status === "no_threads") return <p className="morning-brief__status">{t("brief.noThreads")}</p>;
-  if (brief && brief.items.length === 0) return <p className="morning-brief__status">{t("brief.empty")}</p>;
   if (controller.error) {
     return (
       <div className="morning-brief__status morning-brief__status--error" role="alert" data-error={controller.error}>
@@ -57,7 +61,7 @@ export type MorningBriefDialogProps = {
   readonly appIcons?: AppIconLookup;
 };
 
-/** The morning brief: the introduction until it is on, then today's list beside the chosen task. */
+/** The morning brief: the introduction until it is on, then yesterday and today over the Calendar. */
 export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons = {} }: MorningBriefDialogProps) {
   const reviewApps = useMemo(() => {
     const entries = [...(controller.brief?.items ?? []), ...(controller.brief?.done ?? [])];
@@ -66,41 +70,24 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
   const appIcons = useMemo(() => ({ ...loadedIcons, ...previewAppIcons(reviewApps) }), [loadedIcons, reviewApps]);
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
-  const close = onClose;
-  useModalDismiss(close);
-  const overlayDismiss = useOverlayDismiss(close);
-  const [selected, setSelected] = useState(0);
+  useModalDismiss(onClose);
+  const overlayDismiss = useOverlayDismiss(onClose);
   const { brief, provider, state } = controller;
   const providerName = provider ? PROVIDER_NAMES[provider] : "Codex";
   const intro = state.consent !== "on" && !controller.defaultOn;
-  const items = brief?.status === "ready" ? brief.items : [];
-  const sourceDay = brief?.sourceDay ?? controller.today;
-  const position = Math.min(selected, Math.max(items.length - 1, 0));
-  const chosenLayout = resolveBriefLayout();
-  const layout = !intro && brief && items.length > 0 && chosenLayout !== "sheet" ? chosenLayout : null;
-  // The introduction is a dialog; the list takes the content panel's place.
+  const standup = !intro && brief?.status === "ready" ? brief : null;
+  // The introduction is a dialog; the standup takes the content panel's place.
   const covered = !intro;
   const frameStyle = useContentPanelRect(covered);
-  useEffect(() => {
-    if (!intro && !layout && items.length > 0) controller.reportWhy(position + 1);
-  }, [position]); // eslint-disable-line react-hooks/exhaustive-deps
-  const onListKey = (event: KeyboardEvent<HTMLOListElement>) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    const next = Math.max(0, Math.min(items.length - 1, position + (event.key === "ArrowDown" ? 1 : -1)));
-    setSelected(next);
-    (event.currentTarget.querySelectorAll("button")[next] as HTMLButtonElement | undefined)?.focus();
-  };
 
   return (
-    <div className="auth-modal__overlay" data-brief-layout={layout ?? undefined} data-brief-frame={covered ? "cover" : undefined} {...overlayDismiss}>
+    <div className="auth-modal__overlay" data-brief-frame={covered ? "cover" : undefined} {...overlayDismiss}>
       <section
         className="auth-modal modal-shell morning-brief"
         data-modal-variant="standard"
         data-modal-initial-selector=".morning-brief__initial"
-        data-layout={intro ? "intro" : layout ?? "sheet"}
+        data-layout={intro ? "intro" : standup ? "standup" : "status"}
         data-frame={covered ? "cover" : undefined}
-        data-motion={covered ? resolveBriefMotion() : undefined}
         style={frameStyle}
         lang={effectiveLanguage}
         role="dialog"
@@ -108,51 +95,17 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
         aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
       >
-        <ModalCloseButton label={t("brief.close")} onClick={close} />
+        <ModalCloseButton label={t("brief.close")} onClick={onClose} />
         <span id={titleId} className="morning-brief__sr-title">{intro ? t("brief.intro.title") : t("brief.title")}</span>
         {intro ? (
-          <BriefIntro available={controller.available} providerName={providerName} onEnable={controller.enable} onLater={() => { controller.later(); close(); }} />
-        ) : layout && brief ? (
-          <BriefLayoutView
-            layout={layout}
-            brief={brief}
-            items={items}
-            controller={controller}
-            onClose={close}
-            icons={appIcons}
-          />
+          <BriefIntro available={controller.available} providerName={providerName} onEnable={controller.enable} onLater={() => { controller.later(); onClose(); }} />
+        ) : standup ? (
+          <BriefStandupView brief={standup} controller={controller} icons={appIcons} />
         ) : (
-          <div className="morning-brief__sheet">
-            <aside className="morning-brief__rail">
-              <BriefHeader today={controller.today} sourceDay={sourceDay} count={brief?.status === "ready" ? items.length : null} />
-              {items.length > 0 && brief ? (
-                <ol className="morning-brief__rail-list" onKeyDown={onListKey}>
-                  {items.map((item, index) => (
-                    <li key={brief.day + index}>
-                      <button
-                        type="button"
-                        className={"morning-brief__rail-item" + (index === position ? " morning-brief__initial" : "")}
-                        aria-current={index === position || undefined}
-                        data-feedback={brief.feedback[String(index + 1)] ?? undefined}
-                        onClick={() => setSelected(index)}
-                      >
-                        <ItemLead item={item} position={index + 1} icons={appIcons} />
-                        <span className="morning-brief__rail-title">{item.title}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              ) : null}
-            </aside>
-            <div className="morning-brief__pane">
-              {items.length > 0 && brief ? (
-                <Detail key={position} day={brief} item={items[position]} position={position + 1} total={items.length} controller={controller} icons={appIcons} />
-              ) : <Status controller={controller} />}
-              {brief?.failedHosts.map((host) => <p key={host} className="morning-brief__fine">{t("brief.sshFailed", { host })}</p>)}
-            </div>
-          </div>
+          <BriefStandupStatus morning={controller.today}><Status controller={controller} /></BriefStandupStatus>
         )}
       </section>
     </div>
   );
 }
+

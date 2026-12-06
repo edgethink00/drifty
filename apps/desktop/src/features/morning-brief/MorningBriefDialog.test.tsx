@@ -49,19 +49,33 @@ describe("morning brief dialog", () => {
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
   });
 
-  it("lists today's work beside the chosen task's evidence and records feedback", () => {
-    const today = previewBriefDay("2026-12-02", "2026-12-01");
+  it("shows yesterday beside today's work, opens a row in place for its evidence and records feedback", () => {
+    const today = { ...previewBriefDay("2026-12-02", "2026-12-01"), done: [{ title: "Shipped the planner's watering reminders", threads: [], activity: [] }] };
     const brief = controller({ consent: "on", days: [today] });
     render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
-    expect(screen.getAllByText("Write the reminder copy and test it on a real calendar").length).toBeGreaterThan(0);
-    expect(screen.getByText("Left: the reminder copy and a test on a real calendar")).toBeTruthy();
-    expect(brief.reportWhy).toHaveBeenCalledWith(1);
-    fireEvent.click(screen.getAllByRole("listitem")[1].querySelector("button") as HTMLButtonElement);
+    expect(screen.getByRole("heading", { name: "Yesterday and today" })).toBeTruthy();
+    expect(screen.getByText("Shipped the planner's watering reminders")).toBeTruthy();
+    const rows = screen.getAllByRole("button", { expanded: false });
+    expect(rows[0].textContent).toContain("Write the reminder copy and test it on a real calendar");
+    expect(brief.reportWhy).not.toHaveBeenCalled();
+    fireEvent.click(rows[1]);
     expect(brief.reportWhy).toHaveBeenCalledWith(2);
+    expect(screen.getByText("Which of A, B or C should we keep?")).toBeTruthy();
+    // Folded rows keep their buttons out of reach, so the one open row offers the only feedback.
     fireEvent.click(screen.getByRole("button", { name: "Useful" }));
     expect(brief.setFeedback).toHaveBeenCalledWith("2026-12-02", 2, "useful");
-    // Turning the list off lives in Settings › Notifications only.
+    fireEvent.click(screen.getByRole("button", { name: "Copy standup" }));
+    expect(brief.reportCopy).toHaveBeenCalledTimes(1);
+    // Nothing to copy a prompt from, and turning the list off lives in Settings › Notifications only.
+    expect(screen.queryByRole("button", { name: "Copy prompt" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Turn off" })).toBeNull();
+  });
+
+  it("keeps its header while the standup is being made", () => {
+    render(<MorningBriefDialog controller={controller({ consent: "on" }, { running: true })} onClose={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Yesterday and today" })).toBeTruthy();
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy standup" })).toBeNull();
   });
 
   it("says why the list could not be made and offers a retry", () => {

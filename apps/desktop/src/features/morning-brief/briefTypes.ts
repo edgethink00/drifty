@@ -43,13 +43,6 @@ export type BriefItemThread = {
   readonly turnTimes?: readonly string[];
 };
 
-/** A frame from the person's own screen recording, near where the work stopped. Shown on this computer only. */
-export type BriefScreen = {
-  readonly url: string;
-  readonly at: string;
-  readonly window: string;
-};
-
 /** One piece of work to pick up, with what showed it was left open. */
 export type BriefItem = {
   readonly title: string;
@@ -64,7 +57,6 @@ export type BriefItem = {
   readonly activity: readonly string[];
   /** Apps of the cited activity, for their icons. */
   readonly apps?: readonly string[];
-  readonly screen?: BriefScreen;
 };
 
 /** Something the records show was finished or moved forward on the source day: the standup's "yesterday". */

@@ -5,17 +5,15 @@ export type PlacedItem = { readonly item: BriefItem; readonly position: number }
 
 /**
  * The standup's parts: yesterday's done work and today's work. What an agent left waiting on the
- * person is folded into the work it belongs to, so nothing is split out as waiting any more; the
- * empty list stays for the layout candidates that still read it until one is chosen.
+ * person is folded into the work it belongs to; nothing is split out as waiting.
  */
 export type StandupParts = {
   readonly done: readonly BriefDone[];
   readonly next: readonly PlacedItem[];
-  readonly waiting: readonly PlacedItem[];
 };
 
 export function standupParts(brief: BriefDay): StandupParts {
-  return { done: brief.done ?? [], next: brief.items.map((item, index) => ({ item, position: index + 1 })), waiting: [] };
+  return { done: brief.done ?? [], next: brief.items.map((item, index) => ({ item, position: index + 1 })) };
 }
 
 export type StandupLabels = {

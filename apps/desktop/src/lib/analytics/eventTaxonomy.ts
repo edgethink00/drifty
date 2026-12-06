@@ -43,11 +43,11 @@ export const DAY_REVIEW_NOTIFICATION_ROUTES = ["native", "plugin"] as const;
 /** The morning brief ("Pick up next"): what happened, with no item text. */
 export const MORNING_BRIEF_ACTIONS = [
   "generated", "failed", "opened", "intro_enabled", "intro_later", "turned_off",
-  "marked_useful", "marked_not_useful", "marked_done", "prompt_copied", "why_opened",
+  "marked_useful", "marked_not_useful", "marked_done", "standup_copied", "why_opened",
 ] as const;
 export const MORNING_BRIEF_SOURCES = ["automatic", "header"] as const;
 export const MORNING_BRIEF_PROVIDERS = ["codex", "claude"] as const;
-export const MORNING_BRIEF_POSITIONS = ["1", "2", "3", "4", "5"] as const;
+export const MORNING_BRIEF_POSITIONS = ["1", "2", "3", "4", "5", "6"] as const;
 export const MORNING_BRIEF_ERRORS = ["no_threads", "not_installed", "authentication", "rate_limited", "timeout", "invalid_response", "unavailable"] as const;
 
 export const APP_SURFACES = ["dashboard", "agents", "classification", "projects", "history", "trends", "leaderboard", "profile", "team", "settings", "onboarding", "billing", "auth"] as const;

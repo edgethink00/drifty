@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { IVORY_CAT_STYLE } from "../onboarding/components/GuideCatTile";
 import { PetModeCat } from "../pet-mode/PetModeCat";
 import { useLocalization } from "../localization/LocalizationContext";
-import { briefDayLabel } from "./useMorningBrief";
 import type { BriefFeedback, BriefItem, BriefItemThread } from "./briefTypes";
 
 export const PROVIDER_NAMES = { codex: "Codex", claude: "Claude Code" } as const;
@@ -60,24 +59,6 @@ export function useCopy(onCopied: () => void) {
       onCopied();
     },
   };
-}
-
-/** The prompt to hand back to an agent, with its copy button. */
-export function PromptBox({ item, onCopied, compact = false }: { readonly item: BriefItem; readonly onCopied: () => void; readonly compact?: boolean }) {
-  const { t } = useLocalization();
-  const { copied, copy } = useCopy(onCopied);
-  if (!item.prompt) return null;
-  return (
-    <div className={"morning-brief__prompt" + (compact ? " morning-brief__prompt--compact" : "")}>
-      <div className="morning-brief__prompt-head">
-        <p className="morning-brief__label">{t("brief.detail.prompt")}</p>
-        <button type="button" className="modal-btn modal-btn--primary morning-brief__copy" onClick={() => copy(item.prompt ?? "")}>
-          {copied ? t("brief.copied") : t("brief.copyPrompt")}
-        </button>
-      </div>
-      <p className="morning-brief__prompt-text">{item.prompt}</p>
-    </div>
-  );
 }
 
 /** What showed the work was left open: the words, the agent's last answer, and where it came from. */
@@ -173,34 +154,6 @@ export function MorningCat() {
   );
 }
 
-/** The top of the list: the morning, how many things are left, and from where. */
-export function BriefHeader({ today, sourceDay, count, subtitle }: {
-  readonly today: string;
-  readonly sourceDay: string;
-  readonly count: number | null;
-  /** Replaces the default "from yesterday's records" line. */
-  readonly subtitle?: string;
-}) {
-  const { effectiveLanguage, t } = useLocalization();
-  const headline = count === null ? t("brief.title")
-    : count === 0 ? t("brief.header.countNone")
-      : count === 1 ? t("brief.header.countOne")
-        : t("brief.header.count", { count: String(count) });
-  return (
-    <header className="morning-brief__hero">
-      <div className="morning-brief__hero-text">
-        <p className="morning-brief__kicker">
-          {t("brief.header.kicker", { date: briefDayLabel(today, effectiveLanguage) })}
-          <span className="status-badge status-badge--beta morning-brief__badge">{t("common.beta")}</span>
-        </p>
-        <h2 className="morning-brief__headline">{headline}</h2>
-        <p className="morning-brief__subtitle">{subtitle ?? t("brief.subtitle", { date: briefDayLabel(sourceDay, effectiveLanguage) })}</p>
-      </div>
-      <MorningCat />
-    </header>
-  );
-}
-
 const Icon = ({ children }: { readonly children: ReactNode }) => (
   <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 );
@@ -208,7 +161,6 @@ const Icon = ({ children }: { readonly children: ReactNode }) => (
 const INTRO_ICONS = {
   left: <Icon><path d="M9 6h11M9 12h11M9 18h7" /><path d="m3.5 6 1 1 2-2M3.5 12h3M3.5 18h3" /></Icon>,
   proof: <Icon><path d="M5 5h14v10H9l-4 4z" /><path d="M9 9h6M9 12h4" /></Icon>,
-  prompt: <Icon><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></Icon>,
   local: <Icon><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></Icon>,
   noServer: <Icon><path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.2 9 4.5 4.5 0 0 0 7 18z" /><path d="m4 4 16 16" /></Icon>,
   ends: <Icon><path d="M4 6h16M4 12h6M4 18h16" /><path d="M14 12h6" strokeDasharray="1 3" /></Icon>,
@@ -237,10 +189,6 @@ function PreviewArt() {
           <span className="morning-brief__art-chips">
             <span className="morning-brief__art-chip"><ThreadGlyph /><span className="morning-brief__art-line" /></span>
             <span className="morning-brief__art-chip"><span className="morning-brief__source-screen" /><span className="morning-brief__art-line" /></span>
-          </span>
-          <span className="morning-brief__art-prompt">
-            <span className="morning-brief__art-line" />
-            <span className="morning-brief__art-button" />
           </span>
         </div>
       </div>
@@ -295,16 +243,12 @@ export function BriefIntro({ available, providerName, onEnable, onLater }: {
     <div className="morning-brief__intro" data-step={step}>
       {step === 0 ? <PreviewArt /> : <LocalArt />}
       <div className="morning-brief__intro-copy">
-        <p className="morning-brief__kicker">
-          {t("brief.intro.kicker")}
-          <span className="status-badge status-badge--beta morning-brief__badge">{t("common.beta")}</span>
-        </p>
+        <p className="morning-brief__kicker">{t("brief.intro.kicker")}</p>
         <h2 className="morning-brief__headline">{step === 0 ? t("brief.intro.title") : t("brief.intro.step2")}</h2>
         {step === 0 ? (
           <ul className="morning-brief__features">
             <IntroRow icon={INTRO_ICONS.left} title={t("brief.intro.feature.left")} body={t("brief.intro.feature.leftBody")} />
             <IntroRow icon={INTRO_ICONS.proof} title={t("brief.intro.feature.proof")} body={t("brief.intro.feature.proofBody")} />
-            <IntroRow icon={INTRO_ICONS.prompt} title={t("brief.intro.feature.prompt")} body={t("brief.intro.feature.promptBody")} />
           </ul>
         ) : (
           <ul className="morning-brief__features morning-brief__features--plain">

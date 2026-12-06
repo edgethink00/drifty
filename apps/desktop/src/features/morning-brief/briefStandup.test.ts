@@ -2,21 +2,21 @@ import { describe, expect, it } from "vitest";
 import { standupParts, standupText } from "./briefStandup";
 import type { BriefDay } from "./briefTypes";
 
-const item = (title: string, waiting?: string) => ({ title, why: "Open.", openSignal: "", threads: [], activity: [], ...(waiting ? { waiting } : {}) });
+const item = (title: string) => ({ title, why: "Open.", openSignal: "", threads: [], activity: [] });
 const brief = (feedback: BriefDay["feedback"] = {}): BriefDay => ({
   day: "2026-12-04", sourceDay: "2026-12-03", generatedAt: "", provider: "codex", status: "ready", threadCount: 3, hasActivity: true,
   failedHosts: [], seenAt: null, feedback,
   done: [{ title: "1.25.4 released", threads: [], activity: [] }, { title: "Team overview empty state merged", threads: [], activity: [] }],
-  items: [item("Recheck memory on the reporting Mac"), item("iPad summary before/after", "Approve the merge and version 1.1.0"), item("Achievement share copy", "First-person copy or the rule")],
+  items: [item("Recheck memory on the reporting Mac"), item("iPad summary before/after"), item("Achievement share copy")],
 });
 const labels = { yesterday: "Yesterday (Thu, Dec 3)", today: "Today" };
 
 describe("morning standup", () => {
-  it("keeps today's work in one list, older lists' questions folded into their work, each item in its place", () => {
+  it("keeps today's work in one list, each item in its place", () => {
     const parts = standupParts(brief());
     expect(parts.done.map((entry) => entry.title)).toEqual(["1.25.4 released", "Team overview empty state merged"]);
     expect(parts.next.map((entry) => entry.position)).toEqual([1, 2, 3]);
-    expect(parts.waiting).toEqual([]);
+    expect(Object.keys(parts)).toEqual(["done", "next"]);
   });
 
   it("copies yesterday and today as headed lists", () => {

@@ -3,7 +3,7 @@ import { shiftIsoDate } from "@drifty/domain";
 import { shouldUsePreviewData } from "../../lib/api/previewData";
 import { trackerClient } from "../../lib/api/trackerClient";
 import { capturePostHogEvent } from "../../lib/analytics/posthog";
-import type { COUNT_BUCKETS } from "../../lib/analytics/eventTaxonomy";
+import { MORNING_BRIEF_POSITIONS, type COUNT_BUCKETS } from "../../lib/analytics/eventTaxonomy";
 import { logicalTodayIsoDate } from "../../lib/formatting";
 import { createChatClient, type ChatClient } from "../chat/chatClient";
 import type { ChatProvider, ChatRuntimeStatus } from "../chat/chatTypes";
@@ -100,6 +100,10 @@ function previewError(): BriefErrorCode {
   return (PREVIEW_ERRORS as readonly (string | null)[]).includes(value) ? value as BriefErrorCode : "timeout";
 }
 
+/** A list place analytics can carry: the prompt asks for at most six items. */
+type BriefPosition = (typeof MORNING_BRIEF_POSITIONS)[number];
+const isPosition = (position: number) => (MORNING_BRIEF_POSITIONS as readonly string[]).includes(String(position));
+
 export function briefDayLabel(day: string, language: DisplayLanguage): string {
   const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === language)?.locale ?? "en-US";
   const [year, month, date] = day.split("-").map(Number);
@@ -132,7 +136,8 @@ export type MorningBriefController = {
   readonly retry: () => void;
   readonly markOpened: (source: "automatic" | "header") => void;
   readonly setFeedback: (day: string, position: number, feedback: BriefFeedback | null) => void;
-  readonly reportCopy: (position: number) => void;
+  /** The standup was copied from its header. */
+  readonly reportCopy: () => void;
   readonly reportWhy: (position: number) => void;
 };
 
@@ -287,18 +292,18 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     },
     setFeedback: (day, position, feedback) => {
       update((current) => withFeedback(current, day, position, feedback));
-      if (feedback && position >= 1 && position <= 5) {
+      if (feedback && isPosition(position)) {
         capturePostHogEvent("morning_brief", {
           action: feedback === "useful" ? "marked_useful" : feedback === "not_useful" ? "marked_not_useful" : "marked_done",
-          position: String(position) as "1" | "2" | "3" | "4" | "5",
+          position: String(position) as BriefPosition,
         });
       }
     },
-    reportCopy: (position) => {
-      if (position >= 1 && position <= 5) capturePostHogEvent("morning_brief", { action: "prompt_copied", position: String(position) as "1" | "2" | "3" | "4" | "5" });
+    reportCopy: () => {
+      capturePostHogEvent("morning_brief", { action: "standup_copied" });
     },
     reportWhy: (position) => {
-      if (position >= 1 && position <= 5) capturePostHogEvent("morning_brief", { action: "why_opened", position: String(position) as "1" | "2" | "3" | "4" | "5" });
+      if (isPosition(position)) capturePostHogEvent("morning_brief", { action: "why_opened", position: String(position) as BriefPosition });
     },
   };
 }
