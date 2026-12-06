@@ -303,6 +303,11 @@
   white-space: nowrap;
 }
 
+/* A block waiting for its week's names keeps the name's line empty. */
+.week-v2-calendar__event-work-text--pending {
+  visibility: hidden;
+}
+
 /* Two-line names wrap beside the icon, which stays on the first line. */
 .week-v2-calendar__event .week-v2-calendar__event-work-label--wrap {
   align-items: flex-start;

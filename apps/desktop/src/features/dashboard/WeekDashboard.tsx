@@ -26,7 +26,6 @@ import {
 } from "./weekCalendarEventLayout";
 import { WEEK_CALENDAR_DEFAULT_HOUR_HEIGHT_PX, WEEK_DASHBOARD_AXIS_SCALE_DEFAULT_PERCENT, formatWeekDashboardAxisPixelValue, weekDashboardAxisScalePercentToHourHeight } from "./weekDashboardAxisScale";
 import { WeekCalendarBoard } from "./weekCalendarBoard";
-import { useDeferredWeekIdentityIcons } from "./useDeferredWeekIdentityIcons";
 import { CompactRingChart } from "./CompactRingChart";
 import { CompactClassificationBar } from "./CompactClassificationBar";
 import { buildActiveCategoryEntries, buildProductivityCenterPercent, buildProductivityRingEntries } from "./FlowCompactSplitChart";
@@ -333,6 +332,12 @@ function blocksHoldingRecords(events: readonly WeekCalendarEvent[] | undefined, 
     .filter((candidate) => candidate.overlap > 0);
 }
 
+/** A block inside a still-open window, whose name is still being made. */
+function eventInOpenWindow(event: WeekCalendarEvent, openWindows: readonly { readonly startMs: number; readonly endMs: number }[] | undefined): boolean {
+  if (!openWindows?.length || !event.sourceTimeRanges?.length) return false;
+  return event.sourceTimeRanges.some((range) => openWindows.some((window) => range.startMs <= window.endMs && range.endMs >= window.startMs));
+}
+
 export function WeekCalendarIdentityIcon({ identity, appIcons }: { identity: WeekCalendarEventIdentity; appIcons: AppIconMap }) {
   const iconSrc = appIcons[identity.bundleId ?? identity.appName] ?? appIcons[identity.appName] ?? null;
   if (identity.siteDomain) {
@@ -539,7 +544,12 @@ export function WeekDashboard({
   const effectiveAxisScalePercent = timeZoom ? calendarHourHeight / WEEK_CALENDAR_DEFAULT_HOUR_HEIGHT_PX * 100 : axisScalePercent;
   const calendarHours = Array.from({ length: calendarEndHour - calendarStartHour }, (_, index) => calendarStartHour + index);
   const calendarRows = rows;
-  const canMountIdentityIcons = useDeferredWeekIdentityIcons({ endDay, startDay });
+  // Until the week's stored names are read, a block that will become a named
+  // card would first show its app strip and then the card. For people whose
+  // last read had names, draw blocks the way a card does instead: the leading
+  // app's icon where the card's icon sits, the name filled in when it arrives.
+  // Blocks in a window still open stay unnamed, so they keep their strip.
+  const holdingForLabels = Boolean(activityLabels?.loading && activityLabels.namesLikely);
   const minCalendarMinute = calendarStartHour * 60;
   const maxCalendarMinute = calendarEndHour * 60;
   const isRealCurrentCalendarWeek = startDay <= todayDay && todayDay <= endDay;
@@ -1077,6 +1087,9 @@ export function WeekDashboard({
                       // The icon and name show together wherever both fit whole; a
                       // thinner block shows its colour alone (the hover still names it).
                       const showsWorkName = Boolean(workLabel) && drawnHeight >= weekWorkNameMinHeight(rootFontSizePx);
+                      const awaitingName = holdingForLabels && !workLabel && !eventInOpenWindow(event, activityLabels?.openWindows);
+                      const pendingWorkIcon = awaitingName && Boolean(event.identities[0]) && drawnHeight >= weekWorkNameMinHeight(rootFontSizePx);
+                      const namedLayout = Boolean(workLabel) || pendingWorkIcon;
                       // A block too short for one whole line shows its colour alone, like a tiny one.
                       const showsAppName = (event.isGroupedCluster && eventLayout.showsIdentityStrip)
                         || drawnHeight >= WEEK_APP_NAME_CHROME_PX + WEEK_APP_NAME_LINE_REM * rootFontSizePx;
@@ -1101,7 +1114,7 @@ export function WeekDashboard({
                       };
                       return (
                         <article
-                          className={`week-v2-calendar__event week-v2-calendar__event--${event.productivity}${event.isShort ? " week-v2-calendar__event--short" : ""}${event.isGroupedCluster ? " week-v2-calendar__event--grouped" : ""}${drawnTiny ? " week-v2-calendar__event--tiny" : ""}${eventLayout.isMicroEvent ? " week-v2-calendar__event--micro" : ""}${event.laneCount > 1 ? " week-v2-calendar__event--stacked" : ""}${event.laneCount > 2 ? " week-v2-calendar__event--dense" : ""}${drawnCompact ? " week-v2-calendar__event--compact" : ""}${workLabel ? " week-v2-calendar__event--named" : ""}${workLabel && drawnHeight < WEEK_WORK_ICON_TOP_ROW_MIN_HEIGHT_PX ? " week-v2-calendar__event--named-thin" : ""}${activityInspector?.event.id === event.id ? " is-inspected" : ""}`}
+                          className={`week-v2-calendar__event week-v2-calendar__event--${event.productivity}${event.isShort ? " week-v2-calendar__event--short" : ""}${event.isGroupedCluster ? " week-v2-calendar__event--grouped" : ""}${drawnTiny ? " week-v2-calendar__event--tiny" : ""}${eventLayout.isMicroEvent ? " week-v2-calendar__event--micro" : ""}${event.laneCount > 1 ? " week-v2-calendar__event--stacked" : ""}${event.laneCount > 2 ? " week-v2-calendar__event--dense" : ""}${drawnCompact ? " week-v2-calendar__event--compact" : ""}${namedLayout ? " week-v2-calendar__event--named" : ""}${namedLayout && drawnHeight < WEEK_WORK_ICON_TOP_ROW_MIN_HEIGHT_PX ? " week-v2-calendar__event--named-thin" : ""}${activityInspector?.event.id === event.id ? " is-inspected" : ""}`}
                           data-funnel-classified-result={event.category !== "unknown" && event.segmentIds.some((id) => classifiedResultIds?.has(id)) ? "true" : undefined}
                           data-event-id={event.id}
                           key={event.id}
@@ -1125,7 +1138,7 @@ export function WeekDashboard({
                             onClick={(clickEvent) => openActivityInspector(event, clickEvent.currentTarget)}
                           >
                             <span className={`category-dot category-dot--${event.category}`} style={colorMode === "project" ? { background: event.projectColor } : undefined} aria-hidden="true" />
-                            {eventLayout.showsIdentityStrip && !workLabel ? (
+                            {eventLayout.showsIdentityStrip && !workLabel && !awaitingName ? (
                               <span
                                 className="week-v2-calendar__identity-strip"
                                 style={identityStrip.tilePx !== 18 ? {
@@ -1136,7 +1149,7 @@ export function WeekDashboard({
                               >
                                 {event.identities.slice(0, identityStrip.visibleCount).map((identity) => (
                                   <span className="week-v2-calendar__identity" key={identity.id} title={inspection.hover === "full" ? localizedExcludedIdentityLabel(identity, t) : undefined}>
-                                    {canMountIdentityIcons ? <WeekCalendarIdentityIcon appIcons={appIcons} identity={identity} /> : null}
+                                    <WeekCalendarIdentityIcon appIcons={appIcons} identity={identity} />
                                   </span>
                                 ))}
                                 {identityStrip.hiddenCount > 0 ? (
@@ -1144,12 +1157,12 @@ export function WeekDashboard({
                                 ) : null}
                               </span>
                             ) : null}
-                            {eventLayout.hidesInlineText ? null : (
+                            {eventLayout.hidesInlineText || (awaitingName && !pendingWorkIcon) ? null : (
                               <strong
                                 // A grouped block's app list sits in its icon strip and its text is
                                 // only for screen readers. A work name replaces that strip: it says
                                 // more than the icons, and the hover card still lists every app.
-                                className={workLabel
+                                className={namedLayout
                                   ? "week-v2-calendar__event-work-label" + (wrapsWorkLabel ? " week-v2-calendar__event-work-label--wrap" : "")
                                   : event.isGroupedCluster && eventLayout.showsIdentityStrip ? "week-v2-calendar__event-label" : undefined}
                                 data-work-label-origin={workLabel?.origin}
@@ -1159,21 +1172,29 @@ export function WeekDashboard({
                                     {/* The block's dominant app leads its work name. */}
                                     {event.identities[0] && showsWorkName ? (
                                       <span className="week-v2-calendar__identity week-v2-calendar__event-work-icon" aria-hidden="true">
-                                        {canMountIdentityIcons ? <WeekCalendarIdentityIcon appIcons={appIcons} identity={event.identities[0]} /> : null}
+                                        <WeekCalendarIdentityIcon appIcons={appIcons} identity={event.identities[0]} />
                                       </span>
                                     ) : null}
                                     {showsWorkName ? <span className="week-v2-calendar__event-work-text">{workLabel.title}</span> : null}
                                   </>
+                                ) : pendingWorkIcon ? (
+                                  <>
+                                    <span className="week-v2-calendar__identity week-v2-calendar__event-work-icon" aria-hidden="true">
+                                      <WeekCalendarIdentityIcon appIcons={appIcons} identity={event.identities[0]} />
+                                    </span>
+                                    {/* Holds the name's line so the icon sits where it will beside the name. */}
+                                    <span className="week-v2-calendar__event-work-text week-v2-calendar__event-work-text--pending" aria-hidden="true">{"\u00a0"}</span>
+                                  </>
                                 ) : showsAppName ? event.appName : null}
                               </strong>
                             )}
-                            {!drawnCompact ? (
+                            {!drawnCompact && !awaitingName ? (
                               <small className="week-v2-calendar__event-time">
                                 <span>{event.startLabel}</span>
                                 <span>–{event.endLabel}</span>
                               </small>
                             ) : null}
-                            {eventLayout.showsInlineDetail && !drawnClipped ? <em className="week-v2-calendar__event-detail"><span>{event.detailSummary}</span></em> : null}
+                            {eventLayout.showsInlineDetail && !drawnClipped && !awaitingName ? <em className="week-v2-calendar__event-detail"><span>{event.detailSummary}</span></em> : null}
                           </button>
                         </article>
                       );
