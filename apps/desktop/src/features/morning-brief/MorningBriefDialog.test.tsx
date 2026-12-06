@@ -101,6 +101,27 @@ describe("morning brief dialog on by default", () => {
     expect(screen.queryByRole("button", { name: "끄기" })).toBeNull();
   });
 
+  it("makes today's standup again from the icon beside the close button, keeping it while that runs or fails", () => {
+    window.history.replaceState(null, "", "?briefActions=icons");
+    try {
+      const day = previewBriefDay("2026-12-02", "2026-12-01");
+      const idle = controller({ consent: "on", days: [day] });
+      const { unmount } = render(<MorningBriefDialog controller={idle} onClose={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Make again" }));
+      expect(idle.retry).toHaveBeenCalledTimes(1);
+      unmount();
+      const running = render(<MorningBriefDialog controller={controller({ consent: "on", days: [day] }, { running: true })} onClose={vi.fn()} />);
+      expect((screen.getByRole("button", { name: "Making again…" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByText("Write the reminder copy and test it on a real calendar")).toBeTruthy();
+      running.unmount();
+      render(<MorningBriefDialog controller={controller({ consent: "on", days: [day] }, { error: "timeout" })} onClose={vi.fn()} />);
+      expect(screen.getByText(/^Could not make it again · /)).toBeTruthy();
+      expect(screen.getByText("Write the reminder copy and test it on a real calendar")).toBeTruthy();
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("closes on Escape", () => {
     const onClose = vi.fn();
     render(<MorningBriefDialog controller={controller({ days: [previewBriefDay("2026-12-02", "2026-12-01")] }, { defaultOn: true, firstOpenPending: true })} onClose={onClose} />);

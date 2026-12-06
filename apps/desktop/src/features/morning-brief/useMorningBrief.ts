@@ -14,7 +14,7 @@ import { previewBriefDataUrl, previewBriefDay } from "./briefFixture";
 import { BriefRunError, generateMorningBrief, type BriefErrorCode } from "./briefRunner";
 import {
   MAX_AUTOMATIC_ATTEMPTS, attemptsOn, briefForDay, loadBriefState, saveBriefState,
-  withAttempt, withBriefDay, withFeedback, withSeen,
+  withAttempt, withBriefDay, withFeedback, withRemade, withSeen,
 } from "./briefStore";
 import type { BriefDay, BriefFeedback, BriefState } from "./briefTypes";
 
@@ -94,6 +94,12 @@ function previewMode(): PreviewMode | null {
   return (PREVIEW_MODES as readonly (string | null)[]).includes(value) ? value as PreviewMode : "brief";
 }
 
+/** Design review: "make it again" plays for a moment, then succeeds or, with ?briefRemake=fail, fails. */
+const PREVIEW_REMAKE_MS = 2_500;
+function previewRemakeFails(): boolean {
+  return new URLSearchParams(globalThis.location?.search ?? "").get("briefRemake") === "fail";
+}
+
 /** The error a review preview shows (?briefPreview=failed&briefError=timeout). */
 function previewError(): BriefErrorCode {
   const value = new URLSearchParams(globalThis.location?.search ?? "").get("briefError");
@@ -133,6 +139,7 @@ export type MorningBriefController = {
   readonly switchedOn: boolean;
   /** Settings › Notifications turns the list on or off; the list itself has no switch. */
   readonly setEnabled: (on: boolean) => void;
+  /** Makes today's standup again, also when one is already there: the button after a failure and "make it again". */
   readonly retry: () => void;
   readonly markOpened: (source: "automatic" | "header") => void;
   readonly setFeedback: (day: string, position: number, feedback: BriefFeedback | null) => void;
@@ -229,7 +236,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
       },
       { client, getTimeline: (range) => trackerClient.getTimeline(range), readThreads: readRecentAgentThreads },
     ).then((made) => {
-      update((current) => withBriefDay(current, made));
+      update((current) => withBriefDay(current, withRemade(briefForDay(current, today), made)));
       capturePostHogEvent("morning_brief", made.status === "no_threads"
         ? { action: "failed", provider, error_code: "no_threads", remote_sources: sshHosts.length > 0 }
         : {
@@ -284,7 +291,20 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
       if (on) setError(null);
       else capturePostHogEvent("morning_brief", { action: "turned_off" });
     },
-    retry: () => run(true),
+    retry: () => {
+      if (brief?.status === "ready") capturePostHogEvent("morning_brief", { action: "remade" });
+      if (!preview) { run(true); return; }
+      if (runningRef.current) return;
+      runningRef.current = true;
+      setRunning(true);
+      setError(null);
+      window.setTimeout(() => {
+        runningRef.current = false;
+        setRunning(false);
+        if (previewRemakeFails()) setError(previewError());
+        else update((current) => { const shown = briefForDay(current, today); return shown ? withBriefDay(current, { ...shown, generatedAt: new Date().toISOString() }) : current; });
+      }, PREVIEW_REMAKE_MS);
+    },
     markOpened: (source) => {
       if (state.consent === null) update((current) => ({ ...current, introShownOn: current.introShownOn ?? today }));
       if (brief) update((current) => ({ ...withSeen(current, today, new Date().toISOString()), firstOpened: true }));

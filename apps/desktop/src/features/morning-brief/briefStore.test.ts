@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_BRIEF_STATE, MORNING_BRIEF_STORAGE_KEY, attemptsOn, briefForDay, loadBriefState, saveBriefState,
-  withAttempt, withBriefDay, withFeedback, withSeen,
+  withAttempt, withBriefDay, withFeedback, withRemade, withSeen,
 } from "./briefStore";
 import type { BriefDay, BriefState } from "./briefTypes";
 
@@ -46,5 +46,14 @@ describe("morning brief store", () => {
     state = withSeen(state, "2026-12-02", "2026-12-02T09:00:00.000Z");
     expect(briefForDay(state, "2026-12-02")?.seenAt).toBe("2026-12-02T08:00:00.000Z");
   });
-});
 
+  it("keeps the marks on work that comes back when today's standup is made again", () => {
+    const item = (title: string) => ({ title, why: "", openSignal: "", threads: [], activity: [] });
+    const before: BriefDay = { ...day("2026-12-02"), seenAt: "2026-12-02T08:00:00.000Z", items: [item("Ship 1.26"), item("Reply to Kim"), item("Fix sync")], feedback: { "1": "done", "3": "not_useful" } };
+    const made: BriefDay = { ...day("2026-12-02"), items: [item("Fix sync"), item("Write notes"), item("Ship 1.26")] };
+    expect(withRemade(before, made)).toMatchObject({ seenAt: "2026-12-02T08:00:00.000Z", feedback: { "1": "not_useful", "3": "done" } });
+    // A different day's list is not this one made again.
+    expect(withRemade({ ...before, day: "2026-12-01" }, made)).toBe(made);
+    expect(withRemade(null, made)).toBe(made);
+  });
+});

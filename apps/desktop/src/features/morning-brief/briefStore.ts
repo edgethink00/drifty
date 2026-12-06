@@ -51,6 +51,25 @@ export function withBriefDay(state: BriefState, brief: BriefDay): BriefState {
   return { ...state, days: [brief, ...others].sort((a, b) => b.day.localeCompare(a.day)).slice(0, KEPT_DAYS) };
 }
 
+/**
+ * Today's standup made again: it keeps when it was first seen and the person's marks on work
+ * that comes back under the same title; positions move, so marks follow the titles.
+ */
+export function withRemade(previous: BriefDay | null, made: BriefDay): BriefDay {
+  if (!previous || previous.day !== made.day) return made;
+  const byTitle = new Map<string, BriefFeedback>();
+  previous.items.forEach((item, index) => {
+    const mark = previous.feedback[String(index + 1)];
+    if (mark) byTitle.set(item.title, mark);
+  });
+  const feedback: Record<string, BriefFeedback> = {};
+  made.items.forEach((item, index) => {
+    const mark = byTitle.get(item.title);
+    if (mark) feedback[String(index + 1)] = mark;
+  });
+  return { ...made, feedback, seenAt: previous.seenAt };
+}
+
 export function attemptsOn(state: BriefState, day: string): number {
   return state.attempts?.day === day ? state.attempts.count : 0;
 }

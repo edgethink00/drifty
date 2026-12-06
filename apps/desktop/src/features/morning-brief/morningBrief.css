@@ -1281,6 +1281,72 @@
   gap: var(--space-1);
 }
 
+/* ---- The standup's actions: copy and make again ----
+   Candidates (?briefActions=): beside the headline, as icons beside the close button, or as one
+   quiet line at the end of the page. While it is made again the standup stays and dims a little. */
+.sb-head__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sb-head__actions .app-btn,
+.sb-foot .app-btn {
+  gap: var(--space-2);
+}
+
+/* Icons beside the close button, on its line and at its height. */
+.sb-tools {
+  position: absolute;
+  top: calc(var(--modal-close-top) + (var(--modal-close-size, 24px) - 1.75rem) / 2);
+  right: calc(var(--modal-shell-inset) + var(--modal-close-gutter));
+  display: flex;
+  gap: 2px;
+}
+
+.sb-copy[data-copied] {
+  color: var(--accent);
+}
+
+.sb-remake[data-busy] .sb-remake-glyph {
+  animation: action-label-spin 900ms linear infinite;
+}
+
+.sb-foot {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-4) var(--space-6);
+  color: var(--text-soft);
+}
+
+.sb-foot__dot {
+  color: var(--text-faint);
+}
+
+.sb-note {
+  margin: 0;
+  padding: 0 calc(var(--space-4) + var(--space-3)) var(--space-1);
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.sb-split {
+  transition: opacity 240ms ease-out;
+}
+
+.sb[data-remaking] .sb-split {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-remake[data-busy] .sb-remake-glyph {
+    animation: none;
+  }
+}
+
 /* Before the standup is ready: what is happening, where yesterday and today will be. */
 .sb-status {
   padding: var(--space-3) calc(var(--space-4) + var(--space-3)) var(--space-6);

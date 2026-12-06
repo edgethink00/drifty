@@ -4,10 +4,11 @@ import { AppGlyph } from "../../components/AppGlyph";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
-import { Evidence, FeedbackButtons, useCopy } from "./MorningBriefParts";
+import { Evidence, FeedbackButtons, PROVIDER_NAMES, useCopy } from "./MorningBriefParts";
 import { standupParts, standupText, type PlacedItem } from "./briefStandup";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import type { BriefDay, BriefDone, BriefItemThread } from "./briefTypes";
+import "../../components/action-label.css";
 
 /** App icons the dashboard already loaded, keyed by bundle id or app name. */
 export type AppIconLookup = Readonly<Record<string, string | null>>;
@@ -31,6 +32,11 @@ const COPY = {
     noDone: "어제 끝낸 일은 기록에서 찾지 못했어요",
     noNext: "이어서 할 일은 없어요",
     noTime: "그 밖에",
+    remake: "다시 만들기",
+    remaking: "다시 만드는 중…",
+    remakeHint: "지금까지의 기록과 대화로 오늘 것을 다시 만들어요",
+    remakeFailed: (reason: string) => "다시 만들지 못했어요 · " + reason,
+    copyShort: "복사",
   },
   en: {
     title: "Yesterday and today",
@@ -46,6 +52,11 @@ const COPY = {
     noDone: "No finished work found in yesterday's records",
     noNext: "Nothing to pick up",
     noTime: "Also",
+    remake: "Make again",
+    remaking: "Making again…",
+    remakeHint: "Make today's again from the records and conversations so far",
+    remakeFailed: (reason: string) => "Could not make it again · " + reason,
+    copyShort: "Copy",
   },
 };
 
@@ -130,34 +141,110 @@ function CheckGlyph() {
   );
 }
 
-function StandupCopyButton({ brief, onCopied }: { readonly brief: BriefDay; readonly onCopied: () => void }) {
+/**
+ * Where the copy and make-again actions sit: five review candidates (?briefActions=, dev server only).
+ * now: the copy button alone at the header's right (as it was); quiet: copy and make-again as
+ * quiet labelled buttons there; icons: both as icons beside the close button; footer: one quiet
+ * line at the end of the page, as Dayflow keeps its Retry; nocopy: make-again alone, no copy.
+ */
+export const BRIEF_ACTION_VARIANTS = ["now", "quiet", "icons", "footer", "nocopy"] as const;
+export type BriefActionVariant = (typeof BRIEF_ACTION_VARIANTS)[number];
+
+export function resolveBriefActions(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefActionVariant {
+  const value = new URLSearchParams(search).get("briefActions");
+  return dev && (BRIEF_ACTION_VARIANTS as readonly string[]).includes(value ?? "") ? value as BriefActionVariant : "now";
+}
+
+const CopyGlyph = ({ done }: { readonly done: boolean }) => (
+  <svg viewBox="0 0 24 24" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {done ? <path d="m5 12.5 4.5 4.5L19 7.5" /> : <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></>}
+  </svg>
+);
+
+const RemakeGlyph = () => (
+  <svg className="sb-remake-glyph" viewBox="0 0 24 24" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4.5v4h-4" />
+  </svg>
+);
+
+type ActionLook = "button" | "quiet" | "icon" | "line";
+
+const LOOK_CLASS: Record<ActionLook, string> = {
+  button: "modal-btn modal-btn--secondary",
+  quiet: "app-btn app-btn--quiet app-btn--compact",
+  icon: "app-btn app-btn--quiet app-btn--compact app-btn--icon",
+  line: "app-btn app-btn--quiet app-btn--compact",
+};
+
+function StandupCopyButton({ brief, onCopied, look = "button" }: { readonly brief: BriefDay; readonly onCopied: () => void; readonly look?: ActionLook }) {
   const c = useStandupCopy();
   const { effectiveLanguage } = useLocalization();
   const { copied, copy } = useCopy(onCopied);
   const text = () => standupText(brief, { yesterday: c.textYesterday(briefDayLabel(brief.sourceDay, effectiveLanguage)), today: c.textToday });
+  const label = copied ? c.copied : look === "icon" ? c.copy : c.copy;
   return (
-    <button type="button" className="modal-btn modal-btn--secondary sb-copy" title={c.copyHint} data-copied={copied || undefined} onClick={() => copy(text())}>
-      <svg viewBox="0 0 24 24" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {copied ? <path d="m5 12.5 4.5 4.5L19 7.5" /> : <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></>}
-      </svg>
-      <span>{copied ? c.copied : c.copy}</span>
+    <button type="button" className={LOOK_CLASS[look] + " sb-copy"} title={look === "icon" ? label : c.copyHint} aria-label={look === "icon" ? label : undefined} data-copied={copied || undefined} onClick={() => copy(text())}>
+      <CopyGlyph done={copied} />
+      {look === "icon" ? null : <span>{copied ? c.copied : c.copy}</span>}
     </button>
   );
 }
 
-/** The morning's date and the headline, with the copy action once there is a standup to copy. */
-function StandupHeader({ morning, brief, onCopied }: { readonly morning: string; readonly brief?: BriefDay; readonly onCopied?: () => void }) {
+function RemakeButton({ controller, look }: { readonly controller: MorningBriefController; readonly look: ActionLook }) {
+  const c = useStandupCopy();
+  const busy = controller.running;
+  const label = busy ? c.remaking : c.remake;
+  return (
+    <button type="button" className={LOOK_CLASS[look] + " sb-remake"} title={look === "icon" ? label : c.remakeHint} aria-label={look === "icon" ? label : undefined} data-busy={busy || undefined} disabled={busy} onClick={controller.retry}>
+      {busy && look !== "icon" ? <span className="action-label__spinner" aria-hidden="true" /> : <RemakeGlyph />}
+      {look === "icon" ? null : <span>{label}</span>}
+    </button>
+  );
+}
+
+/** The morning's date and the headline, with the standup's actions where the candidate puts them. */
+function StandupHeader({ morning, brief, controller }: { readonly morning: string; readonly brief?: BriefDay; readonly controller?: MorningBriefController }) {
   const c = useStandupCopy();
   const { effectiveLanguage, t } = useLocalization();
+  const variant = resolveBriefActions();
+  const copy = brief && controller ? (look: ActionLook) => <StandupCopyButton brief={brief} onCopied={controller.reportCopy} look={look} /> : null;
+  const remake = brief && controller ? (look: ActionLook) => <RemakeButton controller={controller} look={look} /> : null;
   return (
     <header className="morning-brief__hero sb-head">
       <div className="morning-brief__hero-text">
         <p className="morning-brief__kicker">{t("brief.header.kicker", { date: briefDayLabel(morning, effectiveLanguage) })}</p>
         <h2 className="morning-brief__headline">{c.title}</h2>
       </div>
-      {brief ? <StandupCopyButton brief={brief} onCopied={onCopied ?? (() => undefined)} /> : null}
+      {copy && remake ? (
+        variant === "now" ? copy("button")
+          : variant === "quiet" ? <div className="sb-head__actions">{copy("quiet")}{remake("quiet")}</div>
+            : variant === "nocopy" ? <div className="sb-head__actions">{remake("quiet")}</div>
+              : variant === "icons" ? <div className="sb-tools">{copy("icon")}{remake("icon")}</div>
+                : null
+      ) : null}
     </header>
   );
+}
+
+/** The footer candidate: copy and make-again as one quiet line at the end of the page. */
+function StandupFooter({ brief, controller }: { readonly brief: BriefDay; readonly controller: MorningBriefController }) {
+  if (resolveBriefActions() !== "footer") return null;
+  return (
+    <footer className="sb-foot">
+      <StandupCopyButton brief={brief} onCopied={controller.reportCopy} look="line" />
+      <span className="sb-foot__dot" aria-hidden="true">·</span>
+      <RemakeButton controller={controller} look="line" />
+    </footer>
+  );
+}
+
+/** A make-again that failed leaves the standup as it was and says so in one line. */
+function RemakeNote({ controller }: { readonly controller: MorningBriefController }) {
+  const c = useStandupCopy();
+  const { t } = useLocalization();
+  if (!controller.error || controller.running) return null;
+  const providerName = controller.provider ? PROVIDER_NAMES[controller.provider] : "Codex";
+  return <p className="sb-note" role="status">{c.remakeFailed(t(`brief.error.${controller.error}.title`, { provider: providerName }))}</p>;
 }
 
 function Empty({ children }: { readonly children: ReactNode }) {
@@ -351,8 +438,9 @@ export function BriefStandupView({ brief, controller, icons }: {
   const [open, setOpen] = useState(-1);
   const first = parts.next[0]?.position ?? -1;
   return (
-    <div className="mb-drawer mb-list sb sb--split">
-      <StandupHeader morning={shiftIsoDate(brief.sourceDay, 1)} brief={brief} onCopied={controller.reportCopy} />
+    <div className="mb-drawer mb-list sb sb--split" data-remaking={controller.running || undefined}>
+      <StandupHeader morning={shiftIsoDate(brief.sourceDay, 1)} brief={brief} controller={controller} />
+      <RemakeNote controller={controller} />
       <div className="sb-split">
         <section className="sb-pane sb-pane--yesterday">
           <h3 className="sb-pane__title">{c.yesterdayPane(briefDayLabel(brief.sourceDay, effectiveLanguage))}</h3>
@@ -383,6 +471,7 @@ export function BriefStandupView({ brief, controller, icons }: {
           {brief.failedHosts.map((host) => <p key={host} className="morning-brief__fine">{t("brief.sshFailed", { host })}</p>)}
         </section>
       </div>
+      <StandupFooter brief={brief} controller={controller} />
     </div>
   );
 }
