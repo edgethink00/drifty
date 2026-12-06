@@ -114,9 +114,10 @@ export function buildWeekDayRows(
     rows.set(day, { totalSeconds: 0, focusSeconds: 0, categories: new Map(), neutralCategories: new Map(), productivity: new Map() });
   }
 
+  const dayWindows = calendarDayWindows(days, startOfDayMinutes);
   for (const segment of aggregateDeviceElapsedTime(segments)) {
     const classification = classificationBySegmentId?.get(segment.id) ?? classifyActivityDetailed(segment, classificationOptions);
-    for (const overlap of splitSegmentIntoDayOverlaps(segment, startDay, endDay, startOfDayMinutes)) {
+    for (const overlap of segmentDayOverlaps(segment, dayWindows, false)) {
       const row = rows.get(overlap.day);
       if (!row) continue;
       row.totalSeconds += overlap.durationSeconds;
@@ -159,23 +160,42 @@ export type SegmentDayOverlap = {
   durationSeconds: number;
 };
 
+type CalendarDayWindow = {
+  readonly day: string;
+  readonly start: number;
+  readonly end: number;
+};
+
+function calendarDayWindows(days: readonly string[], startOfDayMinutes: number): CalendarDayWindow[] {
+  return days.map((day) => ({
+    day,
+    start: logicalDayStartMs(day, startOfDayMinutes),
+    end: logicalDayEndExclusiveMs(day, startOfDayMinutes),
+  }));
+}
+
 export function splitSegmentIntoDayOverlaps(segment: ActivitySegment, startDay: string, endDay: string, startOfDayMinutes = 0, { sampledTime = false }: { sampledTime?: boolean } = {}): SegmentDayOverlap[] {
+  return segmentDayOverlaps(segment, calendarDayWindows(buildIsoDayList(startDay, endDay), startOfDayMinutes), sampledTime);
+}
+
+function segmentDayOverlaps(segment: ActivitySegment, windows: readonly CalendarDayWindow[], sampledTime: boolean): SegmentDayOverlap[] {
   const { start: segmentStartMs, end: segmentEndMs } = sampledTime ? sampledActivityTimeBounds(segment) : activityTimeBounds(segment);
   if (!Number.isFinite(segmentStartMs) || !Number.isFinite(segmentEndMs) || segmentEndMs <= segmentStartMs) return [];
 
-  return buildIsoDayList(startDay, endDay).flatMap((day) => {
-    const dayStartMs = logicalDayStartMs(day, startOfDayMinutes);
-    const dayEndMs = logicalDayEndExclusiveMs(day, startOfDayMinutes);
-    const overlapStartMs = Math.max(segmentStartMs, dayStartMs);
-    const overlapEndMs = Math.min(segmentEndMs, dayEndMs);
-    if (overlapEndMs <= overlapStartMs) return [];
-    return [{
-      day,
+  const secondsWithinInterval = sampledTime ? sampledActivitySecondsWithinInterval : activitySecondsWithinInterval;
+  const overlaps: SegmentDayOverlap[] = [];
+  for (const window of windows) {
+    const overlapStartMs = Math.max(segmentStartMs, window.start);
+    const overlapEndMs = Math.min(segmentEndMs, window.end);
+    if (overlapEndMs <= overlapStartMs) continue;
+    overlaps.push({
+      day: window.day,
       startedAt: new Date(overlapStartMs),
       endedAt: new Date(overlapEndMs),
-      durationSeconds: (sampledTime ? sampledActivitySecondsWithinInterval : activitySecondsWithinInterval)(segment, overlapStartMs, overlapEndMs),
-    }];
-  });
+      durationSeconds: secondsWithinInterval(segment, overlapStartMs, overlapEndMs),
+    });
+  }
+  return overlaps;
 }
 
 export function buildWeekCalendarEvents(
@@ -239,16 +259,17 @@ export function buildWeekCalendarEvents(
     productivity: ProductivityLabel;
     classificationSource: ClassificationSource;
   };
-  const bucketsByDay = new Map<string, WeekCalendarBucket[]>(days.map((day) => [day,
-    buildLogicalDayDrawingBuckets(day, bucketMinutes, startOfDayMinutes)
+  const drawingDays = calendarDayWindows(days, startOfDayMinutes).map((window) => ({
+    ...window,
+    buckets: buildLogicalDayDrawingBuckets(window.day, bucketMinutes, startOfDayMinutes)
       .filter((bucket) => bucket.startMinute >= minMinute && bucket.startMinute < maxMinute)
       .map((bucket) => ({
         startMinute: bucket.startMinute,
         endMinute: Math.min(maxMinute, bucket.endMinute),
         intervals: bucket.intervals,
-        sourceIntervals: [],
-      })),
-  ]));
+        sourceIntervals: [] as WeekCalendarSourceInterval[],
+      })) satisfies WeekCalendarBucket[],
+  }));
 
   function topEntry<K>(totals: Map<K, number>): [K, number] | null {
     return Array.from(totals.entries()).sort((left, right) => right[1] - left[1])[0] ?? null;
@@ -400,19 +421,21 @@ export function buildWeekCalendarEvents(
     return components;
   }
 
+  const segmentTimeBounds = sampledTime ? sampledActivityTimeBounds : activityTimeBounds;
+  const secondsWithinInterval = sampledTime ? sampledActivitySecondsWithinInterval : activitySecondsWithinInterval;
   for (const segment of aggregateDeviceElapsedTime(segments)) {
+    const { start, end } = segmentTimeBounds(segment);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
     const classification = classificationBySegmentId?.get(segment.id) ?? classifyActivityDetailed(segment, classificationOptions);
     const identity = weekCalendarSegmentIdentity(segment);
-    for (const overlap of splitSegmentIntoDayOverlaps(segment, startDay, endDay, startOfDayMinutes, { sampledTime })) {
-      const buckets = bucketsByDay.get(overlap.day);
-      if (!buckets) continue;
-
-      for (const bucket of buckets) {
+    for (const day of drawingDays) {
+      if (start >= day.end || end <= day.start) continue;
+      for (const bucket of day.buckets) {
         for (const bucketInterval of bucket.intervals) {
-          const overlapStartMs = Math.max(overlap.startedAt.getTime(), bucketInterval.start);
-          const overlapEndMs = Math.min(overlap.endedAt.getTime(), bucketInterval.end);
+          const overlapStartMs = Math.max(start, bucketInterval.start);
+          const overlapEndMs = Math.min(end, bucketInterval.end);
           if (overlapEndMs <= overlapStartMs) continue;
-          const overlapSeconds = (sampledTime ? sampledActivitySecondsWithinInterval : activitySecondsWithinInterval)(segment, overlapStartMs, overlapEndMs);
+          const overlapSeconds = secondsWithinInterval(segment, overlapStartMs, overlapEndMs);
           if (overlapSeconds <= 0) continue;
           let intervalStartMinute = Math.max(bucket.startMinute, Math.round(bucket.startMinute + (overlapStartMs - bucketInterval.start) / 60000));
           let intervalEndMinute = Math.min(bucket.endMinute, Math.round(bucket.startMinute + (overlapEndMs - bucketInterval.start) / 60000));
@@ -441,7 +464,7 @@ export function buildWeekCalendarEvents(
     }
   }
 
-  for (const [day, buckets] of bucketsByDay.entries()) {
+  for (const { day, buckets } of drawingDays) {
     const dominantBuckets = buckets.flatMap(bucketComponents);
     let group: WeekCalendarBucketComponent[] = [];
     const groupCategorySeconds = new Map<ActivityCategory, number>();
