@@ -7,8 +7,15 @@
   --c15-glow-mix: 88%;
   width: min(26rem, calc(100vw - 2rem));
   max-width: none;
-  /* The medal's light sits under everything on the card and over nothing outside it. */
+  /* No outline in either theme: the shadow and the medal's light set the card off,
+     and the light reaches the very edge instead of stopping a pixel short of it,
+     which read as a dark ring in dark mode and a pale one in light mode. */
+  border-width: 0;
+  /* The medal's light sits under everything on the card and over nothing outside it:
+     the card is its own layer and cuts the light off at its rounded edge, since the
+     pool reaches past the card's top (the shell itself does not clip). */
   isolation: isolate;
+  overflow: clip;
 }
 
 :root[data-theme="dark"] .auth-modal.modal-shell.achievement-unlock:where([data-layout="c15"]) { --c15-gold: var(--gold-wash); --c15-glow-mix: 90%; }
