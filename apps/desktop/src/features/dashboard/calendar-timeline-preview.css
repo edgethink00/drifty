@@ -110,3 +110,42 @@
   background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 .your-day-micro i { position: absolute; right: 0; left: 0; min-height: 2px; }
+
+/* Time axis variants on the k4/k6 timeline (owner review 2026-12-06),
+   ?calendarAxis=t0…t5. t1 is k6 as it stands: hour lines and a dot. */
+.your-day-rows--timeline:is(.your-day-rows--axis-t0, .your-day-rows--axis-t4, .your-day-rows--axis-t5) .flow-chart-row--hour::before { border-top: 0; }
+
+/* t0, t2, t3: the calendar's own now marker, its time on the right. On k4/k6 the
+   right end is the iPhone column, so the label mostly sits on empty space while
+   the line stays under the cards. */
+.your-day-rows--timeline:is(.your-day-rows--axis-t0, .your-day-rows--axis-t2, .your-day-rows--axis-t3) .flow-chart-now-marker__label,
+.your-day-rows--timeline:is(.your-day-rows--axis-t0, .your-day-rows--axis-t2, .your-day-rows--axis-t3) .flow-chart-now-marker__cap { display: block; }
+.your-day-rows--timeline:is(.your-day-rows--axis-t0, .your-day-rows--axis-t2, .your-day-rows--axis-t3) .flow-chart-now-marker__line::before { display: none; }
+
+/* t3: a quieter dashed line at each half hour. */
+.your-day-rows--timeline.your-day-rows--axis-t3 .flow-chart-row--hour::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: var(--flow-axis-gutter);
+  border-top: 1px dashed color-mix(in srgb, var(--line) 70%, transparent);
+  pointer-events: none;
+}
+
+/* t4: alternate hours on a faint band instead of lines. */
+.your-day-rows--timeline.your-day-rows--axis-t4 .flow-chart-row--hour:nth-child(odd)::before {
+  bottom: 0;
+  background: color-mix(in srgb, var(--text) 3.5%, transparent);
+}
+
+/* t5: a ruler. One line down the rail with ticks at each quarter hour; nothing
+   crosses the cards. */
+.your-day-rows--timeline.your-day-rows--axis-t5 .flow-chart-row--hour::before {
+  bottom: 0;
+  right: auto;
+  left: calc(var(--flow-axis-gutter) - 1px);
+  width: 5px;
+  border-left: 1px solid var(--line-strong);
+  background: repeating-linear-gradient(to bottom, var(--line-strong) 0 1px, transparent 1px 25%);
+}
