@@ -26,7 +26,7 @@ export const BRIEF_STANDUP_LAYOUTS = [
   "standup-cn1", "standup-cn2", "standup-cn3", "standup-cn4", "standup-cn5", "standup-cn6",
   "standup-g1", "standup-g2", "standup-g3", "standup-g4", "standup-g5",
   "standup-r1", "standup-r2", "standup-r3", "standup-r4", "standup-r5", "standup-r6", "standup-r7",
-  "standup-x-muted", "standup-x-flow", "standup-x-cylinder", "standup-x-seam", "standup-x-boldwash", "standup-x-rulerwash", "standup-x-mono", "standup-x-caps",
+  "standup-x-muted", "standup-x-flow", "standup-x-cylinder", "standup-x-seam", "standup-x-boldwash", "standup-x-rulerwash", "standup-x-mono", "standup-x-caps", "standup-x-caps1",
 ] as const;
 export type BriefStandupLayout = (typeof BRIEF_STANDUP_LAYOUTS)[number];
 
@@ -377,17 +377,17 @@ const RIBBON_BREAK = 30;
  * with the work, a lane per category, sittings, and a dot every ten minutes.
  */
 type SplitTune = "c" | "cn1" | "cn2" | "cn3" | "cn4" | "cn5" | "cn6" | "g1" | "g2" | "g3" | "g4" | "g5" | "r1" | "r2" | "r3" | "r4" | "r5" | "r6" | "r7"
-  | "x-muted" | "x-flow" | "x-cylinder" | "x-seam" | "x-boldwash" | "x-rulerwash" | "x-mono" | "x-caps";
+  | "x-muted" | "x-flow" | "x-cylinder" | "x-seam" | "x-boldwash" | "x-rulerwash" | "x-mono" | "x-caps" | "x-caps1";
 /**
  * C's one ribbon dressed seven ways (r1…r7): thick, bare, watercolour, a glass tube, an hour ruler,
  * hatched rest, an outline; and eight more kept from a round of twelve (x-*): muted colours, ink,
  * rings at the day's first and last record, a stitch, a pencil tip, a cylinder, bold and ruled watercolour.
  */
 type RibbonSkin = "thick" | "bare" | "blend" | "glass" | "ruler" | "hatch" | "outline"
-  | "muted" | "flow" | "cylinder" | "seam" | "boldwash" | "rulerwash" | "mono" | "caps";
+  | "muted" | "flow" | "cylinder" | "seam" | "boldwash" | "rulerwash" | "mono" | "caps" | "caps1";
 const SKIN_WIDTH: Record<RibbonSkin, number> = {
   thick: 18, bare: 6, blend: 12, glass: 16, ruler: 8, hatch: 10, outline: 10,
-  muted: 8, flow: 12, cylinder: 12, seam: 10, boldwash: 16, rulerwash: 12, mono: 8, caps: 8,
+  muted: 8, flow: 12, cylinder: 12, seam: 10, boldwash: 16, rulerwash: 12, mono: 8, caps: 8, caps1: 8,
 };
 /** How strongly a skin paints the category colours (the default is categoryColor's own). */
 const SKIN_STRENGTH: Partial<Record<RibbonSkin, number>> = { muted: 45 };
@@ -422,6 +422,7 @@ const RIBBON_STYLES: Record<SplitTune, RibbonStyle> = {
   "x-rulerwash": { links: "curve", skin: "rulerwash" },
   "x-mono": { links: "curve", skin: "mono" },
   "x-caps": { links: "curve", skin: "caps" },
+  "x-caps1": { links: "curve", skin: "caps1" },
 };
 
 /**
@@ -658,10 +659,27 @@ function DayRibbon({ brief, done, tune = "c" }: { readonly brief: BriefDay; read
   // C itself falls back to the plain list when nothing can be pinned; its candidates keep the day and list the work beside it.
   if (minutes.length === 0 || (timed.length === 0 && tune === "c")) return <DoneList brief={brief} done={done} />;
   const axis = ribbonAxis(minutes, runs, Boolean(style.fold));
-  // The caps skin rings the day's first and last record and names their times.
-  const caps = style.skin === "caps" && runs.length > 0 ? [Math.min(...runs.map((run) => run.from)), Math.max(...runs.map((run) => run.to))] : null;
+  // The caps skins name the times of the day's first and last record; caps rings them too. caps1
+  // ends the day at its own end (a record running past it belongs to the next day) and says 새벽.
+  const plainCaps = style.skin === "caps1";
+  const dayEnd = 24 * 60 + (brief.dayStartMinutes ?? 240);
+  const caps = (style.skin === "caps" || plainCaps) && runs.length > 0
+    ? [Math.min(...runs.map((run) => run.from)), Math.min(Math.max(...runs.map((run) => run.to)), plainCaps ? dayEnd : Infinity)]
+    : null;
   const capFormat = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
-  const clockAt = (minute: number) => capFormat.format(new Date(2000, 0, 1, Math.floor(minute / 60) % 24, Math.round(minute % 60)));
+  const dawn = plainCaps && effectiveLanguage === "ko";
+  const hourText = (hour: number) => {
+    const h = hour % 24;
+    if (dawn && h === 0) return "자정";
+    if (dawn && h < 6) return "새벽 " + h + "시";
+    return hourLabel.format(new Date(2000, 0, 1, h));
+  };
+  const clockAt = (minute: number) => {
+    const h = Math.floor(minute / 60) % 24;
+    const m = Math.round(minute % 60);
+    if (dawn && h < 6) return "새벽 " + (h === 0 ? 12 : h) + ":" + String(m).padStart(2, "0");
+    return capFormat.format(new Date(2000, 0, 1, h, m));
+  };
   const colourAt = (value: number) => {
     const run = runs.find((entry) => value >= entry.from && value <= entry.to);
     return run ? categoryColor(run.category, 100) : "var(--text-faint)";
@@ -694,10 +712,10 @@ function DayRibbon({ brief, done, tune = "c" }: { readonly brief: BriefDay; read
           <div className="sb-ribbon__grid" aria-hidden="true">{axis.ticks.map((tick) => <span key={tick} style={{ top: axis.y(tick) }} />)}</div>
         ) : null}
         <div className="sb-ribbon__ticks" aria-hidden="true">
-          {axis.ticks.filter((tick) => !caps || caps.every((cap) => Math.abs(axis.y(tick) - axis.y(cap)) > 16)).map((tick) => <span key={tick} style={{ top: axis.y(tick) }}>{hourLabel.format(new Date(2000, 0, 1, Math.floor(tick / 60) % 24))}</span>)}
+          {axis.ticks.filter((tick) => !caps || caps.every((cap) => Math.abs(axis.y(tick) - axis.y(cap)) > 16)).map((tick) => <span key={tick} style={{ top: axis.y(tick) }}>{hourText(Math.floor(tick / 60))}</span>)}
           {caps ? caps.map((cap) => <span key={"cap" + cap} className="sb-ribbon__captime" style={{ top: axis.y(cap) }}>{clockAt(cap)}</span>) : null}
         </div>
-        {caps ? caps.map((cap) => <i key={"ring" + cap} className="sb-ribbon__cap" style={{ top: axis.y(cap) }} aria-hidden="true" />) : null}
+        {caps && !plainCaps ? caps.map((cap) => <i key={"ring" + cap} className="sb-ribbon__cap" style={{ top: axis.y(cap) }} aria-hidden="true" />) : null}
         {style.graph ? <RibbonGraph kind={style.graph} runs={runs} axis={axis} height={height} /> : null}
         {style.skin && RULER_SKINS.includes(style.skin) ? (
           <div className="sb-ribbon__ruler" aria-hidden="true">

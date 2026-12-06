@@ -4271,7 +4271,12 @@
   transform: translate(-50%, -50%);
 }
 
+/* A first or last time is longer than an hour; it stays on one line, growing to the left. */
 .sb-ribbon__ticks .sb-ribbon__captime {
+  right: calc(100% - 3rem);
+  left: auto;
+  width: auto;
   color: var(--text-soft);
   font-weight: 600;
+  white-space: nowrap;
 }

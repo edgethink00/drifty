@@ -106,6 +106,8 @@ export type BriefDay = {
   readonly hasActivity: boolean;
   /** The source day as category stretches, for the strip at the top of the list. */
   readonly dayRuns?: readonly BriefDayRun[];
+  /** The person's start of day when the list was made (minutes after midnight), so the day is drawn ending there. */
+  readonly dayStartMinutes?: number;
   /** SSH hosts whose threads could not be read. */
   readonly failedHosts: readonly string[];
   readonly feedback: Readonly<Record<string, BriefFeedback>>;

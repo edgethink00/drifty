@@ -75,6 +75,7 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
     threadCount: threadResult.threads.length,
     hasActivity: activity.text.length > 0,
     dayRuns: summarizeDayRuns(segments, sourceDay),
+    dayStartMinutes: input.startOfDayMinutes,
     failedHosts,
     feedback: {},
     seenAt: null,
