@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { AchievementGroup, AchievementId } from "../achievementCatalog";
 import type { AchievementArtProps } from "../achievementArt";
 import { reliefMark } from "./marks";
-import { BADGE_COLORS, ROSE_GOLD, SILVER } from "./palette";
+import { APP_STEP_ENAMEL, BADGE_COLORS, ROSE_GOLD, SILVER } from "./palette";
 import type { BadgeStage } from "./studio";
 
 function roundedPolygon(sides: number, radius: number, corner: number, rotation = 0): THREE.Shape {
@@ -191,9 +191,6 @@ function numeralTexture(hours: AppMedalHours, blur: number): THREE.CanvasTexture
   texture.anisotropy = 8;
   return texture;
 }
-
-/** The enamel of each step, so the step reads before its number does: teal, ink blue, violet, plum. */
-const APP_STEP_ENAMEL: Readonly<Record<AppMedalHours, number>> = { 100: 0x3a9d93, 250: 0x4f78a3, 500: 0x7b62c6, 1000: 0xb14a68 };
 
 /**
  * The medal for focus with an app: the achievements' round coin and metals,

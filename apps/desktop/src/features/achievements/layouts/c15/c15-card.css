@@ -4,11 +4,14 @@
 
 .auth-modal.modal-shell.achievement-unlock:where([data-layout="c15"]) {
   --c15-gold: var(--gold);
+  --c15-glow-mix: 88%;
   width: min(26rem, calc(100vw - 2rem));
   max-width: none;
+  /* The medal's light sits under everything on the card and over nothing outside it. */
+  isolation: isolate;
 }
 
-:root[data-theme="dark"] .auth-modal.modal-shell.achievement-unlock:where([data-layout="c15"]) { --c15-gold: var(--gold-wash); }
+:root[data-theme="dark"] .auth-modal.modal-shell.achievement-unlock:where([data-layout="c15"]) { --c15-gold: var(--gold-wash); --c15-glow-mix: 90%; }
 
 .auth-modal.modal-shell.achievement-unlock:where([data-layout="c15"])[data-kind="several"] { width: min(32rem, calc(100vw - 2rem)); }
 .auth-modal.modal-shell.achievement-unlock:where([data-layout="c15"])[data-kind="first-look"] { width: min(33rem, calc(100vw - 2rem)); }
@@ -39,16 +42,50 @@
   white-space: nowrap;
 }
 
-/* Single: the medal is the moment. A 12.5rem box shows a 160px medal. */
+/* Single: the medal is the moment. A 12.5rem box shows a 160px medal, a step
+   below the card's top edge, since nothing is named over it. */
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__stage {
+  --c15-stage-medal: 12.5rem;
+  --c15-glow-r: 240px;
+  --c15-glow-x: 50%;
+  /* The medal's centre in the stage: its box starts 8% above it, the coin's middle sits at 45% of the box. */
+  --c15-glow-y: calc(var(--c15-stage-medal) * 0.37);
   display: grid;
   place-items: center;
+  margin-top: var(--space-3);
 }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__hero {
-  --c15-medal: 12.5rem;
+  --c15-medal: var(--c15-stage-medal, 12.5rem);
   margin: calc(var(--c15-medal) * -0.08) 0;
   animation: c15-arrive 560ms var(--ease-out-quart) 40ms both;
+}
+
+/* The medal stands in a pool of its own colour, as on its share image, so it
+   belongs to the card instead of floating on it. The pool spans the card from
+   edge to edge, is clipped by it, and lies under every word. */
+:where(.achievement-unlock[data-layout="c15"]) :is(.c15-card__stage, .c15-card__lead) {
+  /* token-exempt: the enamel lightened toward pure white, the share image's own light formula */
+  --c15-glow: color-mix(in srgb, var(--c15-glow-tint) var(--c15-glow-mix), #fff);
+  position: relative;
+}
+
+:where(.achievement-unlock[data-layout="c15"]) :is(.c15-card__stage, .c15-card__lead)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--c15-glow-y) - var(--c15-glow-r));
+  right: calc(-1 * var(--modal-shell-inset));
+  left: calc(-1 * var(--modal-shell-inset));
+  height: calc(var(--c15-glow-r) * 2);
+  background: radial-gradient(
+    circle var(--c15-glow-r) at var(--c15-glow-x) 50%,
+    color-mix(in srgb, var(--c15-glow) 70%, transparent) 0,
+    color-mix(in srgb, var(--c15-glow) 28%, transparent) calc(var(--c15-glow-r) / 2),
+    transparent var(--c15-glow-r)
+  );
+  pointer-events: none;
+  animation: c15-fade 600ms var(--ease-out-quart) 80ms both;
 }
 
 /* The live medal casts its shadow at the foot of its box; leave that foot clear of the title. */
@@ -93,7 +130,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  margin: var(--space-4) 0 0;
+  margin: var(--space-5) 0 0;
 }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__share {
@@ -107,14 +144,15 @@
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__rarity[data-notable="true"] .c15-card__share { color: var(--c15-gold); }
 
-/* The day it came from, with what that day reached; the date opens the day. */
+/* The day it came from, quiet under the rule it met; the date opens the day,
+   where what that day reached is shown (as on the achievement's own page). */
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__day {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: baseline;
   gap: 2px var(--space-2);
-  margin: var(--space-2) 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--text-soft);
   font-size: var(--type-setting-desc-size);
   line-height: 1.45;
@@ -124,8 +162,8 @@
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__story--lead .c15-card__day { justify-content: flex-start; }
 
 :where(.achievement-unlock[data-layout="c15"]) :is(.c15-card__day-link, .c15-card__day-date) {
-  color: var(--text);
-  font-weight: 500;
+  color: var(--text-soft);
+  font-weight: 400;
 }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__day-link {
@@ -133,33 +171,16 @@
   border: 0;
   background: none;
   font: inherit;
-  font-weight: 500;
   cursor: pointer;
   text-decoration: underline;
-  text-decoration-color: var(--line-strong);
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 3px;
 }
 
-:where(.achievement-unlock[data-layout="c15"]) .c15-card__day-link:hover { text-decoration-color: currentColor; }
-
-:where(.achievement-unlock[data-layout="c15"]) .c15-card__day-figure::before {
-  content: "·";
-  margin-right: var(--space-2);
-  color: var(--text-faint, var(--text-soft));
+:where(.achievement-unlock[data-layout="c15"]) .c15-card__day-link:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
 }
-
-/* What the card is, named over the medal. */
-:where(.achievement-unlock[data-layout="c15"]) .c15-card__eyebrow {
-  margin: 0 0 var(--space-1);
-  color: var(--c15-gold);
-  font-size: var(--type-caption-size);
-  font-weight: 600;
-  line-height: 1.4;
-  text-align: center;
-  animation: c15-enter 220ms var(--ease-out-quart) 0ms both;
-}
-
-:where(.achievement-unlock[data-layout="c15"]) .c15-card__eyebrow--start { text-align: left; }
 
 /* The next step up: its medal, name and how far along, in one quiet panel under the story. */
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__next {
@@ -238,15 +259,20 @@
 
 /* Several: the lead beside its story, its figure on the rows' right edge, the others as rows under it. */
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__lead {
+  --c15-lead-medal: 8.5rem;
+  --c15-glow-r: 200px;
+  --c15-glow-x: calc(var(--modal-shell-inset) + var(--c15-lead-medal) / 2);
+  /* The medal is centred in the row, under its top padding. */
+  --c15-glow-y: calc(50% + var(--space-2) / 2);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) var(--c15-row-fact, 4.75rem);
   column-gap: var(--space-4);
   align-items: center;
-  padding-top: var(--space-1);
+  padding-top: var(--space-2);
 }
 
 :where(.achievement-unlock[data-layout="c15"]) .c15-card__hero--lead {
-  --c15-medal: 8.5rem;
+  --c15-medal: var(--c15-lead-medal);
   margin: calc(var(--c15-medal) * -0.06) 0;
 }
 
@@ -394,8 +420,8 @@
 
 /* Short windows: a smaller hero and tighter rows. */
 @media (max-height: 760px) {
-  :where(.achievement-unlock[data-layout="c15"]) .c15-card__hero { --c15-medal: 11rem; }
-  :where(.achievement-unlock[data-layout="c15"]) .c15-card__hero--lead { --c15-medal: 7rem; }
+  :where(.achievement-unlock[data-layout="c15"]) .c15-card__stage { --c15-stage-medal: 11rem; }
+  :where(.achievement-unlock[data-layout="c15"]) .c15-card__lead { --c15-lead-medal: 7rem; }
   :where(.achievement-unlock[data-layout="c15"]) .c15-cardrow { --c15-row-medal: 3.25rem; padding: 6px 0; }
   :where(.achievement-unlock[data-layout="c15"]) .c15-cardrows--look .c15-cardrow { --c15-row-medal: 3.75rem; padding: var(--space-2) 0; }
   :where(.achievement-unlock[data-layout="c15"]) .c15-card__actions { margin-top: var(--space-4); }
@@ -420,7 +446,7 @@
 
 /* Reduced motion: nothing moves; each part fades in where it stands. */
 @media (prefers-reduced-motion: reduce) {
-  :where(.achievement-unlock[data-layout="c15"]) :is(.c15-card__hero, .c15-card__story, .c15-card__rows-label, .c15-cardrow, .c15-card__look, .c15-card__actions, .c15-card__eyebrow, .c15-card__next) {
+  :where(.achievement-unlock[data-layout="c15"]) :is(.c15-card__hero, .c15-card__story, .c15-card__rows-label, .c15-cardrow, .c15-card__look, .c15-card__actions, .c15-card__next) {
     animation: c15-fade 160ms linear both;
   }
 }

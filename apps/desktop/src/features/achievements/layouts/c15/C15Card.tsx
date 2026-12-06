@@ -9,7 +9,8 @@ import type { AchievementItem } from "../../useAchievements";
 import type { AchievementLayoutCardProps } from "../types";
 import { C15Medal, C15SpinMedal } from "./C15Medal";
 import { ShareIcon } from "../../../share/ShareIcon";
-import { dayFigure, medalEngraving, medalTint, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
+import { medalEngraving, medalGlow, medalTint, RARE_BELOW_PERCENT, rowFact } from "./c15Copy";
+import { appStepHex, mutedBadgeHex } from "../../render3d/palette";
 import { formatLocalizedCompactDurationFromSeconds } from "../../../../lib/formatting";
 import type { AppStepArrival } from "../../appMilestones";
 import { AppMedal, appMilestoneName, tierLabel } from "./C15Apps";
@@ -45,7 +46,8 @@ function NextStep({ item }: { readonly item: AchievementItem }) {
 /**
  * The day it came from: achievements are judged once a day has ended, so the
  * card arrives the morning after and says which day earned it ("Yesterday ·
- * December 1"), with what that day reached. The date opens that day.
+ * December 1"). The date opens that day; what the day reached is shown there
+ * and on the achievement's own page, so the card keeps to one quiet line.
  */
 function CardDay({ item, today, onOpenDay }: { readonly item: AchievementItem } & DayProps) {
   const { effectiveLanguage, t } = useLocalization();
@@ -53,13 +55,11 @@ function CardDay({ item, today, onOpenDay }: { readonly item: AchievementItem } 
   if (!day) return null;
   const date = formatAchievementDay(day, effectiveLanguage);
   const label = today && day === shiftIsoDate(today, -1) ? t("achievements.c15.card.yesterday", { date }) : date;
-  const figure = dayFigure(item, item.historyFacts?.[day], t, effectiveLanguage);
   return (
     <p className="c15-card__day" data-history-day={day}>
       {onOpenDay ? (
         <button type="button" className="c15-card__day-link" aria-label={t("achievements.c15.card.openDay", { date })} onClick={() => onOpenDay(day)}>{label}</button>
       ) : <span className="c15-card__day-date">{label}</span>}
-      {figure ? <span className="c15-card__day-figure">{figure}</span> : null}
     </p>
   );
 }
@@ -143,8 +143,8 @@ function AppSingle({ arrival, titleId }: { readonly arrival: AppStepArrival; rea
   const { t } = useLocalization();
   return (
     <>
-      <p className="c15-card__eyebrow">{t("achievements.dialog.eyebrow")}</p>
-      <div className="c15-card__stage">
+      <p className="c15-sr">{t("achievements.dialog.eyebrow")}</p>
+      <div className="c15-card__stage" style={medalGlow(appStepHex(arrival.hours))}>
         <AppMedal hours={arrival.hours} className="c15-medal c15-card__hero" />
       </div>
       <AppStory arrival={arrival} titleId={titleId} level="single" />
@@ -157,9 +157,9 @@ function Single({ lead, titleId, allItems, today, onOpenDay }: { readonly lead: 
   const next = allItems ? nextAchievementStep(lead, allItems) : null;
   return (
     <>
-      {/* Named over the medal, as milestone cards do ("New achievement"), so the card says what it is before anything else. */}
-      <p className="c15-card__eyebrow">{t("achievements.dialog.eyebrow")}</p>
-      <div className="c15-card__stage">
+      {/* The medal arriving in its own light says what this is; the words stay for screen readers. */}
+      <p className="c15-sr">{t("achievements.dialog.eyebrow")}</p>
+      <div className="c15-card__stage" style={medalGlow(mutedBadgeHex(lead.definition.id))}>
         <C15SpinMedal item={lead} engraving={medalEngraving(lead, t, effectiveLanguage)} className="c15-medal c15-card__hero" />
       </div>
       <Story item={lead} titleId={titleId} level="single" today={today} onOpenDay={onOpenDay} />
@@ -175,8 +175,9 @@ function Several({ lead, others, apps, titleId, today, onOpenDay }: { readonly l
   const rowApps = lead ? apps : apps.slice(1);
   return (
     <>
-      <p className="c15-card__eyebrow c15-card__eyebrow--start">{t("achievements.dialog.eyebrowMany", { count: others.length + apps.length + (lead ? 1 : 0) })}</p>
-      <div className="c15-card__lead">
+      {/* The rows under "Also earned" show there are several; the count stays for screen readers. */}
+      <p className="c15-sr">{t("achievements.dialog.eyebrowMany", { count: others.length + apps.length + (lead ? 1 : 0) })}</p>
+      <div className="c15-card__lead" style={lead ? medalGlow(mutedBadgeHex(lead.definition.id)) : appLead ? medalGlow(appStepHex(appLead.hours)) : undefined}>
         {lead ? (
           <>
             <C15Medal item={lead} className="c15-medal c15-card__hero c15-card__hero--lead" />
