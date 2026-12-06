@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { logicalMinuteOfDay } from "@drifty/domain";
 import type { WeekCalendarEvent } from "./weekCalendar";
 import { clearsShortBar, LONE_BLOCK_SHARE } from "./weekCardBlocks";
@@ -6,6 +6,8 @@ import type { ActivityInspectorLabel } from "../activity-labels/activityInspecto
 import { useLocalization } from "../localization/LocalizationContext";
 import type { PhoneFlowCell } from "../phone-time/phoneFlowCells";
 import { phoneTimeDurationLabel } from "../phone-time/phoneTimeFormat";
+import { createPortal } from "react-dom";
+import { PhoneFlowHoverCard, type PhoneFlowHoverState } from "../phone-time/PhoneFlowHoverCard";
 
 /*
  * The notes column beside Your Day's hours-down chart: each block's name and length beside its
@@ -227,6 +229,16 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
     [...places, ...runs.map((run) => ({ item: run.lead, top: run.top, height: run.height, contentOffset: 0, borrowing: false }))],
     height, startOfDayMinutes),
   [phoneColumn, phoneCellsByMinute, places, runs, height, startOfDayMinutes]);
+  // Preview iPhone column: the chart's iPhone card on hover, kept open by a click (owner review 2026-12-07).
+  const [phoneHover, setPhoneHover] = useState<(PhoneFlowHoverState & { readonly pinned: boolean }) | null>(null);
+  useEffect(() => {
+    if (!phoneHover?.pinned) return undefined;
+    const close = (event: PointerEvent) => {
+      if (!(event.target as HTMLElement | null)?.closest(".your-day-phone-block")) setPhoneHover(null);
+    };
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [phoneHover?.pinned]);
   const phoneBlocks = useMemo(() => {
     if (!phoneColumn || !phoneCellsByMinute?.size || height <= 0) return [];
     const byBlock = new Map<number, { first: number; block: PhoneFlowCell["block"] }>();
@@ -289,11 +301,17 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
       </button>
     ))}
     {phoneBlocks.map(({ index, block, top, height: blockHeight }) => (
-      <div key={"phone:" + index} className="your-day-phone-block" style={{ top, height: blockHeight }}
-        aria-label={t("dashboard.today.phoneTimeAbout", { duration: phoneTimeDurationLabel(block, effectiveLanguage) })}>
+      <button key={"phone:" + index} type="button" className="your-day-phone-block" style={{ top, height: blockHeight }}
+        data-selected={phoneHover?.pinned && phoneHover.block === block ? true : undefined}
+        aria-label={t("dashboard.today.phoneTimeAbout", { duration: phoneTimeDurationLabel(block, effectiveLanguage) })}
+        onMouseEnter={(event) => setPhoneHover((current) => (current?.pinned ? current : { block, x: event.clientX, y: event.clientY, pinned: false }))}
+        onMouseMove={(event) => setPhoneHover((current) => (current?.pinned ? current : { block, x: event.clientX, y: event.clientY, pinned: false }))}
+        onMouseLeave={() => setPhoneHover((current) => (current?.pinned ? current : null))}
+        onClick={(event) => setPhoneHover((current) => (current?.pinned && current.block === block ? null : { block, x: event.clientX, y: event.clientY, pinned: true }))}>
         <span className="your-day-length">{duration(block.minutes)}</span>
-      </div>
+      </button>
     ))}
+    {phoneHover ? createPortal(<PhoneFlowHoverCard hover={phoneHover} />, document.body) : null}
     {phoneNotes.map(({ cell, top }) => (
       <div key={cell.blockIndex} className="your-day-phone-note" style={{ top }}>
         <span className="flow-phone-swatch" aria-hidden="true" />

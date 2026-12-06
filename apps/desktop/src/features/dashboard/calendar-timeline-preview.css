@@ -205,3 +205,43 @@
    carries it here. */
 .your-day-rows--timeline .flow-hover-group-highlight { display: none; }
 
+
+/* The iPhone column answers like the chart's hatched cells: its card on hover,
+   kept open by a click (owner review 2026-12-07). */
+.your-day-phone-block { appearance: none; margin: 0; border: 0; font: inherit; pointer-events: auto; cursor: default; }
+.your-day-phone-block:is(:hover, :focus-visible, [data-selected="true"]) { box-shadow: inset 0 0 0 1.5px var(--flow-phone-tone); }
+
+/* How an opened card shows it is selected, ?calendarSelect=s0…s3. The chart's
+   lit cells used to say it; without the chart the card says it itself. s0 is
+   main's face alone: a slightly deeper fill. */
+.your-day-rows:is(.your-day-rows--select-s1, .your-day-rows--select-s2, .your-day-rows--select-s3) .your-day-lane .your-day-anchored-card[data-flow-highlighted="true"] {
+  background-color: color-mix(in srgb, var(--entry-tone) 30%, var(--surface));
+}
+/* The outline starts where the card's own time starts: a short card above may
+   borrow the card's first pixels and sit over them. */
+.your-day-rows:is(.your-day-rows--select-s1, .your-day-rows--select-s2, .your-day-rows--select-s3) .your-day-lane .your-day-anchored-card[data-flow-highlighted="true"]::before {
+  content: "";
+  position: absolute;
+  inset: var(--lane-content-offset, 0px) 0 0;
+  border: 1.5px solid var(--entry-tone);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* s2: also the selected time on the rail, a bar from the card's start to its
+   end in the gap between the hour labels and the cards. */
+.your-day-rows--select-s2 .your-day-lane .your-day-anchored-card[data-flow-highlighted="true"] { overflow: visible; }
+.your-day-rows--select-s2 .your-day-lane .your-day-anchored-card[data-flow-highlighted="true"]::after {
+  content: "";
+  position: absolute;
+  top: var(--lane-content-offset, 0px);
+  bottom: 0;
+  left: calc(var(--space-2) * -1 - 1px);
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--entry-tone);
+  pointer-events: none;
+}
+
+/* s3: the other cards step back while one is open. */
+.your-day-rows--select-s3 .your-day-lane:has(.your-day-anchored-card[data-flow-highlighted="true"]) .your-day-anchored-card:not([data-flow-highlighted="true"]) { opacity: 0.45; }

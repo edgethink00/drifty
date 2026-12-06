@@ -83,6 +83,12 @@ function PreviewDeviceGlyph({ kind }: { readonly kind: "mac" | "phone" }) {
     : <svg className="your-day-device-glyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M7 12.4h2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>;
 }
 
+// ?calendarSelect=s0…s3: how an opened card shows it is selected, now that the
+// chart's lit cells are gone (owner review 2026-12-07).
+const PREVIEW_DAY_SELECT = import.meta.env.DEV && typeof window !== "undefined"
+  ? new URLSearchParams(window.location.search).get("calendarSelect") ?? "s1"
+  : "s0";
+
 // Preview option across every two-column variant (owner review 2026-12-06):
 // cut the hour lines in the gap between the Mac and iPhone columns. G toggles
 // it, the choice is kept for every preview link; ?calendarGap=cut|line sets it.
@@ -550,7 +556,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") + " your-day-rows--select-" + PREVIEW_DAY_SELECT : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}
