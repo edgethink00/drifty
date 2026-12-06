@@ -550,6 +550,34 @@ class TrackerDatabaseTests(unittest.TestCase):
         self.assertFalse(second_page["hasMore"])
         self.assertIsNone(second_page["nextCursor"])
 
+    def test_full_history_search_preserves_bounds_and_cursor_through_record_changes(self) -> None:
+        self._insert_activity_segment(
+            0, started_at="1969-12-31T23:00:00+00:00", ended_at="1969-12-31T23:01:00+00:00",
+            window_title="Archive project before range",
+        )
+        ended_at = "2026-04-06T10:00:00+00:00"
+        for index, title in enumerate(("retained", "deleted", "edited", "first"), start=1):
+            self._insert_activity_segment(index, ended_at=ended_at, window_title=f"Archive project {title}")
+        bounds = {"start": "1970-01-01T00:00:00+00:00", "end": "9999-12-31T23:59:59+00:00"}
+
+        first = self.database.search_timeline_page("archive project", **bounds, limit=1)
+
+        self.assertEqual([item["windowTitle"] for item in first["items"]], ["Archive project first"])
+        self.assertTrue(first["hasMore"])
+        with self.database.connect() as conn:
+            conn.execute("DELETE FROM activity_segments WHERE window_title = 'Archive project deleted'")
+            conn.execute("UPDATE activity_segments SET window_title = 'Other project' WHERE window_title = 'Archive project edited'")
+
+        second = self.database.search_timeline_page(
+            "archive project", **bounds, limit=1,
+            before_ended_at=first["nextCursor"]["beforeEndedAt"],
+            before_segment_id=first["nextCursor"]["beforeSegmentId"],
+        )
+
+        self.assertEqual([item["windowTitle"] for item in second["items"]], ["Archive project retained"])
+        self.assertFalse(second["hasMore"])
+        self.assertIsNone(second["nextCursor"])
+
     def test_search_timeline_page_blank_query_returns_empty_page_without_scanning(self) -> None:
         with patch.object(self.database, "connect", side_effect=AssertionError("blank search should not scan")):
             page = self.database.search_timeline_page(" \t\n ")
