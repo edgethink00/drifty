@@ -19,8 +19,10 @@
 
 /* The now line crosses the whole timeline, as in a calendar: a dot at the
    rail instead of the time label, which would sit on a card's length. */
-/* Under the cards (z 4) so it never strikes through a card's text. */
-.your-day-rows--timeline .flow-chart-card--hours-down .flow-chart-now-marker { right: 0; z-index: 3; }
+/* Over the cards (z 4), as in a calendar: under them the line vanished inside
+   the card that is still running, so "now" could not be read there. The hour
+   lines stay under the cards. */
+.your-day-rows--timeline .flow-chart-card--hours-down .flow-chart-now-marker { right: 0; z-index: 5; }
 .your-day-rows--timeline .flow-chart-now-marker__label,
 .your-day-rows--timeline .flow-chart-now-marker__cap { display: none; }
 .your-day-rows--timeline .flow-chart-now-marker__line::before {
