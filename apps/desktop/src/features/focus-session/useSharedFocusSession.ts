@@ -16,7 +16,14 @@ import {
   type SharedFocusSession,
 } from "./focusSession";
 
+/** How often to look while a session runs here or Drifty's window is in front. */
 export const SHARED_FOCUS_POLL_MS = 30_000;
+/**
+ * How often to look otherwise: no session here and Drifty in the background,
+ * which is most of the day. A session started on the iPhone reaches this
+ * computer within two minutes then, and at once when Drifty comes forward.
+ */
+export const SHARED_FOCUS_IDLE_POLL_MS = 2 * 60_000;
 /** After sending a change, look again this soon for the iPhone applying it. */
 export const SHARED_FOCUS_RECHECK_MS = 10_000;
 const DEVICE_KEY_STORAGE = "drifty.focusShare.deviceKey.v1";
@@ -96,11 +103,22 @@ function deviceKey(): string {
   }
 }
 
+function isInFront(): boolean {
+  return document.visibilityState === "visible" && document.hasFocus();
+}
+
+/** The wait before the next look, from what is happening now. */
+export function sharedFocusPollDelay(sessionRunning: boolean, inFront: boolean): number {
+  return sessionRunning || inFront ? SHARED_FOCUS_POLL_MS : SHARED_FOCUS_IDLE_POLL_MS;
+}
+
 /**
  * Keeps this computer's focus session and the account's shared one in step:
- * a start, a skipped break or an end here is sent at once, and every
- * half minute (and when the app comes back online) a session the iPhone or
- * another computer started, changed or ended is applied here.
+ * a start, a skipped break or an end here is sent at once, and a session the
+ * iPhone or another computer started, changed or ended is applied here. It
+ * looks every half minute while a session runs here or Drifty is in front,
+ * every two minutes otherwise, and at once when Drifty comes forward or back
+ * online.
  */
 export function useSharedFocusSession({ active, accountId, deviceKind }: Options): void {
   const { active: session } = useFocusSessionState();
@@ -132,9 +150,18 @@ export function useSharedFocusSession({ active, accountId, deviceKind }: Options
     let disposed = false;
     let first = true;
     let recheck: number | undefined;
+    let next: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(next);
+      if (disposed) return;
+      const active = readFocusSessionState().active;
+      const running = active !== null && active.endsAt > Date.now();
+      next = window.setTimeout(() => void pull(), sharedFocusPollDelay(running, isInFront()));
+    };
     const pull = () => serial(async () => {
       if (disposed) return;
       const response = await fetchSharedFocusSession(accountId).catch(() => null);
+      schedule();
       if (disposed || !response) return;
       const shared = fromSharedWire(response.session ?? null);
       const running = shared && shared.endedAt === undefined && shared.endsAt > Date.now() ? shared : null;
@@ -160,15 +187,21 @@ export function useSharedFocusSession({ active, accountId, deviceKind }: Options
       window.clearTimeout(recheck);
       recheck = window.setTimeout(() => void pull(), SHARED_FOCUS_RECHECK_MS);
     };
-    const timer = window.setInterval(() => void pull(), SHARED_FOCUS_POLL_MS);
     const onOnline = () => void pull();
+    // Coming forward after a quiet stretch: look now rather than at the next
+    // two-minute mark.
+    const onForward = () => { if (isInFront()) void pull(); };
     window.addEventListener("online", onOnline);
+    window.addEventListener("focus", onForward);
+    document.addEventListener("visibilitychange", onForward);
     return () => {
       disposed = true;
-      window.clearInterval(timer);
+      window.clearTimeout(next);
       window.clearTimeout(recheck);
       pullSoon.current = () => undefined;
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("focus", onForward);
+      document.removeEventListener("visibilitychange", onForward);
     };
   }, [enabled, accountId, deviceKind]);
 
