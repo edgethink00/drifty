@@ -7,8 +7,11 @@
   --c15-glow-mix: 88%;
   width: min(26rem, calc(100vw - 2rem));
   max-width: none;
-  /* The medal's light sits under everything on the card and over nothing outside it. */
+  /* The medal's light sits under everything on the card and over nothing outside it:
+     the card is its own layer and cuts the light off at its rounded edge, since the
+     pool reaches past the card's top (the shell itself does not clip). */
   isolation: isolate;
+  overflow: clip;
 }
 
 :root[data-theme="dark"] .auth-modal.modal-shell.achievement-unlock:where([data-layout="c15"]) { --c15-gold: var(--gold-wash); --c15-glow-mix: 90%; }
