@@ -26,6 +26,7 @@ import {
 } from "./weekCalendarEventLayout";
 import { WEEK_CALENDAR_DEFAULT_HOUR_HEIGHT_PX, WEEK_DASHBOARD_AXIS_SCALE_DEFAULT_PERCENT, formatWeekDashboardAxisPixelValue, weekDashboardAxisScalePercentToHourHeight } from "./weekDashboardAxisScale";
 import { WeekCalendarBoard } from "./weekCalendarBoard";
+import { useDeferredWeekIdentityIcons } from "./useDeferredWeekIdentityIcons";
 import { CompactRingChart } from "./CompactRingChart";
 import { CompactClassificationBar } from "./CompactClassificationBar";
 import { buildActiveCategoryEntries, buildProductivityCenterPercent, buildProductivityRingEntries } from "./FlowCompactSplitChart";
@@ -550,6 +551,11 @@ export function WeekDashboard({
   // app's icon where the card's icon sits, the name filled in when it arrives.
   // Blocks in a window still open stay unnamed, so they keep their strip.
   const holdingForLabels = Boolean(activityLabels?.loading && activityLabels.namesLikely);
+  // Icons normally mount a beat after the week does, to keep the switch quick.
+  // While holding for names they mount at once, so an icon that is about to
+  // sit beside its name is not first drawn empty.
+  const canMountIdentityIcons = useDeferredWeekIdentityIcons({ endDay, startDay });
+  const mountIdentityIcons = canMountIdentityIcons || holdingForLabels;
   const minCalendarMinute = calendarStartHour * 60;
   const maxCalendarMinute = calendarEndHour * 60;
   const isRealCurrentCalendarWeek = startDay <= todayDay && todayDay <= endDay;
@@ -1149,7 +1155,7 @@ export function WeekDashboard({
                               >
                                 {event.identities.slice(0, identityStrip.visibleCount).map((identity) => (
                                   <span className="week-v2-calendar__identity" key={identity.id} title={inspection.hover === "full" ? localizedExcludedIdentityLabel(identity, t) : undefined}>
-                                    <WeekCalendarIdentityIcon appIcons={appIcons} identity={identity} />
+                                    {mountIdentityIcons ? <WeekCalendarIdentityIcon appIcons={appIcons} identity={identity} /> : null}
                                   </span>
                                 ))}
                                 {identityStrip.hiddenCount > 0 ? (
@@ -1172,7 +1178,7 @@ export function WeekDashboard({
                                     {/* The block's dominant app leads its work name. */}
                                     {event.identities[0] && showsWorkName ? (
                                       <span className="week-v2-calendar__identity week-v2-calendar__event-work-icon" aria-hidden="true">
-                                        <WeekCalendarIdentityIcon appIcons={appIcons} identity={event.identities[0]} />
+                                        {mountIdentityIcons ? <WeekCalendarIdentityIcon appIcons={appIcons} identity={event.identities[0]} /> : null}
                                       </span>
                                     ) : null}
                                     {showsWorkName ? <span className="week-v2-calendar__event-work-text">{workLabel.title}</span> : null}
@@ -1180,7 +1186,7 @@ export function WeekDashboard({
                                 ) : pendingWorkIcon ? (
                                   <>
                                     <span className="week-v2-calendar__identity week-v2-calendar__event-work-icon" aria-hidden="true">
-                                      <WeekCalendarIdentityIcon appIcons={appIcons} identity={event.identities[0]} />
+                                      {mountIdentityIcons ? <WeekCalendarIdentityIcon appIcons={appIcons} identity={event.identities[0]} /> : null}
                                     </span>
                                     {/* Holds the name's line so the icon sits where it will beside the name. */}
                                     <span className="week-v2-calendar__event-work-text week-v2-calendar__event-work-text--pending" aria-hidden="true">{"\u00a0"}</span>
