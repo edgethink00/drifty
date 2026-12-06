@@ -65,6 +65,7 @@
    belongs to the card instead of floating on it. The pool spans the card from
    edge to edge, is clipped by it, and lies under every word. */
 :where(.achievement-unlock[data-layout="c15"]) :is(.c15-card__stage, .c15-card__lead) {
+  /* token-exempt: the enamel lightened toward pure white, the share image's own light formula */
   --c15-glow: color-mix(in srgb, var(--c15-glow-tint) var(--c15-glow-mix), #fff);
   position: relative;
 }
