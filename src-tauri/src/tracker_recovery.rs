@@ -302,7 +302,7 @@ fn recovery_tick(
         schedule.capture_health.reset_observation();
     }
     drive_recovery(schedule, tracking_pause::snapshot(app).is_active(), tracker_running, || {
-        attempt_tracker_recovery(app, stopping)
+        attempt_tracker_recovery(app, stopping, TrackerController::recover_start)
     })
 }
 
@@ -318,7 +318,18 @@ fn drive_recovery(
     }
 }
 
-fn attempt_tracker_recovery(app: &AppHandle, stopping: &Arc<AtomicBool>) -> bool {
+#[cfg(target_os = "macos")]
+pub(crate) fn recover_after_failed_update(app: &AppHandle) {
+    // The update has released its exclusive bundle access. Reapply the
+    // current tracking intent through the same operation lock as normal recovery.
+    attempt_tracker_recovery(app, &AtomicBool::new(false), TrackerController::start_with_recovery);
+}
+
+fn attempt_tracker_recovery(
+    app: &AppHandle,
+    stopping: &AtomicBool,
+    start: impl FnOnce(&TrackerController, &AppHandle, u64) -> Result<crate::tracker::TrackerStatus, TrackerError>,
+) -> bool {
     if stopping.load(Ordering::Acquire) {
         return true;
     }
@@ -350,7 +361,7 @@ fn attempt_tracker_recovery(app: &AppHandle, stopping: &Arc<AtomicBool>) -> bool
     }
     let startup_state = app.state::<TrackerStartupState>();
     let generation = startup_state.begin_start_attempt();
-    let result = controller.recover_start(app, intent_generation);
+    let result = start(&controller, app, intent_generation);
     if !pause_state.generation_is_current(intent_generation) {
         return true;
     }

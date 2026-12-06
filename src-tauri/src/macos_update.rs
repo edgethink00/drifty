@@ -100,7 +100,7 @@ pub(crate) async fn macos_install_prepared_stable_update(
             }
             slot.take().expect("prepared version checked above")
         };
-        install_prepared(&app, prepared.update, prepared.bytes)
+        install_prepared(&app, prepared.update, prepared.bytes, true)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -117,19 +117,30 @@ pub(crate) async fn install(app: AppHandle, update: Update, bytes: Vec<u8>) -> R
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<MacosUpdateState>();
         let _install = state.begin_install()?;
-        install_prepared(&app, update, bytes)
+        install_prepared(&app, update, bytes, true)
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
-fn install_prepared(app: &AppHandle, update: Update, bytes: Vec<u8>) -> Result<(), String> {
+fn install_prepared(
+    app: &AppHandle,
+    update: Update,
+    bytes: Vec<u8>,
+    resume_on_error: bool,
+) -> Result<(), String> {
     // Download already verified the package. The updater checks again before
     // extracting or replacing the bundle, and restores the previous app on
     // replacement failure. The tracker gate reopens if install fails.
-    crate::tracker::replace_tracker_bundle(app, || {
+    let mut replacing = false;
+    let result = crate::tracker::replace_tracker_bundle(app, || {
+        replacing = true;
         update.install(bytes).map_err(|error| error.to_string())
-    })
+    });
+    if replacing && result.is_err() && resume_on_error {
+        crate::tracker_recovery::recover_after_failed_update(app);
+    }
+    result
 }
 
 pub(crate) fn installation_in_progress(app: &AppHandle) -> bool {
@@ -147,7 +158,7 @@ pub(crate) fn quit(app: &AppHandle) {
         };
         let prepared = state.prepared.lock().ok().and_then(|mut slot| slot.take());
         if let Some(prepared) = prepared {
-            if let Err(error) = install_prepared(&app, prepared.update, prepared.bytes) {
+            if let Err(error) = install_prepared(&app, prepared.update, prepared.bytes, false) {
                 eprintln!("[update] Could not install a prepared update on quit: {error}");
             }
         }
