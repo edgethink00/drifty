@@ -11,7 +11,16 @@ import {
   skipFocusBreak,
   startFocusSession,
 } from "./focusSession";
-import { SHARED_FOCUS_RECHECK_MS, fromSharedWire, toSharedWire, useSharedFocusDevices, useSharedFocusSession } from "./useSharedFocusSession";
+import {
+  SHARED_FOCUS_IDLE_POLL_MS,
+  SHARED_FOCUS_POLL_MS,
+  SHARED_FOCUS_RECHECK_MS,
+  fromSharedWire,
+  sharedFocusPollDelay,
+  toSharedWire,
+  useSharedFocusDevices,
+  useSharedFocusSession,
+} from "./useSharedFocusSession";
 
 vi.mock("../../lib/api/previewData", () => ({ shouldUsePreviewData: () => false }));
 vi.mock("../device-sync/deviceSyncApi", () => ({
@@ -163,5 +172,49 @@ describe("sharing a focus session", () => {
     await act(async () => {});
     expect(fetchSharedFocusSession).not.toHaveBeenCalled();
     expect(putSharedFocusSession).not.toHaveBeenCalled();
+  });
+
+  it("looks every half minute only while a session runs or Drifty is in front", () => {
+    expect(sharedFocusPollDelay(true, false)).toBe(SHARED_FOCUS_POLL_MS);
+    expect(sharedFocusPollDelay(false, true)).toBe(SHARED_FOCUS_POLL_MS);
+    expect(sharedFocusPollDelay(false, false)).toBe(SHARED_FOCUS_IDLE_POLL_MS);
+  });
+
+  it("waits two minutes in the background without a session and looks at once on coming forward", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      renderHook(() => useSharedFocusSession({ active: true, accountId: "a", deviceKind: "mac" }));
+      await waitFor(() => expect(fetchSharedFocusSession).toHaveBeenCalledTimes(1));
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_POLL_MS + 1_000); });
+      expect(fetchSharedFocusSession).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_IDLE_POLL_MS - SHARED_FOCUS_POLL_MS); });
+      expect(fetchSharedFocusSession).toHaveBeenCalledTimes(2);
+
+      hasFocus.mockReturnValue(true);
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await waitFor(() => expect(fetchSharedFocusSession).toHaveBeenCalledTimes(3));
+      // In front, it looks again after half a minute.
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_POLL_MS + 100); });
+      expect(fetchSharedFocusSession).toHaveBeenCalledTimes(4);
+    } finally {
+      hasFocus.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the half-minute look while a session runs here in the background", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      startFocusSession({ mode: "pomodoro", minutes: 25, plan, now: now() });
+      renderHook(() => useSharedFocusSession({ active: true, accountId: "a", deviceKind: "mac" }));
+      await waitFor(() => expect(fetchSharedFocusSession).toHaveBeenCalledTimes(1));
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_POLL_MS + 1_000); });
+      expect(vi.mocked(fetchSharedFocusSession).mock.calls.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      hasFocus.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
