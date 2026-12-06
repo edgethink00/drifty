@@ -211,3 +211,10 @@
   -webkit-mask-image: var(--your-day-gap-mask);
   mask-image: var(--your-day-gap-mask);
 }
+
+/* The flow chart lights its cells for the hovered or opened block. With the
+   chart's cells at zero width that highlight collapsed into a 2px rule beside
+   the rail (owner review 2026-12-07); the card's own hover and selected face
+   carries it here. */
+.your-day-rows--timeline .flow-hover-group-highlight { display: none; }
+
