@@ -14,6 +14,7 @@ import { presetForColor } from "../../lib/colorPalette";
 import type { LocalizationController } from "../localization/LocalizationContext";
 import type { TranslationKey } from "../localization/translations";
 import type { PetModeCoat } from "../pet-mode/petModeData";
+import { PET_ACCESSORY_MENU_LABEL_KEYS } from "../pet-mode/petAccessoryLabels";
 import type { ProLook } from "./proLooks";
 
 // The previews are the same generated artwork the Dock receives
@@ -61,6 +62,7 @@ export function localizedProLookLabel(look: ProLook, t: LocalizationController["
     case "icon": return t(APP_ICON_LABEL_KEYS[look.id]);
     case "coat": return localizedPetCoatLabel(look.id, t);
     case "accent": return localizedAccentLabel(look.id, t);
+    case "accessory": return t(PET_ACCESSORY_MENU_LABEL_KEYS[look.id]);
   }
 }
 

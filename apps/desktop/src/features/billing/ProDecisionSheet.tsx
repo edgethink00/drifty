@@ -162,7 +162,10 @@ function DecisionSheet({
   const { title, fact } = look
     ? {
       title: proLookTitle(look, t),
-      fact: t(look.kind === "icon" ? "billing.proSheet.lookIconFact" : look.kind === "accent" ? "billing.proSheet.lookAccentFact" : "billing.proSheet.lookCoatFact"),
+      fact: t(look.kind === "icon" ? "billing.proSheet.lookIconFact"
+        : look.kind === "accent" ? "billing.proSheet.lookAccentFact"
+          : look.kind === "accessory" ? "billing.proSheet.lookAccessoryFact"
+            : "billing.proSheet.lookCoatFact"),
     }
     : firstYearOffer && offerAmounts
       ? {

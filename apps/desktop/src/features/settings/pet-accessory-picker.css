@@ -1,0 +1,67 @@
+/* The accessory dialog reuses the skin dialog's frame (pet-skin-picker.css);
+   its chips keep their names because items are harder to tell apart than coats. */
+.pet-accessory-dialog__stage {
+  position: relative;
+  aspect-ratio: 174 / 128;
+  --pet-accent: var(--accent);
+  --pet-contact-shadow: rgba(0, 0, 0, .18);
+  --pet-drop-shadow: drop-shadow(0 3px 3px rgba(0, 0, 0, .18));
+}
+.pet-accessory-dialog__cat {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 144px;
+  height: 99px;
+  transform: translateX(-50%);
+}
+.pet-accessory-dialog__chips {
+  grid-template-columns: repeat(5, 76px);
+}
+.pet-skin-dialog.pet-accessory-dialog .pet-coat-swatch {
+  display: grid;
+  gap: 4px;
+  width: 76px;
+  height: auto;
+  padding: 4px 4px 5px;
+}
+.pet-skin-dialog.pet-accessory-dialog .pet-coat-swatch__cat {
+  position: relative;
+  display: block;
+  aspect-ratio: 68 / 46;
+}
+.pet-skin-dialog.pet-accessory-dialog .pet-accessory-chip__art img {
+  position: absolute;
+  inset: 13%;
+  width: 74%;
+  height: 74%;
+  object-fit: contain;
+}
+.pet-skin-dialog.pet-accessory-dialog .pet-accessory-chip__none {
+  position: absolute;
+  inset: 20% 30%;
+  width: 40%;
+  height: 60%;
+  color: #e3e2dd; /* token-exempt: a fixed light mark on the chip's fixed grey plate, same in both themes */
+}
+.pet-skin-dialog.pet-accessory-dialog .pet-coat-swatch__label {
+  font-size: var(--text-2xs);
+  line-height: 1.25;
+  text-align: center;
+  color: var(--text-muted);
+  word-break: keep-all;
+}
+.pet-skin-dialog.pet-accessory-dialog .pet-coat-swatch.is-selected .pet-coat-swatch__label {
+  color: var(--text);
+  font-weight: 600;
+}
+.pet-skin-dialog.pet-accessory-dialog .pet-skin-group {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+/* The item list is short, so the try-on button sits in the preview column's flow
+   (the skin dialog floats it under the preview, beside its long list). */
+.pet-skin-dialog.pet-accessory-dialog .pet-skin-preview__action {
+  position: static;
+  margin-top: 12px;
+}
+

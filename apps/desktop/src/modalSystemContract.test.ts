@@ -50,6 +50,7 @@ const animatedModalPanelFiles = [
   "./features/settings/ExcludedAppHistoryConfirmation.tsx",
   "./features/settings/ExportRecordsModal.tsx",
   "./features/settings/ImportRecordsModal.tsx",
+  "./features/settings/PetAccessoryPicker.tsx",
   "./features/settings/PetSkinDialog.tsx",
   "./features/settings/ScreenRecordingDeleteModal.tsx",
   "./features/share/ShareCardModal.tsx",
@@ -99,6 +100,7 @@ const sharedModalSurfaces = [
   ["OpenRouter models", "./features/settings/AiSetupModelDialogs.tsx", /className="auth-modal modal-shell model-picker-modal" data-modal-variant="standard"/],
   ["Delete local model", "./features/settings/DeleteManagedModelModal.tsx", /className="auth-modal modal-shell ai-delete-model-modal"\s+data-modal-variant="compact"/],
   ["Pet skin picker", "./features/settings/PetSkinDialog.tsx", /className="modal-shell pet-skin-dialog" data-modal-variant="workspace"/],
+  ["Pet accessory picker", "./features/settings/PetAccessoryPicker.tsx", /className="modal-shell pet-skin-dialog pet-accessory-dialog" data-modal-variant="workspace"/],
   ["Invite to team", "./features/team/TeamWorkspace.tsx", /className="auth-modal modal-shell profile-modal team-modal"\s+data-modal-variant="standard"/],
   ["Invite to team by email", "./features/team/TeamInviteDialog.tsx", /className="auth-modal modal-shell profile-modal team-modal team-invite"\s+data-modal-variant="standard"/],
   ["Add a team", "./features/team/TeamWorkspace.tsx", /className="auth-modal modal-shell profile-modal team-modal team-editor-modal"\s+data-modal-variant="standard"/],
@@ -217,7 +219,7 @@ describe("modal system v2 contract", () => {
   });
 
   it("classifies every shared production modal surface under one explicit variant", () => {
-    expect(sharedModalSurfaces).toHaveLength(47);
+    expect(sharedModalSurfaces).toHaveLength(48);
 
     for (const [name, path, pattern] of sharedModalSurfaces) {
       expect(read(path), `${name} should use its modal-shell variant`).toMatch(pattern);

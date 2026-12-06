@@ -1,5 +1,5 @@
 import { PetModeCoatFilter } from "./PetModeCoatFilter";
-import { PetModeAccessory } from "./PetModeAccessory";
+import { PetModeAccessory, petAccessorySlot } from "./PetModeAccessory";
 import type { PetAccessoryId } from "./petAccessories";
 import type { PetModeCoat } from "./petModeCoats";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -662,6 +662,8 @@ export function PetModeCat({
     ? <PetModeAccessory item={accessory} frame={frame} coat={coat} host={options.host ?? "html"} className={options.className} variant={options.variant} />
     : null;
   const restAccessoryFrame = (context: "drag" | "release", pose: PetModeRestPose) => `${context}-rest:${pose === "sit" ? `sit:${selectedSitVariantId}` : "still"}`;
+  // While walking, the head turns on its own; head and face items ride it.
+  const accessorySlot = accessory ? petAccessorySlot(accessory) : null;
   const usesWalkVector = (phase === "entry" || phase === "walk" || phase === "run" || phase === "stalk" || phase === "bite" || phase === "return")
     && !usesRunRaster && walkFrames.length > 0;
   // Same branch order as the artwork below. Drag, release and the walking
@@ -702,6 +704,7 @@ export function PetModeCat({
       </defs>
       <g className="pet-mode-cat__body-motion">
         <PetModeVectorFur d={walkFramePath} pattern={pattern} prefix={patternId} maskKey={petModeWalkPatternKey(renderedWalkFrame)} />
+        {accessorySlot === "body" ? wear(`gait:${renderedWalkFrame}`, { host: "svg" }) : null}
         <g className="pet-mode-cat__head-motion" clipPath="url(#pet-mode-head-clip)">
           <PetModeVectorFur d={walkFramePath} pattern={pattern} prefix={patternId} maskKey={petModeWalkPatternKey(renderedWalkFrame)} />
           <PetModeWalkFace
@@ -716,7 +719,7 @@ export function PetModeCat({
             pivot and animation, and is always mounted so that putting an item
             on mid-walk cannot start its swing out of step with the head. */}
         <g className="pet-mode-cat__head-motion pet-mode-cat__head-accessory">
-          {wear(`gait:${renderedWalkFrame}`, { host: "svg" })}
+          {accessorySlot === "head" || accessorySlot === "face" ? wear(`gait:${renderedWalkFrame}`, { host: "svg" }) : null}
         </g>
       </g>
     </>
@@ -853,9 +856,13 @@ export function PetModeCat({
               />
             )}
             {usesSeparatedFace ? <span className="pet-mode-cat__face-erase" aria-hidden="true" /> : null}
-            {mainAccessory}
+            {usesSeparatedFace && accessorySlot === "face" ? null : mainAccessory}
           </div>
           {usesSeparatedFace ? <PetModeExpression phase={phase} /> : null}
+          {/* An expression redraws the face above the whole body layer. Glasses
+              join it there, on the expression's own timing, so the eyes stay
+              behind the lenses instead of showing through them. */}
+          {usesSeparatedFace && accessorySlot === "face" ? <div className="pet-mode-cat__face-accessory">{mainAccessory}</div> : null}
         </div>
       </div>
       <img

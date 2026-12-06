@@ -12,12 +12,11 @@ import {
   type PetModeSize,
 } from "../pet-mode/petModeData";
 import { usePetPresenceMode, type PetPresenceMode } from "../pet-mode/petPresenceMode";
-import { petAccessoryChipImage, usePetAccessory, type PetAccessoryId } from "../pet-mode/petAccessories";
+import { PetAccessoryRow } from "./PetAccessoryPicker";
 import { clipPetName, normalizePetName, usePetName } from "../pet-mode/petName";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { TranslationKey } from "../localization/translations";
 import { ProLookRowNote } from "../pro-looks/ProLookViews";
-import { FeatureNewBadge } from "../discovery/FeatureNewBadge";
 import { useProLooks } from "../pro-looks/useProLooksController";
 
 export { localizedPetCoatLabel } from "../pro-looks/proLookCatalog";
@@ -95,75 +94,9 @@ export function PetSettings({
       </div>
       {/* Keep appearance editable so the dormant preview can still be dressed. */}
       <PetCoatPicker value={coat} onChange={onCoatChange} />
-      <PetAccessoryRow isNew={accessoryNew} />
+      <PetAccessoryRow isNew={accessoryNew} coat={coat} />
       <PetSizePicker value={size} onChange={onSizeChange} />
     </>
-  );
-}
-
-const PET_ACCESSORY_LABEL_KEYS: Readonly<Record<PetAccessoryId, TranslationKey>> = {
-  "santa-hat": "settings.pet.accessoryNames.santa-hat",
-};
-
-/** Item chips shown in the row beside None; more items will open a picker like More skins. */
-export const PET_ACCESSORY_QUICK_SLOTS = 4;
-
-/**
- * Items sit right under the skin they are worn over, on the same chips and
- * grey plate, but each chip shows the item alone: the Skin row answers which
- * cat, this row which item, and the preview above shows them together. The
- * row exists only while something can be worn.
- */
-function PetAccessoryRow({ isNew }: { readonly isNew: boolean }) {
-  const { t } = useLocalization();
-  const [{ shown, available }, setAccessory] = usePetAccessory();
-  if (available.length === 0) return null;
-  // Like the skin row: a worn item outside the quick slots takes the last one.
-  const items = available.slice(0, PET_ACCESSORY_QUICK_SLOTS);
-  if (shown && !items.includes(shown)) items[items.length - 1] = shown;
-  const options: readonly (PetAccessoryId | null)[] = [null, ...items];
-  return (
-    <div data-setting-id="settings.pet.accessory" className="settings-row settings-row--pet-accessory">
-      <div>
-        <div className="lbl settings-block__title-with-badge">{t("settings.pet.accessory")}{isNew ? <FeatureNewBadge /> : null}</div>
-      </div>
-      <div className="ctrl">
-        <div className="pet-coat-picker" role="radiogroup" aria-label={t("settings.pet.accessory")} onKeyDown={petSkinRadioKey}>
-          {options.map((id) => {
-            const label = id ? t(PET_ACCESSORY_LABEL_KEYS[id]) : t("settings.pet.accessoryNone");
-            const selected = id === shown;
-            return (
-              <button
-                key={id ?? "none"}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                aria-label={label}
-                title={label}
-                tabIndex={selected ? 0 : -1}
-                className={`pet-coat-swatch${selected ? " is-selected" : ""}`}
-                data-accessory-option={id ?? "none"}
-                onClick={() => setAccessory(id)}
-              >
-                <span className="pet-coat-swatch__cat pet-accessory-chip__art" aria-hidden="true">
-                  {id ? <img src={petAccessoryChipImage(id)} alt="" draggable={false} /> : <PetAccessoryNoneMark />}
-                </span>
-                <span className="pet-coat-swatch__label">{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PetAccessoryNoneMark() {
-  return (
-    <svg viewBox="0 0 40 40" className="pet-accessory-chip__none">
-      <circle cx="20" cy="20" r="11" fill="none" stroke="currentColor" strokeWidth="2.4" />
-      <path d="M12.5 27.5 27.5 12.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-    </svg>
   );
 }
 

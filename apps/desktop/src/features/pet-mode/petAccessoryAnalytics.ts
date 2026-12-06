@@ -21,6 +21,8 @@ export const PET_ACCESSORY_SEASON_REPORTED_STORAGE_KEY = "drifty.pet.accessorySe
 export function usePetAccessoryAnalytics(petEnabled: boolean): void {
   const [{ shown, available }] = usePetAccessory();
   const reportedAt = useRef<number | null>(null);
+  // Taking an item off reports the item that came off.
+  const lastShown = useRef(shown);
 
   useEffect(() => {
     // Choices made before this window opened are history, not new changes.
@@ -43,10 +45,12 @@ export function usePetAccessoryAnalytics(petEnabled: boolean): void {
 
   useEffect(() => {
     const choice = readPetAccessoryChoice();
+    const previous = lastShown.current;
+    lastShown.current = shown;
     if (!choice?.source || choice.at === undefined || reportedAt.current === null) return;
     if (choice.at <= reportedAt.current) return;
     reportedAt.current = choice.at;
-    const item = choice.id ?? availablePetAccessories(new Date())[0];
+    const item = choice.id ?? previous ?? availablePetAccessories(new Date())[0];
     if (!item) return;
     capturePostHogEvent("pet_accessory_changed", { item, worn: choice.id !== null, source: choice.source });
   }, [shown]);

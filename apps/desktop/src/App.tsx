@@ -575,6 +575,7 @@ import { CollapsedRailTooltip } from "./app/CollapsedRailTooltip";
 import { useRailMotion } from "./app/useRailMotion";
 import { useFeatureNewBadges } from "./features/discovery/useFeatureNewBadges";
 import { usePetAccessoryAnalytics } from "./features/pet-mode/petAccessoryAnalytics";
+import { resetPetAccessoryChoice, usePetAccessory } from "./features/pet-mode/petAccessories";
 import { WhatsNewDialog } from "./features/whats-new/WhatsNewDialog";
 import { historyShortcutDirection, isEditableShortcutTarget } from "./app/historyShortcut";
 import { GitHubStarCard } from "./features/github-star/GitHubStarCard";
@@ -2145,6 +2146,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Locks follow the real account (not Dev previews), so a preview can never
   // put someone's look away.
   const [upgradeSheetLook, setUpgradeSheetLook] = useState<ProLook | null>(null);
+  const [{ shown: petAccessory, chosen: petAccessoryChosen }, setPetAccessory] = usePetAccessory();
   const proLooksAccess = useMemo(() => resolveProLooksAccess({
     accountsConfigured: isSupabaseConfigured,
     authStatus,
@@ -2165,6 +2167,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       else delete next.accent;
       return next;
     }),
+    accessory: petAccessory,
+    setAccessory: setPetAccessory,
+    resetAccessory: resetPetAccessoryChoice,
+    accessoryChosen: petAccessoryChosen,
     flowOpen: authModalOpen || upgradePlanModalOpen || cloudTrialStarting
       || billingCheckoutAwaitingConfirmation || billingCheckoutLoadingInterval !== null,
     requestSignIn: requestCloudBillingAuth,

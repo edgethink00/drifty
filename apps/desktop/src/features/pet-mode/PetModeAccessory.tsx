@@ -2,6 +2,11 @@ import { memo, type CSSProperties } from "react";
 import type { PetAccessoryId } from "./petAccessories";
 import { getPetModeCoatSpec, type PetModeCoat } from "./petModeCoats";
 import santaHatPlacement from "./accessories/santa-hat.placement.json";
+import blueEarmuffsPlacement from "./accessories/blue-earmuffs.placement.json";
+import jazzSunglassesPlacement from "./accessories/jazz-sunglasses.placement.json";
+import amberGlassesPlacement from "./accessories/amber-glasses.placement.json";
+import beeWingsPlacement from "./accessories/bee-wings.placement.json";
+import gingerbreadPinPlacement from "./accessories/gingerbread-pin.placement.json";
 
 /**
  * One placement table per item, generated outside this repository from a
@@ -24,6 +29,12 @@ type PetAccessoryFrame = {
   /** SVG matrix(a b c d e f) from sprite coordinates to the host layer. */
   readonly m: readonly number[];
   /**
+   * Draws one of the placement's alternate sprites instead of the main one,
+   * for a pose the main drawing cannot serve (the sleeping cat faces the
+   * viewer, so its earmuffs are drawn from the front).
+   */
+  readonly sprite?: string;
+  /**
    * Gaps between the item and the head, in host coordinates. They are filled
    * with the coat colour under the item so the desktop never shows through.
    */
@@ -32,15 +43,39 @@ type PetAccessoryFrame = {
 
 export type PetAccessoryPlacement = {
   readonly version: number;
+  /**
+   * What the item rides. A head item follows the head's own swing; a body item
+   * stays with the torso while the walking head turns. Defaults to head.
+   */
+  readonly slot?: PetAccessorySlot;
   readonly sprite: PetAccessorySprite;
+  /** Alternate drawings named by frame entries. */
+  readonly sprites?: Readonly<Record<string, PetAccessorySprite>>;
   /** Contact shadow multiplied onto the fur under the item. */
   readonly shadow?: PetAccessorySprite;
   readonly frames: Readonly<Record<string, PetAccessoryFrame>>;
 };
 
+/**
+ * head: rides the head (and the walking head's own swing).
+ * face: like head, but also drawn above the redrawn face of an expression
+ *   (blink, happy, drowsy) so the eyes stay behind the glasses.
+ * body: stays with the torso while the walking head turns.
+ */
+export type PetAccessorySlot = "head" | "face" | "body";
+
 export const PET_ACCESSORY_PLACEMENTS: Readonly<Record<PetAccessoryId, PetAccessoryPlacement>> = {
   "santa-hat": santaHatPlacement,
+  "blue-earmuffs": blueEarmuffsPlacement as PetAccessoryPlacement,
+  "jazz-sunglasses": jazzSunglassesPlacement as PetAccessoryPlacement,
+  "amber-glasses": amberGlassesPlacement as PetAccessoryPlacement,
+  "bee-wings": beeWingsPlacement as PetAccessoryPlacement,
+  "gingerbread-pin": gingerbreadPinPlacement as PetAccessoryPlacement,
 };
+
+export function petAccessorySlot(item: PetAccessoryId): PetAccessorySlot {
+  return PET_ACCESSORY_PLACEMENTS[item].slot ?? "head";
+}
 
 const SHADOW_STYLE: CSSProperties = { mixBlendMode: "multiply" };
 
@@ -57,7 +92,10 @@ function AccessoryContents({ placement, frame, coat }: {
 }) {
   const entry = placement.frames[frame];
   if (!entry) return <g data-accessory-frame={frame} data-accessory-missing="" />;
-  const { sprite, shadow } = placement;
+  const alternate = entry.sprite ? placement.sprites?.[entry.sprite] : undefined;
+  const sprite = alternate ?? placement.sprite;
+  // A contact shadow belongs to the main drawing only.
+  const shadow = alternate ? undefined : placement.shadow;
   return (
     <g data-accessory-frame={frame}>
       {entry.gap ? <path d={entry.gap} fill={gapColor(coat)} /> : null}

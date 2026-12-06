@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import { PET_OUTING_PREFERENCE_STORAGE_KEY } from "../pet-mode/petOutingPreference";
@@ -143,7 +143,14 @@ describe("PetSettingsSection", () => {
       expect(screen.getByRole("radio", { name: "산타 모자" }).querySelector(".pet-accessory-chip__art img")?.getAttribute("src"))
         .toBe("/pet-mode/accessories/santa-hat/hat.png");
       expect(screen.getByRole("radio", { name: "없음" }).querySelector(".pet-accessory-chip__art img")).toBeNull();
-      fireEvent.click(screen.getByRole("radio", { name: "없음" }));
+      // Like skins: None, four quick chips and More for the rest.
+      expect(Array.from(row.querySelectorAll("[role='radio']")).map((chip) => chip.getAttribute("aria-label")))
+        .toEqual(["없음", "산타 모자", "귀마개", "꿀벌 날개", "선글라스"]);
+      fireEvent.click(within(accessoryRow as HTMLElement).getByRole("button", { name: "더보기" }));
+      const dialog = screen.getByRole("dialog", { name: "액세서리" });
+      fireEvent.click(within(dialog).getByRole("radio", { name: "뿔테 안경" }));
+      expect(row.querySelector("[aria-checked='true']")?.getAttribute("aria-label")).toBe("뿔테 안경");
+      fireEvent.click(within(row).getByRole("radio", { name: "없음" }));
       expect(JSON.parse(window.localStorage.getItem(PET_ACCESSORY_STORAGE_KEY) ?? "null")).toMatchObject({ id: null, season: "christmas-2026", source: "settings" });
       expect(row.querySelector("[aria-checked='true']")?.textContent).toBe("없음");
       unmount();
@@ -153,7 +160,11 @@ describe("PetSettingsSection", () => {
 
       vi.setSystemTime(new Date(2027, 0, 7, 0, 0));
       renderPet();
-      expect(screen.queryByRole("radiogroup", { name: "액세서리" })).toBeNull();
+      // After the season the everyday items fit the row without More.
+      const offSeason = screen.getByRole("radiogroup", { name: "액세서리" });
+      expect(Array.from(offSeason.querySelectorAll("[role='radio']")).map((chip) => chip.getAttribute("aria-label")))
+        .toEqual(["없음", "귀마개", "꿀벌 날개", "선글라스", "뿔테 안경"]);
+      expect(within(offSeason.closest("[data-setting-id]") as HTMLElement).queryByRole("button", { name: "더보기" })).toBeNull();
     } finally {
       vi.useRealTimers();
     }

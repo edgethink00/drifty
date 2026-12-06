@@ -315,9 +315,11 @@
 .pet-mode-cat--drag .pet-mode-cat__motion { transform: none; }
 .pet-mode-cat--release .pet-mode-cat__motion { transform: none; }
 .pet-mode-cat--happy .pet-mode-cat__motion,
-.pet-mode-cat--happy .pet-mode-cat__expression { animation: pet-mode-companion-lean .6s cubic-bezier(.25, 1, .5, 1) 2; }
+.pet-mode-cat--happy .pet-mode-cat__expression,
+.pet-mode-cat--happy .pet-mode-cat__face-accessory { animation: pet-mode-companion-lean .6s cubic-bezier(.25, 1, .5, 1) 2; }
 .pet-mode-cat--drowsy .pet-mode-cat__motion,
-.pet-mode-cat--drowsy .pet-mode-cat__expression { animation: pet-mode-companion-lean .72s cubic-bezier(.25, 1, .5, 1) 1; }
+.pet-mode-cat--drowsy .pet-mode-cat__expression,
+.pet-mode-cat--drowsy .pet-mode-cat__face-accessory { animation: pet-mode-companion-lean .72s cubic-bezier(.25, 1, .5, 1) 1; }
 .pet-mode-cat--sleep .pet-mode-cat__motion {
   animation: pet-mode-sleep-breathe 2.8s ease-in-out infinite;
   transform-origin: 50% 92%;
@@ -615,6 +617,9 @@
    the paw's run-arrival offsets live on the raster itself and are repeated. */
 .pet-mode-cat__accessory {
   position: absolute;
+  /* Above the face erase (z-index 1) that expressions paint over the drawn
+     face, so glasses stay whole while the cat smiles or blinks. */
+  z-index: 2;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -676,6 +681,15 @@
   clip-path: ellipse(10.8% 7.5% at 79.8% 44.5%);
   -webkit-mask: url("/pet-mode/paw/f001.png") center / contain no-repeat;
   mask: url("/pet-mode/paw/f001.png") center / contain no-repeat;
+  pointer-events: none;
+}
+
+/* Glasses drawn above an expression's redrawn face (PetModeCat). It covers the
+   same box as the body layer, whose coordinates the placement uses. */
+.pet-mode-cat__face-accessory {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
   pointer-events: none;
 }
 
@@ -823,7 +837,8 @@
    anyone petting it, so it just sits still with heavy eyes. */
 .pet-mode-cat.is-sleepwalking .pet-mode-cat__heart,
 .pet-mode-cat--drowsy.is-sleepwalking .pet-mode-cat__motion,
-.pet-mode-cat--drowsy.is-sleepwalking .pet-mode-cat__expression { animation: none; }
+.pet-mode-cat--drowsy.is-sleepwalking .pet-mode-cat__expression,
+.pet-mode-cat--drowsy.is-sleepwalking .pet-mode-cat__face-accessory { animation: none; }
 .pet-mode-cat--sleep .pet-mode-cat__zzz { opacity: .8; animation: pet-mode-zzz 1.8s ease-in-out infinite; }
 .pet-mode-cat.is-mirrored .pet-mode-cat__zzz { transform: scaleX(-1); }
 

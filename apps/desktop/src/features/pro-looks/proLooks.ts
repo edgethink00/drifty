@@ -2,6 +2,7 @@ import type { AppIconVariantId } from "../../lib/api/appIconClient";
 import { BALANCED_PRESETS, normalizeHex } from "../../lib/colorPalette";
 import { canStartCloudTrial, canStartIndividualCheckout } from "../billing/billingEligibility";
 import type { BillingEntitlement } from "../billing/billingService";
+import { isPetAccessoryId, PET_ACCESSORY_IDS, type PetAccessoryId } from "../pet-mode/petAccessories";
 import {
   isPetModeCoat,
   PET_MODE_COAT_PREVIEW_STORAGE_KEY,
@@ -12,12 +13,17 @@ import {
 /**
  * Pro looks: every Dock icon except Classic and Midnight (so Plum, Flow, Retro
  * and the cats), all pet skins except Ivory and Grey, and every accent color except Moss
- * and Charcoal (custom colors included) are Pro. Classic, Midnight, the Ivory
- * and Grey coats, Moss and Charcoal stay free for everyone. A 7-day trial, an
- * individual plan and an organization seat all open every look.
+ * and Charcoal (custom colors included), and the earmuffs, bee wings and
+ * sunglasses among the pet's accessories are Pro. Classic, Midnight, the Ivory
+ * and Grey coats, Moss and Charcoal, and the Santa hat, gingerbread pin and
+ * round glasses stay free for everyone. A 7-day trial, an individual plan and
+ * an organization seat all open every look.
  */
 export const FREE_APP_ICONS: ReadonlySet<AppIconVariantId> = new Set(["classic", "midnight"]);
 export const FREE_PET_COATS: ReadonlySet<PetModeCoat> = new Set(["ivory", "grey"]);
+/** The two seasonal items and one everyday item stay free. */
+export const FREE_PET_ACCESSORIES: ReadonlySet<PetAccessoryId> = new Set(["santa-hat", "gingerbread-pin", "amber-glasses"]);
+export const PRO_PET_ACCESSORIES: readonly PetAccessoryId[] = PET_ACCESSORY_IDS.filter((id) => !FREE_PET_ACCESSORIES.has(id));
 /** What a look falls back to once Pro ends. */
 export const FREE_FALLBACK_APP_ICON: AppIconVariantId = "classic";
 export const FREE_FALLBACK_PET_COAT: PetModeCoat = "ivory";
@@ -49,13 +55,15 @@ export type ProLook =
   | { readonly kind: "icon"; readonly id: AppIconVariantId }
   | { readonly kind: "coat"; readonly id: PetModeCoat }
   /** A lowercase hex, or CUSTOM_ACCENT for the custom color picker. */
-  | { readonly kind: "accent"; readonly id: string };
+  | { readonly kind: "accent"; readonly id: string }
+  | { readonly kind: "accessory"; readonly id: PetAccessoryId };
 
 export function isProLook(look: ProLook): boolean {
   switch (look.kind) {
     case "icon": return !FREE_APP_ICONS.has(look.id);
     case "coat": return !FREE_PET_COATS.has(look.id);
     case "accent": return !FREE_ACCENTS.has(look.id);
+    case "accessory": return !FREE_PET_ACCESSORIES.has(look.id);
   }
 }
 
@@ -117,12 +125,15 @@ export function isLookLocked(look: ProLook, input: {
   /** The accent in use as an accent look id; Moss when not given. */
   readonly currentAccent?: string;
   readonly keptAccent?: string | null;
+  /** The item the cat wears now, if any. */
+  readonly currentAccessory?: PetAccessoryId | null;
 }): boolean {
   if (!isProLook(look) || !isKnownWithoutPro(input.access)) return false;
   if (look.kind === "icon") return look.id !== input.currentIcon;
   if (look.kind === "accent") {
     return look.id === CUSTOM_ACCENT || (look.id !== (input.currentAccent ?? DEFAULT_ACCENT) && look.id !== input.keptAccent);
   }
+  if (look.kind === "accessory") return look.id !== input.currentAccessory;
   return look.id !== input.currentCoat && look.id !== input.keptCoat;
 }
 
@@ -187,6 +198,7 @@ export type RevertedLooks = {
   readonly icon?: AppIconVariantId;
   readonly coat?: PetModeCoat;
   readonly accent?: string;
+  readonly accessory?: PetAccessoryId;
 };
 
 export function readRevertedLooks(storage: Storage | null = safeStorage()): RevertedLooks | null {
@@ -194,12 +206,13 @@ export function readRevertedLooks(storage: Storage | null = safeStorage()): Reve
   try {
     const raw = storage.getItem(REVERTED_LOOKS_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { icon?: unknown; coat?: unknown; accent?: unknown };
-    const next: { icon?: AppIconVariantId; coat?: PetModeCoat; accent?: string } = {};
+    const parsed = JSON.parse(raw) as { icon?: unknown; coat?: unknown; accent?: unknown; accessory?: unknown };
+    const next: { icon?: AppIconVariantId; coat?: PetModeCoat; accent?: string; accessory?: PetAccessoryId } = {};
     if (typeof parsed.icon === "string" && !FREE_APP_ICONS.has(parsed.icon as AppIconVariantId)) next.icon = parsed.icon as AppIconVariantId;
     if (isPetModeCoat(parsed.coat) && !FREE_PET_COATS.has(parsed.coat)) next.coat = parsed.coat;
     if (isAccentHex(parsed.accent) && !FREE_ACCENTS.has(normalizeHex(parsed.accent))) next.accent = normalizeHex(parsed.accent);
-    return next.icon || next.coat || next.accent ? next : null;
+    if (isPetAccessoryId(parsed.accessory) && !FREE_PET_ACCESSORIES.has(parsed.accessory)) next.accessory = parsed.accessory;
+    return next.icon || next.coat || next.accent || next.accessory ? next : null;
   } catch {
     return null;
   }
@@ -208,7 +221,7 @@ export function readRevertedLooks(storage: Storage | null = safeStorage()): Reve
 export function writeRevertedLooks(value: RevertedLooks | null, storage: Storage | null = safeStorage()): void {
   if (!storage) return;
   try {
-    if (!value || (!value.icon && !value.coat && !value.accent)) storage.removeItem(REVERTED_LOOKS_KEY);
+    if (!value || (!value.icon && !value.coat && !value.accent && !value.accessory)) storage.removeItem(REVERTED_LOOKS_KEY);
     else storage.setItem(REVERTED_LOOKS_KEY, JSON.stringify(value));
   } catch {
     // A lost record only means the look is not restored automatically.

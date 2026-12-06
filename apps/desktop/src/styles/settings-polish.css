@@ -1300,10 +1300,12 @@
 }
 
 /* With the description gone this row is a label and a wide control, so let the
-   picker claim the space the copy used to take. */
+   picker claim the space the copy used to take. The width is fixed rather than
+   taken from the chips' content so the Skin and Accessory rows line up chip
+   for chip. */
 .content--settings .settings-row--pet-coat .ctrl,
 .content--settings .settings-row--pet-accessory .ctrl {
-  flex: 1 1 auto;
+  flex: 0 1 26rem;
   min-width: 0;
   max-width: 26rem;
 }
@@ -1315,6 +1317,7 @@
 }
 
 .content--settings .settings-row--pet-coat .ctrl,
+.content--settings .settings-row--pet-accessory .ctrl,
 .content--settings .settings-row--app-icon .ctrl {
   flex-direction: column;
   align-items: stretch;
@@ -1420,19 +1423,19 @@
   stroke: var(--pet-coat-ink);
 }
 
-/* Accessory chips keep the skin chip's grey plate and show the item alone. */
-.content--settings .pet-accessory-chip__art {
-  display: grid;
-  place-items: center;
-}
-
+/* Accessory chips keep the skin chip's grey plate and show the item alone.
+   The item is laid over the plate so it never changes the plate's height. */
 .content--settings .pet-accessory-chip__art img {
+  position: absolute;
+  inset: 13%;
   width: 74%;
   height: 74%;
   object-fit: contain;
 }
 
 .content--settings .pet-accessory-chip__none {
+  position: absolute;
+  inset: 19% 27%;
   width: 46%;
   height: 62%;
   color: #e3e2dd; /* token-exempt: a fixed light mark on the chip's fixed grey plate, same in both themes */
