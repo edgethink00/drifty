@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { shiftIsoDate } from "@drifty/domain";
 import { AppGlyph } from "../../components/AppGlyph";
 import type { ActivityCategory } from "@drifty/domain";
@@ -10,7 +10,7 @@ import { DayStrip, Reveal, dayWindow, type AppIconLookup, type BriefLayoutProps 
 import { Evidence, FeedbackButtons, useCopy } from "./MorningBriefParts";
 import { standupParts, standupText, type PlacedItem } from "./briefStandup";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
-import type { BriefDay, BriefDone, BriefItemThread } from "./briefTypes";
+import type { BriefDay, BriefDayRun, BriefDone, BriefItemThread } from "./briefTypes";
 
 /**
  * The morning standup, three review candidates that differ in the order of its parts
@@ -24,6 +24,7 @@ import type { BriefDay, BriefDone, BriefItemThread } from "./briefTypes";
 export const BRIEF_STANDUP_LAYOUTS = [
   "standup-a", "standup-b", "standup-c", "standup-c1", "standup-c2", "standup-c3", "standup-c4",
   "standup-cn1", "standup-cn2", "standup-cn3", "standup-cn4", "standup-cn5", "standup-cn6",
+  "standup-g1", "standup-g2", "standup-g3", "standup-g4", "standup-g5",
 ] as const;
 export type BriefStandupLayout = (typeof BRIEF_STANDUP_LAYOUTS)[number];
 
@@ -381,9 +382,11 @@ const RIBBON_BREAK = 30;
  * each time over its title, cn2 adds the day's total and colour legend, cn3 thickens the ribbon and
  * sets the work as small notes over hour lines, cn4 folds long empty stretches, cn5 gives today
  * more room and leads its questions with what is asked; cn6 puts cn2, cn4 and cn5 together.
+ * g1…g5 keep C's links and labels and draw the day another way: hour cells, a stream that widens
+ * with the work, a lane per category, sittings, and a dot every ten minutes.
  */
-type SplitTune = "c" | "cn1" | "cn2" | "cn3" | "cn4" | "cn5" | "cn6";
-type RibbonStyle = { readonly links: "curve" | "elbow"; readonly summary?: boolean; readonly notes?: boolean; readonly fold?: boolean };
+type SplitTune = "c" | "cn1" | "cn2" | "cn3" | "cn4" | "cn5" | "cn6" | "g1" | "g2" | "g3" | "g4" | "g5";
+type RibbonStyle = { readonly links: "curve" | "elbow"; readonly summary?: boolean; readonly notes?: boolean; readonly fold?: boolean; readonly graph?: RibbonGraphKind };
 const RIBBON_STYLES: Record<SplitTune, RibbonStyle> = {
   c: { links: "curve" },
   cn1: { links: "elbow" },
@@ -392,6 +395,11 @@ const RIBBON_STYLES: Record<SplitTune, RibbonStyle> = {
   cn4: { links: "elbow", fold: true },
   cn5: { links: "elbow" },
   cn6: { links: "elbow", summary: true, fold: true },
+  g1: { links: "curve", graph: "hours" },
+  g2: { links: "curve", graph: "stream" },
+  g3: { links: "curve", graph: "lanes" },
+  g4: { links: "curve", graph: "sessions" },
+  g5: { links: "curve", graph: "dots" },
 };
 
 function categoryColor(category: string, strength = 80): string {
@@ -403,6 +411,9 @@ type RibbonAxis = {
   readonly height: number;
   readonly ticks: readonly number[];
   readonly breaks: readonly { readonly y: number; readonly minutes: number }[];
+  /** The first and last whole hour the axis shows. */
+  readonly start: number;
+  readonly end: number;
   /** The drawn stretches of the axis: one for a straight day, one per kept stretch when folded. */
   readonly parts: readonly { readonly top: number; readonly height: number }[];
 };
@@ -416,7 +427,7 @@ function ribbonAxis(minutes: readonly number[], runs: readonly { from: number; t
     const step = span > 12 * 60 ? 3 : 2;
     const ticks: number[] = [];
     for (let hour = Math.ceil(start / 60 / step) * step; hour * 60 <= end; hour += step) ticks.push(hour * 60);
-    return { y: (value) => ((value - start) / span) * RIBBON_HEIGHT, height: RIBBON_HEIGHT, ticks, breaks: [], parts: [{ top: 0, height: RIBBON_HEIGHT }] };
+    return { y: (value) => ((value - start) / span) * RIBBON_HEIGHT, height: RIBBON_HEIGHT, ticks, breaks: [], start, end: start + span, parts: [{ top: 0, height: RIBBON_HEIGHT }] };
   }
   const stretches = [...runs.map((run) => [run.from, run.to] as const), ...minutes.map((value) => [value, value] as const)].sort((a, b) => a[0] - b[0]);
   const merged: [number, number][] = [];
@@ -447,7 +458,141 @@ function ribbonAxis(minutes: readonly number[], runs: readonly { from: number; t
     for (let hour = Math.ceil(from / 60 / step) * step; hour * 60 <= to; hour += step) hours.push(hour * 60);
     return hours.length > 0 ? hours : [from];
   }).filter((tick) => breaks.every((gap) => Math.abs(y(tick) - gap.y) > 22));
-  return { y, height: offset - RIBBON_BREAK, ticks, breaks, parts: parts.map(([from, to], index) => ({ top: offsets[index], height: (to - from) * scale })) };
+  return { y, height: offset - RIBBON_BREAK, ticks, breaks, start: parts[0][0], end: parts[parts.length - 1][1], parts: parts.map(([from, to], index) => ({ top: offsets[index], height: (to - from) * scale })) };
+}
+
+/** Five other ways to draw the day itself (g1…g5), with C's own links and labels. */
+type RibbonGraphKind = "hours" | "stream" | "lanes" | "sessions" | "dots";
+const GRAPH_WIDTH: Record<Exclude<RibbonGraphKind, "lanes">, number> = { hours: 30, stream: 40, sessions: 12, dots: 8 };
+const LANE_WIDTH = 7;
+const LANE_GAP = 4;
+const OTHER_LANE = "__other";
+
+/** Minutes of each category inside [from, to). */
+function minutesIn(runs: readonly BriefDayRun[], from: number, to: number): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const run of runs) {
+    const overlap = Math.min(run.to, to) - Math.max(run.from, from);
+    if (overlap > 0) out.set(run.category, (out.get(run.category) ?? 0) + overlap);
+  }
+  return out;
+}
+
+/** The day's categories by time spent; past the third they share one lane. */
+function rankedCategories(runs: readonly BriefDayRun[]): readonly string[] {
+  const totals = minutesIn(runs, -Infinity, Infinity);
+  return [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([category]) => category);
+}
+
+function graphLanes(runs: readonly BriefDayRun[]): readonly string[] {
+  const ranked = rankedCategories(runs);
+  return ranked.length > 4 ? [...ranked.slice(0, 3), OTHER_LANE] : ranked;
+}
+
+function graphWidth(kind: RibbonGraphKind, runs: readonly BriefDayRun[]): number {
+  if (kind !== "lanes") return GRAPH_WIDTH[kind];
+  const lanes = graphLanes(runs).length;
+  return Math.max(1, lanes) * LANE_WIDTH + Math.max(0, lanes - 1) * LANE_GAP;
+}
+
+function RibbonGraph({ kind, runs, axis, height }: { readonly kind: RibbonGraphKind; readonly runs: readonly BriefDayRun[]; readonly axis: RibbonAxis; readonly height: number }) {
+  const width = graphWidth(kind, runs);
+  const order = rankedCategories(runs);
+  const box = (key: string | number, top: number, bottom: number, left: number, w: number, background: string, className?: string) => (
+    <span key={key} className={className} style={{ top, height: Math.max(1, bottom - top), left, width: w, background }} />
+  );
+  const shapes: ReactNode[] = [];
+  if (kind === "hours") {
+    // One cell per hour, filled across by how much of the hour was recorded and with what.
+    for (let hour = axis.start; hour < axis.end; hour += 60) {
+      const parts = [...minutesIn(runs, hour, hour + 60).entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+      const top = axis.y(hour) + 1;
+      const bottom = axis.y(hour + 60) - 1;
+      shapes.push(
+        <span key={hour} className="sb-graph__hour" style={{ top, height: Math.max(2, bottom - top) }}>
+          {parts.map(([category, minutes]) => <i key={category} style={{ width: (minutes / 60) * 100 + "%", background: categoryColor(category) }} />)}
+        </span>,
+      );
+    }
+  } else if (kind === "stream") {
+    // Wider where more of each quarter hour was recorded, smoothed into one stream coloured by what it was mostly.
+    const bins: { at: number; share: number; main: string }[] = [];
+    for (let bin = Math.floor(axis.start / 15) * 15; bin < axis.end; bin += 15) {
+      const parts = [...minutesIn(runs, bin, bin + 15).entries()];
+      // The colour follows what the surrounding hour was mostly, so quick switches do not stripe the stream.
+      const around = [...minutesIn(runs, bin - 22.5, bin + 37.5).entries()].sort((a, b) => b[1] - a[1]);
+      bins.push({ at: bin + 7.5, share: Math.min(1, parts.reduce((sum, [, minutes]) => sum + minutes, 0) / 15), main: around[0]?.[0] ?? "" });
+    }
+    const smooth = bins.map((bin, index) => {
+      const near = bins.slice(Math.max(0, index - 1), index + 2);
+      return near.reduce((sum, entry) => sum + entry.share, 0) / near.length;
+    });
+    const half = width / 2;
+    const points = bins.map((bin, index) => ({ y: axis.y(bin.at), w: smooth[index] > 0.02 ? Math.max(1.5, smooth[index] * half) : 0 }));
+    const side = (sign: 1 | -1, list: typeof points) => list.map((point, index) => {
+      const x = half + sign * point.w;
+      if (index === 0) return (sign === 1 ? "M" : "L") + x + " " + point.y;
+      const before = list[index - 1];
+      const midY = (before.y + point.y) / 2;
+      return "C" + (half + sign * before.w) + " " + midY + " " + x + " " + midY + " " + x + " " + point.y;
+    }).join(" ");
+    const path = side(1, points) + " " + side(-1, [...points].reverse()) + " Z";
+    const gradient = "sb-stream-" + Math.round(axis.start) + "-" + bins.length;
+    shapes.push(
+      <svg key="stream" className="sb-graph__stream" width={width} height={height}>
+        <defs>
+          <linearGradient id={gradient} x1="0" y1="0" x2="0" y2={height} gradientUnits="userSpaceOnUse">
+            {bins.filter((bin) => bin.main).map((bin) => <stop key={bin.at} offset={Math.min(1, Math.max(0, axis.y(bin.at) / height))} stopColor={categoryColor(bin.main, 100)} />)}
+          </linearGradient>
+        </defs>
+        <line x1={half} x2={half} y1={0} y2={height} />
+        <path d={path} fill={"url(#" + gradient + ")"} />
+      </svg>,
+    );
+  } else if (kind === "lanes") {
+    const lanes = graphLanes(runs);
+    lanes.forEach((lane, index) => shapes.push(box("lane" + lane, 0, height, index * (LANE_WIDTH + LANE_GAP), LANE_WIDTH, "var(--surface-strong)", "sb-graph__lane")));
+    runs.forEach((run, index) => {
+      const lane = lanes.indexOf(run.category) >= 0 ? lanes.indexOf(run.category) : lanes.indexOf(OTHER_LANE);
+      if (lane >= 0) shapes.push(box(index, axis.y(run.from), axis.y(run.to), lane * (LANE_WIDTH + LANE_GAP), LANE_WIDTH, categoryColor(run.category)));
+    });
+  } else if (kind === "sessions") {
+    // Runs less than ten minutes apart are one sitting, drawn in the colour it was mostly spent on.
+    const sorted = [...runs].sort((a, b) => a.from - b.from);
+    const sittings: { from: number; to: number }[] = [];
+    for (const run of sorted) {
+      const last = sittings[sittings.length - 1];
+      if (last && run.from - last.to <= 10) last.to = Math.max(last.to, run.to);
+      else sittings.push({ from: run.from, to: run.to });
+    }
+    shapes.push(<span key="spine" className="sb-graph__spine" />);
+    sittings.forEach((sitting, index) => {
+      const main = [...minutesIn(runs, sitting.from, sitting.to).entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "unknown";
+      const top = axis.y(sitting.from);
+      shapes.push(box(index, top, Math.max(top + 4, axis.y(sitting.to)), 0, width, categoryColor(main, 90), "sb-graph__sitting"));
+    });
+  } else {
+    // A bead for every quarter hour: coloured when most of it was recorded, faint when not.
+    for (let slot = Math.floor(axis.start / 15) * 15; slot < axis.end; slot += 15) {
+      const parts = [...minutesIn(runs, slot, slot + 15).entries()].sort((a, b) => b[1] - a[1]);
+      const total = parts.reduce((sum, [, minutes]) => sum + minutes, 0);
+      shapes.push(<i key={slot} className="sb-graph__dot" data-on={total >= 5 || undefined} style={{ top: axis.y(slot + 7.5), ...(total >= 5 ? { background: categoryColor(parts[0][0], 95) } : {}) }} />);
+    }
+  }
+  return <div className="sb-graph" data-kind={kind} style={{ width, height }} aria-hidden="true">{shapes}</div>;
+}
+
+/** The lanes' key, in lane order, over the chart. */
+function LaneKey({ runs }: { readonly runs: readonly BriefDayRun[] }) {
+  const c = useStandupCopy();
+  const { t } = useLocalization();
+  return (
+    <ul className="sb-ribbon__legend sb-graph__key">
+      {graphLanes(runs).map((lane) => (
+        <li key={lane}><i style={{ background: lane === OTHER_LANE ? "var(--text-faint)" : categoryColor(lane) }} />{lane === OTHER_LANE ? c.otherProject : localizedCategoryLabel(lane as ActivityCategory, t)}</li>
+      ))}
+    </ul>
+  );
 }
 
 /** Yesterday standing up: the day as a ribbon in its category colours, done work pinned where it happened. */
@@ -492,7 +637,14 @@ function DayRibbon({ brief, done, tune = "c" }: { readonly brief: BriefDay; read
     : "M0 " + dot + " C 14 " + dot + ", 14 " + (top + 12) + ", 28 " + (top + 12);
   const besideOnly = timed.length === 0;
   return (
-    <div className="sb-ribbon" data-links={style.links} data-notes={style.notes || undefined}>
+    <div
+      className="sb-ribbon"
+      data-links={style.links}
+      data-notes={style.notes || undefined}
+      data-graph={style.graph}
+      style={style.graph ? { "--graph-w": graphWidth(style.graph, runs) + "px" } as CSSProperties : undefined}
+    >
+      {style.graph === "lanes" ? <LaneKey runs={runs} /> : null}
       <div className="sb-ribbon__chart" style={{ height }}>
         {style.notes ? (
           <div className="sb-ribbon__grid" aria-hidden="true">{axis.ticks.map((tick) => <span key={tick} style={{ top: axis.y(tick) }} />)}</div>
@@ -500,7 +652,8 @@ function DayRibbon({ brief, done, tune = "c" }: { readonly brief: BriefDay; read
         <div className="sb-ribbon__ticks" aria-hidden="true">
           {axis.ticks.map((tick) => <span key={tick} style={{ top: axis.y(tick) }}>{hourLabel.format(new Date(2000, 0, 1, Math.floor(tick / 60) % 24))}</span>)}
         </div>
-        <div className="sb-ribbon__track" data-folded={axis.breaks.length > 0 || undefined} aria-hidden="true">
+        {style.graph ? <RibbonGraph kind={style.graph} runs={runs} axis={axis} height={height} /> : null}
+        <div className="sb-ribbon__track" data-folded={axis.breaks.length > 0 || undefined} hidden={Boolean(style.graph)} aria-hidden="true">
           {axis.breaks.length > 0 ? axis.parts.map((part, index) => <i key={"part" + index} className="sb-ribbon__part" style={{ top: part.top, height: part.height }} />) : null}
           {runs.map((run, index) => (
             <span key={index} style={{ top: axis.y(run.from), height: Math.max(1, axis.y(run.to) - axis.y(run.from)), background: categoryColor(run.category) }} />
@@ -905,6 +1058,11 @@ export function BriefStandupView({ layout, ...props }: BriefLayoutProps & { read
     case "standup-cn4": return <SplitLayout {...props} tune="cn4" />;
     case "standup-cn5": return <SplitLayout {...props} tune="cn5" />;
     case "standup-cn6": return <SplitLayout {...props} tune="cn6" />;
+    case "standup-g1": return <SplitLayout {...props} tune="g1" />;
+    case "standup-g2": return <SplitLayout {...props} tune="g2" />;
+    case "standup-g3": return <SplitLayout {...props} tune="g3" />;
+    case "standup-g4": return <SplitLayout {...props} tune="g4" />;
+    case "standup-g5": return <SplitLayout {...props} tune="g5" />;
     default: return <SplitLayout {...props} />;
   }
 }

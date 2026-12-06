@@ -4046,3 +4046,101 @@
   grid-template-columns: minmax(15rem, 0.72fr) minmax(0, 1.28fr);
 }
 
+
+
+/* ---- G-1…G-5: other ways to draw the day, with C's links and labels (review candidates) ---- */
+.sb-graph {
+  position: absolute;
+  top: 0;
+  left: 3.6rem;
+}
+
+.sb-graph > span,
+.sb-graph > i {
+  position: absolute;
+  display: block;
+}
+
+.sb-graph__hour {
+  right: 0;
+  left: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.sb-graph__hour i {
+  display: block;
+  height: 100%;
+}
+
+.sb-graph > .sb-graph__lane {
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 5%, transparent) !important;
+}
+
+.sb-graph[data-kind="lanes"] > span:not(.sb-graph__lane) {
+  min-height: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.sb-graph > .sb-graph__stream {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+}
+
+.sb-graph__stream line {
+  stroke: var(--surface-strong);
+  stroke-width: 2;
+}
+
+.sb-graph__spine {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-strong);
+}
+
+.sb-graph__sitting {
+  border-radius: var(--radius-pill);
+}
+
+.sb-graph__dot {
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  transform: translateY(-50%);
+}
+
+.sb-graph__dot[data-on] {
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+}
+
+.sb-graph__key {
+  padding: 0 0 var(--space-2);
+}
+
+.sb-ribbon[data-graph] .sb-ribbon__dot {
+  left: calc(3.6rem + var(--graph-w) + 6px);
+}
+
+.sb-ribbon[data-graph] .sb-ribbon__links {
+  left: calc(3.6rem + var(--graph-w) + 6px);
+}
+
+.sb-ribbon[data-graph] .sb-ribbon__stops,
+.sb-ribbon[data-graph] .sb-ribbon__beside {
+  left: calc(3.6rem + var(--graph-w) + 6px + 28px + var(--space-1));
+}
+
