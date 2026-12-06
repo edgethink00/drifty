@@ -6188,10 +6188,9 @@ class TrackerDatabase:
               ON activity_project_assignments.segment_id = activity_segments.id
             LEFT JOIN projects
               ON projects.id = activity_project_assignments.project_id
-            WHERE 1=1
         """
-        params: list[Any] = []
-        matches = self._append_timeline_overlap_filters(matches, params, start, end, "activity_segments")
+        range_params: list[Any] = []
+        bounds = self._append_timeline_overlap_filters("1=1", range_params, start, end, "activity_segments")
         conn = self.connect()
         # SQLite's built-in LIKE already ignores ASCII case. Avoid lower()
         # on every searched field, with the original expression as a fallback
@@ -6204,13 +6203,26 @@ class TrackerDatabase:
             # Nonempty patterns cannot match an empty field. SQLite can stop
             # reading a LIKE pattern at an embedded NUL, so keep that fallback.
             field_expression = "coalesce({}, '')" if "\0" in query else "{}"
+        token_filters = []
+        token_params = []
         for token in tokens:
             field_predicates = [
                 f"{field_expression.format(field)} LIKE ? ESCAPE '\\'"
                 for field in TIMELINE_SEARCH_FIELDS
             ]
-            matches += f" AND ({' OR '.join(field_predicates)})"
-            params.extend([f"%{token}%" for _ in TIMELINE_SEARCH_FIELDS])
+            token_filters.append(f"({' OR '.join(field_predicates)})")
+            token_params.extend([f"%{token}%" for _ in TIMELINE_SEARCH_FIELDS])
+
+        text_match = " AND ".join(token_filters)
+        if (start, end) == ("1970-01-01T00:00:00+00:00", "9999-12-31T23:59:59+00:00"):
+            # Desktop History searches this entire range. CASE lets SQLite skip
+            # the overlap calculation for rows the text search has ruled out.
+            matches += f" WHERE CASE WHEN {text_match} THEN {bounds} ELSE 0 END"
+            params = token_params + range_params
+        else:
+            # Narrow searches still expose the bounds to the query planner.
+            matches += f" WHERE {bounds} AND {text_match}"
+            params = range_params + token_params
 
         cursor_segment_id = self._parse_timeline_page_cursor_segment_id(before_segment_id)
         if before_ended_at and cursor_segment_id is not None:
