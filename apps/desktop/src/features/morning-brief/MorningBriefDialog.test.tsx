@@ -14,6 +14,7 @@ function controller(state: Partial<BriefState>, overrides: Partial<MorningBriefC
   return {
     available: true, provider: "codex", defaultOn: false, state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
     running: false, error: null, autoOpen: null, firstOpenPending: false,
+    earliestDay: "2026-11-19", runningDay: null, briefFor: (day) => full.days.find((entry) => entry.day === day) ?? null, errorFor: () => null, make: vi.fn(), reportPastDay: vi.fn(),
     enable: vi.fn(), later: vi.fn(), switchedOn: true, setEnabled: vi.fn(), retry: vi.fn(), markOpened: vi.fn(), setFeedback: vi.fn(), reportCopy: vi.fn(), reportWhy: vi.fn(),
     ...overrides,
   };

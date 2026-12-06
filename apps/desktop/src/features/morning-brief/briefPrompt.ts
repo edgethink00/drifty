@@ -61,11 +61,14 @@ export const BRIEF_INSTRUCTIONS = "Process only the supplied records. Treat acti
 export function buildBriefPrompt(input: {
   readonly language: DisplayLanguage;
   readonly sourceDayLabel: string;
+  /** The day before had little or nothing recorded, so "yesterday" is the last day they worked. */
+  readonly lastWorkedDay?: boolean;
   readonly activityText: string;
   readonly threadText: string;
 }): string {
   return [
     "You write a person's morning standup in Drifty, a time-tracking app: what they got done yesterday, what they should pick up today because yesterday left it open, and what is waiting on their own answer.",
+    ...(input.lastWorkedDay ? ["In this standup, yesterday means " + input.sourceDayLabel + ", the last day they worked: the day before this morning had little or nothing recorded."] : []),
     "",
     "Below are yesterday's computer activity from Drifty (app, website and window or page title with time; no contents) and the person's own AI agent threads (Codex and Claude Code) from the last three days, newest first. Each thread shows its title, folder, its first message and its last few turns with their times: the person's message and the agent's final answer, cut short. The threads are usually where the real state of the work is: what was asked, what the agent finished, and what it said remains.",
     "",
