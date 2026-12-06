@@ -4234,3 +4234,44 @@
   right: 2px;
   left: 2px;
 }
+
+
+/* ---- R-8…R-15: eight more looks for the one ribbon, kept from a round of twelve ---- */
+.sb-ribbon[data-skin="flow"] .sb-ribbon__track {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 18px, 100% calc(100% - 12px), 50% 100%, 0 calc(100% - 12px), 0 18px);
+}
+
+.sb-ribbon[data-skin="cylinder"] .sb-ribbon__track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, color-mix(in srgb, var(--canvas) 50%, transparent), transparent 45%, color-mix(in srgb, var(--text) 20%, transparent));
+  pointer-events: none;
+}
+
+.sb-ribbon[data-skin="seam"] .sb-ribbon__track::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 50%;
+  margin-left: -0.75px;
+  border-left: 1.5px dashed color-mix(in srgb, var(--canvas) 85%, transparent);
+}
+
+.sb-ribbon__cap {
+  position: absolute;
+  left: calc(3.6rem + var(--track-w) / 2);
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--text-soft);
+  border-radius: 50%;
+  background: var(--canvas);
+  transform: translate(-50%, -50%);
+}
+
+.sb-ribbon__ticks .sb-ribbon__captime {
+  color: var(--text-soft);
+  font-weight: 600;
+}

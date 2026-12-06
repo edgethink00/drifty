@@ -655,8 +655,8 @@ export function BriefLayoutView({ layout, ...props }: BriefLayoutProps & { reado
     case "chat": return <ChatLayout {...props} />;
     case "list": return <ListLayout {...props} />;
     case "gallery": return <GalleryLayout {...props} />;
-    case "standup-a": case "standup-b": case "standup-c": case "standup-c1": case "standup-c2": case "standup-c3": case "standup-c4": case "standup-cn1": case "standup-cn2": case "standup-cn3": case "standup-cn4": case "standup-cn5": case "standup-cn6": case "standup-g1": case "standup-g2": case "standup-g3": case "standup-g4": case "standup-g5": case "standup-r1": case "standup-r2": case "standup-r3": case "standup-r4": case "standup-r5": case "standup-r6": case "standup-r7":
-      return <BriefStandupView layout={layout as BriefStandupLayout} {...props} />;
-    default: return <BriefV2View layout={layout} {...props} />;
+    default:
+      if ((BRIEF_STANDUP_LAYOUTS as readonly string[]).includes(layout)) return <BriefStandupView layout={layout as BriefStandupLayout} {...props} />;
+      return <BriefV2View layout={layout as (typeof BRIEF_V2_LAYOUTS)[number]} {...props} />;
   }
 }

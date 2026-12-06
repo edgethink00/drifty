@@ -26,6 +26,7 @@ export const BRIEF_STANDUP_LAYOUTS = [
   "standup-cn1", "standup-cn2", "standup-cn3", "standup-cn4", "standup-cn5", "standup-cn6",
   "standup-g1", "standup-g2", "standup-g3", "standup-g4", "standup-g5",
   "standup-r1", "standup-r2", "standup-r3", "standup-r4", "standup-r5", "standup-r6", "standup-r7",
+  "standup-x-muted", "standup-x-flow", "standup-x-cylinder", "standup-x-seam", "standup-x-boldwash", "standup-x-rulerwash", "standup-x-mono", "standup-x-caps",
 ] as const;
 export type BriefStandupLayout = (typeof BRIEF_STANDUP_LAYOUTS)[number];
 
@@ -375,10 +376,23 @@ const RIBBON_BREAK = 30;
  * g1…g5 keep C's links and labels and draw the day another way: hour cells, a stream that widens
  * with the work, a lane per category, sittings, and a dot every ten minutes.
  */
-type SplitTune = "c" | "cn1" | "cn2" | "cn3" | "cn4" | "cn5" | "cn6" | "g1" | "g2" | "g3" | "g4" | "g5" | "r1" | "r2" | "r3" | "r4" | "r5" | "r6" | "r7";
-/** C's one ribbon dressed seven ways (r1…r7): thick, bare, watercolour, a glass tube, an hour ruler, hatched rest, an outline. */
-type RibbonSkin = "thick" | "bare" | "blend" | "glass" | "ruler" | "hatch" | "outline";
-const SKIN_WIDTH: Record<RibbonSkin, number> = { thick: 18, bare: 6, blend: 12, glass: 16, ruler: 8, hatch: 10, outline: 10 };
+type SplitTune = "c" | "cn1" | "cn2" | "cn3" | "cn4" | "cn5" | "cn6" | "g1" | "g2" | "g3" | "g4" | "g5" | "r1" | "r2" | "r3" | "r4" | "r5" | "r6" | "r7"
+  | "x-muted" | "x-flow" | "x-cylinder" | "x-seam" | "x-boldwash" | "x-rulerwash" | "x-mono" | "x-caps";
+/**
+ * C's one ribbon dressed seven ways (r1…r7): thick, bare, watercolour, a glass tube, an hour ruler,
+ * hatched rest, an outline; and eight more kept from a round of twelve (x-*): muted colours, ink,
+ * rings at the day's first and last record, a stitch, a pencil tip, a cylinder, bold and ruled watercolour.
+ */
+type RibbonSkin = "thick" | "bare" | "blend" | "glass" | "ruler" | "hatch" | "outline"
+  | "muted" | "flow" | "cylinder" | "seam" | "boldwash" | "rulerwash" | "mono" | "caps";
+const SKIN_WIDTH: Record<RibbonSkin, number> = {
+  thick: 18, bare: 6, blend: 12, glass: 16, ruler: 8, hatch: 10, outline: 10,
+  muted: 8, flow: 12, cylinder: 12, seam: 10, boldwash: 16, rulerwash: 12, mono: 8, caps: 8,
+};
+/** How strongly a skin paints the category colours (the default is categoryColor's own). */
+const SKIN_STRENGTH: Partial<Record<RibbonSkin, number>> = { muted: 45 };
+const WASH_SKINS: readonly RibbonSkin[] = ["blend", "boldwash", "rulerwash"];
+const RULER_SKINS: readonly RibbonSkin[] = ["ruler", "rulerwash"];
 type RibbonStyle = { readonly links: "curve" | "elbow"; readonly summary?: boolean; readonly notes?: boolean; readonly fold?: boolean; readonly graph?: RibbonGraphKind; readonly skin?: RibbonSkin };
 const RIBBON_STYLES: Record<SplitTune, RibbonStyle> = {
   c: { links: "curve" },
@@ -400,6 +414,14 @@ const RIBBON_STYLES: Record<SplitTune, RibbonStyle> = {
   r5: { links: "curve", skin: "ruler" },
   r6: { links: "curve", skin: "hatch" },
   r7: { links: "curve", skin: "outline" },
+  "x-muted": { links: "curve", skin: "muted" },
+  "x-flow": { links: "curve", skin: "flow" },
+  "x-cylinder": { links: "curve", skin: "cylinder" },
+  "x-seam": { links: "curve", skin: "seam" },
+  "x-boldwash": { links: "curve", skin: "boldwash" },
+  "x-rulerwash": { links: "curve", skin: "rulerwash" },
+  "x-mono": { links: "curve", skin: "mono" },
+  "x-caps": { links: "curve", skin: "caps" },
 };
 
 /**
@@ -636,6 +658,10 @@ function DayRibbon({ brief, done, tune = "c" }: { readonly brief: BriefDay; read
   // C itself falls back to the plain list when nothing can be pinned; its candidates keep the day and list the work beside it.
   if (minutes.length === 0 || (timed.length === 0 && tune === "c")) return <DoneList brief={brief} done={done} />;
   const axis = ribbonAxis(minutes, runs, Boolean(style.fold));
+  // The caps skin rings the day's first and last record and names their times.
+  const caps = style.skin === "caps" && runs.length > 0 ? [Math.min(...runs.map((run) => run.from)), Math.max(...runs.map((run) => run.to))] : null;
+  const capFormat = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
+  const clockAt = (minute: number) => capFormat.format(new Date(2000, 0, 1, Math.floor(minute / 60) % 24, Math.round(minute % 60)));
   const colourAt = (value: number) => {
     const run = runs.find((entry) => value >= entry.from && value <= entry.to);
     return run ? categoryColor(run.category, 100) : "var(--text-faint)";
@@ -668,10 +694,12 @@ function DayRibbon({ brief, done, tune = "c" }: { readonly brief: BriefDay; read
           <div className="sb-ribbon__grid" aria-hidden="true">{axis.ticks.map((tick) => <span key={tick} style={{ top: axis.y(tick) }} />)}</div>
         ) : null}
         <div className="sb-ribbon__ticks" aria-hidden="true">
-          {axis.ticks.map((tick) => <span key={tick} style={{ top: axis.y(tick) }}>{hourLabel.format(new Date(2000, 0, 1, Math.floor(tick / 60) % 24))}</span>)}
+          {axis.ticks.filter((tick) => !caps || caps.every((cap) => Math.abs(axis.y(tick) - axis.y(cap)) > 16)).map((tick) => <span key={tick} style={{ top: axis.y(tick) }}>{hourLabel.format(new Date(2000, 0, 1, Math.floor(tick / 60) % 24))}</span>)}
+          {caps ? caps.map((cap) => <span key={"cap" + cap} className="sb-ribbon__captime" style={{ top: axis.y(cap) }}>{clockAt(cap)}</span>) : null}
         </div>
+        {caps ? caps.map((cap) => <i key={"ring" + cap} className="sb-ribbon__cap" style={{ top: axis.y(cap) }} aria-hidden="true" />) : null}
         {style.graph ? <RibbonGraph kind={style.graph} runs={runs} axis={axis} height={height} /> : null}
-        {style.skin === "ruler" ? (
+        {style.skin && RULER_SKINS.includes(style.skin) ? (
           <div className="sb-ribbon__ruler" aria-hidden="true">
             {Array.from({ length: Math.max(0, Math.round((axis.end - axis.start) / 30)) + 1 }, (_, index) => axis.start + index * 30).map((minute) => (
               <i key={minute} data-minor={minute % 60 !== 0 || undefined} style={{ top: axis.y(minute) }} />
@@ -681,11 +709,15 @@ function DayRibbon({ brief, done, tune = "c" }: { readonly brief: BriefDay; read
         <div className="sb-ribbon__track" data-folded={axis.breaks.length > 0 || undefined} hidden={Boolean(style.graph)} aria-hidden="true">
           {axis.breaks.length > 0 ? axis.parts.map((part, index) => <i key={"part" + index} className="sb-ribbon__part" style={{ top: part.top, height: part.height }} />) : null}
           {style.skin === "bare" ? <i className="sb-ribbon__rest" /> : null}
-          {style.skin === "blend"
+          {style.skin && WASH_SKINS.includes(style.skin)
             ? <i className="sb-ribbon__blend" style={{ background: blendedRibbon(runs, axis, height) }} />
-            : runs.map((run, index) => (
-              <span key={index} style={{ top: axis.y(run.from), height: Math.max(1, axis.y(run.to) - axis.y(run.from)), background: categoryColor(run.category) }} />
-            ))}
+            : runs.map((run, index) => {
+              const rank = style.skin === "mono" ? rankedCategories(runs).indexOf(run.category) : -1;
+              const colour = style.skin === "mono"
+                ? "color-mix(in srgb, var(--text) " + (rank === 0 ? 58 : rank === 1 ? 36 : 20) + "%, transparent)"
+                : categoryColor(run.category, (style.skin && SKIN_STRENGTH[style.skin]) ?? 80);
+              return <span key={index} style={{ top: axis.y(run.from), height: Math.max(1, axis.y(run.to) - axis.y(run.from)), background: colour, "--run": colour } as CSSProperties} />;
+            })}
         </div>
         {axis.breaks.map((gap, index) => (
           <span key={"gap" + index} className="sb-ribbon__gap" style={{ top: gap.y }} aria-hidden="true">{gap.minutes >= 60 ? c.hours(Math.round(gap.minutes / 60)) : c.duration(0, gap.minutes)}</span>
@@ -1097,6 +1129,6 @@ export function BriefStandupView({ layout, ...props }: BriefLayoutProps & { read
     case "standup-r5": return <SplitLayout {...props} tune="r5" />;
     case "standup-r6": return <SplitLayout {...props} tune="r6" />;
     case "standup-r7": return <SplitLayout {...props} tune="r7" />;
-    default: return <SplitLayout {...props} />;
+    default: return layout.startsWith("standup-x-") ? <SplitLayout {...props} tune={layout.slice("standup-".length) as SplitTune} /> : <SplitLayout {...props} />;
   }
 }
