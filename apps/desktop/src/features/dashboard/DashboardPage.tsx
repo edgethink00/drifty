@@ -65,9 +65,10 @@ const EMPTY_PROJECT_BY_SEGMENT_ID: ReadonlyMap<string, string | null> = new Map(
 const PREVIEW_DAY_LAYOUT = import.meta.env.DEV && typeof window !== "undefined"
   ? new URLSearchParams(window.location.search).get("calendarLayout")
   : null;
-// ?calendarAxis=t0…t5: the time axis on that timeline (owner review 2026-12-06).
+// ?calendarAxis=t0…t5: the time axis on that timeline. The owner chose t2
+// (2026-12-06): the calendar's own now marker with its time, plus hour lines.
 const PREVIEW_DAY_AXIS = import.meta.env.DEV && typeof window !== "undefined"
-  ? new URLSearchParams(window.location.search).get("calendarAxis")
+  ? new URLSearchParams(window.location.search).get("calendarAxis") ?? "t2"
   : null;
 
 type DashboardPageProps = {
