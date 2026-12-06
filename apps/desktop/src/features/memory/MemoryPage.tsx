@@ -533,20 +533,43 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
 
   // Nothing to switch between or search until memory holds a page; while it loads the controls stay as they are.
   const idle = visiblePages !== null && !hasPages;
+  // Exploration only (dev preview): ?memoryFoot=a|b|c lays out Manage, settings and the status line differently.
+  const footParam = import.meta.env.DEV && typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("memoryFoot") : null;
+  const footVariant = footParam === "a" || footParam === "b" || footParam === "c" ? footParam : null;
+  const statusText = statusLine ? (
+    <p className={"work-memory-rail__status" + (footVariant === "b" ? " is-top" : "")}>
+      <span>{statusLine}</span>
+      {currentStatus?.supported && !enabled ? <button type="button" className="work-memory-link" onClick={onOpenSettings}>{copy.turnOn}</button> : null}
+    </p>
+  ) : null;
+  const manageButton = (iconOnly: boolean) => (
+    <button type="button" className={iconOnly ? "work-memory-icon-btn work-memory-rail__tool" : "work-memory-rail__foot-item"} aria-current={managing ? "page" : undefined}
+      aria-label={iconOnly ? copy.manage : undefined} title={iconOnly ? copy.manage : undefined} disabled={idle} onClick={() => setManaging(true)}>
+      <Icon name="manage" size={16} />{iconOnly ? null : copy.manage}</button>
+  );
+  const settingsButton = (iconOnly: boolean) => (
+    <button type="button" className={iconOnly ? "work-memory-icon-btn work-memory-rail__tool" : "work-memory-rail__foot-item"}
+      aria-label={iconOnly ? copy.settings : undefined} title={iconOnly ? copy.settings : undefined} onClick={onOpenSettings}>
+      <Icon name="sliders" size={16} />{iconOnly ? null : copy.settings}</button>
+  );
   // The graph is the list of pages there: the rail gives it the room and leaves its controls where they are.
   const graphing = view === "graph" && !managing && hasPages;
   return (
     <div ref={pageElement} className="page work-memory-page ph-no-capture" style={railWidthStyle(railWidth)} data-sentry-block data-clock={ko ? "24h" : "12h"}>
       {/* Like Chat, the page title is for screen readers; the rail is the page's head. */}
       <h1 className="sr-only">{copy.title}</h1>
-      <div className={"work-memory-layout" + (graphing ? " is-graph" : "")}>
+      <div className={"work-memory-layout" + (graphing ? " is-graph" : "") + (footVariant ? " foot-" + footVariant : "")}>
       <aside ref={railPanel} id={railId} className="work-memory-rail">
         <div ref={railTop} className="work-memory-rail__top">
           <ViewSwitch view={view} active={!managing} onChange={chooseView} disabled={idle} copy={copy} />
-          <label className="work-memory-search">
-            <Icon name="search" size={15} />
-            <input type="search" value={query} placeholder={copy.search} aria-label={copy.search} disabled={idle} onChange={(event) => setQuery(event.target.value)} />
-          </label>
+          <div className="work-memory-rail__find">
+            <label className="work-memory-search">
+              <Icon name="search" size={15} />
+              <input type="search" value={query} placeholder={copy.search} aria-label={copy.search} disabled={idle} onChange={(event) => setQuery(event.target.value)} />
+            </label>
+            {footVariant === "b" ? <>{manageButton(true)}{settingsButton(true)}</> : null}
+          </div>
+          {footVariant === "b" ? statusText : null}
         </div>
         {graphing ? null : (
           <nav ref={rail} className="work-memory-rail__list" aria-label={view === "flow" ? copy.sessionList : copy.pageList}>
@@ -558,7 +581,18 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
                 onSelect={(id) => { selectPage(id); setManaging(false); }} copy={copy} now={now} query={query} />}
           </nav>
         )}
-        <div ref={railFoot} className="work-memory-rail__foot">
+        {footVariant === "b" ? <div ref={railFoot} hidden /> : footVariant === "a" ? (
+          <div ref={railFoot} className="work-memory-rail__foot">
+            {statusText}
+            <div className="work-memory-rail__foot-row">{manageButton(false)}{settingsButton(true)}</div>
+          </div>
+        ) : footVariant === "c" ? (
+          <div ref={railFoot} className="work-memory-rail__foot">
+            {statusText}
+            {manageButton(false)}
+            {settingsButton(false)}
+          </div>
+        ) : <div ref={railFoot} className="work-memory-rail__foot">
           {statusLine ? (
             <p className="work-memory-rail__status">
               <span>{statusLine}</span>
@@ -568,7 +602,7 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
           {/* Manage is a place like the views: choosing a view or an entry leaves it, pressing it again stays. */}
           <button type="button" className="work-memory-rail__foot-item" aria-current={managing ? "page" : undefined} disabled={idle} onClick={() => setManaging(true)}><Icon name="manage" size={16} />{copy.manage}</button>
           <button type="button" className="work-memory-rail__foot-item" onClick={onOpenSettings}><Icon name="sliders" size={16} />{copy.settings}</button>
-        </div>
+        </div>}
       </aside>
       {/* Over the graph the rail is only its floating controls, with no edge to size. */}
       {graphing ? null : (
@@ -596,3 +630,4 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
     </div>
   );
 }
+

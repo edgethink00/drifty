@@ -387,6 +387,45 @@
 .work-memory-layout.is-graph .work-memory-rail__top { padding-bottom: var(--space-3); }
 .work-memory-layout.is-graph .work-memory-rail__foot { border-top-color: transparent; }
 
+/* ── Exploration only (?memoryFoot=a|b|c): where Manage, settings and the status line live ── */
+
+.work-memory-rail__find { display: flex; align-items: center; gap: 2px; }
+.work-memory-rail__find .work-memory-search { flex: 1 1 auto; min-width: 0; }
+.work-memory-rail__tool { width: 2rem; height: 2rem; }
+.work-memory-rail__tool svg { color: var(--text-soft); }
+.work-memory-rail__tool:hover:not(:disabled) svg { color: var(--text); }
+.work-memory-rail__tool[aria-current] { background: var(--memory-selected); color: var(--text); }
+.work-memory-rail__tool[aria-current] svg { color: var(--text); }
+
+/* A: no divider; the list fades out above one row of Manage and a settings icon. */
+.work-memory-layout.foot-a .work-memory-rail__foot { position: relative; padding: 0 var(--space-2) var(--space-2); border-top: 0; }
+.work-memory-layout.foot-a .work-memory-rail__foot::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--space-6)) 0 100%;
+  background: linear-gradient(to bottom, transparent, var(--memory-rail));
+  pointer-events: none;
+}
+.work-memory-layout.foot-a.is-graph .work-memory-rail__foot::before { display: none; }
+.work-memory-layout.foot-a .work-memory-rail__foot-row { display: flex; align-items: center; gap: 2px; }
+.work-memory-layout.foot-a .work-memory-rail__foot-row .work-memory-rail__foot-item { flex: 1 1 auto; width: auto; }
+.work-memory-layout.foot-a .work-memory-rail__status { padding-top: 0; }
+
+/* B: Manage and settings sit beside the search; the status line under it; the list runs to the floor. */
+.work-memory-rail__status.is-top { padding: 0 var(--space-1); }
+.work-memory-layout.foot-b .work-memory-rail__list { padding-bottom: var(--space-2); }
+
+/* C: the foot is one soft inset block instead of a strip under a full-width divider. */
+.work-memory-layout.foot-c .work-memory-rail__foot {
+  margin: auto var(--space-2) var(--space-2);
+  padding: var(--space-1);
+  border-top: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 4%, var(--memory-rail));
+}
+.work-memory-layout.foot-c.is-graph .work-memory-rail__foot { background: color-mix(in srgb, var(--text) 4%, var(--graph-stage)); }
+.work-memory-layout.foot-c .work-memory-rail__foot-item:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 6%, transparent); }
+
 /* ── Main: the opened session, page, graph or Manage table ── */
 
 .work-memory-main {
