@@ -125,14 +125,14 @@ describe("AchievementUnlockDialog", () => {
     expect(screen.getByText("of Drifty users have earned this")).toBeTruthy();
   });
 
-  it("says which day earned it, with what that day reached, and opens that day", () => {
+  it("says which day earned it and opens that day, leaving what the day reached to the day", () => {
     const items = snapshot().items.filter((item) => item.definition.id === "driftDay");
     const onOpenDay = vi.fn();
     render(<AchievementUnlockDialog items={items} firstLook={false} today="2026-11-04" onOpenDay={onOpenDay} onClose={vi.fn()} onView={vi.fn()} />);
     const day = screen.getByRole("button", { name: /^Open November 3/ });
     expect(day.textContent).toMatch(/^Yesterday · November 3/);
-    // Adrift is judged on the day's drift share: 4 of 5 tracked hours.
-    expect(screen.getByText("80% drift")).toBeTruthy();
+    // The day's figures (Adrift's 80% drift) stay on the day and the achievement's page.
+    expect(screen.queryByText("80% drift")).toBeNull();
     fireEvent.click(day);
     expect(onOpenDay).toHaveBeenCalledWith("2026-11-03");
   });

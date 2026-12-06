@@ -57,6 +57,16 @@ describe("activity range selection contract", () => {
     expect(filterSegmentsForRange(rows, range.start, "")).toEqual([]);
   });
 
+  it("selects the same records again for each new window", () => {
+    const morning = segment("morning", "2026-09-30T00:30:00Z", "2026-09-30T00:40:00Z");
+    const evening = segment("evening", "2026-09-30T12:00:00Z", "2026-09-30T12:10:00Z");
+    const rows = [morning, evening];
+
+    expect(filterSegmentsForRange(rows, "2026-09-30T00:00:00Z", "2026-09-30T01:00:00Z")).toEqual([morning]);
+    expect(filterSegmentsForRange(rows, "2026-09-30T11:00:00Z", "2026-09-30T13:00:00Z")).toEqual([evening]);
+    expect(filterSegmentsForRange(rows, "2026-09-30T00:00:00Z", "2026-09-30T23:59:59Z")).toEqual([morning, evening]);
+  });
+
   it.each(["Today", "Week", "Month"] as const)("keeps inclusive offset-aware selection for %s", (dashPeriod) => {
     const start = segment("start", "2026-09-30T00:00:00Z");
     const end = segment("end", "2026-09-30T10:00:00+09:00");

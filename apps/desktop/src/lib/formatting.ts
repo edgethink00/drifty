@@ -420,6 +420,21 @@ export function formatDeviceTimeZone(now = new Date()): string {
   }
 }
 
+// Range filters run over the same loaded records whenever a window changes.
+// A record's parsed bounds never change, so they are kept per record.
+const rangeBoundsCache = new WeakMap<ActivitySegment, { readonly valid: boolean; readonly start: number; readonly end: number }>();
+
+function rangeBounds(segment: ActivitySegment): { readonly valid: boolean; readonly start: number; readonly end: number } {
+  const cached = rangeBoundsCache.get(segment);
+  if (cached) return cached;
+  const rawStart = Date.parse(segment.startedAt);
+  const rawEnd = Date.parse(segment.endedAt);
+  const valid = Number.isFinite(rawStart) && Number.isFinite(rawEnd) && rawEnd >= rawStart;
+  const bounds = valid ? { valid, ...sampledActivityTimeBounds(segment) } : { valid, start: Number.NaN, end: Number.NaN };
+  rangeBoundsCache.set(segment, bounds);
+  return bounds;
+}
+
 export function filterSegmentsForRange(
   segments: readonly ActivitySegment[],
   start: string,
@@ -433,10 +448,8 @@ export function filterSegmentsForRange(
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return [];
 
   return segments.filter((segment) => {
-    const rawStart = Date.parse(segment.startedAt);
-    const rawEnd = Date.parse(segment.endedAt);
-    if (!Number.isFinite(rawStart) || !Number.isFinite(rawEnd) || rawEnd < rawStart) return false;
-    const { start: segmentStart, end: segmentEnd } = sampledActivityTimeBounds(segment);
+    const { valid, start: segmentStart, end: segmentEnd } = rangeBounds(segment);
+    if (!valid) return false;
     return segmentEnd >= startMs && (clipWindow ? segmentStart < endMs : segmentStart <= endMs);
   });
 }

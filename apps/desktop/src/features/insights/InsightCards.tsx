@@ -29,6 +29,10 @@ import { useProductivityLevels } from "../settings/categoryCustomizationStore";
  * the `시` suffix pushes each tick past the column width and wraps every label
  * from 10 onward onto a second line. The card heading already says 시간대별.
  */
+type LazyHoverPayload = Omit<CompactClassificationHoverPayload, "appBreakdown"> & {
+  readonly appBreakdown: () => CompactClassificationHoverPayload["appBreakdown"];
+};
+
 export function formatRhythmHourLabel(hour: number, language: DisplayLanguage = "en"): string {
   if (language !== "en") return String(hour);
   if (hour === 0) return "12a";
@@ -144,10 +148,13 @@ export function WeeklyCategoryRow({
     ?? t(key === NO_PROJECT_KEY ? "projects.chart.noProject" : "common.project");
 
   const hoverPayloads = useMemo(() => {
-    const entries = new Map<string, CompactClassificationHoverPayload>();
+    const entries = new Map<string, LazyHoverPayload>();
 
+    // Only a hovered entry shows its apps. Building every list up front walked
+    // the whole period once per entry on each range switch and live record.
     function buildBreakdown(matchesSegment: (segment: ActivitySegment) => boolean) {
-      return buildCompactActivityBreakdown(hoverSegments.filter(matchesSegment));
+      let rows: CompactClassificationHoverPayload["appBreakdown"] | undefined;
+      return () => (rows ??= buildCompactActivityBreakdown(hoverSegments.filter(matchesSegment)));
     }
 
     if (effectiveMode === "productivity") {
@@ -218,7 +225,7 @@ export function WeeklyCategoryRow({
   function showAggregateHover(key: string, x: number, y: number) {
     const payload = hoverPayloads.get(key);
     if (!payload) return;
-    setHoveredSegment({ ...payload, x, y });
+    setHoveredSegment({ ...payload, appBreakdown: payload.appBreakdown(), x, y });
   }
 
   function showWeeklySegmentHover(segment: WeeklyChartSegment, weekdayIndex: number, columnSeconds: number, x: number, y: number) {
@@ -293,7 +300,7 @@ export function WeeklyCategoryRow({
               getLabel={(entry) => projectLabel(entry.key)}
               getColor={(entry) => entry.color}
               getDotClassName={() => ""}
-              getAppBreakdown={(entry) => hoverPayloads.get(entry.key)?.appBreakdown ?? []}
+              getAppBreakdown={(entry) => hoverPayloads.get(entry.key)?.appBreakdown() ?? []}
               appIcons={appIcons}
               visibleLimit={5}
               language={effectiveLanguage}

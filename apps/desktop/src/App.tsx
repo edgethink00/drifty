@@ -353,6 +353,7 @@ import {
   readDeviceSyncStoppedFromPhone,
 } from "./features/device-sync/remoteSyncStoppedNotice";
 import { useRemoteSyncControl } from "./features/device-sync/useRemoteSyncControl";
+import { useSharedFocusSession } from "./features/focus-session/useSharedFocusSession";
 import { useDeviceSyncController } from "./features/device-sync/useDeviceSyncController";
 import { useActivityRecords } from "./features/activity-records/useActivityRecords";
 import { usePhoneTimeBlocks } from "./features/phone-time/usePhoneTimeBlocks";
@@ -2840,6 +2841,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setDeviceSyncPurging(false);
   }, []);
 
+  // The running focus session follows the iPhone and other computers (Pro).
+  useSharedFocusSession({
+    active: deviceSyncCanEnable,
+    accountId: deviceSyncAccountId,
+    deviceKind: /windows/i.test(typeof navigator === "undefined" ? "" : navigator.userAgent) ? "windows" : "mac",
+  });
   useRemoteSyncControl({
     // Listening for explicit iPhone consent is independent of the upload opt-in.
     active: deviceSyncCanEnable && !deviceSyncPurging,

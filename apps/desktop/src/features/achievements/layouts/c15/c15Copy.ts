@@ -19,6 +19,11 @@ export function medalTint(id: AchievementId): CSSProperties {
   return { "--c15-bar-fill": mutedBadgeHex(id) } as CSSProperties;
 }
 
+/** The colour of the light a card's medal stands in: its own enamel, as on its share image. */
+export function medalGlow(hex: string): CSSProperties {
+  return { "--c15-glow-tint": hex } as CSSProperties;
+}
+
 const FIGURE_KEYS: Readonly<Record<Exclude<DayMeasureKind, "drift">, TranslationKey>> = {
   run: "achievements.c15.pop.figure.run",
   focus: "achievements.c15.pop.figure.focus",
