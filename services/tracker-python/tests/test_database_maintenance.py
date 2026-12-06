@@ -53,6 +53,21 @@ class DatabaseMaintenanceTests(unittest.TestCase):
                 self.assertFalse(quick_check_database(self.db_path, immutable=immutable))
         self.assertEqual(self.db_path.read_bytes(), b"")
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFOs are POSIX-only")
+    def test_fifo_at_checked_path_is_rejected_without_blocking(self) -> None:
+        # The check first asks macOS to prefetch the file. Opening a FIFO left
+        # where a database or backup is expected must not wait for a writer.
+        os.mkfifo(self.db_path)
+        results: list[bool] = []
+        worker = threading.Thread(
+            target=lambda: results.append(quick_check_database(self.db_path)), daemon=True
+        )
+        worker.start()
+        worker.join(5)
+
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(results, [False])
+
     def test_directory_at_database_path_is_preserved_without_bootstrapping(self) -> None:
         self.db_path.mkdir()
         marker = self.db_path / "preserved.txt"

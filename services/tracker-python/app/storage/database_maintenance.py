@@ -5,6 +5,8 @@ import re
 import shutil
 import sqlite3
 import stat
+import struct
+import sys
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
@@ -20,6 +22,9 @@ from app.platform_locks import lock_exclusive, unlock
 DEFAULT_BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
 DEFAULT_BACKUP_RETENTION = 3
 BACKUP_COPY_TIMEOUT_SECONDS = 30.0
+# <sys/fcntl.h> on macOS: advisory read-ahead of a byte range.
+_F_RDADVISE = 44
+_RDADVISE_MAX_COUNT = 0x7FFFFFFF
 BACKUP_DIRECTORY_NAME = "database-backups"
 QUARANTINE_DIRECTORY_NAME = "database-quarantine"
 _QUARANTINE_ONLY_RECORD_PREFIX = "quarantine-only:"
@@ -147,6 +152,7 @@ def quick_check_database(path: Path, *, immutable: bool = False) -> bool:
     ever lead the caller to quarantine a user's source-of-truth database.
     """
 
+    _advise_sequential_read(path)
     try:
         return _quick_check_database(path, immutable=immutable, mode="ro")
     except sqlite3.OperationalError as error:
@@ -160,6 +166,41 @@ def quick_check_database(path: Path, *, immutable: bool = False) -> bool:
             # it would ignore committed WAL pages. `rw` cannot create a DB.
             return _quick_check_database(path, immutable=False, mode="rw")
         raise
+
+
+def _advise_sequential_read(path: Path) -> None:
+    """Ask macOS to prefetch the whole file before quick_check walks it.
+
+    quick_check visits every page in b-tree order. When the file is not in the
+    page cache (after a restart, or a day-old backup) that is one small random
+    read per page, about 1.1s for a 150 MB history. One advisory read-ahead
+    turns it into a sequential prefetch. The hint never changes what is
+    checked: any failure here leaves the check and its errors as before.
+    """
+    if sys.platform != "darwin":
+        return
+    try:
+        import fcntl
+
+        # Non-blocking so a FIFO at a candidate path cannot stall startup.
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    except (ImportError, OSError):
+        return
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode):
+            return
+        size = metadata.st_size
+        offset = 0
+        while offset < size:
+            count = min(size - offset, _RDADVISE_MAX_COUNT)
+            # struct radvisory { off_t ra_offset; int ra_count; }
+            fcntl.fcntl(descriptor, _F_RDADVISE, struct.pack("qi4x", offset, count))
+            offset += count
+    except OSError:
+        return
+    finally:
+        os.close(descriptor)
 
 
 def _wal_sidecars_can_be_initialized(path: Path) -> bool:
