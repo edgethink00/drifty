@@ -39,6 +39,8 @@ export type BriefItemThread = {
   readonly lastAgent?: string;
   /** When the thread last moved: its newest turn. */
   readonly lastAt?: string;
+  /** When each turn the brief read happened, so the day's axis can pin work at its last turn that day. */
+  readonly turnTimes?: readonly string[];
 };
 
 /** A frame from the person's own screen recording, near where the work stopped. Shown on this computer only. */

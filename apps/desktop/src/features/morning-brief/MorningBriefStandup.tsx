@@ -21,7 +21,10 @@ import type { BriefDay, BriefDone, BriefItemThread } from "./briefTypes";
  * C1-C4 keep C's left and right: two equal panels, one spine with done and open work on its
  * two sides, one row per project, and a narrow yesterday rail beside a wide today.
  */
-export const BRIEF_STANDUP_LAYOUTS = ["standup-a", "standup-b", "standup-c", "standup-c1", "standup-c2", "standup-c3", "standup-c4"] as const;
+export const BRIEF_STANDUP_LAYOUTS = [
+  "standup-a", "standup-b", "standup-c", "standup-c1", "standup-c2", "standup-c3", "standup-c4",
+  "standup-cn1", "standup-cn2", "standup-cn3", "standup-cn4", "standup-cn5", "standup-cn6",
+] as const;
 export type BriefStandupLayout = (typeof BRIEF_STANDUP_LAYOUTS)[number];
 
 const COPY = {
@@ -45,6 +48,7 @@ const COPY = {
     noWaiting: "지금 기다리는 답은 없어요",
     noTime: "그 밖에",
     duration: (hours: number, minutes: number) => (hours > 0 ? hours + "시간 " : "") + minutes + "분",
+    hours: (hours: number) => hours + "시간",
     asked: "묻는 것",
     yesterdayWord: "어제",
     recordedShort: (time: string) => time + " 기록",
@@ -81,6 +85,7 @@ const COPY = {
     noWaiting: "Nothing is waiting on you",
     noTime: "Also",
     duration: (hours: number, minutes: number) => (hours > 0 ? hours + "h " : "") + minutes + "m",
+    hours: (hours: number) => hours + "h",
     asked: "Asked",
     yesterdayWord: "Yesterday",
     recordedShort: (time: string) => time + " recorded",
@@ -118,13 +123,16 @@ function dayClock(sourceDay: string) {
   return (iso: string) => (Date.parse(iso) - midnight) / 60000;
 }
 
-/** When an entry's threads last moved, if that was within the recorded day (give or take a little). */
+/**
+ * When an entry's threads last moved within the recorded day (give or take a little): their
+ * last turn that day, so a thread that went on past midnight still pins where the work happened.
+ */
 function stopOf(threads: readonly BriefItemThread[], brief: BriefDay): string | undefined {
   const minute = dayClock(brief.sourceDay);
   const [from, to] = dayWindow(brief);
   return threads
-    .map((thread) => thread.lastAt)
-    .filter((at): at is string => Boolean(at) && minute(at as string) >= from && minute(at as string) < to)
+    .flatMap((thread) => (thread.turnTimes && thread.turnTimes.length > 0 ? thread.turnTimes : thread.lastAt ? [thread.lastAt] : []))
+    .filter((at) => minute(at) >= from && minute(at) < to)
     .sort()
     .pop();
 }
@@ -363,10 +371,89 @@ function InboxLayout({ brief, controller, icons }: BriefLayoutProps) {
 const RIBBON_HEIGHT = 440;
 const RIBBON_LABEL_GAP = 10;
 const RIBBON_LABEL_GUESS = 40;
+/** A stretch with nothing recorded at least this long folds into a short break on the folded axis. */
+const RIBBON_FOLD_MINUTES = 120;
+const RIBBON_BREAK = 30;
 
-/** Yesterday standing up: the day as a ribbon in its category colours, done work pinned where it finished. */
-function DayRibbon({ brief, done }: { readonly brief: BriefDay; readonly done: readonly BriefDone[] }) {
+/**
+ * C and its five fine-tuned candidates (?briefLayout=standup-cn1…5, dev server only): the same
+ * split, the axis drawn differently. cn1 tidies the links into elbows with coloured dots and puts
+ * each time over its title, cn2 adds the day's total and colour legend, cn3 thickens the ribbon and
+ * sets the work as small notes over hour lines, cn4 folds long empty stretches, cn5 gives today
+ * more room and leads its questions with what is asked; cn6 puts cn2, cn4 and cn5 together.
+ */
+type SplitTune = "c" | "cn1" | "cn2" | "cn3" | "cn4" | "cn5" | "cn6";
+type RibbonStyle = { readonly links: "curve" | "elbow"; readonly summary?: boolean; readonly notes?: boolean; readonly fold?: boolean };
+const RIBBON_STYLES: Record<SplitTune, RibbonStyle> = {
+  c: { links: "curve" },
+  cn1: { links: "elbow" },
+  cn2: { links: "elbow", summary: true },
+  cn3: { links: "elbow", notes: true },
+  cn4: { links: "elbow", fold: true },
+  cn5: { links: "elbow" },
+  cn6: { links: "elbow", summary: true, fold: true },
+};
+
+function categoryColor(category: string, strength = 80): string {
+  return "color-mix(in srgb, " + (CATEGORY_COLORS[category as keyof typeof CATEGORY_COLORS] ?? "var(--category-unknown)") + " " + strength + "%, var(--surface))";
+}
+
+type RibbonAxis = {
+  readonly y: (minute: number) => number;
+  readonly height: number;
+  readonly ticks: readonly number[];
+  readonly breaks: readonly { readonly y: number; readonly minutes: number }[];
+  /** The drawn stretches of the axis: one for a straight day, one per kept stretch when folded. */
+  readonly parts: readonly { readonly top: number; readonly height: number }[];
+};
+
+/** The day from its first to its last record, straight, or with long empty stretches folded into breaks. */
+function ribbonAxis(minutes: readonly number[], runs: readonly { from: number; to: number }[], fold: boolean): RibbonAxis {
+  const start = Math.floor(Math.min(...minutes) / 60) * 60;
+  const end = Math.ceil(Math.max(...minutes) / 60) * 60;
+  if (!fold) {
+    const span = Math.max(60, end - start);
+    const step = span > 12 * 60 ? 3 : 2;
+    const ticks: number[] = [];
+    for (let hour = Math.ceil(start / 60 / step) * step; hour * 60 <= end; hour += step) ticks.push(hour * 60);
+    return { y: (value) => ((value - start) / span) * RIBBON_HEIGHT, height: RIBBON_HEIGHT, ticks, breaks: [], parts: [{ top: 0, height: RIBBON_HEIGHT }] };
+  }
+  const stretches = [...runs.map((run) => [run.from, run.to] as const), ...minutes.map((value) => [value, value] as const)].sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const [from, to] of stretches) {
+    const last = merged[merged.length - 1];
+    if (last && from - last[1] < RIBBON_FOLD_MINUTES) last[1] = Math.max(last[1], to);
+    else merged.push([from, to]);
+  }
+  const parts = merged.map(([from, to]) => [Math.floor(from / 60) * 60, Math.max(Math.ceil(to / 60) * 60, Math.floor(from / 60) * 60 + 60)] as [number, number]);
+  const active = parts.reduce((sum, [from, to]) => sum + to - from, 0);
+  const scale = (RIBBON_HEIGHT - RIBBON_BREAK * (parts.length - 1)) / Math.max(60, active);
+  const offsets: number[] = [];
+  let offset = 0;
+  for (const [from, to] of parts) { offsets.push(offset); offset += (to - from) * scale + RIBBON_BREAK; }
+  const y = (value: number) => {
+    for (let index = 0; index < parts.length; index += 1) {
+      const [from, to] = parts[index];
+      if (value < from) return index === 0 ? 0 : offsets[index] - RIBBON_BREAK / 2;
+      if (value <= to) return offsets[index] + (value - from) * scale;
+    }
+    return offset - RIBBON_BREAK;
+  };
+  const step = active > 12 * 60 ? 3 : 2;
+  // A break names how long nothing was recorded, so the hours right beside it step aside.
+  const breaks = merged.slice(1).map(([from], index) => ({ y: offsets[index + 1] - RIBBON_BREAK / 2, minutes: from - merged[index][1] }));
+  const ticks = parts.flatMap(([from, to]) => {
+    const hours: number[] = [];
+    for (let hour = Math.ceil(from / 60 / step) * step; hour * 60 <= to; hour += step) hours.push(hour * 60);
+    return hours.length > 0 ? hours : [from];
+  }).filter((tick) => breaks.every((gap) => Math.abs(y(tick) - gap.y) > 22));
+  return { y, height: offset - RIBBON_BREAK, ticks, breaks, parts: parts.map(([from, to], index) => ({ top: offsets[index], height: (to - from) * scale })) };
+}
+
+/** Yesterday standing up: the day as a ribbon in its category colours, done work pinned where it happened. */
+function DayRibbon({ brief, done, tune = "c" }: { readonly brief: BriefDay; readonly done: readonly BriefDone[]; readonly tune?: SplitTune }) {
   const c = useStandupCopy();
+  const style = RIBBON_STYLES[tune];
   const clock = useClock();
   const { effectiveLanguage } = useLocalization();
   const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
@@ -384,50 +471,67 @@ function DayRibbon({ brief, done }: { readonly brief: BriefDay; readonly done: r
   const timed = stops.filter((stop): stop is { entry: BriefDone; at: string } => Boolean(stop.at)).map((stop) => ({ ...stop, minute: minute(stop.at) }));
   const untimed = stops.filter((stop) => !stop.at);
   const minutes = [...runs.flatMap((run) => [run.from, run.to]), ...timed.map((stop) => stop.minute)];
-  // Nothing to pin on the day (all of it ended the night before or after): the plain list says it better.
-  if (minutes.length === 0 || timed.length === 0) return <DoneList brief={brief} done={done} />;
-  const start = Math.floor(Math.min(...minutes) / 60) * 60;
-  const end = Math.ceil(Math.max(...minutes) / 60) * 60;
-  const span = Math.max(60, end - start);
-  const y = (value: number) => ((value - start) / span) * RIBBON_HEIGHT;
-  const step = span > 12 * 60 ? 3 : 2;
-  const ticks: number[] = [];
-  for (let hour = Math.ceil(start / 60 / step) * step; hour * 60 <= end; hour += step) ticks.push(hour);
+  // C itself falls back to the plain list when nothing can be pinned; its candidates keep the day and list the work beside it.
+  if (minutes.length === 0 || (timed.length === 0 && tune === "c")) return <DoneList brief={brief} done={done} />;
+  const axis = ribbonAxis(minutes, runs, Boolean(style.fold));
+  const colourAt = (value: number) => {
+    const run = runs.find((entry) => value >= entry.from && value <= entry.to);
+    return run ? categoryColor(run.category, 100) : "var(--text-faint)";
+  };
   // Labels keep their order and move down just enough not to touch, by their measured heights.
   let floor = -Infinity;
   const placed = [...timed].sort((a, b) => a.minute - b.minute).map((stop, index) => {
-    const dot = y(stop.minute);
-    const top = Math.max(dot - 12, floor);
+    const dot = axis.y(stop.minute);
+    const top = Math.max(dot - (style.links === "elbow" ? 9 : 12), floor);
     floor = top + (heights[index] ?? RIBBON_LABEL_GUESS) + RIBBON_LABEL_GAP;
     return { ...stop, dot, top };
   });
-  const height = Math.max(RIBBON_HEIGHT, floor);
+  const height = Math.max(axis.height, floor);
+  const link = (dot: number, top: number) => style.links === "elbow"
+    ? (Math.abs(dot - (top + 9)) < 1 ? "M0 " + dot + " H28" : "M0 " + dot + " H10 Q14 " + dot + ", 14 " + (dot + Math.sign(top + 9 - dot) * 4) + " V" + (top + 9 - Math.sign(top + 9 - dot) * 4) + " Q14 " + (top + 9) + ", 18 " + (top + 9) + " H28")
+    : "M0 " + dot + " C 14 " + dot + ", 14 " + (top + 12) + ", 28 " + (top + 12);
+  const besideOnly = timed.length === 0;
   return (
-    <div className="sb-ribbon">
+    <div className="sb-ribbon" data-links={style.links} data-notes={style.notes || undefined}>
       <div className="sb-ribbon__chart" style={{ height }}>
+        {style.notes ? (
+          <div className="sb-ribbon__grid" aria-hidden="true">{axis.ticks.map((tick) => <span key={tick} style={{ top: axis.y(tick) }} />)}</div>
+        ) : null}
         <div className="sb-ribbon__ticks" aria-hidden="true">
-          {ticks.map((hour) => <span key={hour} style={{ top: y(hour * 60) }}>{hourLabel.format(new Date(2000, 0, 1, hour % 24))}</span>)}
+          {axis.ticks.map((tick) => <span key={tick} style={{ top: axis.y(tick) }}>{hourLabel.format(new Date(2000, 0, 1, Math.floor(tick / 60) % 24))}</span>)}
         </div>
-        <div className="sb-ribbon__track" aria-hidden="true">
+        <div className="sb-ribbon__track" data-folded={axis.breaks.length > 0 || undefined} aria-hidden="true">
+          {axis.breaks.length > 0 ? axis.parts.map((part, index) => <i key={"part" + index} className="sb-ribbon__part" style={{ top: part.top, height: part.height }} />) : null}
           {runs.map((run, index) => (
-            <span key={index} style={{ top: y(run.from), height: Math.max(1, y(run.to) - y(run.from)), background: "color-mix(in srgb, " + (CATEGORY_COLORS[run.category as keyof typeof CATEGORY_COLORS] ?? "var(--category-unknown)") + " 80%, var(--surface))" }} />
+            <span key={index} style={{ top: axis.y(run.from), height: Math.max(1, axis.y(run.to) - axis.y(run.from)), background: categoryColor(run.category) }} />
           ))}
         </div>
+        {axis.breaks.map((gap, index) => (
+          <span key={"gap" + index} className="sb-ribbon__gap" style={{ top: gap.y }} aria-hidden="true">{gap.minutes >= 60 ? c.hours(Math.round(gap.minutes / 60)) : c.duration(0, gap.minutes)}</span>
+        ))}
         <svg className="sb-ribbon__links" width="28" height={height} aria-hidden="true">
-          {placed.map((stop, index) => <path key={index} d={"M0 " + stop.dot + " C 14 " + stop.dot + ", 14 " + (stop.top + 12) + ", 28 " + (stop.top + 12)} />)}
+          {placed.map((stop, index) => <path key={index} d={link(stop.dot, stop.top)} />)}
         </svg>
         {placed.map((stop, index) => (
-          <span key={"dot" + index} className="sb-ribbon__dot" style={{ top: stop.dot }} aria-hidden="true" />
+          <span key={"dot" + index} className="sb-ribbon__dot" style={{ top: stop.dot, ...(style.links === "elbow" ? { background: colourAt(stop.minute) } : {}) }} aria-hidden="true" />
         ))}
         <ol className="sb-ribbon__stops">
           {placed.map((stop, index) => (
             <li key={index} ref={(node) => { labels.current[index] = node; }} style={{ top: stop.top }}>
-              <span className="sb-ribbon__text"><strong>{stop.entry.title}</strong><em>{clock(stop.at)}</em></span>
+              {style.links === "elbow"
+                ? <span className="sb-ribbon__text"><em>{clock(stop.at)}</em><strong>{stop.entry.title}</strong></span>
+                : <span className="sb-ribbon__text"><strong>{stop.entry.title}</strong><em>{clock(stop.at)}</em></span>}
             </li>
           ))}
         </ol>
+        {besideOnly ? (
+          <div className="sb-ribbon__beside">
+            <p className="sb-section__label">{c.noTime}</p>
+            <DoneList brief={brief} done={untimed.map((stop) => stop.entry)} compact />
+          </div>
+        ) : null}
       </div>
-      {untimed.length > 0 ? (
+      {untimed.length > 0 && !besideOnly ? (
         <div className="sb-ribbon__untimed">
           <p className="sb-section__label">{c.noTime}</p>
           <DoneList brief={brief} done={untimed.map((stop) => stop.entry)} compact />
@@ -437,26 +541,47 @@ function DayRibbon({ brief, done }: { readonly brief: BriefDay; readonly done: r
   );
 }
 
+/** The day's total and what its colours mean, over the ribbon (cn2). */
+function RibbonSummary({ brief }: { readonly brief: BriefDay }) {
+  const c = useStandupCopy();
+  const { t } = useLocalization();
+  const recorded = useRecorded(brief);
+  const totals = new Map<string, number>();
+  for (const run of brief.dayRuns ?? []) totals.set(run.category, (totals.get(run.category) ?? 0) + run.to - run.from);
+  const sorted = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  return (
+    <div className="sb-ribbon__sum">
+      {recorded ? <p className="sb-ribbon__total"><b>{recorded}</b>{c.recordedWord}</p> : null}
+      <ul className="sb-ribbon__legend">
+        {sorted.map(([category, minutes]) => (
+          <li key={category}><i style={{ background: categoryColor(category) }} />{localizedCategoryLabel(category as ActivityCategory, t)}<em>{c.duration(Math.floor(minutes / 60), minutes % 60)}</em></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** C. Yesterday on the left along the day it happened, today on the right with its questions first. */
-function SplitLayout({ brief, controller, icons }: BriefLayoutProps) {
+function SplitLayout({ brief, controller, icons, tune = "c" }: BriefLayoutProps & { readonly tune?: SplitTune }) {
   const c = useStandupCopy();
   const { effectiveLanguage } = useLocalization();
   const parts = standupParts(brief);
   const [open, setOpen] = useState(-1);
   const first = (parts.waiting[0] ?? parts.next[0])?.position ?? -1;
   return (
-    <div className="mb-drawer mb-list sb sb--split">
+    <div className="mb-drawer mb-list sb sb--split" data-tune={tune}>
       <StandupHeader brief={brief} title={c.splitTitle} />
       <div className="sb-split">
         <section className="sb-pane sb-pane--yesterday">
           <h3 className="sb-pane__title">{c.yesterdayPane(briefDayLabel(brief.sourceDay, effectiveLanguage))}</h3>
+          {RIBBON_STYLES[tune].summary ? <RibbonSummary brief={brief} /> : null}
           <p className="sb-section__label">{c.yesterday}<span className="sb-section__count">{parts.done.length}</span></p>
-          {parts.done.length > 0 ? <DayRibbon brief={brief} done={parts.done} /> : <Empty>{c.noDone}</Empty>}
+          {parts.done.length > 0 ? <DayRibbon brief={brief} done={parts.done} tune={tune} /> : <Empty>{c.noDone}</Empty>}
         </section>
         <section className="sb-pane sb-pane--today">
           <h3 className="sb-pane__title">{c.todayPane}</h3>
           <Section label={c.waiting} count={parts.waiting.length}>
-            {parts.waiting.length > 0 ? <ItemList brief={brief} entries={parts.waiting} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} /> : <Empty>{c.noWaiting}</Empty>}
+            {parts.waiting.length > 0 ? <ItemList brief={brief} entries={parts.waiting} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} askFirst={tune === "cn5" || tune === "cn6"} /> : <Empty>{c.noWaiting}</Empty>}
           </Section>
           <Section label={c.today} count={parts.next.length}>
             {parts.next.length > 0 ? <ItemList brief={brief} entries={parts.next} controller={controller} icons={icons} open={open} setOpen={setOpen} firstPosition={first} /> : <Empty>{c.noNext}</Empty>}
@@ -466,7 +591,6 @@ function SplitLayout({ brief, controller, icons }: BriefLayoutProps) {
     </div>
   );
 }
-
 
 /** Measures each label after layout and whenever it resizes (a row opening), so stacked labels never touch. */
 function useHeights(count: number) {
@@ -775,6 +899,12 @@ export function BriefStandupView({ layout, ...props }: BriefLayoutProps & { read
     case "standup-c2": return <SpineLayout {...props} />;
     case "standup-c3": return <ProjectsLayout {...props} />;
     case "standup-c4": return <RailLayout {...props} />;
+    case "standup-cn1": return <SplitLayout {...props} tune="cn1" />;
+    case "standup-cn2": return <SplitLayout {...props} tune="cn2" />;
+    case "standup-cn3": return <SplitLayout {...props} tune="cn3" />;
+    case "standup-cn4": return <SplitLayout {...props} tune="cn4" />;
+    case "standup-cn5": return <SplitLayout {...props} tune="cn5" />;
+    case "standup-cn6": return <SplitLayout {...props} tune="cn6" />;
     default: return <SplitLayout {...props} />;
   }
 }

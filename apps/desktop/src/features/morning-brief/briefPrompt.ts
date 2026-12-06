@@ -154,7 +154,11 @@ function citedRecords(
       const answered = [...thread.turns].reverse().find((turn) => turn.agent);
       const lastAgent = answered ? answerEnd(answered.agent) : "";
       const lastAt = thread.turns[thread.turns.length - 1]?.ts ?? "";
-      return { app: thread.app, title: thread.title, folder: thread.folder, host: thread.host, ...(lastAgent ? { lastAgent } : {}), ...(lastAt ? { lastAt } : {}) };
+      const turnTimes = thread.turns.map((turn) => turn.ts).filter(Boolean);
+      return {
+        app: thread.app, title: thread.title, folder: thread.folder, host: thread.host,
+        ...(lastAgent ? { lastAgent } : {}), ...(lastAt ? { lastAt } : {}), ...(turnTimes.length > 0 ? { turnTimes } : {}),
+      };
     }),
     activity: cited.filter((ref) => ref in contexts).map((ref) => contexts[ref].title).slice(0, 4),
     apps: [...new Set(cited.filter((ref) => ref in contexts).map((ref) => contexts[ref].app))].slice(0, 3),

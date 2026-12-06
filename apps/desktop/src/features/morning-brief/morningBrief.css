@@ -3898,3 +3898,151 @@
 .sb-head {
   padding-top: var(--space-5);
 }
+
+
+/* ---- C-1…C-5: C fine-tuned (review candidates) ---- */
+.sb-ribbon__track[data-folded] {
+  overflow: visible;
+  background: transparent;
+}
+
+.sb-ribbon__part {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-strong);
+}
+
+.sb-ribbon__gap {
+  position: absolute;
+  left: 0;
+  width: 3rem;
+  color: var(--text-faint);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transform: translateY(-50%);
+}
+
+.sb-ribbon__gap::before {
+  content: "⋯ ";
+}
+
+.sb-ribbon[data-links="elbow"] .sb-ribbon__dot {
+  width: 9px;
+  height: 9px;
+  box-shadow: 0 0 0 2px var(--canvas);
+}
+
+.sb-ribbon[data-links="elbow"] .sb-ribbon__links path {
+  stroke: color-mix(in srgb, var(--text) 22%, transparent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sb-ribbon[data-links="elbow"] .sb-ribbon__text {
+  gap: 1px;
+}
+
+.sb-ribbon[data-links="elbow"] .sb-ribbon__text em {
+  line-height: 1.4;
+}
+
+.sb-ribbon__beside {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: calc(3.6rem + 8px + 28px + var(--space-1));
+  display: grid;
+  gap: var(--space-1);
+}
+
+.sb-ribbon__sum {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-2);
+}
+
+.sb-ribbon__total {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.sb-ribbon__total b {
+  color: var(--text);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-ribbon__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+}
+
+.sb-ribbon__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sb-ribbon__legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.sb-ribbon__legend em {
+  color: var(--text-faint);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* cn3: a thicker ribbon over hour lines, the work set as small notes. */
+.sb-ribbon[data-notes] .sb-ribbon__track {
+  width: 12px;
+}
+
+.sb-ribbon[data-notes] .sb-ribbon__dot {
+  left: calc(3.6rem + 6px);
+}
+
+.sb-ribbon[data-notes] .sb-ribbon__links {
+  left: calc(3.6rem + 12px);
+}
+
+.sb-ribbon[data-notes] .sb-ribbon__stops,
+.sb-ribbon[data-notes] .sb-ribbon__beside {
+  left: calc(3.6rem + 12px + 28px + var(--space-1));
+}
+
+.sb-ribbon__grid span {
+  position: absolute;
+  right: 0;
+  left: 3.6rem;
+  border-top: 1px dashed color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.sb-ribbon[data-notes] .sb-ribbon__text {
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--canvas) 72%, transparent);
+}
+
+/* cn5: today gets more room. */
+.sb--split:is([data-tune="cn5"], [data-tune="cn6"]) .sb-split {
+  grid-template-columns: minmax(15rem, 0.72fr) minmax(0, 1.28fr);
+}
+

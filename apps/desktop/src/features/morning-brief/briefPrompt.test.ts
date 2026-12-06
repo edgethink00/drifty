@@ -70,7 +70,7 @@ describe("morning brief prompt", () => {
       next: [{ title: "Pick the icon", why: "The agent asked for A or B.", open_signal: "Pick A or B", waiting: "A or B for the approval icon", refs: ["t1"] }],
     }), contexts, threads);
     expect(standup?.done).toHaveLength(5);
-    expect(standup?.done[0]).toMatchObject({ title: "Reminder copy merged", threads: [{ app: "codex", lastAgent: "Merged. Pick A or B for the icon." }], activity: [] });
+    expect(standup?.done[0]).toMatchObject({ title: "Reminder copy merged", threads: [{ app: "codex", lastAgent: "Merged. Pick A or B for the icon.", turnTimes: ["2026-11-30T09:00:00Z"] }], activity: [] });
     expect(standup?.done.map((entry) => entry.title)).not.toContain("Made up");
     expect(standup?.items[0]).toMatchObject({ title: "Pick the icon", waiting: "A or B for the approval icon" });
   });
