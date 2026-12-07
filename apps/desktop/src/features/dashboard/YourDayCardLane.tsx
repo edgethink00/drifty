@@ -261,6 +261,7 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
     naming: { chip: t("dashboard.today.laneNaming"), note: t("dashboard.today.laneNamingNote") },
     detail,
     phoneColumn,
+    onPhoneSelect: () => { setOpenedRanges(null); inspection.dismissSelection(); },
   };
 
   return (

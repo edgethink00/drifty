@@ -72,6 +72,8 @@ export type LaneNotesProps = {
   readonly detail?: boolean;
   /** Dev-server preview: iPhone time in its own column beside the cards, at its full length (Timing's device columns). */
   readonly phoneColumn?: boolean;
+  /** Preview: pinning an iPhone block closes the open activity, so one thing is selected at a time. */
+  readonly onPhoneSelect?: () => void;
 };
 
 type CardStyle = CSSProperties & { "--event-tone": string; "--lane-content-offset"?: string };
@@ -222,7 +224,7 @@ function phoneNotePlaces(
 /** Each card sits at its exact time and is as tall as that time on the chart's scale; zoom
  *  changes only the density. Names wrap within that height rather than enlarging the card;
  *  only a card too short for one line is raised to it, where the lane has room (laneCardPlaces). */
-export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, icon, naming, detail = false, phoneColumn = false }: LaneNotesProps) {
+export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, icon, naming, detail = false, phoneColumn = false, onPhoneSelect }: LaneNotesProps) {
   const { effectiveLanguage, t } = useLocalization();
   const sorted = useMemo(() => byTime(items), [items]);
   const places = useMemo(() => laneCardPlaces(sorted, height), [sorted, height]);
@@ -309,7 +311,11 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
         onMouseEnter={(event) => setPhoneHover((current) => (current?.pinned ? current : { block, x: event.clientX, y: event.clientY, pinned: false }))}
         onMouseMove={(event) => setPhoneHover((current) => (current?.pinned ? current : { block, x: event.clientX, y: event.clientY, pinned: false }))}
         onMouseLeave={() => setPhoneHover((current) => (current?.pinned ? current : null))}
-        onClick={(event) => setPhoneHover((current) => (current?.pinned && current.block === block ? null : { block, x: event.clientX, y: event.clientY, pinned: true }))}>
+        onClick={(event) => {
+          const pin = !(phoneHover?.pinned && phoneHover.block === block);
+          if (pin) onPhoneSelect?.();
+          setPhoneHover(pin ? { block, x: event.clientX, y: event.clientY, pinned: true } : null);
+        }}>
         <span className="your-day-length">{duration(block.minutes)}</span>
       </button>
     ))}

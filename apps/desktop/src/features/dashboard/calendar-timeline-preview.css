@@ -255,7 +255,7 @@
   background: var(--your-day-column-tint);
   pointer-events: none;
 }
-.your-day-rows--column .flow-chart-grid--hours-down:has(.your-day-anchored-card[data-lane-selected="true"])::after {
+.your-day-rows--column .flow-chart-grid--hours-down:has(.your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"]))::after {
   left: calc(var(--flow-axis-gutter) + var(--space-3) - var(--your-day-column-pad));
   /* The lane starts after the rail and its 12px gap; the iPhone column is 24% of it. */
   right: calc((100% - var(--flow-axis-gutter) - var(--space-3)) * 0.24 + var(--space-2) - var(--your-day-column-pad));
@@ -280,7 +280,7 @@
   background: var(--your-day-column-tint);
   pointer-events: none;
 }
-.your-day-rows--column .flow-chart-card:has(.your-day-anchored-card[data-lane-selected="true"]) .your-day-device-heads::before {
+.your-day-rows--column .flow-chart-card:has(.your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .your-day-device-heads::before {
   left: calc(var(--your-day-column-pad) * -1);
   right: calc(24% + var(--space-2) - var(--your-day-column-pad));
 }
@@ -288,3 +288,16 @@
   right: 0;
   width: calc(24% + var(--your-day-column-pad));
 }
+
+/* How strongly the column lights, ?calendarColumnTint=i1…i5. */
+.your-day-rows--column-i1 { --your-day-column-tint: color-mix(in srgb, var(--text) 2.5%, transparent); }
+:root[data-theme="dark"] .your-day-rows--column-i1 { --your-day-column-tint: color-mix(in srgb, var(--text) 4%, transparent); }
+.your-day-rows--column-i3 { --your-day-column-tint: color-mix(in srgb, var(--text) 7%, transparent); }
+:root[data-theme="dark"] .your-day-rows--column-i3 { --your-day-column-tint: color-mix(in srgb, var(--text) 9%, transparent); }
+/* i4: the app's accent instead of grey. */
+.your-day-rows--column-i4 { --your-day-column-tint: color-mix(in srgb, var(--accent) 7%, transparent); }
+:root[data-theme="dark"] .your-day-rows--column-i4 { --your-day-column-tint: color-mix(in srgb, var(--accent) 10%, transparent); }
+/* i5: an outline instead of a fill. */
+:is(:root, :root[data-theme="dark"]) .your-day-rows--column-i5 { --your-day-column-tint: transparent; }
+.your-day-rows--column-i5 .flow-chart-grid--hours-down::after { box-shadow: inset 1px 0 0 var(--line-strong), inset -1px 0 0 var(--line-strong), inset 0 -1px 0 var(--line-strong); }
+.your-day-rows--column-i5 .your-day-device-heads::before { box-shadow: inset 1px 0 0 var(--line-strong), inset -1px 0 0 var(--line-strong), inset 0 1px 0 var(--line-strong); }
