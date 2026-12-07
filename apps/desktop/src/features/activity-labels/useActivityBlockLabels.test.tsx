@@ -300,6 +300,36 @@ describe("useActivityBlockLabels", () => {
     if (change === "evidence") expect(inferenceCalls[1]).toContain("pricing-guide");
   });
 
+  it("keeps the open day's names while its wider week is read, and says the week is still loading", async () => {
+    const { tracker } = fakeTracker();
+    const records = FULL_SEGMENTS.slice(0, 1);
+    const [dayWindow] = buildActivityTimelineWindows(DAY, records, new Date(DAY + "T00:00:00").getTime(), new Date(DAY + "T23:59:59").getTime());
+    await tracker.saveActivityTimelineWindow(activityTimelineWindowSaveInput(dayWindow, [{
+      startMs: dayWindow.startMs, endMs: dayWindow.endMs, segmentIds: ["11"], status: "ready", variant: "strict",
+      title: "Checkout retry review", description: "", details: [],
+    }], "en", {}));
+    const input = args(tracker, { segments: SEGMENTS.slice(0, 1), analysisConnected: false });
+    const { result, rerender } = renderHook((value) => useActivityBlockLabels(value), { initialProps: input });
+    await flushGeneration();
+    expect(result.current?.loading).toBe(false);
+    expect(result.current?.namesLikely).toBe(true);
+    expect(blockFor(result.current, ["11"])?.display?.title).toBe("Checkout retry review");
+
+    tracker.getActivityBlockLabels.mockImplementation(() => new Promise(() => undefined));
+    tracker.getActivityTimelineCards.mockImplementation(() => new Promise(() => undefined));
+    rerender({ ...input, startDay: "2026-10-12", endDay: "2026-10-18" });
+    await flushGeneration();
+    expect(result.current?.loading).toBe(true);
+    expect(result.current?.namesLikely).toBe(true);
+    expect(blockFor(result.current, ["11"])?.display?.title).toBe("Checkout retry review");
+
+    // A week that does not hold the read day starts without its names.
+    rerender({ ...input, startDay: "2026-10-19", endDay: "2026-10-25" });
+    await flushGeneration();
+    expect(result.current?.loading).toBe(true);
+    expect(blockFor(result.current, ["11"])?.display?.title).toBeUndefined();
+  });
+
   it("discards an answer after date navigation and describes the unfinished date on return", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(DAY + "T18:00:00"));
