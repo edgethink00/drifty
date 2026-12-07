@@ -284,6 +284,26 @@ export function DashboardPage({
   const { effectiveLanguage, t } = useLocalization();
   const [previewGapCut, setPreviewGapCut] = useState(initialPreviewGapCut);
   const [previewColumn, setPreviewColumn] = useState(initialPreviewColumn);
+  // Review frame controls outside the app (owner review 2026-12-07): the live
+  // review page posts the options; the app switches in place and reports back.
+  const [previewHidePhone, setPreviewHidePhone] = useState(false);
+  useEffect(() => {
+    if (!import.meta.env.DEV || !PREVIEW_DAY_LAYOUT || window.parent === window) return undefined;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; gap?: boolean; column?: boolean; phone?: boolean } | null;
+      if (data?.type !== "drifty-calendar-preview") return;
+      if (typeof data.gap === "boolean") setPreviewGapCut(data.gap);
+      if (typeof data.column === "boolean") setPreviewColumn(data.column);
+      if (typeof data.phone === "boolean") setPreviewHidePhone(!data.phone);
+    };
+    window.addEventListener("message", onMessage);
+    window.parent.postMessage({ type: "drifty-calendar-preview-ready" }, "*");
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+  // The review page owns the options; a key pressed inside the app reports its change back.
+  const reportPreviewKey = (change: { readonly gap?: boolean; readonly column?: boolean }) => {
+    if (window.parent !== window) window.parent.postMessage({ type: "drifty-calendar-preview-key", ...change }, "*");
+  };
   useEffect(() => {
     if (!import.meta.env.DEV || !PREVIEW_DAY_LAYOUT) return undefined;
     const onKey = (event: KeyboardEvent) => {
@@ -294,12 +314,14 @@ export function DashboardPage({
       if (key === "c") {
         setPreviewColumn((current) => {
           try { window.localStorage.setItem(PREVIEW_COLUMN_KEY, current ? "0" : "1"); } catch { /* preview only */ }
+          reportPreviewKey({ column: !current });
           return !current;
         });
         return;
       }
       setPreviewGapCut((current) => {
         try { window.localStorage.setItem(PREVIEW_GAP_KEY, current ? "0" : "1"); } catch { /* preview only */ }
+        reportPreviewKey({ gap: !current });
         return !current;
       });
     };
@@ -346,8 +368,8 @@ export function DashboardPage({
   ].filter(Boolean).join(" ");
   const isDashboardReplayActive = dashboardReplay !== null;
   const flowPhoneTime = useMemo(
-    () => (phoneTimeBlocks && phoneTimeBlocks.length > 0 && !isDashboardReplayActive ? { day: selectedDay, blocks: phoneTimeBlocks } : undefined),
-    [isDashboardReplayActive, phoneTimeBlocks, selectedDay],
+    () => (phoneTimeBlocks && phoneTimeBlocks.length > 0 && !isDashboardReplayActive && !previewHidePhone ? { day: selectedDay, blocks: phoneTimeBlocks } : undefined),
+    [isDashboardReplayActive, phoneTimeBlocks, selectedDay, previewHidePhone],
   );
   const hasMeasuredActivity = totalSeconds > 0 || hasTimelineData || isDashboardReplayActive;
   const logicalToday = logicalTodayIsoDate(startOfDayMinutes);

@@ -848,6 +848,17 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const toggleTheme = useCallback(() => {
     setThemePreference(theme === "dark" ? "light" : "dark");
   }, [theme, setThemePreference]);
+  // Dev-server review only (owner review 2026-12-07): the calendar's live
+  // review page sets the theme from outside the app, in place.
+  useEffect(() => {
+    if (!import.meta.env.DEV || typeof window === "undefined" || window.parent === window) return undefined;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; theme?: string } | null;
+      if (data?.type === "drifty-calendar-preview" && (data.theme === "light" || data.theme === "dark")) setThemePreference(data.theme);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [setThemePreference]);
   const [darkPalettePreview, setDarkPalettePreview] = useState(resolveInitialDarkPalettePreview);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(resolveInitialSidebarCollapsed);
   const [selectedDay, setSelectedDay] = useState(() => logicalTodayIsoDate(resolveInitialStartOfDayMinutes()));
