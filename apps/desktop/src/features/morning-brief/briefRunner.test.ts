@@ -33,6 +33,7 @@ describe("morning brief run", () => {
     expect(send.mock.calls[0][0]).toMatchObject({ provider: "codex", withoutTools: true, effort: "medium", detail: "safe" });
     expect(send.mock.calls[0][0]).not.toHaveProperty("model");
     expect(send.mock.calls[0][0].prompt).toContain("Garden planner reminders");
+    expect(send.mock.calls[0][0].prompt).toContain("Yesterday runs from 12-01 04:00 to 12-02 04:00");
     expect(readThreads).toHaveBeenCalledWith(expect.any(Number), ["build-box"]);
     expect(getTimeline.mock.calls[0][0]).toEqual({ start: "2026-12-01T04:00:00", end: "2026-12-02T03:59:59" });
     expect(brief).toMatchObject({ day: "2026-12-02", sourceDay: "2026-12-01", status: "ready", threadCount: 1, hasActivity: false, failedHosts: ["build-box"] });

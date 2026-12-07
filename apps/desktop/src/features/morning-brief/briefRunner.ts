@@ -1,5 +1,5 @@
 import type { ActivitySegment } from "@drifty/domain";
-import { logicalDayStartMs, shiftIsoDate } from "@drifty/domain";
+import { logicalDayEndExclusiveMs, logicalDayStartMs, shiftIsoDate } from "@drifty/domain";
 import { getLogicalDayRange } from "../../lib/formatting";
 import { isCliNotInstalledMessage } from "../../lib/cliFailure";
 import type { ChatClient } from "../chat/chatClient";
@@ -74,7 +74,8 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
     ? { ...allThreads, threads: allThreads.threads.filter((thread) => input.apps?.includes(thread.app)) }
     : allThreads;
   const failedHosts = threadResult.sources.filter((source) => !source.ok).map((source) => source.host);
-  const block = buildThreadBlock(threadResult.threads);
+  const sourceDayRange = { start: logicalDayStartMs(sourceDay, input.startOfDayMinutes), end: logicalDayEndExclusiveMs(sourceDay, input.startOfDayMinutes) };
+  const block = buildThreadBlock(threadResult.threads, sourceDayRange);
   const activity = summarizeBriefActivity(segments, { earlier: [dayBefore, twoDaysBefore], threadTitles: Object.values(block.index).map((thread) => thread.title) });
   const base = {
     day: input.today,
@@ -91,7 +92,7 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
   if (threadResult.threads.length === 0 && !base.hasActivity) {
     return { ...base, generatedAt: now().toISOString(), status: "no_threads", items: [] };
   }
-  const prompt = buildBriefPrompt({ language: input.language, sourceDayLabel: input.sourceDayLabel, activityText: activity.text, threadText: block.text });
+  const prompt = buildBriefPrompt({ language: input.language, sourceDayLabel: input.sourceDayLabel, sourceDayRange, activityText: activity.text, threadText: block.text });
   const defaults = CHAT_CLI_DEFAULTS[input.provider];
   const requestId = (deps.requestId ?? randomId)();
   let stream = EMPTY_CHAT_STREAM;
@@ -121,7 +122,7 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
     if (exit.cancelled || exit.code !== 0 || stream.terminalError) {
       throw new BriefRunError(failureCode((stream.error ?? "") + " " + exit.stderrTail));
     }
-    const standup = parseBriefAnswer(chatStreamAnswer(stream).answer, activity.contexts, block.index);
+    const standup = parseBriefAnswer(chatStreamAnswer(stream).answer, activity.contexts, block.index, sourceDayRange);
     if (!standup) throw new BriefRunError("invalid_response");
     return { ...base, generatedAt: now().toISOString(), status: "ready", items: standup.items, done: standup.done };
   } finally {

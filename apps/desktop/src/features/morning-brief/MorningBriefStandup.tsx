@@ -32,7 +32,8 @@ const COPY = {
     noNext: "이어서 할 일은 없어요",
     first: "먼저 이어갈 일",
     markDone: "이미 함으로 표시",
-    noTime: "그 밖에",
+    noTime: "시간 기록 없음",
+    otherFolder: "그 밖에",
     remake: "다시 만들기",
     remaking: "다시 만드는 중…",
     remakeFailed: (reason: string) => "다시 만들지 못했어요 · " + reason,
@@ -48,7 +49,8 @@ const COPY = {
     noNext: "Nothing to pick up",
     first: "Pick up first",
     markDone: "Mark as already done",
-    noTime: "Also",
+    noTime: "No time recorded",
+    otherFolder: "Other",
     remake: "Make again",
     remaking: "Making again…",
     remakeFailed: (reason: string) => "Could not make it again · " + reason,
@@ -126,19 +128,18 @@ function dayClock(sourceDay: string) {
 }
 
 /**
- * Minutes after the source day's midnight a stop may sit at: the recorded day with an hour and a
- * half either side, or the whole logical day when nothing was recorded. Work that ended outside it,
- * like the night before, is not drawn on this day.
+ * Minutes after the source day's midnight a stop may sit at: the person's whole day, from its start
+ * to the next one, as the brief was made from. Work before it, like the night before, belongs to
+ * another day; work after this computer stopped recording (on another one, say) still belongs here.
  */
 function dayWindow(brief: BriefDay): readonly [number, number] {
-  const runs = brief.dayRuns ?? [];
-  if (runs.length === 0) return [0, 28 * 60];
-  return [Math.max(0, runs[0].from - 90), Math.min(28 * 60, runs[runs.length - 1].to + 90)];
+  const start = brief.dayStartMinutes ?? 240;
+  return [start, 24 * 60 + start];
 }
 
 /**
- * When an entry's threads last moved within the recorded day (give or take a little): their
- * last turn that day, so a thread that went on past midnight still pins where the work happened.
+ * When an entry's threads last moved within the day: their last turn that day, so a thread that
+ * went on past the day's end still pins where the work happened.
  */
 function stopOf(threads: readonly BriefItemThread[], brief: BriefDay): string | undefined {
   const minute = dayClock(brief.sourceDay);
@@ -165,10 +166,9 @@ function entryStop(entry: Cited, brief: BriefDay): string | undefined {
   const [from, to] = dayWindow(brief);
   if (minute >= from && minute <= to) return at;
   // A record that ran a little past the day's end stops there, as the ribbon's last time does.
-  const end = 24 * 60 + (brief.dayStartMinutes ?? 240);
-  if (minute > to && minute <= end + 90 && to >= end - 90) {
+  if (minute > to && minute <= to + 90) {
     const [year, month, date] = brief.sourceDay.split("-").map(Number);
-    return new Date(year, month - 1, date, 0, Math.min(to, end)).toISOString();
+    return new Date(year, month - 1, date, 0, to).toISOString();
   }
   return undefined;
 }
@@ -189,9 +189,20 @@ function useLocale() {
   return DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
 }
 
-function useClock() {
+/** A time of day as the briefing writes it everywhere: in Korean the small hours read 새벽 (새벽 3:58). */
+function useClockText() {
+  const { effectiveLanguage } = useLocalization();
   const format = new Intl.DateTimeFormat(useLocale(), { hour: "numeric", minute: "2-digit" });
-  return (iso: string | undefined) => (iso ? format.format(new Date(iso)) : null);
+  return (date: Date) => {
+    const hour = date.getHours();
+    if (effectiveLanguage === "ko" && hour < 6) return "새벽 " + (hour === 0 ? 12 : hour) + ":" + String(date.getMinutes()).padStart(2, "0");
+    return format.format(date);
+  };
+}
+
+function useClock() {
+  const text = useClockText();
+  return (iso: string | undefined) => (iso ? text(new Date(iso)) : null);
 }
 
 /**
@@ -537,6 +548,7 @@ function ribbonAxis(minutes: readonly number[], size: number) {
 function DayRibbon({ brief, done, size }: { readonly brief: BriefDay; readonly done: readonly BriefDone[]; readonly size?: number }) {
   const c = useStandupCopy();
   const clock = useClock();
+  const clockText = useClockText();
   const { effectiveLanguage } = useLocalization();
   const locale = useLocale();
   const runs = brief.dayRuns ?? [];
@@ -565,7 +577,6 @@ function DayRibbon({ brief, done, size }: { readonly brief: BriefDay; readonly d
     ? [Math.min(...runs.map((run) => run.from)), Math.min(Math.max(...runs.map((run) => run.to)), dayEnd)]
     : [];
   const hourLabel = new Intl.DateTimeFormat(locale, { hour: "numeric" });
-  const capFormat = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
   const dawn = effectiveLanguage === "ko";
   const hourText = (hour: number) => {
     const h = hour % 24;
@@ -574,10 +585,8 @@ function DayRibbon({ brief, done, size }: { readonly brief: BriefDay; readonly d
     return hourLabel.format(new Date(2000, 0, 1, h));
   };
   const clockAt = (value: number) => {
-    const h = Math.floor(value / 60) % 24;
-    const m = Math.round(value % 60);
-    if (dawn && h < 6) return "새벽 " + (h === 0 ? 12 : h) + ":" + String(m).padStart(2, "0");
-    return capFormat.format(new Date(2000, 0, 1, h, m));
+    const total = Math.round(value);
+    return clockText(new Date(2000, 0, 1, Math.floor(total / 60) % 24, total % 60));
   };
   const ordered = [...timed].sort((a, b) => a.minute - b.minute);
   const tops = layOutLabels(ordered.map((stop) => axis.y(stop.minute)), ordered.map((_, index) => heights[index] ?? RIBBON_LABEL_GUESS), axis.height);
@@ -710,7 +719,7 @@ export function BriefStandupView({ brief, controller, icons }: {
             {parts.next.length > 0 ? (
               (today === "folders" ? byFolder(parts.next) : [{ folder: null, entries: parts.next }]).map((group) => (
                 <div key={group.folder ?? ""} className={group.folder === null ? "sb-group sb-group--all" : "sb-group"}>
-                  {group.folder !== null ? <p className="sb-group__name">{group.folder || c.noTime}<span className="sb-section__count">{group.entries.length}</span></p> : null}
+                  {group.folder !== null ? <p className="sb-group__name">{group.folder || c.otherFolder}<span className="sb-section__count">{group.entries.length}</span></p> : null}
                   <ol className="mb-drawer__list sb-items">
                     {group.entries.map((entry) => (
                       <ItemRow
