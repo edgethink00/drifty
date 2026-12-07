@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { hoversWhileSelected, useActivityInspection, type ActivityLaneSelection } from "../dashboard/ActivityInspectionContext";
 import {
@@ -84,6 +84,7 @@ export function FlowChartView({
   phoneTime,
   loading = false,
   categorySeconds,
+  legendExtra,
 }: {
   readonly classifiedResultIds?: ReadonlySet<string>;
   blocks: FlowBlock[];
@@ -127,6 +128,8 @@ export function FlowChartView({
   onRevealSettled?: () => void;
   /** The iPhone's approximate time for the shown day, drawn where the Mac recorded nothing. */
   phoneTime?: { readonly day: string; readonly blocks: readonly PhoneTimeBlock[] };
+  /** Dev-server preview: an entry after the legend's groups (the iPhone connect chip). */
+  legendExtra?: ReactNode;
   /** The day is still loading: draw the empty frame with the legend held as a placeholder. */
   loading?: boolean;
   /** The day's seconds per category, matching the Breakdown panel, for the legend's group cards. */
@@ -445,6 +448,7 @@ export function FlowChartView({
         projectLegend={projectLegend}
         onEditCategories={onEditCategories}
         hasPhoneTime={phoneCellsByMinute.size > 0}
+        legendExtra={legendExtra}
         timeZoom={timeZoom}
         loading={loading}
         categorySeconds={categorySeconds}

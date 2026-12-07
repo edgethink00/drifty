@@ -306,3 +306,91 @@
 /* The hour label the pill would sit on gives way to it. */
 .your-day-rows--now-rail .flow-chart-row-label[data-near-now] .flow-chart-time-label__text { visibility: hidden; }
 
+
+
+/* ── Proposal review after v1.0 (owner 2026-12-07) ─────────────────────────
+   Accounts without iPhone and with several computers. */
+
+/* One lane for every computer: its head names them all, and each card carries
+   the small mark of the computer it ran on. */
+.your-day-device-head--computers { gap: var(--space-1); }
+.your-day-device-head--computers > .your-day-device-glyph:not(:first-child) { margin-left: var(--space-2); }
+.your-day-device-mark { display: inline-flex; flex: none; align-items: center; color: var(--text-soft); }
+.your-day-device-mark__glyph { width: 12px; height: 12px; }
+
+/* A lane per computer: the computers share what the iPhone column leaves,
+   side by side, each under its own head. */
+.your-day-rows--split { --your-day-phone-gap: var(--space-2); }
+.your-day-rows--split.your-day-rows--no-phone { --your-day-phone-gap: 0px; }
+.your-day-rows--split {
+  --your-day-computer-column: calc((100% - var(--your-day-phone-column) - var(--your-day-phone-gap) - var(--space-2)) / 2);
+}
+.your-day-rows--timeline-k4.your-day-rows--split .your-day-lane.your-day-lane--slot-mac .your-day-anchored-card {
+  left: 0;
+  right: calc(100% - var(--your-day-computer-column));
+}
+.your-day-rows--timeline-k4.your-day-rows--split .your-day-lane.your-day-lane--slot-windows .your-day-anchored-card {
+  left: calc(var(--your-day-computer-column) + var(--space-2));
+  right: calc(var(--your-day-phone-column) + var(--your-day-phone-gap));
+}
+.your-day-rows--split .your-day-device-heads { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--your-day-phone-column); }
+.your-day-rows--split.your-day-rows--no-phone .your-day-device-heads { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+/* Two computers are worth telling apart even without iPhone: the head row stays. */
+.your-day-rows--timeline-k4.your-day-rows--split.your-day-rows--no-phone .flow-chart-minutes { display: grid; }
+
+/* The opened card's column, now one of two computers. */
+.your-day-rows--split.your-day-rows--column .flow-chart-scroll-area {
+  --your-day-split-lane: calc(100% - var(--flow-axis-gutter) - var(--space-3));
+  --your-day-split-phone: calc(var(--your-day-split-lane) * 0.24);
+  --your-day-split-col: calc((var(--your-day-split-lane) - var(--your-day-split-phone) - var(--your-day-phone-gap) - var(--space-2)) / 2);
+  --your-day-column-mac-right: calc(var(--flow-axis-gutter) + var(--space-3) + var(--your-day-split-col) + var(--your-day-column-pad));
+  --your-day-column-win-left: calc(var(--flow-axis-gutter) + var(--space-3) + var(--your-day-split-col) + var(--space-2) - var(--your-day-column-pad));
+  --your-day-column-win-right: calc(var(--flow-axis-gutter) + var(--space-3) + var(--your-day-split-col) * 2 + var(--space-2) + var(--your-day-column-pad));
+}
+.your-day-rows--split.your-day-rows--column.your-day-rows--no-phone .flow-chart-scroll-area { --your-day-split-phone: 0px; }
+.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-mac .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .flow-chart-scroll-area {
+  background: linear-gradient(to right, transparent var(--your-day-column-mac-left), var(--your-day-column-tint) var(--your-day-column-mac-left), var(--your-day-column-tint) var(--your-day-column-mac-right), transparent var(--your-day-column-mac-right));
+}
+.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-windows .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .flow-chart-scroll-area {
+  background: linear-gradient(to right, transparent var(--your-day-column-win-left), var(--your-day-column-tint) var(--your-day-column-win-left), var(--your-day-column-tint) var(--your-day-column-win-right), transparent var(--your-day-column-win-right));
+}
+.your-day-rows--split.your-day-rows--no-phone.your-day-rows--column .your-day-device-heads::before { display: block; }
+.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-mac .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .your-day-device-heads::before {
+  left: calc(var(--your-day-column-pad) * -1);
+  right: calc(100% - var(--your-day-computer-column) - var(--your-day-column-pad));
+}
+.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-windows .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .your-day-device-heads::before {
+  left: calc(var(--your-day-computer-column) + var(--space-2) - var(--your-day-column-pad));
+  right: calc(var(--your-day-phone-column) + var(--your-day-phone-gap) - var(--your-day-column-pad));
+}
+
+/* No iPhone yet, the calendar keeps its column: the head is a quiet way to
+   connect one, and the column stays empty. */
+.your-day-device-head--connect {
+  appearance: none;
+  margin: 0;
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+.your-day-device-head--connect:is(:hover, :focus-visible) { border-style: solid; color: var(--text); }
+.your-day-device-head--connect .your-day-device-glyph { color: currentColor; }
+
+/* The same way in, as the legend's last chip: the iPhone chip's place when
+   there is no iPhone time. */
+.flow-chart-legend__connect {
+  appearance: none;
+  margin: 0;
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-muted);
+  line-height: inherit;
+  cursor: pointer;
+}
+.flow-chart-legend__connect:is(:hover, :focus-visible) { border-style: solid; color: var(--text); }
+.flow-chart-legend__connect-plus { font-weight: 500; line-height: 1; }
+

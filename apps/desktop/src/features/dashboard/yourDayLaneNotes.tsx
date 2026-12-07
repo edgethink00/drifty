@@ -74,6 +74,8 @@ export type LaneNotesProps = {
   readonly phoneColumn?: boolean;
   /** Preview: pinning an iPhone block closes the open activity, so one thing is selected at a time. */
   readonly onPhoneSelect?: () => void;
+  /** Preview: a small mark before the length, the computer a card ran on when one lane holds several. */
+  readonly mark?: (item: LaneItem) => ReactNode;
 };
 
 type CardStyle = CSSProperties & { "--event-tone": string; "--lane-content-offset"?: string };
@@ -224,7 +226,7 @@ function phoneNotePlaces(
 /** Each card sits at its exact time and is as tall as that time on the chart's scale; zoom
  *  changes only the density. Names wrap within that height rather than enlarging the card;
  *  only a card too short for one line is raised to it, where the lane has room (laneCardPlaces). */
-export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, icon, naming, detail = false, phoneColumn = false, onPhoneSelect }: LaneNotesProps) {
+export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, icon, naming, detail = false, phoneColumn = false, onPhoneSelect, mark }: LaneNotesProps) {
   const { effectiveLanguage, t } = useLocalization();
   const sorted = useMemo(() => byTime(items), [items]);
   const places = useMemo(() => laneCardPlaces(sorted, height), [sorted, height]);
@@ -287,6 +289,7 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
           </span>
           {item.more ? <span className="your-day-more">+{item.more}</span> : null}
           {chip ? <span className="your-day-naming-chip">{chip.chip}</span> : null}
+          {mark?.(item)}
           <span className="your-day-length">{duration(drawnMinutes(item))}</span>
         </span>
         {detail && textHeight >= 50 ? <span className="your-day-detail">{item.clockRange + (item.description ? " · " + item.description : "")}</span> : null}
@@ -309,6 +312,7 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
             {run.lead.title}
           </span>
           <span className="your-day-more">+{run.more}</span>
+          {mark?.(run.lead)}
           <span className="your-day-length">{duration(run.minutes)}</span>
         </span>
       </button>

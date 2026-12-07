@@ -19,6 +19,7 @@ import { WeekCalendarIdentityIcon } from "./WeekDashboard";
 import { LaneNotes, type LaneNotesProps, type LaneInteract, type LaneItem, type LaneRange } from "./yourDayLaneNotes";
 import type { FlowBlockHoverGroup } from "../flow-chart/flowHoverGroups";
 import { buildFlowHoverOverlaySegments } from "../flow-chart/flowHoverOverlay";
+import { PreviewDeviceGlyph } from "./previewDeviceGlyph";
 
 /*
  * The day's timeline cards beside the hours-down chart. The blocks are the
@@ -56,10 +57,22 @@ type YourDayCardLaneProps = YourDayLaneSource & {
   readonly detail?: boolean;
   /** Dev-server preview: iPhone time in its own column (see LaneNotesProps.phoneColumn). */
   readonly phoneColumn?: boolean;
+  /** Dev-server preview: this lane is one computer's column beside the others; it keeps the cards that ran there. */
+  readonly slot?: "mac" | "windows";
+  /** Dev-server preview: the computer each record ran on. Without a slot the cards carry its mark. */
+  readonly deviceMarks?: ReadonlyMap<string, "mac" | "windows">;
 };
 
 /** The chart's cell length; the lane highlights cells in these steps. */
 const CELL_MINUTES = 4;
+/** Preview: one computer's lane tells the others it took the selection. */
+const LANE_OPEN_EVENT = "drifty-preview-lane-open";
+/** Preview: a card belongs to the computer most of its records ran on. */
+function laneItemDevice(item: LaneItem, marks: ReadonlyMap<string, "mac" | "windows"> | undefined): "mac" | "windows" {
+  const counts = { mac: 0, windows: 0 };
+  for (const id of item.event.segmentIds) counts[marks?.get(id) ?? "mac"] += 1;
+  return counts.windows > counts.mac ? "windows" : "mac";
+}
 const DAY_MINUTES = 24 * 60;
 
 /** "9:30 AM–11:00 AM" as "9:30–11:00 AM", "오전 9:30–오전 11:00" as "오전 9:30–11:00": a word both ends share is written once. */
@@ -160,10 +173,12 @@ function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes,
   }, [activityLabels, colorMode, day, effectiveLanguage, events, productivityLevels, projectBySegmentId, projectLegend, startOfDayMinutes, t]);
 }
 
-export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, phoneCellsByMinute, detail = false, phoneColumn = false, ...source }: YourDayCardLaneProps) {
+export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, phoneCellsByMinute, detail = false, phoneColumn = false, slot, deviceMarks, ...source }: YourDayCardLaneProps) {
   const { effectiveLanguage, t } = useLocalization();
   const inspection = useActivityInspection();
-  const items = useLaneItems(source);
+  const laneItems = useLaneItems(source);
+  const items = useMemo(() => (slot && deviceMarks ? laneItems.filter((item) => laneItemDevice(item, deviceMarks) === slot) : laneItems),
+    [laneItems, slot, deviceMarks]);
   const { day, startOfDayMinutes } = source;
   // The entry under the pointer lights its cells, the way the cells' own
   // hover lights a run; the highlight is the chart's. A piece of
@@ -211,6 +226,7 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
   useEffect(() => { if (!highlightedGroup) setOpenedRanges(null); }, [highlightedGroup]);
   const open = (logicalMinute: number, target: HTMLElement, ranges: readonly LaneRange[] = []) => {
     setOpenedRanges(rangesKey(ranges));
+    if (slot) window.dispatchEvent(new CustomEvent(LANE_OPEN_EVENT, { detail: slot }));
     // The panel's log describes the card that was clicked, not just the chart cell it opens through.
     const item = items.find((entry) => ranges.some((range) => range.start === entry.top && range.end === entry.bottom));
     const dayStartMs = logicalDayStartMs(day, startOfDayMinutes);
@@ -230,6 +246,13 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
       const minute = logicalMinuteOfDay(block.minuteOfDay, startOfDayMinutes);
       return minute < item.bottom && minute + CELL_MINUTES > item.top;
     });
+  // Beside other computers' lanes, a card opened in another lane takes the selection.
+  useEffect(() => {
+    if (!slot) return undefined;
+    const onOpen = (event: Event) => { if ((event as CustomEvent<string>).detail !== slot) setOpenedRanges(null); };
+    window.addEventListener(LANE_OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(LANE_OPEN_EVENT, onOpen);
+  }, [slot]);
   const interact: LaneInteract = (ranges, openAt) => ({
     "data-flow-highlighted": Boolean(highlightedGroup && items.some(item =>
       ranges.some(range => range.start === item.top && range.end === item.bottom)
@@ -262,6 +285,10 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
     detail,
     phoneColumn,
     onPhoneSelect: () => { setOpenedRanges(null); inspection.dismissSelection(); },
+    mark: deviceMarks && !slot ? (item) => {
+      const kind = laneItemDevice(item, deviceMarks);
+      return <span className="your-day-device-mark" title={kind === "mac" ? "Mac" : "Windows"}><PreviewDeviceGlyph kind={kind} className="your-day-device-mark__glyph" /></span>;
+    } : undefined,
   };
 
   return (
@@ -270,7 +297,7 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
         const style: LaneHighlightStyle = { "--flow-hover-hour": segment.hourIndex, "--flow-hover-row": segment.rowIndex, "--flow-hover-row-span": segment.rowSpan };
         return <span aria-hidden="true" className="flow-hover-group-highlight" key={segment.hourIndex + ":" + segment.rowIndex} style={style} />;
       })}
-      <div ref={laneRef} className="your-day-lane your-day-lane--notes">
+      <div ref={laneRef} className={"your-day-lane your-day-lane--notes" + (slot ? " your-day-lane--slot-" + slot : "")}>
         <LaneNotes {...notes} />
       </div>
     </>

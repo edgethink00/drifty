@@ -1,4 +1,4 @@
-import type { CSSProperties, Dispatch, MouseEvent, RefObject, SetStateAction } from "react";
+import type { CSSProperties, Dispatch, MouseEvent, ReactNode, RefObject, SetStateAction } from "react";
 import { customCategoryIds, orderCategories, orderById, type ActivityCategory, type CustomProductivityLevel, type FlowBlock, type ProductivityLabel, type ProductivityLevel } from "@drifty/domain";
 import { CATEGORY_COLORS, PRODUCTIVITY_COLORS } from "../../lib/activityLabels";
 import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
@@ -26,6 +26,8 @@ type FlowChartLegendBaseProps = {
   readonly onEdit?: () => void;
   /** Names the hatched iPhone cells while the chart shows any. */
   readonly hasPhoneTime?: boolean;
+  /** Dev-server preview: an entry after the groups, before the editor. */
+  readonly extra?: ReactNode;
   /** Seconds per category for the period; defaults to summing `blocks`. */
   readonly categorySeconds?: Partial<Record<ActivityCategory, number>>;
 };
@@ -82,6 +84,7 @@ export function FlowChartLegend({
   hasUnclassified,
   onEdit,
   hasPhoneTime = false,
+  extra,
   categorySeconds,
 }: FlowChartLegendProps) {
   const { effectiveLanguage, t } = useLocalization();
@@ -135,6 +138,7 @@ export function FlowChartLegend({
           );
         })}
         {phoneLegend}
+        {extra}
         {editPencil}
       </div>
     );
@@ -272,6 +276,7 @@ export function FlowChartLegend({
       }) : null}
       {unclassifiedLegend}
       {phoneLegend}
+      {extra}
       {editPencil}
     </div>
   );

@@ -46,6 +46,7 @@ import type { GoogleCalendarWeekStatus } from "../calendar/useGoogleCalendarWeek
 import type { IndividualPricingQuote } from "../billing/individualPricing";
 import type { CategoryEditorTarget } from "../categories/categoryEditorModel";
 import { YourDayCardLane, YourDayLaneTitle, type YourDayLaneSource } from "./YourDayCardLane";
+import { PreviewDeviceGlyph, type PreviewDeviceKind } from "./previewDeviceGlyph";
 import { logicalMinuteOfDay } from "@drifty/domain";
 import { YourDayUsageSummary } from "./YourDayUsageSummary";
 import { FocusSessionDayList } from "../focus-session/FocusSessionDayList";
@@ -77,10 +78,18 @@ const PREVIEW_DAY_TICK = import.meta.env.DEV && typeof window !== "undefined"
   ? new URLSearchParams(window.location.search).get("calendarTick") ?? "a1"
   : null;
 
-function PreviewDeviceGlyph({ kind }: { readonly kind: "mac" | "phone" }) {
-  return kind === "mac"
-    ? <svg className="your-day-device-glyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M1 13h14" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
-    : <svg className="your-day-device-glyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M7 12.4h2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>;
+// Proposal review (owner 2026-12-07, after v1.0): how the calendar meets an
+// account without iPhone and one with several computers. The live review bar
+// sends noPhone (flow | calendar | ghost), connect, computers and lanes.
+type PreviewNoPhoneLayout = "flow" | "calendar" | "ghost";
+/** The same options as URL parameters, for captures outside the review frame. */
+function previewParam(name: string): string | null {
+  return import.meta.env.DEV && typeof window !== "undefined" ? new URLSearchParams(window.location.search).get(name) : null;
+}
+/** Preview: the afternoon on a second computer, so the calendar has two devices to tell apart. */
+function previewOnSecondComputer(segment: ActivitySegment): boolean {
+  const hour = new Date(segment.startedAt).getHours();
+  return hour >= 14 && hour < 17;
 }
 
 // An opened card shows itself with an outline in its colour and a deeper face
@@ -98,9 +107,34 @@ function initialPreviewColumn(): boolean {
   if (param) return param === "on";
   try { return window.localStorage.getItem(PREVIEW_COLUMN_KEY) === "1"; } catch { return false; }
 }
+const PREVIEW_DEVICE_NAMES = { mac: "Mac", windows: "Windows", phone: "iPhone" } as const;
 /** Preview: one device column's head, its icon and name. */
-function PreviewDeviceHead({ kind }: { readonly kind: "mac" | "phone" }) {
-  return <span className={"your-day-device-head your-day-device-head--" + kind}><PreviewDeviceGlyph kind={kind} /><span>{kind === "mac" ? "Mac" : "iPhone"}</span></span>;
+function PreviewDeviceHead({ kind }: { readonly kind: PreviewDeviceKind }) {
+  return <span className={"your-day-device-head your-day-device-head--" + kind}><PreviewDeviceGlyph kind={kind} /><span>{PREVIEW_DEVICE_NAMES[kind]}</span></span>;
+}
+/** Preview: one lane holding every computer names them all, so the marks on its cards read. */
+function PreviewComputersHead() {
+  return (
+    <span className="your-day-device-head your-day-device-head--computers">
+      <PreviewDeviceGlyph kind="mac" /><span>Mac</span>
+      <PreviewDeviceGlyph kind="windows" /><span>Windows</span>
+    </span>
+  );
+}
+/** Preview: an unconnected iPhone's place, as a quiet way to Settings › Sync. */
+function PreviewPhoneConnect({ placement }: { readonly placement: "head" | "legend" }) {
+  const label = "iPhone 연결";
+  const title = "설정 › 동기화에서 iPhone을 연결하면 폰 사용 시간도 여기 함께 보여요";
+  return placement === "head"
+    ? <button type="button" className="your-day-device-head your-day-device-head--connect" title={title}><PreviewDeviceGlyph kind="phone" /><span>{label}</span></button>
+    : (
+      <span className="flow-chart-legend__group flow-chart-legend__group--connect">
+        <button type="button" className="flow-chart-legend__parent flow-chart-legend__connect" title={title}>
+          <span className="flow-chart-legend__connect-plus" aria-hidden="true">+</span>
+          <span className="flow-chart-legend__label">{label}</span>
+        </button>
+      </span>
+    );
 }
 
 type DashboardPageProps = {
@@ -276,14 +310,25 @@ export function DashboardPage({
   const [previewColumn, setPreviewColumn] = useState(initialPreviewColumn);
   // Review frame controls outside the app (owner review 2026-12-07): the live
   // review page posts the options; the app switches in place and reports back.
-  const [previewHidePhone, setPreviewHidePhone] = useState(false);
+  const [previewHidePhone, setPreviewHidePhone] = useState(() => previewParam("calendarPhone") === "off");
+  const [previewNoPhone, setPreviewNoPhone] = useState<PreviewNoPhoneLayout>(() => {
+    const value = previewParam("calendarNoPhone");
+    return value === "flow" || value === "ghost" ? value : "calendar";
+  });
+  const [previewConnect, setPreviewConnect] = useState(() => previewParam("calendarConnect") === "on");
+  const [previewComputers, setPreviewComputers] = useState(() => (previewParam("calendarComputers") === "2" ? 2 : 1));
+  const [previewSplitLanes, setPreviewSplitLanes] = useState(() => previewParam("calendarLanes") === "split");
   useEffect(() => {
     if (!import.meta.env.DEV || !PREVIEW_DAY_LAYOUT || window.parent === window) return undefined;
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; column?: boolean; phone?: boolean } | null;
+      const data = event.data as { type?: string; column?: boolean; phone?: boolean; noPhone?: string; connect?: boolean; computers?: number; lanes?: string } | null;
       if (data?.type !== "drifty-calendar-preview") return;
       if (typeof data.column === "boolean") setPreviewColumn(data.column);
       if (typeof data.phone === "boolean") setPreviewHidePhone(!data.phone);
+      if (data.noPhone === "flow" || data.noPhone === "calendar" || data.noPhone === "ghost") setPreviewNoPhone(data.noPhone);
+      if (typeof data.connect === "boolean") setPreviewConnect(data.connect);
+      if (data.computers === 1 || data.computers === 2) setPreviewComputers(data.computers);
+      if (data.lanes === "merged" || data.lanes === "split") setPreviewSplitLanes(data.lanes === "split");
     };
     window.addEventListener("message", onMessage);
     window.parent.postMessage({ type: "drifty-calendar-preview-ready" }, "*");
@@ -355,6 +400,20 @@ export function DashboardPage({
     () => (phoneTimeBlocks && phoneTimeBlocks.length > 0 && !isDashboardReplayActive && !previewHidePhone ? { day: selectedDay, blocks: phoneTimeBlocks } : undefined),
     [isDashboardReplayActive, phoneTimeBlocks, selectedDay, previewHidePhone],
   );
+  // Proposal review: without a connected iPhone the Day can keep origin main's
+  // flow chart (noPhone=flow), the calendar at full width, or the calendar with
+  // the iPhone's column waiting to be connected (ghost).
+  const dayLayout = PREVIEW_DAY_LAYOUT === "k4" && previewHidePhone && previewNoPhone === "flow" ? null : PREVIEW_DAY_LAYOUT;
+  const deviceColumns = dayLayout === "k4" || dayLayout === "k6";
+  const phoneGhost = deviceColumns && previewHidePhone && previewNoPhone === "ghost";
+  const splitLanes = deviceColumns && previewComputers === 2 && previewSplitLanes;
+  const phoneConnectChip = Boolean(PREVIEW_DAY_LAYOUT) && previewHidePhone && previewConnect && !phoneGhost;
+  const laneSegments = useMemo(() => (import.meta.env.DEV && PREVIEW_DAY_LAYOUT && previewComputers === 2
+    ? dashboardSegments.map((segment) => (previewOnSecondComputer(segment) ? { ...segment, deviceId: "preview-windows" } : segment))
+    : dashboardSegments), [dashboardSegments, previewComputers]);
+  const laneDeviceMarks = useMemo(() => (previewComputers === 2
+    ? new Map(laneSegments.map((segment) => [segment.id, segment.deviceId === "preview-windows" ? "windows" : "mac"] as const))
+    : undefined), [laneSegments, previewComputers]);
   const hasMeasuredActivity = totalSeconds > 0 || hasTimelineData || isDashboardReplayActive;
   const logicalToday = logicalTodayIsoDate(startOfDayMinutes);
   const todayLogicalMinute = selectedDay === logicalToday && currentMinuteOfDay !== null
@@ -423,7 +482,7 @@ export function DashboardPage({
   const [yourDayHoveredGroup, setYourDayHoveredGroup] = useState<FlowBlockHoverGroup | null>(null);
   const yourDayLaneSource: YourDayLaneSource = {
     day: selectedDay,
-    segments: dashboardSegments,
+    segments: laneSegments,
     classificationOptions: dashboardClassificationOptions,
     startOfDayMinutes,
     colorMode: flowColorMode === "project" && !projectModeAvailable ? "category" : flowColorMode,
@@ -431,22 +490,46 @@ export function DashboardPage({
     projectLegend,
     revealSegmentId,
   };
+  const phoneHead = flowPhoneTime ? <PreviewDeviceHead kind="phone" /> : phoneGhost ? <PreviewPhoneConnect placement="head" /> : null;
   const yourDayRowAside: FlowChartRowAside | undefined = yourDayRows ? {
-    header: PREVIEW_DAY_LAYOUT === "k4" || PREVIEW_DAY_LAYOUT === "k6" ? (
+    header: deviceColumns ? (
       <span className="your-day-device-heads">
-        <PreviewDeviceHead kind="mac" />
-        <PreviewDeviceHead kind="phone" />
+        {splitLanes ? <><PreviewDeviceHead kind="mac" /><PreviewDeviceHead kind="windows" /></>
+          : previewComputers === 2 ? <PreviewComputersHead /> : <PreviewDeviceHead kind="mac" />}
+        {phoneHead}
       </span>
     ) : <YourDayLaneTitle />,
-    overlay: (phoneCellsByMinute) => (
+    overlay: (phoneCellsByMinute) => splitLanes ? (
+      <>
+        <YourDayCardLane
+          {...yourDayLaneSource}
+          appIcons={appIcons}
+          highlightedGroup={yourDayHoveredGroup}
+          phoneCellsByMinute={phoneCellsByMinute}
+          onOpenMinute={openYourDayMinute}
+          phoneColumn
+          slot="mac"
+          deviceMarks={laneDeviceMarks}
+        />
+        <YourDayCardLane
+          {...yourDayLaneSource}
+          appIcons={appIcons}
+          highlightedGroup={yourDayHoveredGroup}
+          onOpenMinute={openYourDayMinute}
+          slot="windows"
+          deviceMarks={laneDeviceMarks}
+        />
+      </>
+    ) : (
       <YourDayCardLane
         {...yourDayLaneSource}
         appIcons={appIcons}
         highlightedGroup={yourDayHoveredGroup}
         phoneCellsByMinute={phoneCellsByMinute}
         onOpenMinute={openYourDayMinute}
-        detail={PREVIEW_DAY_LAYOUT === "k2"}
-        phoneColumn={PREVIEW_DAY_LAYOUT === "k4" || PREVIEW_DAY_LAYOUT === "k6"}
+        detail={dayLayout === "k2"}
+        phoneColumn={deviceColumns}
+        deviceMarks={laneDeviceMarks}
       />
     ),
     // Earlier records do not change whether this computer is recording now.
@@ -578,7 +661,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewColumn ? " your-day-rows--column" : "") + (flowPhoneTime ? "" : " your-day-rows--no-phone") + " your-day-rows--now-rail" : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && dayLayout ? (dayLayout === "k5" ? " your-day-rows--strip" : dayLayout === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + dayLayout) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewColumn ? " your-day-rows--column" : "") + (flowPhoneTime || phoneGhost ? "" : " your-day-rows--no-phone") + (phoneGhost ? " your-day-rows--phone-ghost" : "") + (splitLanes ? " your-day-rows--split" : "") + " your-day-rows--now-rail" : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}
@@ -656,6 +739,7 @@ export function DashboardPage({
                   } : undefined}
                   onHoverGroupChange={yourDayRows ? setYourDayHoveredGroup : undefined}
                   phoneTime={initialDataLoading ? undefined : flowPhoneTime}
+                  legendExtra={phoneConnectChip ? <PreviewPhoneConnect placement="legend" /> : undefined}
                 />
               </div>
             </div>

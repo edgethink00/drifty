@@ -1,5 +1,5 @@
 import type { ActivityCategory, FlowBlock } from "@drifty/domain";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { FlowChartLegend } from "./FlowChartLegend";
 import type { FlowLegendHoverState } from "./FlowChartHoverCards";
 import type { FlowColorMode } from "./FlowChartTypes";
@@ -22,6 +22,8 @@ type FlowChartHeaderProps = {
   readonly onEditCategories?: (target: CategoryEditorTarget) => void;
   /** Whether the chart shows hatched iPhone time, which the legend then names. */
   readonly hasPhoneTime?: boolean;
+  /** Dev-server preview: an entry after the legend's groups. */
+  readonly legendExtra?: ReactNode;
   readonly timeZoom?: TimelineZoomState;
   /** The day is still loading: the switch and zoom stay live, the legend waits. */
   readonly loading?: boolean;
@@ -44,6 +46,7 @@ export function FlowChartHeader({
   projectLegend,
   onEditCategories,
   hasPhoneTime = false,
+  legendExtra,
   timeZoom,
   loading = false,
   categorySeconds,
@@ -85,6 +88,7 @@ export function FlowChartHeader({
             projectLegend={projectLegend}
             onEdit={onEditCategories ? () => onEditCategories(categoryEditorGroupFor(colorMode)) : undefined}
             hasPhoneTime={hasPhoneTime}
+            extra={legendExtra}
             categorySeconds={categorySeconds}
           />
         )}
