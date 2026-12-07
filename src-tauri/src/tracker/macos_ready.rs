@@ -570,7 +570,7 @@ mod tests {
         let exe = contents.join("MacOS/drifty-tracker");
         let db = Path::new("/task/tracker.sqlite3");
         let processes = [(2002, command(exe.to_str().unwrap(), db.to_str().unwrap()))];
-        let check_adoption = |snapshot, birth, parent, processes: &[(u32, String)]| {
+        let check_adoption = |snapshot: &Snapshot, birth, parent, processes: &[(u32, String)]| {
             verified(snapshot, &exe, db, db, &"a".repeat(64), processes, |pid| {
                 if pid == 2002 {
                     Ok((birth, parent))
