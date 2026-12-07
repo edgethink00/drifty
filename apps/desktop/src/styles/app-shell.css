@@ -206,7 +206,10 @@
    the two places, which would cross the traffic lights: it fades in at the
    new one as the sidebar settles (App.tsx keys it by the fold). */
 .window-title-update {
-  --window-title-update-height: var(--window-control-size);
+  /* The pill is a touch shorter than the 24px targets beside it (about 1.6
+     times the 14px lights); an even height keeps its edges on whole pixels
+     on 1x displays. The chip keeps the full target. */
+  --window-title-update-height: 22px;
   --window-title-update-padding-x: 10px;
   position: fixed;
   z-index: 31;
@@ -222,6 +225,10 @@
     opacity: 0;
     transform: scale(0.96);
   }
+}
+
+.window-title-update[data-icon-only] {
+  --window-title-update-height: var(--window-control-size);
 }
 
 @media (prefers-reduced-motion: reduce) {
