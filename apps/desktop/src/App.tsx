@@ -12285,6 +12285,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 <WindowSidebarToggle
                   collapsed={isSidebarVisuallyCollapsed}
                   placement="chrome"
+                  titleRow={sidebarOnlyLayout}
                   onToggle={toggleSidebarCollapsed}
                 />
               ) : null}

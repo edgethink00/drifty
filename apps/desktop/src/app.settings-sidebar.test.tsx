@@ -288,7 +288,8 @@ describe("App settings sidebar", () => {
     // The row beside the traffic lights keeps only the sidebar toggle (and an update when one is ready).
     expect(container.querySelector(".window-nav-button")).toBeNull();
     expect(screen.queryByRole("button", { name: "Go back" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeTruthy();
+    // The toggle names itself on hover, as a toolbar button does.
+    expect(screen.getByRole("button", { name: "Collapse sidebar" }).getAttribute("title")).toBe("Collapse sidebar");
 
     fireEvent.click(await screen.findByRole("button", { name: /^History$/ }));
     await waitFor(() => expect(screen.getByRole("button", { name: /^History$/ }).getAttribute("aria-current")).toBe("page"));

@@ -476,13 +476,14 @@ describe("sidebar motion styles", () => {
     const root = cssBlock(styles, ":root:has(.app-shell--sidebar-only)");
 
     expect(root).toContain("--window-control-center-y: 17px;");
+    expect(root).toContain("--window-control-size: 24px;");
     expect(root).toContain("--sidebar-collapsed-width: 5rem;");
-    expect(root).toContain("--window-title-update-left: 78px;");
-    expect(root).toContain("--window-sidebar-toggle-expanded-left: calc(var(--sidebar-expanded-width) - 7.5px - var(--window-control-size));");
+    expect(root).toContain("--window-title-update-left: 80px;");
+    expect(root).toContain("--window-sidebar-toggle-expanded-left: calc(var(--sidebar-expanded-width) - 6px - var(--window-control-size));");
     expect(cssBlock(styles, ".app-shell--sidebar-only:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle--chrome"))
       .toContain("--window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-toggle-x));");
     // The update never runs into the toggle: a wider word folds to the icon chip.
-    expect(cssBlock(styles, ".window-title-update")).toContain("max-width: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-title-update-left) - 6px);");
+    expect(cssBlock(styles, ".window-title-update")).toContain("max-width: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-title-update-left) - 8px);");
   });
 
   it("centres the toggle on the collapsed rail, or the update chip and the toggle as a pair", () => {
