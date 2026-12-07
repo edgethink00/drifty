@@ -152,7 +152,7 @@ pub(crate) fn request_quit(app: &AppHandle) {
         };
 
         if !should_confirm_quit(tracking_is_paused, tracker_running) {
-            app.exit(0);
+            crate::macos_update::quit(app);
             return;
         }
 
@@ -167,12 +167,12 @@ pub(crate) fn request_quit(app: &AppHandle) {
             Ok(QuitDecision::PauseInstead) => pause_instead(app, language),
             Ok(QuitDecision::Quit) => {
                 state.finish_prompt();
-                app.exit(0);
+                crate::macos_update::quit(app);
             }
             Err(error) => {
                 state.finish_prompt();
                 eprintln!("[quit-confirmation] Unable to show native prompt: {error}");
-                app.exit(0);
+                crate::macos_update::quit(app);
             }
         }
     }

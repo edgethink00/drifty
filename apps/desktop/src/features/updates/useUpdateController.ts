@@ -1,7 +1,7 @@
 import { acquireUpdateOperation, readVersionTestPauseUntil, UPDATE_NEXT_AUTOMATIC_CHECK_STORAGE_KEY, useVersionTestPauseUntil } from "./versionSwitchState";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { check } from "@tauri-apps/plugin-updater";
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { check, type DownloadEvent } from "@tauri-apps/plugin-updater";
 import { toErrorMessage } from "../../lib/formatting";
 import {
   fallbackUpdatePolicy,
@@ -28,6 +28,23 @@ import { BUILD_INFO } from "../../buildInfo";
 import { reportUpdateAppliedSinceLastRun, reportUpdateStep } from "./updateAnalytics";
 
 type AvailableUpdate = NonNullable<Awaited<ReturnType<typeof check>>>;
+function downloadMacosUpdate(update: AvailableUpdate, onEvent?: (event: DownloadEvent) => void) {
+  const channel = new Channel<DownloadEvent>();
+  if (onEvent) channel.onmessage = onEvent;
+  return invoke<void>("macos_download_stable_update", { updateRid: update.rid, onEvent: channel });
+}
+
+async function installPreparedMacosUpdate(version: string, silent: boolean) {
+  await invoke<void>("macos_install_prepared_stable_update", { expectedVersion: version });
+  if (!silent) markPostUpdateRelaunchFocusPending();
+  try {
+    await invoke<void>("app_restart_after_update", { silent });
+  } catch (error) {
+    clearPostUpdateRelaunchFocusPending();
+    throw error;
+  }
+}
+
 export type UpdateCheckMode = "manual" | "automatic";
 
 export const UPDATE_IDLE_RESTART_THRESHOLD_SECONDS = 15 * 60;
@@ -135,6 +152,8 @@ export function useUpdateController({
   const updateInteractionsRef = useRef(updateInteractions);
   const [updatePromptNowMs, setUpdatePromptNowMs] = useState(() => Date.now());
   const [backgroundUpdatesEnabled, setBackgroundUpdatesEnabled] = useState(resolveInitialBackgroundUpdatesEnabled);
+  const backgroundUpdatesEnabledRef = useRef(backgroundUpdatesEnabled);
+  backgroundUpdatesEnabledRef.current = backgroundUpdatesEnabled;
   const [updaterChecking, setUpdaterChecking] = useState(false);
   const [updaterDownloading, setUpdaterDownloading] = useState(false);
   const [updaterDownloadProgress, setUpdaterDownloadProgress] = useState<number | null>(null);
@@ -244,7 +263,7 @@ export function useUpdateController({
         await invoke<void>("windows_download_stable_update", { expectedVersion: updateToInstall.version });
         await installPreparedWindowsUpdate(updateToInstall.version, false);
       } else {
-        await updateToInstall.downloadAndInstall((event) => {
+        const onEvent = (event: DownloadEvent) => {
           if (event.event === "Started") {
             contentLength = event.data.contentLength ?? 0;
             downloadedBytes = 0;
@@ -261,9 +280,15 @@ export function useUpdateController({
           }
           // "Finished" covers the transfer only; installing continues after it.
           if (contentLength > 0) setUpdaterDownloadProgress(1);
-        });
-        markPostUpdateRelaunchFocusPending();
-        await invoke<void>("app_restart_after_update", { silent: false });
+        };
+        if (hostPlatform === "macos") {
+          await downloadMacosUpdate(updateToInstall, onEvent);
+          await installPreparedMacosUpdate(updateToInstall.version, false);
+        } else {
+          await updateToInstall.downloadAndInstall(onEvent);
+          markPostUpdateRelaunchFocusPending();
+          await invoke<void>("app_restart_after_update", { silent: false });
+        }
       }
     } catch (nextError) {
       clearPostUpdateRelaunchFocusPending();
@@ -294,6 +319,8 @@ export function useUpdateController({
     try {
       if (hostPlatform === "windows") {
         await invoke<void>("windows_download_stable_update", { expectedVersion: version });
+      } else if (hostPlatform === "macos") {
+        await downloadMacosUpdate(updateToPrepare);
       } else {
         await updateToPrepare.download();
       }
@@ -312,12 +339,19 @@ export function useUpdateController({
         setUpdaterMessage(`Drifty ${version} will install when you're away.`);
         return true;
       }
-      setUpdaterInstalling(true);
-      await updateToPrepare.install();
+      if (hostPlatform === "macos") {
+        if (!backgroundUpdatesEnabledRef.current || readVersionTestPauseUntil() > Date.now()) {
+          await invoke<void>("macos_clear_prepared_stable_update");
+          return false;
+        }
+      } else {
+        setUpdaterInstalling(true);
+        await updateToPrepare.install();
+        replaceAvailableUpdate(null);
+      }
       rememberPreparedUpdate(version);
       reportUpdateStep("prepared", { source: "automatic" });
       setUpdaterMessage(`Drifty ${version} is ready for the next launch.`);
-      replaceAvailableUpdate(null);
       return true;
     } catch (nextError) {
       updateStoredInteractions((currentInteractions) => (
@@ -389,6 +423,11 @@ export function useUpdateController({
           await invoke<void>("windows_clear_prepared_stable_update");
         }
 
+        if (hostPlatform === "macos" && preparedUpdateVersionRef.current) {
+          rememberPreparedUpdate(null);
+          await invoke<void>("macos_clear_prepared_stable_update");
+        }
+
         const nowMs = Date.now();
         const nextPolicy = await fetchUpdatePolicy(nextUpdate.version, resolveUpdatePolicyFetch(), hostPlatform);
         if (!manualCheckRequestedRef.current && !stableAutomaticUpdatesEnabledRef.current) {
@@ -455,6 +494,10 @@ export function useUpdateController({
         rememberPreparedUpdate(null);
         await invoke<void>("windows_clear_prepared_stable_update");
       }
+      if (hostPlatform === "macos" && preparedUpdateVersionRef.current) {
+        rememberPreparedUpdate(null);
+        await invoke<void>("macos_clear_prepared_stable_update");
+      }
       if (!preparedUpdateVersionRef.current) {
         replaceAvailableUpdate(null);
         setAvailableUpdatePolicy(null);
@@ -466,9 +509,8 @@ export function useUpdateController({
     } catch (nextError) {
       const message = `Update check failed: ${toErrorMessage(nextError)}`;
       if (manualCheckRequestedRef.current) {
-        // A failed recheck does not invalidate the signed Windows package.
-        // Keep its candidate and policy so the idle installer can still run.
-        if (hostPlatform !== "windows" || !preparedUpdateVersionRef.current) {
+        // Keep stage and idle policy when a recheck fails.
+        if (!preparedUpdateVersionRef.current) {
           replaceAvailableUpdate(null);
           setAvailableUpdatePolicy(null);
           setAvailableUpdateSource(null);
@@ -494,14 +536,15 @@ export function useUpdateController({
   const handleInstallUpdate = useCallback(async () => {
     reportUpdateStep("install_requested", { source: availableUpdateSource ?? "manual" });
     if (preparedUpdateVersionRef.current) {
-      if (hostPlatform === "windows") {
+      if (hostPlatform === "windows" || hostPlatform === "macos") {
         const preparedVersion = preparedUpdateVersionRef.current;
         const releaseOperation = acquireUpdateOperation();
         if (!releaseOperation) return;
         updaterOperatingRef.current = true;
         setUpdaterInstalling(true);
         try {
-          await installPreparedWindowsUpdate(preparedVersion, false);
+          if (hostPlatform === "macos") await installPreparedMacosUpdate(preparedVersion, false);
+          else await installPreparedWindowsUpdate(preparedVersion, false);
         } catch (error) {
           setUpdaterError(`Update install failed: ${toErrorMessage(error)}`);
           reportUpdateStep("install_failed", { source: "manual", error });
@@ -611,7 +654,13 @@ export function useUpdateController({
 
   useEffect(() => {
     persistBackgroundUpdatesEnabled(backgroundUpdatesEnabled);
-  }, [backgroundUpdatesEnabled]);
+    if (hostPlatform === "macos" && !backgroundUpdatesEnabled && preparedUpdateVersionRef.current) {
+      rememberPreparedUpdate(null);
+      void invoke<void>("macos_clear_prepared_stable_update").catch((error: unknown) => {
+        console.warn("Failed to clear the prepared macOS update:", toErrorMessage(error));
+      });
+    }
+  }, [backgroundUpdatesEnabled, hostPlatform, rememberPreparedUpdate]);
 
   useEffect(() => {
     if (!offeredUpdateVersion || !currentUpdatePolicy || availableUpdateSource !== "automatic") return undefined;
@@ -711,14 +760,16 @@ export function useUpdateController({
                 return;
               }
               await installPreparedWindowsUpdate(prepared.version, true);
+            } else if (hostPlatform === "macos") {
+              await installPreparedMacosUpdate(preparedUpdateVersion, true);
             } else {
               await invoke<void>("app_restart_after_update", { silent: true });
             }
           } catch (error) {
             console.warn("Failed to restart app after background update:", toErrorMessage(error));
             reportUpdateStep("install_failed", { source: "automatic", error });
-            if (hostPlatform === "windows") {
-              window.localStorage.removeItem(WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY);
+            if (hostPlatform === "windows" || hostPlatform === "macos") {
+              if (hostPlatform === "windows") window.localStorage.removeItem(WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY);
               rememberPreparedUpdate(null);
               updateStoredInteractions((interactions) => markUpdateBackgroundPreparationFailed(
                 interactions,
