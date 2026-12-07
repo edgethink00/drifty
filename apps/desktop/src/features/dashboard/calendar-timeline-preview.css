@@ -211,15 +211,14 @@
 .your-day-phone-block { appearance: none; margin: 0; border: 0; font: inherit; pointer-events: auto; cursor: default; }
 .your-day-phone-block:is(:hover, :focus-visible, [data-selected="true"]) { box-shadow: inset 0 0 0 1.5px var(--flow-phone-tone); }
 
-/* How an opened card shows it is selected, ?calendarSelect=s0…s3. The chart's
-   lit cells used to say it; without the chart the card says it itself. s0 is
-   main's face alone: a slightly deeper fill. */
-.your-day-rows:is(.your-day-rows--select-s1, .your-day-rows--select-s2, .your-day-rows--select-s3) .your-day-lane .your-day-anchored-card[data-lane-selected="true"] {
+/* An opened card: an outline in its colour and a deeper face (owner decision
+   2026-12-07, s1). The chart's lit cells used to say it. */
+.your-day-rows--timeline .your-day-lane .your-day-anchored-card[data-lane-selected="true"] {
   background-color: color-mix(in srgb, var(--entry-tone) 30%, var(--surface));
 }
 /* The outline starts where the card's own time starts: a short card above may
    borrow the card's first pixels and sit over them. */
-.your-day-rows:is(.your-day-rows--select-s1, .your-day-rows--select-s2, .your-day-rows--select-s3) .your-day-lane .your-day-anchored-card[data-lane-selected="true"]::before {
+.your-day-rows--timeline .your-day-lane .your-day-anchored-card[data-lane-selected="true"]::before {
   content: "";
   position: absolute;
   inset: var(--lane-content-offset, 0px) 0 0;
@@ -228,38 +227,6 @@
   pointer-events: none;
 }
 
-/* s2: also the selected time on the rail, a bar from the card's start to its
-   end in the gap between the hour labels and the cards. */
-.your-day-rows--select-s2 .your-day-lane .your-day-anchored-card[data-lane-selected="true"] { overflow: visible; }
-.your-day-rows--select-s2 .your-day-lane .your-day-anchored-card[data-lane-selected="true"]::after {
-  content: "";
-  position: absolute;
-  top: var(--lane-content-offset, 0px);
-  bottom: 0;
-  left: calc(var(--space-2) * -1 - 1px);
-  width: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--entry-tone);
-  pointer-events: none;
-}
-
-/* s3: the other cards step back while one is open. */
-.your-day-rows--select-s3 .your-day-lane:has(.your-day-anchored-card[data-lane-selected="true"]) .your-day-anchored-card:not([data-flow-highlighted="true"]) { opacity: 0.45; }
-
-/* Independent option, ?calendarBand / B key: a band across the whole timeline
-   at the opened card's time, from the hour labels through the iPhone column
-   (Rize's selected row). Under the cards. */
-.your-day-time-band { display: none; }
-.your-day-rows--band .your-day-time-band {
-  position: absolute;
-  left: calc(var(--space-3) * -1);
-  right: 0;
-  z-index: 0;
-  display: block;
-  border-radius: var(--radius-xs);
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-  pointer-events: none;
-}
 
 /* Only the opened card keeps the selected face: the chart's group also lit a
    neighbour sharing a record across the card edge. */
@@ -267,3 +234,19 @@
   background-color: color-mix(in srgb, var(--entry-tone) var(--entry-fill-amount), var(--surface));
 }
 
+/* Independent option, ?calendarColumn / C key (owner review 2026-12-07): like
+   Rize, the column holding the opened block lights faintly from the top of
+   the day to the bottom, under the cards. Mac cards light the Mac column, a
+   pinned iPhone block the iPhone column. */
+.your-day-rows--column .your-day-lane:has(.your-day-anchored-card[data-lane-selected="true"])::before,
+.your-day-rows--column .your-day-lane:has(.your-day-phone-block[data-selected="true"])::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text) 4.5%, transparent);
+  pointer-events: none;
+}
+.your-day-rows--column .your-day-lane:has(.your-day-anchored-card[data-lane-selected="true"])::before { left: calc(var(--space-1) * -1); right: calc(var(--your-day-phone-column) + var(--space-1)); }
+.your-day-rows--column .your-day-lane:has(.your-day-phone-block[data-selected="true"])::after { right: calc(var(--space-1) * -1); width: calc(var(--your-day-phone-column) + var(--space-2)); }

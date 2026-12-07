@@ -270,10 +270,6 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
         return <span aria-hidden="true" className="flow-hover-group-highlight" key={segment.hourIndex + ":" + segment.rowIndex} style={style} />;
       })}
       <div ref={laneRef} className="your-day-lane your-day-lane--notes">
-        {highlightedGroup && openedRanges && laneHeight > 0 ? openedRanges.split(",").map((key) => {
-          const [start, end] = key.split("-").map(Number);
-          return <span key={key} className="your-day-time-band" aria-hidden="true" style={{ top: (start / DAY_MINUTES) * laneHeight, height: ((end - start) / DAY_MINUTES) * laneHeight }} />;
-        }) : null}
         <LaneNotes {...notes} />
       </div>
     </>

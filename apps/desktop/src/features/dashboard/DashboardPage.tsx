@@ -83,24 +83,22 @@ function PreviewDeviceGlyph({ kind }: { readonly kind: "mac" | "phone" }) {
     : <svg className="your-day-device-glyph" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M7 12.4h2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>;
 }
 
-// ?calendarSelect=s0…s3: how an opened card shows it is selected, now that the
-// chart's lit cells are gone (owner review 2026-12-07).
-const PREVIEW_DAY_SELECT = import.meta.env.DEV && typeof window !== "undefined"
-  ? new URLSearchParams(window.location.search).get("calendarSelect") ?? "s1"
-  : "s0";
+// An opened card shows itself with an outline in its colour and a deeper face
+// (owner decision 2026-12-07, s1).
 
 // Preview option across every two-column variant (owner review 2026-12-06):
 // cut the hour lines in the gap between the Mac and iPhone columns. G toggles
 // it, the choice is kept for every preview link; ?calendarGap=cut|line sets it.
 const PREVIEW_GAP_KEY = "drifty.preview.calendarGapCut";
-// Independent option (owner review 2026-12-07): a Rize-style band across the
-// timeline at the opened card's time. B toggles it; ?calendarBand=on|off.
-const PREVIEW_BAND_KEY = "drifty.preview.calendarBand";
-function initialPreviewBand(): boolean {
+// Independent option (owner review 2026-12-07): like Rize, the column holding
+// the opened block lights faintly from top to bottom. C toggles it;
+// ?calendarColumn=on|off.
+const PREVIEW_COLUMN_KEY = "drifty.preview.calendarColumn";
+function initialPreviewColumn(): boolean {
   if (!import.meta.env.DEV || typeof window === "undefined") return false;
-  const param = new URLSearchParams(window.location.search).get("calendarBand");
+  const param = new URLSearchParams(window.location.search).get("calendarColumn");
   if (param) return param === "on";
-  try { return window.localStorage.getItem(PREVIEW_BAND_KEY) === "1"; } catch { return false; }
+  try { return window.localStorage.getItem(PREVIEW_COLUMN_KEY) === "1"; } catch { return false; }
 }
 function initialPreviewGapCut(): boolean {
   if (!import.meta.env.DEV || typeof window === "undefined") return false;
@@ -285,17 +283,17 @@ export function DashboardPage({
 }: DashboardPageProps) {
   const { effectiveLanguage, t } = useLocalization();
   const [previewGapCut, setPreviewGapCut] = useState(initialPreviewGapCut);
-  const [previewBand, setPreviewBand] = useState(initialPreviewBand);
+  const [previewColumn, setPreviewColumn] = useState(initialPreviewColumn);
   useEffect(() => {
     if (!import.meta.env.DEV || !PREVIEW_DAY_LAYOUT) return undefined;
     const onKey = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
-      if ((key !== "g" && key !== "b") || event.metaKey || event.ctrlKey || event.altKey) return;
+      if ((key !== "g" && key !== "c") || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
-      if (key === "b") {
-        setPreviewBand((current) => {
-          try { window.localStorage.setItem(PREVIEW_BAND_KEY, current ? "0" : "1"); } catch { /* preview only */ }
+      if (key === "c") {
+        setPreviewColumn((current) => {
+          try { window.localStorage.setItem(PREVIEW_COLUMN_KEY, current ? "0" : "1"); } catch { /* preview only */ }
           return !current;
         });
         return;
@@ -574,7 +572,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") + (previewBand ? " your-day-rows--band" : "") + " your-day-rows--select-" + PREVIEW_DAY_SELECT : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") + (previewColumn ? " your-day-rows--column" : "") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}
