@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-macos-install-prepared-stable-update"
+description = "Enables the macos_install_prepared_stable_update command without any pre-configured scope."
+commands.allow = ["macos_install_prepared_stable_update"]
+
+[[permission]]
+identifier = "deny-macos-install-prepared-stable-update"
+description = "Denies the macos_install_prepared_stable_update command without any pre-configured scope."
+commands.deny = ["macos_install_prepared_stable_update"]

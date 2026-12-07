@@ -33,6 +33,12 @@ pub async fn developer_install_pre_release_update(app: AppHandle) -> Result<bool
         return Ok(false);
     };
 
+    #[cfg(target_os = "macos")]
+    {
+        let bytes = update.download(|_, _| {}, || {}).await.map_err(|error| error.to_string())?;
+        crate::macos_update::install(app, update, bytes).await?;
+    }
+    #[cfg(not(target_os = "macos"))]
     update
         .download_and_install(|_, _| {}, || {})
         .await
