@@ -27,7 +27,8 @@ type Snapshot = {
 type Running = { readonly finish: () => void };
 
 /** What opens or switches an activity: a Day card, a Week block or a flow chart cell. */
-const SOURCE_SELECTOR = ".your-day-anchored-card, .week-v2-calendar__event, .flow-cell";
+// The iPhone column's blocks close an open activity too, so they take the same motion back.
+const SOURCE_SELECTOR = ".your-day-anchored-card, .your-day-phone-block, .week-v2-calendar__event, .flow-cell";
 // --ease-out-quart, the app's arrival curve.
 const EASE_OUT = "cubic-bezier(0.25, 1, 0.5, 1)";
 

@@ -287,9 +287,9 @@
 .your-day-rows--no-phone.your-day-rows--column .flow-chart-grid--hours-down::after,
 .your-day-rows--no-phone.your-day-rows--column .your-day-device-heads::before { display: none; }
 
-/* The now marker's time in the hour rail (Apple Calendar's way), so the cards
-   keep the full width: the bare time in a pill over the hour labels, the line
-   running on from it across the cards (owner review 2026-12-07). */
+/* The now marker's time sits in the hour rail (Apple Calendar's way, owner
+   decision 2026-12-07), so the cards keep the full width: the bare time in a
+   pill over the hour labels, the line running on from it across the cards. */
 .your-day-rows--now-rail.your-day-rows--timeline-k4.your-day-rows--no-phone { --your-day-now-room: 0px; }
 .your-day-rows--now-rail .flow-chart-card--hours-down .flow-chart-now-marker .flow-chart-now-marker__label {
   justify-self: start;

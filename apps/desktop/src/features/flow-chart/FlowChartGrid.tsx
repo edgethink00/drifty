@@ -1,6 +1,6 @@
 import { useActivityInspection } from "../dashboard/ActivityInspectionContext";
 import { isAdditionalDisplayLanguage, supplementalText } from "../localization/supplementalCopy";
-import { memo, useId, useMemo, useState } from "react";
+import { memo, useEffect, useId, useMemo, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { logicalMinuteOfDay, type FlowBlock, type FlowIntervalMinutes } from "@drifty/domain";
 import type { FlowColorMode } from "./FlowChartTypes";
@@ -105,6 +105,20 @@ export const FlowChartGrid = memo(function FlowChartGrid({
   const inspection = useActivityInspection();
   const hoursDown = orientation === "hoursDown";
   const timeRows = useMemo(() => buildFlowTimeRows(ROW_MINUTES, intervalMinutes), [intervalMinutes]);
+  // Preview (owner review 2026-12-07): the now time can sit in the hour rail;
+  // an hour label it would touch gives way. Measured, since the rows' height
+  // follows the zoom.
+  const [hourRowPx, setHourRowPx] = useState(40);
+  const [flowGridForRows, setFlowGridForRows] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const row = flowGridForRows?.querySelector<HTMLElement>(".flow-chart-row--hour");
+    if (!row || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => setHourRowPx(row.getBoundingClientRect().height || 40));
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [flowGridForRows]);
+  // The pill (about 17px) and a label (about 11px) clear each other at 16px apart.
+  const nearNowMinutes = (16 / Math.max(1, hourRowPx)) * 60;
   const productivityLevels = useProductivityLevels();
   const { effectiveLanguage, t } = useLocalization();
   const rowMinuteOffsets = useMemo(
@@ -282,13 +296,13 @@ export const FlowChartGrid = memo(function FlowChartGrid({
     const rows = (
       <>
         {readOnlyPreview ? null : <span id={keyboardHintId} className="sr-only">{t("dashboard.today.flowChartKeyboardHint")}</span>}
-        <div className="flow-chart-grid flow-chart-grid--hours-down" ref={setFlowGridElement} onKeyDown={readOnlyPreview ? undefined : moveCellFocus}>
+        <div className="flow-chart-grid flow-chart-grid--hours-down" ref={(element) => { setFlowGridElement(element); setFlowGridForRows(element); }} onKeyDown={readOnlyPreview ? undefined : moveCellFocus}>
           {timeRows.map((row) => {
             const hour = Math.floor(row.startMinute / 60);
             const clockHour = clockHourForLogicalHour(hour, boundaryMinutes);
             return (
               <div className="flow-chart-row flow-chart-row--hour" key={row.startMinute} data-flow-row-start={row.startMinute}>
-                <div className="flow-chart-row-label" data-near-now={currentLogicalMinute !== null && Math.abs(currentLogicalMinute - row.startMinute) < 14 ? true : undefined}><span className="flow-chart-time-label__text">{railLabel(clockHour)}</span></div>
+                <div className="flow-chart-row-label" data-near-now={currentLogicalMinute !== null && Math.abs(currentLogicalMinute - row.startMinute) < nearNowMinutes ? true : undefined}><span className="flow-chart-time-label__text">{railLabel(clockHour)}</span></div>
                 {row.slices.map((slice) => renderCell(Math.floor(slice.sourceMinute / 60), slice.sourceMinute % 60, slice))}
                 {rowAside ? <div className="flow-chart-row-aside">{rowAside.render?.(hour, clockHour)}</div> : null}
               </div>
