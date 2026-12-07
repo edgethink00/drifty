@@ -240,8 +240,17 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
     const close = (event: PointerEvent) => {
       if (!(event.target as HTMLElement | null)?.closest(".your-day-phone-block")) setPhoneHover(null);
     };
+    // Escape closes it like an open activity; scrolling would leave it behind its block.
+    const closeOnKey = (event: KeyboardEvent) => { if (event.key === "Escape") setPhoneHover(null); };
+    const closeOnScroll = () => setPhoneHover(null);
     window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
+    window.addEventListener("keydown", closeOnKey);
+    window.addEventListener("scroll", closeOnScroll, true);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", closeOnKey);
+      window.removeEventListener("scroll", closeOnScroll, true);
+    };
   }, [phoneHover?.pinned]);
   const phoneBlocks = useMemo(() => {
     if (!phoneColumn || !phoneCellsByMinute?.size || height <= 0) return [];
