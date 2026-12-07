@@ -65,15 +65,15 @@ describe("NotificationsSettingsSection", () => {
     expect(screen.queryByRole("button", { name: "Turn off" })).toBeNull();
   });
 
-  it("leaves out Pick up next while no CLI can make it", () => {
+  it("leaves out the daily briefing while no CLI can make it", () => {
     renderSettings();
     expect(document.querySelector('[data-setting-id="settings.moments.morningBrief"]')).toBeNull();
   });
 
-  it("switches Pick up next on and off from Notifications when it can be made", () => {
+  it("switches the daily briefing on and off from Notifications when it can be made", () => {
     const onChange = vi.fn();
     renderSettings({ morningBrief: { enabled: true, onChange } }, "ko");
-    const toggle = screen.getByRole("switch", { name: "아침마다 이어서 할 일 보여주기" });
+    const toggle = screen.getByRole("switch", { name: "아침마다 하루 브리핑 보여주기" });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(toggle);
     expect(onChange).toHaveBeenCalledWith(false);

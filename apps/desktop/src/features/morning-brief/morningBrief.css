@@ -1,4 +1,4 @@
-/* Morning brief ("Pick up next"). Quiet chrome: neutral surfaces and one dark action.
+/* Morning brief ("Daily briefing"). Quiet chrome: neutral surfaces and one dark action.
    Over the Calendar it is the window's own glass (see "Glass" below). */
 
 .morning-brief.modal-shell {
@@ -391,54 +391,99 @@
   box-shadow: var(--shadow);
 }
 
-.morning-brief__art-rail {
+/* The briefing in small: yesterday's ribbon with its done work, then today's rows. */
+.morning-brief__art-day {
   display: grid;
-  align-content: start;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-3);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-3) 0;
   border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-strong) 45%, transparent);
 }
 
-.morning-brief__art-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1);
-  border-radius: var(--radius-sm);
+.morning-brief__art-ribbon {
+  position: relative;
+  display: block;
 }
 
-.morning-brief__art-row[data-on] {
+.morning-brief__art-track {
+  position: absolute;
+  top: 0;
+  bottom: var(--space-3);
+  left: var(--space-2);
+  width: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
   background: var(--surface-strong);
 }
 
-.morning-brief__art-row .morning-brief__mark {
-  width: 10px;
-  height: 10px;
+.morning-brief__art-track i {
+  position: absolute;
+  right: 0;
+  left: 0;
+  opacity: 0.85;
 }
 
-.morning-brief__art-num {
-  display: inline-grid;
-  place-items: center;
+.morning-brief__art-stop {
+  position: absolute;
+  right: var(--space-2);
+  left: calc(var(--space-2) - 2px);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  transform: translateY(-50%);
+}
+
+.morning-brief__art-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-pill);
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.morning-brief__art-today {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-3);
+}
+
+.morning-brief__art-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.morning-brief__art-icon {
   flex: none;
   width: var(--space-4);
   height: var(--space-4);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  color: var(--text-soft);
-  font-size: var(--text-2xs);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-strong);
 }
 
-.morning-brief__art-row[data-on] .morning-brief__art-num {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--canvas);
-}
-
-.morning-brief__art-pane {
+.morning-brief__art-lines {
   display: grid;
-  align-content: start;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.morning-brief__art-top {
+  display: flex;
+  align-items: center;
   gap: var(--space-2);
-  padding: var(--space-4);
+}
+
+.morning-brief__art-time {
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--line);
 }
 
 .morning-brief__art-line {
@@ -449,10 +494,6 @@
   background: var(--line-strong);
 }
 
-.morning-brief__art-line--faint {
-  width: 50%;
-  background: var(--line);
-}
 
 .morning-brief__art-line--head {
   width: 80%;
@@ -472,36 +513,10 @@
   background: var(--line);
 }
 
-.morning-brief__art-quote {
-  display: flex;
-  padding: var(--space-1) 0 var(--space-1) var(--space-2);
-  border-left: 2px solid var(--accent);
-}
 
-.morning-brief__art-chips {
-  display: flex;
-  gap: var(--space-1);
-}
 
-.morning-brief__art-chip {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-}
 
-.morning-brief__art-chip .morning-brief__mark {
-  width: 10px;
-  height: 10px;
-}
 
-.morning-brief__art-chip .morning-brief__source-screen {
-  width: 10px;
-  height: 7px;
-}
 
 .morning-brief__art--local {
   align-items: center;
@@ -1141,11 +1156,19 @@
 }
 
 .sb-pane__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0 0 var(--space-1);
   padding: 0 var(--space-3);
   color: var(--text);
   font-size: var(--text-lg);
   font-weight: 600;
+}
+
+/* Today's heading sits on the same line as yesterday's, which starts inside its card. */
+.sb-pane--today {
+  padding-top: var(--space-4);
 }
 
 .sb-pane--today .sb-section {

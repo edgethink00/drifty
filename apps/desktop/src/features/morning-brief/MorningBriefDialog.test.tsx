@@ -53,7 +53,7 @@ describe("morning brief dialog", () => {
     const today = { ...previewBriefDay("2026-12-02", "2026-12-01"), done: [{ title: "Shipped the planner's watering reminders", threads: [], activity: [] }] };
     const brief = controller({ consent: "on", days: [today] });
     render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
-    expect(screen.getByRole("heading", { name: "Yesterday and today" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Briefing for Wednesday, December 2" })).toBeTruthy();
     expect(screen.getByText("Shipped the planner's watering reminders")).toBeTruthy();
     const rows = screen.getAllByRole("button", { expanded: false });
     expect(rows[0].textContent).toContain("Write the reminder copy and test it on a real calendar");
@@ -73,7 +73,7 @@ describe("morning brief dialog", () => {
 
   it("keeps its header while the standup is being made", () => {
     render(<MorningBriefDialog controller={controller({ consent: "on" }, { running: true })} onClose={vi.fn()} />);
-    expect(screen.getByRole("heading", { name: "Yesterday and today" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Briefing for Wednesday, December 2" })).toBeTruthy();
     expect(screen.getByRole("status")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Copy standup" })).toBeNull();
   });

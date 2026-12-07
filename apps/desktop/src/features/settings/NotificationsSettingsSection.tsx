@@ -48,7 +48,7 @@ type NotificationsSettingsSectionProps = {
   readonly onDayReviewEnabledChange: (enabled: boolean) => void;
   readonly onDayReviewTimeChange: (value: string) => void;
   readonly onQuietHoursChange: (settings: QuietHoursSettings) => void;
-  /** "Pick up next": shown while a signed-in Codex or Claude Code CLI makes it. */
+  /** "Daily briefing": shown while a signed-in Codex or Claude Code CLI makes it. */
   readonly morningBrief?: { readonly enabled: boolean; readonly onChange: (enabled: boolean) => void } | null;
   /** Injectable for tests; production asks the host OS. */
   readonly requestNotificationPermission?: () => Promise<"granted" | "denied" | "unavailable">;

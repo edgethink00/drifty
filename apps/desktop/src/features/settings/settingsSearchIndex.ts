@@ -18,7 +18,7 @@ export type SettingsSearchAvailability = {
   readonly screenRecording?: boolean;
   /** The Automatic memory blocks of Settings › Memory exist while the Work memory beta is open. */
   readonly workMemory?: boolean;
-  /** "Pick up next" shows in Settings › Notifications while a Codex or Claude Code CLI can make it. */
+  /** "Daily briefing" shows in Settings › Notifications while a Codex or Claude Code CLI can make it. */
   readonly morningBrief?: boolean;
 };
 

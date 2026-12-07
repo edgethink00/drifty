@@ -21,8 +21,6 @@ const COPY = {
   ko: {
     yesterday: "어제 한 일",
     today: "오늘 이어서 할 일",
-    todayPane: "오늘",
-    yesterdayPane: (day: string) => "어제 · " + day,
     copy: "스탠드업 복사",
     copied: "복사했어요",
     textYesterday: (day: string) => "어제 (" + day + ")",
@@ -37,8 +35,6 @@ const COPY = {
   en: {
     yesterday: "Done yesterday",
     today: "Pick up today",
-    todayPane: "Today",
-    yesterdayPane: (day: string) => "Yesterday · " + day,
     copy: "Copy standup",
     copied: "Copied",
     textYesterday: (day: string) => "Yesterday (" + day + ")",
@@ -133,25 +129,6 @@ function CheckGlyph() {
   );
 }
 
-/**
- * The page title: review candidates (?briefHead=, dev server only). now "어제와 오늘" and name
- * "이어서 할 일" under the date line; daily "하루 브리핑" and morning "아침 브리핑" under it too;
- * dated and datedShort put the date in the title itself ("12월 4일 금요일 브리핑", "12월 4일
- * 브리핑") and drop the date line.
- */
-export const BRIEF_HEAD_VARIANTS = ["now", "name", "daily", "morning", "dated", "datedShort"] as const;
-export type BriefHeadVariant = (typeof BRIEF_HEAD_VARIANTS)[number];
-
-export function resolveBriefHead(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefHeadVariant {
-  const value = new URLSearchParams(search).get("briefHead");
-  return dev && (BRIEF_HEAD_VARIANTS as readonly string[]).includes(value ?? "") ? value as BriefHeadVariant : "now";
-}
-
-const HEAD_TITLES: Record<"ko" | "en", Record<"now" | "name" | "daily" | "morning", string>> = {
-  ko: { now: "어제와 오늘", name: "이어서 할 일", daily: "하루 브리핑", morning: "아침 브리핑" },
-  en: { now: "Yesterday and today", name: "Pick up next", daily: "Daily briefing", morning: "Morning briefing" },
-};
-
 const CopyGlyph = ({ done }: { readonly done: boolean }) => (
   <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {done ? <path d="m5 12.5 4.5 4.5L19 7.5" /> : <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></>}
@@ -190,23 +167,13 @@ function RemakeButton({ controller }: { readonly controller: MorningBriefControl
   );
 }
 
-/** The page title, under the morning's date line, or with the date in the title itself. */
+/** The page title is the morning's own date: "12월 4일 금요일 브리핑". */
 function StandupHeader({ morning }: { readonly morning: string }) {
   const { effectiveLanguage, t } = useLocalization();
-  const locale = useLocale();
-  const variant = resolveBriefHead();
-  const ko = effectiveLanguage === "ko";
-  const [year, month, date] = morning.split("-").map(Number);
-  const monthDay = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(new Date(year, month - 1, date));
-  const dated = variant === "dated" || variant === "datedShort";
-  const title = variant === "dated" ? (ko ? briefDayLabel(morning, effectiveLanguage) + " 브리핑" : "Briefing · " + briefDayLabel(morning, effectiveLanguage))
-    : variant === "datedShort" ? (ko ? monthDay + " 브리핑" : "Briefing · " + monthDay)
-      : HEAD_TITLES[ko ? "ko" : "en"][variant];
   return (
     <header className="morning-brief__hero sb-head">
       <div className="morning-brief__hero-text">
-        {dated ? null : <p className="morning-brief__kicker">{t("brief.header.kicker", { date: briefDayLabel(morning, effectiveLanguage) })}</p>}
-        <h2 className="morning-brief__headline">{title}</h2>
+        <h2 className="morning-brief__headline">{t("brief.header.title", { date: briefDayLabel(morning, effectiveLanguage) })}</h2>
       </div>
     </header>
   );
@@ -417,14 +384,17 @@ function DayRibbon({ brief, done }: { readonly brief: BriefDay; readonly done: r
   );
 }
 
-/** The standup: yesterday on the left along the day it happened, today on the right. */
+/**
+ * The standup: yesterday on the left along the day it happened, today on the right. The page
+ * title already names the day, so each side carries one heading of its own.
+ */
 export function BriefStandupView({ brief, controller, icons }: {
   readonly brief: BriefDay;
   readonly controller: MorningBriefController;
   readonly icons: AppIconLookup;
 }) {
   const c = useStandupCopy();
-  const { effectiveLanguage, t } = useLocalization();
+  const { t } = useLocalization();
   const parts = standupParts(brief);
   const [open, setOpen] = useState(-1);
   const first = parts.next[0]?.position ?? -1;
@@ -433,14 +403,12 @@ export function BriefStandupView({ brief, controller, icons }: {
       <StandupHeader morning={shiftIsoDate(brief.sourceDay, 1)} />
       <div className="sb-split">
         <section className="sb-pane sb-pane--yesterday">
-          <h3 className="sb-pane__title">{c.yesterdayPane(briefDayLabel(brief.sourceDay, effectiveLanguage))}</h3>
-          <p className="sb-section__label">{c.yesterday}<span className="sb-section__count">{parts.done.length}</span></p>
+          <h3 className="sb-pane__title">{c.yesterday}<span className="sb-section__count">{parts.done.length}</span></h3>
           {parts.done.length > 0 ? <DayRibbon brief={brief} done={parts.done} /> : <Empty>{c.noDone}</Empty>}
         </section>
         <section className="sb-pane sb-pane--today">
-          <h3 className="sb-pane__title">{c.todayPane}</h3>
+          <h3 className="sb-pane__title">{c.today}<span className="sb-section__count">{parts.next.length}</span></h3>
           <section className="sb-section">
-            <h3 className="sb-section__label">{c.today}<span className="sb-section__count">{parts.next.length}</span></h3>
             {parts.next.length > 0 ? (
               <ol className="mb-drawer__list sb-items">
                 {parts.next.map((entry) => (

@@ -248,7 +248,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     id: "settings.moments.morningBrief",
     section: "notifications",
     titleKey: "settings.moments.morningBrief",
-    keywords: "아침 브리프 이어서 할 일 남은 일 에이전트 codex claude morning brief pick up",
+    keywords: "하루 브리핑 아침 브리핑 브리프 이어서 할 일 남은 일 어제 한 일 스탠드업 에이전트 codex claude daily briefing morning brief standup pick up",
     descriptionKey: "settings.moments.morningBriefDescription",
     gate: "morningBrief",
   },

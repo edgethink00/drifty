@@ -40,7 +40,7 @@ export type PostHogEventName = (typeof POSTHOG_EVENT_NAMES)[number];
 /** How the evening Day Review notification went; "opened" is a click on it (macOS). */
 export const DAY_REVIEW_NOTIFICATION_OUTCOMES = ["sent", "denied", "permission_unanswered", "failed", "opened"] as const;
 export const DAY_REVIEW_NOTIFICATION_ROUTES = ["native", "plugin"] as const;
-/** The morning brief ("Pick up next"): what happened, with no item text. */
+/** The morning brief ("Daily briefing"): what happened, with no item text. */
 export const MORNING_BRIEF_ACTIONS = [
   "generated", "failed", "opened", "intro_enabled", "intro_later", "turned_off",
   "marked_useful", "marked_not_useful", "marked_done", "standup_copied", "remade", "why_opened",

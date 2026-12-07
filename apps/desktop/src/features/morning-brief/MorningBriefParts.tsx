@@ -159,6 +159,7 @@ const Icon = ({ children }: { readonly children: ReactNode }) => (
 );
 
 const INTRO_ICONS = {
+  done: <Icon><path d="M6 3v18" /><circle cx="6" cy="8" r="1.6" /><circle cx="6" cy="15" r="1.6" /><path d="M10 8h9M10 15h7" /></Icon>,
   left: <Icon><path d="M9 6h11M9 12h11M9 18h7" /><path d="m3.5 6 1 1 2-2M3.5 12h3M3.5 18h3" /></Icon>,
   proof: <Icon><path d="M5 5h14v10H9l-4 4z" /><path d="M9 9h6M9 12h4" /></Icon>,
   local: <Icon><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></Icon>,
@@ -167,29 +168,37 @@ const INTRO_ICONS = {
   ssh: <Icon><rect x="3" y="4" width="8" height="7" rx="1.5" /><rect x="13" y="13" width="8" height="7" rx="1.5" /><path d="M7 11v4a2 2 0 0 0 2 2h4" /></Icon>,
 } as const;
 
-/** A small picture of the list itself: what you will see each morning. */
+/** A small picture of the briefing itself: yesterday along its day on the left, today's work on the right. */
 function PreviewArt() {
+  const runs: readonly (readonly [number, number, string])[] = [[4, 14, "workspace"], [16, 22, "communication"], [24, 52, "workspace"], [55, 61, "entertainment"], [63, 86, "workspace"], [88, 94, "learning"]];
   return (
     <div className="morning-brief__art" aria-hidden="true">
       <div className="morning-brief__art-window">
-        <div className="morning-brief__art-rail">
-          <span className="morning-brief__art-line morning-brief__art-line--faint" />
+        <div className="morning-brief__art-day">
+          <span className="morning-brief__art-line morning-brief__art-line--head" />
+          <span className="morning-brief__art-ribbon">
+            <span className="morning-brief__art-track">
+              {runs.map(([from, to, category]) => <i key={from} style={{ top: from + "%", height: to - from + "%", background: "var(--category-" + category + ")" }} />)}
+            </span>
+            {[22, 48, 76].map((top) => (
+              <span key={top} className="morning-brief__art-stop" style={{ top: top + "%" }}>
+                <span className="morning-brief__art-dot" />
+                <span className="morning-brief__art-line" />
+              </span>
+            ))}
+          </span>
+        </div>
+        <div className="morning-brief__art-today">
           <span className="morning-brief__art-line morning-brief__art-line--head" />
           {[0, 1, 2].map((row) => (
-            <span key={row} className="morning-brief__art-row" data-on={row === 0 || undefined}>
-              <span className="morning-brief__art-num">{row + 1}</span>
-              <span className="morning-brief__art-line" />
+            <span key={row} className="morning-brief__art-item">
+              <span className="morning-brief__art-icon" />
+              <span className="morning-brief__art-lines">
+                <span className="morning-brief__art-top"><span className="morning-brief__art-line morning-brief__art-line--title" /><span className="morning-brief__art-time" /></span>
+                <span className="morning-brief__art-line morning-brief__art-line--soft" />
+              </span>
             </span>
           ))}
-        </div>
-        <div className="morning-brief__art-pane">
-          <span className="morning-brief__art-line morning-brief__art-line--title" />
-          <span className="morning-brief__art-line morning-brief__art-line--soft" />
-          <span className="morning-brief__art-quote"><span className="morning-brief__art-line" /></span>
-          <span className="morning-brief__art-chips">
-            <span className="morning-brief__art-chip"><ThreadGlyph /><span className="morning-brief__art-line" /></span>
-            <span className="morning-brief__art-chip"><span className="morning-brief__source-screen" /><span className="morning-brief__art-line" /></span>
-          </span>
         </div>
       </div>
       <MorningCat />
@@ -247,6 +256,7 @@ export function BriefIntro({ available, providerName, onEnable, onLater }: {
         <h2 className="morning-brief__headline">{step === 0 ? t("brief.intro.title") : t("brief.intro.step2")}</h2>
         {step === 0 ? (
           <ul className="morning-brief__features">
+            <IntroRow icon={INTRO_ICONS.done} title={t("brief.intro.feature.done")} body={t("brief.intro.feature.doneBody")} />
             <IntroRow icon={INTRO_ICONS.left} title={t("brief.intro.feature.left")} body={t("brief.intro.feature.leftBody")} />
             <IntroRow icon={INTRO_ICONS.proof} title={t("brief.intro.feature.proof")} body={t("brief.intro.feature.proofBody")} />
           </ul>

@@ -1868,7 +1868,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   /** Achievements not shown before; the card opens on the dashboard at most once per day. */
   const [achievementDialog, setAchievementDialog] = useState<{ readonly ids: readonly AchievementId[]; readonly firstLook: boolean; readonly apps: readonly string[] } | null>(null);
   const [achievementSheetShownDay, setAchievementSheetShownDay] = useState<string | null>(null);
-  /** The morning brief ("Pick up next"), opened by itself once a morning or from the sidebar. */
+  /** The morning brief ("Daily briefing"), opened by itself once a morning or from the sidebar. */
   const [morningBriefOpen, setMorningBriefOpen] = useState<"automatic" | "header" | null>(null);
   const [insightsTabRequest, setInsightsTabRequest] = useState<InsightsTabRequest | null>(null);
   /** The Pro sheet opened on its own after a trial ended (reported as trial_end_sheet). */
