@@ -74,13 +74,15 @@ type BriefIcon = (typeof BRIEF_ICONS)[number];
 const BRIEF_TODAY = ["rows", "blocks", "first", "next", "folders", "check", "firstNext"] as const;
 type BriefToday = (typeof BRIEF_TODAY)[number];
 /**
- * How a page seen in a browser leads its row, beside the app icons (?briefSite=): tile, the
- * site's icon on an app-icon-sized tile; browser, the same with the browser's icon at its corner;
+ * How a page seen in a browser leads its row, beside the app icons (?briefSite=). Settled for now
+ * (owner, 2026-12-07): browser, the site's icon on an app-icon-sized tile with the browser's icon
+ * at its corner, so a site whose icon is an app's own (chatgpt.com) still reads as a page. The
+ * rest stay as review candidates: tile, the site's icon on its tile alone;
  * globe, with a globe at its corner; inverse, the browser's icon with the site's at its corner;
  * round, the site's icon on a round tile; bare, the site's icon alone; meta, the browser's icon,
  * with the site's icon and name at the line's right end.
  */
-const BRIEF_SITE_MARKS = ["tile", "browser", "globe", "inverse", "round", "bare", "meta"] as const;
+const BRIEF_SITE_MARKS = ["browser", "tile", "globe", "inverse", "round", "bare", "meta"] as const;
 type BriefSiteMark = (typeof BRIEF_SITE_MARKS)[number];
 
 function useReviewCandidate<T extends string>(name: BriefReviewKey, values: readonly T[]): T {
@@ -218,7 +220,7 @@ function GlobeGlyph() {
 }
 
 /** The entry's first cited record: for a page in a browser its site, as the mark says, else its app's icon. */
-function Lead({ apps, threads, screens, icons, mark = "tile" }: { readonly apps?: readonly string[]; readonly threads: readonly BriefItemThread[]; readonly screens?: readonly BriefScreen[]; readonly icons: AppIconLookup; readonly mark?: BriefSiteMark }) {
+function Lead({ apps, threads, screens, icons, mark = "browser" }: { readonly apps?: readonly string[]; readonly threads: readonly BriefItemThread[]; readonly screens?: readonly BriefScreen[]; readonly icons: AppIconLookup; readonly mark?: BriefSiteMark }) {
   const first = screens?.[0];
   const site = first ? screenPlace(first, "").domain : null;
   if (first && site) {
