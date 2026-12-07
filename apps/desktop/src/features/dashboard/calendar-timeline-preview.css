@@ -286,3 +286,28 @@
 .your-day-rows--timeline-k4.your-day-rows--no-phone .flow-chart-minutes { display: none; }
 .your-day-rows--no-phone.your-day-rows--column .flow-chart-grid--hours-down::after,
 .your-day-rows--no-phone.your-day-rows--column .your-day-device-heads::before { display: none; }
+
+/* The now marker's time in the hour rail (Apple Calendar's way), so the cards
+   keep the full width: the bare time in a pill over the hour labels, the line
+   running on from it across the cards (owner review 2026-12-07). */
+.your-day-rows--now-rail.your-day-rows--timeline-k4.your-day-rows--no-phone { --your-day-now-room: 0px; }
+.your-day-rows--now-rail .flow-chart-card--hours-down .flow-chart-now-marker .flow-chart-now-marker__label {
+  justify-self: start;
+  display: block;
+  width: calc(var(--flow-axis-gutter) + var(--space-3) - var(--space-1));
+  margin: 0 0 0 calc(var(--flow-axis-gutter) * -1);
+  padding: 0;
+  font-size: 0;
+  line-height: 0;
+  text-align: center;
+}
+.your-day-rows--now-rail .flow-chart-now-marker__label::before {
+  content: attr(data-short-time);
+  display: block;
+  font-size: var(--text-2xs);
+  line-height: 1.5;
+}
+.your-day-rows--now-rail .flow-chart-card--hours-down .flow-chart-now-marker .flow-chart-now-marker__cap { display: none; }
+/* The hour label the pill would sit on gives way to it. */
+.your-day-rows--now-rail .flow-chart-row-label[data-near-now] .flow-chart-time-label__text { visibility: hidden; }
+

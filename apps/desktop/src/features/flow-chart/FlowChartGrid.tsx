@@ -258,6 +258,9 @@ export const FlowChartGrid = memo(function FlowChartGrid({
     const nowMarker = currentLogicalMinute !== null ? (() => {
       const style: FlowNowMarkerStyle = { "--flow-now-offset": `${(currentLogicalMinute / (HOURS.length * 60)) * 100}%` };
       const label = formatLocalizedCalendarMinuteLabel("", currentLogicalMinute, effectiveLanguage, boundaryMinutes);
+      // The bare clock time, for a rail too narrow for the full label.
+      const clockMinute = (((currentLogicalMinute + boundaryMinutes) % 1440) + 1440) % 1440;
+      const shortNow = Math.floor(clockMinute / 60) + ":" + String(clockMinute % 60).padStart(2, "0");
       const now = rowAside?.now;
       const timeLabel = t("dashboard.week.currentTime", { time: label });
       return (
@@ -265,7 +268,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
           aria-label={now?.recording === "unknown" ? `${timeLabel}. ${t("ai.recovery.recording.databaseUnavailable")}` : timeLabel}
           data-recording={now?.recording ?? undefined}>
           <span className="flow-chart-now-marker__line" aria-hidden="true" />
-          <span className="flow-chart-now-marker__label">{label}</span>
+          <span className="flow-chart-now-marker__label" data-short-time={shortNow}>{label}</span>
           <span className="flow-chart-now-marker__cap" aria-hidden="true" />
           {now?.note != null ? (
             // In the last hour and a half the note opens upward so the day's end never clips it.
@@ -285,7 +288,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
             const clockHour = clockHourForLogicalHour(hour, boundaryMinutes);
             return (
               <div className="flow-chart-row flow-chart-row--hour" key={row.startMinute} data-flow-row-start={row.startMinute}>
-                <div className="flow-chart-row-label"><span className="flow-chart-time-label__text">{railLabel(clockHour)}</span></div>
+                <div className="flow-chart-row-label" data-near-now={currentLogicalMinute !== null && Math.abs(currentLogicalMinute - row.startMinute) < 14 ? true : undefined}><span className="flow-chart-time-label__text">{railLabel(clockHour)}</span></div>
                 {row.slices.map((slice) => renderCell(Math.floor(slice.sourceMinute / 60), slice.sourceMinute % 60, slice))}
                 {rowAside ? <div className="flow-chart-row-aside">{rowAside.render?.(hour, clockHour)}</div> : null}
               </div>

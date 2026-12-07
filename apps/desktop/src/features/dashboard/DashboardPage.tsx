@@ -277,13 +277,20 @@ export function DashboardPage({
   // Review frame controls outside the app (owner review 2026-12-07): the live
   // review page posts the options; the app switches in place and reports back.
   const [previewHidePhone, setPreviewHidePhone] = useState(false);
+  // Where the now marker's time sits: in the hour rail, or at the right end
+  // (auto: the rail when there is no iPhone column to hold it).
+  const [previewNowPos, setPreviewNowPos] = useState<"auto" | "rail" | "right">(() => {
+    const param = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("calendarNow") : null;
+    return param === "rail" || param === "right" ? param : "auto";
+  });
   useEffect(() => {
     if (!import.meta.env.DEV || !PREVIEW_DAY_LAYOUT || window.parent === window) return undefined;
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; column?: boolean; phone?: boolean } | null;
+      const data = event.data as { type?: string; column?: boolean; phone?: boolean; now?: string } | null;
       if (data?.type !== "drifty-calendar-preview") return;
       if (typeof data.column === "boolean") setPreviewColumn(data.column);
       if (typeof data.phone === "boolean") setPreviewHidePhone(!data.phone);
+      if (data.now === "auto" || data.now === "rail" || data.now === "right") setPreviewNowPos(data.now);
     };
     window.addEventListener("message", onMessage);
     window.parent.postMessage({ type: "drifty-calendar-preview-ready" }, "*");
@@ -578,7 +585,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewColumn ? " your-day-rows--column" : "") + (flowPhoneTime ? "" : " your-day-rows--no-phone") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewColumn ? " your-day-rows--column" : "") + (flowPhoneTime ? "" : " your-day-rows--no-phone") + ((previewNowPos === "rail" || (previewNowPos === "auto" && !flowPhoneTime)) ? " your-day-rows--now-rail" : "") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}
