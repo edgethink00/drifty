@@ -235,18 +235,56 @@
 }
 
 /* Independent option, ?calendarColumn / C key (owner review 2026-12-07): like
-   Rize, the column holding the opened block lights faintly from the top of
-   the day to the bottom, under the cards. Mac cards light the Mac column, a
-   pinned iPhone block the iPhone column. */
-.your-day-rows--column .your-day-lane:has(.your-day-anchored-card[data-lane-selected="true"])::before,
-.your-day-rows--column .your-day-lane:has(.your-day-phone-block[data-selected="true"])::after {
+   Rize, the column holding the opened block lights from its head to the end of
+   the day. It sits under the hour lines and the cards, 4px wider than the
+   cards on each side so the head badge sits inside it like a tab. */
+.your-day-rows--column {
+  --your-day-column-tint: color-mix(in srgb, var(--text) 4%, transparent);
+  --your-day-column-pad: var(--space-1);
+}
+:root[data-theme="dark"] .your-day-rows--column { --your-day-column-tint: color-mix(in srgb, var(--text) 6%, transparent); }
+
+.your-day-rows--column .flow-chart-grid--hours-down:has(.your-day-anchored-card[data-lane-selected="true"], .your-day-phone-block[data-selected="true"])::after {
   content: "";
   position: absolute;
-  top: 0;
+  /* Up through the scroll area's top padding, to meet the head row. */
+  top: -0.375rem;
   bottom: 0;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--text) 4.5%, transparent);
+  z-index: -1;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: var(--your-day-column-tint);
   pointer-events: none;
 }
-.your-day-rows--column .your-day-lane:has(.your-day-anchored-card[data-lane-selected="true"])::before { left: calc(var(--space-1) * -1); right: calc(var(--your-day-phone-column) + var(--space-1)); }
-.your-day-rows--column .your-day-lane:has(.your-day-phone-block[data-selected="true"])::after { right: calc(var(--space-1) * -1); width: calc(var(--your-day-phone-column) + var(--space-2)); }
+.your-day-rows--column .flow-chart-grid--hours-down:has(.your-day-anchored-card[data-lane-selected="true"])::after {
+  left: calc(var(--flow-axis-gutter) + var(--space-3) - var(--your-day-column-pad));
+  /* The lane starts after the rail and its 12px gap; the iPhone column is 24% of it. */
+  right: calc((100% - var(--flow-axis-gutter) - var(--space-3)) * 0.24 + var(--space-2) - var(--your-day-column-pad));
+}
+.your-day-rows--column .flow-chart-grid--hours-down:has(.your-day-phone-block[data-selected="true"])::after {
+  right: 0;
+  width: calc((100% - var(--flow-axis-gutter) - var(--space-3)) * 0.24 + var(--your-day-column-pad));
+}
+
+/* The same column through the head row, so the badge reads as its tab. */
+.your-day-rows--column .your-day-device-heads { position: relative; }
+/* The head cell clips its content; let the tab reach the row's edges. */
+.your-day-rows--column .flow-chart-row-aside--head { overflow: visible; }
+.your-day-rows--column .flow-chart-card:has(.your-day-anchored-card[data-lane-selected="true"], .your-day-phone-block[data-selected="true"]) .your-day-device-heads::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  /* Ends where the scroll area's tint starts, so the two never overlap into a line. */
+  bottom: -1.4px;
+  z-index: -1;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--your-day-column-tint);
+  pointer-events: none;
+}
+.your-day-rows--column .flow-chart-card:has(.your-day-anchored-card[data-lane-selected="true"]) .your-day-device-heads::before {
+  left: calc(var(--your-day-column-pad) * -1);
+  right: calc(24% + var(--space-2) - var(--your-day-column-pad));
+}
+.your-day-rows--column .flow-chart-card:has(.your-day-phone-block[data-selected="true"]) .your-day-device-heads::before {
+  right: 0;
+  width: calc(24% + var(--your-day-column-pad));
+}
