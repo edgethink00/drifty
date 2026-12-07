@@ -1281,20 +1281,8 @@
   gap: var(--space-1);
 }
 
-/* ---- The standup's actions: copy and make again ----
-   Candidates (?briefActions=): beside the headline, as icons beside the close button, or as one
-   quiet line at the end of the page. While it is made again the standup stays and dims a little. */
-.sb-head__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.sb-head__actions .app-btn,
-.sb-foot .app-btn {
-  gap: var(--space-2);
-}
-
+/* ---- The standup's actions: copy and make again, as icons beside the close button ----
+   While it is made again the standup stays and dims a little. */
 /* Icons beside the close button, on its line and at its height. */
 .sb-tools {
   position: absolute;
@@ -1312,17 +1300,30 @@
   animation: action-label-spin 900ms linear infinite;
 }
 
-.sb-foot {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-4) var(--space-6);
+/* Title candidates (?briefHead=): a date beside the page title, and each column's day beside its list's title. */
+.sb-head__date {
+  margin-left: var(--space-3);
   color: var(--text-soft);
+  font-size: var(--text-md);
+  font-weight: 400;
 }
 
-.sb-foot__dot {
+.sb-pane__title--one {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Today's title lines up with yesterday's, which sits inside its pane's padding. */
+.sb[data-one-line] .sb-pane--today {
+  padding-top: var(--space-4);
+}
+
+.sb-pane__date {
+  margin-left: var(--space-1);
   color: var(--text-faint);
+  font-size: var(--text-sm);
+  font-weight: 400;
 }
 
 .sb-note {
