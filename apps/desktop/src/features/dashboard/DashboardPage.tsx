@@ -94,10 +94,6 @@ const PREVIEW_GAP_KEY = "drifty.preview.calendarGapCut";
 // the opened block lights faintly from top to bottom. C toggles it;
 // ?calendarColumn=on|off.
 const PREVIEW_COLUMN_KEY = "drifty.preview.calendarColumn";
-// ?calendarColumnTint=i1…i5: how strongly the column lights (owner review 2026-12-07).
-const PREVIEW_COLUMN_TINT = import.meta.env.DEV && typeof window !== "undefined"
-  ? new URLSearchParams(window.location.search).get("calendarColumnTint") ?? "i2"
-  : "i2";
 function initialPreviewColumn(): boolean {
   if (!import.meta.env.DEV || typeof window === "undefined") return false;
   const param = new URLSearchParams(window.location.search).get("calendarColumn");
@@ -576,7 +572,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") + (previewColumn ? " your-day-rows--column your-day-rows--column-" + PREVIEW_COLUMN_TINT : "") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") + (previewColumn ? " your-day-rows--column" : "") + (flowPhoneTime ? "" : " your-day-rows--no-phone") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}

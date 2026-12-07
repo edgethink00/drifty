@@ -239,10 +239,11 @@
    the day. It sits under the hour lines and the cards, 4px wider than the
    cards on each side so the head badge sits inside it like a tab. */
 .your-day-rows--column {
-  --your-day-column-tint: color-mix(in srgb, var(--text) 4%, transparent);
+  /* Owner decision 2026-12-07: grey 3%, a little more in dark to read the same. */
+  --your-day-column-tint: color-mix(in srgb, var(--text) 3%, transparent);
   --your-day-column-pad: var(--space-1);
 }
-:root[data-theme="dark"] .your-day-rows--column { --your-day-column-tint: color-mix(in srgb, var(--text) 6%, transparent); }
+:root[data-theme="dark"] .your-day-rows--column { --your-day-column-tint: color-mix(in srgb, var(--text) 5%, transparent); }
 
 .your-day-rows--column .flow-chart-grid--hours-down:has(.your-day-anchored-card[data-lane-selected="true"], .your-day-phone-block[data-selected="true"])::after {
   content: "";
@@ -289,15 +290,11 @@
   width: calc(24% + var(--your-day-column-pad));
 }
 
-/* How strongly the column lights, ?calendarColumnTint=i1…i5. */
-.your-day-rows--column-i1 { --your-day-column-tint: color-mix(in srgb, var(--text) 2.5%, transparent); }
-:root[data-theme="dark"] .your-day-rows--column-i1 { --your-day-column-tint: color-mix(in srgb, var(--text) 4%, transparent); }
-.your-day-rows--column-i3 { --your-day-column-tint: color-mix(in srgb, var(--text) 7%, transparent); }
-:root[data-theme="dark"] .your-day-rows--column-i3 { --your-day-column-tint: color-mix(in srgb, var(--text) 9%, transparent); }
-/* i4: the app's accent instead of grey. */
-.your-day-rows--column-i4 { --your-day-column-tint: color-mix(in srgb, var(--accent) 7%, transparent); }
-:root[data-theme="dark"] .your-day-rows--column-i4 { --your-day-column-tint: color-mix(in srgb, var(--accent) 10%, transparent); }
-/* i5: an outline instead of a fill. */
-:is(:root, :root[data-theme="dark"]) .your-day-rows--column-i5 { --your-day-column-tint: transparent; }
-.your-day-rows--column-i5 .flow-chart-grid--hours-down::after { box-shadow: inset 1px 0 0 var(--line-strong), inset -1px 0 0 var(--line-strong), inset 0 -1px 0 var(--line-strong); }
-.your-day-rows--column-i5 .your-day-device-heads::before { box-shadow: inset 1px 0 0 var(--line-strong), inset -1px 0 0 var(--line-strong), inset 0 1px 0 var(--line-strong); }
+/* Without iPhone time the Mac takes the whole timeline: no iPhone column or
+   head (owner review 2026-12-07). */
+.your-day-rows--timeline-k4.your-day-rows--no-phone { --your-day-phone-column: 0%; }
+.your-day-rows--timeline-k4.your-day-rows--no-phone .your-day-lane .your-day-anchored-card { right: 0; }
+.your-day-rows--no-phone .your-day-device-head--phone { display: none; }
+.your-day-rows--no-phone.your-day-rows--column .flow-chart-grid--hours-down:has(.your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"]))::after { right: 0; }
+.your-day-rows--no-phone.your-day-rows--column .flow-chart-card:has(.your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .your-day-device-heads::before { right: 0; }
+.your-day-rows--no-phone.your-day-rows--gap-cut .flow-chart-row--hour::before { -webkit-mask-image: none; mask-image: none; }
