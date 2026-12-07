@@ -26,8 +26,11 @@ describe("morning brief prompt", () => {
     expect(prompt).toContain("Write in Korean");
     expect(prompt).toContain("\"done\"");
     expect(prompt).not.toContain("waiting:");
-    expect(prompt).toContain("Do not make an item only to answer, approve or reply to something an agent asked.");
-    expect(prompt).toContain("Each item is a piece of work, not a message.");
+    expect(prompt).toContain("Do not make an item only to answer, approve or reply to something an agent asked");
+    expect(prompt).toContain("Each item is one piece of work, not a message");
+    expect(prompt).toContain("Every line you write must rest on facts the cited records show");
+    expect(prompt).toContain("\"left\": an agent thread says what is left");
+    expect(prompt).toContain("Activity counted as \"no agent thread\" is such work");
     expect(prompt).not.toContain("prompt:");
     expect(prompt).toContain("해요 style");
     expect(buildBriefPrompt({ language: "en", sourceDayLabel: "December 1", activityText: "", threadText: "t1" })).not.toContain("해요");
@@ -36,27 +39,60 @@ describe("morning brief prompt", () => {
     expect(prompt).toContain("t1 | Codex");
   });
 
+  it("asks from Drifty's records alone when there are no threads, with no thread kind to claim", () => {
+    const prompt = buildBriefPrompt({ language: "en", sourceDayLabel: "December 1", activityText: "c1 | 09:00–10:00 | 1h 00m | Figma | Pricing | counted: last work of the day", threadText: "" });
+    expect(prompt).toContain("There are no AI agent threads.");
+    expect(prompt).not.toContain("\"left\"");
+    expect(prompt).not.toContain("# Recent agent threads");
+    expect(prompt).toContain("never that something is left or unfinished");
+  });
+
   it("keeps only items that cite records it was given, at most six", () => {
     const threads = { t1: thread("a", [{ ts: "2026-11-30T09:00:00Z", user: "x", agent: "" }]) };
-    const contexts = { c1: { app: "Figma", site: "", title: "Pricing", seconds: 600 } };
+    const contexts = { c1: { app: "Figma", site: "", title: "Pricing", seconds: 1500, returned: true, lastAt: "2026-11-30T18:00:00" } };
     const next = [
-      { title: "Write the reminder copy", why: "The agent said it is left.", open_signal: "Left: the copy", refs: ["t1", "c1", "t9"], waiting: "" },
+      { title: "Write the reminder copy", kind: "left", why: "The agent said it is left.", signal: "Left: the copy", refs: ["t1", "c1", "t9"], waiting: "" },
       { title: "Invented work", why: "No record.", refs: ["t7"] },
       { title: "", why: "No title.", refs: ["t1"] },
-      ...Array.from({ length: 7 }, (_, i) => ({ title: "Item " + i, why: "Open.", refs: ["c1"] })),
+      ...Array.from({ length: 7 }, (_, i) => ({ title: "Item " + i, kind: "returned", why: "Back to it often.", signal: "returned to 3 times", refs: ["c1"] })),
     ];
     const standup = parseBriefAnswer(JSON.stringify({ next }), contexts, threads);
     expect(standup?.items).toHaveLength(6);
     expect(standup?.items[0]).toMatchObject({
       title: "Write the reminder copy",
+      kind: "left",
       openSignal: "Left: the copy",
       threads: [{ app: "codex", title: "Garden planner a", folder: "garden-planner", host: "local" }],
       activity: ["Pricing"],
+      screens: [{ app: "Figma", site: "", title: "Pricing", minutes: 25, lastAt: "2026-11-30T18:00:00" }],
     });
+    expect(standup?.items[1]).toMatchObject({ title: "Item 0", kind: "returned", threads: [] });
     expect(standup?.items[0]).not.toHaveProperty("waiting");
     expect(standup?.items[0]).not.toHaveProperty("prompt");
     expect(standup?.items.map((item) => item.title)).not.toContain("Invented work");
     expect(standup?.done).toEqual([]);
+  });
+
+  it("checks each kind against the cited records and drops work whose records show no kind", () => {
+    const threads = { t1: thread("a", [{ ts: "2026-11-30T09:00:00Z", user: "Ship it", agent: "Shipped." }]) };
+    const contexts = {
+      c1: { app: "Keynote", site: "", title: "Seminar deck", seconds: 3000, last: true },
+      c2: { app: "Safari", site: "news.example", title: "Morning news", seconds: 1200 },
+    };
+    const standup = parseBriefAnswer(JSON.stringify({
+      next: [
+        { title: "Rehearse the seminar", kind: "carried", why: "Worked on it last.", signal: "also 40m on 2 earlier days", refs: ["c1"] },
+        { title: "Read the news", kind: "left", why: "Opened it.", signal: "open", refs: ["c2"] },
+      ],
+      done: [
+        { title: "Release shipped", finished: true, refs: ["t1"] },
+        { title: "Seminar deck work", finished: true, refs: ["c1"] },
+      ],
+    }), contexts, threads);
+    // The deck was not counted on earlier days, but it was the day's last work.
+    expect(standup?.items.map((item) => [item.title, item.kind])).toEqual([["Rehearse the seminar", "last"]]);
+    // Only a thread can show work finished.
+    expect(standup?.done.map((entry) => [entry.title, entry.finished ?? false])).toEqual([["Release shipped", true], ["Seminar deck work", false]]);
   });
 
   it("reads what got done and what to carry on with, without a question split out", () => {

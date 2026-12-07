@@ -65,9 +65,13 @@ export type MorningBriefDialogProps = {
 export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons = {} }: MorningBriefDialogProps) {
   const reviewApps = useMemo(() => {
     const entries = [...(controller.brief?.items ?? []), ...(controller.brief?.done ?? [])];
-    return [...entries.flatMap((entry) => entry.apps ?? []), "ChatGPT", "Claude"];
+    const screens = entries.flatMap((entry) => entry.screens ?? []);
+    return {
+      apps: [...entries.flatMap((entry) => entry.apps ?? []), ...screens.map((screen) => screen.app), "ChatGPT", "Claude"],
+      sites: screens.map((screen) => screen.site).filter(Boolean),
+    };
   }, [controller.brief]);
-  const appIcons = useMemo(() => ({ ...loadedIcons, ...previewAppIcons(reviewApps) }), [loadedIcons, reviewApps]);
+  const appIcons = useMemo(() => ({ ...loadedIcons, ...previewAppIcons(reviewApps.apps, reviewApps.sites) }), [loadedIcons, reviewApps]);
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
   useModalDismiss(onClose);

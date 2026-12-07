@@ -40,11 +40,30 @@ describe("morning brief run", () => {
     expect(brief.done?.map((entry) => entry.title)).toEqual(["Watering reminders added"]);
   });
 
-  it("does not call a model when there are no recent threads", async () => {
+  it("does not call a model with neither recent threads nor yesterday's activity", async () => {
     const send = vi.fn<ChatClient["send"]>();
     const brief = await generateMorningBrief(input, { client: client(send), getTimeline: async () => [], readThreads: async () => ({ threads: [], sources: [] }) });
     expect(send).not.toHaveBeenCalled();
     expect(brief.status).toBe("no_threads");
+  });
+
+  it("makes the standup from yesterday's activity alone, reading the two days before for work that went on", async () => {
+    const send = vi.fn<ChatClient["send"]>(async (_, line) => {
+      line(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: JSON.stringify({ done: [], next: [
+        { title: "Interview notes", kind: "carried", why: "Worked on them yesterday and the day before.", signal: "also 30m on 1 earlier day", refs: ["c1"] },
+      ] }) } }));
+      line("{\"type\":\"turn.completed\"}");
+      return { code: 0, cancelled: false, stderrTail: "" };
+    });
+    const notes = (day: string): ActivitySegment => ({
+      id: day, startedAt: day + "T10:00:00", endedAt: day + "T10:30:00", durationSeconds: 1800, appName: "Notes", windowTitle: "Interview notes",
+    } as ActivitySegment);
+    const getTimeline = vi.fn(async (range: { start: string; end: string }): Promise<ActivitySegment[]> => [notes(range.start.slice(0, 10))]);
+    const brief = await generateMorningBrief(input, { client: client(send), getTimeline, readThreads: async () => ({ threads: [], sources: [] }) });
+    expect(getTimeline.mock.calls.map(([range]) => range.start.slice(0, 10))).toEqual(["2026-12-01", "2026-11-30", "2026-11-29"]);
+    expect(send.mock.calls[0][0].prompt).toContain("There are no AI agent threads.");
+    expect(send.mock.calls[0][0].prompt).toContain("counted: also 60m on 2 earlier days");
+    expect(brief.items).toMatchObject([{ title: "Interview notes", kind: "carried", threads: [], screens: [{ app: "Notes", title: "Interview notes", minutes: 30 }] }]);
   });
 
   it("names the CLI failure", async () => {

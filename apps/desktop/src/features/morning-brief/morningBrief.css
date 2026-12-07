@@ -1183,6 +1183,8 @@
 
 .sb-ribbon__chart {
   position: relative;
+  /* Room for a long first or last time ("오후 10:25") that reaches left of the hour column. */
+  margin-left: var(--space-2);
 }
 
 .sb-ribbon__ticks span {
@@ -1673,4 +1675,27 @@
 
 .sb[data-today="check"] .mb-drawer__list > li[data-feedback="done"] .mb-drawer__titles .sb-row__why {
   opacity: 0.6;
+}
+
+/* Work Drifty alone records leads with its site's icon, sat in an app-icon-sized tile. */
+.sb-lead--site {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.sb-lead--site .site-favicon {
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: var(--radius-sm);
+}
+
+/* Design review only: stepping through made briefings. */
+.sb-review-days {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }

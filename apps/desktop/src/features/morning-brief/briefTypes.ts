@@ -43,11 +43,33 @@ export type BriefItemThread = {
   readonly turnTimes?: readonly string[];
 };
 
+/**
+ * What shows a piece of work should be carried on, each resting on a different kind of fact:
+ * left, an agent thread says what is left; draft, a title Drifty recorded names it as a draft or
+ * in progress; carried, Drifty recorded time on it on earlier days too; returned, the person came
+ * back to it many times that day; last, it was the day's last work.
+ */
+export type BriefKind = "left" | "draft" | "carried" | "returned" | "last";
+
+/** A record of yesterday's activity an entry cites, with what Drifty counted for it. */
+export type BriefScreen = {
+  readonly app: string;
+  /** The site's domain when it was a browser page, else empty. */
+  readonly site: string;
+  readonly title: string;
+  readonly minutes: number;
+  /** When it was last on screen that day. */
+  readonly lastAt?: string;
+};
+
 /** One piece of work to pick up, with what showed it was left open. */
 export type BriefItem = {
   readonly title: string;
   readonly why: string;
+  /** The fact behind its kind: the thread's words for left, the counted fact otherwise. */
   readonly openSignal: string;
+  /** Lists made before 2026-12-07 have none and read as left. */
+  readonly kind?: BriefKind;
   /** Lists made before the standup carried a prompt to paste into an agent; new ones do not. */
   readonly prompt?: string;
   /** Lists made before 2026-12-06 named what the person was asked; new ones fold it into the work and leave this out. */
@@ -57,6 +79,8 @@ export type BriefItem = {
   readonly activity: readonly string[];
   /** Apps of the cited activity, for their icons. */
   readonly apps?: readonly string[];
+  /** The cited activity with its site and time. */
+  readonly screens?: readonly BriefScreen[];
 };
 
 /** Something the records show was finished or moved forward on the source day: the standup's "yesterday". */
@@ -67,6 +91,10 @@ export type BriefDone = {
   readonly activity: readonly string[];
   /** Apps of the cited activity, for their icons. */
   readonly apps?: readonly string[];
+  /** The cited activity with its site and time. */
+  readonly screens?: readonly BriefScreen[];
+  /** A cited thread shows it finished (merged, shipped, sent); Drifty's records alone never do. */
+  readonly finished?: boolean;
 };
 
 export type BriefFeedback = "useful" | "not_useful" | "done";

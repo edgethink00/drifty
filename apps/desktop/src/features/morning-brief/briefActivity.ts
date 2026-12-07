@@ -1,12 +1,28 @@
 import type { ActivitySegment } from "@drifty/domain";
 import type { BriefDayRun } from "./briefTypes";
 
-/** One activity context the model may cite as cN. */
+/** One activity context the model may cite as cN, with the facts Drifty counted for it. */
 export type BriefContext = {
   readonly app: string;
   readonly site: string;
   readonly title: string;
   readonly seconds: number;
+  /** When it was last on screen that day. */
+  readonly lastAt?: string;
+  /** Times the person came back to it after ten minutes or more away. */
+  readonly visits?: number;
+  /** Minutes on the same app, site and title over the two days before. */
+  readonly earlierMinutes?: number;
+  /** It ran into the last hour of the day's work, with ten minutes or more on it. */
+  readonly last?: boolean;
+  /** A state word its title holds (초안, draft, WIP …), when it had ten minutes or more. */
+  readonly state?: string | null;
+  /** Fifteen minutes or more yesterday and on the two days before. */
+  readonly carried?: boolean;
+  /** Back to it three times or more, twenty minutes or more in all. */
+  readonly returned?: boolean;
+  /** An agent thread the brief read is plainly about it, or it is an agent's own window. */
+  readonly covered?: boolean;
 };
 
 export type BriefActivity = {
@@ -16,12 +32,22 @@ export type BriefActivity = {
   readonly trackedSeconds: number;
 };
 
+export type BriefActivityOptions = {
+  /** The two logical days before, newest first, for work that also took time then. */
+  readonly earlier?: readonly (readonly ActivitySegment[])[];
+  /** Titles of the agent threads the brief reads, so work no thread covers can be told apart. */
+  readonly threadTitles?: readonly string[];
+};
+
 const MAX_CONTEXTS = 60;
 const MIN_CONTEXT_SECONDS = 60;
 const TITLE_CHARS = 100;
+const VISIT_GAP_MS = 10 * 60_000;
 const NOISE_APPS = new Set(["loginwindow", "Finder", "System Settings", "ScreenSaverEngine", "UserNotificationCenter", "Drifty"]);
+const AGENT_APPS = new Set(["ChatGPT", "Codex", "Claude", "Terminal", "Ghostty", "iTerm2", "Warp"]);
 const NOISE_TITLES = new Set(["new tab", "새 탭", "untitled"]);
 const BROWSER_SUFFIX = /\s+[-—–]\s+(Google Chrome|Aside|Safari|Arc|Mozilla Firefox|Microsoft Edge|Brave)$/;
+const STATE_WORDS = /(초안|작성 ?중|진행 ?중|임시 ?저장|draft|wip|in progress|to-?do)/i;
 
 function duration(seconds: number): string {
   const minutes = Math.round(seconds / 60);
@@ -39,43 +65,100 @@ function cleanTitle(app: string, title: string | null | undefined): string {
   return trimmed.length > TITLE_CHARS ? trimmed.slice(0, TITLE_CHARS - 1) + "…" : trimmed;
 }
 
+/** The context a segment belongs to, or null when it is not titled work the brief reads. */
+function contextKey(segment: ActivitySegment): { key: string; app: string; site: string; title: string } | null {
+  if (segment.durationSeconds <= 0 || segment.exclusionSource) return null;
+  if (segment.classification?.productivity === "drift") return null;
+  const app = segment.appName.trim();
+  if (!app || NOISE_APPS.has(app)) return null;
+  const title = cleanTitle(app, segment.siteTitle || segment.windowTitle);
+  if (!title) return null;
+  const site = segment.siteDomain ?? "";
+  return { key: app + "\u0000" + site + "\u0000" + title, app, site, title };
+}
+
+const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** A thread is about a context when one title starts the other, ignoring spaces and marks. */
+function coveredBy(app: string, title: string, threadKeys: readonly string[]): boolean {
+  if (AGENT_APPS.has(app)) return true;
+  const own = letters(title);
+  return own.length >= 4 && threadKeys.some((key) => own.includes(key.slice(0, 12)) || key.includes(own.slice(0, 12)));
+}
+
 /**
- * Yesterday's work as context lines: app, site and window or page title with time.
- * Drift, excluded activity and untitled windows are left out, URLs and contents are
- * never read, so this sends no more than classification already does.
+ * Yesterday's work as context lines: app, site and window or page title with time, and what
+ * Drifty counted for each (coming back to it, time on the two days before, the day's last work,
+ * a state its title names, no agent thread on it). Drift, excluded activity and untitled windows
+ * are left out; URLs and contents are never read, and the days before add only minutes for the
+ * same titles, so this sends no more than classification already does.
  */
-export function summarizeBriefActivity(segments: readonly ActivitySegment[]): BriefActivity {
-  type Group = { app: string; site: string; title: string; seconds: number; first: string; last: string; order: number };
+export function summarizeBriefActivity(segments: readonly ActivitySegment[], options: BriefActivityOptions = {}): BriefActivity {
+  type Group = { app: string; site: string; title: string; seconds: number; first: string; last: string; order: number; visits: number; lastEnd: number };
   const groups = new Map<string, Group>();
   let trackedSeconds = 0;
-  for (const segment of segments) {
-    if (segment.durationSeconds <= 0 || segment.exclusionSource) continue;
-    trackedSeconds += segment.durationSeconds;
-    if (segment.classification?.productivity === "drift") continue;
-    const app = segment.appName.trim();
-    if (!app || NOISE_APPS.has(app)) continue;
-    const title = cleanTitle(app, segment.siteTitle || segment.windowTitle);
-    if (!title) continue;
-    const site = segment.siteDomain ?? "";
-    const key = app + "\u0000" + site + "\u0000" + title;
-    const group = groups.get(key);
+  let dayEnd = 0;
+  const sorted = [...segments].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+  for (const segment of sorted) {
+    if (segment.durationSeconds > 0 && !segment.exclusionSource) trackedSeconds += segment.durationSeconds;
+    const context = contextKey(segment);
+    if (!context) continue;
+    const start = Date.parse(segment.startedAt);
+    const end = Date.parse(segment.endedAt);
+    dayEnd = Math.max(dayEnd, end);
+    const group = groups.get(context.key);
     if (group) {
       group.seconds += segment.durationSeconds;
+      if (start - group.lastEnd > VISIT_GAP_MS) group.visits += 1;
+      group.lastEnd = Math.max(group.lastEnd, end);
       if (segment.endedAt > group.last) group.last = segment.endedAt;
     } else {
-      groups.set(key, { app, site, title, seconds: segment.durationSeconds, first: segment.startedAt, last: segment.endedAt, order: groups.size });
+      groups.set(context.key, { ...context, seconds: segment.durationSeconds, first: segment.startedAt, last: segment.endedAt, order: groups.size, visits: 1, lastEnd: end });
     }
   }
-  const kept = [...groups.values()]
-    .filter((group) => group.seconds >= MIN_CONTEXT_SECONDS)
-    .sort((a, b) => b.seconds - a.seconds)
+  const earlier = new Map<string, { minutes: number; days: number }>();
+  for (const day of options.earlier ?? []) {
+    const seen = new Map<string, number>();
+    for (const segment of day) {
+      const context = contextKey(segment);
+      if (context) seen.set(context.key, (seen.get(context.key) ?? 0) + segment.durationSeconds);
+    }
+    for (const [key, seconds] of seen) {
+      const entry = earlier.get(key) ?? { minutes: 0, days: 0 };
+      earlier.set(key, { minutes: entry.minutes + Math.round(seconds / 60), days: entry.days + 1 });
+    }
+  }
+  const threadKeys = (options.threadTitles ?? []).map(letters).filter((key) => key.length >= 4);
+  const withThreads = (options.threadTitles?.length ?? 0) > 0;
+  const kept = [...groups.entries()]
+    .filter(([, group]) => group.seconds >= MIN_CONTEXT_SECONDS)
+    .sort((a, b) => b[1].seconds - a[1].seconds)
     .slice(0, MAX_CONTEXTS)
-    .sort((a, b) => a.order - b.order);
+    .sort((a, b) => a[1].order - b[1].order);
   const contexts: Record<string, BriefContext> = {};
-  const lines = kept.map((group, index) => {
+  const lines = kept.map(([key, group], index) => {
     const id = "c" + (index + 1);
-    contexts[id] = { app: group.app, site: group.site, title: group.title, seconds: group.seconds };
-    return id + " | " + clock(group.first) + "–" + clock(group.last) + " | " + duration(group.seconds) + " | " + group.app + (group.site ? " · " + group.site : "") + " | " + group.title;
+    const before = earlier.get(key);
+    const earlierMinutes = before?.minutes ?? 0;
+    const context: BriefContext = {
+      app: group.app, site: group.site, title: group.title, seconds: group.seconds, lastAt: group.last,
+      visits: group.visits,
+      earlierMinutes,
+      last: group.lastEnd >= dayEnd - 60 * 60_000 && group.seconds >= 10 * 60,
+      state: group.seconds >= 10 * 60 ? (group.title.match(STATE_WORDS) ?? [])[0] ?? null : null,
+      carried: earlierMinutes >= 15 && group.seconds >= 15 * 60,
+      returned: group.visits >= 3 && group.seconds >= 20 * 60,
+      covered: withThreads && coveredBy(group.app, group.title, threadKeys),
+    };
+    contexts[id] = context;
+    const counted: string[] = [];
+    if (context.returned) counted.push("returned to " + group.visits + " times");
+    if (context.carried) counted.push("also " + earlierMinutes + "m on " + before?.days + " earlier day" + (before?.days === 1 ? "" : "s"));
+    if (context.last) counted.push("last work of the day");
+    if (context.state) counted.push("title says " + context.state);
+    if (withThreads && !context.covered && group.seconds >= 10 * 60) counted.push("no agent thread");
+    return id + " | " + clock(group.first) + "–" + clock(group.last) + " | " + duration(group.seconds) + " | " + group.app + (group.site ? " · " + group.site : "") + " | " + group.title
+      + (counted.length > 0 ? " | counted: " + counted.join("; ") : "");
   });
   return { text: lines.join("\n"), contexts, trackedSeconds };
 }

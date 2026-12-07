@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
  * `window.__driftyBriefReview.set("briefFit", "fill")` inside the preview's frame. Elsewhere every
  * value is null.
  */
-export type BriefReviewKey = "briefFit" | "briefIcon" | "briefToday" | "briefData";
+export type BriefReviewKey = "briefFit" | "briefIcon" | "briefToday" | "briefData" | "briefDays";
 
 const changed: Partial<Record<BriefReviewKey, string | null>> = {};
 const listeners = new Set<() => void>();
@@ -18,7 +18,8 @@ export function briefReviewValue(key: BriefReviewKey): string | null {
   return new URLSearchParams(window.location.search).get(key);
 }
 
-function setBriefReviewValue(key: BriefReviewKey, value: string | null): void {
+export function setBriefReviewValue(key: BriefReviewKey, value: string | null): void {
+  if (!import.meta.env.DEV) return;
   changed[key] = value;
   listeners.forEach((listener) => listener());
 }

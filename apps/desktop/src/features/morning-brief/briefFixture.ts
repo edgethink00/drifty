@@ -72,15 +72,20 @@ export function previewBriefDay(today: string, sourceDay: string, language: stri
 const PREVIEW_APPS: readonly (readonly string[])[] = [["Google Chrome", "Visual Studio Code"], ["Safari"], ["Firefox", "Mail"]];
 
 /**
- * Real app icons for design review only: on the dev server, ?briefIcons=<folder URL>
- * points at <app-name>.png files. The app itself shows the icons it already loaded.
+ * Real app and site icons for design review only: on the dev server, ?briefIcons=<folder URL>
+ * points at <app-name>.png and site-<domain>.png files, the site ones under "site:<domain>". The
+ * app itself shows the icons it already loaded and the site icons it cached.
  */
-export function previewAppIcons(extraApps: readonly string[] = []): Readonly<Record<string, string>> {
+export function previewAppIcons(extraApps: readonly string[] = [], sites: readonly string[] = []): Readonly<Record<string, string>> {
   if (typeof window === "undefined" || !import.meta.env.DEV) return {};
   const base = new URLSearchParams(window.location.search).get("briefIcons");
   if (!base) return {};
+  const folder = base.replace(/\/?$/, "/");
   const apps = [...new Set([...PREVIEW_APPS.flat(), ...extraApps])];
-  return Object.fromEntries(apps.map((app) => [app, base.replace(/\/?$/, "/") + app.toLowerCase().replace(/\s+/g, "-") + ".png"]));
+  return {
+    ...Object.fromEntries(apps.map((app) => [app, folder + app.toLowerCase().replace(/\s+/g, "-") + ".png"])),
+    ...Object.fromEntries([...new Set(sites)].map((site) => ["site:" + site, folder + "site-" + site + ".png"])),
+  };
 }
 
 /** Where each preview thread last moved on the source day, and its apps. */

@@ -54,20 +54,28 @@ function randomId(): string {
   return "brief-" + (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : String(Date.now()));
 }
 
-/** Makes today's list: reads yesterday and the recent threads, asks the person's CLI once. */
+/**
+ * Makes today's list: reads yesterday's activity (with the two days before, for work that went on
+ * across days) and the recent threads, and asks the person's CLI once. Activity alone is enough:
+ * work done without an agent rests on what Drifty recorded.
+ */
 export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunDeps): Promise<BriefDay> {
   const now = deps.now ?? (() => new Date());
   const sourceDay = shiftIsoDate(input.today, -1);
   const sinceMs = logicalDayStartMs(shiftIsoDate(input.today, -BRIEF_LOOKBACK_DAYS), input.startOfDayMinutes);
-  const [segments, allThreads] = await Promise.all([
-    deps.getTimeline(getLogicalDayRange(sourceDay, sourceDay, input.startOfDayMinutes)).catch(() => [] as readonly ActivitySegment[]),
+  const timeline = (day: string) => deps.getTimeline(getLogicalDayRange(day, day, input.startOfDayMinutes)).catch(() => [] as readonly ActivitySegment[]);
+  const [segments, allThreads, dayBefore, twoDaysBefore] = await Promise.all([
+    timeline(sourceDay),
     deps.readThreads(sinceMs, input.sshHosts),
+    timeline(shiftIsoDate(sourceDay, -1)),
+    timeline(shiftIsoDate(sourceDay, -2)),
   ]);
   const threadResult = input.apps
     ? { ...allThreads, threads: allThreads.threads.filter((thread) => input.apps?.includes(thread.app)) }
     : allThreads;
   const failedHosts = threadResult.sources.filter((source) => !source.ok).map((source) => source.host);
-  const activity = summarizeBriefActivity(segments);
+  const block = buildThreadBlock(threadResult.threads);
+  const activity = summarizeBriefActivity(segments, { earlier: [dayBefore, twoDaysBefore], threadTitles: Object.values(block.index).map((thread) => thread.title) });
   const base = {
     day: input.today,
     sourceDay,
@@ -80,10 +88,9 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
     feedback: {},
     seenAt: null,
   } as const;
-  if (threadResult.threads.length === 0) {
+  if (threadResult.threads.length === 0 && !base.hasActivity) {
     return { ...base, generatedAt: now().toISOString(), status: "no_threads", items: [] };
   }
-  const block = buildThreadBlock(threadResult.threads);
   const prompt = buildBriefPrompt({ language: input.language, sourceDayLabel: input.sourceDayLabel, activityText: activity.text, threadText: block.text });
   const defaults = CHAT_CLI_DEFAULTS[input.provider];
   const requestId = (deps.requestId ?? randomId)();

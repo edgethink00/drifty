@@ -2,7 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { IVORY_CAT_STYLE } from "../onboarding/components/GuideCatTile";
 import { PetModeCat } from "../pet-mode/PetModeCat";
 import { useLocalization } from "../localization/LocalizationContext";
-import type { BriefFeedback, BriefItem, BriefItemThread } from "./briefTypes";
+import { formatLocalizedShortDurationFromSeconds } from "../../lib/formatting";
+import { screenPlace } from "./briefSources";
+import type { BriefFeedback, BriefItem, BriefItemThread, BriefKind } from "./briefTypes";
 
 export const PROVIDER_NAMES = { codex: "Codex", claude: "Claude Code" } as const;
 
@@ -62,14 +64,24 @@ export function useCopy(onCopied: () => void) {
 }
 
 /** What showed the work was left open: the words, the agent's last answer, and where it came from. */
+/** What the fact behind an item is called: what is left for a thread's word, else what Drifty counted. */
+const KIND_LABELS = {
+  left: "brief.openSignal",
+  draft: "brief.kind.draft",
+  carried: "brief.kind.carried",
+  returned: "brief.kind.returned",
+  last: "brief.kind.last",
+} as const satisfies Record<BriefKind, string>;
+
 export function Evidence({ item }: { readonly item: BriefItem }) {
-  const { t } = useLocalization();
+  const { effectiveLanguage, t } = useLocalization();
   const said = item.threads.find((thread) => thread.lastAgent);
+  const screens = item.screens;
   return (
     <div className="morning-brief__evidence">
       {item.openSignal ? (
         <div className="morning-brief__evidence-block">
-          <p className="morning-brief__label">{t("brief.openSignal")}</p>
+          <p className="morning-brief__label">{t(KIND_LABELS[item.kind ?? "left"])}</p>
           <p className="morning-brief__quote">{item.openSignal}</p>
         </div>
       ) : null}
@@ -84,7 +96,13 @@ export function Evidence({ item }: { readonly item: BriefItem }) {
           <p className="morning-brief__label">{t("brief.detail.sources")}</p>
           <div className="morning-brief__sources">
             {item.threads.map((thread, index) => <SourceChip key={"t" + index} thread={thread} />)}
-            {item.activity.map((title, index) => (
+            {screens ? screens.map((screen, index) => (
+              <span key={"c" + index} className="morning-brief__source">
+                <span className="morning-brief__source-screen" aria-hidden="true" />
+                <span className="morning-brief__source-title">{screen.title}</span>
+                <span className="morning-brief__source-meta">{screenPlace(screen, t("brief.site.local")).label} · {formatLocalizedShortDurationFromSeconds(screen.minutes * 60, effectiveLanguage)}</span>
+              </span>
+            )) : item.activity.map((title, index) => (
               <span key={"c" + index} className="morning-brief__source">
                 <span className="morning-brief__source-screen" aria-hidden="true" />
                 <span className="morning-brief__source-title">{title}</span>

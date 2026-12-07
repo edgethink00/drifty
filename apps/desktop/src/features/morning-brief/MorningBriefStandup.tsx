@@ -1,14 +1,16 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { shiftIsoDate } from "@drifty/domain";
 import { AppGlyph } from "../../components/AppGlyph";
+import { SiteFavicon } from "../../components/SiteFavicon";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { Evidence, FeedbackButtons, PROVIDER_NAMES, useCopy } from "./MorningBriefParts";
 import { standupParts, standupText, type PlacedItem } from "./briefStandup";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
-import { useBriefReviewValue, type BriefReviewKey } from "./briefReview";
-import type { BriefDay, BriefDone, BriefItemThread } from "./briefTypes";
+import { setBriefReviewValue, useBriefReviewValue, type BriefReviewKey } from "./briefReview";
+import { lastOnScreen, screenPlace } from "./briefSources";
+import type { BriefDay, BriefDone, BriefItemThread, BriefScreen } from "./briefTypes";
 import "../../components/action-label.css";
 
 /** App icons the dashboard already loaded, keyed by bundle id or app name. */
@@ -137,6 +139,40 @@ function stopOf(threads: readonly BriefItemThread[], brief: BriefDay): string | 
     .pop();
 }
 
+type Cited = { readonly threads: readonly BriefItemThread[]; readonly screens?: readonly BriefScreen[] };
+
+/**
+ * When an entry's work stopped within the recorded day: its threads' last turn that day, or, for
+ * work Drifty alone records, when its activity was last on screen.
+ */
+function entryStop(entry: Cited, brief: BriefDay): string | undefined {
+  const byThread = stopOf(entry.threads, brief);
+  if (byThread) return byThread;
+  const at = lastOnScreen(entry.screens);
+  if (!at) return undefined;
+  const minute = dayClock(brief.sourceDay)(at);
+  const [from, to] = dayWindow(brief);
+  if (minute >= from && minute <= to) return at;
+  // A record that ran a little past the day's end stops there, as the ribbon's last time does.
+  const end = 24 * 60 + (brief.dayStartMinutes ?? 240);
+  if (minute > to && minute <= end + 90 && to >= end - 90) {
+    const [year, month, date] = brief.sourceDay.split("-").map(Number);
+    return new Date(year, month - 1, date, 0, Math.min(to, end)).toISOString();
+  }
+  return undefined;
+}
+
+/** Where an entry's work happened: its thread's folder, else the site or app it was on screen in. */
+function usePlace() {
+  const { t } = useLocalization();
+  return (entry: Cited): string | undefined => {
+    const folder = entry.threads[0]?.folder;
+    if (folder) return folder;
+    const screen = [...(entry.screens ?? [])].sort((a, b) => b.minutes - a.minutes)[0];
+    return screen ? screenPlace(screen, t("brief.site.local")).label : undefined;
+  };
+}
+
 function useLocale() {
   const { effectiveLanguage } = useLocalization();
   return DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
@@ -164,8 +200,18 @@ function leadApp(apps: readonly string[] | undefined, threads: readonly BriefIte
   return apps?.[0] ?? agentApp(threads[0], icons);
 }
 
-function Lead({ apps, threads, icons }: { readonly apps?: readonly string[]; readonly threads: readonly BriefItemThread[]; readonly icons: AppIconLookup }) {
-  const app = leadApp(apps, threads, icons);
+/** The entry's first cited record: a site's icon for a page in a browser, else its app's icon. */
+function Lead({ apps, threads, screens, icons }: { readonly apps?: readonly string[]; readonly threads: readonly BriefItemThread[]; readonly screens?: readonly BriefScreen[]; readonly icons: AppIconLookup }) {
+  const first = screens?.[0];
+  const site = first ? screenPlace(first, "").domain : null;
+  if (site) {
+    return (
+      <span className="mb-app sb-lead sb-lead--site" data-size="sm" title={site}>
+        <SiteFavicon domain={site} size={16} iconSrc={icons["site:" + site] ?? null} />
+      </span>
+    );
+  }
+  const app = first?.app ?? leadApp(apps, threads, icons);
   if (!app) return <span className="sb-lead sb-lead--none" aria-hidden="true" />;
   return <span className="mb-app sb-lead" data-size="sm" title={app}><AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" /></span>;
 }
@@ -229,7 +275,55 @@ function StandupHeader({ morning }: { readonly morning: string }) {
       <div className="morning-brief__hero-text">
         <h2 className="morning-brief__headline">{t("brief.header.title", { date: briefDayLabel(morning, effectiveLanguage) })}</h2>
       </div>
+      <ReviewDaySteps />
     </header>
+  );
+}
+
+type ReviewDay = { readonly day: string; readonly url: string };
+
+/**
+ * Design review only (dev server): steps through made briefings listed at ?briefDays=<manifest
+ * URL>, each { day, url } of a BriefDay JSON, by these arrows or the ← and → keys. Not the
+ * product's day navigation, which is parked.
+ */
+function ReviewDaySteps() {
+  const manifest = useBriefReviewValue("briefDays");
+  const current = useBriefReviewValue("briefData");
+  const [days, setDays] = useState<readonly ReviewDay[]>([]);
+  useEffect(() => {
+    if (!manifest) return;
+    let live = true;
+    void fetch(manifest).then((response) => response.json() as Promise<ReviewDay[]>).then((listed) => {
+      if (live) setDays(listed.map((entry) => ({ day: entry.day, url: new URL(entry.url, manifest).href })));
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [manifest]);
+  const index = days.findIndex((entry) => entry.url === current);
+  const go = (step: number) => {
+    const next = days[index + step];
+    if (next) setBriefReviewValue("briefData", next.url);
+  };
+  const goRef = useRef(go);
+  goRef.current = go;
+  useEffect(() => {
+    if (days.length === 0) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement | null)?.closest?.("input, textarea")) return;
+      if (event.key === "ArrowLeft") goRef.current(-1);
+      if (event.key === "ArrowRight") goRef.current(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [days.length]);
+  if (days.length === 0 || index < 0) return null;
+  const arrow = (d: string) => <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+  return (
+    <div className="sb-review-days" role="group" aria-label="Review days">
+      <button type="button" className={FOOT_CLASS} disabled={index <= 0} onClick={() => go(-1)} aria-label="Earlier day">{arrow("m15 6-6 6 6 6")}</button>
+      <span>{index + 1} / {days.length}</span>
+      <button type="button" className={FOOT_CLASS} disabled={index >= days.length - 1} onClick={() => go(1)} aria-label="Later day">{arrow("m9 6 6 6-6 6")}</button>
+    </div>
   );
 }
 
@@ -265,7 +359,7 @@ function DoneList({ brief, done, compact = false }: { readonly brief: BriefDay; 
   return (
     <ul className={"sb-done" + (compact ? " sb-done--compact" : "")}>
       {done.map((entry, index) => {
-        const time = clock(stopOf(entry.threads, brief));
+        const time = clock(entryStop(entry, brief));
         return (
           <li key={index}>
             <CheckGlyph />
@@ -293,9 +387,10 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
   const c = useStandupCopy();
   const clock = useClock();
   const { item, position } = entry;
-  const time = clock(stopOf(item.threads, brief));
+  const place = usePlace();
+  const time = clock(entryStop(item, brief));
   // Grouped by folder, the group already names it.
-  const folder = today === "folders" ? undefined : item.threads[0]?.folder;
+  const folder = today === "folders" ? undefined : place(item);
   const lead = (today === "first" || today === "firstNext") && first;
   const showNext = Boolean(item.openSignal) && (today === "next" || today === "firstNext" || lead);
   const feedback = brief.feedback[String(position)];
@@ -321,7 +416,7 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
         </button>
       ) : null}
       <button type="button" className={"mb-drawer__row" + (first ? " morning-brief__initial" : "")} aria-expanded={open} onClick={onToggle}>
-        {iconAt === "lead" ? <Lead apps={item.apps} threads={item.threads} icons={icons} /> : null}
+        {iconAt === "lead" ? <Lead apps={item.apps} threads={item.threads} screens={item.screens} icons={icons} /> : null}
         {iconAt === "small" ? <span className="sb-lead-small">{icon}</span> : null}
         <span className="mb-drawer__titles">
           {lead ? <em className="sb-row__kicker">{c.first}</em> : null}
@@ -393,7 +488,7 @@ function DayRibbon({ brief, done, size = RIBBON_HEIGHT }: { readonly brief: Brie
     const next = labels.current.slice(0, done.length).map((label) => label?.offsetHeight ?? RIBBON_LABEL_GUESS);
     if (next.some((value, index) => value !== heights[index])) setHeights(next);
   }, [done, heights]);
-  const stops = done.map((entry) => ({ entry, at: stopOf(entry.threads, brief) }));
+  const stops = done.map((entry) => ({ entry, at: entryStop(entry, brief) }));
   const timed = stops.filter((stop): stop is { entry: BriefDone; at: string } => Boolean(stop.at)).map((stop) => ({ ...stop, minute: minute(stop.at) }));
   const untimed = stops.filter((stop) => !stop.at);
   const minutes = [...runs.flatMap((run) => [run.from, run.to]), ...timed.map((stop) => stop.minute)];
