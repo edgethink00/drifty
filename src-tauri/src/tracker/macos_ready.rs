@@ -24,6 +24,8 @@ struct Ready {
     birth: u64,
     parent_pid: u32,
     parent_birth: u64,
+    #[serde(default)]
+    onedir: bool,
     fingerprint: String,
     start_token: Option<String>,
     database_path: PathBuf,
@@ -204,11 +206,22 @@ fn verified(
     {
         return false;
     }
-    if native_identity(ready.pid).ok() != Some((ready.birth, ready.parent_pid))
-        || native_identity(ready.parent_pid)
-            .ok()
-            .map(|(birth, _)| birth)
-            != Some(ready.parent_birth)
+    let Ok((birth, parent)) = native_identity(ready.pid) else {
+        return false;
+    };
+    let adopted_onedir = ready.onedir
+        && parent == 1
+        && ready.parent_pid != 1
+        && executable
+            .parent()
+            .and_then(Path::parent)
+            .is_some_and(|contents| contents.join("Frameworks/Python3").is_file());
+    if birth != ready.birth {
+        return false;
+    }
+    if !adopted_onedir
+        && (parent != ready.parent_pid
+            || native_identity(parent).ok().map(|(birth, _)| birth) != Some(ready.parent_birth))
     {
         return false;
     }
@@ -218,7 +231,8 @@ fn verified(
                 && pending.start_token == *token
                 && pending.fingerprint == fingerprint
                 && ((pending.pid, pending.birth) == (ready.pid, ready.birth)
-                    || (pending.pid, pending.birth) == (ready.parent_pid, ready.parent_birth)) => {}
+                    || (!adopted_onedir
+                        && (pending.pid, pending.birth) == (ready.parent_pid, ready.parent_birth))) => {}
         (None, None) => {} // A directly launched standalone daemon has no Start token.
         _ => return false,
     }
@@ -236,12 +250,14 @@ fn verified(
         return false;
     }
     // Only this worker's verified, same-command parent can be a onefile supervisor.
-    matching.retain(|(pid, command)| {
-        *pid != ready.parent_pid || Some(command.as_str()) != child_command
-    });
+    if !ready.onedir {
+        matching.retain(|(pid, command)| {
+            *pid != ready.parent_pid || Some(command.as_str()) != child_command
+        });
+    }
     matching.len() == 1
         && matching[0].0 == ready.pid
-        && native_identity(ready.pid).ok() == Some((ready.birth, ready.parent_pid))
+        && native_identity(ready.pid).ok() == Some((ready.birth, parent))
 }
 
 fn poll<F: FnMut() -> bool>(
@@ -414,6 +430,7 @@ mod tests {
                 birth: 222,
                 parent_pid: 2001,
                 parent_birth: 111,
+                onedir: false,
                 fingerprint: "a".repeat(64),
                 start_token: Some("b".repeat(32)),
                 database_path: PathBuf::from("/task/tracker.sqlite3"),
@@ -541,6 +558,40 @@ mod tests {
             command("/App/drifty-tracker", "/other/tracker.sqlite3"),
         ));
         assert!(check(&value, &pair));
+    }
+
+    #[test]
+    fn launchd_adoption_requires_onedir_and_the_same_worker_generation() {
+        let bundle = tempfile::tempdir().unwrap();
+        let contents = bundle.path().join("Contents");
+        let frameworks = contents.join("Frameworks");
+        std::fs::create_dir_all(&frameworks).unwrap();
+        std::fs::write(frameworks.join("Python3"), []).unwrap();
+        let exe = contents.join("MacOS/drifty-tracker");
+        let db = Path::new("/task/tracker.sqlite3");
+        let processes = [(2002, command(exe.to_str().unwrap(), db.to_str().unwrap()))];
+        let check_adoption = |snapshot, birth, parent, processes: &[(u32, String)]| {
+            verified(snapshot, &exe, db, db, &"a".repeat(64), processes, |pid| {
+                if pid == 2002 {
+                    Ok((birth, parent))
+                } else {
+                    Err(failure("not live"))
+                }
+            })
+        };
+        let mut value = snapshot();
+        assert!(!check_adoption(&value, 222, 1, &processes));
+        value.ready.onedir = true;
+        assert!(check_adoption(&value, 222, 1, &processes));
+        assert!(!check_adoption(&value, 223, 1, &processes));
+        assert!(!check_adoption(&value, 222, 3001, &processes));
+        let mut duplicates = processes.to_vec();
+        duplicates.push((2001, processes[0].1.clone()));
+        assert!(!check_adoption(&value, 222, 1, &duplicates));
+        let pending = value.pending.as_mut().unwrap();
+        pending.pid = 2001;
+        pending.birth = 111;
+        assert!(!check_adoption(&value, 222, 1, &processes));
     }
 
     #[test]
