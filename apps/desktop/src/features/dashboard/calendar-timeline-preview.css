@@ -317,6 +317,15 @@
 .your-day-device-head--computers > .your-day-device-glyph:not(:first-child) { margin-left: var(--space-2); }
 .your-day-device-mark { display: inline-flex; flex: none; align-items: center; color: var(--text-soft); }
 .your-day-device-mark__glyph { width: 12px; height: 12px; }
+/* By name: only a card from another computer says which, in the card's own
+   chip (the "Naming" chip's shape) before its length; this computer's cards
+   stay as they are. */
+.your-day-device-tag {
+  max-width: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* A lane per computer: the computers share what the iPhone column leaves,
    side by side, each under its own head. */
@@ -325,11 +334,11 @@
 .your-day-rows--split {
   --your-day-computer-column: calc((100% - var(--your-day-phone-column) - var(--your-day-phone-gap) - var(--space-2)) / 2);
 }
-.your-day-rows--timeline-k4.your-day-rows--split .your-day-lane.your-day-lane--slot-mac .your-day-anchored-card {
+.your-day-rows--timeline-k4.your-day-rows--split .your-day-lane.your-day-lane--slot-local .your-day-anchored-card {
   left: 0;
   right: calc(100% - var(--your-day-computer-column));
 }
-.your-day-rows--timeline-k4.your-day-rows--split .your-day-lane.your-day-lane--slot-windows .your-day-anchored-card {
+.your-day-rows--timeline-k4.your-day-rows--split .your-day-lane.your-day-lane--slot-second .your-day-anchored-card {
   left: calc(var(--your-day-computer-column) + var(--space-2));
   right: calc(var(--your-day-phone-column) + var(--your-day-phone-gap));
 }
@@ -348,18 +357,18 @@
   --your-day-column-win-right: calc(var(--flow-axis-gutter) + var(--space-3) + var(--your-day-split-col) * 2 + var(--space-2) + var(--your-day-column-pad));
 }
 .your-day-rows--split.your-day-rows--column.your-day-rows--no-phone .flow-chart-scroll-area { --your-day-split-phone: 0px; }
-.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-mac .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .flow-chart-scroll-area {
+.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-local .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .flow-chart-scroll-area {
   background: linear-gradient(to right, transparent var(--your-day-column-mac-left), var(--your-day-column-tint) var(--your-day-column-mac-left), var(--your-day-column-tint) var(--your-day-column-mac-right), transparent var(--your-day-column-mac-right));
 }
-.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-windows .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .flow-chart-scroll-area {
+.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-second .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .flow-chart-scroll-area {
   background: linear-gradient(to right, transparent var(--your-day-column-win-left), var(--your-day-column-tint) var(--your-day-column-win-left), var(--your-day-column-tint) var(--your-day-column-win-right), transparent var(--your-day-column-win-right));
 }
 .your-day-rows--split.your-day-rows--no-phone.your-day-rows--column .your-day-device-heads::before { display: block; }
-.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-mac .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .your-day-device-heads::before {
+.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-local .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .your-day-device-heads::before {
   left: calc(var(--your-day-column-pad) * -1);
   right: calc(100% - var(--your-day-computer-column) - var(--your-day-column-pad));
 }
-.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-windows .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .your-day-device-heads::before {
+.your-day-rows--split.your-day-rows--column .flow-chart-card:has(.your-day-lane--slot-second .your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .your-day-device-heads::before {
   left: calc(var(--your-day-computer-column) + var(--space-2) - var(--your-day-column-pad));
   right: calc(var(--your-day-phone-column) + var(--your-day-phone-gap) - var(--your-day-column-pad));
 }

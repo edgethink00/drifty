@@ -45,7 +45,7 @@ import type { GoogleCalendarWeekEvent } from "../calendar/googleCalendarWeek";
 import type { GoogleCalendarWeekStatus } from "../calendar/useGoogleCalendarWeek";
 import type { IndividualPricingQuote } from "../billing/individualPricing";
 import type { CategoryEditorTarget } from "../categories/categoryEditorModel";
-import { YourDayCardLane, YourDayLaneTitle, type YourDayLaneSource } from "./YourDayCardLane";
+import { YourDayCardLane, YourDayLaneTitle, type PreviewComputer, type YourDayLaneSource } from "./YourDayCardLane";
 import { PreviewDeviceGlyph, type PreviewDeviceKind } from "./previewDeviceGlyph";
 import { logicalMinuteOfDay } from "@drifty/domain";
 import { YourDayUsageSummary } from "./YourDayUsageSummary";
@@ -107,17 +107,23 @@ function initialPreviewColumn(): boolean {
   if (param) return param === "on";
   try { return window.localStorage.getItem(PREVIEW_COLUMN_KEY) === "1"; } catch { return false; }
 }
-const PREVIEW_DEVICE_NAMES = { mac: "Mac", windows: "Windows", phone: "iPhone" } as const;
+/** Preview: the second computer is a Windows PC or another Mac; the computers go by their own names. */
+type PreviewSecondComputer = "windows" | "mac";
+const PREVIEW_COMPUTER_NAMES: Record<PreviewSecondComputer, Record<PreviewComputer, string>> = {
+  windows: { local: "MacBook Air", second: "Windows PC" },
+  mac: { local: "MacBook Air", second: "Mac mini" },
+};
+const PREVIEW_COMPUTER_GLYPHS: Record<PreviewComputer, PreviewDeviceKind> = { local: "laptop", second: "desktop" };
 /** Preview: one device column's head, its icon and name. */
-function PreviewDeviceHead({ kind }: { readonly kind: PreviewDeviceKind }) {
-  return <span className={"your-day-device-head your-day-device-head--" + kind}><PreviewDeviceGlyph kind={kind} /><span>{PREVIEW_DEVICE_NAMES[kind]}</span></span>;
+function PreviewDeviceHead({ kind, name }: { readonly kind: PreviewDeviceKind; readonly name: string }) {
+  return <span className={"your-day-device-head your-day-device-head--" + kind}><PreviewDeviceGlyph kind={kind} /><span>{name}</span></span>;
 }
 /** Preview: one lane holding every computer names them all, so the marks on its cards read. */
-function PreviewComputersHead() {
+function PreviewComputersHead({ names }: { readonly names: Record<PreviewComputer, string> }) {
   return (
     <span className="your-day-device-head your-day-device-head--computers">
-      <PreviewDeviceGlyph kind="mac" /><span>Mac</span>
-      <PreviewDeviceGlyph kind="windows" /><span>Windows</span>
+      <PreviewDeviceGlyph kind="laptop" /><span>{names.local}</span>
+      <PreviewDeviceGlyph kind="desktop" /><span>{names.second}</span>
     </span>
   );
 }
@@ -316,18 +322,22 @@ export function DashboardPage({
     return value === "flow" || value === "ghost" ? value : "calendar";
   });
   const [previewConnect, setPreviewConnect] = useState(() => previewParam("calendarConnect") === "on");
-  const [previewComputers, setPreviewComputers] = useState(() => (previewParam("calendarComputers") === "2" ? 2 : 1));
+  const [previewComputers, setPreviewComputers] = useState(() => (previewParam("calendarComputers") === "2" || previewParam("calendarComputers") === "mac2" ? 2 : 1));
+  const [previewSecond, setPreviewSecond] = useState<PreviewSecondComputer>(() => (previewParam("calendarComputers") === "mac2" ? "mac" : "windows"));
+  const [previewMarkStyle, setPreviewMarkStyle] = useState<"icon" | "name">(() => (previewParam("calendarMarks") === "icon" ? "icon" : "name"));
   const [previewSplitLanes, setPreviewSplitLanes] = useState(() => previewParam("calendarLanes") === "split");
   useEffect(() => {
     if (!import.meta.env.DEV || !PREVIEW_DAY_LAYOUT || window.parent === window) return undefined;
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; column?: boolean; phone?: boolean; noPhone?: string; connect?: boolean; computers?: number; lanes?: string } | null;
+      const data = event.data as { type?: string; column?: boolean; phone?: boolean; noPhone?: string; connect?: boolean; computers?: number; second?: string; marks?: string; lanes?: string } | null;
       if (data?.type !== "drifty-calendar-preview") return;
       if (typeof data.column === "boolean") setPreviewColumn(data.column);
       if (typeof data.phone === "boolean") setPreviewHidePhone(!data.phone);
       if (data.noPhone === "flow" || data.noPhone === "calendar" || data.noPhone === "ghost") setPreviewNoPhone(data.noPhone);
       if (typeof data.connect === "boolean") setPreviewConnect(data.connect);
       if (data.computers === 1 || data.computers === 2) setPreviewComputers(data.computers);
+      if (data.second === "windows" || data.second === "mac") setPreviewSecond(data.second);
+      if (data.marks === "icon" || data.marks === "name") setPreviewMarkStyle(data.marks);
       if (data.lanes === "merged" || data.lanes === "split") setPreviewSplitLanes(data.lanes === "split");
     };
     window.addEventListener("message", onMessage);
@@ -409,10 +419,10 @@ export function DashboardPage({
   const splitLanes = deviceColumns && previewComputers === 2 && previewSplitLanes;
   const phoneConnectChip = Boolean(PREVIEW_DAY_LAYOUT) && previewHidePhone && previewConnect && !phoneGhost;
   const laneSegments = useMemo(() => (import.meta.env.DEV && PREVIEW_DAY_LAYOUT && previewComputers === 2
-    ? dashboardSegments.map((segment) => (previewOnSecondComputer(segment) ? { ...segment, deviceId: "preview-windows" } : segment))
+    ? dashboardSegments.map((segment) => (previewOnSecondComputer(segment) ? { ...segment, deviceId: "preview-second" } : segment))
     : dashboardSegments), [dashboardSegments, previewComputers]);
   const laneDeviceMarks = useMemo(() => (previewComputers === 2
-    ? new Map(laneSegments.map((segment) => [segment.id, segment.deviceId === "preview-windows" ? "windows" : "mac"] as const))
+    ? new Map(laneSegments.map((segment) => [segment.id, segment.deviceId === "preview-second" ? "second" : "local"] as const))
     : undefined), [laneSegments, previewComputers]);
   const hasMeasuredActivity = totalSeconds > 0 || hasTimelineData || isDashboardReplayActive;
   const logicalToday = logicalTodayIsoDate(startOfDayMinutes);
@@ -490,12 +500,14 @@ export function DashboardPage({
     projectLegend,
     revealSegmentId,
   };
-  const phoneHead = flowPhoneTime ? <PreviewDeviceHead kind="phone" /> : phoneGhost ? <PreviewPhoneConnect placement="head" /> : null;
+  const computerNames = PREVIEW_COMPUTER_NAMES[previewSecond];
+  const laneDeviceMark = { style: previewMarkStyle, glyph: PREVIEW_COMPUTER_GLYPHS, name: computerNames };
+  const phoneHead = flowPhoneTime ? <PreviewDeviceHead kind="phone" name="iPhone" /> : phoneGhost ? <PreviewPhoneConnect placement="head" /> : null;
   const yourDayRowAside: FlowChartRowAside | undefined = yourDayRows ? {
     header: deviceColumns ? (
       <span className="your-day-device-heads">
-        {splitLanes ? <><PreviewDeviceHead kind="mac" /><PreviewDeviceHead kind="windows" /></>
-          : previewComputers === 2 ? <PreviewComputersHead /> : <PreviewDeviceHead kind="mac" />}
+        {splitLanes ? <><PreviewDeviceHead kind="laptop" name={computerNames.local} /><PreviewDeviceHead kind="desktop" name={computerNames.second} /></>
+          : previewComputers === 2 ? <PreviewComputersHead names={computerNames} /> : <PreviewDeviceHead kind="laptop" name="Mac" />}
         {phoneHead}
       </span>
     ) : <YourDayLaneTitle />,
@@ -508,7 +520,7 @@ export function DashboardPage({
           phoneCellsByMinute={phoneCellsByMinute}
           onOpenMinute={openYourDayMinute}
           phoneColumn
-          slot="mac"
+          slot="local"
           deviceMarks={laneDeviceMarks}
         />
         <YourDayCardLane
@@ -516,7 +528,7 @@ export function DashboardPage({
           appIcons={appIcons}
           highlightedGroup={yourDayHoveredGroup}
           onOpenMinute={openYourDayMinute}
-          slot="windows"
+          slot="second"
           deviceMarks={laneDeviceMarks}
         />
       </>
@@ -530,6 +542,7 @@ export function DashboardPage({
         detail={dayLayout === "k2"}
         phoneColumn={deviceColumns}
         deviceMarks={laneDeviceMarks}
+        deviceMark={laneDeviceMark}
       />
     ),
     // Earlier records do not change whether this computer is recording now.

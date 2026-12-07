@@ -19,7 +19,7 @@ import { WeekCalendarIdentityIcon } from "./WeekDashboard";
 import { LaneNotes, type LaneNotesProps, type LaneInteract, type LaneItem, type LaneRange } from "./yourDayLaneNotes";
 import type { FlowBlockHoverGroup } from "../flow-chart/flowHoverGroups";
 import { buildFlowHoverOverlaySegments } from "../flow-chart/flowHoverOverlay";
-import { PreviewDeviceGlyph } from "./previewDeviceGlyph";
+import { PreviewDeviceGlyph, type PreviewDeviceKind } from "./previewDeviceGlyph";
 
 /*
  * The day's timeline cards beside the hours-down chart. The blocks are the
@@ -58,9 +58,12 @@ type YourDayCardLaneProps = YourDayLaneSource & {
   /** Dev-server preview: iPhone time in its own column (see LaneNotesProps.phoneColumn). */
   readonly phoneColumn?: boolean;
   /** Dev-server preview: this lane is one computer's column beside the others; it keeps the cards that ran there. */
-  readonly slot?: "mac" | "windows";
+  readonly slot?: PreviewComputer;
   /** Dev-server preview: the computer each record ran on. Without a slot the cards carry its mark. */
-  readonly deviceMarks?: ReadonlyMap<string, "mac" | "windows">;
+  readonly deviceMarks?: ReadonlyMap<string, PreviewComputer>;
+  /** Dev-server preview: how a card names its computer. "icon" is the computer's shape on every card;
+   *  "name" tags only the cards from a computer other than this one, by that computer's name. */
+  readonly deviceMark?: { readonly style: "icon" | "name"; readonly glyph: Record<PreviewComputer, PreviewDeviceKind>; readonly name: Record<PreviewComputer, string> };
 };
 
 /** The chart's cell length; the lane highlights cells in these steps. */
@@ -68,10 +71,11 @@ const CELL_MINUTES = 4;
 /** Preview: one computer's lane tells the others it took the selection. */
 const LANE_OPEN_EVENT = "drifty-preview-lane-open";
 /** Preview: a card belongs to the computer most of its records ran on. */
-function laneItemDevice(item: LaneItem, marks: ReadonlyMap<string, "mac" | "windows"> | undefined): "mac" | "windows" {
-  const counts = { mac: 0, windows: 0 };
-  for (const id of item.event.segmentIds) counts[marks?.get(id) ?? "mac"] += 1;
-  return counts.windows > counts.mac ? "windows" : "mac";
+export type PreviewComputer = "local" | "second";
+function laneItemDevice(item: LaneItem, marks: ReadonlyMap<string, PreviewComputer> | undefined): PreviewComputer {
+  const counts = { local: 0, second: 0 };
+  for (const id of item.event.segmentIds) counts[marks?.get(id) ?? "local"] += 1;
+  return counts.second > counts.local ? "second" : "local";
 }
 const DAY_MINUTES = 24 * 60;
 
@@ -173,7 +177,7 @@ function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes,
   }, [activityLabels, colorMode, day, effectiveLanguage, events, productivityLevels, projectBySegmentId, projectLegend, startOfDayMinutes, t]);
 }
 
-export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, phoneCellsByMinute, detail = false, phoneColumn = false, slot, deviceMarks, ...source }: YourDayCardLaneProps) {
+export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, phoneCellsByMinute, detail = false, phoneColumn = false, slot, deviceMarks, deviceMark, ...source }: YourDayCardLaneProps) {
   const { effectiveLanguage, t } = useLocalization();
   const inspection = useActivityInspection();
   const laneItems = useLaneItems(source);
@@ -285,9 +289,10 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
     detail,
     phoneColumn,
     onPhoneSelect: () => { setOpenedRanges(null); inspection.dismissSelection(); },
-    mark: deviceMarks && !slot ? (item) => {
-      const kind = laneItemDevice(item, deviceMarks);
-      return <span className="your-day-device-mark" title={kind === "mac" ? "Mac" : "Windows"}><PreviewDeviceGlyph kind={kind} className="your-day-device-mark__glyph" /></span>;
+    mark: deviceMarks && deviceMark && !slot ? (item) => {
+      const computer = laneItemDevice(item, deviceMarks);
+      if (deviceMark.style === "name") return computer === "local" ? null : <span className="your-day-naming-chip your-day-device-tag">{deviceMark.name[computer]}</span>;
+      return <span className="your-day-device-mark" title={deviceMark.name[computer]}><PreviewDeviceGlyph kind={deviceMark.glyph[computer]} className="your-day-device-mark__glyph" /></span>;
     } : undefined,
   };
 
