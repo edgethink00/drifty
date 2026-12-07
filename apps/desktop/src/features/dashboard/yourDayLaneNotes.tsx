@@ -53,6 +53,8 @@ export type LaneInteract = (ranges: readonly LaneRange[], openAt: number) => {
   readonly onFocus: () => void;
   readonly onBlur: () => void;
   readonly "data-flow-highlighted": boolean;
+  /** The card the person opened (not every card sharing the chart's group). */
+  readonly "data-lane-selected"?: boolean;
 };
 
 export type LaneNotesProps = {

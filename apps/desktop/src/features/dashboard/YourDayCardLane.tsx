@@ -203,7 +203,14 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
     return () => scroller.removeEventListener("scroll", clear);
   }, []);
 
+  // The card that was clicked, by its own time. The chart's group can't say
+  // which card is open: a record crossing a card edge belongs to both cards,
+  // so the group lit the neighbour too (owner review 2026-12-07).
+  const [openedRanges, setOpenedRanges] = useState<string | null>(null);
+  const rangesKey = (ranges: readonly LaneRange[]) => ranges.map((range) => range.start + "-" + range.end).join(",");
+  useEffect(() => { if (!highlightedGroup) setOpenedRanges(null); }, [highlightedGroup]);
   const open = (logicalMinute: number, target: HTMLElement, ranges: readonly LaneRange[] = []) => {
+    setOpenedRanges(rangesKey(ranges));
     // The panel's log describes the card that was clicked, not just the chart cell it opens through.
     const item = items.find((entry) => ranges.some((range) => range.start === entry.top && range.end === entry.bottom));
     const dayStartMs = logicalDayStartMs(day, startOfDayMinutes);
@@ -228,6 +235,7 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
       ranges.some(range => range.start === item.top && range.end === item.bottom)
       && holdsGroup(item, highlightedGroup)
     )),
+    "data-lane-selected": Boolean(highlightedGroup) && openedRanges === rangesKey(ranges),
     onClick: (click) => open(openAt, click.currentTarget, ranges),
     onMouseEnter: () => setHovered(ranges),
     onMouseLeave: () => setHovered(null),
@@ -262,6 +270,10 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
         return <span aria-hidden="true" className="flow-hover-group-highlight" key={segment.hourIndex + ":" + segment.rowIndex} style={style} />;
       })}
       <div ref={laneRef} className="your-day-lane your-day-lane--notes">
+        {highlightedGroup && openedRanges && laneHeight > 0 ? openedRanges.split(",").map((key) => {
+          const [start, end] = key.split("-").map(Number);
+          return <span key={key} className="your-day-time-band" aria-hidden="true" style={{ top: (start / DAY_MINUTES) * laneHeight, height: ((end - start) / DAY_MINUTES) * laneHeight }} />;
+        }) : null}
         <LaneNotes {...notes} />
       </div>
     </>

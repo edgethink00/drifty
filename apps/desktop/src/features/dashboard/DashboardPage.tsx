@@ -93,6 +93,15 @@ const PREVIEW_DAY_SELECT = import.meta.env.DEV && typeof window !== "undefined"
 // cut the hour lines in the gap between the Mac and iPhone columns. G toggles
 // it, the choice is kept for every preview link; ?calendarGap=cut|line sets it.
 const PREVIEW_GAP_KEY = "drifty.preview.calendarGapCut";
+// Independent option (owner review 2026-12-07): a Rize-style band across the
+// timeline at the opened card's time. B toggles it; ?calendarBand=on|off.
+const PREVIEW_BAND_KEY = "drifty.preview.calendarBand";
+function initialPreviewBand(): boolean {
+  if (!import.meta.env.DEV || typeof window === "undefined") return false;
+  const param = new URLSearchParams(window.location.search).get("calendarBand");
+  if (param) return param === "on";
+  try { return window.localStorage.getItem(PREVIEW_BAND_KEY) === "1"; } catch { return false; }
+}
 function initialPreviewGapCut(): boolean {
   if (!import.meta.env.DEV || typeof window === "undefined") return false;
   const param = new URLSearchParams(window.location.search).get("calendarGap");
@@ -276,12 +285,21 @@ export function DashboardPage({
 }: DashboardPageProps) {
   const { effectiveLanguage, t } = useLocalization();
   const [previewGapCut, setPreviewGapCut] = useState(initialPreviewGapCut);
+  const [previewBand, setPreviewBand] = useState(initialPreviewBand);
   useEffect(() => {
     if (!import.meta.env.DEV || !PREVIEW_DAY_LAYOUT) return undefined;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "g" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if ((key !== "g" && key !== "b") || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (key === "b") {
+        setPreviewBand((current) => {
+          try { window.localStorage.setItem(PREVIEW_BAND_KEY, current ? "0" : "1"); } catch { /* preview only */ }
+          return !current;
+        });
+        return;
+      }
       setPreviewGapCut((current) => {
         try { window.localStorage.setItem(PREVIEW_GAP_KEY, current ? "0" : "1"); } catch { /* preview only */ }
         return !current;
@@ -556,7 +574,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") + " your-day-rows--select-" + PREVIEW_DAY_SELECT : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") + (previewBand ? " your-day-rows--band" : "") + " your-day-rows--select-" + PREVIEW_DAY_SELECT : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}

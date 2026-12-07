@@ -214,12 +214,12 @@
 /* How an opened card shows it is selected, ?calendarSelect=s0…s3. The chart's
    lit cells used to say it; without the chart the card says it itself. s0 is
    main's face alone: a slightly deeper fill. */
-.your-day-rows:is(.your-day-rows--select-s1, .your-day-rows--select-s2, .your-day-rows--select-s3) .your-day-lane .your-day-anchored-card[data-flow-highlighted="true"] {
+.your-day-rows:is(.your-day-rows--select-s1, .your-day-rows--select-s2, .your-day-rows--select-s3) .your-day-lane .your-day-anchored-card[data-lane-selected="true"] {
   background-color: color-mix(in srgb, var(--entry-tone) 30%, var(--surface));
 }
 /* The outline starts where the card's own time starts: a short card above may
    borrow the card's first pixels and sit over them. */
-.your-day-rows:is(.your-day-rows--select-s1, .your-day-rows--select-s2, .your-day-rows--select-s3) .your-day-lane .your-day-anchored-card[data-flow-highlighted="true"]::before {
+.your-day-rows:is(.your-day-rows--select-s1, .your-day-rows--select-s2, .your-day-rows--select-s3) .your-day-lane .your-day-anchored-card[data-lane-selected="true"]::before {
   content: "";
   position: absolute;
   inset: var(--lane-content-offset, 0px) 0 0;
@@ -230,8 +230,8 @@
 
 /* s2: also the selected time on the rail, a bar from the card's start to its
    end in the gap between the hour labels and the cards. */
-.your-day-rows--select-s2 .your-day-lane .your-day-anchored-card[data-flow-highlighted="true"] { overflow: visible; }
-.your-day-rows--select-s2 .your-day-lane .your-day-anchored-card[data-flow-highlighted="true"]::after {
+.your-day-rows--select-s2 .your-day-lane .your-day-anchored-card[data-lane-selected="true"] { overflow: visible; }
+.your-day-rows--select-s2 .your-day-lane .your-day-anchored-card[data-lane-selected="true"]::after {
   content: "";
   position: absolute;
   top: var(--lane-content-offset, 0px);
@@ -244,4 +244,26 @@
 }
 
 /* s3: the other cards step back while one is open. */
-.your-day-rows--select-s3 .your-day-lane:has(.your-day-anchored-card[data-flow-highlighted="true"]) .your-day-anchored-card:not([data-flow-highlighted="true"]) { opacity: 0.45; }
+.your-day-rows--select-s3 .your-day-lane:has(.your-day-anchored-card[data-lane-selected="true"]) .your-day-anchored-card:not([data-flow-highlighted="true"]) { opacity: 0.45; }
+
+/* Independent option, ?calendarBand / B key: a band across the whole timeline
+   at the opened card's time, from the hour labels through the iPhone column
+   (Rize's selected row). Under the cards. */
+.your-day-time-band { display: none; }
+.your-day-rows--band .your-day-time-band {
+  position: absolute;
+  left: calc(var(--space-3) * -1);
+  right: 0;
+  z-index: 0;
+  display: block;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  pointer-events: none;
+}
+
+/* Only the opened card keeps the selected face: the chart's group also lit a
+   neighbour sharing a record across the card edge. */
+.your-day-rows--timeline .your-day-lane .your-day-anchored-card[data-flow-highlighted="true"]:not([data-lane-selected="true"], :hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--entry-tone) var(--entry-fill-amount), var(--surface));
+}
+
