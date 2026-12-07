@@ -86,10 +86,8 @@ function PreviewDeviceGlyph({ kind }: { readonly kind: "mac" | "phone" }) {
 // An opened card shows itself with an outline in its colour and a deeper face
 // (owner decision 2026-12-07, s1).
 
-// Preview option across every two-column variant (owner review 2026-12-06):
-// cut the hour lines in the gap between the Mac and iPhone columns. G toggles
-// it, the choice is kept for every preview link; ?calendarGap=cut|line sets it.
-const PREVIEW_GAP_KEY = "drifty.preview.calendarGapCut";
+// Hour lines run across both device columns (owner decision 2026-12-07).
+
 // Independent option (owner review 2026-12-07): like Rize, the column holding
 // the opened block lights faintly from top to bottom. C toggles it;
 // ?calendarColumn=on|off.
@@ -100,13 +98,6 @@ function initialPreviewColumn(): boolean {
   if (param) return param === "on";
   try { return window.localStorage.getItem(PREVIEW_COLUMN_KEY) === "1"; } catch { return false; }
 }
-function initialPreviewGapCut(): boolean {
-  if (!import.meta.env.DEV || typeof window === "undefined") return false;
-  const param = new URLSearchParams(window.location.search).get("calendarGap");
-  if (param) return param === "cut";
-  try { return window.localStorage.getItem(PREVIEW_GAP_KEY) === "1"; } catch { return false; }
-}
-
 /** Preview: one device column's head, its icon and name. */
 function PreviewDeviceHead({ kind }: { readonly kind: "mac" | "phone" }) {
   return <span className={"your-day-device-head your-day-device-head--" + kind}><PreviewDeviceGlyph kind={kind} /><span>{kind === "mac" ? "Mac" : "iPhone"}</span></span>;
@@ -282,7 +273,6 @@ export function DashboardPage({
   phoneTimeBlocks,
 }: DashboardPageProps) {
   const { effectiveLanguage, t } = useLocalization();
-  const [previewGapCut, setPreviewGapCut] = useState(initialPreviewGapCut);
   const [previewColumn, setPreviewColumn] = useState(initialPreviewColumn);
   // Review frame controls outside the app (owner review 2026-12-07): the live
   // review page posts the options; the app switches in place and reports back.
@@ -290,9 +280,8 @@ export function DashboardPage({
   useEffect(() => {
     if (!import.meta.env.DEV || !PREVIEW_DAY_LAYOUT || window.parent === window) return undefined;
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; gap?: boolean; column?: boolean; phone?: boolean } | null;
+      const data = event.data as { type?: string; column?: boolean; phone?: boolean } | null;
       if (data?.type !== "drifty-calendar-preview") return;
-      if (typeof data.gap === "boolean") setPreviewGapCut(data.gap);
       if (typeof data.column === "boolean") setPreviewColumn(data.column);
       if (typeof data.phone === "boolean") setPreviewHidePhone(!data.phone);
     };
@@ -301,14 +290,14 @@ export function DashboardPage({
     return () => window.removeEventListener("message", onMessage);
   }, []);
   // The review page owns the options; a key pressed inside the app reports its change back.
-  const reportPreviewKey = (change: { readonly gap?: boolean; readonly column?: boolean }) => {
+  const reportPreviewKey = (change: { readonly column?: boolean }) => {
     if (window.parent !== window) window.parent.postMessage({ type: "drifty-calendar-preview-key", ...change }, "*");
   };
   useEffect(() => {
     if (!import.meta.env.DEV || !PREVIEW_DAY_LAYOUT) return undefined;
     const onKey = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
-      if ((key !== "g" && key !== "c") || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (key !== "c" || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       if (key === "c") {
@@ -319,11 +308,6 @@ export function DashboardPage({
         });
         return;
       }
-      setPreviewGapCut((current) => {
-        try { window.localStorage.setItem(PREVIEW_GAP_KEY, current ? "0" : "1"); } catch { /* preview only */ }
-        reportPreviewKey({ gap: !current });
-        return !current;
-      });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -594,7 +578,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewGapCut ? " your-day-rows--gap-cut" : "") + (previewColumn ? " your-day-rows--column" : "") + (flowPhoneTime ? "" : " your-day-rows--no-phone") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${yourDayRows && PREVIEW_DAY_LAYOUT ? (PREVIEW_DAY_LAYOUT === "k5" ? " your-day-rows--strip" : PREVIEW_DAY_LAYOUT === "k6" ? " your-day-rows--timeline your-day-rows--timeline-k4 your-day-rows--timeline-k6" : " your-day-rows--timeline your-day-rows--timeline-" + PREVIEW_DAY_LAYOUT) + (PREVIEW_DAY_AXIS ? " your-day-rows--axis-" + PREVIEW_DAY_AXIS : "") + (PREVIEW_DAY_TICK ? " your-day-rows--tick-" + PREVIEW_DAY_TICK : "") + (previewColumn ? " your-day-rows--column" : "") + (flowPhoneTime ? "" : " your-day-rows--no-phone") : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}

@@ -185,19 +185,6 @@
 }
 .your-day-rows--timeline.your-day-rows--tick-a4 .flow-chart-row--hour::before { border-top-color: var(--line-strong); opacity: 0.6; }
 
-/* Option on every two-column variant: the hour lines stop at the gap between
-   the Mac and iPhone columns. The line box starts at the rail and the lane
-   ends at its right edge; the lane is that width less var(--space-3), and the
-   iPhone column is 24% of the lane. */
-.your-day-rows--timeline-k4.your-day-rows--gap-cut {
-  --your-day-gap-end: calc((100% - var(--space-3)) * 0.24);
-  --your-day-gap-mask: linear-gradient(to right, var(--text) calc(100% - var(--your-day-gap-end) - var(--space-2)), transparent 0, transparent calc(100% - var(--your-day-gap-end)), var(--text) 0);
-}
-.your-day-rows--timeline-k4.your-day-rows--gap-cut .flow-chart-row--hour::before,
-.your-day-rows--timeline-k4.your-day-rows--gap-cut .flow-chart-row--hour::after {
-  -webkit-mask-image: var(--your-day-gap-mask);
-  mask-image: var(--your-day-gap-mask);
-}
 
 /* The flow chart lights its cells for the hovered or opened block. With the
    chart's cells at zero width that highlight collapsed into a 2px rule beside
@@ -290,13 +277,12 @@
   width: calc(24% + var(--your-day-column-pad));
 }
 
-/* Without iPhone time the Mac takes the whole timeline: no iPhone column or
-   head (owner review 2026-12-07). */
-/* The cards stop short of the right edge, where the now marker's time sits,
-   as it sits in the empty iPhone column when there is one. */
+/* Without iPhone time there is one device and nothing to tell apart (owner
+   review 2026-12-07): no head row, no column highlight (the opened card's
+   outline is the selection), and the cards leave the right edge to the now
+   marker's time, where it sits in the empty iPhone column when there is one. */
 .your-day-rows--timeline-k4.your-day-rows--no-phone { --your-day-phone-column: 0%; --your-day-now-room: 4.5rem; }
 .your-day-rows--timeline-k4.your-day-rows--no-phone .your-day-lane .your-day-anchored-card { right: var(--your-day-now-room); }
-.your-day-rows--no-phone .your-day-device-head--phone { display: none; }
-.your-day-rows--no-phone.your-day-rows--column .flow-chart-grid--hours-down:has(.your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"]))::after { right: calc(var(--your-day-now-room) - var(--your-day-column-pad)); }
-.your-day-rows--no-phone.your-day-rows--column .flow-chart-card:has(.your-day-anchored-card[data-lane-selected="true"]):not(:has(.your-day-phone-block[data-selected="true"])) .your-day-device-heads::before { right: calc(var(--your-day-now-room) - var(--your-day-column-pad)); }
-.your-day-rows--no-phone.your-day-rows--gap-cut .flow-chart-row--hour::before { -webkit-mask-image: none; mask-image: none; }
+.your-day-rows--timeline-k4.your-day-rows--no-phone .flow-chart-minutes { display: none; }
+.your-day-rows--no-phone.your-day-rows--column .flow-chart-grid--hours-down::after,
+.your-day-rows--no-phone.your-day-rows--column .your-day-device-heads::before { display: none; }
