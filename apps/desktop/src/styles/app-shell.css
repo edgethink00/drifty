@@ -174,7 +174,7 @@
    hovered. The press shrinks the glyph, since the button's own transform
    carries its slide between the open row and the rail. */
 .window-sidebar-toggle--title-row {
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: color-mix(in srgb, var(--window-chrome-icon) 76%, transparent);
 }
 
@@ -291,7 +291,7 @@
   width: var(--window-title-update-height);
   justify-content: center;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 .window-title-update[data-icon-only] .topbar-update-button svg {
