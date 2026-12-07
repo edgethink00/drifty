@@ -101,7 +101,7 @@ describe("morning brief dialog on by default", () => {
     expect(screen.queryByRole("button", { name: "끄기" })).toBeNull();
   });
 
-  it("makes today's standup again from the icon beside the close button, keeping it while that runs or fails", () => {
+  it("makes today's standup again from the line at the end of the page, keeping it while that runs or fails", () => {
     const day = previewBriefDay("2026-12-02", "2026-12-01");
     const idle = controller({ consent: "on", days: [day] });
     const { unmount } = render(<MorningBriefDialog controller={idle} onClose={vi.fn()} />);

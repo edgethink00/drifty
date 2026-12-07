@@ -1281,54 +1281,35 @@
   gap: var(--space-1);
 }
 
-/* ---- The standup's actions: copy and make again, as icons beside the close button ----
-   While it is made again the standup stays and dims a little. */
-/* Icons beside the close button, on its line and at its height. */
-.sb-tools {
-  position: absolute;
-  top: calc(var(--modal-close-top) + (var(--modal-close-size, 24px) - 1.75rem) / 2);
-  right: calc(var(--modal-shell-inset) + var(--modal-close-gutter));
+/* ---- The standup's actions: copy and make again, one quiet line at the end of the page ----
+   While it is made again the standup stays and dims a little; a failure is one line under them. */
+.sb-foot {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4) var(--space-6);
+}
+
+.sb-foot__actions {
   display: flex;
-  gap: 2px;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sb-foot .app-btn {
+  gap: var(--space-2);
+}
+
+.sb-foot__dot {
+  color: var(--text-faint);
 }
 
 .sb-copy[data-copied] {
   color: var(--accent);
 }
 
-.sb-remake[data-busy] .sb-remake-glyph {
-  animation: action-label-spin 900ms linear infinite;
-}
-
-/* Title candidates (?briefHead=): a date beside the page title, and each column's day beside its list's title. */
-.sb-head__date {
-  margin-left: var(--space-3);
-  color: var(--text-soft);
-  font-size: var(--text-md);
-  font-weight: 400;
-}
-
-.sb-pane__title--one {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* Today's title lines up with yesterday's, which sits inside its pane's padding. */
-.sb[data-one-line] .sb-pane--today {
-  padding-top: var(--space-4);
-}
-
-.sb-pane__date {
-  margin-left: var(--space-1);
-  color: var(--text-faint);
-  font-size: var(--text-sm);
-  font-weight: 400;
-}
-
 .sb-note {
   margin: 0;
-  padding: 0 calc(var(--space-4) + var(--space-3)) var(--space-1);
   color: var(--text-soft);
   font-size: var(--text-sm);
 }
@@ -1342,11 +1323,51 @@
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sb-remake[data-busy] .sb-remake-glyph {
-    animation: none;
-  }
+/* Where the time in a row sits (?briefRow=): beside the title instead of a third line. */
+.sb .mb-drawer__list > li .mb-drawer__titles .sb-row__top {
+  display: block;
+  overflow: visible;
+  color: var(--text);
+  font-size: inherit;
+  line-height: 1.4;
+  -webkit-line-clamp: unset;
 }
+
+.sb-row__top > .mb-list__meta {
+  margin-left: var(--space-2);
+  white-space: nowrap;
+}
+
+.sb .mb-drawer__list > li .mb-drawer__row[data-row="right"] .sb-row__top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.mb-drawer__row[data-row="right"] .sb-row__top > strong {
+  flex: 1;
+  min-width: 0;
+}
+
+.mb-drawer__row[data-row="right"] .sb-row__top > .mb-list__meta {
+  flex: none;
+  margin-left: 0;
+}
+
+.mb-drawer__row[data-row="column"] {
+  grid-template-columns: 3.4rem var(--space-6) minmax(0, 1fr) 14px;
+}
+
+.mb-drawer__row[data-row="column"] .sb-row__time {
+  padding-top: 3px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mb-drawer__body[data-row="column"] {
+  padding-left: calc(3.4rem + var(--space-6) + 3 * var(--space-3));
+}
+
 
 /* Before the standup is ready: what is happening, where yesterday and today will be. */
 .sb-status {
