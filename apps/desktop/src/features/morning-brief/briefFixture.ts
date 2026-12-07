@@ -62,15 +62,6 @@ function withDoneTimes(done: NonNullable<BriefDay["done"]>, sourceDay: string): 
   });
 }
 
-/**
- * A real standup for design review only: on the dev server, ?briefData=<URL of a BriefDay JSON>
- * replaces the preview list. Made from the person's own records, so it stays out of Git.
- */
-export function previewBriefDataUrl(): string | null {
-  if (typeof window === "undefined" || !import.meta.env.DEV) return null;
-  return new URLSearchParams(window.location.search).get("briefData");
-}
-
 /** A finished list for the browser preview and design review, in Korean or English. */
 export function previewBriefDay(today: string, sourceDay: string, language: string = "en"): BriefDay {
   const english = englishPreviewDay(today, sourceDay);

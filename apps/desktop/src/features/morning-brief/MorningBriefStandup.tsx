@@ -7,6 +7,7 @@ import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { Evidence, FeedbackButtons, PROVIDER_NAMES, useCopy } from "./MorningBriefParts";
 import { standupParts, standupText, type PlacedItem } from "./briefStandup";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
+import { useBriefReviewValue, type BriefReviewKey } from "./briefReview";
 import type { BriefDay, BriefDone, BriefItemThread } from "./briefTypes";
 import "../../components/action-label.css";
 
@@ -50,16 +51,16 @@ const COPY = {
 
 /**
  * Review candidates (dev server only): how the standup meets the window's height (?briefFit=)
- * and where a row's app icon sits (?briefIcon=). Everywhere else it keeps the first of each.
+ * and where a row's app icon sits (?briefIcon=). A review page can switch them on a running
+ * preview (see briefReview). Everywhere else it keeps the first of each.
  */
 const BRIEF_FITS = ["now", "pin", "right", "fill", "fillRight", "stick"] as const;
 type BriefFit = (typeof BRIEF_FITS)[number];
 const BRIEF_ICONS = ["lead", "small", "before", "after", "meta", "none"] as const;
 type BriefIcon = (typeof BRIEF_ICONS)[number];
 
-function reviewCandidate<T extends string>(name: string, values: readonly T[]): T {
-  if (!import.meta.env.DEV || typeof window === "undefined") return values[0];
-  const value = new URLSearchParams(window.location.search).get(name);
+function useReviewCandidate<T extends string>(name: BriefReviewKey, values: readonly T[]): T {
+  const value = useBriefReviewValue(name);
   return values.find((candidate) => candidate === value) ?? values[0];
 }
 
@@ -446,8 +447,8 @@ export function BriefStandupView({ brief, controller, icons }: {
   const parts = standupParts(brief);
   const [open, setOpen] = useState(-1);
   const first = parts.next[0]?.position ?? -1;
-  const fit: BriefFit = reviewCandidate("briefFit", BRIEF_FITS);
-  const iconAt: BriefIcon = reviewCandidate("briefIcon", BRIEF_ICONS);
+  const fit: BriefFit = useReviewCandidate("briefFit", BRIEF_FITS);
+  const iconAt: BriefIcon = useReviewCandidate("briefIcon", BRIEF_ICONS);
   // In "fill" and "fillRight" yesterday's day takes the height its card has; in "stick" the card
   // stays in view while the page scrolls, as tall as the window leaves it.
   const fills = fit === "fill" || fit === "fillRight" || fit === "stick";

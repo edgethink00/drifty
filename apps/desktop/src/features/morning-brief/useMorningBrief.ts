@@ -10,7 +10,8 @@ import type { ChatProvider, ChatRuntimeStatus } from "../chat/chatTypes";
 import { loadSshAgentSources } from "../dev-signals/sshAgentSourcesStorage";
 import { DISPLAY_LANGUAGES, type DisplayLanguage } from "../localization/languageCatalog";
 import { readRecentAgentThreads } from "./agentThreadsClient";
-import { previewBriefDataUrl, previewBriefDay } from "./briefFixture";
+import { previewBriefDay } from "./briefFixture";
+import { useBriefReviewValue } from "./briefReview";
 import { BriefRunError, generateMorningBrief, type BriefErrorCode } from "./briefRunner";
 import {
   MAX_AUTOMATIC_ATTEMPTS, attemptsOn, briefForDay, loadBriefState, saveBriefState,
@@ -179,16 +180,18 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
   const checkedAt = useRef(0);
   const runningRef = useRef(false);
 
-  // Design review: a real standup replaces the preview list (?briefData=, dev server only).
+  // Design review: a real standup replaces the preview list (?briefData=, dev server only). Made
+  // from the person's own records, so it stays out of Git; a review page may swap it while open.
+  const briefDataUrl = useBriefReviewValue("briefData");
   useEffect(() => {
-    const url = preview && preview !== "intro" ? previewBriefDataUrl() : null;
+    const url = preview && preview !== "intro" ? briefDataUrl : null;
     if (!url) return;
     let live = true;
     void fetch(url).then((response) => response.json() as Promise<BriefDay>).then((loaded) => {
       if (live) setState((current) => ({ ...current, days: [{ ...loaded, day: logicalTodayIsoDate(startOfDayMinutes), feedback: {}, seenAt: null }] }));
     }).catch(() => undefined);
     return () => { live = false; };
-  }, [preview, startOfDayMinutes]);
+  }, [briefDataUrl, preview, startOfDayMinutes]);
 
   const update = useCallback((change: (current: BriefState) => BriefState) => {
     setState((current) => {
