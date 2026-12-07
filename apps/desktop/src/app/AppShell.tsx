@@ -69,26 +69,37 @@ export function WindowThemeToggle({ theme, onToggle }: { theme: ThemeMode; onTog
 type WindowSidebarToggleProps = {
   collapsed: boolean;
   placement: "chrome" | "titlebar";
+  /** The macOS window without a title band: a 24px target with the wide sidebar glyph and a tooltip. */
+  titleRow?: boolean;
   onToggle: () => void;
 };
 
-export function WindowSidebarToggle({ collapsed, placement, onToggle }: WindowSidebarToggleProps) {
+export function WindowSidebarToggle({ collapsed, placement, titleRow = false, onToggle }: WindowSidebarToggleProps) {
   const { t } = useLocalization();
+  const label = t(collapsed ? "shell.expandSidebar" : "shell.collapseSidebar");
 
   return (
     <button
       type="button"
-      className={`window-sidebar-toggle window-sidebar-toggle--${placement}`}
+      className={`window-sidebar-toggle window-sidebar-toggle--${placement}${titleRow ? " window-sidebar-toggle--title-row" : ""}`}
       onClick={onToggle}
-      aria-label={t(collapsed ? "shell.expandSidebar" : "shell.collapseSidebar")}
+      aria-label={label}
+      title={titleRow ? label : undefined}
       aria-controls="app-sidebar"
       aria-expanded={!collapsed}
       aria-pressed={collapsed}
     >
-      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <rect x="3" y="3" width="12" height="12" rx="2.5" />
-        <path d="M7 3v12" />
-      </svg>
+      {titleRow ? (
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.75" />
+          <path d="M6.25 2.75v10.5" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="12" height="12" rx="2.5" />
+          <path d="M7 3v12" />
+        </svg>
+      )}
     </button>
   );
 }
