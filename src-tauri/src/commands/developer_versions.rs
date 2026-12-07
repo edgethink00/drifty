@@ -228,7 +228,12 @@ pub async fn developer_install_release(
     })
     .await
     .map_err(|e| e.to_string())??;
-    update.install(bytes).map_err(|e| {
+    let version = update.version.clone();
+    #[cfg(target_os = "macos")]
+    let result = crate::macos_update::install(app, update, bytes).await;
+    #[cfg(not(target_os = "macos"))]
+    let result = update.install(bytes).map_err(|error| error.to_string());
+    result.map_err(|e| {
         format!(
             "Installation failed; tracker backup retained at {}: {e}",
             backup_path.as_deref().unwrap_or("no database")
@@ -236,7 +241,7 @@ pub async fn developer_install_release(
     })?;
     Ok(InstallResult {
         backup_path,
-        version: update.version,
+        version,
     })
 }
 #[cfg(test)]
