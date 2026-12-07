@@ -279,6 +279,33 @@ describe("App settings sidebar", () => {
     expect(window.localStorage.getItem(layoutKey)).toBe("0");
   });
 
+  it("leaves back and forward to ⌘[ and ⌘] in the sidebar-only layout", async () => {
+    window.localStorage.setItem("drifty.dev.mode", "1");
+    window.localStorage.setItem("drifty.dev.sidebarOnlyLayoutBeta", "1");
+
+    const { container } = render(<App />);
+    await waitFor(() => expect(container.querySelector(".app-shell--sidebar-only")).toBeTruthy());
+    // The row beside the traffic lights keeps only the sidebar toggle (and an update when one is ready).
+    expect(container.querySelector(".window-nav-button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Go back" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole("button", { name: /^History$/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^History$/ }).getAttribute("aria-current")).toBe("page"));
+    fireEvent.keyDown(window, { key: "[", metaKey: true });
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Calendar$/ }).getAttribute("aria-current")).toBe("page"));
+    fireEvent.keyDown(window, { key: "]", metaKey: true });
+    await waitFor(() => expect(screen.getByRole("button", { name: /^History$/ }).getAttribute("aria-current")).toBe("page"));
+  });
+
+  it("keeps back and forward beside the traffic lights in the default macOS layout", async () => {
+    const { container } = render(<App />);
+
+    expect(await screen.findByRole("button", { name: "Go back" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go forward" })).toBeTruthy();
+    expect(container.querySelectorAll(".window-nav-controls .window-nav-button")).toHaveLength(2);
+  });
+
   it("keeps the Windows title bar even with a saved macOS layout flag", async () => {
     accessibilityClient.detectHostPlatform.mockReturnValue("windows");
     window.localStorage.setItem("drifty.dev.mode", "1");

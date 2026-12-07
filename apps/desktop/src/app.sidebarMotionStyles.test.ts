@@ -471,15 +471,28 @@ describe("sidebar motion styles", () => {
     });
   });
 
-  it("puts the open sidebar's toggle after the traffic lights and back/forward at its right edge", () => {
+  it("puts the update after the traffic lights and the toggle at the open sidebar's right edge", () => {
+    const styles = readStyles();
+    const root = cssBlock(styles, ":root:has(.app-shell--sidebar-only)");
+
+    expect(root).toContain("--window-control-center-y: 17px;");
+    expect(root).toContain("--sidebar-collapsed-width: 5rem;");
+    expect(root).toContain("--window-title-update-left: 78px;");
+    expect(root).toContain("--window-sidebar-toggle-expanded-left: calc(var(--sidebar-expanded-width) - 7.5px - var(--window-control-size));");
+    expect(cssBlock(styles, ".app-shell--sidebar-only:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle--chrome"))
+      .toContain("--window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-toggle-x));");
+    // The update never runs into the toggle: a wider word folds to the icon chip.
+    expect(cssBlock(styles, ".window-title-update")).toContain("max-width: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-title-update-left) - 6px);");
+  });
+
+  it("centres the toggle on the collapsed rail, or the update chip and the toggle as a pair", () => {
     const styles = readStyles();
 
-    expect(cssBlock(styles, ":root:has(.app-shell--sidebar-only)")).toContain("--window-control-center-y: 17px;");
-    expect(styles).toContain("--window-sidebar-toggle-expanded-left: 78px;");
-    expect(cssBlock(styles, ":root:has(.app-shell--sidebar-only)")).toContain("--sidebar-collapsed-width: 5rem;");
-    expect(styles).toMatch(/--window-nav-expanded-left: calc\(\s*var\(--sidebar-expanded-width\) - 7\.5px - var\(--window-control-size\) \* 2 - var\(--window-control-gap\)\s*\);/);
-    expect(cssBlock(styles, ".app-shell--sidebar-only:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle--chrome"))
-      .toContain("--window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-controls-x));");
+    expect(cssBlock(styles, ".app-shell--sidebar-only .window-chrome")).toContain("--window-rail-toggle-x: calc((var(--sidebar-collapsed-width) - var(--window-control-size)) / 2);");
+    expect(cssBlock(styles, ".app-shell--sidebar-only .window-chrome--has-update")).toContain("--window-rail-toggle-x: calc((var(--sidebar-collapsed-width) + var(--window-rail-pair-gap)) / 2);");
+    expect(cssBlock(styles, ".app-shell--sidebar-collapsed .window-title-update"))
+      .toContain("left: calc(var(--window-rail-toggle-x) - var(--window-rail-pair-gap) - var(--window-control-size));");
+    expect(cssBlock(styles, ".window-title-update[data-icon-only] .topbar-update-button__label")).toContain("visibility: hidden;");
   });
 
   it("shows the sidebar AI connection as a tinted row that folds into a rail chip", () => {
