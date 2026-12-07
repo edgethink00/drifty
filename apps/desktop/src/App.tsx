@@ -141,6 +141,7 @@ import { applyClassificationAvailabilityToAiStatus, isQuietCloudPause, resolveBu
 import { useClassificationRulesController } from "./features/classification/useClassificationRulesController";
 import { AvailableUpdateDialog } from "./features/updates/AvailableUpdateDialog";
 import { TopbarUpdateButton } from "./features/updates/TopbarUpdateButton";
+import { WindowTitleUpdate } from "./features/updates/WindowTitleUpdate";
 import { useAutomaticUpdateScheduler, WINDOWS_BETA_NEXT_AUTOMATIC_CHECK_STORAGE_KEY } from "./features/updates/useAutomaticUpdateScheduler";
 import { useUpdateController } from "./features/updates/useUpdateController";
 import { consumePostUpdateRelaunchFocusPending, fallbackUpdatePolicy } from "./features/updates/updatePolicy";
@@ -12264,23 +12265,43 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       ) : null}
     <div className={shellClassName}>
       {hostPlatform !== "windows" ? (
-        <div className="window-chrome">
-          <div className="window-nav-controls" aria-label={localization.t("shell.windowNavigation")}>
-            {!isSettingsTab ? (
-              <WindowSidebarToggle
-                collapsed={isSidebarVisuallyCollapsed}
-                placement="chrome"
-                onToggle={toggleSidebarCollapsed}
-              />
-            ) : null}
-          <button type="button" className="window-nav-button" onClick={navigateBack} disabled={!canNavigateBack} aria-label={localization.t("shell.goBack")}>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9.8 3.8 5.6 8l4.2 4.2" /></svg>
-          </button>
-          <button type="button" className="window-nav-button" onClick={navigateForward} disabled={!canNavigateForward} aria-label={localization.t("shell.goForward")}>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6.2 3.8 10.4 8l-4.2 4.2" /></svg>
-          </button>
-          {!sidebarOnlyLayout ? <WindowThemeToggle theme={theme} onToggle={toggleTheme} /> : null}
-        </div>
+        <div className={sidebarOnlyLayout && titlebarUpdateVersion ? "window-chrome window-chrome--has-update" : "window-chrome"}>
+          {/* Without a title band the row beside the traffic lights holds only
+              the update and the sidebar toggle, in that order; back and forward
+              stay in View and on ⌘[ and ⌘]. */}
+          {sidebarOnlyLayout && titlebarUpdateVersion ? (
+            <WindowTitleUpdate
+              key={isSidebarVisuallyCollapsed ? "rail" : "row"}
+              collapsed={isSidebarVisuallyCollapsed}
+              onInstall={() => void handleInstallUpdate()}
+              progress={updaterDownloadProgress}
+              status={updateLifecycleStatus}
+              version={titlebarUpdateVersion}
+            />
+          ) : null}
+          {!sidebarOnlyLayout || !isSettingsTab ? (
+            <div className="window-nav-controls" aria-label={localization.t("shell.windowNavigation")}>
+              {!isSettingsTab ? (
+                <WindowSidebarToggle
+                  collapsed={isSidebarVisuallyCollapsed}
+                  placement="chrome"
+                  titleRow={sidebarOnlyLayout}
+                  onToggle={toggleSidebarCollapsed}
+                />
+              ) : null}
+              {!sidebarOnlyLayout ? (
+                <>
+                  <button type="button" className="window-nav-button" onClick={navigateBack} disabled={!canNavigateBack} aria-label={localization.t("shell.goBack")}>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9.8 3.8 5.6 8l4.2 4.2" /></svg>
+                  </button>
+                  <button type="button" className="window-nav-button" onClick={navigateForward} disabled={!canNavigateForward} aria-label={localization.t("shell.goForward")}>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6.2 3.8 10.4 8l-4.2 4.2" /></svg>
+                  </button>
+                  <WindowThemeToggle theme={theme} onToggle={toggleTheme} />
+                </>
+              ) : null}
+            </div>
+          ) : null}
         <div className="window-drag-region" data-tauri-drag-region />
         {!sidebarOnlyLayout ? (
           <div className="window-chrome-actions">
@@ -12491,20 +12512,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             />
           ) : null}
           {/* Without a title band on macOS, window-level status (focus timer,
-              update, AI connection) sits just above the account row. The AI
-              connection appears only when it needs the person, or not at all
-              with the corner AI notice beta; the theme is chosen in Settings. */}
+              AI connection) sits just above the account row; the update sits
+              beside the traffic lights. The AI connection appears only when it
+              needs the person, or not at all with the corner AI notice beta;
+              the theme is chosen in Settings. */}
           {sidebarOnlyLayout ? (
             <div className="sidebar-status">
               <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
-              {titlebarUpdateVersion ? (
-                <TopbarUpdateButton
-                  onInstall={() => void handleInstallUpdate()}
-                  progress={updaterDownloadProgress}
-                  status={updateLifecycleStatus}
-                  version={titlebarUpdateVersion}
-                />
-              ) : null}
               {!aiNoticeMode && sidebarAiStatusVisible(chromeAiStatus, { railCollapsed: isSidebarVisuallyCollapsed, cardKind: visibleSidebarCtaSlot?.kind ?? null }) ? (
                 <div className="sidebar-status__row">
                   <AiConnectionStatusBar status={chromeAiStatus} onOpenSettings={openChromeAiStatus} ariaLabel={chromeAiStatusAria}

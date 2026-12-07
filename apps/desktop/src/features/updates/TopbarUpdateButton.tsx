@@ -6,7 +6,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import "./TopbarUpdateButton.css";
 import type { UpdateLifecycleStatus } from "./useUpdateController";
 
-type TopbarUpdateButtonProps = {
+export type TopbarUpdateButtonProps = {
   readonly onInstall: () => void;
   /** 0..1 of the update payload transferred, or null while the size is unknown. */
   readonly progress?: number | null;
