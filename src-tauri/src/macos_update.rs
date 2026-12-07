@@ -132,15 +132,9 @@ fn install_prepared(
     // Download already verified the package. The updater checks again before
     // extracting or replacing the bundle, and restores the previous app on
     // replacement failure. The tracker gate reopens if install fails.
-    let mut replacing = false;
-    let result = crate::tracker::replace_tracker_bundle(app, || {
-        replacing = true;
+    crate::tracker::replace_tracker_bundle(app, resume_on_error, || {
         update.install(bytes).map_err(|error| error.to_string())
-    });
-    if replacing && result.is_err() && resume_on_error {
-        crate::tracker_recovery::recover_after_failed_update(app);
-    }
-    result
+    })
 }
 
 pub(crate) fn installation_in_progress(app: &AppHandle) -> bool {

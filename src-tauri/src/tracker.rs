@@ -1895,9 +1895,10 @@ fn tracker_bundle_access() -> Result<std::sync::RwLockReadGuard<'static, ()>, Tr
 #[cfg(target_os = "macos")]
 pub(crate) fn replace_tracker_bundle(
     app: &AppHandle,
+    resume_on_error: bool,
     replace: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
-    let _bundle = TRACKER_BUNDLE.try_write()
+    let bundle = TRACKER_BUNDLE.try_write()
         .map_err(|_| "Drifty is still using the tracker. Try installing again.".to_string())?;
     if TRACKER_BUNDLE_REPLACED.load(Ordering::Acquire) {
         return Err("Drifty needs to restart to finish the previous update.".into());
@@ -1907,20 +1908,28 @@ pub(crate) fn replace_tracker_bundle(
         return Err("Bundle updates require an installed copy of Drifty.".into());
     }
 
-    shutdown_serve_process();
-    let db = resolve_db_path(app);
-    let request = json!({ "command": "stop_tracking", "payload": {} });
-    let reply = invoke_one_shot_with_timeout(&runtime, &db, &request, Duration::from_secs(15))
-        .map_err(|error| error.to_string())?;
-    let status: TrackerStatus = parse_envelope(&reply).map_err(|error| error.to_string())?;
-    if status.running {
-        return Err("Drifty could not confirm the tracker stopped.".into());
-    }
+    let result = (|| {
+        shutdown_serve_process();
+        let db = resolve_db_path(app);
+        let request = json!({ "command": "stop_tracking", "payload": {} });
+        let reply = invoke_one_shot_with_timeout(&runtime, &db, &request, Duration::from_secs(15))
+            .map_err(|error| error.to_string())?;
+        let status: TrackerStatus = parse_envelope(&reply).map_err(|error| error.to_string())?;
+        if status.running {
+            return Err("Drifty could not confirm the tracker stopped.".into());
+        }
 
-    replace()?;
-    // No request from this app instance may load the replacement tracker.
-    TRACKER_BUNDLE_REPLACED.store(true, Ordering::Release);
-    Ok(())
+        replace()?;
+        // No request from this app instance may load the replacement tracker.
+        TRACKER_BUNDLE_REPLACED.store(true, Ordering::Release);
+        Ok(())
+    })();
+    drop(bundle);
+    if result.is_err() && resume_on_error {
+        // The stop command may have stopped the tracker before losing its reply.
+        crate::tracker_recovery::recover_after_failed_update(app);
+    }
+    result
 }
 
 const EXIT_STOP_TRACKING_WAIT: Duration = Duration::from_secs(3);
