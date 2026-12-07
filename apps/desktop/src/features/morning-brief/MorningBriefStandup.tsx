@@ -73,6 +73,15 @@ type BriefIcon = (typeof BRIEF_ICONS)[number];
  */
 const BRIEF_TODAY = ["rows", "blocks", "first", "next", "folders", "check", "firstNext"] as const;
 type BriefToday = (typeof BRIEF_TODAY)[number];
+/**
+ * How a page seen in a browser leads its row, beside the app icons (?briefSite=): tile, the
+ * site's icon on an app-icon-sized tile; browser, the same with the browser's icon at its corner;
+ * globe, with a globe at its corner; inverse, the browser's icon with the site's at its corner;
+ * round, the site's icon on a round tile; bare, the site's icon alone; meta, the browser's icon,
+ * with the site's icon and name at the line's right end.
+ */
+const BRIEF_SITE_MARKS = ["tile", "browser", "globe", "inverse", "round", "bare", "meta"] as const;
+type BriefSiteMark = (typeof BRIEF_SITE_MARKS)[number];
 
 function useReviewCandidate<T extends string>(name: BriefReviewKey, values: readonly T[]): T {
   const value = useBriefReviewValue(name);
@@ -165,11 +174,11 @@ function entryStop(entry: Cited, brief: BriefDay): string | undefined {
 /** Where an entry's work happened: its thread's folder, else the site or app it was on screen in. */
 function usePlace() {
   const { t } = useLocalization();
-  return (entry: Cited): string | undefined => {
+  return (entry: Cited): { readonly label: string; readonly domain: string | null } | undefined => {
     const folder = entry.threads[0]?.folder;
-    if (folder) return folder;
+    if (folder) return { label: folder, domain: null };
     const screen = [...(entry.screens ?? [])].sort((a, b) => b.minutes - a.minutes)[0];
-    return screen ? screenPlace(screen, t("brief.site.local")).label : undefined;
+    return screen ? screenPlace(screen, t("brief.site.local")) : undefined;
   };
 }
 
@@ -200,14 +209,28 @@ function leadApp(apps: readonly string[] | undefined, threads: readonly BriefIte
   return apps?.[0] ?? agentApp(threads[0], icons);
 }
 
-/** The entry's first cited record: a site's icon for a page in a browser, else its app's icon. */
-function Lead({ apps, threads, screens, icons }: { readonly apps?: readonly string[]; readonly threads: readonly BriefItemThread[]; readonly screens?: readonly BriefScreen[]; readonly icons: AppIconLookup }) {
+function GlobeGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width={10} height={10} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" />
+    </svg>
+  );
+}
+
+/** The entry's first cited record: for a page in a browser its site, as the mark says, else its app's icon. */
+function Lead({ apps, threads, screens, icons, mark = "tile" }: { readonly apps?: readonly string[]; readonly threads: readonly BriefItemThread[]; readonly screens?: readonly BriefScreen[]; readonly icons: AppIconLookup; readonly mark?: BriefSiteMark }) {
   const first = screens?.[0];
   const site = first ? screenPlace(first, "").domain : null;
-  if (site) {
+  if (first && site) {
+    const favicon = (size: number) => <SiteFavicon domain={site} size={size} iconSrc={icons["site:" + site] ?? null} />;
+    const browser = <AppGlyph appName={first.app} iconSrc={icons[first.app] ?? null} size="sm" />;
+    const browserLeads = mark === "inverse" || mark === "meta";
     return (
-      <span className="mb-app sb-lead sb-lead--site" data-size="sm" title={site}>
-        <span className="sb-site-tile"><SiteFavicon domain={site} size={16} iconSrc={icons["site:" + site] ?? null} /></span>
+      <span className="mb-app sb-lead sb-lead--site" data-mark={mark} data-size="sm" title={site + " · " + first.app}>
+        {browserLeads ? browser : <span className="sb-site-tile">{favicon(16)}</span>}
+        {mark === "browser" ? <span className="sb-site-badge">{browser}</span> : null}
+        {mark === "globe" ? <span className="sb-site-badge sb-site-badge--globe"><GlobeGlyph /></span> : null}
+        {mark === "inverse" ? <span className="sb-site-badge sb-site-badge--site">{favicon(12)}</span> : null}
       </span>
     );
   }
@@ -373,7 +396,7 @@ function DoneList({ brief, done, compact = false }: { readonly brief: BriefDay; 
 }
 
 /** One of today's items: the work, then why it is open; opens in place for the evidence. */
-function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconAt, today }: {
+function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconAt, today, siteMark }: {
   readonly brief: BriefDay;
   readonly entry: PlacedItem;
   readonly open: boolean;
@@ -383,6 +406,7 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
   readonly first: boolean;
   readonly iconAt: BriefIcon;
   readonly today: BriefToday;
+  readonly siteMark: BriefSiteMark;
 }) {
   const c = useStandupCopy();
   const clock = useClock();
@@ -390,7 +414,11 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
   const place = usePlace();
   const time = clock(entryStop(item, brief));
   // Grouped by folder, the group already names it.
-  const folder = today === "folders" ? undefined : place(item);
+  const where = today === "folders" ? undefined : place(item);
+  const folder = where?.label;
+  const siteIcon = siteMark === "meta" && iconAt === "lead" && where?.domain
+    ? <i className="sb-ico sb-ico--site"><SiteFavicon domain={where.domain} size={14} iconSrc={icons["site:" + where.domain] ?? null} /></i>
+    : null;
   const lead = (today === "first" || today === "firstNext") && first;
   const showNext = Boolean(item.openSignal) && (today === "next" || today === "firstNext" || lead);
   const feedback = brief.feedback[String(position)];
@@ -398,7 +426,7 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
   const icon = app ? <InlineIcon app={app} icons={icons} /> : null;
   const metaIcon = iconAt === "meta" ? icon : null;
   const meta = time || folder || metaIcon ? (
-    <em className="mb-list__meta">{time}{time && (folder || metaIcon) ? " · " : null}{metaIcon}{folder}</em>
+    <em className="mb-list__meta">{time}{time && (folder || metaIcon) ? " · " : null}{metaIcon}{siteIcon}{folder}</em>
   ) : null;
   return (
     <li data-open={open || undefined} data-feedback={feedback ?? undefined} data-lead={lead || undefined}>
@@ -416,7 +444,7 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
         </button>
       ) : null}
       <button type="button" className={"mb-drawer__row" + (first ? " morning-brief__initial" : "")} aria-expanded={open} onClick={onToggle}>
-        {iconAt === "lead" ? <Lead apps={item.apps} threads={item.threads} screens={item.screens} icons={icons} /> : null}
+        {iconAt === "lead" ? <Lead apps={item.apps} threads={item.threads} screens={item.screens} icons={icons} mark={siteMark} /> : null}
         {iconAt === "small" ? <span className="sb-lead-small">{icon}</span> : null}
         <span className="mb-drawer__titles">
           {lead ? <em className="sb-row__kicker">{c.first}</em> : null}
@@ -628,6 +656,7 @@ export function BriefStandupView({ brief, controller, icons }: {
   const fit: BriefFit = useReviewCandidate("briefFit", BRIEF_FITS);
   const iconAt: BriefIcon = useReviewCandidate("briefIcon", BRIEF_ICONS);
   const today: BriefToday = useReviewCandidate("briefToday", BRIEF_TODAY);
+  const siteMark: BriefSiteMark = useReviewCandidate("briefSite", BRIEF_SITE_MARKS);
   // In "fill" and "fillRight" yesterday's day takes the height its card has; in "stick" the card
   // stays in view while the page scrolls, as tall as the window leaves it.
   const fills = fit === "fill" || fit === "fillRight" || fit === "stick";
@@ -693,6 +722,7 @@ export function BriefStandupView({ brief, controller, icons }: {
                         icons={icons}
                         iconAt={iconAt}
                         today={today}
+                        siteMark={siteMark}
                       />
                     ))}
                   </ol>
