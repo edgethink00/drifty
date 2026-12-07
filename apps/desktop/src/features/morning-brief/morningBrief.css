@@ -1680,17 +1680,24 @@
   opacity: 0.6;
 }
 
-/* Work Drifty alone records leads with its site's icon, sat in an app-icon-sized tile. */
-.sb-lead--site {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+/* A page in a browser leads with its site's icon on a tile the size and shape of an app icon's
+   body: macOS app icons fill about 81% of their square, with a rounded-square corner. The tile is
+   light in both themes, as the app icons beside it are, so a favicon's own white ground does not
+   show as a square. */
+.sb-site-tile {
+  display: grid;
+  place-items: center;
+  width: calc(var(--space-6) * 0.81);
+  height: calc(var(--space-6) * 0.81);
+  border-radius: calc(var(--space-6) * 0.19);
+  background: white;
+  box-shadow: 0 0 0 0.5px var(--line-strong), 0 0.5px 1.5px var(--line);
 }
 
-.sb-lead--site .site-favicon {
-  width: var(--space-4);
-  height: var(--space-4);
-  border-radius: var(--radius-sm);
+.sb-site-tile .site-favicon {
+  width: 72%;
+  height: 72%;
+  border-radius: 0;
 }
 
 /* Design review only: stepping through made briefings. */

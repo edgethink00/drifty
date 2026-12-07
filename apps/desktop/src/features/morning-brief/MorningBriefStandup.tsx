@@ -207,7 +207,7 @@ function Lead({ apps, threads, screens, icons }: { readonly apps?: readonly stri
   if (site) {
     return (
       <span className="mb-app sb-lead sb-lead--site" data-size="sm" title={site}>
-        <SiteFavicon domain={site} size={16} iconSrc={icons["site:" + site] ?? null} />
+        <span className="sb-site-tile"><SiteFavicon domain={site} size={16} iconSrc={icons["site:" + site] ?? null} /></span>
       </span>
     );
   }
