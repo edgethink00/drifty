@@ -1391,3 +1391,156 @@
 :root:has(.morning-brief[data-frame="cover"]) :is(.window-nav-button, .windows-titlebar-nav__history) {
   visibility: hidden;
 }
+
+/* ---- Review candidates (dev server only) ----
+   ?briefFit= decides how the standup meets the window's height; ?briefIcon= where a row's app
+   icon sits. Without them the page scrolls as one and the icon leads the row. */
+
+/* pin: the page scrolls as now; copy and make-again float at the bottom of the panel. */
+.sb[data-fit="pin"] > .sb-foot {
+  position: sticky;
+  bottom: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  pointer-events: none;
+}
+
+.sb[data-fit="pin"] > .sb-foot > * {
+  pointer-events: auto;
+}
+
+.sb[data-fit="pin"] .sb-foot__actions {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+/* right, fill, fillRight: the page itself stops scrolling. The title and the actions stay put,
+   the two columns take the height between them, and today's list scrolls inside its column. */
+.sb:is([data-fit="right"], [data-fit="fill"], [data-fit="fillRight"]) {
+  overflow: hidden;
+}
+
+.sb:is([data-fit="right"], [data-fit="fill"], [data-fit="fillRight"]) > .sb-split {
+  flex: 1 1 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  padding-bottom: var(--space-2);
+}
+
+.sb:is([data-fit="right"], [data-fit="fill"], [data-fit="fillRight"]) .sb-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sb:is([data-fit="right"], [data-fit="fill"], [data-fit="fillRight"]) .sb-pane--yesterday {
+  overflow-y: auto;
+}
+
+.sb:is([data-fit="right"], [data-fit="fill"], [data-fit="fillRight"]) .sb-pane--today > .sb-section {
+  flex: 1 1 0;
+  min-height: 0;
+  padding-bottom: var(--space-6);
+  overflow-y: auto;
+  /* With no scroll bar, the list's lower edge fades to say there is more below. */
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--space-6)), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--space-6)), transparent);
+}
+
+.sb:is([data-fit="right"], [data-fit="fill"]) > .sb-foot {
+  flex: none;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+/* fillRight: the actions close today's column instead of the page. */
+.sb[data-fit="fillRight"] > .sb-split {
+  padding-bottom: var(--space-4);
+}
+
+.sb[data-fit="fillRight"] .sb-pane--today > .sb-foot {
+  flex: none;
+  justify-items: end;
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+/* Yesterday's day drawn to the height its card has. */
+.sb-ribbon-box {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* stick: the page scrolls as now, and yesterday's card stays in view, as tall as the window. */
+.sb[data-fit="stick"] .sb-pane--yesterday {
+  position: sticky;
+  top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  height: var(--sb-stick, auto);
+}
+
+/* Icons inside a row's text. */
+.sb-ico {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  font-style: normal;
+  vertical-align: -0.2em;
+}
+
+.sb-ico :is(.app-icon, .app-glyph) {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.sb[data-icon]:not([data-icon="small"]) .mb-drawer__row {
+  grid-template-columns: minmax(0, 1fr) 14px;
+}
+
+.sb[data-icon]:not([data-icon="small"]) .mb-drawer__body {
+  padding-left: var(--space-3);
+}
+
+/* small: a small icon at the row's start, level with the title. */
+.sb[data-icon="small"] .mb-drawer__row {
+  grid-template-columns: var(--space-4) minmax(0, 1fr) 14px;
+}
+
+.sb[data-icon="small"] .mb-drawer__body {
+  padding-left: calc(var(--space-4) + 2 * var(--space-3));
+}
+
+.sb-lead-small {
+  display: flex;
+  align-items: center;
+  height: calc(var(--text-md) * 1.4);
+}
+
+/* before: the icon opens the title line; the summary starts under it. */
+.sb[data-icon="before"] .mb-drawer__list > li .mb-drawer__titles .sb-row__top {
+  gap: var(--space-2);
+}
+
+.sb[data-icon="before"] .sb-row__top > .sb-ico {
+  align-self: center;
+}
+
+/* after: the icon follows the title's last word. */
+.sb-row__top > strong > .sb-ico {
+  margin-left: var(--space-2);
+}
+
+/* meta: the icon sits beside the folder at the line's right end. */
+.mb-list__meta > .sb-ico {
+  margin-right: var(--space-1);
+}
+
+.mb-list__meta > .sb-ico :is(.app-icon, .app-glyph) {
+  width: 14px;
+  height: 14px;
+}

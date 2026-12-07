@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { shiftIsoDate } from "@drifty/domain";
 import { AppGlyph } from "../../components/AppGlyph";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
@@ -47,6 +47,37 @@ const COPY = {
     remakeFailed: (reason: string) => "Could not make it again · " + reason,
   },
 };
+
+/**
+ * Review candidates (dev server only): how the standup meets the window's height (?briefFit=)
+ * and where a row's app icon sits (?briefIcon=). Everywhere else it keeps the first of each.
+ */
+const BRIEF_FITS = ["now", "pin", "right", "fill", "fillRight", "stick"] as const;
+type BriefFit = (typeof BRIEF_FITS)[number];
+const BRIEF_ICONS = ["lead", "small", "before", "after", "meta", "none"] as const;
+type BriefIcon = (typeof BRIEF_ICONS)[number];
+
+function reviewCandidate<T extends string>(name: string, values: readonly T[]): T {
+  if (!import.meta.env.DEV || typeof window === "undefined") return values[0];
+  const value = new URLSearchParams(window.location.search).get(name);
+  return values.find((candidate) => candidate === value) ?? values[0];
+}
+
+/** An element's height, kept up to date as the window changes it while it is on. */
+function useHeight(on: boolean) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!on || !element || typeof ResizeObserver === "undefined") return;
+    const read = () => setHeight(element.clientHeight);
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [on]);
+  return [ref, height] as const;
+}
 
 function useStandupCopy() {
   const { effectiveLanguage } = useLocalization();
@@ -115,10 +146,19 @@ function Reveal({ open, children }: { readonly open: boolean; readonly children:
 }
 
 /** The app an entry happened in: its first cited app, or the agent's own app. */
+function leadApp(apps: readonly string[] | undefined, threads: readonly BriefItemThread[], icons: AppIconLookup): string | undefined {
+  return apps?.[0] ?? agentApp(threads[0], icons);
+}
+
 function Lead({ apps, threads, icons }: { readonly apps?: readonly string[]; readonly threads: readonly BriefItemThread[]; readonly icons: AppIconLookup }) {
-  const app = apps?.[0] ?? agentApp(threads[0], icons);
+  const app = leadApp(apps, threads, icons);
   if (!app) return <span className="sb-lead sb-lead--none" aria-hidden="true" />;
   return <span className="mb-app sb-lead" data-size="sm" title={app}><AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" /></span>;
+}
+
+/** A small app icon inside a row's text (review candidates other than "lead"). */
+function InlineIcon({ app, icons }: { readonly app: string; readonly icons: AppIconLookup }) {
+  return <i className="sb-ico" title={app}><AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" /></i>;
 }
 
 function CheckGlyph() {
@@ -225,7 +265,7 @@ function DoneList({ brief, done, compact = false }: { readonly brief: BriefDay; 
 }
 
 /** One of today's items: the work, then why it is open; opens in place for the evidence. */
-function ItemRow({ brief, entry, open, onToggle, controller, icons, first }: {
+function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconAt }: {
   readonly brief: BriefDay;
   readonly entry: PlacedItem;
   readonly open: boolean;
@@ -233,20 +273,28 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first }: {
   readonly controller: MorningBriefController;
   readonly icons: AppIconLookup;
   readonly first: boolean;
+  readonly iconAt: BriefIcon;
 }) {
   const clock = useClock();
   const { item, position } = entry;
   const time = clock(stopOf(item.threads, brief));
   const folder = item.threads[0]?.folder;
-  const meta = time || folder ? <em className="mb-list__meta">{[time, folder].filter(Boolean).join(" · ")}</em> : null;
+  const app = leadApp(item.apps, item.threads, icons);
+  const icon = app ? <InlineIcon app={app} icons={icons} /> : null;
+  const metaIcon = iconAt === "meta" ? icon : null;
+  const meta = time || folder || metaIcon ? (
+    <em className="mb-list__meta">{time}{time && (folder || metaIcon) ? " · " : null}{metaIcon}{folder}</em>
+  ) : null;
   return (
     <li data-open={open || undefined} data-feedback={brief.feedback[String(position)] ?? undefined}>
       <button type="button" className={"mb-drawer__row" + (first ? " morning-brief__initial" : "")} aria-expanded={open} onClick={onToggle}>
-        <Lead apps={item.apps} threads={item.threads} icons={icons} />
+        {iconAt === "lead" ? <Lead apps={item.apps} threads={item.threads} icons={icons} /> : null}
+        {iconAt === "small" ? <span className="sb-lead-small">{icon}</span> : null}
         <span className="mb-drawer__titles">
           {/* The title, with when the work stopped and its folder at the line's right end. */}
           <span className="sb-row__top">
-            <strong>{item.title}</strong>
+            {iconAt === "before" ? icon : null}
+            <strong>{item.title}{iconAt === "after" ? icon : null}</strong>
             {meta}
           </span>
           <span>{item.why}</span>
@@ -275,14 +323,14 @@ function categoryColor(category: string, strength = 80): string {
 }
 
 /** The day from the whole hour before its first record to the whole hour after its last, with an hour mark every two or three hours. */
-function ribbonAxis(minutes: readonly number[]) {
+function ribbonAxis(minutes: readonly number[], size: number) {
   const start = Math.floor(Math.min(...minutes) / 60) * 60;
   const end = Math.ceil(Math.max(...minutes) / 60) * 60;
   const span = Math.max(60, end - start);
   const step = span > 12 * 60 ? 3 : 2;
   const ticks: number[] = [];
   for (let hour = Math.ceil(start / 60 / step) * step; hour * 60 <= end; hour += step) ticks.push(hour * 60);
-  return { y: (value: number) => ((value - start) / span) * RIBBON_HEIGHT, height: RIBBON_HEIGHT, ticks };
+  return { y: (value: number) => ((value - start) / span) * size, height: size, ticks };
 }
 
 /**
@@ -291,7 +339,7 @@ function ribbonAxis(minutes: readonly number[]) {
  * the last ends at the day's own end (a record running past it belongs to the next day). In
  * Korean the small hours read 자정 and 새벽.
  */
-function DayRibbon({ brief, done }: { readonly brief: BriefDay; readonly done: readonly BriefDone[] }) {
+function DayRibbon({ brief, done, size = RIBBON_HEIGHT }: { readonly brief: BriefDay; readonly done: readonly BriefDone[]; readonly size?: number }) {
   const c = useStandupCopy();
   const clock = useClock();
   const { effectiveLanguage } = useLocalization();
@@ -310,7 +358,7 @@ function DayRibbon({ brief, done }: { readonly brief: BriefDay; readonly done: r
   const untimed = stops.filter((stop) => !stop.at);
   const minutes = [...runs.flatMap((run) => [run.from, run.to]), ...timed.map((stop) => stop.minute)];
   if (minutes.length === 0) return <DoneList brief={brief} done={done} />;
-  const axis = ribbonAxis(minutes);
+  const axis = ribbonAxis(minutes, size);
   const dayEnd = 24 * 60 + (brief.dayStartMinutes ?? 240);
   const caps = runs.length > 0
     ? [Math.min(...runs.map((run) => run.from)), Math.min(Math.max(...runs.map((run) => run.to)), dayEnd)]
@@ -398,13 +446,43 @@ export function BriefStandupView({ brief, controller, icons }: {
   const parts = standupParts(brief);
   const [open, setOpen] = useState(-1);
   const first = parts.next[0]?.position ?? -1;
+  const fit: BriefFit = reviewCandidate("briefFit", BRIEF_FITS);
+  const iconAt: BriefIcon = reviewCandidate("briefIcon", BRIEF_ICONS);
+  // In "fill" and "fillRight" yesterday's day takes the height its card has; in "stick" the card
+  // stays in view while the page scrolls, as tall as the window leaves it.
+  const fills = fit === "fill" || fit === "fillRight" || fit === "stick";
+  const [rootRef, rootHeight] = useHeight(fit === "stick");
+  const [boxRef, boxHeight] = useHeight(fills);
+  const splitRef = useRef<HTMLDivElement | null>(null);
+  // Room left for the card under the title and above the actions, so nothing scrolls until today's list is long.
+  const [chrome, setChrome] = useState(0);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const split = splitRef.current;
+    if (fit !== "stick" || !root || !split) return;
+    const top = split.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop + parseFloat(getComputedStyle(split).paddingTop);
+    const foot = root.querySelector<HTMLElement>(":scope > .sb-foot")?.offsetHeight ?? 0;
+    setChrome(top + parseFloat(getComputedStyle(split).paddingBottom) + foot);
+  }, [fit, rootHeight, rootRef]);
+  const style = fit === "stick" && rootHeight > 0 ? ({ "--sb-stick": Math.max(320, rootHeight - chrome) + "px" } as CSSProperties) : undefined;
+  const ribbon = parts.done.length > 0
+    ? <DayRibbon brief={brief} done={parts.done} size={fills && boxHeight > 0 ? Math.max(200, boxHeight - 28) : undefined} />
+    : <Empty>{c.noDone}</Empty>;
+  const footer = <StandupFooter brief={brief} controller={controller} />;
   return (
-    <div className="mb-drawer mb-list sb sb--split" data-remaking={controller.running || undefined}>
+    <div
+      ref={rootRef}
+      className="mb-drawer mb-list sb sb--split"
+      data-remaking={controller.running || undefined}
+      data-fit={fit === "now" ? undefined : fit}
+      data-icon={iconAt === "lead" ? undefined : iconAt}
+      style={style}
+    >
       <StandupHeader morning={shiftIsoDate(brief.sourceDay, 1)} />
-      <div className="sb-split">
+      <div ref={splitRef} className="sb-split">
         <section className="sb-pane sb-pane--yesterday">
           <h3 className="sb-pane__title">{c.yesterday}<span className="sb-section__count">{parts.done.length}</span></h3>
-          {parts.done.length > 0 ? <DayRibbon brief={brief} done={parts.done} /> : <Empty>{c.noDone}</Empty>}
+          {fills ? <div ref={boxRef} className="sb-ribbon-box">{ribbon}</div> : ribbon}
         </section>
         <section className="sb-pane sb-pane--today">
           <h3 className="sb-pane__title">{c.today}<span className="sb-section__count">{parts.next.length}</span></h3>
@@ -421,15 +499,17 @@ export function BriefStandupView({ brief, controller, icons }: {
                     onToggle={() => { setOpen(open === entry.position ? -1 : entry.position); if (open !== entry.position) controller.reportWhy(entry.position); }}
                     controller={controller}
                     icons={icons}
+                    iconAt={iconAt}
                   />
                 ))}
               </ol>
             ) : <Empty>{c.noNext}</Empty>}
           </section>
           {brief.failedHosts.map((host) => <p key={host} className="morning-brief__fine">{t("brief.sshFailed", { host })}</p>)}
+          {fit === "fillRight" ? footer : null}
         </section>
       </div>
-      <StandupFooter brief={brief} controller={controller} />
+      {fit === "fillRight" ? null : footer}
     </div>
   );
 }
