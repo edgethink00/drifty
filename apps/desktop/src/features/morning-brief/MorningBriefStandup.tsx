@@ -134,11 +134,12 @@ function CheckGlyph() {
 }
 
 /**
- * The page title: review candidates (?briefHead=, dev server only). The morning's date stays on
- * its own line above; only the words change. now "어제와 오늘", name the Calendar button's own
- * name "이어서 할 일", briefing "아침 브리핑", flow "어제에서 오늘로", both "어제 한 일 · 오늘 할 일".
+ * The page title: review candidates (?briefHead=, dev server only). now "어제와 오늘" and name
+ * "이어서 할 일" under the date line; daily "하루 브리핑" and morning "아침 브리핑" under it too;
+ * dated and datedShort put the date in the title itself ("12월 4일 금요일 브리핑", "12월 4일
+ * 브리핑") and drop the date line.
  */
-export const BRIEF_HEAD_VARIANTS = ["now", "name", "briefing", "flow", "both"] as const;
+export const BRIEF_HEAD_VARIANTS = ["now", "name", "daily", "morning", "dated", "datedShort"] as const;
 export type BriefHeadVariant = (typeof BRIEF_HEAD_VARIANTS)[number];
 
 export function resolveBriefHead(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefHeadVariant {
@@ -146,23 +147,10 @@ export function resolveBriefHead(search = typeof window === "undefined" ? "" : w
   return dev && (BRIEF_HEAD_VARIANTS as readonly string[]).includes(value ?? "") ? value as BriefHeadVariant : "now";
 }
 
-const HEAD_TITLES: Record<"ko" | "en", Record<BriefHeadVariant, string>> = {
-  ko: { now: "어제와 오늘", name: "이어서 할 일", briefing: "아침 브리핑", flow: "어제에서 오늘로", both: "어제 한 일 · 오늘 할 일" },
-  en: { now: "Yesterday and today", name: "Pick up next", briefing: "Morning briefing", flow: "From yesterday into today", both: "Done yesterday · Next today" },
+const HEAD_TITLES: Record<"ko" | "en", Record<"now" | "name" | "daily" | "morning", string>> = {
+  ko: { now: "어제와 오늘", name: "이어서 할 일", daily: "하루 브리핑", morning: "아침 브리핑" },
+  en: { now: "Yesterday and today", name: "Pick up next", daily: "Daily briefing", morning: "Morning briefing" },
 };
-
-/**
- * Where the time in a row of today's list sits: review candidates (?briefRow=, dev server only).
- * now: a third line under the summary. inline: right after the title. right: at the title line's
- * right end. column: in a column of its own before the app icon, the folder after the title.
- */
-export const BRIEF_ROW_VARIANTS = ["now", "inline", "right", "column"] as const;
-export type BriefRowVariant = (typeof BRIEF_ROW_VARIANTS)[number];
-
-export function resolveBriefRow(search = typeof window === "undefined" ? "" : window.location.search, dev = import.meta.env.DEV): BriefRowVariant {
-  const value = new URLSearchParams(search).get("briefRow");
-  return dev && (BRIEF_ROW_VARIANTS as readonly string[]).includes(value ?? "") ? value as BriefRowVariant : "now";
-}
 
 const CopyGlyph = ({ done }: { readonly done: boolean }) => (
   <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -202,14 +190,22 @@ function RemakeButton({ controller }: { readonly controller: MorningBriefControl
   );
 }
 
-/** The morning's date on its own line, then the page title. */
+/** The page title, under the morning's date line, or with the date in the title itself. */
 function StandupHeader({ morning }: { readonly morning: string }) {
   const { effectiveLanguage, t } = useLocalization();
-  const title = HEAD_TITLES[effectiveLanguage === "ko" ? "ko" : "en"][resolveBriefHead()];
+  const locale = useLocale();
+  const variant = resolveBriefHead();
+  const ko = effectiveLanguage === "ko";
+  const [year, month, date] = morning.split("-").map(Number);
+  const monthDay = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(new Date(year, month - 1, date));
+  const dated = variant === "dated" || variant === "datedShort";
+  const title = variant === "dated" ? (ko ? briefDayLabel(morning, effectiveLanguage) + " 브리핑" : "Briefing · " + briefDayLabel(morning, effectiveLanguage))
+    : variant === "datedShort" ? (ko ? monthDay + " 브리핑" : "Briefing · " + monthDay)
+      : HEAD_TITLES[ko ? "ko" : "en"][variant];
   return (
     <header className="morning-brief__hero sb-head">
       <div className="morning-brief__hero-text">
-        <p className="morning-brief__kicker">{t("brief.header.kicker", { date: briefDayLabel(morning, effectiveLanguage) })}</p>
+        {dated ? null : <p className="morning-brief__kicker">{t("brief.header.kicker", { date: briefDayLabel(morning, effectiveLanguage) })}</p>}
         <h2 className="morning-brief__headline">{title}</h2>
       </div>
     </header>
@@ -272,30 +268,26 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first }: {
   readonly first: boolean;
 }) {
   const clock = useClock();
-  const row = resolveBriefRow();
   const { item, position } = entry;
   const time = clock(stopOf(item.threads, brief));
   const folder = item.threads[0]?.folder;
   const meta = time || folder ? <em className="mb-list__meta">{[time, folder].filter(Boolean).join(" · ")}</em> : null;
   return (
     <li data-open={open || undefined} data-feedback={brief.feedback[String(position)] ?? undefined}>
-      <button type="button" className={"mb-drawer__row" + (first ? " morning-brief__initial" : "")} data-row={row === "now" ? undefined : row} aria-expanded={open} onClick={onToggle}>
-        {row === "column" ? <em className="mb-list__meta sb-row__time">{time ?? ""}</em> : null}
+      <button type="button" className={"mb-drawer__row" + (first ? " morning-brief__initial" : "")} aria-expanded={open} onClick={onToggle}>
         <Lead apps={item.apps} threads={item.threads} icons={icons} />
         <span className="mb-drawer__titles">
-          {row === "now" ? <strong>{item.title}</strong> : (
-            <span className="sb-row__top">
-              <strong>{item.title}</strong>
-              {row === "column" ? (folder ? <em className="mb-list__meta">{folder}</em> : null) : meta}
-            </span>
-          )}
+          {/* The title, with when the work stopped and its folder at the line's right end. */}
+          <span className="sb-row__top">
+            <strong>{item.title}</strong>
+            {meta}
+          </span>
           <span>{item.why}</span>
-          {row === "now" ? meta : null}
         </span>
         <svg className="mb-drawer__chevron" viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
       <Reveal open={open}>
-        <div className="mb-drawer__body" data-row={row === "now" ? undefined : row}>
+        <div className="mb-drawer__body">
           <Evidence item={item} />
           <div className="mb-list__foot">
             <span className="morning-brief__spacer" />

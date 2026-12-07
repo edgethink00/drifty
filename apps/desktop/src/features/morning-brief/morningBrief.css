@@ -1323,9 +1323,11 @@
   pointer-events: none;
 }
 
-/* Where the time in a row sits (?briefRow=): beside the title instead of a third line. */
+/* A row's title line: the title, then when the work stopped and its folder at the right end. */
 .sb .mb-drawer__list > li .mb-drawer__titles .sb-row__top {
-  display: block;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
   overflow: visible;
   color: var(--text);
   font-size: inherit;
@@ -1333,41 +1335,15 @@
   -webkit-line-clamp: unset;
 }
 
-.sb-row__top > .mb-list__meta {
-  margin-left: var(--space-2);
-  white-space: nowrap;
-}
-
-.sb .mb-drawer__list > li .mb-drawer__row[data-row="right"] .sb-row__top {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-}
-
-.mb-drawer__row[data-row="right"] .sb-row__top > strong {
+.sb-row__top > strong {
   flex: 1;
   min-width: 0;
 }
 
-.mb-drawer__row[data-row="right"] .sb-row__top > .mb-list__meta {
+.sb-row__top > .mb-list__meta {
   flex: none;
-  margin-left: 0;
-}
-
-.mb-drawer__row[data-row="column"] {
-  grid-template-columns: 3.4rem var(--space-6) minmax(0, 1fr) 14px;
-}
-
-.mb-drawer__row[data-row="column"] .sb-row__time {
-  padding-top: 3px;
-  text-align: right;
   white-space: nowrap;
 }
-
-.mb-drawer__body[data-row="column"] {
-  padding-left: calc(3.4rem + var(--space-6) + 3 * var(--space-3));
-}
-
 
 /* Before the standup is ready: what is happening, where yesterday and today will be. */
 .sb-status {
