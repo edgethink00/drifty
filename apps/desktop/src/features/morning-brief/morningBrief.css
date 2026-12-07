@@ -1544,3 +1544,133 @@
   width: 14px;
   height: 14px;
 }
+
+/* ---- Review candidates: how today's list is set (?briefToday=, dev only) ---- */
+
+/* What is left, said as the next step, ahead of the summary. */
+.sb .mb-drawer__list > li .mb-drawer__titles .sb-row__next {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow: visible;
+  color: var(--text);
+  font-size: var(--text-sm);
+  -webkit-line-clamp: unset;
+}
+
+.sb-row__next svg {
+  flex: none;
+  align-self: center;
+  color: var(--accent);
+}
+
+.sb-row__kicker {
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* next: every row leads with what is left; the summary waits until the row opens. */
+.sb[data-today="next"] .mb-drawer__list > li:not([data-open]) .mb-drawer__titles .sb-row__why,
+.sb[data-today="firstNext"] .mb-drawer__list > li:not([data-open]):not([data-lead]) .mb-drawer__titles .sb-row__why {
+  display: none;
+}
+
+/* blocks: each piece of work its own block, like yesterday's card. */
+.sb[data-today="blocks"] .sb-items {
+  gap: var(--space-2);
+}
+
+.sb[data-today="blocks"] .sb-items > li {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+
+.sb[data-today="blocks"] .sb-items > li[data-open] {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+
+/* first: the first piece of work as a large block with what is left; the rest stay rows. */
+.sb:is([data-today="first"], [data-today="firstNext"]) .sb-items > li[data-lead] {
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+
+.sb:is([data-today="first"], [data-today="firstNext"]) .sb-items > li[data-lead] > .mb-drawer__row {
+  padding: var(--space-4);
+}
+
+.sb:is([data-today="first"], [data-today="firstNext"]) .mb-drawer__list > li[data-lead] .mb-drawer__titles .sb-row__top > strong {
+  font-size: var(--text-lg);
+}
+
+.sb:is([data-today="first"], [data-today="firstNext"]) .mb-drawer__list > li[data-lead]:not([data-open]) .mb-drawer__titles .sb-row__why {
+  -webkit-line-clamp: 2;
+}
+
+/* folders: one block per folder, named once at its top. */
+.sb[data-today="folders"] .sb-group {
+  padding: var(--space-2) 0 var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+}
+
+.sb[data-today="folders"] .sb-group + .sb-group {
+  margin-top: var(--space-3);
+}
+
+.sb-group__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-1) var(--space-3) 0 calc(var(--space-3) * 2);
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* check: a circle to tick off what is already done, as on a to-do list. */
+.sb[data-today="check"] .sb-items > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+}
+
+.sb[data-today="check"] .sb-items > li > .mb-reveal {
+  grid-column: 2;
+}
+
+.sb-tick {
+  display: grid;
+  place-items: center;
+  margin: var(--space-3) 0 0 var(--space-1);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.sb-tick:hover {
+  color: var(--text);
+}
+
+.sb-tick[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.sb[data-today="check"] .mb-drawer__list > li[data-feedback="done"] .mb-drawer__titles .sb-row__top > strong {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.sb[data-today="check"] .mb-drawer__list > li[data-feedback="done"] .mb-drawer__titles .sb-row__why {
+  opacity: 0.6;
+}

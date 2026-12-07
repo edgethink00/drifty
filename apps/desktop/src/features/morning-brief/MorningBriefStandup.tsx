@@ -28,6 +28,8 @@ const COPY = {
     textToday: "오늘",
     noDone: "어제 끝낸 일은 기록에서 찾지 못했어요",
     noNext: "이어서 할 일은 없어요",
+    first: "먼저 이어갈 일",
+    markDone: "이미 함으로 표시",
     noTime: "그 밖에",
     remake: "다시 만들기",
     remaking: "다시 만드는 중…",
@@ -42,6 +44,8 @@ const COPY = {
     textToday: "Today",
     noDone: "No finished work found in yesterday's records",
     noNext: "Nothing to pick up",
+    first: "Pick up first",
+    markDone: "Mark as already done",
     noTime: "Also",
     remake: "Make again",
     remaking: "Making again…",
@@ -50,14 +54,23 @@ const COPY = {
 };
 
 /**
- * Review candidates (dev server only): how the standup meets the window's height (?briefFit=)
- * and where a row's app icon sits (?briefIcon=). A review page can switch them on a running
- * preview (see briefReview). Everywhere else it keeps the first of each.
+ * Review candidates (dev server only): how the standup meets the window's height (?briefFit=),
+ * where a row's app icon sits (?briefIcon=) and how today's list is set (?briefToday=). A review
+ * page can switch them on a running preview (see briefReview). Everywhere else it keeps the first
+ * of each: for now (owner, 2026-12-07) yesterday's day fills the window with the actions closing
+ * today's column, and the icon leads each row.
  */
-const BRIEF_FITS = ["now", "pin", "right", "fill", "fillRight", "stick"] as const;
+const BRIEF_FITS = ["fillRight", "now", "pin", "right", "fill", "stick"] as const;
 type BriefFit = (typeof BRIEF_FITS)[number];
 const BRIEF_ICONS = ["lead", "small", "before", "after", "meta", "none"] as const;
 type BriefIcon = (typeof BRIEF_ICONS)[number];
+/**
+ * rows: plain rows · blocks: a block each · first: the first one large with what is left · next:
+ * what is left leads every row · folders: grouped by folder · check: a circle to tick off ·
+ * firstNext: the first one large, and what is left leads the rest.
+ */
+const BRIEF_TODAY = ["rows", "blocks", "first", "next", "folders", "check", "firstNext"] as const;
+type BriefToday = (typeof BRIEF_TODAY)[number];
 
 function useReviewCandidate<T extends string>(name: BriefReviewKey, values: readonly T[]): T {
   const value = useBriefReviewValue(name);
@@ -266,7 +279,7 @@ function DoneList({ brief, done, compact = false }: { readonly brief: BriefDay; 
 }
 
 /** One of today's items: the work, then why it is open; opens in place for the evidence. */
-function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconAt }: {
+function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconAt, today }: {
   readonly brief: BriefDay;
   readonly entry: PlacedItem;
   readonly open: boolean;
@@ -275,11 +288,17 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
   readonly icons: AppIconLookup;
   readonly first: boolean;
   readonly iconAt: BriefIcon;
+  readonly today: BriefToday;
 }) {
+  const c = useStandupCopy();
   const clock = useClock();
   const { item, position } = entry;
   const time = clock(stopOf(item.threads, brief));
-  const folder = item.threads[0]?.folder;
+  // Grouped by folder, the group already names it.
+  const folder = today === "folders" ? undefined : item.threads[0]?.folder;
+  const lead = (today === "first" || today === "firstNext") && first;
+  const showNext = Boolean(item.openSignal) && (today === "next" || today === "firstNext" || lead);
+  const feedback = brief.feedback[String(position)];
   const app = leadApp(item.apps, item.threads, icons);
   const icon = app ? <InlineIcon app={app} icons={icons} /> : null;
   const metaIcon = iconAt === "meta" ? icon : null;
@@ -287,18 +306,38 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
     <em className="mb-list__meta">{time}{time && (folder || metaIcon) ? " · " : null}{metaIcon}{folder}</em>
   ) : null;
   return (
-    <li data-open={open || undefined} data-feedback={brief.feedback[String(position)] ?? undefined}>
+    <li data-open={open || undefined} data-feedback={feedback ?? undefined} data-lead={lead || undefined}>
+      {today === "check" ? (
+        <button
+          type="button"
+          className="sb-tick"
+          aria-label={c.markDone}
+          aria-pressed={feedback === "done"}
+          onClick={() => controller.setFeedback(brief.day, position, feedback === "done" ? null : "done")}
+        >
+          <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />{feedback === "done" ? <path d="m8.5 12.5 2.5 2.5 4.5-5" /> : null}
+          </svg>
+        </button>
+      ) : null}
       <button type="button" className={"mb-drawer__row" + (first ? " morning-brief__initial" : "")} aria-expanded={open} onClick={onToggle}>
         {iconAt === "lead" ? <Lead apps={item.apps} threads={item.threads} icons={icons} /> : null}
         {iconAt === "small" ? <span className="sb-lead-small">{icon}</span> : null}
         <span className="mb-drawer__titles">
+          {lead ? <em className="sb-row__kicker">{c.first}</em> : null}
           {/* The title, with when the work stopped and its folder at the line's right end. */}
           <span className="sb-row__top">
             {iconAt === "before" ? icon : null}
             <strong>{item.title}{iconAt === "after" ? icon : null}</strong>
             {meta}
           </span>
-          <span>{item.why}</span>
+          {showNext ? (
+            <span className="sb-row__next">
+              <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
+              {item.openSignal}
+            </span>
+          ) : null}
+          <span className="sb-row__why">{item.why}</span>
         </span>
         <svg className="mb-drawer__chevron" viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
@@ -433,6 +472,18 @@ function DayRibbon({ brief, done, size = RIBBON_HEIGHT }: { readonly brief: Brie
   );
 }
 
+/** Today's work by the folder its first thread worked in, folders in the order they first appear. */
+function byFolder(entries: readonly PlacedItem[]): { readonly folder: string; readonly entries: PlacedItem[] }[] {
+  const groups: { folder: string; entries: PlacedItem[] }[] = [];
+  for (const entry of entries) {
+    const folder = entry.item.threads[0]?.folder ?? "";
+    const group = groups.find((candidate) => candidate.folder === folder);
+    if (group) group.entries.push(entry);
+    else groups.push({ folder, entries: [entry] });
+  }
+  return groups;
+}
+
 /**
  * The standup: yesterday on the left along the day it happened, today on the right. The page
  * title already names the day, so each side carries one heading of its own.
@@ -449,6 +500,7 @@ export function BriefStandupView({ brief, controller, icons }: {
   const first = parts.next[0]?.position ?? -1;
   const fit: BriefFit = useReviewCandidate("briefFit", BRIEF_FITS);
   const iconAt: BriefIcon = useReviewCandidate("briefIcon", BRIEF_ICONS);
+  const today: BriefToday = useReviewCandidate("briefToday", BRIEF_TODAY);
   // In "fill" and "fillRight" yesterday's day takes the height its card has; in "stick" the card
   // stays in view while the page scrolls, as tall as the window leaves it.
   const fills = fit === "fill" || fit === "fillRight" || fit === "stick";
@@ -477,6 +529,7 @@ export function BriefStandupView({ brief, controller, icons }: {
       data-remaking={controller.running || undefined}
       data-fit={fit === "now" ? undefined : fit}
       data-icon={iconAt === "lead" ? undefined : iconAt}
+      data-today={today === "rows" ? undefined : today}
       style={style}
     >
       <StandupHeader morning={shiftIsoDate(brief.sourceDay, 1)} />
@@ -489,21 +542,27 @@ export function BriefStandupView({ brief, controller, icons }: {
           <h3 className="sb-pane__title">{c.today}<span className="sb-section__count">{parts.next.length}</span></h3>
           <section className="sb-section">
             {parts.next.length > 0 ? (
-              <ol className="mb-drawer__list sb-items">
-                {parts.next.map((entry) => (
-                  <ItemRow
-                    key={entry.position}
-                    brief={brief}
-                    entry={entry}
-                    open={open === entry.position}
-                    first={entry.position === first}
-                    onToggle={() => { setOpen(open === entry.position ? -1 : entry.position); if (open !== entry.position) controller.reportWhy(entry.position); }}
-                    controller={controller}
-                    icons={icons}
-                    iconAt={iconAt}
-                  />
-                ))}
-              </ol>
+              (today === "folders" ? byFolder(parts.next) : [{ folder: null, entries: parts.next }]).map((group) => (
+                <div key={group.folder ?? ""} className={group.folder === null ? "sb-group sb-group--all" : "sb-group"}>
+                  {group.folder !== null ? <p className="sb-group__name">{group.folder || c.noTime}<span className="sb-section__count">{group.entries.length}</span></p> : null}
+                  <ol className="mb-drawer__list sb-items">
+                    {group.entries.map((entry) => (
+                      <ItemRow
+                        key={entry.position}
+                        brief={brief}
+                        entry={entry}
+                        open={open === entry.position}
+                        first={entry.position === first}
+                        onToggle={() => { setOpen(open === entry.position ? -1 : entry.position); if (open !== entry.position) controller.reportWhy(entry.position); }}
+                        controller={controller}
+                        icons={icons}
+                        iconAt={iconAt}
+                        today={today}
+                      />
+                    ))}
+                  </ol>
+                </div>
+              ))
             ) : <Empty>{c.noNext}</Empty>}
           </section>
           {brief.failedHosts.map((host) => <p key={host} className="morning-brief__fine">{t("brief.sshFailed", { host })}</p>)}

@@ -3,11 +3,11 @@ import { useSyncExternalStore } from "react";
 /**
  * Design review only (dev server): settings a review page changes on a running preview, so it can
  * switch layouts and days without reloading. Each starts from the page's URL (?briefFit=,
- * ?briefIcon=, ?briefData=); a review page then calls
+ * ?briefIcon=, ?briefToday=, ?briefData=); a review page then calls
  * `window.__driftyBriefReview.set("briefFit", "fill")` inside the preview's frame. Elsewhere every
  * value is null.
  */
-export type BriefReviewKey = "briefFit" | "briefIcon" | "briefData";
+export type BriefReviewKey = "briefFit" | "briefIcon" | "briefToday" | "briefData";
 
 const changed: Partial<Record<BriefReviewKey, string | null>> = {};
 const listeners = new Set<() => void>();
