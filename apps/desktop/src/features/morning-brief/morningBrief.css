@@ -148,6 +148,7 @@
 
 .morning-brief__evidence {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
   margin-top: var(--space-6);
 }
@@ -728,6 +729,8 @@
 
 .mb-drawer__body {
   display: grid;
+  /* One column no wider than the row: a long source chip shortens instead of pushing out. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   padding: 0 var(--space-3) var(--space-4) calc(var(--space-6) + 2 * var(--space-3));
 }
@@ -1470,11 +1473,11 @@
   padding: var(--space-2) var(--space-3) 0;
 }
 
-/* Yesterday's day drawn to the height its card has. */
+/* Yesterday's day drawn to the height its card has. A day with more work than the card holds
+   runs on, and the card scrolls. */
 .sb-ribbon-box {
   flex: 1 1 0;
   min-height: 0;
-  overflow: hidden;
 }
 
 /* stick: the page scrolls as now, and yesterday's card stays in view, as tall as the window. */

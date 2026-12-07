@@ -450,8 +450,34 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
 }
 
 const RIBBON_HEIGHT = 440;
+const RIBBON_MIN_HEIGHT = 160;
 const RIBBON_LABEL_GAP = 10;
 const RIBBON_LABEL_GUESS = 40;
+const RIBBON_UNTIMED_GAP = 12;
+
+/**
+ * Where each label of the ribbon sits: beside its dot where it can, in order and never touching.
+ * They move down to clear the one above, then back up as needed so the last ends inside the
+ * ribbon; only labels that cannot all fit run past its end, from its top down.
+ */
+export function layOutLabels(dots: readonly number[], heights: readonly number[], height: number): number[] {
+  const tops: number[] = [];
+  let floor = 0;
+  dots.forEach((dot, index) => {
+    tops.push(Math.max(dot - 12, floor));
+    floor = tops[index] + heights[index] + RIBBON_LABEL_GAP;
+  });
+  let ceiling = height;
+  for (let index = tops.length - 1; index >= 0; index -= 1) {
+    tops[index] = Math.min(tops[index], ceiling - heights[index]);
+    ceiling = tops[index] - RIBBON_LABEL_GAP;
+  }
+  if (tops.length > 0 && tops[0] < 0) {
+    let next = 0;
+    tops.forEach((_, index) => { tops[index] = next; next += heights[index] + RIBBON_LABEL_GAP; });
+  }
+  return tops;
+}
 
 function categoryColor(category: string, strength = 80): string {
   return "color-mix(in srgb, " + (CATEGORY_COLORS[category as keyof typeof CATEGORY_COLORS] ?? "var(--category-unknown)") + " " + strength + "%, var(--surface))";
@@ -474,7 +500,11 @@ function ribbonAxis(minutes: readonly number[], size: number) {
  * the last ends at the day's own end (a record running past it belongs to the next day). In
  * Korean the small hours read 자정 and 새벽.
  */
-function DayRibbon({ brief, done, size = RIBBON_HEIGHT }: { readonly brief: BriefDay; readonly done: readonly BriefDone[]; readonly size?: number }) {
+/**
+ * size, when given, is all the height the ribbon has (its card fitted to the window): the day takes
+ * what the list of work without a time leaves of it.
+ */
+function DayRibbon({ brief, done, size }: { readonly brief: BriefDay; readonly done: readonly BriefDone[]; readonly size?: number }) {
   const c = useStandupCopy();
   const clock = useClock();
   const { effectiveLanguage } = useLocalization();
@@ -488,12 +518,18 @@ function DayRibbon({ brief, done, size = RIBBON_HEIGHT }: { readonly brief: Brie
     const next = labels.current.slice(0, done.length).map((label) => label?.offsetHeight ?? RIBBON_LABEL_GUESS);
     if (next.some((value, index) => value !== heights[index])) setHeights(next);
   }, [done, heights]);
+  const untimedRef = useRef<HTMLDivElement | null>(null);
+  const [untimedHeight, setUntimedHeight] = useState(0);
+  useLayoutEffect(() => {
+    const next = untimedRef.current ? untimedRef.current.offsetHeight + RIBBON_UNTIMED_GAP : 0;
+    if (next !== untimedHeight) setUntimedHeight(next);
+  }, [done, size, untimedHeight]);
   const stops = done.map((entry) => ({ entry, at: entryStop(entry, brief) }));
   const timed = stops.filter((stop): stop is { entry: BriefDone; at: string } => Boolean(stop.at)).map((stop) => ({ ...stop, minute: minute(stop.at) }));
   const untimed = stops.filter((stop) => !stop.at);
   const minutes = [...runs.flatMap((run) => [run.from, run.to]), ...timed.map((stop) => stop.minute)];
   if (minutes.length === 0) return <DoneList brief={brief} done={done} />;
-  const axis = ribbonAxis(minutes, size);
+  const axis = ribbonAxis(minutes, size === undefined ? RIBBON_HEIGHT : Math.max(RIBBON_MIN_HEIGHT, size - untimedHeight));
   const dayEnd = 24 * 60 + (brief.dayStartMinutes ?? 240);
   const caps = runs.length > 0
     ? [Math.min(...runs.map((run) => run.from)), Math.min(Math.max(...runs.map((run) => run.to)), dayEnd)]
@@ -513,15 +549,11 @@ function DayRibbon({ brief, done, size = RIBBON_HEIGHT }: { readonly brief: Brie
     if (dawn && h < 6) return "새벽 " + (h === 0 ? 12 : h) + ":" + String(m).padStart(2, "0");
     return capFormat.format(new Date(2000, 0, 1, h, m));
   };
-  // Labels keep their order and move down just enough not to touch, by their measured heights.
-  let floor = -Infinity;
-  const placed = [...timed].sort((a, b) => a.minute - b.minute).map((stop, index) => {
-    const dot = axis.y(stop.minute);
-    const top = Math.max(dot - 12, floor);
-    floor = top + (heights[index] ?? RIBBON_LABEL_GUESS) + RIBBON_LABEL_GAP;
-    return { ...stop, dot, top };
-  });
-  const height = Math.max(axis.height, floor);
+  const ordered = [...timed].sort((a, b) => a.minute - b.minute);
+  const tops = layOutLabels(ordered.map((stop) => axis.y(stop.minute)), ordered.map((_, index) => heights[index] ?? RIBBON_LABEL_GUESS), axis.height);
+  const placed = ordered.map((stop, index) => ({ ...stop, dot: axis.y(stop.minute), top: tops[index] }));
+  const lastLabel = placed.length > 0 ? placed[placed.length - 1].top + (heights[placed.length - 1] ?? RIBBON_LABEL_GUESS) : 0;
+  const height = Math.max(axis.height, lastLabel);
   const link = (dot: number, top: number) => "M0 " + dot + " C 14 " + dot + ", 14 " + (top + 12) + ", 28 " + (top + 12);
   // With nothing to pin, the day still shows and the work is listed beside it.
   const besideOnly = timed.length === 0;
@@ -558,7 +590,7 @@ function DayRibbon({ brief, done, size = RIBBON_HEIGHT }: { readonly brief: Brie
         ) : null}
       </div>
       {untimed.length > 0 && !besideOnly ? (
-        <div className="sb-ribbon__untimed">
+        <div ref={untimedRef} className="sb-ribbon__untimed">
           <p className="sb-section__label">{c.noTime}</p>
           <DoneList brief={brief} done={untimed.map((stop) => stop.entry)} compact />
         </div>
@@ -600,6 +632,14 @@ export function BriefStandupView({ brief, controller, icons }: {
   // stays in view while the page scrolls, as tall as the window leaves it.
   const fills = fit === "fill" || fit === "fillRight" || fit === "stick";
   const [rootRef, rootHeight] = useHeight(fit === "stick");
+  const listRef = useRef<HTMLElement | null>(null);
+  // Another briefing in place (made again, or a review day) starts closed and at the top.
+  const briefKey = brief.sourceDay + "|" + brief.generatedAt;
+  useEffect(() => {
+    setOpen(-1);
+    if (listRef.current) listRef.current.scrollTop = 0;
+    if (rootRef.current) rootRef.current.scrollTop = 0;
+  }, [briefKey, rootRef]);
   const [boxRef, boxHeight] = useHeight(fills);
   const splitRef = useRef<HTMLDivElement | null>(null);
   // Room left for the card under the title and above the actions, so nothing scrolls until today's list is long.
@@ -614,7 +654,7 @@ export function BriefStandupView({ brief, controller, icons }: {
   }, [fit, rootHeight, rootRef]);
   const style = fit === "stick" && rootHeight > 0 ? ({ "--sb-stick": Math.max(320, rootHeight - chrome) + "px" } as CSSProperties) : undefined;
   const ribbon = parts.done.length > 0
-    ? <DayRibbon brief={brief} done={parts.done} size={fills && boxHeight > 0 ? Math.max(200, boxHeight - 28) : undefined} />
+    ? <DayRibbon brief={brief} done={parts.done} size={fills && boxHeight > 0 ? boxHeight - 28 : undefined} />
     : <Empty>{c.noDone}</Empty>;
   const footer = <StandupFooter brief={brief} controller={controller} />;
   return (
@@ -635,7 +675,7 @@ export function BriefStandupView({ brief, controller, icons }: {
         </section>
         <section className="sb-pane sb-pane--today">
           <h3 className="sb-pane__title">{c.today}<span className="sb-section__count">{parts.next.length}</span></h3>
-          <section className="sb-section">
+          <section ref={listRef} className="sb-section">
             {parts.next.length > 0 ? (
               (today === "folders" ? byFolder(parts.next) : [{ folder: null, entries: parts.next }]).map((group) => (
                 <div key={group.folder ?? ""} className={group.folder === null ? "sb-group sb-group--all" : "sb-group"}>

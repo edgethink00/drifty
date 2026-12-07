@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { standupParts, standupText } from "./briefStandup";
 import type { BriefDay } from "./briefTypes";
+import { layOutLabels } from "./MorningBriefStandup";
 
 const item = (title: string) => ({ title, why: "Open.", openSignal: "", threads: [], activity: [] });
 const brief = (feedback: BriefDay["feedback"] = {}): BriefDay => ({
@@ -32,5 +33,22 @@ describe("morning standup", () => {
     expect(text).toContain("- iPad summary before/after");
     expect(text).not.toContain("Achievement share copy");
     expect(standupText({ ...brief(), done: undefined, items: [] }, labels)).toBe("");
+  });
+});
+
+describe("ribbon labels", () => {
+  it("keeps every label inside the ribbon, in order and apart, pulling the last ones up from its end", () => {
+    // Three stops bunched at the bottom of a 300px ribbon, 40px labels.
+    const tops = layOutLabels([100, 290, 295], [40, 40, 40], 300);
+    expect(tops[2] + 40).toBeLessThanOrEqual(300);
+    expect(tops[1] + 40).toBeLessThanOrEqual(tops[2]);
+    expect(tops[0] + 40).toBeLessThanOrEqual(tops[1]);
+    expect(tops[0]).toBe(88);
+    // A first stop at the very top does not lift its label above the ribbon.
+    expect(layOutLabels([0], [40], 300)).toEqual([0]);
+  });
+
+  it("runs past the end only when the labels cannot all fit, from the top down", () => {
+    expect(layOutLabels([10, 20, 30], [60, 60, 60], 120)).toEqual([0, 70, 140]);
   });
 });
