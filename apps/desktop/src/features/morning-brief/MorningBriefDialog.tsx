@@ -1,10 +1,12 @@
-import { useId, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { shiftIsoDate } from "@drifty/domain";
 import { ModalCloseButton } from "../../components/ModalCloseButton";
 import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { useLocalization } from "../localization/LocalizationContext";
 import { BriefIntro, PROVIDER_NAMES } from "./MorningBriefParts";
-import { BriefStandupStatus, BriefStandupView, type AppIconLookup } from "./MorningBriefStandup";
+import { BriefDayNavContext, type BriefDayNav } from "./MorningBriefDayNav";
+import { BriefStandupView, StandupEmptyDay, type AppIconLookup } from "./MorningBriefStandup";
 import type { MorningBriefController } from "./useMorningBrief";
 import { previewAppIcons } from "./briefFixture";
 import "./morningBrief.css";
@@ -33,27 +35,6 @@ function useContentPanelRect(active: boolean): CSSProperties | undefined {
   return style;
 }
 
-function Status({ controller }: { readonly controller: MorningBriefController }) {
-  const { t } = useLocalization();
-  const { brief } = controller;
-  const providerName = controller.provider ? PROVIDER_NAMES[controller.provider] : "Codex";
-  if (brief?.status === "no_threads") return <p className="morning-brief__status">{t("brief.noThreads")}</p>;
-  if (controller.error) {
-    return (
-      <div className="morning-brief__status morning-brief__status--error" role="alert" data-error={controller.error}>
-        <p className="morning-brief__status-title">{t(`brief.error.${controller.error}.title`, { provider: providerName })}</p>
-        <p className="morning-brief__status-body">{t(`brief.error.${controller.error}.body`, { provider: providerName })}</p>
-        <button type="button" className="modal-btn modal-btn--secondary" onClick={controller.retry} disabled={controller.running}>{t("brief.retry")}</button>
-      </div>
-    );
-  }
-  return (
-    <p className="morning-brief__status morning-brief__status--waiting" role="status">
-      {controller.available ? t("brief.preparing") : t("brief.needsCli")}
-    </p>
-  );
-}
-
 export type MorningBriefDialogProps = {
   readonly controller: MorningBriefController;
   readonly onClose: () => void;
@@ -61,25 +42,74 @@ export type MorningBriefDialogProps = {
   readonly appIcons?: AppIconLookup;
 };
 
-/** The morning brief: the introduction until it is on, then yesterday and today over the Calendar. */
+/** The morning brief: the introduction until it is on, then yesterday and today over the Calendar, a morning at a time. */
 export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons = {} }: MorningBriefDialogProps) {
   const reviewApps = useMemo(() => {
-    const entries = [...(controller.brief?.items ?? []), ...(controller.brief?.done ?? [])];
+    const entries = controller.state.days.flatMap((entry) => [...entry.items, ...(entry.done ?? [])]);
     const screens = entries.flatMap((entry) => entry.screens ?? []);
     return {
       apps: [...entries.flatMap((entry) => entry.apps ?? []), ...screens.map((screen) => screen.app), "ChatGPT", "Claude"],
       sites: screens.map((screen) => screen.site).filter(Boolean),
     };
-  }, [controller.brief]);
+  }, [controller.state.days]);
   const appIcons = useMemo(() => ({ ...loadedIcons, ...previewAppIcons(reviewApps.apps, reviewApps.sites) }), [loadedIcons, reviewApps]);
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
   useModalDismiss(onClose);
   const overlayDismiss = useOverlayDismiss(onClose);
-  const { brief, provider, state } = controller;
+  const { provider, state } = controller;
   const providerName = provider ? PROVIDER_NAMES[provider] : "Codex";
   const intro = state.consent !== "on" && !controller.defaultOn;
-  const standup = !intro && brief?.status === "ready" ? brief : null;
+  // It opens on this morning and follows it until the person steps to another.
+  const [picked, setPicked] = useState<string | null>(null);
+  const day = picked ?? controller.today;
+  const reportedPast = useRef(false);
+  const sectionRef = useRef<HTMLElement>(null);
+  // Stepping can swap the page under the header, so focus goes back to the control that was used.
+  const focusAfterStep = useRef<string | null>(null);
+  const go = (next: string) => {
+    const used = document.activeElement instanceof HTMLElement ? document.activeElement.closest<HTMLElement>(".sb-head [data-nav]") : null;
+    focusAfterStep.current = used?.dataset.nav ?? null;
+    const clamped = next > controller.today ? controller.today : next < controller.earliestDay ? controller.earliestDay : next;
+    setPicked(clamped === controller.today ? null : clamped);
+    if (clamped < controller.today && !reportedPast.current) {
+      reportedPast.current = true;
+      controller.reportPastDay();
+    }
+  };
+  const nav: BriefDayNav = { day, today: controller.today, earliest: controller.earliestDay, go };
+  const shown = intro ? null : controller.briefFor(day);
+  const standup = shown?.status === "ready" && (shown.items.length > 0 || (shown.done?.length ?? 0) > 0) ? shown : null;
+  const goRef = useRef(go);
+  goRef.current = go;
+  const dayRef = useRef(day);
+  dayRef.current = day;
+  // ← and → step a morning from anywhere in the window while the standup is open.
+  useEffect(() => {
+    if (intro) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable='true'], .date-jump")) return;
+      event.preventDefault();
+      goRef.current(shiftIsoDate(dayRef.current, event.key === "ArrowLeft" ? -1 : 1));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [intro]);
+  useLayoutEffect(() => {
+    const used = focusAfterStep.current;
+    focusAfterStep.current = null;
+    if (!used) return;
+    const head = sectionRef.current?.querySelector(".sb-head");
+    const wanted = head?.querySelector<HTMLButtonElement>(used === "pick" ? ".date-jump__trigger" : "[data-nav='" + used + "']");
+    const target = wanted && !wanted.disabled ? wanted : head?.querySelector<HTMLButtonElement>(".sb-daynav button:not(:disabled)");
+    target?.focus();
+  }, [day]);
+  // Design review: a review page shows the morning it asks for.
+  useEffect(() => {
+    if (controller.reviewDay) setPicked(controller.reviewDay === controller.today ? null : controller.reviewDay);
+  }, [controller.reviewDay, controller.today]);
   // The introduction is a dialog; the standup takes the content panel's place.
   const covered = !intro;
   const frameStyle = useContentPanelRect(covered);
@@ -100,15 +130,18 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
+        ref={sectionRef}
       >
         <ModalCloseButton label={t("brief.close")} onClick={onClose} />
         <span id={titleId} className="morning-brief__sr-title">{intro ? t("brief.intro.title") : t("brief.title")}</span>
         {intro ? (
           <BriefIntro available={controller.available} providerName={providerName} onEnable={controller.enable} onLater={() => { controller.later(); onClose(); }} />
-        ) : standup ? (
-          <BriefStandupView brief={standup} controller={controller} icons={appIcons} />
         ) : (
-          <BriefStandupStatus morning={controller.today}><Status controller={controller} /></BriefStandupStatus>
+          <BriefDayNavContext.Provider value={nav}>
+            {standup
+              ? <BriefStandupView brief={standup} controller={controller} icons={appIcons} />
+              : <StandupEmptyDay day={day} controller={controller} />}
+          </BriefDayNavContext.Provider>
         )}
       </section>
     </div>

@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { shiftIsoDate } from "@drifty/domain";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AppGlyph } from "../../components/AppGlyph";
 import { SiteFavicon } from "../../components/SiteFavicon";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
@@ -8,8 +7,7 @@ import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { Evidence, FeedbackButtons, PROVIDER_NAMES, useCopy } from "./MorningBriefParts";
 import { dayClock, entryStop, standupParts, standupText, type PlacedItem } from "./briefStandup";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
-import { useBriefReviewValue, type BriefReviewKey } from "./briefReview";
-import { BriefDayControl, BriefDayTitle, useBriefNavVariant, useReviewDayNav } from "./MorningBriefDayNav";
+import { BriefDayControl, BriefDayTitle } from "./MorningBriefDayNav";
 import { screenPlace } from "./briefSources";
 import type { BriefDay, BriefDone, BriefItemThread, BriefScreen } from "./briefTypes";
 import "../../components/action-label.css";
@@ -33,7 +31,6 @@ const COPY = {
     noNext: "이어서 할 일은 없어요",
     first: "먼저 이어갈 일",
     markDone: "이미 함으로 표시",
-    otherFolder: "그 밖에",
     remake: "다시 만들기",
     remaking: "다시 만드는 중…",
     remakeFailed: (reason: string) => "다시 만들지 못했어요 · " + reason,
@@ -49,47 +46,11 @@ const COPY = {
     noNext: "Nothing to pick up",
     first: "Pick up first",
     markDone: "Mark as already done",
-    otherFolder: "Other",
     remake: "Make again",
     remaking: "Making again…",
     remakeFailed: (reason: string) => "Could not make it again · " + reason,
   },
 };
-
-/**
- * Review candidates (dev server only): how the standup meets the window's height (?briefFit=),
- * where a row's app icon sits (?briefIcon=) and how today's list is set (?briefToday=). A review
- * page can switch them on a running preview (see briefReview). Everywhere else it keeps the first
- * of each: for now (owner, 2026-12-07) yesterday's day fills the window with the actions closing
- * today's column, and the icon leads each row.
- */
-const BRIEF_FITS = ["fillRight", "now", "pin", "right", "fill", "stick"] as const;
-type BriefFit = (typeof BRIEF_FITS)[number];
-const BRIEF_ICONS = ["lead", "small", "before", "after", "meta", "none"] as const;
-type BriefIcon = (typeof BRIEF_ICONS)[number];
-/**
- * firstNext (chosen, owner 2026-12-08): the first one large, and the next step a thread names leads
- * the rest · rows: plain rows · blocks: a block each · first: the first one large with what is left ·
- * next: the next step leads every row · folders: grouped by folder · check: a circle to tick off.
- */
-const BRIEF_TODAY = ["firstNext", "rows", "blocks", "first", "next", "folders", "check"] as const;
-type BriefToday = (typeof BRIEF_TODAY)[number];
-/**
- * How a page seen in a browser leads its row, beside the app icons (?briefSite=). Settled for now
- * (owner, 2026-12-07): browser, the site's icon on an app-icon-sized tile with the browser's icon
- * at its corner, so a site whose icon is an app's own (chatgpt.com) still reads as a page. The
- * rest stay as review candidates: tile, the site's icon on its tile alone;
- * globe, with a globe at its corner; inverse, the browser's icon with the site's at its corner;
- * round, the site's icon on a round tile; bare, the site's icon alone; meta, the browser's icon,
- * with the site's icon and name at the line's right end.
- */
-const BRIEF_SITE_MARKS = ["browser", "tile", "globe", "inverse", "round", "bare", "meta"] as const;
-type BriefSiteMark = (typeof BRIEF_SITE_MARKS)[number];
-
-function useReviewCandidate<T extends string>(name: BriefReviewKey, values: readonly T[]): T {
-  const value = useBriefReviewValue(name);
-  return values.find((candidate) => candidate === value) ?? values[0];
-}
 
 /** An element's height, kept up to date as the window changes it while it is on. */
 function useHeight(on: boolean) {
@@ -170,39 +131,21 @@ function leadApp(apps: readonly string[] | undefined, threads: readonly BriefIte
   return apps?.[0] ?? agentApp(threads[0], icons);
 }
 
-function GlobeGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" width={10} height={10} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" />
-    </svg>
-  );
-}
-
-/** The entry's first cited record: for a page in a browser its site, as the mark says, else its app's icon. */
-function Lead({ apps, threads, screens, icons, mark = "browser" }: { readonly apps?: readonly string[]; readonly threads: readonly BriefItemThread[]; readonly screens?: readonly BriefScreen[]; readonly icons: AppIconLookup; readonly mark?: BriefSiteMark }) {
+/** The entry's first cited record: for a page in a browser, the site's icon with the browser's at its corner; else its app's icon. */
+function Lead({ apps, threads, screens, icons }: { readonly apps?: readonly string[]; readonly threads: readonly BriefItemThread[]; readonly screens?: readonly BriefScreen[]; readonly icons: AppIconLookup }) {
   const first = screens?.[0];
   const site = first ? screenPlace(first, "").domain : null;
   if (first && site) {
-    const favicon = (size: number) => <SiteFavicon domain={site} size={size} iconSrc={icons["site:" + site] ?? null} />;
-    const browser = <AppGlyph appName={first.app} iconSrc={icons[first.app] ?? null} size="sm" />;
-    const browserLeads = mark === "inverse" || mark === "meta";
     return (
-      <span className="mb-app sb-lead sb-lead--site" data-mark={mark} data-size="sm" title={site + " · " + first.app}>
-        {browserLeads ? browser : <span className="sb-site-tile">{favicon(16)}</span>}
-        {mark === "browser" ? <span className="sb-site-badge">{browser}</span> : null}
-        {mark === "globe" ? <span className="sb-site-badge sb-site-badge--globe"><GlobeGlyph /></span> : null}
-        {mark === "inverse" ? <span className="sb-site-badge sb-site-badge--site">{favicon(12)}</span> : null}
+      <span className="mb-app sb-lead sb-lead--site" data-size="sm" title={site + " · " + first.app}>
+        <span className="sb-site-tile"><SiteFavicon domain={site} size={16} iconSrc={icons["site:" + site] ?? null} /></span>
+        <span className="sb-site-badge"><AppGlyph appName={first.app} iconSrc={icons[first.app] ?? null} size="sm" /></span>
       </span>
     );
   }
   const app = first?.app ?? leadApp(apps, threads, icons);
   if (!app) return <span className="sb-lead sb-lead--none" aria-hidden="true" />;
   return <span className="mb-app sb-lead" data-size="sm" title={app}><AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" /></span>;
-}
-
-/** A small app icon inside a row's text (review candidates other than "lead"). */
-function InlineIcon({ app, icons }: { readonly app: string; readonly icons: AppIconLookup }) {
-  return <i className="sb-ico" title={app}><AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" /></i>;
 }
 
 const CopyGlyph = ({ done }: { readonly done: boolean }) => (
@@ -245,14 +188,12 @@ function RemakeButton({ controller }: { readonly controller: MorningBriefControl
 
 /** The page title is the morning's own date: "12월 4일 금요일 브리핑". */
 function StandupHeader({ morning }: { readonly morning: string }) {
-  const nav = useReviewDayNav(morning);
-  const variant = useBriefNavVariant();
   return (
-    <header className="morning-brief__hero sb-head" data-nav={nav ? variant : undefined}>
+    <header className="morning-brief__hero sb-head">
       <div className="morning-brief__hero-text">
-        <BriefDayTitle morning={morning} nav={nav} variant={variant} />
+        <BriefDayTitle morning={morning} />
       </div>
-      <BriefDayControl nav={nav} variant={variant} />
+      <BriefDayControl />
     </header>
   );
 }
@@ -283,7 +224,11 @@ function Empty({ children }: { readonly children: ReactNode }) {
   return <p className="sb-empty">{children}</p>;
 }
 
-function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconAt, today, siteMark }: {
+/**
+ * One piece of today's work. The first of several leads, larger, with its next step and summary;
+ * the rest show the next step a thread names, or the summary for work Drifty alone counted.
+ */
+function ItemRow({ brief, entry, open, onToggle, controller, icons, first }: {
   readonly brief: BriefDay;
   readonly entry: PlacedItem;
   readonly open: boolean;
@@ -291,57 +236,28 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
   readonly controller: MorningBriefController;
   readonly icons: AppIconLookup;
   readonly first: boolean;
-  readonly iconAt: BriefIcon;
-  readonly today: BriefToday;
-  readonly siteMark: BriefSiteMark;
 }) {
   const c = useStandupCopy();
   const clock = useClock();
   const { item, position } = entry;
   const place = usePlace();
   const time = clock(entryStop(item, brief));
-  // Grouped by folder, the group already names it.
-  const where = today === "folders" ? undefined : place(item);
-  const folder = where?.label;
-  const siteIcon = siteMark === "meta" && iconAt === "lead" && where?.domain
-    ? <i className="sb-ico sb-ico--site"><SiteFavicon domain={where.domain} size={14} iconSrc={icons["site:" + where.domain] ?? null} /></i>
-    : null;
+  const folder = place(item)?.label;
   // "First" only means something with more than one thing to carry on with.
-  const lead = (today === "first" || today === "firstNext") && first && brief.items.length > 1;
+  const lead = first && brief.items.length > 1;
   // The step line is a next step a thread names; work Drifty alone counted keeps its summary instead.
-  const step = Boolean(item.openSignal) && (item.kind ?? "left") === "left";
-  const showNext = step && (today === "next" || today === "firstNext" || lead);
+  const showNext = Boolean(item.openSignal) && (item.kind ?? "left") === "left";
   const feedback = brief.feedback[String(position)];
-  const app = leadApp(item.apps, item.threads, icons);
-  const icon = app ? <InlineIcon app={app} icons={icons} /> : null;
-  const metaIcon = iconAt === "meta" ? icon : null;
-  const meta = time || folder || metaIcon ? (
-    <em className="mb-list__meta">{time}{time && (folder || metaIcon) ? " · " : null}{metaIcon}{siteIcon}{folder}</em>
-  ) : null;
+  const meta = time || folder ? <em className="mb-list__meta">{time}{time && folder ? " · " : null}{folder}</em> : null;
   return (
     <li data-open={open || undefined} data-feedback={feedback ?? undefined} data-lead={lead || undefined} data-step={showNext || undefined}>
-      {today === "check" ? (
-        <button
-          type="button"
-          className="sb-tick"
-          aria-label={c.markDone}
-          aria-pressed={feedback === "done"}
-          onClick={() => controller.setFeedback(brief.day, position, feedback === "done" ? null : "done")}
-        >
-          <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />{feedback === "done" ? <path d="m8.5 12.5 2.5 2.5 4.5-5" /> : null}
-          </svg>
-        </button>
-      ) : null}
       <button type="button" className="mb-drawer__row" aria-expanded={open} onClick={onToggle}>
-        {iconAt === "lead" ? <Lead apps={item.apps} threads={item.threads} screens={item.screens} icons={icons} mark={siteMark} /> : null}
-        {iconAt === "small" ? <span className="sb-lead-small">{icon}</span> : null}
+        <Lead apps={item.apps} threads={item.threads} screens={item.screens} icons={icons} />
         <span className="mb-drawer__titles">
           {lead ? <em className="sb-row__kicker">{c.first}</em> : null}
           {/* The title, with when the work stopped and its folder at the line's right end. */}
           <span className="sb-row__top">
-            {iconAt === "before" ? icon : null}
-            <strong>{item.title}{iconAt === "after" ? icon : null}</strong>
+            <strong>{item.title}</strong>
             {meta}
           </span>
           {showNext ? (
@@ -359,7 +275,7 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
           <Evidence item={item} stepShown={showNext} />
           <div className="mb-list__foot">
             <span className="morning-brief__spacer" />
-            <FeedbackButtons showLabels value={brief.feedback[String(position)]} onChange={(next) => controller.setFeedback(brief.day, position, next)} />
+            <FeedbackButtons showLabels value={feedback} onChange={(next) => controller.setFeedback(brief.day, position, next)} />
           </div>
         </div>
       </Reveal>
@@ -492,21 +408,10 @@ function DayRibbon({ brief, done, size }: { readonly brief: BriefDay; readonly d
   );
 }
 
-/** Today's work by the folder its first thread worked in, folders in the order they first appear. */
-function byFolder(entries: readonly PlacedItem[]): { readonly folder: string; readonly entries: PlacedItem[] }[] {
-  const groups: { folder: string; entries: PlacedItem[] }[] = [];
-  for (const entry of entries) {
-    const folder = entry.item.threads[0]?.folder ?? "";
-    const group = groups.find((candidate) => candidate.folder === folder);
-    if (group) group.entries.push(entry);
-    else groups.push({ folder, entries: [entry] });
-  }
-  return groups;
-}
-
 /**
- * The standup: yesterday on the left along the day it happened, today on the right. The page
- * title already names the day, so each side carries one heading of its own.
+ * The standup: yesterday on the left along the day it happened, filling the window's height; today
+ * on the right, its list scrolling above the copy and make-again line. The page title names the day,
+ * so each side carries one heading of its own.
  */
 export function BriefStandupView({ brief, controller, icons }: {
   readonly brief: BriefDay;
@@ -518,98 +423,100 @@ export function BriefStandupView({ brief, controller, icons }: {
   const parts = standupParts(brief);
   const [open, setOpen] = useState(-1);
   const first = parts.next[0]?.position ?? -1;
-  const fit: BriefFit = useReviewCandidate("briefFit", BRIEF_FITS);
-  const iconAt: BriefIcon = useReviewCandidate("briefIcon", BRIEF_ICONS);
-  const today: BriefToday = useReviewCandidate("briefToday", BRIEF_TODAY);
-  const siteMark: BriefSiteMark = useReviewCandidate("briefSite", BRIEF_SITE_MARKS);
-  // In "fill" and "fillRight" yesterday's day takes the height its card has; in "stick" the card
-  // stays in view while the page scrolls, as tall as the window leaves it.
-  const fills = fit === "fill" || fit === "fillRight" || fit === "stick";
-  const [rootRef, rootHeight] = useHeight(fit === "stick");
   const listRef = useRef<HTMLElement | null>(null);
-  // Another briefing in place (made again, or a review day) starts closed and at the top.
-  const briefKey = brief.sourceDay + "|" + brief.generatedAt;
+  // Another briefing in place (made again, or another day) starts closed and at the top.
+  const briefKey = brief.day + "|" + brief.generatedAt;
   useEffect(() => {
     setOpen(-1);
     if (listRef.current) listRef.current.scrollTop = 0;
-    if (rootRef.current) rootRef.current.scrollTop = 0;
-  }, [briefKey, rootRef]);
-  const [boxRef, boxHeight] = useHeight(fills);
-  const splitRef = useRef<HTMLDivElement | null>(null);
-  // Room left for the card under the title and above the actions, so nothing scrolls until today's list is long.
-  const [chrome, setChrome] = useState(0);
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    const split = splitRef.current;
-    if (fit !== "stick" || !root || !split) return;
-    const top = split.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop + parseFloat(getComputedStyle(split).paddingTop);
-    const foot = root.querySelector<HTMLElement>(":scope > .sb-foot")?.offsetHeight ?? 0;
-    setChrome(top + parseFloat(getComputedStyle(split).paddingBottom) + foot);
-  }, [fit, rootHeight, rootRef]);
-  const style = fit === "stick" && rootHeight > 0 ? ({ "--sb-stick": Math.max(320, rootHeight - chrome) + "px" } as CSSProperties) : undefined;
+  }, [briefKey]);
+  const [boxRef, boxHeight] = useHeight(true);
   const ribbon = parts.done.length > 0
-    ? <DayRibbon brief={brief} done={parts.done} size={fills && boxHeight > 0 ? boxHeight - 28 : undefined} />
+    ? <DayRibbon brief={brief} done={parts.done} size={boxHeight > 0 ? boxHeight - 28 : undefined} />
     : <Empty>{c.noDone}</Empty>;
-  const footer = <StandupFooter brief={brief} controller={controller} />;
   return (
-    <div
-      ref={rootRef}
-      className="mb-drawer mb-list sb sb--split"
-      data-remaking={controller.running || undefined}
-      data-fit={fit === "now" ? undefined : fit}
-      data-icon={iconAt === "lead" ? undefined : iconAt}
-      data-today={today === "rows" ? undefined : today}
-      style={style}
-    >
-      <StandupHeader morning={shiftIsoDate(brief.sourceDay, 1)} />
-      <div ref={splitRef} className="sb-split">
+    <div className="mb-drawer mb-list sb sb--split" data-fit="fillRight" data-today="firstNext" data-remaking={controller.running || undefined}>
+      <StandupHeader morning={brief.day} />
+      <div className="sb-split">
         <section className="sb-pane sb-pane--yesterday">
           <h3 className="sb-pane__title">{c.yesterday}<span className="sb-section__count">{parts.done.length}</span></h3>
-          {fills ? <div ref={boxRef} className="sb-ribbon-box">{ribbon}</div> : ribbon}
+          <div ref={boxRef} className="sb-ribbon-box">{ribbon}</div>
         </section>
         <section className="sb-pane sb-pane--today">
           <h3 className="sb-pane__title">{c.today}<span className="sb-section__count">{parts.next.length}</span></h3>
           <section ref={listRef} className="sb-section">
             {parts.next.length > 0 ? (
-              (today === "folders" ? byFolder(parts.next) : [{ folder: null, entries: parts.next }]).map((group) => (
-                <div key={group.folder ?? ""} className={group.folder === null ? "sb-group sb-group--all" : "sb-group"}>
-                  {group.folder !== null ? <p className="sb-group__name">{group.folder || c.otherFolder}<span className="sb-section__count">{group.entries.length}</span></p> : null}
-                  <ol className="mb-drawer__list sb-items">
-                    {group.entries.map((entry) => (
-                      <ItemRow
-                        key={entry.position}
-                        brief={brief}
-                        entry={entry}
-                        open={open === entry.position}
-                        first={entry.position === first}
-                        onToggle={() => { setOpen(open === entry.position ? -1 : entry.position); if (open !== entry.position) controller.reportWhy(entry.position); }}
-                        controller={controller}
-                        icons={icons}
-                        iconAt={iconAt}
-                        today={today}
-                        siteMark={siteMark}
-                      />
-                    ))}
-                  </ol>
-                </div>
-              ))
+              <ol className="mb-drawer__list sb-items">
+                {parts.next.map((entry) => (
+                  <ItemRow
+                    key={entry.position}
+                    brief={brief}
+                    entry={entry}
+                    open={open === entry.position}
+                    first={entry.position === first}
+                    onToggle={() => { setOpen(open === entry.position ? -1 : entry.position); if (open !== entry.position) controller.reportWhy(entry.position); }}
+                    controller={controller}
+                    icons={icons}
+                  />
+                ))}
+              </ol>
             ) : <Empty>{c.noNext}</Empty>}
           </section>
           {brief.failedHosts.map((host) => <p key={host} className="morning-brief__fine">{t("brief.sshFailed", { host })}</p>)}
-          {fit === "fillRight" ? footer : null}
+          <StandupFooter brief={brief} controller={controller} />
         </section>
       </div>
-      {fit === "fillRight" ? null : footer}
     </div>
   );
 }
 
-/** Before there is a standup to show: the same header, then what is happening or what went wrong. */
-export function BriefStandupStatus({ morning, children }: { readonly morning: string; readonly children: ReactNode }) {
+const EMPTY_DAY_COPY = {
+  ko: {
+    none: "아직 만들지 않았어요", noneBody: "그날 아침까지의 기록과 대화로 만들어요", make: "만들기",
+    making: "만들고 있어요", makingBody: "1분쯤 걸려요", nothing: "이날은 정리할 일이 없었어요",
+  },
+  en: {
+    none: "Not made yet", noneBody: "Made from that morning's records and conversations", make: "Make it",
+    making: "Making it", makingBody: "This takes about a minute", nothing: "Nothing to sort out that day",
+  },
+};
+
+/**
+ * A morning with no standup to show, under the same header: today's while it is made or when it
+ * could not be, and an earlier one's, which can be made from that morning's records.
+ */
+export function StandupEmptyDay({ day, controller }: { readonly day: string; readonly controller: MorningBriefController }) {
+  const { effectiveLanguage, t } = useLocalization();
+  const c = effectiveLanguage === "ko" ? EMPTY_DAY_COPY.ko : EMPTY_DAY_COPY.en;
+  const brief = controller.briefFor(day);
+  const running = controller.runningDay === day;
+  const error = controller.errorFor(day);
+  const isToday = day === controller.today;
+  const busy = controller.runningDay !== null;
+  const providerName = controller.provider ? PROVIDER_NAMES[controller.provider] : "Codex";
+  const makeIt = () => (isToday ? controller.retry() : controller.make(day));
+  let state: "none" | "running" | "error" | "quiet" | "unavailable" = "none";
+  let title = c.none;
+  let body: string | null = c.noneBody;
+  let action: ReactNode = <button type="button" className="modal-btn modal-btn--primary" disabled={!controller.available || busy} onClick={makeIt}>{c.make}</button>;
+  if (running) {
+    state = "running"; title = c.making; body = c.makingBody; action = <span className="sb-emptyday__bar" aria-hidden="true" />;
+  } else if (error) {
+    state = "error"; title = t(`brief.error.${error}.title`, { provider: providerName }); body = t(`brief.error.${error}.body`, { provider: providerName });
+    action = <button type="button" className="modal-btn modal-btn--secondary" disabled={busy} onClick={makeIt}>{t("brief.retry")}</button>;
+  } else if (brief) {
+    state = "quiet"; title = brief.status === "no_threads" ? t("brief.noThreads") : c.nothing; body = null; action = null;
+  } else if (!controller.available) {
+    state = "unavailable"; title = t("brief.needsCli"); body = null; action = null;
+  }
   return (
-    <div className="mb-drawer mb-list sb sb--split">
-      <StandupHeader morning={morning} />
-      <div className="sb-status">{children}</div>
+    <div className="mb-drawer mb-list sb sb--split sb--empty" data-state={state}>
+      <StandupHeader morning={day} />
+      <div className="sb-status sb-emptyday" role={state === "error" ? "alert" : "status"}>
+        <p className="sb-emptyday__title">{title}</p>
+        {body ? <p className="sb-emptyday__body">{body}</p> : null}
+        {action}
+      </div>
     </div>
   );
 }

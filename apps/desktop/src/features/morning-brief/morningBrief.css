@@ -495,7 +495,6 @@
   background: var(--line-strong);
 }
 
-
 .morning-brief__art-line--head {
   width: 80%;
   height: var(--space-2);
@@ -513,11 +512,6 @@
   width: 65%;
   background: var(--line);
 }
-
-
-
-
-
 
 .morning-brief__art--local {
   align-items: center;
@@ -1328,39 +1322,13 @@
   visibility: hidden;
 }
 
-/* ---- Review candidates (dev server only) ----
-   ?briefFit= decides how the standup meets the window's height; ?briefIcon= where a row's app
-   icon sits. Without them the page scrolls as one and the icon leads the row. */
-
-/* pin: the page scrolls as now; copy and make-again float at the bottom of the panel. */
-.sb[data-fit="pin"] > .sb-foot {
-  position: sticky;
-  bottom: 0;
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  pointer-events: none;
-}
-
-.sb[data-fit="pin"] > .sb-foot > * {
-  pointer-events: auto;
-}
-
-.sb[data-fit="pin"] .sb-foot__actions {
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-
-/* right, fill, fillRight: the page itself stops scrolling. The title and the actions stay put,
+/* The page itself does not scroll. The title and the actions stay put,
    the two columns take the height between them, and today's list scrolls inside its column. */
-.sb:is([data-fit="right"], [data-fit="fill"], [data-fit="fillRight"]) {
+.sb[data-fit="fillRight"] {
   overflow: hidden;
 }
 
-.sb:is([data-fit="right"], [data-fit="fill"], [data-fit="fillRight"]) > .sb-split {
+.sb[data-fit="fillRight"] > .sb-split {
   flex: 1 1 0;
   min-height: 0;
   grid-template-rows: minmax(0, 1fr);
@@ -1368,17 +1336,17 @@
   padding-bottom: var(--space-2);
 }
 
-.sb:is([data-fit="right"], [data-fit="fill"], [data-fit="fillRight"]) .sb-pane {
+.sb[data-fit="fillRight"] .sb-pane {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
 
-.sb:is([data-fit="right"], [data-fit="fill"], [data-fit="fillRight"]) .sb-pane--yesterday {
+.sb[data-fit="fillRight"] .sb-pane--yesterday {
   overflow-y: auto;
 }
 
-.sb:is([data-fit="right"], [data-fit="fill"], [data-fit="fillRight"]) .sb-pane--today > .sb-section {
+.sb[data-fit="fillRight"] .sb-pane--today > .sb-section {
   flex: 1 1 0;
   min-height: 0;
   padding-bottom: var(--space-6);
@@ -1388,12 +1356,7 @@
   mask-image: linear-gradient(to bottom, black calc(100% - var(--space-6)), transparent);
 }
 
-.sb:is([data-fit="right"], [data-fit="fill"]) > .sb-foot {
-  flex: none;
-  padding: var(--space-2) var(--space-4) var(--space-4);
-}
-
-/* fillRight: the actions close today's column instead of the page. */
+/* The actions close today's column. */
 .sb[data-fit="fillRight"] > .sb-split {
   padding-bottom: var(--space-4);
 }
@@ -1411,77 +1374,7 @@
   min-height: 0;
 }
 
-/* stick: the page scrolls as now, and yesterday's card stays in view, as tall as the window. */
-.sb[data-fit="stick"] .sb-pane--yesterday {
-  position: sticky;
-  top: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  height: var(--sb-stick, auto);
-}
-
-/* Icons inside a row's text. */
-.sb-ico {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  font-style: normal;
-  vertical-align: -0.2em;
-}
-
-.sb-ico :is(.app-icon, .app-glyph) {
-  width: var(--space-4);
-  height: var(--space-4);
-}
-
-.sb[data-icon]:not([data-icon="small"]) .mb-drawer__row {
-  grid-template-columns: minmax(0, 1fr) 14px;
-}
-
-.sb[data-icon]:not([data-icon="small"]) .mb-drawer__body {
-  padding-left: var(--space-3);
-}
-
-/* small: a small icon at the row's start, level with the title. */
-.sb[data-icon="small"] .mb-drawer__row {
-  grid-template-columns: var(--space-4) minmax(0, 1fr) 14px;
-}
-
-.sb[data-icon="small"] .mb-drawer__body {
-  padding-left: calc(var(--space-4) + 2 * var(--space-3));
-}
-
-.sb-lead-small {
-  display: flex;
-  align-items: center;
-  height: calc(var(--text-md) * 1.4);
-}
-
-/* before: the icon opens the title line; the summary starts under it. */
-.sb[data-icon="before"] .mb-drawer__list > li .mb-drawer__titles .sb-row__top {
-  gap: var(--space-2);
-}
-
-.sb[data-icon="before"] .sb-row__top > .sb-ico {
-  align-self: center;
-}
-
-/* after: the icon follows the title's last word. */
-.sb-row__top > strong > .sb-ico {
-  margin-left: var(--space-2);
-}
-
-/* meta: the icon sits beside the folder at the line's right end. */
-.mb-list__meta > .sb-ico {
-  margin-right: var(--space-1);
-}
-
-.mb-list__meta > .sb-ico :is(.app-icon, .app-glyph) {
-  width: 14px;
-  height: 14px;
-}
-
-/* ---- Review candidates: how today's list is set (?briefToday=, dev only) ---- */
+/* ---- Today's list: the first of several large, the next step a thread names leading the rest ---- */
 
 /* What is left, said as the next step, ahead of the summary. */
 .sb .mb-drawer__list > li .mb-drawer__titles .sb-row__next {
@@ -1507,108 +1400,29 @@
   font-weight: 600;
 }
 
-/* next: every row leads with what is left; the summary waits until the row opens. */
-.sb[data-today="next"] .mb-drawer__list > li[data-step]:not([data-open]) .mb-drawer__titles .sb-row__why,
+/* A row with a next step leads with it; its summary waits until the row opens. */
 .sb[data-today="firstNext"] .mb-drawer__list > li[data-step]:not([data-open]):not([data-lead]) .mb-drawer__titles .sb-row__why {
   display: none;
 }
 
-/* blocks: each piece of work its own block, like yesterday's card. */
-.sb[data-today="blocks"] .sb-items {
-  gap: var(--space-2);
-}
-
-.sb[data-today="blocks"] .sb-items > li {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-}
-
-.sb[data-today="blocks"] .sb-items > li[data-open] {
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
-}
-
-/* first: the first piece of work as a large block with what is left; the rest stay rows. */
-.sb:is([data-today="first"], [data-today="firstNext"]) .sb-items > li[data-lead] {
+/* The first piece of work as a large block with its step and summary; the rest stay rows. */
+.sb[data-today="firstNext"] .sb-items > li[data-lead] {
   margin-bottom: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface) 70%, transparent);
 }
 
-.sb:is([data-today="first"], [data-today="firstNext"]) .sb-items > li[data-lead] > .mb-drawer__row {
+.sb[data-today="firstNext"] .sb-items > li[data-lead] > .mb-drawer__row {
   padding: var(--space-4);
 }
 
-.sb:is([data-today="first"], [data-today="firstNext"]) .mb-drawer__list > li[data-lead] .mb-drawer__titles .sb-row__top > strong {
+.sb[data-today="firstNext"] .mb-drawer__list > li[data-lead] .mb-drawer__titles .sb-row__top > strong {
   font-size: var(--text-lg);
 }
 
-.sb:is([data-today="first"], [data-today="firstNext"]) .mb-drawer__list > li[data-lead]:not([data-open]) .mb-drawer__titles .sb-row__why {
+.sb[data-today="firstNext"] .mb-drawer__list > li[data-lead]:not([data-open]) .mb-drawer__titles .sb-row__why {
   -webkit-line-clamp: 2;
-}
-
-/* folders: one block per folder, named once at its top. */
-.sb[data-today="folders"] .sb-group {
-  padding: var(--space-2) 0 var(--space-1);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 45%, transparent);
-}
-
-.sb[data-today="folders"] .sb-group + .sb-group {
-  margin-top: var(--space-3);
-}
-
-.sb-group__name {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  padding: var(--space-1) var(--space-3) 0 calc(var(--space-3) * 2);
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-/* check: a circle to tick off what is already done, as on a to-do list. */
-.sb[data-today="check"] .sb-items > li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-}
-
-.sb[data-today="check"] .sb-items > li > .mb-reveal {
-  grid-column: 2;
-}
-
-.sb-tick {
-  display: grid;
-  place-items: center;
-  margin: var(--space-3) 0 0 var(--space-1);
-  padding: var(--space-1);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: none;
-  color: var(--text-faint);
-  cursor: pointer;
-}
-
-.sb-tick:hover {
-  color: var(--text);
-}
-
-.sb-tick[aria-pressed="true"] {
-  color: var(--accent);
-}
-
-.sb[data-today="check"] .mb-drawer__list > li[data-feedback="done"] .mb-drawer__titles .sb-row__top > strong {
-  color: var(--text-faint);
-  text-decoration: line-through;
-}
-
-.sb[data-today="check"] .mb-drawer__list > li[data-feedback="done"] .mb-drawer__titles .sb-row__why {
-  opacity: 0.6;
 }
 
 /* A page in a browser leads with its site's icon on a tile the size and shape of an app icon's
@@ -1631,7 +1445,7 @@
   border-radius: 0;
 }
 
-/* Review candidates: how a page seen in a browser leads its row (?briefSite=, dev only). */
+/* A page seen in a browser leads its row with the site's icon, the browser's at its corner. */
 .sb-site-badge {
   position: absolute;
   right: -1px;
@@ -1648,252 +1462,116 @@
   filter: drop-shadow(0 0 1px var(--line-strong));
 }
 
-/* Light in both themes, like the tile and the app icons it sits on. */
-.sb-site-badge--globe {
-  width: calc(var(--space-4) - 1px);
-  height: calc(var(--space-4) - 1px);
-  border-radius: var(--radius-pill);
-  background: white;
-  box-shadow: 0 0 0 0.5px var(--line-strong), 0 0.5px 1.5px var(--line);
-  color: color-mix(in srgb, black 72%, white);
-}
-
-.sb-site-badge--site {
-  width: calc(var(--space-4) - 1px);
-  height: calc(var(--space-4) - 1px);
-  border-radius: var(--radius-xs);
-  background: white;
-  box-shadow: 0 0 0 0.5px var(--line-strong), 0 0.5px 1.5px var(--line);
-}
-
-.sb-site-badge--site .site-favicon {
-  width: 72%;
-  height: 72%;
-}
-
-.sb-lead--site[data-mark="round"] .sb-site-tile {
-  border-radius: var(--radius-pill);
-}
-
-.sb-lead--site[data-mark="bare"] .sb-site-tile {
-  background: none;
-  box-shadow: none;
-}
-
-.sb-lead--site[data-mark="bare"] .sb-site-tile .site-favicon {
-  width: 80%;
-  height: 80%;
-}
-
-.mb-list__meta > .sb-ico--site {
-  margin-right: var(--space-1);
-}
-
-.mb-list__meta > .sb-ico--site .site-favicon {
-  width: 14px;
-  height: 14px;
-  border-radius: var(--radius-xs);
-}
-
-/* Design review only: stepping through made briefings. */
-
 /* The briefing takes focus itself when it opens, so a screen reader starts at its title; it is not
    a control, so it shows no ring. */
 .morning-brief:focus {
   outline: none;
 }
 
-/* ---- Stepping through the mornings (design-review candidates, ?briefNav=) ---- */
+/* ---- Stepping through the mornings: the title's date and ‹ Today ›, as on the Calendar ---- */
 .sb-daynav {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
 }
 
-.sb-daynav__step {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  display: inline-grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-soft);
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-
-.sb-daynav__step:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-  color: var(--text);
-}
-
-.sb-daynav__step:disabled {
-  opacity: 0.32;
-}
-
-.sb-daynav__today {
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--accent);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.sb-daynav__today:hover {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-/* title: the arrows follow the title on its line, a little below its cap height. */
-.sb-daytitle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.sb-daytitle .morning-brief__headline,
 .sb-daytitle.morning-brief__headline {
   margin-top: 0;
 }
 
-.sb-daynav[data-variant="title"] {
-  gap: 2px;
-}
-
-/* field: the date in a box at the right end; the title is the feature's name. */
-.sb-daynav[data-variant="field"] {
-  gap: var(--space-2);
-}
-
-.sb-daynav__field {
-  display: inline-flex;
-  align-items: center;
-  height: var(--modal-action-height);
-  padding: 0 var(--space-1);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--modal-action-radius);
-  background: var(--surface);
-}
-
-.sb-daynav__label {
-  min-width: 8.5em;
-  color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  white-space: nowrap;
-}
-
-/* week: the week's mornings, a dot on those with a briefing. */
-.sb-week {
-  display: flex;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sb-week__day {
-  position: relative;
-  width: 34px;
-  height: 46px;
-  padding: 0 0 var(--space-2);
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 1px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-
-.sb-week__day[data-has] {
-  color: var(--text-soft);
-}
-
-.sb-week__day:hover {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-}
-
-.sb-week__wd {
-  font-size: var(--text-2xs);
-}
-
-.sb-week__num {
-  font-size: var(--text-sm);
-  font-weight: 500;
-}
-
-.sb-week__day[data-today] .sb-week__num {
-  font-weight: 600;
-}
-
-.sb-week__day[data-has]::after {
-  content: "";
-  position: absolute;
-  bottom: 6px;
-  left: 50%;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-/* The brief's glass makes --surface see-through, so the pressed day takes the page colour. */
-.sb-week__day[aria-pressed="true"] {
-  background: var(--text);
-  color: var(--canvas);
-}
-
-/* A month or week opened from the header lies over the panes below it. */
-.sb-head[data-nav] {
+/* A month opened from the title lies over the panes below it. */
+.sb-head {
   position: relative;
   z-index: 2;
 }
 
-/* pick: the title's date is the Calendar's month button, at the title's own size; the month opens
+/* The title's date is the Calendar's month button, at the title's own size; the month opens
    under it toward the page, in the app's usual small type. */
-.sb-daytitle[data-variant="pick"] {
-  display: block;
-}
-
-.sb-daytitle[data-variant="pick"] .date-jump {
+.sb-daytitle .date-jump {
   display: inline-flex;
   margin: 0 calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-2));
   vertical-align: baseline;
 }
 
-.sb-daytitle[data-variant="pick"] .date-jump__trigger {
+.sb-daytitle .date-jump__trigger {
   height: auto;
   padding: 0 var(--space-1) 0 var(--space-2);
   font: inherit;
   letter-spacing: inherit;
 }
 
-.sb-daytitle[data-variant="pick"] .date-jump__trigger strong {
+.sb-daytitle .date-jump__trigger strong {
   font-weight: inherit;
 }
 
-.sb-daytitle[data-variant="pick"] .date-jump__caret {
+.sb-daytitle .date-jump__caret {
   width: 0.9rem;
   height: 0.9rem;
 }
 
 /* The brief's glass makes --surface see-through, so the month takes the page colour. */
-.sb-daytitle[data-variant="pick"] .date-jump__panel {
+.sb-daytitle .date-jump__panel {
   right: auto;
   left: 0;
   background: var(--canvas);
   font-family: var(--font-sans);
   letter-spacing: normal;
+}
+
+/* A morning with nothing to show: today's while it is made or when it could not be, an earlier one to make. */
+.sb-emptyday {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  padding-top: calc(var(--space-3) + var(--space-5));
+}
+
+.sb-emptyday__title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+
+.sb-emptyday__body {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.sb-emptyday > :is(.modal-btn, .sb-emptyday__bar) {
+  margin-top: var(--space-3);
+}
+
+.sb-emptyday__bar {
+  position: relative;
+  width: 12rem;
+  height: 3px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.sb-emptyday__bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: sb-emptyday-bar 1.4s ease-in-out infinite;
+}
+
+@keyframes sb-emptyday-bar {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-emptyday__bar::after {
+    width: 100%;
+    opacity: 0.45;
+    animation: none;
+  }
 }
 

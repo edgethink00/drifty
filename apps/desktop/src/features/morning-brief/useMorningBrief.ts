@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { shiftIsoDate } from "@drifty/domain";
+import { logicalDayStartMs, shiftIsoDate } from "@drifty/domain";
 import { shouldUsePreviewData } from "../../lib/api/previewData";
 import { trackerClient } from "../../lib/api/trackerClient";
 import { capturePostHogEvent } from "../../lib/analytics/posthog";
@@ -14,7 +14,7 @@ import { previewBriefDay } from "./briefFixture";
 import { useBriefReviewValue } from "./briefReview";
 import { BriefRunError, generateMorningBrief, type BriefErrorCode } from "./briefRunner";
 import {
-  MAX_AUTOMATIC_ATTEMPTS, attemptsOn, briefForDay, loadBriefState, saveBriefState,
+  BRIEF_KEPT_DAYS, MAX_AUTOMATIC_ATTEMPTS, attemptsOn, briefForDay, loadBriefState, saveBriefState,
   withAttempt, withBriefDay, withFeedback, withRemade, withSeen,
 } from "./briefStore";
 import type { BriefDay, BriefFeedback, BriefState } from "./briefTypes";
@@ -129,9 +129,24 @@ export type MorningBriefController = {
   readonly firstOpenPending: boolean;
   readonly state: BriefState;
   readonly today: string;
+  /** The oldest morning the briefing steps back to: as far as lists are kept. */
+  readonly earliestDay: string;
+  /** Today's list. */
   readonly brief: BriefDay | null;
+  /** Today's list is being made. */
   readonly running: boolean;
+  /** Today's list could not be made. */
   readonly error: BriefErrorCode | null;
+  /** The morning whose list is being made: today, or an earlier one the person asked for. */
+  readonly runningDay: string | null;
+  readonly briefFor: (day: string) => BriefDay | null;
+  readonly errorFor: (day: string) => BriefErrorCode | null;
+  /** Makes the list for an earlier morning that has none, from its records as they were that morning. */
+  readonly make: (day: string) => void;
+  /** The person stepped back to an earlier morning. */
+  readonly reportPastDay: () => void;
+  /** Design review only: the morning a review asked to show (?briefData= among ?briefDays=). */
+  readonly reviewDay: string | null;
   /** What should open by itself the next time nothing else is on screen. */
   readonly autoOpen: MorningBriefAutoOpen;
   readonly enable: () => void;
@@ -160,7 +175,10 @@ type Options = {
 export function useMorningBrief({ startOfDayMinutes, language, classificationProvider, client: injectedClient }: Options): MorningBriefController {
   const preview = useMemo(previewMode, []);
   const client = useMemo(() => injectedClient ?? createChatClient(), [injectedClient]);
-  const [today, setToday] = useState(() => logicalTodayIsoDate(startOfDayMinutes));
+  const [liveToday, setToday] = useState(() => logicalTodayIsoDate(startOfDayMinutes));
+  // A review of real mornings takes its newest one as today.
+  const [reviewToday, setReviewToday] = useState<string | null>(null);
+  const today = reviewToday ?? liveToday;
   const [state, setState] = useState<BriefState>(() => {
     if (preview === "intro") return { consent: null, introShownOn: null, days: [], attempts: null };
     if (preview) {
@@ -175,23 +193,50 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     return loadBriefState();
   });
   const [status, setStatus] = useState<ChatRuntimeStatus | null>(null);
-  const [running, setRunning] = useState(preview === "running");
-  const [error, setError] = useState<BriefErrorCode | null>(() => preview === "failed" ? previewError() : null);
+  const [runningDay, setRunningDay] = useState<string | null>(() => preview === "running" ? logicalTodayIsoDate(startOfDayMinutes) : null);
+  const [errors, setErrors] = useState<Readonly<Record<string, BriefErrorCode>>>(() => preview === "failed" ? { [logicalTodayIsoDate(startOfDayMinutes)]: previewError() } : {});
   const checkedAt = useRef(0);
   const runningRef = useRef(false);
+  const setError = useCallback((day: string, code: BriefErrorCode | null) => {
+    setErrors((current) => {
+      if (code) return { ...current, [day]: code };
+      if (!(day in current)) return current;
+      const next = { ...current };
+      delete next[day];
+      return next;
+    });
+  }, []);
 
-  // Design review: a real standup replaces the preview list (?briefData=, dev server only). Made
-  // from the person's own records, so it stays out of Git; a review page may swap it while open.
+  // Design review (dev server only): real standups made from the person's own records, so they
+  // stay out of Git. ?briefDays= lists mornings ({ day, url, made? }), the newest taken as today;
+  // one with made: false is left to "Make it", which brings it in after a moment. ?briefData= is
+  // the morning to show, or alone a single standup shown as today.
   const briefDataUrl = useBriefReviewValue("briefData");
+  const briefDaysUrl = useBriefReviewValue("briefDays");
+  const [reviewDays, setReviewDays] = useState<readonly { readonly day: string; readonly url: string; readonly made: boolean }[]>([]);
   useEffect(() => {
-    const url = preview && preview !== "intro" ? briefDataUrl : null;
+    if (!preview || preview === "intro" || !briefDaysUrl) return;
+    let live = true;
+    void fetch(briefDaysUrl).then((response) => response.json() as Promise<{ day: string; url: string; made?: boolean }[]>).then(async (listed) => {
+      const entries = listed.map((entry) => ({ day: entry.day, url: new URL(entry.url, briefDaysUrl).href, made: entry.made !== false }));
+      const loaded = await Promise.all(entries.filter((entry) => entry.made).map((entry) => fetch(entry.url).then((response) => response.json() as Promise<BriefDay>)));
+      if (!live || entries.length === 0) return;
+      setReviewDays(entries);
+      setReviewToday(entries.map((entry) => entry.day).sort().pop() ?? null);
+      setState((current) => ({ ...current, days: loaded.map((entry) => ({ ...entry, feedback: {}, seenAt: null })) }));
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [briefDaysUrl, preview]);
+  useEffect(() => {
+    const url = preview && preview !== "intro" && !briefDaysUrl ? briefDataUrl : null;
     if (!url) return;
     let live = true;
     void fetch(url).then((response) => response.json() as Promise<BriefDay>).then((loaded) => {
       if (live) setState((current) => ({ ...current, days: [{ ...loaded, day: logicalTodayIsoDate(startOfDayMinutes), feedback: {}, seenAt: null }] }));
     }).catch(() => undefined);
     return () => { live = false; };
-  }, [briefDataUrl, preview, startOfDayMinutes]);
+  }, [briefDataUrl, briefDaysUrl, preview, startOfDayMinutes]);
+  const reviewDay = reviewDays.find((entry) => entry.url === briefDataUrl)?.day ?? null;
 
   const update = useCallback((change: (current: BriefState) => BriefState) => {
     setState((current) => {
@@ -223,42 +268,65 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
   const provider = plan.provider;
   const defaultOn = plan.defaultOn;
   const brief = briefForDay(state, today);
+  const error = errors[today] ?? null;
 
-  const run = useCallback((force: boolean) => {
-    if (preview || !provider || runningRef.current) return;
-    if (!force && attemptsOn(state, today) >= MAX_AUTOMATIC_ATTEMPTS) return;
+  /** Today's list by itself (automatic) or on request; an earlier morning's only on request, read as that morning was. */
+  const make = useCallback((day: string, automatic: boolean) => {
+    if (preview) {
+      // Review only: a morning left to make comes in after a moment, as if made.
+      const entry = reviewDays.find((candidate) => candidate.day === day);
+      if (automatic || runningRef.current || !entry || day === today) return;
+      runningRef.current = true;
+      setRunningDay(day);
+      setError(day, null);
+      window.setTimeout(() => {
+        void fetch(entry.url).then((response) => response.json() as Promise<BriefDay>).then((loaded) => {
+          setState((current) => withBriefDay(current, { ...loaded, feedback: {}, seenAt: null }));
+        }).catch(() => setError(day, "unavailable")).finally(() => {
+          runningRef.current = false;
+          setRunningDay(null);
+        });
+      }, PREVIEW_REMAKE_MS);
+      return;
+    }
+    if (!provider || runningRef.current) return;
+    const past = day !== today;
+    if (automatic && attemptsOn(state, day) >= MAX_AUTOMATIC_ATTEMPTS) return;
     runningRef.current = true;
-    setRunning(true);
-    setError(null);
-    update((current) => withAttempt(current, today));
+    setRunningDay(day);
+    setError(day, null);
+    if (!past) update((current) => withAttempt(current, day));
     const sshHosts = loadSshAgentSources().map((source) => source.host);
     void generateMorningBrief(
       {
-        today, startOfDayMinutes, provider, language, dayLabel: (day) => briefDayLabel(day, language), sshHosts,
+        today: day, startOfDayMinutes, provider, language, dayLabel: (entry) => briefDayLabel(entry, language), sshHosts,
+        ...(past ? { untilMs: logicalDayStartMs(day, startOfDayMinutes) } : {}),
         ...(defaultOn ? { apps: [provider] } : {}),
       },
       { client, getTimeline: (range) => trackerClient.getTimeline(range), readThreads: readRecentAgentThreads },
     ).then((made) => {
-      update((current) => withBriefDay(current, withRemade(briefForDay(current, today), made)));
-      capturePostHogEvent("morning_brief", made.status === "no_threads"
-        ? { action: "failed", provider, error_code: "no_threads", remote_sources: sshHosts.length > 0 }
-        : {
-          action: "generated", provider, item_count_bucket: countBucket(made.items.length), thread_count_bucket: countBucket(made.threadCount),
-          has_activity: made.hasActivity, remote_sources: sshHosts.length > 0,
-        });
+      update((current) => withBriefDay(current, withRemade(briefForDay(current, day), made)));
+      capturePostHogEvent("morning_brief", past
+        ? { action: "past_day_made", provider, item_count_bucket: countBucket(made.items.length) }
+        : made.status === "no_threads"
+          ? { action: "failed", provider, error_code: "no_threads", remote_sources: sshHosts.length > 0 }
+          : {
+            action: "generated", provider, item_count_bucket: countBucket(made.items.length), thread_count_bucket: countBucket(made.threadCount),
+            has_activity: made.hasActivity, remote_sources: sshHosts.length > 0,
+          });
     }).catch((reason: unknown) => {
       const code: BriefErrorCode = reason instanceof BriefRunError ? reason.code : "unavailable";
-      setError(code);
+      setError(day, code);
       capturePostHogEvent("morning_brief", { action: "failed", provider, error_code: code, remote_sources: sshHosts.length > 0 });
     }).finally(() => {
       runningRef.current = false;
-      setRunning(false);
+      setRunningDay(null);
     });
-  }, [client, defaultOn, language, preview, provider, startOfDayMinutes, state, today, update]);
+  }, [client, defaultOn, language, preview, provider, reviewDays, setError, startOfDayMinutes, state, today, update]);
 
   useEffect(() => {
-    if (plan.enabled && !brief && !error) run(false);
-  }, [brief, error, plan.enabled, run]);
+    if (plan.enabled && !brief && !error) make(today, true);
+  }, [brief, error, plan.enabled, make, today]);
 
   const autoOpen: MorningBriefAutoOpen = !provider
     ? null
@@ -275,13 +343,20 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     firstOpenPending: defaultOn && state.firstOpened !== true,
     state,
     today,
+    earliestDay: shiftIsoDate(today, 1 - BRIEF_KEPT_DAYS),
     brief,
-    running,
+    running: runningDay === today,
     error,
+    runningDay,
+    briefFor: (day) => briefForDay(state, day),
+    errorFor: (day) => errors[day] ?? null,
+    make: (day) => make(day, false),
+    reportPastDay: () => capturePostHogEvent("morning_brief", { action: "past_day_viewed" }),
+    reviewDay,
     autoOpen,
     enable: () => {
       update((current) => ({ ...current, consent: "on", introShownOn: current.introShownOn ?? today }));
-      setError(null);
+      setError(today, null);
       capturePostHogEvent("morning_brief", { action: "intro_enabled", ...(provider ? { provider } : {}) });
     },
     later: () => {
@@ -291,20 +366,20 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     switchedOn: state.consent === "on" || (state.consent === null && defaultOn),
     setEnabled: (on) => {
       update((current) => ({ ...current, consent: on ? "on" : "off", introShownOn: current.introShownOn ?? today }));
-      if (on) setError(null);
+      if (on) setError(today, null);
       else capturePostHogEvent("morning_brief", { action: "turned_off" });
     },
     retry: () => {
       if (brief?.status === "ready") capturePostHogEvent("morning_brief", { action: "remade" });
-      if (!preview) { run(true); return; }
+      if (!preview) { make(today, false); return; }
       if (runningRef.current) return;
       runningRef.current = true;
-      setRunning(true);
-      setError(null);
+      setRunningDay(today);
+      setError(today, null);
       window.setTimeout(() => {
         runningRef.current = false;
-        setRunning(false);
-        if (previewRemakeFails()) setError(previewError());
+        setRunningDay(null);
+        if (previewRemakeFails()) setError(today, previewError());
         else update((current) => { const shown = briefForDay(current, today); return shown ? withBriefDay(current, { ...shown, generatedAt: new Date().toISOString() }) : current; });
       }, PREVIEW_REMAKE_MS);
     },

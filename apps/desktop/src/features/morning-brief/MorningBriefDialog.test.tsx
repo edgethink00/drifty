@@ -14,6 +14,8 @@ function controller(state: Partial<BriefState>, overrides: Partial<MorningBriefC
   return {
     available: true, provider: "codex", defaultOn: false, state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
     running: false, error: null, autoOpen: null, firstOpenPending: false,
+    earliestDay: "2026-11-19", runningDay: null, reviewDay: null,
+    briefFor: (day: string) => full.days.find((entry) => entry.day === day) ?? null, errorFor: () => null, make: vi.fn(), reportPastDay: vi.fn(),
     enable: vi.fn(), later: vi.fn(), switchedOn: true, setEnabled: vi.fn(), retry: vi.fn(), markOpened: vi.fn(), setFeedback: vi.fn(), reportCopy: vi.fn(), reportWhy: vi.fn(),
     ...overrides,
   };
@@ -55,7 +57,8 @@ describe("morning brief dialog", () => {
     render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "Briefing for Wednesday, December 2" })).toBeTruthy();
     expect(screen.getByText("Shipped the planner's watering reminders")).toBeTruthy();
-    const rows = screen.getAllByRole("button", { expanded: false });
+    // The rows of today's list (the title's date is a button too, for the month).
+    const rows = screen.getAllByRole("button", { expanded: false }).filter((button) => button.classList.contains("mb-drawer__row"));
     expect(rows[0].textContent).toContain("Write the reminder copy and test it on a real calendar");
     expect(brief.reportWhy).not.toHaveBeenCalled();
     fireEvent.click(rows[1]);
@@ -78,8 +81,22 @@ describe("morning brief dialog", () => {
     expect(screen.queryByRole("button", { name: "Copy standup" })).toBeNull();
   });
 
+  it("steps back a morning, offers to make one that has no list, and comes back to today", () => {
+    const brief = controller({ consent: "on", days: [previewBriefDay("2026-12-02", "2026-12-01")] });
+    render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
+    expect((screen.getByRole("button", { name: "Show next day" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Show previous day" }));
+    expect(screen.getByRole("heading", { name: /Tuesday, December 1/ })).toBeTruthy();
+    expect(screen.getByText("Not made yet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Make it" }));
+    expect(brief.make).toHaveBeenCalledWith("2026-12-01");
+    expect(brief.reportPastDay).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    expect(screen.getByRole("heading", { name: "Briefing for Wednesday, December 2" })).toBeTruthy();
+  });
+
   it("says why the list could not be made and offers a retry", () => {
-    const brief = controller({ consent: "on" }, { error: "authentication" });
+    const brief = controller({ consent: "on" }, { error: "authentication", errorFor: (day: string) => (day === "2026-12-02" ? "authentication" : null) });
     render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
     expect(screen.getByText("Codex is signed out")).toBeTruthy();
     expect(screen.getByText("Sign in to Codex again in Terminal, then try again.")).toBeTruthy();
