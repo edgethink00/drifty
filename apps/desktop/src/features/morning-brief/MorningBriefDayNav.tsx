@@ -31,7 +31,7 @@ export function BriefDayTitle({ morning }: { readonly morning: string }) {
   return (
     <h2 className="morning-brief__headline sb-daytitle" data-nav="pick">
       {before}
-      <DateJumpCalendar label={label} picker={{ unit: "day", selectedDay: nav.day, today: nav.today, startOfWeek: resolveInitialStartOfWeek(), onPick: nav.go }} />
+      <DateJumpCalendar label={label} picker={{ unit: "day", selectedDay: nav.day, today: nav.today, firstDay: nav.earliest, startOfWeek: resolveInitialStartOfWeek(), onPick: nav.go }} />
       {after}
     </h2>
   );
