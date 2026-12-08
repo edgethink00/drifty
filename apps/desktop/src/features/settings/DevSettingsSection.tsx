@@ -203,6 +203,8 @@ type DevSettingsSectionProps = {
   readonly onAgentsBetaChange: (enabled: boolean) => void;
   readonly dailyRecordPreviewEnabled: boolean;
   readonly onDailyRecordPreviewChange: (enabled: boolean) => void;
+  readonly morningBriefBetaEnabled?: boolean;
+  readonly onMorningBriefBetaChange?: (enabled: boolean) => void;
   readonly onBreakdownPatternsPreviewChange: (enabled: boolean) => void;
   /** Dev preview of the hours-down Your Day, its time zoom and the Breakdown panel details. */
   readonly onPreviewDashboardAiUnavailableCase: () => void;
@@ -296,6 +298,8 @@ export function DevSettingsSection({
   onAgentsBetaChange,
   dailyRecordPreviewEnabled,
   onDailyRecordPreviewChange,
+  morningBriefBetaEnabled = false,
+  onMorningBriefBetaChange,
   onBreakdownPatternsPreviewChange,
   onPreviewDashboardAiUnavailableCase,
   onReplayDashboardDemo,
@@ -1001,6 +1005,17 @@ export function DevSettingsSection({
             <Toggle checked={dailyRecordPreviewEnabled} onChange={onDailyRecordPreviewChange} ariaLabel="Toggle Daily record preview" />
           </div>
         </div>
+        {onMorningBriefBetaChange ? (
+          <div className="settings-row">
+            <div>
+              <div className="lbl settings-label-with-badge">Daily briefing {betaBadge}</div>
+              <div className="desc">Show the Daily briefing (하루 브리핑) over the Calendar: what you did yesterday and what to pick up today, made each morning on this computer by your own Codex or Claude Code from Drifty's records and your recent agent conversations. Off hides its button and makes nothing.</div>
+            </div>
+            <div className="ctrl">
+              <Toggle checked={morningBriefBetaEnabled} onChange={onMorningBriefBetaChange} ariaLabel="Toggle Daily briefing beta" />
+            </div>
+          </div>
+        ) : null}
         <div className="settings-row">
           <div>
             <div className="lbl">AI availability gate rollback</div>

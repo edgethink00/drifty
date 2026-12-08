@@ -120,6 +120,8 @@ export function briefDayLabel(day: string, language: DisplayLanguage): string {
 export type MorningBriefAutoOpen = "intro" | "brief" | null;
 
 export type MorningBriefController = {
+  /** The Dev mode beta is on (or a review preview runs), so the briefing may show at all. */
+  readonly allowed: boolean;
   /** A signed-in Codex or Claude Code CLI is on this computer. */
   readonly available: boolean;
   readonly provider: ChatProvider | null;
@@ -169,11 +171,17 @@ type Options = {
   readonly language: DisplayLanguage;
   /** Classification's provider setting (localAiSetup.provider), e.g. "codex_cli". */
   readonly classificationProvider?: string | null;
+  /**
+   * The Dev mode beta is on (Settings › Dev › Daily briefing). Off, the briefing neither checks the
+   * CLI nor makes or opens anything; a dev-server review preview shows regardless.
+   */
+  readonly allowed?: boolean;
   readonly client?: ChatClient;
 };
 
-export function useMorningBrief({ startOfDayMinutes, language, classificationProvider, client: injectedClient }: Options): MorningBriefController {
+export function useMorningBrief({ startOfDayMinutes, language, classificationProvider, allowed: betaOn = true, client: injectedClient }: Options): MorningBriefController {
   const preview = useMemo(previewMode, []);
+  const allowed = betaOn || preview !== null;
   const client = useMemo(() => injectedClient ?? createChatClient(), [injectedClient]);
   const [liveToday, setToday] = useState(() => logicalTodayIsoDate(startOfDayMinutes));
   // A review of real mornings takes its newest one as today.
@@ -248,11 +256,11 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
 
   const refresh = useCallback(() => {
     setToday(logicalTodayIsoDate(startOfDayMinutes));
-    if (preview || client.kind === "unavailable") return;
+    if (preview || !allowed || client.kind === "unavailable") return;
     if (Date.now() - checkedAt.current < STATUS_RECHECK_MS) return;
     checkedAt.current = Date.now();
     void client.getStatus().then(setStatus).catch(() => setStatus(null));
-  }, [client, preview, startOfDayMinutes]);
+  }, [allowed, client, preview, startOfDayMinutes]);
 
   useEffect(() => {
     refresh();
@@ -262,7 +270,9 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     return () => { window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
   }, [refresh]);
 
-  const plan: BriefPlan = preview
+  const plan: BriefPlan = !allowed
+    ? { provider: null, defaultOn: false, enabled: false }
+    : preview
     ? { provider: preview === "nocli" ? null : "codex", defaultOn: preview === "default", enabled: preview !== "intro" && preview !== "nocli" }
     : planMorningBrief(state.consent, status, readPreferredConnection(), classificationProvider);
   const provider = plan.provider;
@@ -337,6 +347,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
         : null;
 
   return {
+    allowed,
     available: provider !== null,
     provider,
     defaultOn,

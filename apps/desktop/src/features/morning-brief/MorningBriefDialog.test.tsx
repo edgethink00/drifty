@@ -12,7 +12,7 @@ afterEach(() => cleanup());
 function controller(state: Partial<BriefState>, overrides: Partial<MorningBriefController> = {}): MorningBriefController {
   const full: BriefState = { consent: null, introShownOn: null, days: [], attempts: null, ...state };
   return {
-    available: true, provider: "codex", defaultOn: false, state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
+    allowed: true, available: true, provider: "codex", defaultOn: false, state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
     running: false, error: null, autoOpen: null, firstOpenPending: false,
     earliestDay: "2026-11-19", runningDay: null, reviewDay: null,
     briefFor: (day: string) => full.days.find((entry) => entry.day === day) ?? null, errorFor: () => null, make: vi.fn(), reportPastDay: vi.fn(),
