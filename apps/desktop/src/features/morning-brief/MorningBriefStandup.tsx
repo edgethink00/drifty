@@ -11,6 +11,8 @@ import { BriefDayControl, BriefDayTitle } from "./MorningBriefDayNav";
 import { useBriefReviewValue } from "./briefReview";
 import { screenPlace } from "./briefSources";
 import { NavChevronIcon } from "../../components/NavChevronIcon";
+import { previewAppIcons } from "./briefFixture";
+import "../dashboard/your-day-rows.css";
 import driftyMark from "../../assets/drifty-mark.svg";
 import { localizedCategoryLabel } from "../localization/activityTranslations";
 import type { ActivityCategory } from "@drifty/domain";
@@ -323,7 +325,7 @@ function ribbonAxis(minutes: readonly number[], size: number) {
  * Korean the small hours read 자정 and 새벽. size, when given, is all the height the ribbon has
  * (its card fitted to the window).
  */
-function DayRibbon({ brief, done, size }: { readonly brief: BriefDay; readonly done: readonly BriefDone[]; readonly size?: number }) {
+function DayRibbon({ brief, done, size, label }: { readonly brief: BriefDay; readonly done: readonly BriefDone[]; readonly size?: number; readonly label?: (entry: BriefDone) => ReactNode }) {
   const clock = useClock();
   const clockText = useClockText();
   const { effectiveLanguage } = useLocalization();
@@ -388,7 +390,7 @@ function DayRibbon({ brief, done, size }: { readonly brief: BriefDay; readonly d
         <ol className="sb-ribbon__stops">
           {placed.map((stop, index) => (
             <li key={index} ref={(node) => { labels.current[index] = node; }} style={{ top: stop.top }}>
-              <span className="sb-ribbon__text"><strong>{stop.entry.title}</strong><em>{clock(stop.at)}</em></span>
+              {label ? label(stop.entry) : <span className="sb-ribbon__text"><strong>{stop.entry.title}</strong><em>{clock(stop.at)}</em></span>}
             </li>
           ))}
         </ol>
@@ -720,6 +722,574 @@ function RecordRibbon({ record }: { readonly record: BriefDay }) {
   );
 }
 
+
+/* ----------------------------------------------------------------------------------------------
+ * Whole-screen round (2026-12-08, ?briefEmpty=wA…wF, dev server only): the screen before a
+ * briefing is made, drawn again from the header down, one structure each. What Drifty knows of the
+ * day without AI (its apps and sites, its long stretches, the conversations a briefing would read)
+ * comes with the review data here; the app would read it from the day's own records.
+ * -------------------------------------------------------------------------------------------- */
+
+type LocalUse = { readonly kind: "app" | "site"; readonly name: string; readonly app: string; readonly seconds: number; readonly category: string };
+type LocalBlock = { readonly kind: "app" | "site"; readonly name: string; readonly app: string; readonly from: string; readonly to: string; readonly minutes: number; readonly category: string; readonly title: string };
+type LocalThread = { readonly app: "codex" | "claude"; readonly title: string; readonly folder: string; readonly lastAt: string; readonly turns: number };
+type LocalFacts = {
+  readonly totalSeconds: number;
+  readonly usage: readonly LocalUse[];
+  readonly stretches: readonly LocalBlock[];
+  readonly last: { readonly kind: "app" | "site"; readonly name: string; readonly app: string; readonly title: string; readonly at: string } | null;
+  readonly threads: readonly LocalThread[];
+  readonly threadCount: number;
+};
+
+function localFacts(record: BriefDay | null): LocalFacts | null {
+  return (record as (BriefDay & { readonly local?: LocalFacts }) | null)?.local ?? null;
+}
+
+const WHOLE_LOOKS = ["wA", "wB", "wC", "wD", "wE", "wF", "wA2", "wB2", "wE2", "wE3", "wA3", "wA4"] as const;
+type WholeLook = (typeof WHOLE_LOOKS)[number];
+
+const WHOLE_WORDS = {
+  ko: {
+    from: (day: string, time: string, provider: string, count: number) => day + " 기록 " + time + (count > 0 ? "과 " + provider + " 대화 " + count + "개로" : "으로") + " 만들어요",
+    making: "만들고 있어요", last: "마지막", more: (count: number) => "외 " + count + "개",
+    record: (day: string, time: string) => day + " 기록 " + time,
+    conversations: (provider: string, count: number) => provider + " 대화 " + count + "개",
+  },
+  en: {
+    from: (day: string, time: string, provider: string, count: number) => "Made from " + day + "'s " + time + " of records" + (count > 0 ? " and " + count + " " + provider + " conversations" : ""),
+    making: "Making it", last: "Last", more: (count: number) => count + " more",
+    record: (day: string, time: string) => day + " · " + time + " recorded",
+    conversations: (provider: string, count: number) => count + " " + provider + " conversations",
+  },
+};
+
+function UseMark({ kind, name, app, icons }: { readonly kind: "app" | "site"; readonly name: string; readonly app: string; readonly icons: AppIconLookup }) {
+  return (
+    <span className="sw-mark" aria-hidden="true">
+      {kind === "site" && !/^\d+(\.\d+){3}$/.test(name)
+        ? <SiteFavicon domain={name} size={16} iconSrc={icons["site:" + name] ?? null} fallbackIconSrc={icons[app] ?? null} />
+        : <AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" />}
+    </span>
+  );
+}
+
+/** Yesterday's ribbon with its long stretches named by the app or site that led them, lighter than done work. */
+function NamedRibbon({ record, icons }: { readonly record: BriefDay; readonly icons: AppIconLookup }) {
+  const clock = useClock();
+  const [boxRef, boxHeight] = useHeight(true);
+  const blocks = localFacts(record)?.stretches ?? [];
+  const entries: BriefDone[] = blocks.map((block) => ({
+    title: block.name,
+    threads: [],
+    activity: [],
+    screens: [{ app: block.app, site: block.kind === "site" ? block.name : "", title: block.title, minutes: block.minutes, lastAt: block.to }],
+  }));
+  const label = (entry: BriefDone) => {
+    const block = blocks[entries.indexOf(entry)];
+    if (!block) return null;
+    return (
+      <span className="sb-ribbon__text sw-block">
+        <strong><UseMark kind={block.kind} name={block.name} app={block.app} icons={icons} />{block.name}</strong>
+        <em>{clock(block.from)}–{clock(block.to)}</em>
+      </span>
+    );
+  };
+  return (
+    <div ref={boxRef} className="sb-ribbon-box sw-named">
+      <DayRibbon brief={record} done={entries} size={boxHeight > 0 ? boxHeight - 28 : undefined} label={label} />
+    </div>
+  );
+}
+
+/** The day across, in the Calendar's colours, from its first record to its last. */
+function DayStrip({ record }: { readonly record: BriefDay }) {
+  const clockText = useClockText();
+  const runs = record.dayRuns ?? [];
+  if (runs.length === 0) return null;
+  const first = Math.min(...runs.map((run) => run.from));
+  const lastEnd = Math.min(Math.max(...runs.map((run) => run.to)), 24 * 60 + (record.dayStartMinutes ?? 240));
+  const start = Math.floor(first / 60) * 60;
+  const span = Math.max(60, Math.ceil(lastEnd / 60) * 60 - start);
+  const at = (value: number) => ((value - start) / span) * 100 + "%";
+  const time = (value: number) => {
+    const total = Math.round(value);
+    return clockText(new Date(2000, 0, 1, Math.floor(total / 60) % 24, total % 60));
+  };
+  return (
+    <div className="sw-strip" aria-hidden="true">
+      <div className="sw-strip__track">
+        {runs.map((run, index) => (
+          <span key={index} style={{ left: at(run.from), width: ((Math.max(0, run.to - run.from) / span) * 100) + "%", background: categoryColor(run.category) }} />
+        ))}
+      </div>
+      <div className="sw-strip__ends"><span style={{ left: at(first) }}>{time(first)}</span><span style={{ left: at(lastEnd) }}>{time(lastEnd)}</span></div>
+    </div>
+  );
+}
+
+/**
+ * The day's most used apps and sites in the Calendar's Most used block (its markup and classes;
+ * the app would render YourDayUsageSummary itself), totalled as the ribbon is.
+ */
+function UsageList({ facts, record, icons, limit = 5 }: { readonly facts: LocalFacts; readonly record: BriefDay; readonly icons: AppIconLookup; readonly limit?: number }) {
+  const { t } = useLocalization();
+  const w = useEmptyWords();
+  return (
+    <section className="week-v2-side-card your-day-usage sw-usage">
+      <div className="flow-compact-split-chart__head">
+        <span className="label-mono">{t("dashboard.today.apps")}</span>
+        <strong>{w.minutes(recordedMinutes(record))}</strong>
+      </div>
+      <ol className="your-day-usage__list">
+        {facts.usage.slice(0, limit).map((use) => (
+          <li key={use.kind + use.name}>
+            <span className="your-day-usage__icon"><UseMark kind={use.kind} name={use.name} app={use.app} icons={icons} /></span>
+            <span className="your-day-usage__name" title={use.name}>{use.name}</span>
+            <span className="your-day-usage__duration">{w.minutes(Math.round(use.seconds / 60))}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** The conversations and the record a briefing reads, each ticked while it is made. */
+function ReadInputs({ record, facts, state, providerName, icons }: {
+  readonly record: BriefDay;
+  readonly facts: LocalFacts | null;
+  readonly state: EmptyState;
+  readonly providerName: string;
+  readonly icons: AppIconLookup;
+}) {
+  const w = useEmptyWords();
+  const ww = useWholeWords();
+  const clock = useClock();
+  const threads = facts?.threads ?? [];
+  const count = facts?.threadCount ?? record.threadCount;
+  const shown = threads.slice(0, 5);
+  const mark = (status: StepStatus) => (
+    <span className="sb-steps__mark sw-inputs__mark" data-status={status} aria-hidden="true">
+      {status === "now" ? <span className="action-label__spinner" /> : status === "done" ? <CheckMark /> : status === "failed" ? "!" : null}
+    </span>
+  );
+  const recordStatus: StepStatus = state === "none" ? "todo" : "done";
+  const threadStatus: StepStatus = state === "none" ? "todo" : state === "error" ? "done" : "done";
+  const app = providerName === "Claude" ? "Claude" : icons.Codex ? "Codex" : "ChatGPT";
+  return (
+    <div className="sw-inputs">
+      <p className="sw-inputs__head">{mark(recordStatus)}<span>{ww.record(w.dayName(record.sourceDay), w.minutes(recordedMinutes(record)))}</span></p>
+      {facts?.last ? (
+        <p className="sw-inputs__row sw-inputs__row--sub">
+          <UseMark kind={facts.last.kind} name={facts.last.name} app={facts.last.app} icons={icons} />
+          <span className="sw-inputs__title">{ww.last} · {facts.last.name}</span>
+          <em>{clock(facts.last.at)}</em>
+        </p>
+      ) : null}
+      {count > 0 ? (
+        <>
+          <p className="sw-inputs__head">{mark(threadStatus)}<span>{ww.conversations(providerName, count)}</span></p>
+          <ol className="sw-inputs__list">
+            {shown.map((thread) => (
+              <li key={thread.title + thread.lastAt} className="sw-inputs__row">
+                <UseMark kind="app" name={app} app={app} icons={icons} />
+                <span className="sw-inputs__title">{thread.title}</span>
+                <em>{clock(thread.lastAt)} · {thread.folder}</em>
+              </li>
+            ))}
+            {count > shown.length ? <li className="sw-inputs__more">{ww.more(count - shown.length)}</li> : null}
+          </ol>
+        </>
+      ) : null}
+      <p className="sw-inputs__head">{mark(state === "running" ? "now" : state === "error" ? "failed" : "todo")}<span>{w.sortOut(providerName)}</span></p>
+    </div>
+  );
+}
+
+
+/** Second loop: the day's leading icons in a row, then its time; the conversations as one count. */
+function ReadsLine({ record, facts, providerName, icons, count }: { readonly record: BriefDay; readonly facts: LocalFacts | null; readonly providerName: string; readonly icons: AppIconLookup; readonly count: number }) {
+  const w = useEmptyWords();
+  const ww = useWholeWords();
+  const app = providerName === "Claude" ? "Claude" : icons.Codex ? "Codex" : "ChatGPT";
+  return (
+    <p className="sw-reads">
+      <span className="sw-reads__part">
+        <span className="sw-reads__icons">{(facts?.usage ?? []).slice(0, 3).map((use) => <UseMark key={use.kind + use.name} kind={use.kind} name={use.name} app={use.app} icons={icons} />)}</span>
+        {ww.record(w.dayName(record.sourceDay), w.minutes(recordedMinutes(record)))}
+      </span>
+      {count > 0 ? (
+        <span className="sw-reads__part">
+          <span className="sw-reads__icons"><UseMark kind="app" name={app} app={app} icons={icons} /></span>
+          {ww.conversations(providerName, count)}
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
+/** Second loop of the inputs: plain rows until it is made; marks only once reading starts. */
+function ReadInputs2({ record, facts, state, providerName, icons }: {
+  readonly record: BriefDay;
+  readonly facts: LocalFacts | null;
+  readonly state: EmptyState;
+  readonly providerName: string;
+  readonly icons: AppIconLookup;
+}) {
+  const w = useEmptyWords();
+  const ww = useWholeWords();
+  const clock = useClock();
+  const count = facts?.threadCount ?? record.threadCount;
+  const shown = (facts?.threads ?? []).slice(0, 4);
+  const app = providerName === "Claude" ? "Claude" : icons.Codex ? "Codex" : "ChatGPT";
+  const marked = state !== "none";
+  const mark = (status: StepStatus) => (marked ? (
+    <span className="sb-steps__mark sw-inputs__mark" data-status={status} aria-hidden="true">
+      {status === "now" ? <span className="action-label__spinner" /> : status === "done" ? <CheckMark /> : status === "failed" ? "!" : null}
+    </span>
+  ) : null);
+  return (
+    <div className="sw-inputs sw-inputs--2" data-marked={marked || undefined}>
+      <p className="sw-inputs__head">
+        {mark("done")}
+        <span>{ww.record(w.dayName(record.sourceDay), w.minutes(recordedMinutes(record)))}</span>
+        <span className="sw-reads__icons">{(facts?.usage ?? []).slice(0, 3).map((use) => <UseMark key={use.kind + use.name} kind={use.kind} name={use.name} app={use.app} icons={icons} />)}</span>
+      </p>
+      {count > 0 ? (
+        <>
+          <p className="sw-inputs__head">{mark("done")}<span>{ww.conversations(providerName, count)}</span></p>
+          <ol className="sw-inputs__list">
+            {shown.map((thread) => (
+              <li key={thread.title + thread.lastAt} className="sw-inputs__row">
+                <UseMark kind="app" name={app} app={app} icons={icons} />
+                <span className="sw-inputs__title">{thread.title}</span>
+                <em>{clock(thread.lastAt)}</em>
+              </li>
+            ))}
+            {count > shown.length ? <li className="sw-inputs__more">{ww.more(count - shown.length)}</li> : null}
+          </ol>
+        </>
+      ) : null}
+      {marked ? <p className="sw-inputs__head">{mark(state === "running" ? "now" : "failed")}<span>{w.sortOut(providerName)}</span></p> : null}
+    </div>
+  );
+}
+
+
+function useWholeWords() {
+  const { effectiveLanguage } = useLocalization();
+  return effectiveLanguage === "ko" ? WHOLE_WORDS.ko : WHOLE_WORDS.en;
+}
+
+function WholeHeader({ morning, action }: { readonly morning: string; readonly action: ReactNode }) {
+  return (
+    <header className="morning-brief__hero sb-head sw-head">
+      <div className="morning-brief__hero-text">
+        <BriefDayTitle morning={morning} />
+      </div>
+      <div className="sw-head__act">{action}</div>
+      <BriefDayControl />
+    </header>
+  );
+}
+
+function WholeScreen({ look, day, record, state, title, body, providerName, icons: shownIcons, disabled, onMake }: {
+  readonly look: WholeLook;
+  readonly day: string;
+  readonly record: BriefDay | null;
+  readonly state: EmptyState;
+  readonly title: string;
+  readonly body: string | null;
+  readonly providerName: string;
+  readonly icons: AppIconLookup;
+  readonly disabled: boolean;
+  readonly onMake: () => void;
+}) {
+  const { t, effectiveLanguage } = useLocalization();
+  const s = useStandupCopy();
+  const w = useEmptyWords();
+  const ww = useWholeWords();
+  const extra = effectiveLanguage === "ko" ? EMPTY_EXTRA.ko : EMPTY_EXTRA.en;
+  const facts = localFacts(record);
+  const uses = facts ? [...facts.usage, ...facts.stretches, ...(facts.last ? [facts.last] : [])] : [];
+  const icons = { ...shownIcons, ...previewAppIcons(uses.map((use) => use.app), uses.filter((use) => use.kind === "site").map((use) => use.name)) };
+  const hasRuns = record !== null && (record.dayRuns?.length ?? 0) > 0;
+  const count = facts?.threadCount ?? record?.threadCount ?? 0;
+  const headline = state === "running" ? ww.making : state === "error" ? title : t("brief.day.none");
+  const line = state === "none" && record ? ww.from(w.dayName(record.sourceDay), w.minutes(recordedMinutes(record)), providerName, count) : state === "error" ? body : null;
+  const label = state === "error" ? t("brief.retry") : t("brief.day.make");
+  const button = (kind: "primary" | "secondary" | "quiet") => {
+    if (state !== "none" && state !== "error") return null;
+    if (kind === "quiet") {
+      return (
+        <button type="button" className={FOOT_CLASS + " sb-remake sw-quiet"} disabled={disabled} onClick={onMake}>
+          {state === "none" ? <MakeGlyph /> : <RemakeGlyph />}<span>{label}</span>
+        </button>
+      );
+    }
+    return <button type="button" className={"app-btn app-btn--" + kind} disabled={disabled} onClick={onMake}>{label}</button>;
+  };
+  const role = state === "error" ? "alert" : "status";
+  const steps = state === "running" || state === "error" ? <ReadSteps record={record} state={state} providerName={providerName} /> : null;
+  const legend = hasRuns && record ? <DayLegend record={record} /> : null;
+  const named = hasRuns && record ? <NamedRibbon record={record} icons={icons} /> : <Empty>{extra.noRecord}</Empty>;
+  const frame = (children: ReactNode, attrs: Record<string, string | undefined> = {}) => (
+    <div className="mb-drawer mb-list sb sb--split sb--empty sw" data-fit="fillRight" data-state={state} data-look={look} {...attrs}>{children}</div>
+  );
+
+  // Final loop. A3: A2 with yesterday's pane exactly as the made one has it (no record line) and
+  // the middle state saying what it reads. A4: the same, but while it is made the middle state
+  // gives way to what it is reading, where today's list will be.
+  if (look === "wA3" || look === "wA4") {
+    const detailed = look === "wA4" && state === "running";
+    return frame(
+      <>
+        <StandupHeader morning={day} />
+        <div className="sb-split">
+          <section className="sb-pane sb-pane--yesterday">
+            <h3 className="sb-pane__title">{s.yesterday}</h3>
+            {named}
+          </section>
+          <section className="sb-pane sb-pane--today">
+            <h3 className="sb-pane__title">{s.today}</h3>
+            {detailed && record ? (
+              <>
+                <div className="sw-state" role={role}><div className="sw-lead__words"><p className="sw-center__title">{headline}</p></div></div>
+                <section className="sb-section"><ReadInputs2 record={record} facts={facts} state={state} providerName={providerName} icons={icons} /></section>
+              </>
+            ) : (
+              <div className="sw-center sw-center--2" role={role}>
+                <p className="sw-center__title">{headline}</p>
+                {state === "error" && line ? <p className="sw-center__line">{line}</p> : null}
+                {state === "running" ? steps : record ? <ReadsLine record={record} facts={facts} providerName={providerName} icons={icons} count={count} /> : null}
+                {button("secondary")}
+              </div>
+            )}
+          </section>
+        </div>
+      </>,
+    );
+  }
+  // Second loop. A2: the middle state says what it reads in icons. B2: the sheet in the middle of
+  // the window with a plain button. E2: what it reads as plain rows, marked once reading starts,
+  // making beside the state. E3: the same with making where making again will be.
+  if (look === "wA2") {
+    return frame(
+      <>
+        <StandupHeader morning={day} />
+        <div className="sb-split">
+          <section className="sb-pane sb-pane--yesterday">
+            <h3 className="sb-pane__title">{s.yesterday}</h3>
+            {legend}
+            {named}
+          </section>
+          <section className="sb-pane sb-pane--today">
+            <h3 className="sb-pane__title">{s.today}</h3>
+            <div className="sw-center sw-center--2" role={role}>
+              <p className="sw-center__title">{headline}</p>
+              {state === "error" && line ? <p className="sw-center__line">{line}</p> : null}
+              {state === "running" ? steps : record ? <ReadsLine record={record} facts={facts} providerName={providerName} icons={icons} count={count} /> : null}
+              {button("secondary")}
+            </div>
+          </section>
+        </div>
+      </>,
+    );
+  }
+  if (look === "wB2") {
+    return frame(
+      <>
+        <StandupHeader morning={day} />
+        <div className="sw-sheet sw-sheet--2">
+          <div className="sw-sheet__card">
+            {record ? <p className="sw-sheet__day">{ww.record(w.dayName(record.sourceDay), w.minutes(recordedMinutes(record)))}</p> : null}
+            {hasRuns && record ? <DayStrip record={record} /> : <Empty>{extra.noRecord}</Empty>}
+            {facts && record ? <UsageList facts={facts} record={record} icons={icons} limit={3} /> : null}
+            <div className="sw-sheet__act" role={role}>
+              <p className="sw-center__title">{headline}</p>
+              {steps ?? (line ? <p className="sw-center__line">{line}</p> : null)}
+              {state === "error" && line ? <p className="sw-center__line">{line}</p> : null}
+              {button("secondary")}
+            </div>
+          </div>
+        </div>
+      </>,
+      { "data-fit": undefined },
+    );
+  }
+  if (look === "wE2" || look === "wE3") {
+    const atFoot = look === "wE3";
+    return frame(
+      <>
+        <StandupHeader morning={day} />
+        <div className="sb-split">
+          <section className="sb-pane sb-pane--yesterday">
+            <h3 className="sb-pane__title">{s.yesterday}</h3>
+            {legend}
+            {named}
+          </section>
+          <section className="sb-pane sb-pane--today">
+            <h3 className="sb-pane__title">{s.today}</h3>
+            <div className="sw-state" role={role}>
+              <div className="sw-lead__words">
+                <p className="sw-center__title">{headline}</p>
+                {state === "error" && line ? <p className="sw-center__line">{line}</p> : null}
+              </div>
+              {atFoot ? null : button("quiet")}
+            </div>
+            <section className="sb-section">
+              {record ? <ReadInputs2 record={record} facts={facts} state={state} providerName={providerName} icons={icons} /> : null}
+            </section>
+            {atFoot && (state === "none" || state === "error") ? <footer className="sb-foot"><div className="sb-foot__actions">{button("quiet")}</div></footer> : null}
+          </section>
+        </div>
+      </>,
+    );
+  }
+
+  if (look === "wA") {
+    return frame(
+      <>
+        <StandupHeader morning={day} />
+        <div className="sb-split">
+          <section className="sb-pane sb-pane--yesterday">
+            <h3 className="sb-pane__title">{s.yesterday}</h3>
+            {legend}
+            {named}
+          </section>
+          <section className="sb-pane sb-pane--today">
+            <h3 className="sb-pane__title">{s.today}</h3>
+            <div className="sw-center" role={role}>
+              <p className="sw-center__title">{headline}</p>
+              {steps ?? (line ? <p className="sw-center__line">{line}</p> : null)}
+              {state === "error" && line ? <p className="sw-center__line">{line}</p> : null}
+              {button("secondary")}
+            </div>
+          </section>
+        </div>
+      </>,
+    );
+  }
+  if (look === "wB") {
+    return frame(
+      <>
+        <StandupHeader morning={day} />
+        <div className="sw-sheet">
+          <div className="sw-sheet__card">
+            {record ? <p className="sw-sheet__day">{w.dayName(record.sourceDay)}</p> : null}
+            {hasRuns && record ? <DayStrip record={record} /> : <Empty>{extra.noRecord}</Empty>}
+            {legend}
+            {facts && record ? <UsageList facts={facts} record={record} icons={icons} /> : null}
+            <div className="sw-sheet__act" role={role}>
+              <p className="sw-center__title">{headline}</p>
+              {steps ?? (line ? <p className="sw-center__line">{line}</p> : null)}
+              {state === "error" && line ? <p className="sw-center__line">{line}</p> : null}
+              {button("primary")}
+            </div>
+          </div>
+        </div>
+      </>,
+      { "data-fit": undefined },
+    );
+  }
+  if (look === "wC") {
+    return frame(
+      <>
+        <StandupHeader morning={day} />
+        <div className="sb-split sw-split--wide">
+          <section className="sb-pane sb-pane--yesterday">
+            <h3 className="sb-pane__title">{s.yesterday}</h3>
+            {legend}
+            <div className="sw-wide">
+              {named}
+              <div className="sw-wide__side">{facts && record ? <UsageList facts={facts} record={record} icons={icons} /> : null}</div>
+            </div>
+          </section>
+          <section className="sb-pane sb-pane--today">
+            <h3 className="sb-pane__title">{s.today}</h3>
+            <div className="sw-rail" role={role}>
+              <p className="sw-center__title">{headline}</p>
+              {steps ?? (line ? <p className="sw-center__line">{line}</p> : null)}
+              {state === "error" && line ? <p className="sw-center__line">{line}</p> : null}
+              {button("secondary")}
+            </div>
+          </section>
+        </div>
+      </>,
+    );
+  }
+  if (look === "wD") {
+    const headAction = state === "running"
+      ? <span className="sw-head__status"><span className="action-label__spinner" aria-hidden="true" />{ww.making}</span>
+      : <span className="sw-head__status" role={role}>{state === "error" ? <em>{title}</em> : <em>{headline}</em>}{button("secondary")}</span>;
+    return frame(
+      <>
+        <WholeHeader morning={day} action={headAction} />
+        <div className="sb-split sw-split--one">
+          <section className="sb-pane sb-pane--yesterday">
+            <h3 className="sb-pane__title">{s.yesterday}</h3>
+            {legend}
+            <div className="sw-wide">
+              {named}
+              <div className="sw-wide__side">{facts && record ? <UsageList facts={facts} record={record} icons={icons} /> : null}</div>
+            </div>
+          </section>
+        </div>
+      </>,
+    );
+  }
+  if (look === "wE") {
+    return frame(
+      <>
+        <StandupHeader morning={day} />
+        <div className="sb-split">
+          <section className="sb-pane sb-pane--yesterday">
+            <h3 className="sb-pane__title">{s.yesterday}</h3>
+            {legend}
+            {named}
+          </section>
+          <section className="sb-pane sb-pane--today">
+            <h3 className="sb-pane__title">{s.today}</h3>
+            <div className="sw-lead" role={role}>
+              <div className="sw-lead__words">
+                <p className="sw-center__title">{headline}</p>
+                {state === "error" && line ? <p className="sw-center__line">{line}</p> : null}
+              </div>
+              {button("quiet")}
+            </div>
+            {record ? <ReadInputs record={record} facts={facts} state={state} providerName={providerName} icons={icons} /> : null}
+          </section>
+        </div>
+      </>,
+    );
+  }
+  // wF: the two panes as they will be, and one bar across the foot that says what it reads and makes it.
+  return frame(
+    <>
+      <StandupHeader morning={day} />
+      <div className="sb-split">
+        <section className="sb-pane sb-pane--yesterday">
+          <h3 className="sb-pane__title">{s.yesterday}</h3>
+          {legend}
+          {named}
+        </section>
+        <section className="sb-pane sb-pane--today">
+          <h3 className="sb-pane__title">{s.today}</h3>
+          <GhostList still={state !== "running"} />
+        </section>
+      </div>
+      <div className="sw-bar" role={role}>
+        <div className="sw-bar__words">
+          <strong>{headline}</strong>
+          {state === "running" ? <ReadSteps record={record} state={state} providerName={providerName} /> : line ? <span>{line}</span> : null}
+        </div>
+        {button("primary")}
+      </div>
+    </>,
+  );
+}
+
+
 /**
  * A morning with no standup to show, under the same header: today's while it is made or when it
  * could not be, and an earlier one's, which can be made from that morning's records.
@@ -771,6 +1341,10 @@ export function StandupEmptyDay({ day, controller, icons = {} }: { readonly day:
     </>
   );
   const role = state === "error" ? "alert" : "status";
+  const whole = WHOLE_LOOKS.find((candidate) => candidate === lookValue);
+  if (whole && (state === "none" || state === "running" || state === "error")) {
+    return <WholeScreen look={whole} day={day} record={record} state={state} title={title} body={body} providerName={providerName} icons={icons} disabled={!controller.available || busy} onMake={makeIt} />;
+  }
 
   if (look === "now") {
     return (
