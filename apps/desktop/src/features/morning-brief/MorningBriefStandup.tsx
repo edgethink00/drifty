@@ -351,8 +351,11 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
   const siteIcon = siteMark === "meta" && iconAt === "lead" && where?.domain
     ? <i className="sb-ico sb-ico--site"><SiteFavicon domain={where.domain} size={14} iconSrc={icons["site:" + where.domain] ?? null} /></i>
     : null;
-  const lead = (today === "first" || today === "firstNext") && first;
-  const showNext = Boolean(item.openSignal) && (today === "next" || today === "firstNext" || lead);
+  // "First" only means something with more than one thing to carry on with.
+  const lead = (today === "first" || today === "firstNext") && first && brief.items.length > 1;
+  // The step line is a next step a thread names; work Drifty alone counted keeps its summary instead.
+  const step = Boolean(item.openSignal) && (item.kind ?? "left") === "left";
+  const showNext = step && (today === "next" || today === "firstNext" || lead);
   const feedback = brief.feedback[String(position)];
   const app = leadApp(item.apps, item.threads, icons);
   const icon = app ? <InlineIcon app={app} icons={icons} /> : null;
@@ -361,7 +364,7 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
     <em className="mb-list__meta">{time}{time && (folder || metaIcon) ? " · " : null}{metaIcon}{siteIcon}{folder}</em>
   ) : null;
   return (
-    <li data-open={open || undefined} data-feedback={feedback ?? undefined} data-lead={lead || undefined}>
+    <li data-open={open || undefined} data-feedback={feedback ?? undefined} data-lead={lead || undefined} data-step={showNext || undefined}>
       {today === "check" ? (
         <button
           type="button"
@@ -398,7 +401,7 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
       </button>
       <Reveal open={open}>
         <div className="mb-drawer__body">
-          <Evidence item={item} />
+          <Evidence item={item} stepShown={showNext} />
           <div className="mb-list__foot">
             <span className="morning-brief__spacer" />
             <FeedbackButtons showLabels value={brief.feedback[String(position)]} onChange={(next) => controller.setFeedback(brief.day, position, next)} />

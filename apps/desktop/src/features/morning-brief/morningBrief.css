@@ -1508,8 +1508,8 @@
 }
 
 /* next: every row leads with what is left; the summary waits until the row opens. */
-.sb[data-today="next"] .mb-drawer__list > li:not([data-open]) .mb-drawer__titles .sb-row__why,
-.sb[data-today="firstNext"] .mb-drawer__list > li:not([data-open]):not([data-lead]) .mb-drawer__titles .sb-row__why {
+.sb[data-today="next"] .mb-drawer__list > li[data-step]:not([data-open]) .mb-drawer__titles .sb-row__why,
+.sb[data-today="firstNext"] .mb-drawer__list > li[data-step]:not([data-open]):not([data-lead]) .mb-drawer__titles .sb-row__why {
   display: none;
 }
 

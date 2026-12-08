@@ -63,7 +63,6 @@ export function useCopy(onCopied: () => void) {
   };
 }
 
-/** What showed the work was left open: the words, the agent's last answer, and where it came from. */
 /** What the fact behind an item is called: what is left for a thread's word, else what Drifty counted. */
 const KIND_LABELS = {
   left: "brief.openSignal",
@@ -73,13 +72,17 @@ const KIND_LABELS = {
   last: "brief.kind.last",
 } as const satisfies Record<BriefKind, string>;
 
-export function Evidence({ item }: { readonly item: BriefItem }) {
+/**
+ * What showed the work was left open: the step or fact, the agent's last answer, and where it came
+ * from. A row that already shows the step leaves it out here.
+ */
+export function Evidence({ item, stepShown = false }: { readonly item: BriefItem; readonly stepShown?: boolean }) {
   const { effectiveLanguage, t } = useLocalization();
   const said = item.threads.find((thread) => thread.lastAgent);
   const screens = item.screens;
   return (
     <div className="morning-brief__evidence">
-      {item.openSignal ? (
+      {item.openSignal && !stepShown ? (
         <div className="morning-brief__evidence-block">
           <p className="morning-brief__label">{t(KIND_LABELS[item.kind ?? "left"])}</p>
           <p className="morning-brief__quote">{item.openSignal}</p>

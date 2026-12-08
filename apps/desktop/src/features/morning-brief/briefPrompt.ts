@@ -21,7 +21,7 @@ const LANGUAGE_NAMES: Record<DisplayLanguage, string> = {
 
 /** How the app itself talks in a language, where a model's default register differs from it. */
 const STYLE_NOTES: Partial<Record<DisplayLanguage, string>> = {
-  ko: "In Korean, write why in the polite 해요 style the app uses (예: 남았어요, 어제 저녁 마지막으로 45분 작업했어요), never the plain 했다 or casual 했어 endings. Titles stay short noun phrases (예: MeMo 덱 9장·21장 표 형식 정리).",
+  ko: "In Korean, write why in the polite 해요 style the app uses (예: 남았어요, 어제 저녁 마지막으로 45분 작업했어요), never the plain 했다 or casual 했어 endings. Titles and signals stay short noun phrases (예: MeMo 덱 9장·21장 표 형식 정리, 실제 iPad에서 확인).",
 };
 
 function showAgent(text: string, head = 120, tail = 280): string {
@@ -122,7 +122,7 @@ export function buildBriefPrompt(input: {
     "  - \"returned\": a cited activity is counted as returned to many times that day.",
     "  - \"last\": a cited activity is counted as the last work of the day.",
     "- Use the strongest kind the records support" + (threads ? ": \"left\" when a thread says what is left; otherwise the Drifty kind." : "."),
-    "- signal: the fact behind the kind in a few words, at most 80 characters: " + (threads ? "for left, the thread's own words; " : "") + "for draft, the title's words; for carried, returned and last, the counted fact.",
+    "- signal: the next step or the fact behind the kind, in a few words of " + LANGUAGE_NAMES[input.language] + ", at most 60 characters, without code marks: " + (threads ? "for left, the step the thread says is left, in your own words (the thread's words may be in another language, casual or the person's own request; the app shows them separately); " : "") + "for draft, the state the title names; for carried, returned and last, the counted fact.",
     "- why: one sentence on where the work stands, using only what the cited records show." + (threads ? " Without a thread behind it," : "") + " say what was done and when, never that something is left or unfinished.",
     "- Being open on screen alone is not a reason. Do not make an item only to answer, approve or reply to something" + (threads ? " an agent asked; a question an agent left counts only as part of the work it belongs to" : "") + ". Do not suggest work a record shows finished.",
     "- The same work may be in done and in next only when a step of it was finished and another is left; give them different titles.",
@@ -257,7 +257,8 @@ export function parseBriefAnswer(
     const kind = kindOf(entry.kind, cited);
     if (!kind) continue;
     const { facts: _facts, ...records } = cited;
-    items.push({ title, why, openSignal: field(entry.signal ?? entry.open_signal, 160), kind, ...records });
+    const signal = entry.signal ?? entry.open_signal;
+    items.push({ title, why, openSignal: field(typeof signal === "string" ? plainAnswer(signal) : signal, 160), kind, ...records });
     if (items.length === MAX_BRIEF_ITEMS) break;
   }
   const done: BriefDone[] = [];
