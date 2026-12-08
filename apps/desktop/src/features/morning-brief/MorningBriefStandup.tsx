@@ -67,11 +67,11 @@ type BriefFit = (typeof BRIEF_FITS)[number];
 const BRIEF_ICONS = ["lead", "small", "before", "after", "meta", "none"] as const;
 type BriefIcon = (typeof BRIEF_ICONS)[number];
 /**
- * rows: plain rows · blocks: a block each · first: the first one large with what is left · next:
- * what is left leads every row · folders: grouped by folder · check: a circle to tick off ·
- * firstNext: the first one large, and what is left leads the rest.
+ * firstNext (chosen, owner 2026-12-08): the first one large, and the next step a thread names leads
+ * the rest · rows: plain rows · blocks: a block each · first: the first one large with what is left ·
+ * next: the next step leads every row · folders: grouped by folder · check: a circle to tick off.
  */
-const BRIEF_TODAY = ["rows", "blocks", "first", "next", "folders", "check", "firstNext"] as const;
+const BRIEF_TODAY = ["firstNext", "rows", "blocks", "first", "next", "folders", "check"] as const;
 type BriefToday = (typeof BRIEF_TODAY)[number];
 /**
  * How a page seen in a browser leads its row, beside the app icons (?briefSite=). Settled for now
@@ -378,7 +378,7 @@ function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconA
           </svg>
         </button>
       ) : null}
-      <button type="button" className={"mb-drawer__row" + (first ? " morning-brief__initial" : "")} aria-expanded={open} onClick={onToggle}>
+      <button type="button" className="mb-drawer__row" aria-expanded={open} onClick={onToggle}>
         {iconAt === "lead" ? <Lead apps={item.apps} threads={item.threads} screens={item.screens} icons={icons} mark={siteMark} /> : null}
         {iconAt === "small" ? <span className="sb-lead-small">{icon}</span> : null}
         <span className="mb-drawer__titles">

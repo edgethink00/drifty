@@ -89,7 +89,9 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
       <section
         className="auth-modal modal-shell morning-brief"
         data-modal-variant="standard"
-        data-modal-initial-selector=".morning-brief__initial"
+        // The briefing opens on itself (its title for a screen reader), with no row looking chosen;
+        // Tab reaches the controls. The introduction starts on its button.
+        data-modal-initial-selector={intro ? ".morning-brief__initial" : ".morning-brief"}
         data-layout={intro ? "intro" : standup ? "standup" : "status"}
         data-frame={covered ? "cover" : undefined}
         style={frameStyle}

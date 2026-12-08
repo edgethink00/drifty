@@ -1704,3 +1704,9 @@
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
+
+/* The briefing takes focus itself when it opens, so a screen reader starts at its title; it is not
+   a control, so it shows no ring. */
+.morning-brief:focus {
+  outline: none;
+}

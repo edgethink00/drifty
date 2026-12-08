@@ -34,6 +34,14 @@ describe("ModalPresence lifecycle", () => {
     expect(outerClose).not.toHaveBeenCalled();
   });
 
+  it("opens on the dialog itself when the dialog names itself, leaving no control focused", () => {
+    render(<ModalPresence><div className="auth-modal__overlay"><section className="modal-shell page" role="dialog" aria-label="Page" data-modal-initial-selector=".page"><button className="modal-x">Close page</button><button>First row</button></section></div></ModalPresence>);
+    tick(20);
+    const dialog = screen.getByRole("dialog", { name: "Page" });
+    expect(document.activeElement).toBe(dialog);
+    expect(dialog.tabIndex).toBe(-1);
+  });
+
   it("restores the original trigger when a lower dialog disappears before the upper one", () => {
     function Chain() {
       const [lower, setLower] = useState(false);
