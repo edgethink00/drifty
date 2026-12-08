@@ -1298,11 +1298,6 @@
   white-space: nowrap;
 }
 
-/* Before the standup is ready: what is happening, where yesterday and today will be. */
-.sb-status {
-  padding: var(--space-3) calc(var(--space-4) + var(--space-3)) var(--space-6);
-}
-
 /* The parts settle in one after another, like the list's rows. */
 .morning-brief[data-frame="cover"] :is(.sb > *, .sb-pane) {
   animation: brief-settle 380ms cubic-bezier(.22, 1, .36, 1) both;
@@ -1518,127 +1513,9 @@
   letter-spacing: normal;
 }
 
-/* A morning with nothing to show: today's while it is made or when it could not be, an earlier one to make. */
-.sb-emptyday {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-1);
-  padding-top: calc(var(--space-3) + var(--space-5));
-}
+/* ---- A morning without a standup: the standup's own panes, what it reads in the middle of today's ---- */
 
-.sb-emptyday__title {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--text-md);
-  font-weight: 500;
-}
-
-.sb-emptyday__body {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-}
-
-.sb-emptyday > :is(.modal-btn, .sb-emptyday__bar) {
-  margin-top: var(--space-3);
-}
-
-.sb-emptyday__bar {
-  position: relative;
-  width: 12rem;
-  height: 3px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-}
-
-.sb-emptyday__bar::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 40%;
-  border-radius: inherit;
-  background: var(--accent);
-  animation: sb-emptyday-bar 1.4s ease-in-out infinite;
-}
-
-@keyframes sb-emptyday-bar {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(250%); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sb-emptyday__bar::after {
-    width: 100%;
-    opacity: 0.45;
-    animation: none;
-  }
-}
-
-
-/* ---- A morning with no standup yet: review candidates (?briefEmpty=, dev only) ---- */
-
-/* record and frame: the state sits where today's list goes, from its top. */
-.sb--empty .sb-pane--today > .sb-section {
-  align-content: start;
-}
-
-.sb-panestate {
-  display: grid;
-  align-content: start;
-  justify-items: start;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-3) 0;
-}
-
-.sb-panestate > :is(.modal-btn, .sb-emptyday__bar) {
-  margin-top: var(--space-3);
-}
-
-.sb-panestate__line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0 var(--space-3);
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-}
-
-/* Placeholder rows: the list's own rhythm, an icon and two lines, glinting only while made. */
-.sb-ghost {
-  display: grid;
-  align-content: start;
-  gap: var(--space-5);
-  margin: 0;
-  padding: var(--space-3) var(--space-3) 0;
-  list-style: none;
-}
-
-.sb-ghost > li {
-  display: grid;
-  grid-template-columns: var(--space-7) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-3);
-}
-
-.sb-ghost__icon {
-  width: var(--space-7);
-  height: var(--space-7);
-  border-radius: var(--radius-md);
-}
-
-.sb-ghost__lines {
-  display: grid;
-  gap: var(--space-2);
-  padding-top: var(--space-1);
-}
-
-.sb-ghost__sub {
-  height: 0.5rem;
-  opacity: 0.7;
-}
-
+/* Yesterday's ribbon while its record is read. */
 .sb-ghost-ribbon {
   display: grid;
   grid-template-columns: 6px minmax(0, 1fr);
@@ -1660,128 +1537,108 @@
   gap: var(--space-6);
 }
 
-:is(.sb-ghost, .sb-ghost-ribbon)[data-still] :is(.loading-skeleton-line, .loading-skeleton-icon) {
-  animation: none;
-  background: color-mix(in srgb, var(--text-soft) 9%, transparent);
+/* An app's or a site's icon at the size of the words beside it. */
+.sb-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  overflow: hidden;
+  border-radius: var(--radius-sm);
 }
 
-/* card: one card in the middle, the briefing in small above its words. */
-.sb-emptycard {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: var(--space-1);
+.sb-mark > *,
+.sb-mark :is(.app-glyph, .app-icon, img) {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+/* A long stretch named by what led it reads lighter than done work: its icon, its name, when. */
+.sb-stretch strong {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow: hidden;
+  color: var(--text-soft);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sb-stretch em {
+  padding-left: calc(var(--space-4) + var(--space-2));
+}
+
+/* The state in the middle of today's pane, a little above it, where the list will start. */
+.sb-wait {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
   min-height: 0;
-  padding: var(--space-6) var(--space-6) var(--space-8);
+  padding: 0 var(--space-4) calc(var(--space-8) + var(--space-6));
   text-align: center;
 }
 
-.sb-emptycard .sb-emptyday__body {
-  max-width: 28rem;
-}
-
-.sb-emptycard > :is(.modal-btn, .sb-emptyday__bar) {
-  margin-top: var(--space-4);
-}
-
-.sb-emptycard__art {
-  width: 24rem;
-  margin-bottom: var(--space-4);
-  overflow: hidden;
-  border-bottom: 1px solid var(--line);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-}
-
-.sb-emptycard__art .morning-brief__art {
-  border-bottom: 0;
-}
-
-.sb[data-look="card"] {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-
-/* Second round: the list's own shape while it is made. */
-.sb-ghostlist {
-  display: grid;
-  align-content: start;
-  gap: var(--space-2);
-}
-
-.sb-ghostlist__lead {
-  display: grid;
-  grid-template-columns: var(--space-7) minmax(0, 1fr);
-  gap: var(--space-3);
-  margin: var(--space-1) 0 var(--space-2);
-  padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-}
-
-.sb-ghostlist .sb-ghost {
-  padding-top: var(--space-2);
-}
-
-.sb-ghostlist[data-still] :is(.loading-skeleton-line, .loading-skeleton-icon) {
-  animation: none;
-}
-
-/* The day's record in words, coloured like its ribbon. */
-.sb-daysum {
-  display: grid;
-  gap: var(--space-2);
-  margin: var(--space-2) var(--space-3) var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-}
-
-.sb-daysum__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+.sb-wait__title {
   margin: 0;
   color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.sb-wait__body {
+  max-width: 26rem;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.sb-wait > .app-btn {
+  margin-top: var(--space-2);
+}
+
+.sb-wait .sb-steps {
+  text-align: start;
+}
+
+/* What the briefing reads, in one line: the day's record with what took most of it, and the conversations. */
+.sb-reads {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  color: var(--text-soft);
   font-size: var(--text-sm);
 }
 
-.sb-daysum__head span {
-  color: var(--text-soft);
-  font-variant-numeric: tabular-nums;
-}
-
-.sb-daysum ul {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sb-daysum li {
-  display: grid;
-  grid-template-columns: var(--space-2) minmax(0, 1fr) auto;
+.sb-reads > span {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--text-soft);
-  font-size: var(--text-sm);
 }
 
-.sb-daysum li em {
-  font-style: normal;
-  font-variant-numeric: tabular-nums;
+.sb-reads__icons {
+  display: inline-flex;
+  align-items: center;
 }
 
-.sb-daysum__dot {
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: var(--radius-pill);
+.sb-reads__icons > .sb-mark {
+  background: var(--surface);
+  box-shadow: 0 0 0 2px var(--surface);
 }
 
-/* What the briefing reads, each marked as it goes. */
+.sb-reads__icons > .sb-mark + .sb-mark {
+  margin-left: calc(-1 * var(--space-1));
+}
+
+/* What the briefing does while it is made, each marked as it goes. */
 .sb-steps {
   display: grid;
   gap: var(--space-2);
@@ -1829,622 +1686,4 @@
 
 .sb-steps li[data-status="now"] .sb-steps__mark {
   border-color: transparent;
-}
-
-.sb-steps li[data-status="failed"] .sb-steps__mark {
-  border-color: var(--danger, var(--line-strong));
-  color: var(--danger, var(--text));
-}
-
-/* Making on a morning without a list leads its actions line. */
-.sb--empty .sb-remake[data-lead] {
-  color: var(--text);
-  font-weight: 600;
-}
-
-
-/* Third round: the state in the first piece of work's own card. */
-.sb-slot {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-1);
-  margin: var(--space-1) 0 var(--space-2);
-  padding: var(--space-4) var(--space-4) var(--space-4) calc(var(--space-4) + var(--space-6) + var(--space-3));
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
-}
-
-.sb-slot[data-lead] {
-  position: relative;
-}
-
-.sb-slot__lead {
-  position: absolute;
-  top: var(--space-4);
-  left: var(--space-4);
-}
-
-.sb-slot__title {
-  color: var(--text);
-  font-size: var(--text-lg);
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.sb-slot__body {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.sb-slot__action {
-  margin-top: var(--space-3);
-}
-
-.sb-slot .sb-steps {
-  margin-top: var(--space-2);
-}
-
-.sb-slot + .sb-ghost {
-  padding-top: var(--space-3);
-}
-
-/* The day's record in one line over its ribbon. */
-.sb-legend {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  margin: 0;
-  padding: 0 var(--space-3) var(--space-2);
-  color: var(--text-soft);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.sb-legend strong {
-  color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.sb-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.sb-legend i {
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: var(--radius-pill);
-}
-
-
-/* Small-element candidates for the card (?briefSlot=). */
-.sb-slot__body {
-  display: block;
-}
-
-.sb-slot--press {
-  width: 100%;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
-}
-
-.sb-slot--press:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-strong);
-}
-
-.sb-slot__press svg {
-  width: 14px;
-  height: 14px;
-}
-
-.sb-slot:not([data-lead]) {
-  padding-left: var(--space-4);
-}
-
-.sb-slot__press {
-  white-space: nowrap;
-  position: absolute;
-  top: 50%;
-  right: var(--space-4);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--accent);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  transform: translateY(-50%);
-}
-
-.sb-slot--press {
-  position: relative;
-  padding-right: calc(var(--space-4) + 6rem);
-}
-
-.sb-slot[data-border="dashed"] {
-  border-style: dashed;
-  border-color: var(--line-strong);
-  background: transparent;
-}
-
-.sb-slot__quiet {
-  margin-left: calc(-1 * var(--space-2));
-}
-
-/* The quiet button's own padding already spaces it from the words over it. */
-.sb-slot__action:has(> .sb-slot__quiet) {
-  margin-top: var(--space-1);
-}
-
-/* The step line's own look: an accent arrow, then the words. */
-.sb-slot__step {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.sb-slot__step svg {
-  color: var(--accent);
-}
-
-.sb-slot__step:hover:not(:disabled) {
-  color: var(--accent);
-}
-
-.sb-slot .sb-row__kicker + .sb-slot__title {
-  margin-top: 0;
-}
-
-.sb-lead--mark img {
-  width: 100%;
-  height: 100%;
-  padding: 18%;
-  border-radius: var(--radius-md);
-  background: var(--surface-strong);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-:root[data-theme="dark"] .sb-lead--mark img {
-  filter: invert(1);
-}
-
-
-/* ---- Whole-screen round (?briefEmpty=wA…wF): the screen before a briefing is made ---- */
-.sw-mark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-4);
-  height: var(--space-4);
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-}
-
-.sw-mark > *,
-.sw-mark .app-glyph,
-.sw-mark .app-icon,
-.sw-mark img {
-  width: var(--space-4);
-  height: var(--space-4);
-}
-
-/* Named stretches read lighter than done work: an icon, the app or site, how long it led. */
-.sw-named .sw-block strong {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  overflow: hidden;
-  color: var(--text-soft);
-  font-weight: 500;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.sw-named .sw-block em {
-  padding-left: calc(var(--space-4) + var(--space-2));
-}
-
-/* A: the state in the middle of today's pane. */
-.sw-center {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: 0;
-  padding: 0 var(--space-4) var(--space-8);
-  text-align: center;
-}
-
-.sw-center__title {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-
-.sw-center__line {
-  max-width: 26rem;
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.sw-center > .app-btn,
-.sw-rail > .app-btn,
-.sw-sheet__act > .app-btn {
-  margin-top: var(--space-2);
-}
-
-.sw-center .sb-steps {
-  text-align: start;
-}
-
-/* B: one sheet in the middle before the two panes exist. */
-.sw-sheet {
-  display: grid;
-  flex: 1 1 0;
-  place-items: start center;
-  min-height: 0;
-  padding: var(--space-3) var(--space-4) var(--space-6);
-  overflow-y: auto;
-}
-
-.sw-sheet__card {
-  display: grid;
-  gap: var(--space-4);
-  width: min(100%, 34rem);
-  padding: var(--space-5);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-}
-
-.sw-sheet__day {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--text-lg);
-  font-weight: 600;
-}
-
-.sw-sheet__card .sb-legend {
-  padding: 0;
-}
-
-.sw-sheet__act {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-1);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--line);
-}
-
-.sw-strip {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.sw-strip__track {
-  position: relative;
-  height: var(--space-4);
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--line) 60%, transparent);
-}
-
-.sw-strip__track span {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  min-width: 1px;
-}
-
-.sw-strip__ends {
-  position: relative;
-  height: var(--space-4);
-  color: var(--text-faint);
-  font-size: var(--text-2xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.sw-strip__ends span {
-  position: absolute;
-  top: 0;
-  white-space: nowrap;
-}
-
-.sw-strip__ends span:last-child {
-  transform: translateX(-100%);
-}
-
-/* The Calendar's Most used block, inside the briefing's own card. */
-.sw-usage .your-day-usage {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-/* C: yesterday wide, with its most used beside the ribbon; today a narrow rail. */
-.sb-split.sw-split--wide {
-  grid-template-columns: minmax(0, 1.6fr) minmax(14rem, 0.8fr);
-}
-
-.sw-wide {
-  display: grid;
-  flex: 1 1 0;
-  grid-template-columns: minmax(0, 1.15fr) minmax(11rem, 0.85fr);
-  gap: var(--space-4);
-  min-height: 0;
-}
-
-.sw-wide > .sb-ribbon-box {
-  min-height: 0;
-}
-
-.sw-wide__side {
-  padding: var(--space-2) var(--space-3) 0 0;
-}
-
-.sw-rail {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-3) 0;
-}
-
-/* D: only yesterday until there is a today; making sits in the header. */
-.sb-split.sw-split--one {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.morning-brief__hero.sw-head {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-
-.sw-head__act {
-  display: flex;
-  align-items: center;
-}
-
-.sw-head__status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-}
-
-.sw-head__status em {
-  font-style: normal;
-}
-
-/* E: what the briefing reads, ticked as it reads it. */
-.sw-lead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin: 0 0 var(--space-2);
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
-}
-
-.sw-lead__words {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.sw-lead .sw-center__title {
-  font-size: var(--text-sm);
-}
-
-.sw-inputs {
-  display: grid;
-  align-content: start;
-  gap: var(--space-2);
-  min-height: 0;
-  padding: var(--space-2) var(--space-3) 0;
-  overflow-y: auto;
-}
-
-.sw-inputs__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 0;
-  color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.sw-inputs__mark[data-status="done"] {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--canvas);
-}
-
-.sw-inputs__mark[data-status="now"] {
-  border-color: transparent;
-}
-
-.sw-inputs__mark[data-status="failed"] {
-  border-color: var(--danger, var(--line-strong));
-  color: var(--danger, var(--text));
-}
-
-.sw-inputs__list {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0 0 0 calc(var(--space-5) + var(--space-2));
-  list-style: none;
-}
-
-.sw-inputs__row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--text);
-  font-size: var(--text-sm);
-}
-
-.sw-inputs__row--sub {
-  padding-left: calc(var(--space-5) + var(--space-2));
-  color: var(--text-soft);
-}
-
-.sw-inputs__title {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.sw-inputs__row em {
-  color: var(--text-faint);
-  font-size: var(--text-2xs);
-  font-style: normal;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.sw-inputs__more {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
-/* F: one bar across the foot that says what it reads and makes it. */
-.sw[data-look="wF"] .sb-ghostlist {
-  opacity: 0.55;
-}
-
-.sw-bar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin: 0 var(--space-4) var(--space-4);
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
-}
-
-.sw-bar__words {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  color: var(--text-soft);
-  font-size: var(--text-xs);
-}
-
-.sw-bar__words strong {
-  color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.sw-bar .sb-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  margin: var(--space-1) 0 0;
-}
-
-/* Second loop. */
-.sw-center--2 {
-  gap: var(--space-2);
-  padding-bottom: calc(var(--space-8) + var(--space-6));
-}
-
-.sw-reads {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-1) var(--space-4);
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-}
-
-.sw-reads__part {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.sw-reads__icons {
-  display: inline-flex;
-  align-items: center;
-}
-
-.sw-reads__icons > .sw-mark + .sw-mark {
-  margin-left: calc(-1 * var(--space-1));
-}
-
-.sw-reads__icons > .sw-mark {
-  box-shadow: 0 0 0 2px var(--surface);
-  background: var(--surface);
-}
-
-.sw-sheet--2 {
-  place-items: center;
-}
-
-.sw-state {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: 0 var(--space-1) var(--space-2) var(--space-3);
-}
-
-.sw-state .sw-center__title {
-  font-size: var(--text-sm);
-}
-
-.sw-inputs--2 {
-  padding-top: var(--space-1);
-}
-
-.sw-inputs--2 .sw-inputs__head {
-  color: var(--text-soft);
-  font-weight: 500;
-}
-
-.sw-inputs--2 .sw-inputs__head .sw-reads__icons {
-  margin-left: var(--space-1);
-}
-
-.sw-inputs--2:not([data-marked]) .sw-inputs__list {
-  padding-left: 0;
-}
-
-.sw-inputs--2 .sw-inputs__row {
-  padding: var(--space-1) 0;
 }

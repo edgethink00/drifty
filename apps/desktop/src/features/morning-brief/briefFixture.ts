@@ -1,4 +1,31 @@
-import type { AgentThreadsResult, BriefDay } from "./briefTypes";
+import type { AgentThreadsResult, BriefDay, BriefRecord } from "./briefTypes";
+
+type ReviewUse = { readonly kind: "app" | "site"; readonly name: string; readonly app: string };
+/** What a design review's morning file carries of its day's own record (made outside Git from the person's records). */
+type ReviewLocal = {
+  readonly totalSeconds: number;
+  readonly usage: readonly (ReviewUse & { readonly seconds: number })[];
+  readonly stretches: readonly (ReviewUse & { readonly from: string; readonly to: string; readonly minutes: number })[];
+};
+
+/**
+ * Design review only: a review morning's record in the app's own shape, from the record its file
+ * carries; a file without one gives the ribbon alone.
+ */
+export function reviewBriefRecord(entry: BriefDay | null | undefined): BriefRecord | null {
+  if (!entry) return null;
+  const local = (entry as BriefDay & { readonly local?: ReviewLocal }).local;
+  const site = (use: ReviewUse) => (use.kind === "site" ? use.name : "");
+  const runs = entry.dayRuns ?? [];
+  return {
+    sourceDay: entry.sourceDay,
+    dayStartMinutes: entry.dayStartMinutes ?? 240,
+    dayRuns: runs,
+    seconds: local?.totalSeconds ?? runs.reduce((sum, run) => sum + (run.to - run.from) * 60, 0),
+    uses: (local?.usage ?? []).slice(0, 3).map((use) => ({ app: use.app, site: site(use), seconds: use.seconds })),
+    stretches: (local?.stretches ?? []).map((stretch) => ({ app: stretch.app, site: site(stretch), seconds: stretch.minutes * 60, from: stretch.from, to: stretch.to })),
+  };
+}
 
 /** Made-up threads for the browser preview (?driftyPreview=1). */
 export const PREVIEW_AGENT_THREADS: AgentThreadsResult = {

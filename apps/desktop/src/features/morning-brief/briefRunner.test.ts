@@ -2,7 +2,7 @@ import type { ActivitySegment } from "@drifty/domain";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatClient } from "../chat/chatClient";
 import { BriefRunError, generateMorningBrief } from "./briefRunner";
-import type { AgentThreadsResult } from "./briefTypes";
+import type { AgentThreadsResult, BriefProgress } from "./briefTypes";
 
 const THREADS: AgentThreadsResult = {
   threads: [{ app: "codex", id: "a", title: "Garden planner reminders", folder: "garden-planner", host: "local", turns: [
@@ -134,3 +134,21 @@ describe("morning brief run on by default", () => {
   });
 });
 
+
+describe("morning brief run steps", () => {
+  it("tells what it has read as it goes: the record, then the conversations, then the writing", async () => {
+    const send = vi.fn<ChatClient["send"]>(async (_, line) => {
+      line(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "{\"done\": [], \"next\": []}" } }));
+      line("{\"type\":\"turn.completed\"}");
+      return { code: 0, cancelled: false, stderrTail: "" };
+    });
+    const work = { id: "w", startedAt: "2026-12-01T10:00:00", endedAt: "2026-12-01T11:30:00", durationSeconds: 5400, appName: "Keynote", windowTitle: "Seminar deck" } as ActivitySegment;
+    const getTimeline = async (range: { start: string; end: string }) => (range.start.startsWith("2026-12-01") ? [work] : []);
+    const steps: BriefProgress[] = [];
+    await generateMorningBrief(input, { client: client(send), getTimeline, readThreads: async () => THREADS, onProgress: (step) => steps.push(step) });
+    expect(steps.map((step) => step.stage)).toEqual(["record", "threads", "writing"]);
+    expect(steps[1]).toMatchObject({ record: { sourceDay: "2026-12-01", seconds: 5400, uses: [{ app: "Keynote", site: "", seconds: 5400 }] } });
+    expect(steps[1].stage === "threads" && steps[1].record.stretches.map((stretch) => stretch.app)).toEqual(["Keynote"]);
+    expect(steps[2]).toMatchObject({ threads: 1 });
+  });
+});

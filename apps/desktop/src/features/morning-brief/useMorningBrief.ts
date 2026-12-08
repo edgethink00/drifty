@@ -10,14 +10,14 @@ import type { ChatProvider, ChatRuntimeStatus } from "../chat/chatTypes";
 import { loadSshAgentSources } from "../dev-signals/sshAgentSourcesStorage";
 import { DISPLAY_LANGUAGES, type DisplayLanguage } from "../localization/languageCatalog";
 import { readRecentAgentThreads } from "./agentThreadsClient";
-import { previewBriefDay } from "./briefFixture";
+import { previewBriefDay, reviewBriefRecord } from "./briefFixture";
 import { useBriefReviewValue } from "./briefReview";
-import { BriefRunError, generateMorningBrief, type BriefErrorCode } from "./briefRunner";
+import { BriefRunError, generateMorningBrief, readBriefRecord, type BriefErrorCode } from "./briefRunner";
 import {
   BRIEF_KEPT_DAYS, MAX_AUTOMATIC_ATTEMPTS, attemptsOn, briefForDay, loadBriefState, saveBriefState,
   withAttempt, withBriefDay, withFeedback, withRemade, withSeen,
 } from "./briefStore";
-import type { BriefDay, BriefFeedback, BriefState } from "./briefTypes";
+import type { BriefDay, BriefFeedback, BriefProgress, BriefRecord, BriefState } from "./briefTypes";
 
 /** Chat's remembered connection (features/chat/ChatPage.tsx CHAT_CONNECTION_STORAGE_KEY). */
 export const CHAT_CONNECTION_KEY = "drifty.chat.connection";
@@ -143,11 +143,14 @@ export type MorningBriefController = {
   readonly runningDay: string | null;
   readonly briefFor: (day: string) => BriefDay | null;
   /**
-   * What Drifty recorded on the day a morning reads, as soon as it is known: its list's own record
-   * once made. Before that only a design review supplies it (from the morning's made list); the
-   * app does not read it yet.
+   * What Drifty recorded on the day a morning reads, made or not, once readRecord has read it (or a
+   * run has): the ribbon, its time, what took most of it and its long stretches. No model.
    */
-  readonly recordFor: (day: string) => BriefDay | null;
+  readonly recordFor: (day: string) => BriefRecord | null;
+  /** Reads a morning's record from this computer's own records, once per morning while the app runs. */
+  readonly readRecord: (day: string) => void;
+  /** How far the list being made for this morning has got. */
+  readonly progressFor: (day: string) => BriefProgress | null;
   readonly errorFor: (day: string) => BriefErrorCode | null;
   /** Makes the list for an earlier morning that has none, from its records as they were that morning. */
   readonly make: (day: string) => void;
@@ -209,6 +212,9 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
   const [status, setStatus] = useState<ChatRuntimeStatus | null>(null);
   const [runningDay, setRunningDay] = useState<string | null>(() => preview === "running" ? logicalTodayIsoDate(startOfDayMinutes) : null);
   const [errors, setErrors] = useState<Readonly<Record<string, BriefErrorCode>>>(() => preview === "failed" ? { [logicalTodayIsoDate(startOfDayMinutes)]: previewError() } : {});
+  const [records, setRecords] = useState<Readonly<Record<string, BriefRecord>>>({});
+  const [progress, setProgress] = useState<{ readonly day: string; readonly progress: BriefProgress } | null>(null);
+  const recordReads = useRef(new Set<string>());
   const checkedAt = useRef(0);
   const runningRef = useRef(false);
   const setError = useCallback((day: string, code: BriefErrorCode | null) => {
@@ -254,6 +260,20 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     return () => { live = false; };
   }, [briefDataUrl, briefDaysUrl, preview, startOfDayMinutes]);
   const reviewDay = reviewDays.find((entry) => entry.url === briefDataUrl)?.day ?? null;
+  // A review's records come with its mornings' files, in the app's own shape.
+  const reviewRecordsByDay = useMemo(() => {
+    if (!preview) return {};
+    const entries = [...state.days, ...Object.values(reviewRecords).filter((entry) => !briefForDay(state, entry.day))];
+    return Object.fromEntries(entries.map((entry) => [entry.day, { record: reviewBriefRecord(entry), threads: entry.threadCount }]));
+  }, [preview, reviewRecords, state]);
+
+  const readRecord = useCallback((day: string) => {
+    if (preview || !allowed || recordReads.current.has(day)) return;
+    recordReads.current.add(day);
+    void readBriefRecord(day, startOfDayMinutes, (range) => trackerClient.getTimeline(range))
+      .then((record) => setRecords((current) => ({ ...current, [day]: record })))
+      .catch(() => { recordReads.current.delete(day); });
+  }, [allowed, preview, startOfDayMinutes]);
 
   const update = useCallback((change: (current: BriefState) => BriefState) => {
     setState((current) => {
@@ -322,7 +342,13 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
         ...(past ? { untilMs: logicalDayStartMs(day, startOfDayMinutes) } : {}),
         ...(defaultOn ? { apps: [provider] } : {}),
       },
-      { client, getTimeline: (range) => trackerClient.getTimeline(range), readThreads: readRecentAgentThreads },
+      {
+        client, getTimeline: (range) => trackerClient.getTimeline(range), readThreads: readRecentAgentThreads,
+        onProgress: (next) => {
+          setProgress({ day, progress: next });
+          if (next.stage !== "record") setRecords((current) => ({ ...current, [day]: next.record }));
+        },
+      },
     ).then((made) => {
       update((current) => withBriefDay(current, withRemade(briefForDay(current, day), made)));
       capturePostHogEvent("morning_brief", past
@@ -340,6 +366,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     }).finally(() => {
       runningRef.current = false;
       setRunningDay(null);
+      setProgress((current) => (current?.day === day ? null : current));
     });
   }, [client, defaultOn, language, preview, provider, reviewDays, setError, startOfDayMinutes, state, today, update]);
 
@@ -369,7 +396,14 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     error,
     runningDay,
     briefFor: (day) => briefForDay(state, day),
-    recordFor: (day) => briefForDay(state, day) ?? reviewRecords[day] ?? null,
+    recordFor: (day) => (preview ? reviewRecordsByDay[day]?.record ?? null : records[day] ?? null),
+    readRecord,
+    progressFor: (day) => {
+      if (progress?.day === day) return progress.progress;
+      // A review forces the making state without a run: show it with everything read but the writing.
+      const review = preview ? reviewRecordsByDay[day] : undefined;
+      return review?.record ? { stage: "writing", record: review.record, threads: review.threads } : null;
+    },
     errorFor: (day) => errors[day] ?? null,
     make: (day) => make(day, false),
     reportPastDay: () => capturePostHogEvent("morning_brief", { action: "past_day_viewed" }),

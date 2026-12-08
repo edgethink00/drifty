@@ -13,7 +13,10 @@ export function dayClock(sourceDay: string) {
  * to the next one, as the brief was made from. Work before it, like the night before, belongs to
  * another day; work after this computer stopped recording (on another one, say) still belongs here.
  */
-function dayWindow(brief: BriefDay): readonly [number, number] {
+/** The day a ribbon draws: a made briefing's, or a record read before it is made. */
+export type RibbonDay = Pick<BriefDay, "sourceDay" | "dayStartMinutes">;
+
+function dayWindow(brief: RibbonDay): readonly [number, number] {
   const start = brief.dayStartMinutes ?? 240;
   return [start, 24 * 60 + start];
 }
@@ -22,7 +25,7 @@ function dayWindow(brief: BriefDay): readonly [number, number] {
  * When an entry's threads last moved within the day: their last turn that day, so a thread that
  * went on past the day's end still pins where the work happened.
  */
-function stopOf(threads: readonly BriefItemThread[], brief: BriefDay): string | undefined {
+function stopOf(threads: readonly BriefItemThread[], brief: RibbonDay): string | undefined {
   const minute = dayClock(brief.sourceDay);
   const [from, to] = dayWindow(brief);
   return threads
@@ -38,7 +41,7 @@ type Cited = { readonly threads: readonly BriefItemThread[]; readonly screens?: 
  * When an entry's work stopped within the day: its threads' last turn that day, or, for work Drifty
  * alone records, when its activity was last on screen. None means the entry is not about that day.
  */
-export function entryStop(entry: Cited, brief: BriefDay): string | undefined {
+export function entryStop(entry: Cited, brief: RibbonDay): string | undefined {
   const byThread = stopOf(entry.threads, brief);
   if (byThread) return byThread;
   const at = lastOnScreen(entry.screens);

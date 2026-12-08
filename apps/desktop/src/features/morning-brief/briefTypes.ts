@@ -106,6 +106,43 @@ export type BriefDayRun = {
   readonly category: string;
 };
 
+/** An app, or a site a browser showed, and how long it was on screen on the source day. */
+export type BriefUse = {
+  readonly app: string;
+  /** The site's domain when it was a browser page, else empty. */
+  readonly site: string;
+  readonly seconds: number;
+};
+
+/** A long stretch of the source day one app or site led, from when it first to when it last was on screen in it. */
+export type BriefStretch = BriefUse & {
+  readonly from: string;
+  readonly to: string;
+};
+
+/**
+ * What a morning's briefing reads from Drifty's own record of its source day, known before any
+ * model runs: the day's ribbon, its recorded time, what took most of it and its long stretches.
+ * No titles. Kept in memory only, read again when the briefing opens.
+ */
+export type BriefRecord = {
+  readonly sourceDay: string;
+  readonly dayStartMinutes: number;
+  readonly dayRuns: readonly BriefDayRun[];
+  /** Recorded time, overlapping devices counted once. */
+  readonly seconds: number;
+  /** What took most of the day, longest first. */
+  readonly uses: readonly BriefUse[];
+  /** In the order they happened. */
+  readonly stretches: readonly BriefStretch[];
+};
+
+/** How far a briefing being made has got: reading the record, then the conversations, then writing. */
+export type BriefProgress =
+  | { readonly stage: "record" }
+  | { readonly stage: "threads"; readonly record: BriefRecord }
+  | { readonly stage: "writing"; readonly record: BriefRecord; readonly threads: number };
+
 /** "ready" has items or found nothing open; "no_threads" never asked a model. */
 export type BriefStatus = "ready" | "no_threads";
 

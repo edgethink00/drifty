@@ -1,5 +1,5 @@
-import type { ActivitySegment } from "@drifty/domain";
-import type { BriefDayRun } from "./briefTypes";
+import { aggregateDeviceElapsedTime, logicalDayStartMs, type ActivitySegment } from "@drifty/domain";
+import type { BriefDayRun, BriefStretch, BriefUse } from "./briefTypes";
 
 /** One activity context the model may cite as cN, with the facts Drifty counted for it. */
 export type BriefContext = {
@@ -192,4 +192,94 @@ export function summarizeDayRuns(segments: readonly ActivitySegment[], sourceDay
     }
   }
   return runs.filter((run) => run.to - run.from >= MIN_RUN_MINUTES).slice(0, MAX_RUNS);
+}
+
+/** The screen locked or asleep, not something the person used. */
+const IDLE_APPS = new Set(["loginwindow", "ScreenSaverEngine", "UserNotificationCenter"]);
+const STRETCH_BIN_MS = 30 * 60_000;
+/** A half hour counts as led by an app or site that was on screen at least this long in it. */
+const STRETCH_LEAD_SECONDS = 8 * 60;
+const STRETCH_MIN_SECONDS = 25 * 60;
+const MAX_STRETCHES = 5;
+const MAX_USES = 3;
+
+function usedSegments(segments: readonly ActivitySegment[]): ActivitySegment[] {
+  return aggregateDeviceElapsedTime(segments.filter((segment) => segment.durationSeconds > 0 && !segment.exclusionSource && !IDLE_APPS.has(segment.appName)));
+}
+
+/** An app, or the site a browser showed (a domain: a new tab or a browser's own page names none). */
+function usageOf(segment: ActivitySegment): { readonly key: string; readonly app: string; readonly site: string } {
+  const site = segment.siteDomain && segment.siteDomain.includes(".") ? segment.siteDomain : "";
+  return { key: site ? "site:" + site : "app:" + segment.appName, app: segment.appName, site };
+}
+
+/** The source day's recorded time, overlapping devices counted once, as the Calendar counts it. */
+export function recordedDaySeconds(segments: readonly ActivitySegment[]): number {
+  return Math.round(usedSegments(segments).reduce((sum, segment) => sum + segment.durationSeconds, 0));
+}
+
+/** The apps and sites that took most of the source day, longest first. */
+export function summarizeDayUses(segments: readonly ActivitySegment[], limit = MAX_USES): BriefUse[] {
+  const totals = new Map<string, { app: string; site: string; seconds: number }>();
+  for (const segment of usedSegments(segments)) {
+    const use = usageOf(segment);
+    const total = totals.get(use.key) ?? { app: use.app, site: use.site, seconds: 0 };
+    total.seconds += segment.durationSeconds;
+    totals.set(use.key, total);
+  }
+  return [...totals.values()]
+    .sort((a, b) => b.seconds - a.seconds)
+    .slice(0, limit)
+    .map((total) => ({ app: total.app, site: total.site, seconds: Math.round(total.seconds) }));
+}
+
+type Lead = { app: string; site: string; seconds: number; first: number; last: number };
+
+/**
+ * The source day's long stretches, each named by the app or site that led it: the day in half
+ * hours, each led by what was on screen most of it, half hours in a row with the same lead joined.
+ * The five longest, in the order they happened, from the lead's first moment in them to its last.
+ */
+export function summarizeDayStretches(segments: readonly ActivitySegment[], sourceDay: string, startOfDayMinutes: number): BriefStretch[] {
+  const dayStart = logicalDayStartMs(sourceDay, startOfDayMinutes);
+  const bins = new Map<number, Map<string, Lead>>();
+  for (const segment of usedSegments(segments)) {
+    const use = usageOf(segment);
+    const end = Date.parse(segment.endedAt);
+    let at = Date.parse(segment.startedAt);
+    if (!Number.isFinite(at) || !Number.isFinite(end)) continue;
+    while (at < end) {
+      const bin = Math.floor((at - dayStart) / STRETCH_BIN_MS);
+      const until = Math.min(end, dayStart + (bin + 1) * STRETCH_BIN_MS);
+      const leads = bins.get(bin) ?? new Map<string, Lead>();
+      const lead = leads.get(use.key) ?? { app: use.app, site: use.site, seconds: 0, first: at, last: until };
+      lead.seconds += (until - at) / 1000;
+      lead.first = Math.min(lead.first, at);
+      lead.last = Math.max(lead.last, until);
+      leads.set(use.key, lead);
+      bins.set(bin, leads);
+      at = until;
+    }
+  }
+  const runs: (Lead & { key: string; bin: number })[] = [];
+  for (const bin of [...bins.keys()].sort((a, b) => a - b)) {
+    const leads = bins.get(bin);
+    const top = leads ? [...leads.entries()].sort((a, b) => b[1].seconds - a[1].seconds)[0] : undefined;
+    if (!top || top[1].seconds < STRETCH_LEAD_SECONDS) continue;
+    const [key, lead] = top;
+    const previous = runs[runs.length - 1];
+    if (previous && previous.key === key && previous.bin === bin - 1) {
+      previous.seconds += lead.seconds;
+      previous.last = lead.last;
+      previous.bin = bin;
+    } else {
+      runs.push({ ...lead, key, bin });
+    }
+  }
+  return runs
+    .filter((run) => run.seconds >= STRETCH_MIN_SECONDS)
+    .sort((a, b) => b.seconds - a.seconds)
+    .slice(0, MAX_STRETCHES)
+    .sort((a, b) => a.first - b.first)
+    .map((run) => ({ app: run.app, site: run.site, seconds: Math.round(run.seconds), from: new Date(run.first).toISOString(), to: new Date(run.last).toISOString() }));
 }

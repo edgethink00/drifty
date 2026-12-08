@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import { previewBriefDay } from "./briefFixture";
 import { MorningBriefDialog } from "./MorningBriefDialog";
-import type { BriefState } from "./briefTypes";
+import type { BriefRecord, BriefState } from "./briefTypes";
 import type { MorningBriefController } from "./useMorningBrief";
 
 afterEach(() => cleanup());
@@ -15,7 +15,7 @@ function controller(state: Partial<BriefState>, overrides: Partial<MorningBriefC
     allowed: true, available: true, provider: "codex", defaultOn: false, state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
     running: false, error: null, autoOpen: null, firstOpenPending: false,
     earliestDay: "2026-11-19", runningDay: null, reviewDay: null,
-    briefFor: (day: string) => full.days.find((entry) => entry.day === day) ?? null, recordFor: () => null, errorFor: () => null, make: vi.fn(), reportPastDay: vi.fn(),
+    briefFor: (day: string) => full.days.find((entry) => entry.day === day) ?? null, recordFor: () => null, readRecord: vi.fn(), progressFor: () => null, errorFor: () => null, make: vi.fn(), reportPastDay: vi.fn(),
     enable: vi.fn(), later: vi.fn(), switchedOn: true, setEnabled: vi.fn(), retry: vi.fn(), markOpened: vi.fn(), setFeedback: vi.fn(), reportCopy: vi.fn(), reportWhy: vi.fn(),
     ...overrides,
   };
@@ -139,5 +139,34 @@ describe("morning brief dialog on by default", () => {
     render(<MorningBriefDialog controller={controller({ days: [previewBriefDay("2026-12-02", "2026-12-01")] }, { defaultOn: true, firstOpenPending: true })} onClose={onClose} />);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("morning brief dialog before a list is made", () => {
+  const record: BriefRecord = {
+    sourceDay: "2026-12-01", dayStartMinutes: 240, dayRuns: [{ from: 600, to: 690, category: "workspace" }], seconds: 5400,
+    uses: [{ app: "Keynote", site: "", seconds: 5400 }],
+    stretches: [{ app: "Keynote", site: "", seconds: 5400, from: "2026-12-01T10:00:00", to: "2026-12-01T11:30:00" }],
+  };
+
+  it("reads the morning's record when it opens and says what making it reads", () => {
+    const brief = controller({ consent: "on" }, { recordFor: (day: string) => (day === "2026-12-02" ? record : null) });
+    render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
+    expect(brief.readRecord).toHaveBeenCalledWith("2026-12-02");
+    expect(screen.getByText("Not made yet")).toBeTruthy();
+    expect(screen.getByText(/recorded on December 1/)).toBeTruthy();
+    expect(screen.getByText("Recent Codex conversations")).toBeTruthy();
+    expect(screen.getByText("Keynote")).toBeTruthy();
+  });
+
+  it("marks each step while the list is made", () => {
+    const brief = controller({ consent: "on" }, {
+      running: true, runningDay: "2026-12-02", recordFor: () => record,
+      progressFor: () => ({ stage: "writing", record, threads: 4 }),
+    });
+    render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
+    expect(screen.getByText("Read December 1's record")).toBeTruthy();
+    expect(screen.getByText("4 conversations")).toBeTruthy();
+    expect(screen.getByText("Sort it out with your Codex").closest("li")?.getAttribute("data-status")).toBe("now");
   });
 });

@@ -1,6 +1,6 @@
 import type { ActivitySegment } from "@drifty/domain";
 import { describe, expect, it } from "vitest";
-import { summarizeBriefActivity, summarizeDayRuns } from "./briefActivity";
+import { recordedDaySeconds, summarizeBriefActivity, summarizeDayRuns, summarizeDayStretches, summarizeDayUses } from "./briefActivity";
 
 function segment(id: string, overrides: Partial<ActivitySegment>): ActivitySegment {
   return {
@@ -78,5 +78,38 @@ describe("morning brief day strip", () => {
       { from: 540, to: 600, category: "workspace" },
       { from: 780, to: 795, category: "unknown" },
     ]);
+  });
+});
+
+describe("the day's record before the standup is made", () => {
+  it("names what took most of the day, leaving out the locked screen and excluded apps, a new tab as its browser", () => {
+    const day = [
+      segment("v", { appName: "Google Chrome", siteDomain: "video.example", startedAt: "2026-12-01T18:00:00", endedAt: "2026-12-01T19:00:00", durationSeconds: 3600 }),
+      segment("c", { appName: "Code", startedAt: "2026-12-01T19:00:00", endedAt: "2026-12-01T19:30:00", durationSeconds: 1800 }),
+      segment("t", { appName: "Google Chrome", siteDomain: "newtab", startedAt: "2026-12-01T19:30:00", endedAt: "2026-12-01T19:40:00", durationSeconds: 600 }),
+      segment("l", { appName: "loginwindow", startedAt: "2026-12-01T20:00:00", endedAt: "2026-12-01T21:00:00", durationSeconds: 3600 }),
+      segment("x", { appName: "Bank", startedAt: "2026-12-01T21:00:00", endedAt: "2026-12-01T22:00:00", durationSeconds: 3600, exclusionSource: "user" as ActivitySegment["exclusionSource"] }),
+    ];
+    expect(summarizeDayUses(day)).toEqual([
+      { app: "Google Chrome", site: "video.example", seconds: 3600 },
+      { app: "Code", site: "", seconds: 1800 },
+      { app: "Google Chrome", site: "", seconds: 600 },
+    ]);
+    expect(recordedDaySeconds(day)).toBe(6000);
+  });
+
+  it("names a long stretch by what led it, past short visits elsewhere, and leaves short ones out", () => {
+    const day = [
+      segment("v1", { appName: "Safari", siteDomain: "video.example", startedAt: "2026-12-01T18:05:00", endedAt: "2026-12-01T19:00:00", durationSeconds: 3300 }),
+      segment("s", { appName: "Slack", startedAt: "2026-12-01T19:00:00", endedAt: "2026-12-01T19:05:00", durationSeconds: 300 }),
+      segment("v2", { appName: "Safari", siteDomain: "video.example", startedAt: "2026-12-01T19:05:00", endedAt: "2026-12-01T20:10:00", durationSeconds: 3900 }),
+      segment("c", { appName: "Code", startedAt: "2026-12-01T21:00:00", endedAt: "2026-12-01T21:20:00", durationSeconds: 1200 }),
+      segment("n", { appName: "Notes", startedAt: "2026-12-01T22:00:00", endedAt: "2026-12-01T22:40:00", durationSeconds: 2400 }),
+    ];
+    const stretches = summarizeDayStretches(day, "2026-12-01", 240);
+    expect(stretches.map((stretch) => [stretch.app, stretch.site])).toEqual([["Safari", "video.example"], ["Notes", ""]]);
+    expect(Date.parse(stretches[0].from)).toBe(Date.parse("2026-12-01T18:05:00"));
+    expect(Date.parse(stretches[0].to)).toBe(Date.parse("2026-12-01T20:10:00"));
+    expect(Date.parse(stretches[1].from)).toBe(Date.parse("2026-12-01T22:00:00"));
   });
 });

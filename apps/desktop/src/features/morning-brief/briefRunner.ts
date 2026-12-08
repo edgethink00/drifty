@@ -7,9 +7,9 @@ import { CHAT_CLI_DEFAULTS, CODEX_AUTOMATIC_MODEL } from "../chat/chatCliModels"
 import { EMPTY_CHAT_STREAM, chatStreamAnswer, reduceChatStreamLine } from "../chat/chatStream";
 import type { ChatProvider } from "../chat/chatTypes";
 import type { DisplayLanguage } from "../localization/languageCatalog";
-import { summarizeBriefActivity, summarizeDayRuns } from "./briefActivity";
+import { recordedDaySeconds, summarizeBriefActivity, summarizeDayRuns, summarizeDayStretches, summarizeDayUses } from "./briefActivity";
 import { BRIEF_INSTRUCTIONS, buildBriefPrompt, buildThreadBlock, parseBriefAnswer } from "./briefPrompt";
-import type { AgentThreadsResult, BriefDay } from "./briefTypes";
+import type { AgentThreadsResult, BriefDay, BriefProgress, BriefRecord } from "./briefTypes";
 
 /** Threads from the three logical days ending with the day read, and the brief's own day so far. */
 export const BRIEF_LOOKBACK_DAYS = 3;
@@ -34,6 +34,8 @@ export type BriefRunDeps = {
   readonly readThreads: (sinceMs: number, sshHosts: readonly string[], untilMs?: number) => Promise<AgentThreadsResult>;
   readonly now?: () => Date;
   readonly requestId?: () => string;
+  /** Each step as it starts, so the briefing can mark what it has read while it is made. */
+  readonly onProgress?: (progress: BriefProgress) => void;
 };
 
 export type BriefRunInput = {
@@ -85,6 +87,27 @@ export async function pickSourceDay(
   return dayBefore ?? { sourceDay: shiftIsoDate(day, -1), segments: [] };
 }
 
+/** What Drifty recorded on the day a morning reads, before any model runs. */
+export function briefRecordFrom(sourceDay: string, segments: readonly ActivitySegment[], startOfDayMinutes: number): BriefRecord {
+  return {
+    sourceDay,
+    dayStartMinutes: startOfDayMinutes,
+    dayRuns: summarizeDayRuns(segments, sourceDay),
+    seconds: recordedDaySeconds(segments),
+    uses: summarizeDayUses(segments),
+    stretches: summarizeDayStretches(segments, sourceDay, startOfDayMinutes),
+  };
+}
+
+/**
+ * A morning's record as soon as the briefing opens, made or not: the same day the briefing reads
+ * (pickSourceDay), from this computer's own records only, with no thread or model.
+ */
+export async function readBriefRecord(day: string, startOfDayMinutes: number, getTimeline: BriefRunDeps["getTimeline"]): Promise<BriefRecord> {
+  const { sourceDay, segments } = await pickSourceDay(day, startOfDayMinutes, getTimeline);
+  return briefRecordFrom(sourceDay, segments, startOfDayMinutes);
+}
+
 /**
  * Makes a morning's list: reads the last worked day's activity (with the two days before it, for
  * work that went on across days) and the threads around it, and asks the person's CLI once.
@@ -92,7 +115,10 @@ export async function pickSourceDay(
  */
 export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunDeps): Promise<BriefDay> {
   const now = deps.now ?? (() => new Date());
+  deps.onProgress?.({ stage: "record" });
   const { sourceDay, segments } = await pickSourceDay(input.today, input.startOfDayMinutes, deps.getTimeline);
+  const record = briefRecordFrom(sourceDay, segments, input.startOfDayMinutes);
+  deps.onProgress?.({ stage: "threads", record });
   const sinceMs = logicalDayStartMs(shiftIsoDate(sourceDay, 1 - BRIEF_LOOKBACK_DAYS), input.startOfDayMinutes);
   const timeline = (day: string) => deps.getTimeline(getLogicalDayRange(day, day, input.startOfDayMinutes)).catch(() => [] as readonly ActivitySegment[]);
   const [allThreads, dayBefore, twoDaysBefore] = await Promise.all([
@@ -103,6 +129,7 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
   const threadResult = input.apps
     ? { ...allThreads, threads: allThreads.threads.filter((thread) => input.apps?.includes(thread.app)) }
     : allThreads;
+  deps.onProgress?.({ stage: "writing", record, threads: threadResult.threads.length });
   const failedHosts = threadResult.sources.filter((source) => !source.ok).map((source) => source.host);
   const sourceDayRange = { start: logicalDayStartMs(sourceDay, input.startOfDayMinutes), end: logicalDayEndExclusiveMs(sourceDay, input.startOfDayMinutes) };
   const block = buildThreadBlock(threadResult.threads, sourceDayRange);
@@ -113,7 +140,7 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
     provider: input.provider,
     threadCount: threadResult.threads.length,
     hasActivity: activity.text.length > 0,
-    dayRuns: summarizeDayRuns(segments, sourceDay),
+    dayRuns: record.dayRuns,
     dayStartMinutes: input.startOfDayMinutes,
     failedHosts,
     feedback: {},
