@@ -190,7 +190,7 @@ const INTRO_ICONS = {
 } as const;
 
 /** A small picture of the briefing itself: yesterday along its day on the left, today's work on the right. */
-function PreviewArt() {
+export function PreviewArt() {
   const runs: readonly (readonly [number, number, string])[] = [[4, 14, "workspace"], [16, 22, "communication"], [24, 52, "workspace"], [55, 61, "entertainment"], [63, 86, "workspace"], [88, 94, "learning"]];
   return (
     <div className="morning-brief__art" aria-hidden="true">

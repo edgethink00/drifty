@@ -6,6 +6,7 @@ import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { useLocalization } from "../localization/LocalizationContext";
 import { BriefIntro, PROVIDER_NAMES } from "./MorningBriefParts";
 import { BriefDayNavContext, type BriefDayNav } from "./MorningBriefDayNav";
+import { useBriefReviewValue } from "./briefReview";
 import { BriefStandupView, StandupEmptyDay, type AppIconLookup } from "./MorningBriefStandup";
 import type { MorningBriefController } from "./useMorningBrief";
 import { previewAppIcons } from "./briefFixture";
@@ -79,7 +80,9 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
   };
   const nav: BriefDayNav = { day, today: controller.today, earliest: controller.earliestDay, go };
   const shown = intro ? null : controller.briefFor(day);
-  const standup = shown?.status === "ready" && (shown.items.length > 0 || (shown.done?.length ?? 0) > 0) ? shown : null;
+  // Design review: a forced empty-day state shows over a made list too (?briefEmptyState=).
+  const forcedEmpty = useBriefReviewValue("briefEmptyState");
+  const standup = !forcedEmpty && shown?.status === "ready" && (shown.items.length > 0 || (shown.done?.length ?? 0) > 0) ? shown : null;
   const goRef = useRef(go);
   goRef.current = go;
   const dayRef = useRef(day);

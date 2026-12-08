@@ -142,6 +142,12 @@ export type MorningBriefController = {
   /** The morning whose list is being made: today, or an earlier one the person asked for. */
   readonly runningDay: string | null;
   readonly briefFor: (day: string) => BriefDay | null;
+  /**
+   * What Drifty recorded on the day a morning reads, as soon as it is known: its list's own record
+   * once made. Before that only a design review supplies it (from the morning's made list); the
+   * app does not read it yet.
+   */
+  readonly recordFor: (day: string) => BriefDay | null;
   readonly errorFor: (day: string) => BriefErrorCode | null;
   /** Makes the list for an earlier morning that has none, from its records as they were that morning. */
   readonly make: (day: string) => void;
@@ -222,13 +228,16 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
   const briefDataUrl = useBriefReviewValue("briefData");
   const briefDaysUrl = useBriefReviewValue("briefDays");
   const [reviewDays, setReviewDays] = useState<readonly { readonly day: string; readonly url: string; readonly made: boolean }[]>([]);
+  const [reviewRecords, setReviewRecords] = useState<Readonly<Record<string, BriefDay>>>({});
   useEffect(() => {
     if (!preview || preview === "intro" || !briefDaysUrl) return;
     let live = true;
     void fetch(briefDaysUrl).then((response) => response.json() as Promise<{ day: string; url: string; made?: boolean }[]>).then(async (listed) => {
       const entries = listed.map((entry) => ({ day: entry.day, url: new URL(entry.url, briefDaysUrl).href, made: entry.made !== false }));
       const loaded = await Promise.all(entries.filter((entry) => entry.made).map((entry) => fetch(entry.url).then((response) => response.json() as Promise<BriefDay>)));
+      const unmade = await Promise.all(entries.filter((entry) => !entry.made).map((entry) => fetch(entry.url).then((response) => response.json() as Promise<BriefDay>)));
       if (!live || entries.length === 0) return;
+      setReviewRecords(Object.fromEntries(unmade.map((entry) => [entry.day, { ...entry, items: [], done: [], feedback: {}, seenAt: null }])));
       setReviewDays(entries);
       setReviewToday(entries.map((entry) => entry.day).sort().pop() ?? null);
       setState((current) => ({ ...current, days: loaded.map((entry) => ({ ...entry, feedback: {}, seenAt: null })) }));
@@ -360,6 +369,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     error,
     runningDay,
     briefFor: (day) => briefForDay(state, day),
+    recordFor: (day) => briefForDay(state, day) ?? reviewRecords[day] ?? null,
     errorFor: (day) => errors[day] ?? null,
     make: (day) => make(day, false),
     reportPastDay: () => capturePostHogEvent("morning_brief", { action: "past_day_viewed" }),

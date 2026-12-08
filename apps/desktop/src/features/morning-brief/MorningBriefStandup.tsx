@@ -4,10 +4,11 @@ import { SiteFavicon } from "../../components/SiteFavicon";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
-import { Evidence, FeedbackButtons, PROVIDER_NAMES, useCopy } from "./MorningBriefParts";
+import { Evidence, FeedbackButtons, PROVIDER_NAMES, PreviewArt, useCopy } from "./MorningBriefParts";
 import { dayClock, entryStop, standupParts, standupText, type PlacedItem } from "./briefStandup";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import { BriefDayControl, BriefDayTitle } from "./MorningBriefDayNav";
+import { useBriefReviewValue } from "./briefReview";
 import { screenPlace } from "./briefSources";
 import type { BriefDay, BriefDone, BriefItemThread, BriefScreen } from "./briefTypes";
 import "../../components/action-label.css";
@@ -448,45 +449,170 @@ export function BriefStandupView({ brief, controller, icons }: {
 }
 
 /**
+ * Review candidates for a morning with no standup to show (?briefEmpty=, dev server only), the
+ * state forced with ?briefEmptyState= for review captures. now: the state alone under the header.
+ * record: the standup's own two panes, that day's record on the left as soon as it is known and
+ * the state where today's list goes. frame: both panes as placeholders, with making in the actions
+ * line where making again is. card: one card in the middle with the briefing in small.
+ */
+const BRIEF_EMPTY_LOOKS = ["now", "record", "frame", "card"] as const;
+type BriefEmptyLook = (typeof BRIEF_EMPTY_LOOKS)[number];
+const EMPTY_STATES = ["none", "running", "error", "quiet", "unavailable"] as const;
+type EmptyState = (typeof EMPTY_STATES)[number];
+
+const EMPTY_EXTRA = {
+  ko: { makeThis: "이 아침 브리핑 만들기", noRecord: "이날은 기록이 없어요", reading: "기록과 대화를 읽고 있어요" },
+  en: { makeThis: "Make this morning's briefing", noRecord: "Nothing was recorded that day", reading: "Reading the records and conversations" },
+};
+
+/** Placeholder rows where today's list will be, glinting while it is made. */
+function GhostRows({ still }: { readonly still: boolean }) {
+  return (
+    <ol className="sb-ghost" data-still={still || undefined} aria-hidden="true">
+      {[0.72, 0.58, 0.66, 0.5].map((width, index) => (
+        <li key={index}>
+          <span className="loading-skeleton-icon sb-ghost__icon" />
+          <span className="sb-ghost__lines">
+            <span className="loading-skeleton-line" style={{ width: width * 100 + "%" }} />
+            <span className="loading-skeleton-line sb-ghost__sub" style={{ width: (width + 0.18) * 100 + "%" }} />
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** A placeholder for yesterday's ribbon: the rail with a few labels beside it. */
+function GhostRibbon({ still }: { readonly still: boolean }) {
+  return (
+    <div className="sb-ghost-ribbon" data-still={still || undefined} aria-hidden="true">
+      <span className="loading-skeleton-line sb-ghost-ribbon__rail" />
+      <span className="sb-ghost-ribbon__labels">
+        {[0.62, 0.48, 0.7].map((width, index) => <span key={index} className="loading-skeleton-line" style={{ width: width * 100 + "%" }} />)}
+      </span>
+    </div>
+  );
+}
+
+function RecordRibbon({ record }: { readonly record: BriefDay }) {
+  const [boxRef, boxHeight] = useHeight(true);
+  return (
+    <div ref={boxRef} className="sb-ribbon-box">
+      <DayRibbon brief={record} done={[]} size={boxHeight > 0 ? boxHeight - 28 : undefined} />
+    </div>
+  );
+}
+
+/**
  * A morning with no standup to show, under the same header: today's while it is made or when it
  * could not be, and an earlier one's, which can be made from that morning's records.
  */
 export function StandupEmptyDay({ day, controller }: { readonly day: string; readonly controller: MorningBriefController }) {
-  const { t } = useLocalization();
+  const { effectiveLanguage, t } = useLocalization();
+  const s = useStandupCopy();
+  const extra = effectiveLanguage === "ko" ? EMPTY_EXTRA.ko : EMPTY_EXTRA.en;
   const c = {
     none: t("brief.day.none"), noneBody: t("brief.day.noneBody"), make: t("brief.day.make"),
     making: t("brief.day.making"), makingBody: t("brief.day.makingBody"), nothing: t("brief.day.nothing"),
   };
+  const lookValue = useBriefReviewValue("briefEmpty");
+  const look: BriefEmptyLook = BRIEF_EMPTY_LOOKS.find((candidate) => candidate === lookValue) ?? "now";
+  const forcedValue = useBriefReviewValue("briefEmptyState");
+  const forced = EMPTY_STATES.find((candidate) => candidate === forcedValue) ?? null;
   const brief = controller.briefFor(day);
-  const running = controller.runningDay === day;
-  const error = controller.errorFor(day);
+  const record = controller.recordFor(day);
+  const running = forced ? forced === "running" : controller.runningDay === day;
+  const error = forced === "error" ? "timeout" : forced ? null : controller.errorFor(day);
   const isToday = day === controller.today;
   const busy = controller.runningDay !== null;
   const providerName = controller.provider ? PROVIDER_NAMES[controller.provider] : "Codex";
   const makeIt = () => (isToday ? controller.retry() : controller.make(day));
-  let state: "none" | "running" | "error" | "quiet" | "unavailable" = "none";
+  let state: EmptyState = "none";
   let title = c.none;
   let body: string | null = c.noneBody;
-  let action: ReactNode = <button type="button" className="modal-btn modal-btn--primary" disabled={!controller.available || busy} onClick={makeIt}>{c.make}</button>;
   if (running) {
-    state = "running"; title = c.making; body = c.makingBody; action = <span className="sb-emptyday__bar" aria-hidden="true" />;
+    state = "running"; title = c.making; body = c.makingBody;
   } else if (error) {
     state = "error"; title = t(`brief.error.${error}.title`, { provider: providerName }); body = t(`brief.error.${error}.body`, { provider: providerName });
-    action = <button type="button" className="modal-btn modal-btn--secondary" disabled={busy} onClick={makeIt}>{t("brief.retry")}</button>;
-  } else if (brief) {
-    state = "quiet"; title = brief.status === "no_threads" ? t("brief.noThreads") : c.nothing; body = null; action = null;
-  } else if (!controller.available) {
-    state = "unavailable"; title = t("brief.needsCli"); body = null; action = null;
+  } else if (forced === "quiet" || (!forced && brief)) {
+    state = "quiet"; title = brief?.status === "no_threads" ? t("brief.noThreads") : c.nothing; body = null;
+  } else if (!forced && !controller.available) {
+    state = "unavailable"; title = t("brief.needsCli"); body = null;
   }
+  const makeButton = (primary: boolean, label = c.make) => (
+    <button type="button" className={"modal-btn " + (primary ? "modal-btn--primary" : "modal-btn--secondary")} disabled={!controller.available || busy} onClick={makeIt}>{label}</button>
+  );
+  const action: ReactNode = state === "none" ? makeButton(true)
+    : state === "running" ? <span className="sb-emptyday__bar" aria-hidden="true" />
+      : state === "error" ? makeButton(false, t("brief.retry"))
+        : null;
+  const words = (
+    <>
+      <p className="sb-emptyday__title">{title}</p>
+      {body ? <p className="sb-emptyday__body">{body}</p> : null}
+    </>
+  );
+  const role = state === "error" ? "alert" : "status";
+
+  if (look === "now") {
+    return (
+      <div className="mb-drawer mb-list sb sb--split sb--empty" data-state={state}>
+        <StandupHeader morning={day} />
+        <div className="sb-status sb-emptyday" role={role}>{words}{action}</div>
+      </div>
+    );
+  }
+  if (look === "card") {
+    return (
+      <div className="mb-drawer mb-list sb sb--split sb--empty" data-state={state} data-look="card">
+        <StandupHeader morning={day} />
+        <div className="sb-emptycard" role={role}>
+          <div className="sb-emptycard__art" data-running={state === "running" || undefined}><PreviewArt /></div>
+          {words}
+          {action}
+        </div>
+      </div>
+    );
+  }
+  // record and frame keep the standup's own two panes and its actions line.
+  const hasRecord = look === "record" && record !== null && (record.dayRuns?.length ?? 0) > 0;
+  const left = hasRecord && record
+    ? <RecordRibbon record={record} />
+    : look === "record" && record && state !== "running"
+      ? <Empty>{extra.noRecord}</Empty>
+      : <GhostRibbon still={state !== "running"} />;
+  const right = look === "record"
+    ? state === "running"
+      ? <><p className="sb-panestate__line" role="status"><span className="action-label__spinner" aria-hidden="true" />{extra.reading}</p><GhostRows still={false} /></>
+      : <div className="sb-panestate" role={role}>{words}{action}</div>
+    : <><GhostRows still={state !== "running"} />{state === "quiet" || state === "unavailable" ? <div className="sb-panestate" role={role}>{words}</div> : null}</>;
+  const foot = look === "frame" && state !== "quiet" && state !== "unavailable" ? (
+    <footer className="sb-foot">
+      <div className="sb-foot__actions">
+        <button type="button" className={FOOT_CLASS + " sb-remake"} data-busy={state === "running" || undefined} disabled={!controller.available || busy || state === "running"} onClick={makeIt}>
+          {state === "running" ? <span className="action-label__spinner" aria-hidden="true" /> : <RemakeGlyph />}
+          <span>{state === "running" ? c.making + "…" : state === "error" ? t("brief.retry") : extra.makeThis}</span>
+        </button>
+      </div>
+      {state === "error" ? <p className="sb-note" role="alert">{title}</p> : null}
+    </footer>
+  ) : null;
   return (
-    <div className="mb-drawer mb-list sb sb--split sb--empty" data-state={state}>
+    <div className="mb-drawer mb-list sb sb--split sb--empty" data-fit="fillRight" data-today="firstNext" data-state={state} data-look={look}>
       <StandupHeader morning={day} />
-      <div className="sb-status sb-emptyday" role={state === "error" ? "alert" : "status"}>
-        <p className="sb-emptyday__title">{title}</p>
-        {body ? <p className="sb-emptyday__body">{body}</p> : null}
-        {action}
+      <div className="sb-split">
+        <section className="sb-pane sb-pane--yesterday">
+          <h3 className="sb-pane__title">{s.yesterday}</h3>
+          {left}
+        </section>
+        <section className="sb-pane sb-pane--today">
+          <h3 className="sb-pane__title">{s.today}</h3>
+          <section className="sb-section">{right}</section>
+          {foot}
+        </section>
       </div>
     </div>
   );
 }
+
 
