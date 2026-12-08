@@ -1,7 +1,7 @@
 import type { DashboardPeriod } from "../features/dashboard/dashboardPeriods";
 import type { TranslationKey } from "../features/localization/translations";
 
-export type TabId = "dashboard" | "agents" | "classification" | "projects" | "history" | "trends" | "leaderboard" | "profile" | "team" | "settings";
+export type TabId = "dashboard" | "agents" | "classification" | "projects" | "history" | "trends" | "leaderboard" | "profile" | "friends" | "team" | "settings";
 
 export type NavigationSnapshot = {
   tabId: TabId;
@@ -64,7 +64,7 @@ export function replaceNavigationHistoryTab(
   return changed ? { entries: entries.length > 0 ? entries : [replacement], index } : history;
 }
 
-export type NavIconType = "home" | "calendar" | "agents" | "classification" | "projects" | "history" | "trends" | "leaderboard" | "profile" | "social" | "team" | "settings";
+export type NavIconType = "home" | "calendar" | "agents" | "classification" | "projects" | "history" | "trends" | "leaderboard" | "profile" | "social" | "friends" | "team" | "settings";
 
 export type NavItem = {
   id: TabId;

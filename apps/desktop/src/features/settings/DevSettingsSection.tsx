@@ -183,6 +183,9 @@ type DevSettingsSectionProps = {
   readonly onCheckLatestBuild: () => void;
   readonly onInstallLatestBuild: () => void;
   readonly teamsBetaEnabled: boolean;
+  /** Friends beta: Social › Friends with weekly focus beside friends. Absent hides the row. */
+  readonly friendsBetaEnabled?: boolean;
+  readonly onFriendsBetaChange?: (enabled: boolean) => void;
   /** Dev preview data for the Team surface; null shows live team data. */
   readonly teamPreviewScenario?: TeamPreviewScenario | null;
   readonly onTeamPreviewScenarioChange?: (scenario: TeamPreviewScenario | null) => void;
@@ -280,6 +283,8 @@ export function DevSettingsSection({
   onCheckLatestBuild,
   onInstallLatestBuild,
   teamsBetaEnabled,
+  friendsBetaEnabled = false,
+  onFriendsBetaChange,
   teamPreviewScenario = null,
   onTeamPreviewScenarioChange,
   profileBetaEnabled,
@@ -832,6 +837,17 @@ export function DevSettingsSection({
             <Toggle checked={teamsBetaEnabled} onChange={onTeamsBetaChange} ariaLabel="Toggle Teams beta" />
           </div>
         </div>
+        {onFriendsBetaChange ? (
+          <div className="settings-row">
+            <div>
+              <div className="lbl settings-label-with-badge">Friends {betaBadge}</div>
+              <div className="desc">Open Friends in the sidebar: this week's focus beside friends you add by link or code. Friends see each other's daily focus totals only. Needs the friends server section; turning Dev mode off turns it off.</div>
+            </div>
+            <div className="ctrl">
+              <Toggle checked={friendsBetaEnabled} onChange={onFriendsBetaChange} ariaLabel="Toggle Friends beta" />
+            </div>
+          </div>
+        ) : null}
         {teamsBetaEnabled && onTeamPreviewScenarioChange ? (
           <div className="settings-row dev-team-preview">
             <div>

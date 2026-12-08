@@ -47,7 +47,7 @@ export const PET_ACCESSORY_CHANGE_SOURCES = ["menu", "settings"] as const;
 export const DAY_REVIEW_NOTIFICATION_OUTCOMES = ["sent", "denied", "permission_unanswered", "failed", "opened"] as const;
 export const DAY_REVIEW_NOTIFICATION_ROUTES = ["native", "plugin"] as const;
 
-export const APP_SURFACES = ["dashboard", "agents", "classification", "projects", "history", "trends", "leaderboard", "profile", "team", "settings", "onboarding", "billing", "auth"] as const;
+export const APP_SURFACES = ["dashboard", "agents", "classification", "projects", "history", "trends", "leaderboard", "profile", "friends", "team", "settings", "onboarding", "billing", "auth"] as const;
 export const DASHBOARD_PERIODS = ["day", "week", "month"] as const;
 export const DASHBOARD_LAYOUTS = ["hours_down", "previous"] as const;
 export const SETTINGS_SECTIONS = [

@@ -5,6 +5,7 @@ import { PET_SKIN_EN, PET_SKIN_KO } from "./petSkinTranslations";
 import { PET_NAME_EN, PET_NAME_KO } from "./petNameTranslations";
 import { FEEDBACK_REQUESTS_EN, FEEDBACK_REQUESTS_KO } from "./feedbackRequestTranslations";
 import { FOCUS_SESSION_EN, FOCUS_SESSION_KO } from "./focusSessionTranslations";
+import { FRIENDS_EN, FRIENDS_KO } from "./friendsTranslations";
 import { ACHIEVEMENTS_EN, ACHIEVEMENTS_KO } from "./achievementTranslations";
 import { PERSONAL_API_EN, PERSONAL_API_KO } from "./personalApiTranslations";
 import { DATE_NAVIGATOR_EN, DATE_NAVIGATOR_KO } from "./dateNavigatorTranslations";
@@ -37,6 +38,7 @@ export const ENGLISH_TRANSLATIONS = {
   ...TEAM_EMAIL_INVITE_EN,
   ...FEEDBACK_REQUESTS_EN,
   ...FOCUS_SESSION_EN,
+  ...FRIENDS_EN,
   ...ACHIEVEMENTS_EN,
   ...PERSONAL_API_EN,
   ...DATE_NAVIGATOR_EN,
@@ -3971,6 +3973,7 @@ export const KOREAN_TRANSLATIONS: Record<TranslationKey, string> = {
   ...TEAM_EMAIL_INVITE_KO,
   ...FEEDBACK_REQUESTS_KO,
   ...FOCUS_SESSION_KO,
+  ...FRIENDS_KO,
   ...ACHIEVEMENTS_KO,
   ...PERSONAL_API_KO,
   ...DATE_NAVIGATOR_KO,

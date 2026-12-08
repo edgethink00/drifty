@@ -57,6 +57,7 @@ export function toAppSurfaceAnalytics(tabId: TabId): AppSurfaceAnalyticsValue {
     case "trends":
     case "leaderboard":
     case "profile":
+    case "friends":
     case "team":
     case "settings":
       return tabId;

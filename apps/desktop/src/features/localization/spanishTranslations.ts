@@ -6,6 +6,7 @@ import { PET_SKIN_ES } from "./petSkinTranslations";
 import { PET_NAME_ES } from "./petNameTranslations";
 import { FEEDBACK_REQUESTS_ES } from "./feedbackRequestTranslations";
 import { FOCUS_SESSION_ES } from "./focusSessionTranslations";
+import { FRIENDS_ES } from "./friendsTranslations";
 import { ACHIEVEMENTS_ES } from "./achievementTranslations";
 import { PERSONAL_API_ES } from "./personalApiTranslations";
 import { DATE_NAVIGATOR_ES } from "./dateNavigatorTranslations";
@@ -38,6 +39,7 @@ export const SPANISH_TRANSLATIONS = {
   ...TEAM_EMAIL_INVITE_ES,
   ...FEEDBACK_REQUESTS_ES,
   ...FOCUS_SESSION_ES,
+  ...FRIENDS_ES,
   ...ACHIEVEMENTS_ES,
   ...PERSONAL_API_ES,
   ...DATE_NAVIGATOR_ES,

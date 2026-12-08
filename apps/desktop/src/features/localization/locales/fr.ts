@@ -6,6 +6,7 @@ import { PET_SKIN_FR } from "../petSkinTranslations";
 import { PET_NAME_FR } from "../petNameTranslations";
 import { FEEDBACK_REQUESTS_FR } from "../feedbackRequestTranslations";
 import { FOCUS_SESSION_FR } from "../focusSessionTranslations";
+import { FRIENDS_FR } from "../friendsTranslations";
 import { ACHIEVEMENTS_FR } from "../achievementTranslations";
 import { PERSONAL_API_FR } from "../personalApiTranslations";
 import { DATE_NAVIGATOR_FR } from "../dateNavigatorTranslations";
@@ -49,6 +50,7 @@ export const FRENCH_TRANSLATIONS = {
   ...TEAM_EMAIL_INVITE_FR,
   ...FEEDBACK_REQUESTS_FR,
   ...FOCUS_SESSION_FR,
+  ...FRIENDS_FR,
   ...ACHIEVEMENTS_FR,
   ...PERSONAL_API_FR,
   ...DATE_NAVIGATOR_FR,

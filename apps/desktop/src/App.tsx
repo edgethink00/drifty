@@ -152,6 +152,8 @@ import { isTrackerDatabaseUnavailable, retryTrackerDatabaseRead } from "./lib/ap
 import { accessibilityClient } from "./lib/api/accessibilityClient";
 import type { HostPlatform } from "./lib/api/accessibilityClient";
 import { shouldUsePreviewData } from "./lib/api/previewData";
+import { readFriendsPreviewScenario } from "./features/friends/friendsPreview";
+import { FRIENDS_BETA_STORAGE_KEY, resolveInitialFriendsBetaEnabled } from "./features/settings/settingsStorage";
 import { setMainWindowThemeAppearance, setOnboardingWindowPresentation } from "./lib/api/windowChromeClient";
 import {
   capturePostHogEvent,
@@ -678,6 +680,9 @@ const LazySocialPage = lazy(async () => ({
 const LazyTeamsBetaSurface = lazy(async () => ({
   default: (await import("./features/team/TeamsBetaSurface")).TeamsBetaSurface,
 }));
+const LazyFriendsSurface = lazy(async () => ({
+  default: (await import("./features/friends/FriendsSurface")).FriendsSurface,
+}));
 const LazyFeedbackModal = lazy(async () => ({
   default: (await import("./features/feedback/FeedbackModal")).FeedbackModal,
 }));
@@ -829,7 +834,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           // Leaderboard review links (?lbFixture=review) open straight onto the board.
           : import.meta.env.DEV && ["review", "live"].includes(new URLSearchParams(window.location.search).get("lbFixture") ?? "") ? "leaderboard"
             // Team review links (?team=<scenario>) open on Team.
-            : import.meta.env.DEV && isTeamReviewLink(window.location.search) ? "team" : "dashboard",
+            : import.meta.env.DEV && isTeamReviewLink(window.location.search) ? "team"
+              // Friends review links (?driftyPreview=1&friends=<scenario>) open on Friends.
+              : readFriendsPreviewScenario() ? "friends" : "dashboard",
       dashPeriod: resolveInitialDashboardPeriod(),
     }],
     index: 0,
@@ -1022,6 +1029,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [dashboardLayout, setDashboardLayout] = useDashboardLayoutPreference();
   const yourDayRowsEnabled = dashboardLayout === "hoursDown";
   const [teamsBetaEnabled, setTeamsBetaEnabled] = useState(resolveInitialTeamsBetaEnabled);
+  const [friendsBetaEnabled, setFriendsBetaEnabled] = useState(resolveInitialFriendsBetaEnabled);
+  // Browser-preview review data for Friends (?driftyPreview=1&friends=review); null in the app.
+  const [friendsPreviewScenario] = useState(readFriendsPreviewScenario);
   // Dev-mode team preview scenario; null shows live team data.
   const [teamPreviewScenario, setTeamPreviewScenario] = useState<TeamPreviewScenario | null>(resolveInitialTeamPreviewScenario);
   const [profileBetaEnabled, setProfileBetaEnabled] = useState(resolveInitialProfileBetaEnabled);
@@ -1074,6 +1084,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Teams is a beta anyone can turn on in General settings (owner decision 2026-11-08), no longer behind Dev mode.
   // Teams stays a Dev-mode beta until it launches (owner decision 2026-11-14, reversing the 2026-11-08 move to General settings).
   const canOpenTeamsBeta = (devModeEnabled && teamsBetaEnabled) || isTeamQaMockEnabled();
+  // Friends is a Dev-mode beta until its server section ships.
+  const canOpenFriendsBeta = (devModeEnabled && friendsBetaEnabled) || friendsPreviewScenario !== null;
   const effectiveTeamPreviewScenario = resolveEffectiveTeamPreviewScenario(isDevModeActive, teamPreviewScenario);
   useEffect(() => {
     persistTeamPreviewScenario(teamPreviewScenario);
@@ -1595,6 +1607,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       return { ...current, entries };
     });
   }, [activeTab, canOpenTeamsBeta]);
+
+  useEffect(() => {
+    if (activeTab !== "friends" || canOpenFriendsBeta) return;
+    setNavigationHistory((current) => replaceNavigationHistoryTab(current, "friends", { tabId: "dashboard", dashPeriod: "Today" }));
+  }, [activeTab, canOpenFriendsBeta]);
 
   useEffect(() => {
     const handleTeamInvite = (event: Event) => {
@@ -3137,7 +3154,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     includeAiClassifications: showAiClassificationImpact,
     includeBuiltInHeuristics: allowBuiltInHeuristics,
     builtInHeuristicsUnavailableSince,
-    enabled: activeTab === "leaderboard" || (leaderboardSeriesPrewarmReady && !leaderboardSeriesPrewarmed),
+    enabled: activeTab === "leaderboard" || activeTab === "friends" || (leaderboardSeriesPrewarmReady && !leaderboardSeriesPrewarmed),
   });
   useEffect(() => {
     if (profileDailyProductivity !== null) setLeaderboardSeriesPrewarmed(true);
@@ -6003,6 +6020,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     if (effectiveDevModeEnabled) return;
     if (settingsSection === "dev") setSettingsSection("general");
     if (teamsBetaEnabled) setTeamsBetaEnabled(false);
+    if (friendsBetaEnabled) setFriendsBetaEnabled(false);
     if (profileBetaEnabled) setProfileBetaEnabled(false);
     if (agentsBetaEnabled) setAgentsBetaEnabled(false);
     if (memoryBetaEnabled) setMemoryBetaEnabled(false);
@@ -6018,7 +6036,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     // The pet is deliberately absent here. It is a production feature now, so
     // turning Dev mode off must leave it exactly as the user set it; only the
     // Pet Mode Lab is gated behind Dev.
-  }, [agentsBetaEnabled, aiNoticeBetaEnabled, breakdownPatternsPreviewEnabled, devModeEnabled, devSettingsReviewSubsection, devWebAccountPreviewEnabled, floatingCompanionDevEnabled, forceBrowserHistoryUrlFallbackEnabled, forceChromiumAxCaptureEnabled, forceChromiumAxExtremeNudgeEnabled, forceFrontmostFallbackCaptureEnabled, memoryBetaEnabled, profileBetaEnabled, settingsSection, sidebarOnlyLayoutBetaEnabled, teamsBetaEnabled]);
+  }, [agentsBetaEnabled, aiNoticeBetaEnabled, breakdownPatternsPreviewEnabled, devModeEnabled, devSettingsReviewSubsection, devWebAccountPreviewEnabled, floatingCompanionDevEnabled, forceBrowserHistoryUrlFallbackEnabled, forceChromiumAxCaptureEnabled, forceChromiumAxExtremeNudgeEnabled, forceFrontmostFallbackCaptureEnabled, friendsBetaEnabled, memoryBetaEnabled, profileBetaEnabled, settingsSection, sidebarOnlyLayoutBetaEnabled, teamsBetaEnabled]);
 
   useEffect(() => {
     if (!floatingCompanionDevSupported) {
@@ -6134,6 +6152,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     const effectiveTeamsBetaEnabled = DEV_SETTINGS_ENABLED && devModeEnabled && teamsBetaEnabled;
     window.localStorage.setItem(TEAMS_BETA_STORAGE_KEY, effectiveTeamsBetaEnabled ? "1" : "0");
   }, [devModeEnabled, teamsBetaEnabled]);
+
+  useEffect(() => {
+    const effectiveFriendsBetaEnabled = DEV_SETTINGS_ENABLED && devModeEnabled && friendsBetaEnabled;
+    window.localStorage.setItem(FRIENDS_BETA_STORAGE_KEY, effectiveFriendsBetaEnabled ? "1" : "0");
+  }, [devModeEnabled, friendsBetaEnabled]);
 
   useEffect(() => {
     window.localStorage.setItem(PROFILE_BETA_STORAGE_KEY, canOpenProfileBeta ? "1" : "0");
@@ -12427,6 +12450,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           <SidebarNavigation
             activeTab={dayNotePageOpen || dayRecordVisible || chatVisible || memoryVisible ? "settings" : activeTab}
             canOpenAgentsBeta={canOpenAgentsBeta}
+            canOpenFriendsBeta={canOpenFriendsBeta}
             canOpenProfileBeta={canOpenProfileBeta}
             canOpenTeamsBeta={canOpenTeamsBeta}
             isCollapsed={isSidebarVisuallyCollapsed}
@@ -13057,6 +13081,21 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           />
         ) : null}
 
+        {activeTab === "friends" && canOpenFriendsBeta ? (
+          <LazyFriendsSurface
+            isEnabled={canOpenFriendsBeta && isSupabaseConfigured && isCloudOnline}
+            isSignedIn={isPolicySignedIn && hasRequiredAccountAuth}
+            previewScenario={friendsPreviewScenario}
+            windowEndDay={leaderboardWindowEndDay}
+            dailyProductivity={profileDailyProductivity}
+            displayName={leaderboardProfileDisplayName}
+            avatarUrl={profile?.avatar_url || null}
+            friendInvite={friendInvite}
+            friendInviteAccountKey={friendInviteLoader ? friendInviteAccountKey(user?.email, user?.id) : null}
+            onSignIn={openDefaultAuthModal}
+          />
+        ) : null}
+
         {/* Settings */}
         {activeTab === "settings" ? (
           <div className="page">
@@ -13433,6 +13472,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     petModeFloorHomePt={petModeFloorHomePt}
                     onPetModeFloorHomePtChange={handlePetModeFloorHomePtChange}
                     teamsBetaEnabled={teamsBetaEnabled}
+                    friendsBetaEnabled={friendsBetaEnabled}
+                    onFriendsBetaChange={setFriendsBetaEnabled}
                     profileBetaEnabled={profileBetaEnabled}
                     agentsBetaEnabled={agentsBetaEnabled}
                     memoryBetaEnabled={memoryHostSupported || memoryPreviewActive ? memoryBetaEnabled : undefined}

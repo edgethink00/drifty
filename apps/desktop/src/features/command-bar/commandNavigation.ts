@@ -1,7 +1,7 @@
 import type { TabId } from "../../app/navigation";
 
 /** A place the command palette and its ⌘-number shortcuts open. Chat is a page over the tabs. */
-export type CommandNavigationTarget = Exclude<TabId, "settings" | "profile" | "team"> | "chat";
+export type CommandNavigationTarget = Exclude<TabId, "settings" | "profile" | "friends" | "team"> | "chat";
 
 export type CommandNavigationOptions = {
   readonly includeProjects: boolean;

@@ -32,6 +32,7 @@ const DEVICE_SYNC_ENABLED_STORAGE_PREFIX = "drifty.deviceSync.enabled.v2";
 export const WEB_ACCOUNT_PREVIEW_STORAGE_KEY = "drifty.dev.webAccountPreview";
 
 export const TEAMS_BETA_STORAGE_KEY = "drifty.dev.teamsBeta";
+export const FRIENDS_BETA_STORAGE_KEY = "drifty.dev.friendsBeta";
 export const PROFILE_BETA_STORAGE_KEY = "drifty.dev.profileBeta";
 export const AGENTS_BETA_STORAGE_KEY = "drifty.dev.agentsBeta";
 export const MEMORY_BETA_STORAGE_KEY = "drifty.dev.memoryBeta";
@@ -717,6 +718,11 @@ export function resolveInitialWebAccountPreviewEnabled(): boolean {
 export function resolveInitialTeamsBetaEnabled(): boolean {
   if (typeof window === "undefined") return false;
   return window.localStorage.getItem(TEAMS_BETA_STORAGE_KEY) === "1";
+}
+
+export function resolveInitialFriendsBetaEnabled(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(FRIENDS_BETA_STORAGE_KEY) === "1";
 }
 
 export function resolveInitialProfileBetaEnabled(): boolean {

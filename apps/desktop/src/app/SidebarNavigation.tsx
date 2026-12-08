@@ -23,6 +23,8 @@ type SidebarNavigationProps = {
   /** Dev-server design review only: one more item at the end of the activity group. */
   readonly activityExtra?: ReactNode;
   readonly canOpenAgentsBeta: boolean;
+  /** Friends beta (Dev mode): one more Social destination, above the leaderboard. */
+  readonly canOpenFriendsBeta?: boolean;
   readonly canOpenProfileBeta: boolean;
   readonly canOpenTeamsBeta: boolean;
   readonly isCollapsed: boolean;
@@ -78,14 +80,25 @@ function SidebarNavButton({
 
 function SocialNavigation({
   activeTab,
+  canOpenFriendsBeta = false,
   canOpenProfileBeta,
   collapsed,
   socialSection,
   t,
   onNavigate,
-}: Pick<SidebarNavigationProps, "activeTab" | "canOpenProfileBeta" | "socialSection" | "t" | "onNavigate"> & { readonly collapsed: boolean }) {
+}: Pick<SidebarNavigationProps, "activeTab" | "canOpenFriendsBeta" | "canOpenProfileBeta" | "socialSection" | "t" | "onNavigate"> & { readonly collapsed: boolean }) {
   return (
     <nav className="sidebar-nav sidebar-nav--social" aria-label={t("nav.socialNavigation")}>
+      {canOpenFriendsBeta ? (
+        <SidebarNavButton
+          active={activeTab === "friends"}
+          collapsed={collapsed}
+          icon="friends"
+          label={t("friends.nav")}
+          badge={t("common.beta")}
+          onClick={() => onNavigate("friends")}
+        />
+      ) : null}
       {canOpenProfileBeta ? (
         <SidebarNavButton
           active={activeTab === "leaderboard" && socialSection === "profile"}
