@@ -15,7 +15,7 @@ function client(send: ChatClient["send"]): ChatClient {
   return { kind: "native", send, cancel: vi.fn(async () => {}), getStatus: vi.fn(), runTool: vi.fn() };
 }
 
-const input = { today: "2026-12-02", startOfDayMinutes: 240, provider: "codex" as const, language: "en" as const, sourceDayLabel: "Monday, December 1", sshHosts: ["build-box"] };
+const input = { today: "2026-12-02", startOfDayMinutes: 240, provider: "codex" as const, language: "en" as const, dayLabel: (day: string) => day === "2026-12-01" ? "Monday, December 1" : day, sshHosts: ["build-box"] };
 
 describe("morning brief run", () => {
   it("asks the CLI once without tools and keeps the cited standup", async () => {
@@ -59,12 +59,41 @@ describe("morning brief run", () => {
     const notes = (day: string): ActivitySegment => ({
       id: day, startedAt: day + "T10:00:00", endedAt: day + "T10:30:00", durationSeconds: 1800, appName: "Notes", windowTitle: "Interview notes",
     } as ActivitySegment);
-    const getTimeline = vi.fn(async (range: { start: string; end: string }): Promise<ActivitySegment[]> => [notes(range.start.slice(0, 10))]);
+    const mail = (day: string): ActivitySegment => ({
+      id: day + "m", startedAt: day + "T11:00:00", endedAt: day + "T11:40:00", durationSeconds: 2400, appName: "Mail", windowTitle: "Inbox",
+    } as ActivitySegment);
+    // The day before has over an hour recorded, so it is the day read.
+    const getTimeline = vi.fn(async (range: { start: string; end: string }): Promise<ActivitySegment[]> => {
+      const day = range.start.slice(0, 10);
+      return day === "2026-12-01" ? [notes(day), mail(day)] : [notes(day)];
+    });
     const brief = await generateMorningBrief(input, { client: client(send), getTimeline, readThreads: async () => ({ threads: [], sources: [] }) });
     expect(getTimeline.mock.calls.map(([range]) => range.start.slice(0, 10))).toEqual(["2026-12-01", "2026-11-30", "2026-11-29"]);
     expect(send.mock.calls[0][0].prompt).toContain("There are no AI agent threads.");
     expect(send.mock.calls[0][0].prompt).toContain("counted: also 60m on 2 earlier days");
     expect(brief.items).toMatchObject([{ title: "Interview notes", kind: "carried", threads: [], screens: [{ app: "Notes", title: "Interview notes", minutes: 30 }] }]);
+  });
+
+  it("reads the last day worked when the day before had under an hour, and a past morning's threads as they were", async () => {
+    const send = vi.fn<ChatClient["send"]>(async (_, line) => {
+      line(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "{\"done\": [], \"next\": []}" } }));
+      line("{\"type\":\"turn.completed\"}");
+      return { code: 0, cancelled: false, stderrTail: "" };
+    });
+    const minutes = (day: string, count: number): ActivitySegment[] => [{
+      id: day, startedAt: day + "T10:00:00", endedAt: day + "T11:00:00", durationSeconds: count * 60, appName: "Keynote", windowTitle: "Seminar deck",
+    } as ActivitySegment];
+    // Sunday had 20 minutes, Saturday nothing, Friday 90.
+    const recorded: Record<string, number> = { "2026-11-29": 20, "2026-11-27": 90 };
+    const getTimeline = vi.fn(async (range: { start: string; end: string }) => minutes(range.start.slice(0, 10), recorded[range.start.slice(0, 10)] ?? 0).filter((segment) => segment.durationSeconds > 0));
+    const readThreads = vi.fn(async () => ({ threads: [], sources: [] }));
+    const until = new Date(2026, 10, 30, 4).getTime();
+    const brief = await generateMorningBrief({ ...input, today: "2026-11-30", untilMs: until }, { client: client(send), getTimeline, readThreads });
+    expect(brief.sourceDay).toBe("2026-11-27");
+    expect(send.mock.calls[0][0].prompt).toContain("Here yesterday means 2026-11-27, the last day they worked");
+    expect(readThreads).toHaveBeenCalledWith(expect.any(Number), ["build-box"], until);
+    // Then the two days before the day read, for work that went on across days.
+    expect(getTimeline.mock.calls.map(([range]) => range.start.slice(0, 10)).slice(-2)).toEqual(["2026-11-26", "2026-11-25"]);
   });
 
   it("names the CLI failure", async () => {

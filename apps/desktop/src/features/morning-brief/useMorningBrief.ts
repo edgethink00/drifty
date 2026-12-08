@@ -234,7 +234,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     const sshHosts = loadSshAgentSources().map((source) => source.host);
     void generateMorningBrief(
       {
-        today, startOfDayMinutes, provider, language, sourceDayLabel: briefDayLabel(shiftIsoDate(today, -1), language), sshHosts,
+        today, startOfDayMinutes, provider, language, dayLabel: (day) => briefDayLabel(day, language), sshHosts,
         ...(defaultOn ? { apps: [provider] } : {}),
       },
       { client, getTimeline: (range) => trackerClient.getTimeline(range), readThreads: readRecentAgentThreads },

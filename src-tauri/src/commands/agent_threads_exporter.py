@@ -1,7 +1,8 @@
 # Drifty morning brief: reads this computer's recent Codex and Claude Code threads and
 # prints them cut short as JSON. Sent over SSH stdin by the Drifty app; it runs with the
 # standard library only, writes nothing, and returns each turn's time, the person's
-# message and both ends of the agent's final answer. Usage: python3 - <since-epoch-seconds>
+# message and both ends of the agent's final answer.
+# Usage: python3 - <since-epoch-seconds> [<until-epoch-seconds>]
 import json
 import os
 import re
@@ -197,6 +198,8 @@ def files(root, since, keep):
 
 def main():
     since = float(sys.argv[1]) if len(sys.argv) > 1 else 0.0
+    # A past morning's brief reads the threads as they were then.
+    until = float(sys.argv[2]) if len(sys.argv) > 2 else float("inf")
     home = os.path.expanduser("~")
     found = {}
 
@@ -235,7 +238,7 @@ def main():
     out = []
     for thread in found.values():
         turns = thread["turns"]
-        window = [i for i, t in enumerate(turns) if (epoch(t["ts"]) or 0) >= since]
+        window = [i for i, t in enumerate(turns) if since <= (epoch(t["ts"]) or 0) < until]
         if not window:
             continue
         keep = window[-MAX_WINDOW_TURNS:]
