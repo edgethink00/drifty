@@ -15,43 +15,6 @@ import "../../components/action-label.css";
 /** App icons the dashboard already loaded, keyed by bundle id or app name. */
 export type AppIconLookup = Readonly<Record<string, string | null>>;
 
-/**
- * The morning standup: yesterday on the left along the day it happened, each piece of done work
- * pinned where it stopped on a ribbon in the Calendar's colours; today's work on the right.
- */
-const COPY = {
-  ko: {
-    yesterday: "어제 한 일",
-    today: "오늘 이어서 할 일",
-    copy: "스탠드업 복사",
-    copied: "복사했어요",
-    textYesterday: (day: string) => "어제 (" + day + ")",
-    textToday: "오늘",
-    noDone: "어제 끝낸 일은 기록에서 찾지 못했어요",
-    noNext: "이어서 할 일은 없어요",
-    first: "먼저 이어갈 일",
-    markDone: "이미 함으로 표시",
-    remake: "다시 만들기",
-    remaking: "다시 만드는 중…",
-    remakeFailed: (reason: string) => "다시 만들지 못했어요 · " + reason,
-  },
-  en: {
-    yesterday: "Done yesterday",
-    today: "Pick up today",
-    copy: "Copy standup",
-    copied: "Copied",
-    textYesterday: (day: string) => "Yesterday (" + day + ")",
-    textToday: "Today",
-    noDone: "No finished work found in yesterday's records",
-    noNext: "Nothing to pick up",
-    first: "Pick up first",
-    markDone: "Mark as already done",
-    remake: "Make again",
-    remaking: "Making again…",
-    remakeFailed: (reason: string) => "Could not make it again · " + reason,
-  },
-};
-
 /** An element's height, kept up to date as the window changes it while it is on. */
 function useHeight(on: boolean) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -68,9 +31,23 @@ function useHeight(on: boolean) {
   return [ref, height] as const;
 }
 
+/** The standup's words in the person's language. */
 function useStandupCopy() {
-  const { effectiveLanguage } = useLocalization();
-  return effectiveLanguage === "ko" ? COPY.ko : COPY.en;
+  const { t } = useLocalization();
+  return {
+    yesterday: t("brief.standup.yesterday"),
+    today: t("brief.standup.today"),
+    copy: t("brief.standup.copy"),
+    copied: t("brief.standup.copied"),
+    textYesterday: (day: string) => t("brief.standup.textYesterday", { date: day }),
+    textToday: t("brief.standup.textToday"),
+    noDone: t("brief.standup.noDone"),
+    noNext: t("brief.standup.noNext"),
+    first: t("brief.standup.first"),
+    remake: t("brief.standup.remake"),
+    remaking: t("brief.standup.remaking"),
+    remakeFailed: (reason: string) => t("brief.standup.remakeFailed", { reason }),
+  };
 }
 
 /** The app an agent works in, by the name the tracker sees: Codex lives in the ChatGPT app on a Mac without the Codex app. */
@@ -470,24 +447,16 @@ export function BriefStandupView({ brief, controller, icons }: {
   );
 }
 
-const EMPTY_DAY_COPY = {
-  ko: {
-    none: "아직 만들지 않았어요", noneBody: "그날 아침까지의 기록과 대화로 만들어요", make: "만들기",
-    making: "만들고 있어요", makingBody: "1분쯤 걸려요", nothing: "이날은 정리할 일이 없었어요",
-  },
-  en: {
-    none: "Not made yet", noneBody: "Made from that morning's records and conversations", make: "Make it",
-    making: "Making it", makingBody: "This takes about a minute", nothing: "Nothing to sort out that day",
-  },
-};
-
 /**
  * A morning with no standup to show, under the same header: today's while it is made or when it
  * could not be, and an earlier one's, which can be made from that morning's records.
  */
 export function StandupEmptyDay({ day, controller }: { readonly day: string; readonly controller: MorningBriefController }) {
-  const { effectiveLanguage, t } = useLocalization();
-  const c = effectiveLanguage === "ko" ? EMPTY_DAY_COPY.ko : EMPTY_DAY_COPY.en;
+  const { t } = useLocalization();
+  const c = {
+    none: t("brief.day.none"), noneBody: t("brief.day.noneBody"), make: t("brief.day.make"),
+    making: t("brief.day.making"), makingBody: t("brief.day.makingBody"), nothing: t("brief.day.nothing"),
+  };
   const brief = controller.briefFor(day);
   const running = controller.runningDay === day;
   const error = controller.errorFor(day);
