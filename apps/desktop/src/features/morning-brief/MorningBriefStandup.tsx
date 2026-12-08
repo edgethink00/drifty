@@ -8,7 +8,8 @@ import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { Evidence, FeedbackButtons, PROVIDER_NAMES, useCopy } from "./MorningBriefParts";
 import { dayClock, entryStop, standupParts, standupText, type PlacedItem } from "./briefStandup";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
-import { setBriefReviewValue, useBriefReviewValue, type BriefReviewKey } from "./briefReview";
+import { useBriefReviewValue, type BriefReviewKey } from "./briefReview";
+import { BriefDayControl, BriefDayTitle, useBriefNavVariant, useReviewDayNav } from "./MorningBriefDayNav";
 import { screenPlace } from "./briefSources";
 import type { BriefDay, BriefDone, BriefItemThread, BriefScreen } from "./briefTypes";
 import "../../components/action-label.css";
@@ -244,61 +245,15 @@ function RemakeButton({ controller }: { readonly controller: MorningBriefControl
 
 /** The page title is the morning's own date: "12월 4일 금요일 브리핑". */
 function StandupHeader({ morning }: { readonly morning: string }) {
-  const { effectiveLanguage, t } = useLocalization();
+  const nav = useReviewDayNav(morning);
+  const variant = useBriefNavVariant();
   return (
-    <header className="morning-brief__hero sb-head">
+    <header className="morning-brief__hero sb-head" data-nav={nav ? variant : undefined}>
       <div className="morning-brief__hero-text">
-        <h2 className="morning-brief__headline">{t("brief.header.title", { date: briefDayLabel(morning, effectiveLanguage) })}</h2>
+        <BriefDayTitle morning={morning} nav={nav} variant={variant} />
       </div>
-      <ReviewDaySteps />
+      <BriefDayControl nav={nav} variant={variant} />
     </header>
-  );
-}
-
-type ReviewDay = { readonly day: string; readonly url: string };
-
-/**
- * Design review only (dev server): steps through made briefings listed at ?briefDays=<manifest
- * URL>, each { day, url } of a BriefDay JSON, by these arrows or the ← and → keys. Not the
- * product's day navigation, which is parked.
- */
-function ReviewDaySteps() {
-  const manifest = useBriefReviewValue("briefDays");
-  const current = useBriefReviewValue("briefData");
-  const [days, setDays] = useState<readonly ReviewDay[]>([]);
-  useEffect(() => {
-    if (!manifest) return;
-    let live = true;
-    void fetch(manifest).then((response) => response.json() as Promise<ReviewDay[]>).then((listed) => {
-      if (live) setDays(listed.map((entry) => ({ day: entry.day, url: new URL(entry.url, manifest).href })));
-    }).catch(() => undefined);
-    return () => { live = false; };
-  }, [manifest]);
-  const index = days.findIndex((entry) => entry.url === current);
-  const go = (step: number) => {
-    const next = days[index + step];
-    if (next) setBriefReviewValue("briefData", next.url);
-  };
-  const goRef = useRef(go);
-  goRef.current = go;
-  useEffect(() => {
-    if (days.length === 0) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement | null)?.closest?.("input, textarea")) return;
-      if (event.key === "ArrowLeft") goRef.current(-1);
-      if (event.key === "ArrowRight") goRef.current(1);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [days.length]);
-  if (days.length === 0 || index < 0) return null;
-  const arrow = (d: string) => <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
-  return (
-    <div className="sb-review-days" role="group" aria-label="Review days">
-      <button type="button" className={FOOT_CLASS} disabled={index <= 0} onClick={() => go(-1)} aria-label="Earlier day">{arrow("m15 6-6 6 6 6")}</button>
-      <span>{index + 1} / {days.length}</span>
-      <button type="button" className={FOOT_CLASS} disabled={index >= days.length - 1} onClick={() => go(1)} aria-label="Later day">{arrow("m9 6 6 6-6 6")}</button>
-    </div>
   );
 }
 

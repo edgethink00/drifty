@@ -1696,17 +1696,204 @@
 }
 
 /* Design review only: stepping through made briefings. */
-.sb-review-days {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-}
 
 /* The briefing takes focus itself when it opens, so a screen reader starts at its title; it is not
    a control, so it shows no ring. */
 .morning-brief:focus {
   outline: none;
 }
+
+/* ---- Stepping through the mornings (design-review candidates, ?briefNav=) ---- */
+.sb-daynav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sb-daynav__step {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-soft);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.sb-daynav__step:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+}
+
+.sb-daynav__step:disabled {
+  opacity: 0.32;
+}
+
+.sb-daynav__today {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sb-daynav__today:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* title: the arrows follow the title on its line, a little below its cap height. */
+.sb-daytitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.sb-daytitle .morning-brief__headline,
+.sb-daytitle.morning-brief__headline {
+  margin-top: 0;
+}
+
+.sb-daynav[data-variant="title"] {
+  gap: 2px;
+}
+
+/* field: the date in a box at the right end; the title is the feature's name. */
+.sb-daynav[data-variant="field"] {
+  gap: var(--space-2);
+}
+
+.sb-daynav__field {
+  display: inline-flex;
+  align-items: center;
+  height: var(--modal-action-height);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--modal-action-radius);
+  background: var(--surface);
+}
+
+.sb-daynav__label {
+  min-width: 8.5em;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* week: the week's mornings, a dot on those with a briefing. */
+.sb-week {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sb-week__day {
+  position: relative;
+  width: 34px;
+  height: 46px;
+  padding: 0 0 var(--space-2);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.sb-week__day[data-has] {
+  color: var(--text-soft);
+}
+
+.sb-week__day:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.sb-week__wd {
+  font-size: var(--text-2xs);
+}
+
+.sb-week__num {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.sb-week__day[data-today] .sb-week__num {
+  font-weight: 600;
+}
+
+.sb-week__day[data-has]::after {
+  content: "";
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* The brief's glass makes --surface see-through, so the pressed day takes the page colour. */
+.sb-week__day[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--canvas);
+}
+
+/* A month or week opened from the header lies over the panes below it. */
+.sb-head[data-nav] {
+  position: relative;
+  z-index: 2;
+}
+
+/* pick: the title's date is the Calendar's month button, at the title's own size; the month opens
+   under it toward the page, in the app's usual small type. */
+.sb-daytitle[data-variant="pick"] {
+  display: block;
+}
+
+.sb-daytitle[data-variant="pick"] .date-jump {
+  display: inline-flex;
+  margin: 0 calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-2));
+  vertical-align: baseline;
+}
+
+.sb-daytitle[data-variant="pick"] .date-jump__trigger {
+  height: auto;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.sb-daytitle[data-variant="pick"] .date-jump__trigger strong {
+  font-weight: inherit;
+}
+
+.sb-daytitle[data-variant="pick"] .date-jump__caret {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+/* The brief's glass makes --surface see-through, so the month takes the page colour. */
+.sb-daytitle[data-variant="pick"] .date-jump__panel {
+  right: auto;
+  left: 0;
+  background: var(--canvas);
+  font-family: var(--font-sans);
+  letter-spacing: normal;
+}
+
