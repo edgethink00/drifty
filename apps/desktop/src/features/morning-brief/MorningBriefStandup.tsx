@@ -10,6 +10,8 @@ import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import { BriefDayControl, BriefDayTitle } from "./MorningBriefDayNav";
 import { useBriefReviewValue } from "./briefReview";
 import { screenPlace } from "./briefSources";
+import { localizedCategoryLabel } from "../localization/activityTranslations";
+import type { ActivityCategory } from "@drifty/domain";
 import type { BriefDay, BriefDone, BriefItemThread, BriefScreen } from "./briefTypes";
 import "../../components/action-label.css";
 
@@ -409,6 +411,9 @@ export function BriefStandupView({ brief, controller, icons }: {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [briefKey]);
   const [boxRef, boxHeight] = useHeight(true);
+  // Design review: the fourth empty-day look puts the day's record line over the ribbon, and the
+  // made standup with it, so the two stay alike.
+  const withLegend = useBriefReviewValue("briefEmpty") === "best";
   const ribbon = parts.done.length > 0
     ? <DayRibbon brief={brief} done={parts.done} size={boxHeight > 0 ? boxHeight - 28 : undefined} />
     : <Empty>{c.noDone}</Empty>;
@@ -418,6 +423,7 @@ export function BriefStandupView({ brief, controller, icons }: {
       <div className="sb-split">
         <section className="sb-pane sb-pane--yesterday">
           <h3 className="sb-pane__title">{c.yesterday}<span className="sb-section__count">{parts.done.length}</span></h3>
+          {withLegend && (brief.dayRuns?.length ?? 0) > 0 ? <DayLegend record={brief} /> : null}
           <div ref={boxRef} className="sb-ribbon-box">{ribbon}</div>
         </section>
         <section className="sb-pane sb-pane--today">
@@ -455,7 +461,7 @@ export function BriefStandupView({ brief, controller, icons }: {
  * the state where today's list goes. frame: both panes as placeholders, with making in the actions
  * line where making again is. card: one card in the middle with the briefing in small.
  */
-const BRIEF_EMPTY_LOOKS = ["now", "record", "frame", "card"] as const;
+const BRIEF_EMPTY_LOOKS = ["now", "record", "frame", "card", "foot", "summary", "steps", "slot", "slotSteps", "slotLegend", "best"] as const;
 type BriefEmptyLook = (typeof BRIEF_EMPTY_LOOKS)[number];
 const EMPTY_STATES = ["none", "running", "error", "quiet", "unavailable"] as const;
 type EmptyState = (typeof EMPTY_STATES)[number];
@@ -466,10 +472,10 @@ const EMPTY_EXTRA = {
 };
 
 /** Placeholder rows where today's list will be, glinting while it is made. */
-function GhostRows({ still }: { readonly still: boolean }) {
+function GhostRows({ still, count = 4 }: { readonly still: boolean; readonly count?: number }) {
   return (
     <ol className="sb-ghost" data-still={still || undefined} aria-hidden="true">
-      {[0.72, 0.58, 0.66, 0.5].map((width, index) => (
+      {[0.72, 0.58, 0.66, 0.5].slice(0, count).map((width, index) => (
         <li key={index}>
           <span className="loading-skeleton-icon sb-ghost__icon" />
           <span className="sb-ghost__lines">
@@ -494,6 +500,173 @@ function GhostRibbon({ still }: { readonly still: boolean }) {
   );
 }
 
+/** Placeholder for today's list in its own shape: the first piece of work as a block, then rows. */
+function GhostList({ still }: { readonly still: boolean }) {
+  return (
+    <div className="sb-ghostlist" data-still={still || undefined} aria-hidden="true">
+      <div className="sb-ghostlist__lead">
+        <span className="loading-skeleton-icon sb-ghost__icon" />
+        <span className="sb-ghost__lines">
+          <span className="loading-skeleton-line sb-ghost__sub" style={{ width: "22%" }} />
+          <span className="loading-skeleton-line" style={{ width: "62%" }} />
+          <span className="loading-skeleton-line sb-ghost__sub" style={{ width: "86%" }} />
+          <span className="loading-skeleton-line sb-ghost__sub" style={{ width: "70%" }} />
+        </span>
+      </div>
+      <GhostRows still={still} count={3} />
+    </div>
+  );
+}
+
+const EMPTY_WORDS = {
+  ko: {
+    title: "이 아침 브리핑은 아직 없어요", body: "그날 아침까지의 기록과 대화로 1분쯤이면 만들어요",
+    summaryNote: "만들면 여기에 이어서 할 일이 정리돼요", recorded: (day: string) => day + " 기록",
+    readRecord: (day: string) => day + " 기록 읽기", readThreads: "최근 3일 대화 읽기", sortOut: (provider: string) => "내 " + provider + "로 정리하기",
+    threads: (count: number) => "대화 " + count + "개", making: "만드는 중…",
+    minutes: (total: number) => (total >= 60 ? Math.floor(total / 60) + "시간 " : "") + (total % 60) + "분",
+  },
+  en: {
+    title: "No briefing for this morning yet", body: "Made in about a minute from that morning's records and conversations",
+    summaryNote: "Making it lists what to pick up here", recorded: (day: string) => "Recorded " + day,
+    readRecord: (day: string) => "Read " + day + "'s records", readThreads: "Read the last 3 days' conversations", sortOut: (provider: string) => "Sort it out with your " + provider,
+    threads: (count: number) => count + " conversations", making: "Making…",
+    minutes: (total: number) => (total >= 60 ? Math.floor(total / 60) + "h " : "") + (total % 60) + "m",
+  },
+};
+
+function useEmptyWords() {
+  const { effectiveLanguage } = useLocalization();
+  const locale = useLocale();
+  const words = effectiveLanguage === "ko" ? EMPTY_WORDS.ko : EMPTY_WORDS.en;
+  const dayName = (day: string) => {
+    const [year, month, date] = day.split("-").map(Number);
+    return new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(new Date(year, month - 1, date));
+  };
+  return { ...words, dayName };
+}
+
+function recordedMinutes(record: BriefDay): number {
+  return Math.round((record.dayRuns ?? []).reduce((sum, run) => sum + Math.max(0, run.to - run.from), 0));
+}
+
+/** What Drifty recorded that day, without AI: its time, and the kinds of work that took most of it. */
+function DaySummary({ record }: { readonly record: BriefDay }) {
+  const { t } = useLocalization();
+  const w = useEmptyWords();
+  const byCategory = new Map<string, number>();
+  for (const run of record.dayRuns ?? []) byCategory.set(run.category, (byCategory.get(run.category) ?? 0) + Math.max(0, run.to - run.from));
+  const top = [...byCategory.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  return (
+    <div className="sb-daysum">
+      <p className="sb-daysum__head"><strong>{w.recorded(w.dayName(record.sourceDay))}</strong><span>{w.minutes(recordedMinutes(record))}</span></p>
+      <ul>
+        {top.map(([category, minutes]) => (
+          <li key={category}>
+            <span className="sb-daysum__dot" style={{ background: categoryColor(category) }} />
+            <span>{localizedCategoryLabel(category as ActivityCategory, t)}</span>
+            <em>{w.minutes(Math.round(minutes))}</em>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+type StepStatus = "todo" | "done" | "now" | "failed";
+
+/** The three things a briefing reads and does, each marked as it goes. */
+function ReadSteps({ record, state, providerName }: { readonly record: BriefDay | null; readonly state: EmptyState; readonly providerName: string }) {
+  const w = useEmptyWords();
+  const statuses: readonly StepStatus[] = state === "running" ? ["done", "done", "now"]
+    : state === "error" ? ["done", "done", "failed"]
+      : state === "quiet" ? ["done", "done", "done"]
+        : ["todo", "todo", "todo"];
+  const steps = [
+    { label: w.readRecord(w.dayName(record?.sourceDay ?? "")), detail: record ? w.minutes(recordedMinutes(record)) : null },
+    { label: w.readThreads, detail: state !== "none" && record ? w.threads(record.threadCount) : null },
+    { label: w.sortOut(providerName), detail: null },
+  ];
+  return (
+    <ol className="sb-steps">
+      {steps.map((step, index) => (
+        <li key={index} data-status={statuses[index]}>
+          <span className="sb-steps__mark" aria-hidden="true">
+            {statuses[index] === "now" ? <span className="action-label__spinner" /> : statuses[index] === "done" ? <CheckMark /> : statuses[index] === "failed" ? "!" : null}
+          </span>
+          <span className="sb-steps__label">{step.label}</span>
+          {step.detail ? <em>{step.detail}</em> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function CheckMark() {
+  return <svg viewBox="0 0 24 24" width={12} height={12} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
+}
+
+/** The actions line of a morning without a list: making sits where making again does. */
+function EmptyFoot({ state, disabled, onMake, note }: { readonly state: EmptyState; readonly disabled: boolean; readonly onMake: () => void; readonly note: string | null }) {
+  const { t } = useLocalization();
+  const s = useStandupCopy();
+  const w = useEmptyWords();
+  if (state === "unavailable") return null;
+  const label = state === "running" ? w.making : state === "error" ? t("brief.retry") : state === "quiet" ? s.remake : t("brief.day.make");
+  return (
+    <footer className="sb-foot">
+      <div className="sb-foot__actions">
+        <button type="button" className={FOOT_CLASS + " sb-remake"} data-busy={state === "running" || undefined} data-lead={state === "none" || undefined} disabled={disabled || state === "running"} onClick={onMake}>
+          {state === "running" ? <span className="action-label__spinner" aria-hidden="true" /> : <RemakeGlyph />}
+          <span>{label}</span>
+        </button>
+      </div>
+      {note ? <p className="sb-note" role="alert">{note}</p> : null}
+    </footer>
+  );
+}
+
+/**
+ * Third round: the state takes the place the first piece of work will have, as a card of the same
+ * size and border, so making it only fills the card in.
+ */
+function SlotCard({ state, title, body, action, children, lead }: {
+  readonly state: EmptyState;
+  readonly title: string;
+  readonly body: string | null;
+  readonly action: ReactNode;
+  readonly children?: ReactNode;
+  /** The CLI that makes the list, in the place a row's app icon has. */
+  readonly lead?: ReactNode;
+}) {
+  return (
+    <div className="sb-slot" data-state={state} data-lead={lead ? true : undefined} role={state === "error" ? "alert" : "status"}>
+      {lead ? <span className="sb-slot__lead">{lead}</span> : null}
+      <strong className="sb-slot__title">{title}</strong>
+      {body ? <p className="sb-slot__body">{body}</p> : null}
+      {children}
+      {action ? <div className="sb-slot__action">{action}</div> : null}
+    </div>
+  );
+}
+
+/** The day's record in one line over its ribbon: its time, and the kinds of work that took most of it. */
+function DayLegend({ record }: { readonly record: BriefDay }) {
+  const { t } = useLocalization();
+  const w = useEmptyWords();
+  const byCategory = new Map<string, number>();
+  for (const run of record.dayRuns ?? []) byCategory.set(run.category, (byCategory.get(run.category) ?? 0) + Math.max(0, run.to - run.from));
+  const top = [...byCategory.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2);
+  return (
+    <p className="sb-legend">
+      <strong>{w.minutes(recordedMinutes(record))}</strong>
+      {top.map(([category, minutes]) => (
+        <span key={category}><i style={{ background: categoryColor(category) }} />{localizedCategoryLabel(category as ActivityCategory, t)} {w.minutes(Math.round(minutes))}</span>
+      ))}
+    </p>
+  );
+}
+
 function RecordRibbon({ record }: { readonly record: BriefDay }) {
   const [boxRef, boxHeight] = useHeight(true);
   return (
@@ -507,7 +680,7 @@ function RecordRibbon({ record }: { readonly record: BriefDay }) {
  * A morning with no standup to show, under the same header: today's while it is made or when it
  * could not be, and an earlier one's, which can be made from that morning's records.
  */
-export function StandupEmptyDay({ day, controller }: { readonly day: string; readonly controller: MorningBriefController }) {
+export function StandupEmptyDay({ day, controller, icons = {} }: { readonly day: string; readonly controller: MorningBriefController; readonly icons?: AppIconLookup }) {
   const { effectiveLanguage, t } = useLocalization();
   const s = useStandupCopy();
   const extra = effectiveLanguage === "ko" ? EMPTY_EXTRA.ko : EMPTY_EXTRA.en;
@@ -570,6 +743,130 @@ export function StandupEmptyDay({ day, controller }: { readonly day: string; rea
           <div className="sb-emptycard__art" data-running={state === "running" || undefined}><PreviewArt /></div>
           {words}
           {action}
+        </div>
+      </div>
+    );
+  }
+  // Fourth round, the three together: the card leads with the CLI that makes the list, marks what
+  // it reads while making, and the day's record sits in one line over its ribbon, as it does once made.
+  if (look === "best") {
+    const w4 = EMPTY_WORDS[effectiveLanguage === "ko" ? "ko" : "en"];
+    const hasRuns = record !== null && (record.dayRuns?.length ?? 0) > 0;
+    const app = controller.provider === "claude" ? "Claude" : icons.Codex ? "Codex" : "ChatGPT";
+    const lead = <span className="mb-app sb-lead" data-size="sm"><AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" /></span>;
+    const right4 = state === "running"
+      ? (
+        <>
+          <SlotCard state={state} title={c.making} body={null} action={null} lead={lead}>
+            <ReadSteps record={record} state={state} providerName={providerName} />
+          </SlotCard>
+          <GhostRows still={false} count={3} />
+        </>
+      )
+      : <SlotCard state={state} lead={lead} title={state === "none" ? w4.title : title} body={state === "none" ? w4.body : body} action={state === "none" ? makeButton(true) : state === "error" ? makeButton(false, t("brief.retry")) : null} />;
+    return (
+      <div className="mb-drawer mb-list sb sb--split sb--empty" data-fit="fillRight" data-today="firstNext" data-state={state} data-look={look}>
+        <StandupHeader morning={day} />
+        <div className="sb-split">
+          <section className="sb-pane sb-pane--yesterday">
+            <h3 className="sb-pane__title">{s.yesterday}</h3>
+            {hasRuns && record ? <DayLegend record={record} /> : null}
+            {hasRuns && record ? <RecordRibbon record={record} /> : record ? <Empty>{extra.noRecord}</Empty> : <GhostRibbon still={state !== "running"} />}
+          </section>
+          <section className="sb-pane sb-pane--today">
+            <h3 className="sb-pane__title">{s.today}</h3>
+            <section className="sb-section">{right4}</section>
+          </section>
+        </div>
+      </div>
+    );
+  }
+  // Third round: the state as the first piece of work's card. slotSteps marks what is read while it
+  // is made; slotLegend adds the day's record in one line over its ribbon.
+  if (look === "slot" || look === "slotSteps" || look === "slotLegend") {
+    const w3 = EMPTY_WORDS[effectiveLanguage === "ko" ? "ko" : "en"];
+    const hasRuns = record !== null && (record.dayRuns?.length ?? 0) > 0;
+    const left3 = hasRuns && record ? <RecordRibbon record={record} /> : record ? <Empty>{extra.noRecord}</Empty> : <GhostRibbon still={state !== "running"} />;
+    let right3: ReactNode;
+    if (state === "running" && look !== "slotSteps") {
+      right3 = <GhostList still={false} />;
+    } else if (state === "running") {
+      right3 = (
+        <>
+          <SlotCard state={state} title={c.making} body={null} action={null}>
+            <ReadSteps record={record} state={state} providerName={providerName} />
+          </SlotCard>
+          <GhostRows still={false} count={3} />
+        </>
+      );
+    } else {
+      const slotTitle = state === "none" ? w3.title : title;
+      const slotBody = state === "none" ? w3.body : body;
+      const slotAction = state === "none" ? makeButton(true) : state === "error" ? makeButton(false, t("brief.retry")) : null;
+      right3 = <SlotCard state={state} title={slotTitle} body={slotBody} action={slotAction} />;
+    }
+    return (
+      <div className="mb-drawer mb-list sb sb--split sb--empty" data-fit="fillRight" data-today="firstNext" data-state={state} data-look={look}>
+        <StandupHeader morning={day} />
+        <div className="sb-split">
+          <section className="sb-pane sb-pane--yesterday">
+            <h3 className="sb-pane__title">{s.yesterday}</h3>
+            {look === "slotLegend" && hasRuns && record ? <DayLegend record={record} /> : null}
+            {left3}
+          </section>
+          <section className="sb-pane sb-pane--today">
+            <h3 className="sb-pane__title">{s.today}</h3>
+            <section className="sb-section">{right3}</section>
+          </section>
+        </div>
+      </div>
+    );
+  }
+  // Second round, all on record's two panes with making in the actions line: foot keeps the words
+  // where the list goes and shows the list's own shape while made; summary puts the day's record
+  // first; steps shows what the briefing reads and marks each as it goes.
+  if (look === "foot" || look === "summary" || look === "steps") {
+    const w2 = EMPTY_WORDS[effectiveLanguage === "ko" ? "ko" : "en"];
+    const noneWords = (
+      <>
+        <p className="sb-emptyday__title">{w2.title}</p>
+        <p className="sb-emptyday__body">{look === "summary" ? w2.summaryNote : w2.body}</p>
+      </>
+    );
+    const stateWords = state === "none" ? noneWords : words;
+    const left2 = record && (record.dayRuns?.length ?? 0) > 0 ? <RecordRibbon record={record} /> : record ? <Empty>{extra.noRecord}</Empty> : <GhostRibbon still={state !== "running"} />;
+    let right2: ReactNode;
+    if (look === "foot") {
+      right2 = state === "running" ? <GhostList still={false} /> : <div className="sb-panestate" role={role}>{stateWords}</div>;
+    } else if (look === "summary") {
+      right2 = (
+        <>
+          {record ? <DaySummary record={record} /> : null}
+          {state === "running" ? <GhostList still={false} /> : <div className="sb-panestate" role={role}>{stateWords}</div>}
+        </>
+      );
+    } else {
+      right2 = (
+        <div className="sb-panestate" role={role}>
+          {state === "none" ? <p className="sb-emptyday__title">{w2.title}</p> : state === "quiet" || state === "unavailable" ? words : null}
+          {state !== "unavailable" ? <ReadSteps record={record} state={state} providerName={providerName} /> : null}
+          {state === "error" ? <p className="sb-emptyday__body">{body}</p> : null}
+        </div>
+      );
+    }
+    return (
+      <div className="mb-drawer mb-list sb sb--split sb--empty" data-fit="fillRight" data-today="firstNext" data-state={state} data-look={look}>
+        <StandupHeader morning={day} />
+        <div className="sb-split">
+          <section className="sb-pane sb-pane--yesterday">
+            <h3 className="sb-pane__title">{s.yesterday}</h3>
+            {left2}
+          </section>
+          <section className="sb-pane sb-pane--today">
+            <h3 className="sb-pane__title">{s.today}</h3>
+            <section className="sb-section">{right2}</section>
+            <EmptyFoot state={state} disabled={!controller.available || busy} onMake={makeIt} note={null} />
+          </section>
         </div>
       </div>
     );

@@ -143,7 +143,7 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
           <BriefDayNavContext.Provider value={nav}>
             {standup
               ? <BriefStandupView brief={standup} controller={controller} icons={appIcons} />
-              : <StandupEmptyDay day={day} controller={controller} />}
+              : <StandupEmptyDay day={day} controller={controller} icons={appIcons} />}
           </BriefDayNavContext.Provider>
         )}
       </section>
