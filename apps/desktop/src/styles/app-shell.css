@@ -41,25 +41,25 @@
   /* With no title band the controls line up with the traffic lights, whose
      centre sits 17px below the window top (trafficLightPosition y 19). */
   --window-control-center-y: 17px;
-  --window-control-size: 20px;
-  --window-control-gap: 2px;
+  /* One 24px target for everything in the title row. */
+  --window-control-size: 24px;
   --sidebar-expanded-width: 11.5rem;
   /* The real traffic lights span x 10-70 (14px circles 23px apart), wider
      than the 12px/20px lights the layout was tuned with. The rail keeps the
-     tuned 10px between the lights and the content panel, and the open
-     sidebar's toggle the tuned 8px after them. */
+     tuned 10px between the lights and the content panel. */
   --sidebar-collapsed-width: 5rem;
   --sidebar-collapsed-chip-size: 32px;
   --sidebar-collapsed-chip-gap: 4px;
   --sidebar-collapsed-chip-radius: 9px;
-  --window-sidebar-toggle-expanded-left: 78px;
-  --window-nav-expanded-left: calc(
-    var(--sidebar-expanded-width) - 7.5px - var(--window-control-size) * 2 - var(--window-control-gap)
-  );
-  /* Center the three controls on the collapsed rail below the traffic lights. */
-  --window-rail-controls-x: calc(
-    (var(--sidebar-collapsed-width) - var(--window-control-size) * 3 - var(--window-control-gap) * 2) / 2
-  );
+  /* Open, the row reads traffic lights, update, then the sidebar toggle.
+     The update starts 10px after the green light; the toggle's glyph ends
+     10px from the sidebar's edge, as the red light starts 10px from the
+     window's. */
+  --window-title-update-left: 80px;
+  --window-sidebar-toggle-expanded-left: calc(var(--sidebar-expanded-width) - 6px - var(--window-control-size));
+  /* Collapsed, the row under the traffic lights holds the toggle on the
+     rail's centre, or the update chip and the toggle as a centred pair. */
+  --window-rail-pair-gap: 4px;
   --window-rail-controls-top: calc(var(--window-chrome-height) + 24px - var(--window-control-size) / 2);
 }
 
@@ -89,6 +89,11 @@
 /* Keep the top edge draggable when the content starts beside the controls. */
 .app-shell--sidebar-only .window-chrome {
   height: calc(var(--shell-top-inset) + 12px);
+  --window-rail-toggle-x: calc((var(--sidebar-collapsed-width) - var(--window-control-size)) / 2);
+}
+
+.app-shell--sidebar-only .window-chrome--has-update {
+  --window-rail-toggle-x: calc((var(--sidebar-collapsed-width) + var(--window-rail-pair-gap)) / 2);
 }
 
 .window-nav-controls {
@@ -107,11 +112,6 @@
 
 .app-shell:not(.app-shell--sidebar-collapsed) .window-nav-controls {
   left: var(--window-nav-expanded-left);
-}
-
-.app-shell--sidebar-only.app-shell--sidebar-collapsed .window-nav-controls {
-  left: calc(var(--window-rail-controls-x) + var(--window-control-size) + var(--window-control-gap));
-  top: var(--window-rail-controls-top);
 }
 
 .window-sidebar-toggle {
@@ -139,7 +139,7 @@
 }
 
 .app-shell--sidebar-only .window-sidebar-toggle--chrome {
-  left: var(--window-rail-controls-x);
+  left: var(--window-rail-toggle-x);
 }
 
 .app-shell--sidebar-only.app-shell--sidebar-collapsed .window-sidebar-toggle--chrome {
@@ -147,9 +147,8 @@
 }
 
 .app-shell--sidebar-only:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle--chrome {
-  /* Right after the traffic lights, as in Codex; back/forward take the
-     sidebar's right edge (--window-nav-expanded-left). */
-  --window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-controls-x));
+  /* At the sidebar's right edge, where the update ends the row. */
+  --window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-toggle-x));
 }
 
 .window-sidebar-toggle:hover {
@@ -168,6 +167,145 @@
 .window-sidebar-toggle svg {
   width: 14px;
   height: 14px;
+}
+
+/* The title row's sidebar toggle (macOS without a title band): a 24px
+   target around the 16px sidebar glyph, muted like the menu icons until
+   hovered. The press shrinks the glyph, since the button's own transform
+   carries its slide between the open row and the rail. */
+.window-sidebar-toggle--title-row {
+  border-radius: var(--radius-sm);
+  color: color-mix(in srgb, var(--window-chrome-icon) 76%, transparent);
+}
+
+.window-sidebar-toggle--title-row:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--window-chrome-icon-hover);
+}
+
+.window-sidebar-toggle--title-row:active {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+}
+
+.window-sidebar-toggle--title-row svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 120ms ease-out;
+}
+
+.window-sidebar-toggle--title-row:active svg {
+  transform: scale(0.9);
+}
+
+/* An available update waits in the same row, right after the traffic
+   lights: the action's word on a light wash of the accent, the one coloured
+   thing in the window's chrome. On the collapsed rail it folds to a 24px
+   chip beside the toggle, as it does when the language's word is wider than
+   the gap before the toggle (WindowTitleUpdate.tsx); the version,
+   percentage and time left stay in its tooltip. It does not slide between
+   the two places, which would cross the traffic lights: it fades in at the
+   new one as the sidebar settles (App.tsx keys it by the fold). */
+.window-title-update {
+  /* The pill is a touch shorter than the 24px targets beside it (about 1.6
+     times the 14px lights); an even height keeps its edges on whole pixels
+     on 1x displays. The chip keeps the full target. */
+  --window-title-update-height: 22px;
+  --window-title-update-padding-x: 10px;
+  position: fixed;
+  z-index: 31;
+  left: var(--window-title-update-left);
+  top: calc(var(--window-control-center-y) - var(--window-title-update-height) / 2);
+  max-width: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-title-update-left) - 8px);
+  display: flex;
+  animation: window-title-update-in var(--sidebar-fade-duration) var(--ease-out-quart) calc(var(--sidebar-duration) - var(--sidebar-fade-duration)) both;
+}
+
+@keyframes window-title-update-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.window-title-update[data-icon-only] {
+  --window-title-update-height: var(--window-control-size);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .window-title-update {
+    animation: none;
+  }
+}
+
+.window-title-update .topbar-update-button {
+  height: var(--window-title-update-height);
+  padding: 0 var(--window-title-update-padding-x);
+  gap: 0;
+  border: 0;
+  border-radius: calc(var(--window-title-update-height) / 2);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: var(--type-control-size);
+  font-weight: 600;
+  transition:
+    background var(--transition-fast),
+    opacity var(--transition-fast),
+    transform 120ms ease-out;
+}
+
+.window-title-update .topbar-update-button:hover:not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--accent-soft) 86%, var(--accent));
+  color: var(--accent-strong);
+}
+
+.window-title-update .topbar-update-button:active:not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--accent-soft) 78%, var(--accent));
+  transform: scale(0.96);
+}
+
+.window-title-update .topbar-update-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* A measured download fills the pill; the fill is the busy signal, so the
+   pill keeps full strength instead of dimming behind it. */
+.window-title-update .topbar-update-button--progress[aria-disabled="true"] {
+  opacity: 1;
+}
+
+.window-title-update .topbar-update-button--progress::before {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.window-title-update .topbar-update-button svg {
+  display: none;
+}
+
+.app-shell--sidebar-collapsed .window-title-update {
+  left: calc(var(--window-rail-toggle-x) - var(--window-rail-pair-gap) - var(--window-control-size));
+  top: var(--window-rail-controls-top);
+}
+
+.window-title-update[data-icon-only] .topbar-update-button {
+  width: var(--window-title-update-height);
+  justify-content: center;
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
+.window-title-update[data-icon-only] .topbar-update-button svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.5;
+}
+
+/* Hidden but laid out, so the word's width is still known. */
+.window-title-update[data-icon-only] .topbar-update-button__label {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* The sidebar's right edge is the content panel's left edge. Dragging or
@@ -414,8 +552,8 @@
 }
 
 /* macOS window status, just above the account row. With no title band, the
-   focus timer, update and AI connection live here (unless the corner AI
-   notice beta speaks for AI failures instead). */
+   focus timer and AI connection live here (unless the corner AI notice beta
+   speaks for AI failures instead); the update sits beside the traffic lights. */
 .sidebar-status {
   display: flex;
   flex-direction: column;
@@ -423,7 +561,6 @@
   min-width: 0;
 }
 
-.sidebar-status > .topbar-update-button,
 .sidebar-status > .fs-titlebar {
   align-self: stretch;
   justify-content: center;
@@ -550,6 +687,75 @@
 
 .sidebar--collapsed .sidebar-status .ai-connection-status__dot {
   margin: 0;
+}
+
+/* Collapsed, the focus timer is laid out like a rail row: its ring on a chip
+   where the menu icons sit and the time left under it where their names sit.
+   The open chip ("3/4 · 7:23" beside the ring) is wider than the rail, and
+   the rail's foot is only as wide as the account chip, so the status takes
+   the rail's width as the menu rows do. The round and the end time are in
+   the panel the timer opens. */
+.app-shell--sidebar-only .sidebar--collapsed .sidebar-status {
+  width: calc(100% + var(--sidebar-collapsed-gutter) * 2 - 8px);
+  margin-inline: calc(4px - var(--sidebar-collapsed-gutter));
+}
+
+.sidebar--collapsed .sidebar-status > .fs-titlebar {
+  align-self: center;
+  overflow: visible;
+}
+
+.sidebar--collapsed .sidebar-status > .fs-titlebar .fs-titlebar__button {
+  flex-direction: column;
+  gap: 5px;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  padding: 0 0 2px;
+  background: transparent;
+}
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__ring {
+  width: var(--sidebar-collapsed-chip-size);
+  height: var(--sidebar-collapsed-chip-size);
+  border-radius: var(--sidebar-collapsed-chip-radius);
+  background: var(--accent-soft);
+  transition: background var(--transition-fast);
+}
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__button:is(:hover, [aria-expanded="true"]) .fs-titlebar__ring {
+  background: color-mix(in srgb, var(--accent-soft) 80%, var(--accent));
+}
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__button.is-break .fs-titlebar__ring {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__button.is-break:is(:hover, [aria-expanded="true"]) .fs-titlebar__ring {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+}
+
+.sidebar--collapsed .sidebar-status .fs-ring {
+  width: 18px;
+  height: 18px;
+}
+
+.sidebar--collapsed .sidebar-status .fs-ring circle {
+  vector-effect: non-scaling-stroke;
+}
+
+.sidebar--collapsed .sidebar-status :is(.fs-titlebar__state, .fs-titlebar__separator) {
+  display: none;
+}
+
+.sidebar--collapsed .sidebar-status .fs-titlebar__time {
+  font-size: var(--type-rail-label-size);
+  line-height: 1.2;
+}
+
+/* Folding, the time fades in with the menu names once the rail is narrow. */
+.app-shell--sidebar-only .sidebar[data-rail-motion="closing"].sidebar--collapsed .sidebar-status .fs-titlebar__time {
+  animation: rail-names-fold 200ms ease-out 140ms both;
 }
 
 @keyframes sidebar-status-in {
@@ -739,7 +945,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-shell--sidebar-only .sidebar[data-rail-motion] :is(.nav-label, .nav-item > span) {
+  .app-shell--sidebar-only .sidebar[data-rail-motion] :is(.nav-label, .nav-item > span, .sidebar-status .fs-titlebar__time) {
     animation: none;
   }
 }

@@ -3,6 +3,7 @@ import { useProLooks } from "../pro-looks/useProLooksController";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
 import { PetModeCat } from "../pet-mode/PetModeCat";
+import { usePetAccessory } from "../pet-mode/petAccessories";
 import { getPetModeCoatSpec, type PetModeCoat, type PetModeSize } from "../pet-mode/petModeData";
 import "../pet-mode/petMode.css";
 import { localizedPetCoatLabel } from "./PetCoatPicker";
@@ -16,6 +17,9 @@ export function PetSettingsPreview({ enabled, coat, size }: {
   const [happy, setHappy] = useState(false);
   const wasEnabled = useRef(enabled);
   const looks = useProLooks();
+  const [{ shown: wornAccessory }] = usePetAccessory();
+  // A locked item being tried on shows here and on the desktop, unsaved.
+  const accessory = looks?.preview?.kind === "accessory" ? looks.preview.id : wornAccessory;
   const shownCoat = looks?.preview?.kind === "coat" ? looks.preview.id : coat;
   const spec = getPetModeCoatSpec(shownCoat);
   const previewLabel = t(enabled ? "settings.pet.preview" : "settings.pet.previewOff", {
@@ -49,7 +53,7 @@ export function PetSettingsPreview({ enabled, coat, size }: {
       } as CSSProperties}>
         <div className="pet-settings-preview__cat">
           <PetModeCat coat={shownCoat} phase={enabled && happy ? "happy" : "idle"} facing="right" pawFrame={0}
-            publishHitRegion={false} decorative />
+            publishHitRegion={false} decorative accessory={accessory} />
         </div>
       </div>
       <span className="pet-settings-preview__caption">{previewLabel}</span>

@@ -166,6 +166,7 @@ type WeekDashboardRenderOverrides = {
   readonly onDeleteActivity?: (segmentIds: readonly string[]) => Promise<void>;
   readonly onEditCategories?: (target: { readonly group: string; readonly key?: string }) => void;
   readonly revealSegmentId?: string | null;
+  readonly selectRevealedProjectRecord?: boolean;
   readonly onRevealSettled?: () => void;
 };
 
@@ -737,6 +738,27 @@ describe("WeekDashboard activity inspector", () => {
     expect(screen.getByRole("dialog", { name: "Design review" })).toBeTruthy();
     expect(document.querySelector(".week-v2-calendar__event.is-inspected")?.getAttribute("data-event-id")).toBe("event-grouped");
     expect(onRevealSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a project record selected after the navigation request is acknowledged", () => {
+    const onRevealSettled = vi.fn();
+    const options: WeekDashboardRenderOverrides = {
+      calendarEvents: groupedEvents,
+      activityActionsEnabled: true,
+      projectOptions: [{ id: "atlas", name: "Atlas", color: "#557750" }],
+      projectBySegmentId: new Map([["week-drift-browser", "atlas"]]),
+      onSaveActivityValues: vi.fn(),
+      onRevealSettled,
+    };
+    const { rerender } = renderWeekDashboard({
+      ...options, revealSegmentId: "week-drift-browser", selectRevealedProjectRecord: true,
+    });
+
+    expect(onRevealSettled).toHaveBeenCalledTimes(1);
+    rerender(weekDashboardElement(options));
+    const card = within(screen.getByRole("dialog", { name: "Design review" }));
+    expect(card.getByRole<HTMLSelectElement>("combobox", { name: "Choose an activity record" }).value).toBe("week-drift-browser");
+    expect(card.getByRole<HTMLSelectElement>("combobox", { name: "Project" }).value).toBe("atlas");
   });
 
   it("lets a record go quietly when the week never shows it", () => {
@@ -2470,6 +2492,48 @@ describe("WeekDashboard block work names", () => {
     render(weekDashboardElement({ calendarEvents: groupedEvents }));
     expect(document.querySelector(".week-v2-calendar__identity-strip")).not.toBeNull();
     expect(document.querySelector(".week-v2-calendar__event-work-label")).toBeNull();
+  });
+
+  it("draws a block waiting for its week's names like a named card, only for people who use names", () => {
+    const identities = [
+      { id: "code", label: "Visual Studio Code", appName: "Visual Studio Code", bundleId: null, browserName: null, siteDomain: null, siteTitle: null, seconds: 3000, firstStartMinute: 0 },
+      { id: "docs", label: "docs.example", appName: "Safari", bundleId: null, browserName: "Safari", siteDomain: "docs.example", siteTitle: null, seconds: 600, firstStartMinute: 10 },
+    ];
+    const waiting = makeWeekCalendarEvent({ id: "event-waiting", isGroupedCluster: true, identities,
+      sourceTimeRanges: [{ segmentId: "week-focus-code", startMs: Date.parse("2024-01-03T09:00:00"), endMs: Date.parse("2024-01-03T10:00:00") }] });
+    const waitingEvents = new Map<string, WeekCalendarEvent[]>([[day, [waiting]]]);
+    const loadingValue = (overrides: { namesLikely?: boolean; openWindows?: { startMs: number; endMs: number }[] } = {}) => ({
+      index: buildActivityLabelIndex([], new Map(weekSegments.map((segment) => [segment.id, segment]))),
+      editingEnabled: true, saveUserLabel: vi.fn(async () => undefined), resetUserLabel: vi.fn(async () => undefined),
+      loading: true, namesLikely: true, ...overrides,
+    });
+    const renderWaiting = (value: ReturnType<typeof loadingValue>) => render(
+      <ActivityLabelsContext.Provider value={value}>
+        {weekDashboardElement({ calendarEvents: waitingEvents })}
+      </ActivityLabelsContext.Provider>,
+    );
+
+    const first = renderWaiting(loadingValue());
+    let block = document.querySelector(".week-v2-calendar__event")!;
+    expect(block.classList.contains("week-v2-calendar__event--named")).toBe(true);
+    expect(block.querySelector(".week-v2-calendar__identity-strip")).toBeNull();
+    expect(block.querySelectorAll(".week-v2-calendar__event-work-icon")).toHaveLength(1);
+    expect(block.querySelector(".week-v2-calendar__event-work-label")?.firstElementChild?.classList.contains("week-v2-calendar__event-work-icon")).toBe(true);
+    expect(block.querySelector(".week-v2-calendar__event-time")).toBeNull();
+    first.unmount();
+
+    // Someone whose last read had no names keeps the app strip.
+    const withoutNames = renderWaiting(loadingValue({ namesLikely: false }));
+    block = document.querySelector(".week-v2-calendar__event")!;
+    expect(block.querySelector(".week-v2-calendar__identity-strip")).not.toBeNull();
+    expect(block.querySelector(".week-v2-calendar__event-work-icon")).toBeNull();
+    withoutNames.unmount();
+
+    // A block in a window still open will stay unnamed, so it keeps its strip too.
+    renderWaiting(loadingValue({ openWindows: [{ startMs: Date.parse("2024-01-03T09:30:00"), endMs: Date.parse("2024-01-03T10:00:00") }] }));
+    block = document.querySelector(".week-v2-calendar__event")!;
+    expect(block.querySelector(".week-v2-calendar__identity-strip")).not.toBeNull();
+    expect(block.querySelector(".week-v2-calendar__event-work-icon")).toBeNull();
   });
 
   function openPinnedCard() {

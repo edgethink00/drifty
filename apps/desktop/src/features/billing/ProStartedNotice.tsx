@@ -27,7 +27,10 @@ export function ProStartedNotice({ onDismiss, look = null }: ProStartedNoticePro
       title={t("billing.proStarted.title")}
       ariaLabel={t("billing.proStarted.aria")}
       detail={look
-        ? t(look.kind === "icon" ? "billing.proStarted.lookIconDetail" : look.kind === "accent" ? "billing.proStarted.lookAccentDetail" : "billing.proStarted.lookCoatDetail", { name: localizedProLookLabel(look, t) })
+        ? t(look.kind === "icon" ? "billing.proStarted.lookIconDetail"
+          : look.kind === "accent" ? "billing.proStarted.lookAccentDetail"
+            : look.kind === "accessory" ? "billing.proStarted.lookAccessoryDetail"
+              : "billing.proStarted.lookCoatDetail", { name: localizedProLookLabel(look, t) })
         : t("billing.proStarted.detail")}
       floating={notice}
       timerLabel={t("billing.proStarted.timerAria")}

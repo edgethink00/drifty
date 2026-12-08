@@ -8,6 +8,7 @@ import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import { buildPhoneFlowCells } from "../phone-time/phoneFlowCells";
 import { buildWeekCalendarEvents } from "./weekCalendar";
 import { arrangeWeekCardBlocks } from "./weekCardBlocks";
+import * as weekDashboardModel from "./weekDashboardModel";
 import { buildWeekTimelineEvents } from "./weekTimelineEvents";
 import { YourDayCardLane } from "./YourDayCardLane";
 
@@ -87,8 +88,10 @@ describe("Your Day uses the Week task ranges", () => {
     const { container } = setup([["Review checkout", "09:00", "09:50"], ["Quick check", "09:50", "10:20"], ["Review figures", "10:20", "11:00"]]);
     expect(container.querySelector(".your-day-run-card")).toBeNull();
   });
-  it("keeps two tasks that share one record, with the same event IDs and open times as Week", () => {
+  it("reuses the two Week tasks that share one record, with the same event IDs and open times", () => {
+    const rebuild = vi.spyOn(weekDashboardModel, "buildWeekDashboardDayModel");
     const { container, week, onOpenMinute } = setup([["Review checkout", "09:00", "09:31"], ["Review figures", "09:31", "11:00"]]);
+    expect(rebuild).not.toHaveBeenCalled();
     const cards = [...container.querySelectorAll<HTMLButtonElement>(".your-day-anchored-card")];
     expect(cards.map(c => c.dataset.eventId)).toEqual(week.map(e => e.id));
     expect(cards).toHaveLength(2);

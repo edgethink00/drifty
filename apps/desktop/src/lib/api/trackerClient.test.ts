@@ -431,6 +431,18 @@ describe("trackerClient", () => {
     await expect(trackerClient.applySyncedDefinition(input)).rejects.toThrow("did not acknowledge");
   });
 
+  it("sends the reversible record operation through the existing native assignment command", async () => {
+    const { trackerClient } = await import("./trackerClient");
+    const correction = { action: "apply" as const, segmentId: "17", projectId: "atlas" };
+    const undo = { segmentId: "17", projectId: "atlas", assignedAt: "2026-10-20T00:00:00.000001+00:00", previous: null };
+    invoke.mockResolvedValueOnce({ saved: 1, skippedManual: 0, undo });
+    await expect(trackerClient.correctProjectAssignment(correction)).resolves.toMatchObject({ undo });
+    expect(invoke).toHaveBeenLastCalledWith("tracker_save_project_assignments", { query: { correction } });
+    invoke.mockResolvedValueOnce({ saved: 1, skippedManual: 0 });
+    await expect(trackerClient.correctProjectAssignment({ action: "undo", undo })).resolves.toMatchObject({ saved: 1 });
+    expect(invoke).toHaveBeenLastCalledWith("tracker_save_project_assignments", { query: { correction: { action: "undo", undo } } });
+  });
+
   it("routes review edits to preview memory without invoking native commands", async () => {
     const { trackerClient } = await import("./trackerClient");
     const assignments = [{ segmentId: "preview-t1", projectId: "preview-project-drifty", source: "manual" as const }];
@@ -536,6 +548,19 @@ describe("trackerClient", () => {
         end: "2026-04-07T23:59:59",
       },
     });
+  });
+
+  it("sends snapshot hints only for an opt-in compact history read", async () => {
+    const { trackerClient } = await import("./trackerClient");
+    const query = { start: "2026-01-01T00:00:00", end: "2026-04-07T23:59:59" };
+    const reuse = { start: "2026-02-01T00:00:00", end: query.end, token: "snapshot" };
+    const reply = { rows: ["cached", { id: "older" }], token: "extended", revision: 4 };
+    invoke.mockResolvedValueOnce(reply).mockResolvedValueOnce([{ id: "legacy" }]);
+
+    await expect(trackerClient.getDashboardWeekTimelineSnapshot(query, reuse)).resolves.toEqual(reply);
+    expect(invoke).toHaveBeenNthCalledWith(1, "tracker_get_dashboard_week_timeline", { query, snapshot: { reuse } });
+    await expect(trackerClient.getDashboardWeekTimelineSnapshot(query)).resolves.toEqual([{ id: "legacy" }]);
+    expect(invoke).toHaveBeenNthCalledWith(2, "tracker_get_dashboard_week_timeline", { query, snapshot: {} });
   });
 
   it("invokes tracker_get_project_trend_timeline with the selected range", async () => {

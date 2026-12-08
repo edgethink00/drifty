@@ -12,6 +12,7 @@ import {
   type PetModeSize,
 } from "../pet-mode/petModeData";
 import { usePetPresenceMode, type PetPresenceMode } from "../pet-mode/petPresenceMode";
+import { PetAccessoryRow } from "./PetAccessoryPicker";
 import { clipPetName, normalizePetName, usePetName } from "../pet-mode/petName";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { TranslationKey } from "../localization/translations";
@@ -41,6 +42,7 @@ export function PetSettings({
   onCoatChange,
   size,
   onSizeChange,
+  accessoryNew = false,
 }: {
   readonly enabled: boolean;
   readonly onEnabledChange: (enabled: boolean) => void;
@@ -48,6 +50,8 @@ export function PetSettings({
   readonly onCoatChange: (coat: PetModeCoat) => void;
   readonly size: PetModeSize;
   readonly onSizeChange: (size: PetModeSize) => void;
+  /** Marks the Accessory row as new for this visit. */
+  readonly accessoryNew?: boolean;
 }) {
   const { t } = useLocalization();
   const [presenceMode, setPresenceMode] = usePetPresenceMode();
@@ -90,6 +94,7 @@ export function PetSettings({
       </div>
       {/* Keep appearance editable so the dormant preview can still be dressed. */}
       <PetCoatPicker value={coat} onChange={onCoatChange} />
+      <PetAccessoryRow isNew={accessoryNew} coat={coat} />
       <PetSizePicker value={size} onChange={onSizeChange} />
     </>
   );

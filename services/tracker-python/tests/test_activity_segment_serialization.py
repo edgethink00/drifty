@@ -407,6 +407,28 @@ class FetchRowDictsTests(unittest.TestCase):
         self.assertEqual(expected, [{"a": 1, "b": 2}])
         self.assertEqual(actual, expected)
 
+    def test_serializes_each_row_without_fetching_an_intermediate_list(self) -> None:
+        class Cursor(sqlite3.Cursor):
+            def fetchall(self):
+                raise AssertionError("serialized rows must be read from the cursor")
+
+        class Connection(sqlite3.Connection):
+            def cursor(self):
+                return super().cursor(factory=Cursor)
+
+        with closing(sqlite3.connect(":memory:", factory=Connection)) as connection:
+            connection.row_factory = sqlite3.Row
+            for query in (
+                "SELECT 1 AS a, 2 AS b UNION ALL SELECT 4, 5",
+                "SELECT 1 AS a, 2 AS b, 3 AS a UNION ALL SELECT 4, 5, 6",
+            ):
+                with self.subTest(query=query):
+                    actual = fetch_row_dicts(
+                        connection, query, (), serialize=lambda row: {"total": row["a"] + row["b"]},
+                    )
+                    self.assertEqual(actual, [{"total": 3}, {"total": 9}])
+            self.assertIsInstance(connection.execute("SELECT 1").fetchone(), sqlite3.Row)
+
 
 
 if __name__ == "__main__":

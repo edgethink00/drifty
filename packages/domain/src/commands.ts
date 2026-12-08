@@ -5,6 +5,18 @@ import type { ProjectPassWindowSegmentOverlap } from "./projectPassWindow";
 import type { ActivityBlockLabelRecord, ActivityBlockUserLabelInput } from "./activityBlockLabels";
 import type { ActivityTimelineWindowRecord, ActivityTimelineWindowSaveInput, ActivityTimelineWindowSaveResult } from "./activityTimelineCards";
 
+export type CompactHistoryReuseHint = {
+  readonly start: string;
+  readonly end: string;
+  readonly token: string;
+};
+
+export type CompactHistorySnapshotReply = {
+  readonly rows: Array<ActivitySegment | string>;
+  readonly token: string;
+  readonly revision: number;
+};
+
 export const trackerInvokeCommands = [
   "tracker_get_status",
   "tracker_start",
@@ -113,7 +125,10 @@ export type TrackerCommandMap = {
   tracker_get_compact_timeline: { args: { query: DateRangeQuery }; result: CompactTimelinePayload };
   tracker_get_timeline_page: { args: { query: TimelinePageQuery }; result: TimelinePage };
   tracker_search_timeline: { args: { query: TimelineSearchQuery }; result: TimelinePage };
-  tracker_get_dashboard_week_timeline: { args: { query: DateRangeQuery }; result: ActivitySegment[] };
+  tracker_get_dashboard_week_timeline: {
+    args: { query: DateRangeQuery; snapshot?: { reuse?: CompactHistoryReuseHint } };
+    result: ActivitySegment[] | CompactHistorySnapshotReply;
+  };
   tracker_get_project_trend_timeline: { args: { query: DateRangeQuery }; result: ActivitySegment[] };
   tracker_get_live_tail: { args: { query: LiveTailQuery }; result: TrackerLiveTail };
   tracker_get_current_snapshot: { args: undefined; result: CurrentActivitySnapshot | null };
@@ -182,7 +197,7 @@ export type TrackerCommandMap = {
     result: { deleted: number };
   };
   tracker_save_project_assignments: {
-    args: { query: { assignments: ProjectAssignmentRecord[] } };
+    args: { query: { assignments: ProjectAssignmentRecord[] } | { correction: ProjectAssignmentCorrection } };
     result: ProjectAssignmentsSaveResult;
   };
   tracker_get_project_assignments: { args: { query: TimelineQuery }; result: ProjectAssignmentRecord[] };
@@ -785,9 +800,21 @@ export interface ProjectWindowAssignmentRecord {
   stale?: boolean | null;
 }
 
+export interface ProjectAssignmentUndo {
+  segmentId: string;
+  projectId: string | null;
+  assignedAt: string;
+  previous: ProjectAssignmentRecord | null;
+}
+
+export type ProjectAssignmentCorrection =
+  | { action: "apply"; segmentId: string; projectId: string | null }
+  | { action: "undo"; undo: ProjectAssignmentUndo };
+
 export interface ProjectAssignmentsSaveResult {
   saved: number;
   skippedManual: number;
+  undo?: ProjectAssignmentUndo;
 }
 
 export interface TeamProject {
@@ -999,6 +1026,7 @@ export interface TrackerApi {
   getTimelinePage(query: TimelinePageQuery): Promise<TimelinePage>;
   searchTimeline(query: TimelineSearchQuery): Promise<TimelinePage>;
   getDashboardWeekTimeline(query: DateRangeQuery): Promise<ActivitySegment[]>;
+  getDashboardWeekTimelineSnapshot(query: DateRangeQuery, reuse?: CompactHistoryReuseHint): Promise<ActivitySegment[] | CompactHistorySnapshotReply>;
   /**
    * Slim multi-day segment view for the Projects tab trend chart: identity,
    * timing, and app/site labels only (attribution happens client-side against
@@ -1055,6 +1083,7 @@ export interface TrackerApi {
   saveProjectAnchors(projectId: string, anchors: ProjectAnchor[]): Promise<ProjectAnchor[]>;
   deleteProjectAnchor(projectId: string, kind: ProjectAnchorKind, value: string): Promise<{ deleted: number }>;
   saveProjectAssignments(assignments: ProjectAssignmentRecord[]): Promise<ProjectAssignmentsSaveResult>;
+  correctProjectAssignment(correction: ProjectAssignmentCorrection): Promise<ProjectAssignmentsSaveResult>;
   getProjectAssignments(query: TimelineQuery): Promise<ProjectAssignmentRecord[]>;
   saveProjectWindowAssignments(assignments: ProjectWindowAssignmentRecord[]): Promise<ProjectAssignmentsSaveResult>;
   getProjectWindowAssignments(query: TimelineQuery): Promise<ProjectWindowAssignmentRecord[]>;

@@ -29,12 +29,10 @@ type LogicalRange = {
 export type ActivityRefreshPlan = {
   readonly historyAnchorDay: string;
   readonly historyRecentTimelineRange: LogicalRange | null;
-  readonly historySummaryRange: LogicalRange;
   readonly historyTimelineRange: LogicalRange;
   readonly selectedDayRange: LogicalRange;
   readonly shouldLoadDashboardWeekHistory: boolean;
   readonly shouldLoadHistory: boolean;
-  readonly shouldLoadHistorySummaries: boolean;
 };
 
 export function buildActivityRefreshPlan({
@@ -51,9 +49,6 @@ export function buildActivityRefreshPlan({
   const trendsHistoryRange = shouldLoadTrendsHistory ? getInsightPeriodRange(day, trendsRange, startOfDayMinutes) : null;
   const historyAnchorDay = shouldLoadHistory && activeTab === "history" ? logicalTodayIsoDate(startOfDayMinutes) : day;
   const historyStartDay = trendsHistoryRange?.startDay ?? shiftIsoDate(historyAnchorDay, -HISTORY_ARCHIVE_LOOKBACK_DAYS);
-  const historySummaryRange = trendsHistoryRange
-    ? { start: trendsHistoryRange.start, end: trendsHistoryRange.end }
-    : getLogicalDayRange(historyStartDay, historyAnchorDay, startOfDayMinutes);
   const selectedWeekRange = getDashboardPeriodRange(historyAnchorDay, "Week", startOfDayMinutes, startOfWeek);
   const todayDay = logicalTodayIsoDate(startOfDayMinutes);
   const dashboardWeekHistoryEndDay = shouldLoadDashboardWeekHistory
@@ -78,7 +73,6 @@ export function buildActivityRefreshPlan({
       startOfDayMinutes,
     );
   const selectedDayRange = getLogicalDayRange(day, day, startOfDayMinutes);
-  const shouldLoadHistorySummaries = shouldLoadHistory && !shouldLoadDashboardWeekHistory;
   const historyRecentTimelineRange = shouldLoadHistory && activeTab === "history"
     ? getLogicalDayRange(shiftIsoDate(historyAnchorDay, -HISTORY_RECENT_LOOKBACK_DAYS), historyAnchorDay, startOfDayMinutes)
     : null;
@@ -86,11 +80,9 @@ export function buildActivityRefreshPlan({
   return {
     historyAnchorDay,
     historyRecentTimelineRange,
-    historySummaryRange,
     historyTimelineRange,
     selectedDayRange,
     shouldLoadDashboardWeekHistory,
     shouldLoadHistory,
-    shouldLoadHistorySummaries,
   };
 }

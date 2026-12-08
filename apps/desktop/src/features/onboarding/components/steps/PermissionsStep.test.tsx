@@ -18,14 +18,15 @@ afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.dispos
 
 const LEASE = "a9db1b29-80fb-4104-9272-46e0845a4774";
 function screenRecordingClient(apps: { id: string; name: string }[], { helperInstalled = true, generalCaptureSupported = false, granted = true, preGranted = false, configured = false } = {}) {
+  let screenRecordingGranted = preGranted;
   const invoke = vi.fn<ScreenContextInvoke>(async (command) => {
     if (command === "screen_context_revoke_account") return;
     if (command === "screen_context_bind_account") return { leaseId: LEASE, value: { mode: "local", expiresAtMs: Date.now() + 900_000 } };
     if (command === "screen_context_get_status") return { leaseId: LEASE, value: { preferences: { enabled: false, replayEnabled: false,
       visibleTextEnabled: false, ocrEnabled: false, allowedApps: [], intervalSeconds: 10 }, preferencesInvalid: false, captureEnabled: false,
-      helperInstalled, generalCaptureSupported, globalPaused: false, ocrSupported: true, supportedApps: apps, paused: false, running: false, preparing: false,
+      helperInstalled, generalCaptureSupported, screenRecordingGranted, globalPaused: false, ocrSupported: true, supportedApps: apps, paused: false, running: false, preparing: false,
       accepted: 0, dropped: 0, lastFailure: null, lastAcceptedAtMs: null } };
-    if (command === "screen_context_request_permission") return { leaseId: LEASE, value: { granted } };
+    if (command === "screen_context_request_permission") { screenRecordingGranted = granted; return { leaseId: LEASE, value: { granted } }; }
     if (command === "screen_context_permission_status") return { granted: preGranted };
     if (command === "screen_context_was_configured") return configured;
     throw new Error("unexpected onboarding command " + command);
@@ -155,26 +156,17 @@ describe("PermissionsStep screen recording", () => {
     return { ...view, choose };
   }
 
-  it("offers recording as an optional permission on macOS and only remembers the choice after the grant", async () => {
+  it("reflects the macOS permission without a separate recording choice", async () => {
     const { client, invoke } = screenRecordingClient(macApps);
-    const { choose, rerender } = renderStep(client, false);
+    const { choose } = renderStep(client, false);
     const allow = await recordingButton();
-    expect(screen.getByText("화면 기록")).toBeTruthy();
     expect(screen.getByText(/TextEdit · 미리보기 화면을 이 컴퓨터에 저장해/)).toBeTruthy();
     expect(screen.getByText("선택").className).toContain("ui-badge--outline");
     fireEvent.click(allow);
-    await waitFor(() => expect(choose).toHaveBeenCalledOnce());
-    // Onboarding never saves the setting itself; App turns it on once tracking starts.
-    expect(invoke.mock.calls.some(([command]) => command === "screen_context_configure")).toBe(false);
-    rerender(
-      <LocalizationTestProvider language="ko">
-        <ScreenRecordingOnboardingContext.Provider value={{ client, chosen: true, choose }}>
-          <PermissionsStep flow={permissionFlow(false)} />
-        </ScreenRecordingOnboardingContext.Provider>
-      </LocalizationTestProvider>,
-    );
-    expect(await within(recordingRow()).findByText("허용됨")).toBeTruthy();
+    expect(await screen.findByText("허용됨")).toBeTruthy();
     expect(within(recordingRow()).queryByRole("button")).toBeNull();
+    expect(choose).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.some(([command]) => command === "screen_context_configure")).toBe(false);
   });
 
   it("discloses the general scope before requesting permission when native capture supports it", async () => {
@@ -187,31 +179,13 @@ describe("PermissionsStep screen recording", () => {
     expect(invoke.mock.calls.some(([command]) => command === "screen_context_request_permission")).toBe(false);
   });
 
-  it("shows recording as on when macOS allowed it after this row's Allow and it was never set up", async () => {
-    window.localStorage.setItem("drifty.screenRecording.requested", "1");
-    const { client, invoke } = screenRecordingClient(macApps, { preGranted: true });
+  it.each([false, true])("shows a pre-existing macOS grant as allowed with configured=%s", async (configured) => {
+    const { client, invoke } = screenRecordingClient(macApps, { preGranted: true, configured });
     const { choose } = renderStep(client, false);
     expect(await screen.findByText("허용됨")).toBeTruthy();
     expect(within(recordingRow()).queryByRole("button")).toBeNull();
     expect(choose).not.toHaveBeenCalled();
-    expect(invoke.mock.calls.some(([command]) => command === "screen_context_configure")).toBe(false);
-    window.localStorage.clear();
-  });
-
-  it("offers Turn on without asking again when macOS allowed it before Drifty asked", async () => {
-    window.localStorage.clear();
-    const { client, invoke } = screenRecordingClient(macApps, { preGranted: true });
-    const { choose } = renderStep(client, false);
-    fireEvent.click(await recordingButton("켜기"));
-    expect(choose).toHaveBeenCalledOnce();
     expect(invoke.mock.calls.some(([command]) => command === "screen_context_request_permission")).toBe(false);
-    expect(invoke.mock.calls.some(([command]) => command === "screen_context_configure")).toBe(false);
-  });
-
-  it("offers Allow again when the permission is granted but recording was turned off before", async () => {
-    const { client } = screenRecordingClient(macApps, { preGranted: true, configured: true });
-    renderStep(client, false);
-    expect(await recordingButton()).toBeTruthy();
   });
 
   it("stays unchosen when macOS denies the permission and then opens System Settings", async () => {

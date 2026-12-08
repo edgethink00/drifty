@@ -9,6 +9,8 @@ import { resolveInitialDriftAlertsEnabled, resolveInitialExtremeNudgeEnabled } f
 import { automaticClosePausedStateLabel, copyFor } from "./petModeQuickControlsCopy";
 import { getNativePetQuickControlsState, triggerNativePetQuickControlsAction } from "./petModeBridge";
 import type { PetPresenceMode } from "./petPresenceMode";
+import { requestPetAccessoryTryOn, type PetAccessoryId, type PetAccessoryMenuState } from "./petAccessories";
+import { PET_ACCESSORY_MENU_LABEL_KEYS } from "./petAccessoryLabels";
 import type {
   PetQuickControlsAction,
   PetQuickControlsAutomaticCloseOverridePayload,
@@ -20,11 +22,15 @@ export type PetModeNativeMenuActions = {
   readonly onHideForOneHour: () => void;
   readonly onPresenceModeChange: (mode: PetPresenceMode) => void;
   readonly onTurnOffPet: () => void;
+  /** Puts the item on (an id) or takes it off (null). */
+  readonly onAccessoryChange?: (id: PetAccessoryId | null) => void;
 };
 
 export type PetModeNativeMenuState = {
   readonly language?: DisplayLanguage;
   readonly presenceMode?: PetPresenceMode;
+  /** What the cat wears and what can be put on right now. */
+  readonly accessory?: PetAccessoryMenuState | null;
 };
 
 export type PetModeAutomaticCloseMenuState = {
@@ -203,6 +209,33 @@ async function automaticCloseSubmenu(language: DisplayLanguage) {
   };
 }
 
+function accessorySubmenu(
+  language: DisplayLanguage,
+  { shown, available, locked = [] }: PetAccessoryMenuState,
+  onChange: (id: PetAccessoryId | null) => void,
+  onLockedPick: (id: PetAccessoryId) => void,
+) {
+  const name = (id: PetAccessoryId) => copyFor(language, PET_ACCESSORY_MENU_LABEL_KEYS[id]);
+  const current = shown ? name(shown) : copyFor(language, "settings.pet.accessoryNone");
+  return {
+    id: "pet-accessory",
+    text: `${copyFor(language, "settings.pet.accessory")} · ${current}`,
+    items: [
+      ...(shown ? [
+        { id: "pet-accessory-off", text: copyFor(language, "settings.pet.accessoryTakeOff"), action: () => onChange(null) },
+        { item: "Separator" as const },
+      ] : []),
+      ...available.filter((id) => id !== shown).map((id) => ({
+        id: `pet-accessory-${id}`,
+        // A Pro item the person cannot use yet says so, and opens its try-on in
+        // Settings instead of going on.
+        text: locked.includes(id) ? `${name(id)} · Pro` : name(id),
+        action: () => (locked.includes(id) ? onLockedPick(id) : onChange(id)),
+      })),
+    ],
+  };
+}
+
 /**
  * Present the operating system's context menu at the current pointer.
  *
@@ -222,6 +255,8 @@ export async function openNativePetModeMenu(
   const language = state.language ?? resolveInitialDisplayLanguage();
   const copy = petModeMenuCopy(language);
   const presenceMode = state.presenceMode ?? "always";
+  const accessory = state.accessory && actions.onAccessoryChange ? state.accessory : null;
+  const onAccessoryChange = actions.onAccessoryChange;
   return popupPetMenu([
     {
       id: "pet-open-dashboard",
@@ -233,6 +268,11 @@ export async function openNativePetModeMenu(
       text: copy.openSettings,
       action: actions.onOpenSettings,
     },
+    // Like Automatic close, the submenu title says what the cat wears now.
+    ...(accessory && onAccessoryChange ? [accessorySubmenu(language, accessory, onAccessoryChange, (id) => {
+      requestPetAccessoryTryOn(id);
+      actions.onOpenSettings();
+    })] : []),
     { item: "Separator" },
     await automaticCloseSubmenu(language),
     {

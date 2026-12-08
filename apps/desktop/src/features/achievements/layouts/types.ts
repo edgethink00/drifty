@@ -30,6 +30,16 @@ export type AchievementLayoutCardProps = {
   readonly showFirstLook: boolean;
   /** Give the card's title heading this id: the dialog is labelled by it. */
   readonly titleId: string;
+  /** Every achievement, earned or not, so the card can point at the next step up. */
+  readonly allItems?: readonly AchievementItem[];
+  /** The logical day today, so the day an achievement was earned can read as "Yesterday". */
+  readonly today?: string;
+  /** Open the day an achievement was earned; absent where the card cannot leave for it. */
+  readonly onOpenDay?: (day: string) => void;
+  /** The leading achievement's image was copied, saved or posted. */
+  readonly onShared?: () => void;
+  /** Turn the card into the share dialog for this achievement. */
+  readonly onShare?: (item: AchievementItem) => void;
   readonly onClose: () => void;
   readonly onView: () => void;
 };
@@ -37,6 +47,8 @@ export type AchievementLayoutCardProps = {
 export type AchievementLayout = {
   readonly Tab: ComponentType<AchievementLayoutTabProps>;
   readonly Card: ComponentType<AchievementLayoutCardProps>;
+  /** The share dialog the card turns into; the same dialog as sharing a day. */
+  readonly Share: ComponentType<{ readonly items: readonly AchievementItem[]; readonly initial?: number; readonly onClose: () => void; readonly onShared?: () => void }>;
   /** The shared modal-shell size; compact unless the card needs more room. */
   readonly dialogVariant?: "compact" | "standard" | "workspace" | "expressive";
 };

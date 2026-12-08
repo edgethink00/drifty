@@ -33,7 +33,7 @@ import { AppGlyph } from "../../components/AppGlyph";
 import { getViewportSafeAnchoredPosition, isAnchorOutsideViewport } from "../../components/anchoredCardPosition";
 import { SiteFavicon } from "../../components/SiteFavicon";
 import { CATEGORY_COLORS, PRODUCTIVITY_COLORS } from "../../lib/activityLabels";
-import { formatLocalizedCompactDurationFromSeconds, formatLocalizedDayLabel, formatLocalizedShortDurationFromSeconds } from "../../lib/formatting";
+import { formatLocalizedCompactDurationFromSeconds, formatLocalizedDayLabel, formatLocalizedShortDurationFromSeconds, formatLocalizedTimeLabel } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
 import { localizedCategoryLabel, localizedExcludedIdentityLabel, localizedProductivityLabel } from "../localization/activityTranslations";
 import type { DisplayLanguage } from "../localization/languagePreference";
@@ -73,7 +73,8 @@ export type ActivityInspectorSegmentValues = {
 export type ActivityInspectorSaveHandler = (
   field: ActivityInspectorAttribute,
   values: readonly ActivityInspectorSegmentValues[],
-) => Promise<void>;
+  options?: { readonly singleProjectRecord: true },
+) => Promise<void | (() => Promise<void>)>;
 
 export type ActivityInspectorProjectOption = {
   readonly id: string | null;
@@ -137,6 +138,7 @@ type WeekActivityInspectorProps = {
   readonly classificationOptions?: ClassificationOptions;
   readonly projectOptions?: readonly ActivityInspectorProjectOption[];
   readonly initialView?: ActivityInspectorView;
+  readonly initialProjectRecordId?: string | null;
   readonly regroupedBlockCount?: number;
   readonly onClose: (restoreFocus?: boolean) => void;
   readonly anchorRefreshing?: boolean;
@@ -195,6 +197,8 @@ type SavedDirectChange = {
   readonly changedSegmentIds: readonly string[];
   readonly nextValueLabel: string;
   readonly sourceChanged: boolean;
+  readonly recordScoped: boolean;
+  readonly restoreAssignment?: () => Promise<void>;
 };
 
 type PickerOption = {
@@ -1110,7 +1114,7 @@ function ActivityInspectorBody({
       {savedChange ? (
         <div className="week-activity-inspector__save-feedback" role="status">
           <span title={`${savedChange.fieldLabel}: ${savedChange.nextValueLabel}`}>
-            {savedChange.fieldLabel} · {savedChange.nextValueLabel} · {count > 1
+            {savedChange.fieldLabel} · {savedChange.nextValueLabel} · {!savedChange.recordScoped && count > 1
               ? t("dashboard.week.inspector.activitiesSaved", { count })
               : t("dashboard.week.inspector.saved")}
             {savedChange.sourceChanged ? ` · ${t("dashboard.week.inspector.manualClassification")}` : ""}
@@ -1327,6 +1331,7 @@ export function WeekActivityInspector({
   classificationOptions,
   projectOptions = [],
   initialView = "overview",
+  initialProjectRecordId = null,
   anchorRefreshing = false,
   regroupedBlockCount = 1,
   onClose,
@@ -1436,6 +1441,14 @@ export function WeekActivityInspector({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DescribedActionError | null>(null);
   const [savedChange, setSavedChange] = useState<SavedDirectChange | null>(null);
+  const [recordId, setRecordId] = useState(initialProjectRecordId ?? "");
+  const [recordEditorOpen, setRecordEditorOpen] = useState(Boolean(initialProjectRecordId));
+  const [draftProjectKey, setDraftProjectKey] = useState<string | null>(null);
+  const recordPicker = useRef<HTMLSelectElement>(null);
+  const recordProjectPicker = useRef<HTMLSelectElement>(null);
+  const selectedRecord = segmentValues.find((item) => item.segment.id === recordId);
+  const savedRecordProjectKey = selectedRecord?.projectId ?? NO_PROJECT_SHARE_KEY;
+  const recordProjectChoice = draftProjectKey ?? savedRecordProjectKey;
   const inspectorRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const triggerRefs = useRef<Partial<Record<ActivityInspectorAttribute, HTMLButtonElement | null>>>({});
@@ -1560,9 +1573,10 @@ export function WeekActivityInspector({
     });
   }, [expandedAttribute, panelElement]);
 
-  const focusTrigger = useCallback((field: ActivityInspectorAttribute) => {
+  const focusTrigger = useCallback((field: ActivityInspectorAttribute, recordScoped = false) => {
     window.requestAnimationFrame(() => {
-      const target = triggerRefs.current[field] ?? inspectorRef.current;
+      const picker = recordScoped ? recordProjectPicker.current : null;
+      const target = picker ?? triggerRefs.current[field] ?? inspectorRef.current;
       target?.focus({ preventScroll: true });
     });
   }, []);
@@ -1604,8 +1618,9 @@ export function WeekActivityInspector({
   useLayoutEffect(() => {
     if (!isPanel || !panelActive || !panelElement || !inspectorRef.current || initialPanelFocusHandled.current) return;
     initialPanelFocusHandled.current = true;
-    if (keyboardOpened) inspectorRef.current.focus({ preventScroll: true });
-  }, [isPanel, keyboardOpened, panelActive, panelElement]);
+    if (initialProjectRecordId && recordPicker.current) recordPicker.current.focus();
+    else if (keyboardOpened || initialProjectRecordId) inspectorRef.current.focus({ preventScroll: true });
+  }, [initialProjectRecordId, isPanel, keyboardOpened, panelActive, panelElement]);
 
   useEffect(() => {
     if(evidenceOpen)return;
@@ -1614,8 +1629,8 @@ export function WeekActivityInspector({
       return;
     }
     if (expandedAttribute || isPanel) return;
-    inspectorRef.current?.focus();
-  }, [expandedAttribute, isPanel, panelElement, view, evidenceOpen]);
+    (initialProjectRecordId ? recordPicker.current ?? inspectorRef.current : inspectorRef.current)?.focus();
+  }, [expandedAttribute, initialProjectRecordId, isPanel, panelElement, view, evidenceOpen]);
 
   useEffect(() => {
     if(evidenceOpen)return;
@@ -1652,10 +1667,12 @@ export function WeekActivityInspector({
   const persistSegmentValues = useCallback(async (
     field: ActivityInspectorAttribute,
     nextSegmentValues: readonly SegmentInspectorValues[],
+    singleProjectRecord = false,
   ) => {
     if (onSaveValues) {
-      await onSaveValues(field, nextSegmentValues);
-      return;
+      return singleProjectRecord
+        ? onSaveValues(field, nextSegmentValues, { singleProjectRecord: true })
+        : onSaveValues(field, nextSegmentValues);
     }
     if (field === "project") {
       const groups = new Map<string, { readonly projectId: string | null; readonly segments: ActivitySegment[] }>();
@@ -1684,10 +1701,12 @@ export function WeekActivityInspector({
     nextValues: InspectorValues,
     nextValueLabel: string,
     previousValues: InspectorValues = values,
+    singleRecordId?: string,
   ) => {
     if (!canMutate || busy) return false;
+    const recordScoped = singleRecordId !== undefined;
     const previousSegmentValues = segmentValues;
-    const nextSegmentValues = previousSegmentValues.map((item) => ({
+    const nextSegmentValues = previousSegmentValues.map((item) => singleRecordId && item.segment.id !== singleRecordId ? item : ({
       ...item,
       ...(field === "project"
         ? { projectId: nextValues.projectId }
@@ -1710,32 +1729,40 @@ export function WeekActivityInspector({
     }
     if (!onSaveValues && ((field === "project" && !onAssignProject) || (field !== "project" && !onClassify))) return false;
 
-    setValues(nextValues);
+    const leadProject = singleRecordId
+      ? attributeShares(nextSegmentValues, (item) => item.projectId ?? NO_PROJECT_SHARE_KEY, () => ({ label: "", color: "" }))[0]?.key
+      : undefined;
+    const summaryValues = leadProject === undefined ? nextValues
+      : { ...nextValues, projectId: leadProject === NO_PROJECT_SHARE_KEY ? null : leadProject };
+    setValues(summaryValues);
     setSegmentValues(nextSegmentValues);
     setView("overview");
     setBusy(true);
     setError(null);
     try {
-      await persistSegmentValues(field, changedSegmentValues);
+      const restoreAssignment = await persistSegmentValues(field, changedSegmentValues, recordScoped);
+      if (field === "project") setDraftProjectKey(null);
       setSavedChange({
         field,
         fieldLabel: field === "project" ? t("common.project") : field === "category" ? t("common.category") : t("common.productivity"),
         previousValues,
-        nextValues,
+        nextValues: summaryValues,
         previousSegmentValues,
         changedSegmentIds: changedSegmentValues.map((item) => item.segment.id),
         nextValueLabel,
         sourceChanged: field === "category" || field === "productivity",
+        recordScoped,
+        ...(restoreAssignment ? { restoreAssignment } : {}),
       });
       setBusy(false);
-      focusTrigger(field);
+      focusTrigger(field, recordScoped);
       return true;
     } catch (caught) {
       setValues(previousValues);
       setSegmentValues(previousSegmentValues);
       setError(describeActionError(caught, t("dashboard.week.inspector.saveError")));
       setBusy(false);
-      focusTrigger(field);
+      focusTrigger(field, recordScoped);
       return false;
     }
   }, [busy, canMutate, focusTrigger, onAssignProject, onClassify, onSaveValues, persistSegmentValues, segmentValues, t, values]);
@@ -1767,20 +1794,22 @@ export function WeekActivityInspector({
     setBusy(true);
     setError(null);
     try {
-      const changedSegmentIds = new Set(change.changedSegmentIds);
-      await persistSegmentValues(
-        change.field,
-        change.previousSegmentValues.filter((item) => changedSegmentIds.has(item.segment.id)),
-      );
+      if (change.restoreAssignment) {
+        await change.restoreAssignment();
+      } else {
+        const changedSegmentIds = new Set(change.changedSegmentIds);
+        await persistSegmentValues(change.field, change.previousSegmentValues.filter((item) => changedSegmentIds.has(item.segment.id)));
+      }
       setValues(change.previousValues);
       setSegmentValues(change.previousSegmentValues);
+      if (change.field === "project") setDraftProjectKey(null);
       setSavedChange(null);
       setBusy(false);
-      focusTrigger(change.field);
+      focusTrigger(change.field, change.recordScoped);
     } catch (caught) {
       setError(describeActionError(caught, t("dashboard.week.inspector.saveError")));
       setBusy(false);
-      focusTrigger(change.field);
+      focusTrigger(change.field, change.recordScoped);
     }
   }, [busy, canMutate, focusTrigger, persistSegmentValues, savedChange, t]);
 
@@ -1821,6 +1850,46 @@ export function WeekActivityInspector({
   }
   const portalTarget = isPanel ? panelElement : document.body;
   if (!portalTarget) return null;
+
+  const recordEditor = view !== "delete" && canMutate && onSaveValues && showProjectAttribute && segmentValues.length > 1 ? (
+    <details className="activity-record-project" open={recordEditorOpen} onToggle={(event) => setRecordEditorOpen(event.currentTarget.open)}>
+      <summary>{t("dashboard.week.inspector.changeOneProject")}</summary>
+      <label>
+        {t("dashboard.week.inspector.chooseRecord")}
+        <select ref={recordPicker} value={recordId} disabled={busy} onChange={(event) => {
+          setRecordId(event.currentTarget.value);
+          setDraftProjectKey(null);
+        }}>
+          <option value="">{t("dashboard.week.inspector.chooseRecord")}</option>
+          {segmentValues.map(({ segment }) => (
+            <option key={segment.id} value={segment.id}>
+              {formatLocalizedTimeLabel(new Date(segment.startedAt), effectiveLanguage)} · {segment.siteTitle || segment.windowTitle || segment.appName} · {formatLocalizedShortDurationFromSeconds(segment.durationSeconds, effectiveLanguage)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {selectedRecord ? <label>
+        {t("common.project")}
+        <select ref={recordProjectPicker} value={recordProjectChoice} disabled={busy} onChange={(event) => setDraftProjectKey(event.currentTarget.value)}>
+          <option value={NO_PROJECT_SHARE_KEY}>{t("dashboard.week.inspector.noProject")}</option>
+          {selectedRecord.projectId && !projectOptions.some((project) => project.id === selectedRecord.projectId) ? (
+            <option value={selectedRecord.projectId} disabled>{t("dashboard.week.inspector.unavailableProject")}</option>
+          ) : null}
+          {projectOptions.filter((project) => project.id !== null).map((project) => (
+            <option key={project.id} value={project.id!}>{project.name}</option>
+          ))}
+        </select>
+      </label> : null}
+      <button type="button" className="app-btn app-btn--secondary"
+        disabled={busy || !selectedRecord || recordProjectChoice === savedRecordProjectKey}
+        onClick={() => {
+          const projectId = recordProjectChoice === NO_PROJECT_SHARE_KEY ? null : recordProjectChoice;
+          const name = projectOptions.find((project) => project.id === projectId)?.name ?? t("dashboard.week.inspector.noProject");
+          void saveValues("project", { ...values, projectId }, name, values, recordId);
+        }}
+      >{t("dashboard.week.inspector.saveOneRecord")}</button>
+    </details>
+  ) : null;
 
   return createPortal(
     <div
@@ -1926,10 +1995,16 @@ export function WeekActivityInspector({
           segmentValues={segmentValues}
           descriptionId="week-activity-inspector-description"
           workRow={logMode ? null : <ActivityLabelRow label={activityLabel} editable disabled={busy} />}
-          breakdown={logMode ? <ActivityDetailLog runs={log?.runs ?? []} replay={replayState ? {
-            ...replayState,
-            onSeek: (run) => { replaySeekCount.current += 1; setReplaySeek({ startMs: run.startMs, endMs: run.endMs, nonce: replaySeekCount.current }); },
-          } : undefined} /> : undefined}
+          breakdown={logMode ? <>
+            <ActivityDetailLog runs={log?.runs ?? []} selectedRecordId={selectedRecord?.segment.id} replay={replayState ? {
+              ...replayState,
+              onSeek: (run) => { replaySeekCount.current += 1; setReplaySeek({ startMs: run.startMs, endMs: run.endMs, nonce: replaySeekCount.current }); },
+            } : undefined} />
+            {recordEditor}
+          </> : initialProjectRecordId && recordEditor ? <>
+            <ActivityBreakdown event={displayedEvent} appIcons={appIcons} segments={targetSegments} deviceLabelById={deviceLabelById} />
+            {recordEditor}
+          </> : undefined}
           showActions={!isPanel}
           expandedAttribute={expandedAttribute}
           triggerRefs={triggerRefs}

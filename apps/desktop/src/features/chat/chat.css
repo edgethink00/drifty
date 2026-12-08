@@ -1207,7 +1207,9 @@
 }
 
 .chat-usage {
-  margin: 0;
+  /* With the composer's 6px gap, 14px below the box: clear of its shadow and
+     still closer to the composer than to the suggested tasks (2026-12-02). */
+  margin: var(--space-2) 0 0;
   overflow: hidden;
   color: var(--text-soft);
   font-size: var(--type-caption-size);
@@ -1338,6 +1340,24 @@
 .chat-task:disabled {
   cursor: default;
   opacity: 0.55;
+}
+
+/* The list keeps its place, invisible, until the local summary is read. */
+.chat-tasks--pending {
+  visibility: hidden;
+}
+
+.chat-tasks--reveal {
+  animation: chat-tasks-reveal 180ms ease-out;
+}
+
+@keyframes chat-tasks-reveal {
+  from { opacity: 0; }
+}
+
+/* Before the first connection check answers, a task waits without fading. */
+.chat-tasks--checking .chat-task:disabled {
+  opacity: 1;
 }
 
 .chat-task__title {
@@ -1676,6 +1696,7 @@
 @media (prefers-reduced-motion: reduce) {
   .chat-task,
   .chat-steps-summary__chevron { transition: none; }
+  .chat-tasks--reveal { animation: none; }
 }
 
 

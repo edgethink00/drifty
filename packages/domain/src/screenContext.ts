@@ -35,6 +35,7 @@ export interface ScreenContextStatus {
   readonly helperInstalled: boolean;
   readonly ocrSupported: boolean;
   readonly generalCaptureSupported?: boolean;
+  readonly screenRecordingGranted?: boolean;
   readonly supportedApps: readonly { readonly id: string; readonly name: string }[];
   readonly paused: boolean;
   readonly resumeBlock?: "permission" | "tracker" | "exclusions" | "policy" | "clock" | "storage";
@@ -43,13 +44,26 @@ export interface ScreenContextStatus {
   readonly accepted: number;
   readonly dropped: number;
   readonly lastFailure: ScreenContextFailure | null;
+  readonly recovery?: ScreenCaptureRecovery | null;
+  readonly retryCause?: typeof SCREEN_CAPTURE_RETRY_CAUSES[number] | null;
+  /** Latest counted drop since the capture store opened. */
+  readonly lastDrop?: ScreenCaptureDrop | null;
   readonly lastAcceptedAtMs: number | null;
   /** Disk space the saved screens of this computer use, when known. */
   readonly storedBytes?: number;
 }
-export type ScreenContextFailure = "permission" | "excluded" | "visibility" | "protected" | "unsupported"
-  | "cancelled" | "deadline" | "unavailable" | "invalidated" | "storage" | "no_text" | "text_deadline" | "text_unavailable"
-  | "accessibility_permission" | "capture_retrying" | "capture_stopped";
+export const SCREEN_CAPTURE_DROP_REASONS = ["permission", "accessibility_permission", "capture_service",
+  "excluded", "visibility", "protected", "unsupported", "cancelled", "deadline", "unavailable",
+  "invalidated", "storage", "no_text", "text_deadline", "text_unavailable"] as const;
+export const SCREEN_CAPTURE_RECOVERY_CODES = ["permission", "accessibility_permission", "capture_retrying"] as const;
+export const SCREEN_CAPTURE_RETRY_CAUSES = ["deadline", "capture_service"] as const;
+export const SCREEN_CAPTURE_STAGES = ["preparation", "capture", "saving"] as const;
+export type ScreenCaptureRecovery = typeof SCREEN_CAPTURE_RECOVERY_CODES[number];
+export interface ScreenCaptureDrop {
+  readonly reason: typeof SCREEN_CAPTURE_DROP_REASONS[number];
+  readonly stage: typeof SCREEN_CAPTURE_STAGES[number];
+}
+export type ScreenContextFailure = Exclude<ScreenCaptureDrop["reason"], "capture_service"> | "capture_retrying" | "capture_stopped";
 export type ScreenTextSource = "none" | "ocr" | "accessibility";
 export type ScreenTextState = "not_requested" | "recognized" | "no_text" | "deadline" | "unavailable";
 export interface ScreenEvidenceSummary {

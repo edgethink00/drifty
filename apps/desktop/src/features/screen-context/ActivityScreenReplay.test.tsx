@@ -8,6 +8,7 @@ import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import { ActivityScreenPreview } from "./ActivityScreenPreview";
 import { ScreenEvidenceContext } from "./ScreenEvidenceContext";
 import { ScreenContextClient, type ScreenContextInvoke } from "./screenContextClient";
+import { ScreenReplayViewer } from "./ScreenReplayViewer";
 
 const LEASE = "a9db1b29-80fb-4104-9272-46e0845a4774";
 const INSTANCE = "5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
@@ -31,7 +32,10 @@ afterEach(() => {
 });
 
 /** Saved screens with images, at the given seconds after 10:00, listed 20 to a page within the asked windows. */
-function fixture(seconds: readonly number[], { pageMs = 0 }: { readonly pageMs?: number } = {}) {
+function fixture(seconds: readonly number[], { pageMs = 0, expiresAtMs = null }: {
+  readonly pageMs?: number;
+  readonly expiresAtMs?: number | null;
+} = {}) {
   const invoke = vi.fn<ScreenContextInvoke>(async (command, args) => {
     if (command === "screen_context_revoke_account") return;
     if (command === "screen_context_bind_account") return { leaseId: LEASE, value: { mode: "local", expiresAtMs: Date.now() + 900_000 } };
@@ -39,12 +43,13 @@ function fixture(seconds: readonly number[], { pageMs = 0 }: { readonly pageMs?:
       if (pageMs > 0) await new Promise((resolve) => setTimeout(resolve, pageMs));
       const windows = (args?.windows ?? []) as readonly (readonly [number, number])[];
       const listed = seconds.map((second, index) => ({ second, index }))
-        .filter(({ second }) => windows.some(([start, end]) => at(second) >= start && at(second) < end));
+        .filter(({ second }) => (expiresAtMs === null || expiresAtMs > Date.now())
+          && windows.some(([start, end]) => at(second) >= start && at(second) < end));
       const offset = (args?.cursor as { revision: number } | null)?.revision ?? 0;
       const page = listed.slice(offset, offset + 20);
       const last = page[page.length - 1];
       return { leaseId: LEASE, value: { records: page.map(({ second, index }) => ({
-        id: id(index), observedAtMs: at(second), expiresAtMs: Date.now() + 3_600_000, textSource: "none", textState: "not_requested", frameRetained: true,
+        id: id(index), observedAtMs: at(second), expiresAtMs: expiresAtMs ?? Date.now() + 3_600_000, textSource: "none", textState: "not_requested", frameRetained: true,
       })), nextCursor: offset + 20 < listed.length && last
         ? { instance: INSTANCE, revision: offset + 20, observedAtMs: at(last.second), id: id(last.index) } : null } };
     }
@@ -140,6 +145,188 @@ it("retries a failed list in the open activity and then plays its saved frame", 
   await ready();
   expect(attempts).toBe(2);
   expect(screen.queryByText("Checking saved screens again…")).toBeNull();
+  expect(container.querySelector(".screen-player__screen img")?.getAttribute("src")).toBe(PNG);
+});
+
+it.each(["status", "list"] as const)("recovers open expanded Replay after a temporary %s failure", async (kind) => {
+  const { client, invoke } = fixture([0]);
+  const original = invoke.getMockImplementation()!;
+  const commandToFail = kind === "status" ? "screen_context_get_status" : "screen_context_list_activity_evidence";
+  let attempts = 0;
+  invoke.mockImplementation((command, args) => command === commandToFail && ++attempts === 1
+    ? Promise.reject("screen_context_unavailable") : original(command, args));
+  const { container } = render(<LocalizationTestProvider language="en">
+    <ScreenReplayViewer client={client} source={{ kind: "activity", selection }} title="Saved screens"
+      onClose={() => {}} onInvalidated={() => {}} />
+  </LocalizationTestProvider>);
+  await ready();
+  if (kind === "status") {
+    expect(container.querySelector(".screen-replay__stage img")).not.toBeNull();
+    await settle(2000);
+  }
+  expect(container.querySelector(".screen-replay__stage img")).toBeNull();
+  expect(screen.getByRole("alert")).toBeTruthy();
+  await settle(2000);
+  await ready();
+  expect(attempts).toBe(2);
+  expect(readIds(invoke)).toHaveLength(kind === "status" ? 2 : 1);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(container.querySelector(".screen-replay__stage img")).not.toBeNull();
+});
+
+it("discards an earlier frame response after an expanded Replay visibility check fails", async () => {
+  const { client, invoke } = fixture([0]);
+  const original = invoke.getMockImplementation()!;
+  let releaseFrame = () => {};
+  let statusReads = 0;
+  invoke.mockImplementation(async (command, args) => {
+    if (command === "screen_context_get_status" && ++statusReads === 1) throw "screen_context_unavailable";
+    if (command === "screen_context_read_evidence") await new Promise<void>((resolve) => { releaseFrame = resolve; });
+    return original(command, args);
+  });
+  const { container } = render(<LocalizationTestProvider language="en">
+    <ScreenReplayViewer client={client} source={{ kind: "activity", selection }} title="Saved screens"
+      onClose={() => {}} onInvalidated={() => {}} />
+  </LocalizationTestProvider>);
+  await ready();
+  expect(readIds(invoke)).toEqual([id(0)]);
+  await settle(2000);
+  act(releaseFrame);
+  await ready();
+  expect(container.querySelector(".screen-replay__stage img")).toBeNull();
+  await settle(2000);
+  expect(readIds(invoke)).toEqual([id(0), id(0)]);
+  act(releaseFrame);
+  await ready();
+  expect(container.querySelector(".screen-replay__stage img")).not.toBeNull();
+});
+
+it("does not reload an expanded Replay after its account changes during recovery", async () => {
+  const { client, invoke } = fixture([0]);
+  const original = invoke.getMockImplementation()!;
+  invoke.mockImplementation((command, args) => command === "screen_context_get_status"
+    ? Promise.reject("screen_context_unavailable") : original(command, args));
+  const onInvalidated = vi.fn();
+  const { container } = render(<LocalizationTestProvider language="en">
+    <ScreenReplayViewer client={client} source={{ kind: "activity", selection }} title="Saved screens"
+      onClose={() => {}} onInvalidated={onInvalidated} />
+  </LocalizationTestProvider>);
+  await ready();
+  await settle(2000);
+  act(() => client.setAccount(undefined));
+  await settle(6000);
+  expect(onInvalidated).toHaveBeenCalledOnce();
+  expect(readIds(invoke)).toEqual([id(0)]);
+  expect(container.querySelector(".screen-replay__stage img")).toBeNull();
+});
+
+it("does not let a failed visibility check on the previous selection hide the new one", async () => {
+  const { client, invoke } = fixture([0, 20]);
+  const original = invoke.getMockImplementation()!;
+  let failOldStatus = () => {};
+  let statusReads = 0;
+  invoke.mockImplementation((command, args) => command === "screen_context_get_status" && ++statusReads === 1
+    ? new Promise((_, reject) => { failOldStatus = () => reject("screen_context_unavailable"); })
+    : original(command, args));
+  const first = { recordIds: ["1"], windows: [[at(0), at(10)] as const] };
+  const second = { recordIds: ["2"], windows: [[at(20), at(30)] as const] };
+  const viewer = (chosen: typeof first) => <LocalizationTestProvider language="en">
+    <ScreenReplayViewer client={client} source={{ kind: "activity", selection: chosen }} title="Saved screens"
+      onClose={() => {}} onInvalidated={() => {}} />
+  </LocalizationTestProvider>;
+  const { container, rerender } = render(viewer(first));
+  await ready();
+  await settle(2000);
+  rerender(viewer(second));
+  await ready();
+  expect(readIds(invoke)).toEqual([id(0), id(1)]);
+  act(failOldStatus);
+  await settle(4000);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(readIds(invoke)).toEqual([id(0), id(1)]);
+  expect(container.querySelector(".screen-replay__stage img")).not.toBeNull();
+});
+
+it("shows a stable inline message without retrying a permanent list key error", async () => {
+  const { client, invoke } = fixture([0]);
+  const original = invoke.getMockImplementation()!;
+  let attempts = 0;
+  invoke.mockImplementation((command, args) => {
+    if (command !== "screen_context_list_activity_evidence") return original(command, args);
+    attempts++;
+    return Promise.reject("screen_context_key_unavailable");
+  });
+  render(<LocalizationTestProvider language="en">
+    <ActivityScreenPreview client={client} selection={selection} mode="preview" onOpen={() => {}} />
+  </LocalizationTestProvider>);
+  await ready();
+  await settle(60000);
+  expect(attempts).toBe(1);
+  expect(screen.queryByText("Checking saved screens again…")).toBeNull();
+  expect(screen.getByText("The screen could not be loaded.")).toBeTruthy();
+});
+
+it.each(["inline", "viewer"] as const)("retries the first image in the open %s replay", async (surface) => {
+  const { client, invoke } = fixture([0]);
+  const original = invoke.getMockImplementation()!;
+  let attempts = 0;
+  invoke.mockImplementation((command, args) => command === "screen_context_read_evidence" && ++attempts === 1
+    ? Promise.reject("screen_context_unavailable") : original(command, args));
+  const { container } = render(<LocalizationTestProvider language="en">
+    {surface === "inline"
+      ? <ActivityScreenPreview client={client} selection={selection} mode="preview" onOpen={() => {}} />
+      : <ScreenReplayViewer client={client} source={{ kind: "activity", selection }} title="Saved screens"
+        onClose={() => {}} onInvalidated={() => {}} />}
+  </LocalizationTestProvider>);
+  await ready();
+  expect(readIds(invoke)).toEqual([id(0)]);
+  expect(container.querySelector(`img[src="${PNG}"]`)).toBeNull();
+  await settle(999);
+  expect(readIds(invoke)).toHaveLength(1);
+  await settle(1);
+  await ready();
+  expect(readIds(invoke)).toEqual([id(0), id(0)]);
+  expect(container.querySelector(`img[src="${PNG}"]`)).not.toBeNull();
+});
+
+it.each(["closed", "revoked", "expired", "persistent error", "missing key"] as const)(
+  "bounds retries for a frame when the replay is %s", async (scenario) => {
+    const { client, invoke } = fixture([0], { expiresAtMs: scenario === "expired" ? Date.now() + 1_500 : null });
+    const original = invoke.getMockImplementation()!;
+    const error = scenario === "missing key" ? "screen_context_key_unavailable" : "screen_context_unavailable";
+    invoke.mockImplementation((command, args) => command === "screen_context_read_evidence"
+      ? Promise.reject(error) : original(command, args));
+    const { unmount, container } = render(<LocalizationTestProvider language="en">
+      <ActivityScreenPreview client={client} selection={selection} mode="preview" onOpen={() => {}} />
+    </LocalizationTestProvider>);
+    await ready();
+    expect(readIds(invoke)).toEqual([id(0)]);
+    if (scenario === "closed") unmount();
+    if (scenario === "revoked") act(() => client.setAccount(undefined));
+    await settle(10_000);
+    const expected = scenario === "persistent error" ? 3 : scenario === "expired" ? 2 : 1;
+    expect(readIds(invoke)).toHaveLength(expected);
+    expect(container.querySelector(".screen-player__screen img")).toBeNull();
+  },
+);
+
+it("leaves the old frame alone when the selection changes during a retry delay", async () => {
+  const { client, invoke } = fixture([0, 20]);
+  const original = invoke.getMockImplementation()!;
+  invoke.mockImplementation((command, args) => command === "screen_context_read_evidence" && args?.recordId === id(0)
+    ? Promise.reject("screen_context_unavailable") : original(command, args));
+  const first = { recordIds: ["1"], windows: [[at(0), at(10)] as const] };
+  const second = { recordIds: ["2"], windows: [[at(20), at(30)] as const] };
+  const preview = (chosen: typeof first) => <LocalizationTestProvider language="en">
+    <ActivityScreenPreview client={client} selection={chosen} mode="preview" onOpen={() => {}} />
+  </LocalizationTestProvider>;
+  const { rerender, container } = render(preview(first));
+  await ready();
+  expect(readIds(invoke)).toEqual([id(0)]);
+  rerender(preview(second));
+  await ready();
+  await settle(3_000);
+  expect(readIds(invoke)).toEqual([id(0), id(1)]);
   expect(container.querySelector(".screen-player__screen img")?.getAttribute("src")).toBe(PNG);
 });
 

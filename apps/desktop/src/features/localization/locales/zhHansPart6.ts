@@ -60,6 +60,7 @@ export const SIMPLIFIED_CHINESE_PART_6 = {
   "projects.detail.records": "{{count}} 条记录",
   "projects.detail.recordsOne": "1 条记录",
   "projects.detail.work": "工作",
+  "projects.detail.openRecordInCalendar": "在日历中打开记录",
   "projects.detail.evidence": "归入此项目的依据",
   "projects.detail.evidenceAi": "由 AI 归类",
   "projects.detail.evidenceConfidence": "置信度 {{pct}}",

@@ -15,13 +15,13 @@ import type { InstallProgress, MemoryInstaller } from "./memoryInstaller";
  * reviewing what Settings asks for before memory can start. "start" is a first
  * start on a fresh Mac: nothing downloaded, recording not yet allowed; allowing
  * it reloads the page the way macOS quits and reopens Drifty.
- * "tracking-paused" shows saved memory during global tracking pause.
+ * "tracking-paused" shows saved memory during global tracking pause; "many-paused" does so with the "many" pages.
  * "paused" is memory on while screen recording is paused, so the Memory page
  * says why it cannot load; resuming recording in Settings loads it again.
  * "engine-update" is memory on after an app update that pins a newer engine
  * than the one installed: the engine downloads again before memory can load.
  */
-export type MemoryPreviewState = "on" | "off" | "empty" | "many" | "setup" | "start" | "paused" | "tracking-paused" | "engine-update";
+export type MemoryPreviewState = "on" | "off" | "empty" | "many" | "setup" | "start" | "paused" | "tracking-paused" | "many-paused" | "engine-update";
 
 const LEASE = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const MINUTE = 60_000;
@@ -352,7 +352,7 @@ function frame(source: PreviewSource): string | null {
 
 export function memoryPreviewState(search = typeof window === "undefined" ? "" : window.location.search): MemoryPreviewState {
   const value = new URLSearchParams(search).get("memoryPreview");
-  return value === "off" || value === "empty" || value === "many" || value === "setup" || value === "start" || value === "paused" || value === "tracking-paused" || value === "engine-update" ? value : "on";
+  return value === "off" || value === "empty" || value === "many" || value === "setup" || value === "start" || value === "paused" || value === "tracking-paused" || value === "many-paused" || value === "engine-update" ? value : "on";
 }
 
 /** What "start" has done so far, kept for the tab so the reload after allowing recording keeps it. */
@@ -416,7 +416,7 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
     : "Check the support FAQ update before Monday's launch.\nAsk Theo about the webhook monitoring alert threshold." };
   // Files the preview's Markdown export "wrote", by name.
   const exported = new Map<string, string>();
-  if (state === "many") data.pages.push(...crowd(started));
+  if (state === "many" || state === "many-paused") data.pages.push(...crowd(started));
   const deletedSources = new Set<string>();
   const language = korean ? 1 : 0;
   const live = (id: string | null) => id !== null && !deletedSources.has(id) && data.sources.some((source) => source.id === id);
@@ -464,13 +464,13 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
   const latest = () => Math.max(started - 9 * MINUTE, ...data.sources.map((source) => source.observed));
   // Settings can switch the preview's memory on and off and edit its choices.
   const memoryPrefs: { enabled: boolean; retentionHours: number; workSites: string[]; apps: string[]; ownKey?: true } = {
-    enabled: state === "on" || state === "many" || state === "paused" || state === "tracking-paused" || state === "engine-update", retentionHours: 720, workSites: ["localhost"], apps: ["cursor", "slack", "cmux", "chrome"] };
+    enabled: state === "on" || state === "many" || state === "paused" || state === "tracking-paused" || state === "many-paused" || state === "engine-update", retentionHours: 720, workSites: ["localhost"], apps: ["cursor", "slack", "cmux", "chrome"] };
   // As in the app, the engine counts as installed only at the version this build pins.
   const engineInstalled = () => (state !== "start" && state !== "engine-update") || startDone("engine");
   const status = (withCredentials: boolean) => ({
     supported: engineInstalled(),
     preferences: { ...memoryPrefs },
-    tracking_paused: state === "tracking-paused",
+    tracking_paused: state === "tracking-paused" || state === "many-paused",
     // Setup shows what is missing; the other states hold both a Drifty Cloud session and a key, so
     // Settings offers the route choice.
     ...(withCredentials ? { credentials: { anthropic: state !== "setup", cloud: state !== "setup" } } : {}),
@@ -485,11 +485,11 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
   const screenStatus = {
     preferences: { enabled: state !== "empty" && state !== "start", replayEnabled: true, visibleTextEnabled: true, ocrEnabled: true, allowedApps: ["slack", "cursor", "chrome", "cmux"], intervalSeconds: 30,
       retention: "day" as "day" | "week" | "month" | "unlimited", maxStorageGb: 1 as 1 | 5 | 10 | 20 | 50 },
-    preferencesInvalid: false, captureEnabled: state !== "empty" && state !== "start", helperInstalled: true, globalPaused: state === "tracking-paused", ocrSupported: true,
+    preferencesInvalid: false, captureEnabled: state !== "empty" && state !== "start", helperInstalled: true, globalPaused: state === "tracking-paused" || state === "many-paused", ocrSupported: true,
     supportedApps: [{ id: "textedit", name: "TextEdit" }, { id: "preview", name: "Preview" }, { id: "vscode", name: "Visual Studio Code" }, { id: "cursor", name: "Cursor" },
       { id: "slack", name: "Slack" }, { id: "discord", name: "Discord" }, { id: "chatgpt", name: "ChatGPT" }, { id: "cmux", name: "cmux" },
       { id: "powerpoint", name: "Microsoft PowerPoint" }, { id: "aside", name: "Aside" }, { id: "chrome", name: "Google Chrome" }],
-    paused: state === "setup" || state === "paused", running: state !== "empty" && state !== "setup" && state !== "start" && state !== "paused" && state !== "tracking-paused", preparing: false,
+    paused: state === "setup" || state === "paused", running: state !== "empty" && state !== "setup" && state !== "start" && state !== "paused" && state !== "tracking-paused" && state !== "many-paused", preparing: false,
     accepted: 4, dropped: 0, lastFailure: null, lastAcceptedAtMs: latest(),
     storedBytes: 412 * 1024 * 1024,
   };
@@ -503,7 +503,7 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
     const ids = new Set(data.pages.flatMap((page) => page.lines.map((line) => line.id)));
     const point = (item: PreviewPoint) => ({ text: item.text[language], lines: item.lines });
     const own = data.notes.map((note) => ({ lineIds: note.lineIds, title: note.title[language], summary: note.summary.map(point), points: note.points.map(point) }));
-    return [...own, ...(state === "many" && korean ? CROWD_NOTES : [])].filter((note) => note.lineIds.every((id) => ids.has(id)))
+    return [...own, ...((state === "many" || state === "many-paused") && korean ? CROWD_NOTES : [])].filter((note) => note.lineIds.every((id) => ids.has(id)))
       .map((note) => ({ key: note.lineIds[0], line_ids: note.lineIds, title: note.title, summary: note.summary, points: note.points, compiled_at_ms: started, compiled_at_utc: "" }));
   };
   // As in the engine, removing a line the "now" page cites takes the page down until it is rewritten.

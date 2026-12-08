@@ -94,6 +94,10 @@ export type ActivityLabelsController = {
   readonly namesExpected?: boolean;
   /** Names stored for merged blocks (mergedBlockTitleStore), in the language of the cards. */
   readonly mergedTitles?: { readonly language: string; readonly get: (key: string) => string | undefined };
+  /** The visible range's stored names have not been read yet (a new range just opened). */
+  readonly loading?: boolean;
+  /** The last read range had stored names, so this range's blocks are likely to be named too. */
+  readonly namesLikely?: boolean;
 };
 
 export type UseActivityBlockLabelsArgs = {
@@ -242,8 +246,16 @@ export function useActivityBlockLabels(args: UseActivityBlockLabelsArgs): Activi
     ]));
   }, [active, classificationOptions, endDay, segments, startDay, startOfDayMinutes, weekCalendarEvents]);
 
-  const labels = labelState.key === rangeKey ? labelState.labels : EMPTY_LABELS;
-  const storedWindows = labelState.key === rangeKey ? labelState.windows : EMPTY_WINDOWS;
+  // Opening a wider range (Day to Week) keeps the previous read's names for the
+  // days it covered until the new read arrives, so those blocks are named at once.
+  const [previousStart, previousEnd] = labelState.key.split("|");
+  const previousReadInRange = labelState.key !== "" && labelState.key !== rangeKey
+    && Date.parse(previousStart) >= Date.parse(range.start) && Date.parse(previousEnd) <= Date.parse(range.end);
+  const readCoversRange = labelState.key === rangeKey || previousReadInRange;
+  const labels = readCoversRange ? labelState.labels : EMPTY_LABELS;
+  const storedWindows = readCoversRange ? labelState.windows : EMPTY_WINDOWS;
+  const loading = labelState.key !== rangeKey;
+  const namesLikely = labelState.labels.length > 0 || labelState.windows.some((window) => window.cards.length > 0);
   const storedCards = useMemo(() => storedActivityTimelineCards(storedWindows, language), [language, storedWindows]);
   const timelineEvents = useMemo(() => buildWeekTimelineEvents(eventsByDay, segments, storedCards, {
     startOfDayMinutes, classificationOptions,
@@ -566,6 +578,8 @@ export function useActivityBlockLabels(args: UseActivityBlockLabelsArgs): Activi
       openWindows,
       namesExpected,
       mergedTitles,
+      loading,
+      namesLikely,
     };
-  }, [active, detailLog, index, mergedTitles, namesExpected, openWindows, resetUserLabel, saveUserLabel, supported, timelineEvents, tracker.saveActivityBlockUserLabel]);
+  }, [active, detailLog, index, loading, mergedTitles, namesExpected, namesLikely, openWindows, resetUserLabel, saveUserLabel, supported, timelineEvents, tracker.saveActivityBlockUserLabel]);
 }

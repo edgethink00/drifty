@@ -18,6 +18,7 @@ SERVICE_ROOT = Path(__file__).resolve().parents[1]
 if str(SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(SERVICE_ROOT))
 
+from app.storage import db as tracker_storage
 from app.storage.classification_rule_url import canonicalize_classification_rule_site_url
 from app.storage.db import BrowserHistoryBackfillConfig, TrackerDatabase
 from app.tracker.browser_automation import BrowserMetadata
@@ -389,6 +390,27 @@ class TrackerDatabaseTests(unittest.TestCase):
         self.assertEqual(len(large_page["items"]), 500)
         self.assertTrue(large_page["hasMore"])
 
+    def test_sparse_first_page_uses_one_snapshot_if_a_candidate_is_deleted(self) -> None:
+        self._insert_activity_segment(
+            0, started_at="2026-04-01T10:00:00+00:00", ended_at="2026-04-01T10:05:00+00:00",
+        )
+        self._insert_activity_segment(1)
+        start, end = "2026-04-06T00:00:00+00:00", "2026-04-06T23:59:59+00:00"
+        fetch_rows = tracker_storage.fetch_row_dicts
+
+        def delete_before_fetch(conn, query, params):
+            with closing(sqlite3.connect(self.db_path)) as writer, writer:
+                writer.execute("DELETE FROM activity_segments WHERE window_title = ?", ("Window 1",))
+            return fetch_rows(conn, query, params)
+
+        with patch.object(tracker_storage, "fetch_row_dicts", side_effect=delete_before_fetch):
+            page = self.database.timeline_page(start, end)
+
+        self.assertEqual([item["windowTitle"] for item in page["items"]], ["Window 1"])
+        self.assertFalse(page["hasMore"])
+        self.assertIsNone(page["nextCursor"])
+        self.assertEqual(self.database.timeline_page(start, end), {"items": [], "hasMore": False, "nextCursor": None})
+
     def test_timeline_page_cursor_handles_duplicate_ended_at_without_gaps(self) -> None:
         duplicate_ended_at = "2026-04-06T10:00:00+00:00"
         for index in range(4):
@@ -444,10 +466,57 @@ class TrackerDatabaseTests(unittest.TestCase):
         self._insert_activity_segment(0, app_name="Arc", window_title="Project board", site_domain="example.com")
         self._insert_activity_segment(1, app_name="Arc", window_title="Personal board", site_domain="example.com")
         self._insert_activity_segment(2, app_name="Code", window_title="Project editor", site_domain="internal.test")
+        self._insert_activity_segment(3, app_name="Arc", window_title=None)
 
         page = self.database.search_timeline_page("arc project")
 
         self.assertEqual([item["windowTitle"] for item in page["items"]], ["Project board"])
+
+    def test_search_timeline_page_matches_project_and_classification_then_loads_video_details(self) -> None:
+        self._insert_activity_segment(
+            0, app_name="Synthetic Browser", window_title="Recorded topic",
+            site_domain="youtube.com", youtube_video_id="synthetic-video",
+        )
+        self._insert_activity_segment(1, app_name="Synthetic Browser", window_title="Another topic")
+        first_segment = self.database.fetch_timeline("2026-04-06")[0]
+        self.database.save_classifications([{
+            "segmentId": first_segment["id"], "category": "workspace", "productivity": "focus",
+            "source": "manual", "confidence": 1.0, "inputFingerprint": "synthetic",
+            "classifiedAt": "2026-04-06T09:30:00+00:00",
+        }])
+        project_id = self.database.save_project({"name": "Orchard", "description": "Synthetic project"})["id"]
+        self.database.save_project_assignments([{
+            "segmentId": first_segment["id"], "projectId": project_id, "source": "manual",
+        }])
+        self.database.save_youtube_metadata(YouTubeVideoMetadata(
+            video_id="synthetic-video", title="Saved video title", description="Saved video description",
+        ))
+
+        page = self.database.search_timeline_page("orchard workspace", limit=1)
+
+        expected = self.database.fetch_timeline("2026-04-06")[0]
+        self.assertEqual(expected["youtubeDescription"], "Saved video description")
+        self.assertEqual(page, {"items": [expected], "hasMore": False, "nextCursor": None})
+
+    def test_search_timeline_page_keeps_mixed_case_and_localized_matching(self) -> None:
+        self._insert_activity_segment(0, app_name="Editor", window_title="UPPERCASE 한글")
+        self._insert_activity_segment(1, app_name="Editor", window_title="UPPERCASE 日本語")
+
+        page = self.database.search_timeline_page("UpPeRcAsE 한글 editor")
+
+        self.assertEqual([item["windowTitle"] for item in page["items"]], ["UPPERCASE 한글"])
+
+    def test_search_timeline_page_keeps_ascii_matching_with_case_sensitive_like(self) -> None:
+        conn = self.database.connect()
+        conn.execute("PRAGMA case_sensitive_like = ON")
+        if conn.execute("SELECT 'a' LIKE 'A'").fetchone()[0]:
+            self.skipTest("SQLite build does not support case_sensitive_like")
+
+        self._insert_activity_segment(0, window_title="UPPERCASE")
+
+        page = self.database.search_timeline_page("uppercase")
+
+        self.assertEqual([item["windowTitle"] for item in page["items"]], ["UPPERCASE"])
 
     def test_search_timeline_page_treats_like_wildcards_as_literals(self) -> None:
         self._insert_activity_segment(0, window_title="Budget 100%_done")
@@ -480,6 +549,34 @@ class TrackerDatabaseTests(unittest.TestCase):
         self.assertEqual(observed_ids, full_search_ids)
         self.assertFalse(second_page["hasMore"])
         self.assertIsNone(second_page["nextCursor"])
+
+    def test_full_history_search_preserves_bounds_and_cursor_through_record_changes(self) -> None:
+        self._insert_activity_segment(
+            0, started_at="1969-12-31T23:00:00+00:00", ended_at="1969-12-31T23:01:00+00:00",
+            window_title="Archive project before range",
+        )
+        ended_at = "2026-04-06T10:00:00+00:00"
+        for index, title in enumerate(("retained", "deleted", "edited", "first"), start=1):
+            self._insert_activity_segment(index, ended_at=ended_at, window_title=f"Archive project {title}")
+        bounds = {"start": "1970-01-01T00:00:00+00:00", "end": "9999-12-31T23:59:59+00:00"}
+
+        first = self.database.search_timeline_page("archive project", **bounds, limit=1)
+
+        self.assertEqual([item["windowTitle"] for item in first["items"]], ["Archive project first"])
+        self.assertTrue(first["hasMore"])
+        with self.database.connect() as conn:
+            conn.execute("DELETE FROM activity_segments WHERE window_title = 'Archive project deleted'")
+            conn.execute("UPDATE activity_segments SET window_title = 'Other project' WHERE window_title = 'Archive project edited'")
+
+        second = self.database.search_timeline_page(
+            "archive project", **bounds, limit=1,
+            before_ended_at=first["nextCursor"]["beforeEndedAt"],
+            before_segment_id=first["nextCursor"]["beforeSegmentId"],
+        )
+
+        self.assertEqual([item["windowTitle"] for item in second["items"]], ["Archive project retained"])
+        self.assertFalse(second["hasMore"])
+        self.assertIsNone(second["nextCursor"])
 
     def test_search_timeline_page_blank_query_returns_empty_page_without_scanning(self) -> None:
         with patch.object(self.database, "connect", side_effect=AssertionError("blank search should not scan")):
@@ -1943,6 +2040,91 @@ class TrackerDatabaseTests(unittest.TestCase):
                 (trimmed_segment_id, ruled_segment_id),
             ).fetchone()["count"]
         self.assertEqual(orphaned, 0)
+
+    def test_compact_history_snapshot_reuses_an_ordered_suffix_with_sampled_overlap(self) -> None:
+        start = "2026-04-05T00:00:00+00:00"
+        suffix = "2026-04-06T00:00:00+00:00"
+        end = "2026-04-07T23:59:59+00:00"
+        # The two rows with the same start straddle the sampled cutoff.
+        for name, begins, finishes, seconds in [
+            ("Earlier", "2026-04-05T19:00:00", "2026-04-05T19:01:00", 60),
+            ("Short", "2026-04-05T23:59:30", "2026-04-05T23:59:59", 29),
+            ("Point sample", "2026-04-05T23:59:30", "2026-04-05T23:59:30", 40),
+            ("Later", "2026-04-07T23:59:59.500", "2026-04-08T00:10:00", 15),
+        ]:
+            self._insert_activity_segment(
+                0, started_at=begins + "+00:00", ended_at=finishes + "+00:00", app_name=name, duration_seconds=seconds,
+            )
+        cached = self.database.dashboard_week_timeline_snapshot(suffix, end)
+        by_id = {row["id"]: row for row in cached["rows"]}
+        hint = {"token": cached["token"], "start": suffix, "end": end}
+        reused = self.database.dashboard_week_timeline_snapshot(start, end, hint)
+        self.assertEqual(len(by_id), 2)
+        self.assertEqual([item for item in reused["rows"] if isinstance(item, str)], list(by_id))
+        self.assertEqual(
+            [by_id[item] if isinstance(item, str) else item for item in reused["rows"]],
+            self.database.dashboard_week_timeline(start, end),
+        )
+        self.assertEqual(
+            self.database.dashboard_week_timeline_snapshot(
+                start, end, {**hint, "start": "2026-04-06T10:00:00+00:00"},
+            )["rows"],
+            self.database.dashboard_week_timeline(start, end),
+        )
+
+    def test_compact_history_snapshot_drops_hints_after_edits_deletions_and_reopening(self) -> None:
+        start = "2026-04-05T00:00:00+00:00"
+        suffix = "2026-04-06T00:00:00+00:00"
+        end = "2026-04-07T23:59:59+00:00"
+        for index in range(3):
+            self._insert_activity_segment(index)
+
+        def remember():
+            snapshot = self.database.dashboard_week_timeline_snapshot(suffix, end)
+            return {"token": snapshot["token"], "start": suffix, "end": end}
+
+        hint = remember()
+        with closing(sqlite3.connect(self.db_path)) as writer, writer:
+            writer.execute("UPDATE activity_segments SET app_name = 'Corrected fixture' WHERE id = 1")
+        rows = self.database.dashboard_week_timeline_snapshot(start, end, hint)["rows"]
+        self.assertEqual(rows, self.database.dashboard_week_timeline(start, end))
+        self.assertEqual(rows[0]["appName"], "Corrected fixture")
+
+        hint = remember()
+        self.database.delete_activity_segments(["2"])
+        revised = self.database.dashboard_week_timeline_snapshot(start, end, hint)
+        self.assertEqual(revised["rows"], self.database.dashboard_week_timeline(start, end))
+        self.assertEqual([row["id"] for row in revised["rows"]], ["1", "3"])
+        self.assertGreaterEqual(revised["revision"], max(row["revision"] for row in rows))
+
+        hint = remember()
+        self.database.close()
+        self.assertEqual(
+            self.database.dashboard_week_timeline_snapshot(start, end, hint)["rows"],
+            self.database.dashboard_week_timeline(start, end),
+        )
+
+    def test_compact_history_snapshot_and_the_reader_use_the_same_version(self) -> None:
+        start = "2026-04-05T00:00:00+00:00"
+        suffix = "2026-04-06T00:00:00+00:00"
+        end = "2026-04-07T23:59:59+00:00"
+        self._insert_activity_segment(0)
+        self._insert_activity_segment(1)
+        cached = self.database.dashboard_week_timeline_snapshot(suffix, end)
+        hint = {"start": suffix, "end": end, "token": cached["token"]}
+        match_suffix = self.database._matching_history_suffix
+
+        def delete_during_the_read(*args):
+            with closing(sqlite3.connect(self.db_path)) as writer, writer:
+                writer.execute("DELETE FROM activity_segments WHERE id = 1")
+                writer.execute("UPDATE activity_segments SET app_name = 'Corrected fixture' WHERE id = 2")
+            return match_suffix(*args)
+
+        with patch.object(self.database, "_matching_history_suffix", side_effect=delete_during_the_read):
+            in_progress = self.database.dashboard_week_timeline_snapshot(start, end, hint)
+        self.assertEqual(in_progress["rows"], ["1", "2"])
+        next_rows = self.database.dashboard_week_timeline_snapshot(start, end, hint)["rows"]
+        self.assertEqual([(row["id"], row["appName"]) for row in next_rows], [("2", "Corrected fixture")])
 
     def test_dashboard_week_timeline_omits_verbose_fields_without_full_timeline(self) -> None:
         self.database.record_snapshot(
@@ -3611,6 +3793,25 @@ class TrackerDatabaseTests(unittest.TestCase):
         day1 = self.database.get_project_assignments("2026-04-06T00:00:00+00:00", "2026-04-06T23:59:59+00:00")
         self.assertEqual([a["segmentId"] for a in day1], [str(seg_day1)])
 
+    def test_get_project_assignments_matches_recent_and_old_windows(self) -> None:
+        project_id = self.database.save_project({"name": "P", "description": "d"})["id"]
+        oldest = self._insert_segment_returning_id("2025-01-06T09:00:00+00:00")
+        middle = self._insert_segment_returning_id("2025-09-10T09:00:00+00:00")
+        newest = self._insert_segment_returning_id("2026-04-07T09:00:00+00:00")
+        self.database.save_project_assignments(
+            [{"segmentId": segment, "projectId": project_id, "source": "ai"} for segment in (newest, oldest, middle)]
+        )
+
+        # A window near the newest record walks the end-time index, one near the
+        # oldest walks the start-time index; both must return the same rows.
+        def ids(start: str, end: str) -> list[str]:
+            return [a["segmentId"] for a in self.database.get_project_assignments(start, end)]
+
+        self.assertEqual(ids("2026-04-07T00:00:00+00:00", "2026-04-07T23:59:59+00:00"), [str(newest)])
+        self.assertEqual(ids("2025-01-06T00:00:00+00:00", "2025-01-06T23:59:59+00:00"), [str(oldest)])
+        self.assertEqual(ids("2025-09-01T00:00:00+00:00", "2025-09-30T23:59:59+00:00"), [str(middle)])
+        self.assertEqual(ids("2024-01-01T00:00:00+00:00", "2026-12-31T23:59:59+00:00"), [str(oldest), str(middle), str(newest)])
+
     def test_delete_project_nulls_assignments(self) -> None:
         project_id = self.database.save_project({"name": "P", "description": "d"})["id"]
         seg = self._insert_segment_returning_id("2026-04-06T09:00:00+00:00")
@@ -4014,6 +4215,11 @@ class TrackerDatabaseTests(unittest.TestCase):
         self.assertEqual([a["segmentId"] for a in day1], [str(seg_day1)])
         self.assertEqual(day1[0]["teamProjectId"], "tp-a")
         self.assertEqual(day1[0]["source"], "manual")
+        # The later day sits nearer the newest record and walks the end-time index.
+        day2 = self.database.get_team_project_assignments(
+            "2026-04-07T00:00:00+00:00", "2026-04-07T23:59:59+00:00"
+        )
+        self.assertEqual([a["segmentId"] for a in day2], [str(seg_day2)])
 
     def test_record_project_pass(self) -> None:
         result = self.database.record_project_pass(

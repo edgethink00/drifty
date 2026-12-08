@@ -7,8 +7,9 @@ use drifty_screen_context_core::{
     lease::{AccountLeaseId, AccountReadLease, AccountReply},
     store::{EvidencePage, EvidenceStore, PageCursor},
     unix_millis, ActivityPreparation, ActivityReadReply, Cancellation, CaptureBackend,
-    CaptureFailure, CapturePolicy, CapturePreferences, CaptureRecoveryStatus, Error, NativeActivityPreparer,
-    NativeCapture, ObservationReply, Retention, ScopeId, ScreenContextService, TextEvidence,
+    CaptureFailure, CapturePolicy, CapturePreferences, CaptureRecoveryStatus, CaptureStage, Error,
+    NativeActivityPreparer, NativeCapture, ObservationReply, Retention, ScopeId, ScreenContextService,
+    TextEvidence,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -375,7 +376,7 @@ fn failure_code(reason: CaptureFailure) -> &'static str {
     match reason {
         CaptureFailure::Permission => "permission",
         CaptureFailure::AccessibilityPermission => "accessibility_permission",
-        CaptureFailure::CaptureService => "unavailable",
+        CaptureFailure::CaptureService => "capture_service",
         CaptureFailure::Excluded => "excluded",
         CaptureFailure::Visibility => "visibility",
         CaptureFailure::Protected => "protected",
@@ -388,6 +389,13 @@ fn failure_code(reason: CaptureFailure) -> &'static str {
         CaptureFailure::NoText => "no_text",
         CaptureFailure::TextDeadline => "text_deadline",
         CaptureFailure::TextUnavailable => "text_unavailable",
+    }
+}
+fn recovery_code(status: CaptureRecoveryStatus) -> &'static str {
+    match status {
+        CaptureRecoveryStatus::Permission => "permission",
+        CaptureRecoveryStatus::Accessibility => "accessibility_permission",
+        CaptureRecoveryStatus::Retrying => "capture_retrying",
     }
 }
 fn error_code(error: Error) -> String {
@@ -515,6 +523,7 @@ impl ScreenContextRuntime {
         let backend = Arc::new(backend::GuardedBackend {
             inner: backend,
             suspended: Arc::clone(&self.suspended),
+            screen_recording_allowed,
         });
         let service = Arc::new(
             match reader {
@@ -608,6 +617,10 @@ impl ScreenContextRuntime {
             return;
         };
         if !state.preferences.enabled {
+            return;
+        }
+        if !screen_recording_allowed() {
+            let _ = service.set_capture_suspended(true);
             return;
         }
         let input_recent = input_recent();
@@ -837,9 +850,9 @@ impl ScreenContextRuntime {
         state: &mut RuntimeState,
         lease: &AccountReadLease,
     ) -> Result<RuntimeStatus, String> {
-        self.touch_visibility();
         self.ensure_store(app, state, lease, false)?;
         let current = self.service(app, lease)?.status();
+        let recovery = current.recovery.map(recovery_code);
         Ok(RuntimeStatus {
             activity_cleanup_pending: drifty_screen_context_core::store::InactiveProfileMaintenance::activity_deletion_pending(
                 &app.path().app_local_data_dir().map_err(|_| UNAVAILABLE.to_owned())?.join("screen-evidence-v1"),
@@ -849,6 +862,7 @@ impl ScreenContextRuntime {
             helper_installed: self.helper_installed.get().copied().unwrap_or(false),
             ocr_supported: cfg!(target_os = "macos"),
             general_capture_supported: self.general_supported(),
+            screen_recording_granted: cfg!(target_os = "macos").then(screen_recording_permitted),
             supported_apps: supported_apps(),
             capture_enabled: current.enabled,
             global_paused: globally_paused(app),
@@ -858,12 +872,21 @@ impl ScreenContextRuntime {
             preparing: current.preparing,
             accepted: current.accepted,
             dropped: current.dropped,
-            last_failure: match current.recovery {
-                Some(CaptureRecoveryStatus::Permission) => Some("permission"),
-                Some(CaptureRecoveryStatus::Accessibility) => Some("accessibility_permission"),
-                Some(CaptureRecoveryStatus::Retrying) => Some("capture_retrying"),
-                None => current.last_failure.map(failure_code),
-            },
+            // Existing recording UI uses this combined state.
+            last_failure: recovery.or_else(|| current.last_failure.map(|reason| match reason {
+                CaptureFailure::CaptureService => "unavailable",
+                reason => failure_code(reason),
+            })),
+            recovery,
+            retry_cause: current.retry_cause.map(failure_code),
+            last_drop: current.last_drop.map(|drop| RuntimeCaptureDrop {
+                reason: failure_code(drop.reason),
+                stage: match drop.stage {
+                    CaptureStage::Preparation => "preparation",
+                    CaptureStage::Capture => "capture",
+                    CaptureStage::Saving => "saving",
+                },
+            }),
             last_accepted_at_ms: current.last_accepted_at_ms,
             stored_bytes: state.opened.then(|| self.service(app, lease).ok()?.stored_bytes().ok()).flatten(),
         })
@@ -904,6 +927,9 @@ impl ScreenContextRuntime {
             if preferences.enabled
                 && (!state.preferences.enabled || (resume && service.status().paused))
             {
+                if !screen_recording_allowed() {
+                    return Err("screen_context_permission_required".into());
+                }
                 if !globally_paused(app) && !crate::tracker::screen_activity_producer_current(app) {
                     return Err("screen_context_tracker_not_ready".to_owned());
                 }
@@ -985,6 +1011,11 @@ pub struct SupportedApp {
     name: &'static str,
 }
 #[derive(Serialize)]
+struct RuntimeCaptureDrop {
+    reason: &'static str,
+    stage: &'static str,
+}
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeStatus {
     activity_cleanup_pending: bool,
@@ -993,6 +1024,7 @@ pub struct RuntimeStatus {
     helper_installed: bool,
     ocr_supported: bool,
     general_capture_supported: bool,
+    screen_recording_granted: Option<bool>,
     supported_apps: Vec<SupportedApp>,
     capture_enabled: bool,
     global_paused: bool,
@@ -1003,6 +1035,9 @@ pub struct RuntimeStatus {
     accepted: u64,
     dropped: u64,
     last_failure: Option<&'static str>,
+    recovery: Option<&'static str>,
+    retry_cause: Option<&'static str>,
+    last_drop: Option<RuntimeCaptureDrop>,
     last_accepted_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     stored_bytes: Option<u64>,
@@ -1078,9 +1113,13 @@ pub async fn screen_context_managed_ai_recipient(
 pub async fn screen_context_get_status(
     app: AppHandle,
     lease_id: AccountLeaseId,
+    passive: Option<bool>,
 ) -> Result<AccountReply<RuntimeStatus>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         authorized(&app, lease_id, |runtime, lease| {
+            if passive != Some(true) {
+                runtime.touch_visibility();
+            }
             runtime.with_state(lease, |state| runtime.status_locked(&app, state, lease))
         })
     })
@@ -1264,6 +1303,10 @@ pub async fn screen_context_sample_now(
 #[tauri::command]
 pub fn screen_context_was_configured(app: AppHandle) -> bool {
     configured(&app)
+}
+
+fn screen_recording_allowed() -> bool {
+    !cfg!(target_os = "macos") || screen_recording_permitted()
 }
 
 fn screen_recording_permitted() -> bool {

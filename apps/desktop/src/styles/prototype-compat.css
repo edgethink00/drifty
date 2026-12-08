@@ -422,30 +422,9 @@ body:has(.account-popover) .sidebar:not(.sidebar--collapsed) .sidebar-cta-slot-w
   background: color-mix(in srgb, var(--surface) 90%, transparent);
 }
 
-.content--dashboard:has(.dashboard-page-head--today) > .page {
+/* Only the dashboard page itself: Memory, Chat or a daily record can cover it in the same panel. */
+.content--dashboard > .page:has(.dashboard-page-head--today) {
   padding-bottom: calc(var(--space-2) - 1px);
-}
-
-/* 24h timeline */
-
-.refresh-indicator {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 30;
-  height: 2px;
-  overflow: hidden;
-  color: transparent;
-  pointer-events: none;
-  transform: scaleX(0);
-  transform-origin: left;
-  background: var(--accent);
-  transition: transform 180ms ease-out;
-}
-
-.refresh-indicator[data-active="true"] {
-  transform: scaleX(1);
 }
 
 /* Flow chart */

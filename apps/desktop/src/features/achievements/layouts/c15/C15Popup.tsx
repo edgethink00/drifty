@@ -1,47 +1,23 @@
 import { useId } from "react";
 import { ModalCloseButton } from "../../../../components/ModalCloseButton";
-import { formatLocalizedCompactDurationFromSeconds } from "../../../../lib/formatting";
 import { useModalDismiss } from "../../../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../../../lib/useOverlayDismiss";
 import { useLocalization } from "../../../localization/LocalizationContext";
-import type { DisplayLanguage } from "../../../localization/languagePreference";
-import type { Translate } from "../../../localization/translate";
 import type { TranslationKey } from "../../../localization/translations";
 import { achievementBadgeUrl, type AchievementBadgeStage } from "../../achievementBadge";
 import { achievementCondition, achievementName, formatAchievementDay, raritySentence, shownRarity, timesLabel } from "../../achievementCopy";
-import type { AchievementDayFacts } from "../../achievementFacts";
-import { dayMeasure, dayMeasureKind, type DayMeasureKind } from "../../achievementDayMeasure";
+import { dayMeasureKind } from "../../achievementDayMeasure";
 import { carriesOn, progressShare, progressText, remainingText } from "../../achievementProgress";
 import { formatRarityPercent } from "../../achievementRarity";
 import type { AchievementItem } from "../../useAchievements";
 import { C15SpinMedal } from "./C15Medal";
-import { medalEngraving, medalTint } from "./c15Copy";
+import { dayFigure, figureFor, medalEngraving, medalTint } from "./c15Copy";
 
 type PopupProps = {
   readonly item: AchievementItem;
   readonly onClose: () => void;
   readonly onOpenDay: (day: string) => void;
 };
-
-const FIGURE_KEYS: Readonly<Record<Exclude<DayMeasureKind, "drift">, TranslationKey>> = {
-  run: "achievements.c15.pop.figure.run",
-  focus: "achievements.c15.pop.figure.focus",
-  early: "achievements.c15.pop.figure.early",
-  late: "achievements.c15.pop.figure.late",
-  noDrift: "achievements.c15.pop.figure.noDrift",
-  tracked: "achievements.c15.pop.figure.tracked",
-};
-
-/** "2h 4m unbroken focus": the figure a measured kind reached. */
-function figureFor(kind: DayMeasureKind, value: number, t: Translate, language: DisplayLanguage): string {
-  if (kind === "drift") return t("achievements.c15.pop.figure.drift", { percent: Math.round(value * 100) });
-  return t(FIGURE_KEYS[kind], { duration: formatLocalizedCompactDurationFromSeconds(value, language) });
-}
-
-function dayFigure(item: AchievementItem, facts: AchievementDayFacts | undefined, t: Translate, language: DisplayLanguage): string | null {
-  const kind = dayMeasureKind(item.definition.id);
-  return kind && facts ? figureFor(kind, dayMeasure(kind, facts), t, language) : null;
-}
 
 /**
  * An achievement's own page, opened from its row: the big medal and what it

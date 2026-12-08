@@ -105,7 +105,7 @@ export function AgentsDayColumns({ day, runs, commitsByRepo, grouping, onGroupin
   readonly onGroupingChange: (grouping: AgentsDayGrouping) => void;
   readonly selectedRunId: string | null;
   readonly onSelectRun: (runId: string | null) => void;
-  /** Logical minute to bring into view once, when the day opens from the week. */
+  /** Logical minute to open at when the day opens from the week; otherwise the day opens at its first run. */
   readonly scrollToMinute?: number | null;
   readonly startOfDayMinutes: number;
   readonly language: DisplayLanguage;
@@ -114,9 +114,10 @@ export function AgentsDayColumns({ day, runs, commitsByRepo, grouping, onGroupin
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [overflowing, setOverflowing] = useState(false);
   const scrolled = useRef(false);
-  const { first, last } = visibleHours(runs);
-  const hours = Array.from({ length: last - first }, (_, index) => first + index);
-  const y = (minute: number) => ((minute - first * 60) / 60) * DAY_HOUR_PX;
+  // Like the Calendar, the day keeps all 24 hours and opens scrolled to its first run.
+  const hours = Array.from({ length: 24 }, (_, hour) => hour);
+  const openingMinute = scrollToMinute ?? Math.min(...runs.map((run) => run.start));
+  const y = (minute: number) => (minute / 60) * DAY_HOUR_PX;
   const h = (start: number, end: number) => ((end - start) / 60) * DAY_HOUR_PX;
 
   const columns = useMemo<DayColumn[]>(() => {
@@ -150,9 +151,9 @@ export function AgentsDayColumns({ day, runs, commitsByRepo, grouping, onGroupin
   const measure = (element: HTMLDivElement | null) => {
     if (!element) return;
     setOverflowing(element.scrollWidth - element.clientWidth - element.scrollLeft > 4);
-    if (!scrolled.current && scrollToMinute != null) {
+    if (!scrolled.current) {
       scrolled.current = true;
-      element.scrollTop = Math.max(0, y(scrollToMinute) - 48);
+      element.scrollTop = Math.max(0, y(openingMinute) - 48);
     }
   };
 
@@ -173,7 +174,7 @@ export function AgentsDayColumns({ day, runs, commitsByRepo, grouping, onGroupin
           </div>
           <div className="flow-chart-legend" aria-label={t("agentsView.dayAria")}>
             {tools.map((provider) => (
-              <span key={provider} className="flow-chart-legend__group">
+              <span key={provider} className="flow-chart-legend__group flow-chart-legend__group--categories">
                 <span className="flow-chart-legend__parent">{agentToolName(provider)}</span>
                 <span className="flow-chart-legend__categories"><span className="flow-chart-legend__dot" style={{ background: agentToolColor(provider) }} /></span>
               </span>
@@ -389,12 +390,12 @@ export function AgentsWeekChart({ days, color, onColorChange, pinned, onPin, onO
             {color === "all" ? (
               <span className="agents-view__key">{t("agentsView.heightNote", { value: String(Math.round(maxAverage * 10) / 10) })}</span>
             ) : color === "tool" ? tools.map((provider) => (
-              <span key={provider} className="flow-chart-legend__group">
+              <span key={provider} className="flow-chart-legend__group flow-chart-legend__group--categories">
                 <span className="flow-chart-legend__parent">{agentToolName(provider)}</span>
                 <span className="flow-chart-legend__categories"><span className="flow-chart-legend__dot" style={{ background: agentToolColor(provider) }} /></span>
               </span>
             )) : [...topRepos, ...(repoTotals.size > topRepos.length ? ["\u0000other"] : [])].map((repo) => (
-              <span key={repo} className="flow-chart-legend__group">
+              <span key={repo} className="flow-chart-legend__group flow-chart-legend__group--categories">
                 <span className="flow-chart-legend__parent">{repo === "\u0000other" ? other : repoName(repo, t)}</span>
                 <span className="flow-chart-legend__categories"><span className="flow-chart-legend__dot" style={{ background: repo === "\u0000other" ? OTHER_COLOR : agentsRepoColor(repo) }} /></span>
               </span>
@@ -450,7 +451,7 @@ export function AgentsWeekChart({ days, color, onColorChange, pinned, onPin, onO
           </div>
         </div>
       </div>
-      {hover && hovered ? (
+      {hover && hovered && hovered.slot.peak > 0 ? (
         <div className="focus-drift-hover-card agents-view__hovercard" style={hoverCardStyle(hover.at)} role="tooltip">
           <div className="focus-drift-hover-card__head">
             <div className="focus-drift-hover-card__when">

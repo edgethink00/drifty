@@ -18,6 +18,7 @@ export function screenRecordingPhase(current: ScreenContextStatus | null): Scree
   if (!current) return "checking";
   if (!current.helperInstalled) return "unavailable";
   if (!current.preferences.enabled) return "off";
+  if (current.screenRecordingGranted === false) return "permission";
   if (current.globalPaused) return "trackingPaused";
   if (current.resumeBlock === "permission") return "permission";
   if (current.resumeBlock === "storage") return "storage";
@@ -55,24 +56,6 @@ export function replayAppNames(status: ScreenContextStatus): string {
   return status.supportedApps.filter((app) => !BROWSER_APP_IDS.includes(app.id)).map((app) => app.name).join(" · ");
 }
 
-/**
- * Set when someone presses Drifty's own Allow for Screen Recording on this
- * computer. macOS answers that press in System Settings and may relaunch
- * Drifty, so startup only turns recording on after such a press. A grant that
- * predates it (an update from a version without recording, or a permission
- * given for another reason) leaves recording off until the person chooses it.
- */
-const SCREEN_RECORDING_REQUESTED_KEY = "drifty.screenRecording.requested";
-export function screenRecordingRequested(): boolean {
-  try { return window.localStorage.getItem(SCREEN_RECORDING_REQUESTED_KEY) === "1"; } catch { return false; }
-}
-function rememberScreenRecordingRequest(requested: boolean): void {
-  try {
-    if (requested) window.localStorage.setItem(SCREEN_RECORDING_REQUESTED_KEY, "1");
-    else window.localStorage.removeItem(SCREEN_RECORDING_REQUESTED_KEY);
-  } catch { /* Without storage a later grant simply leaves recording off. */ }
-}
-
 const pendingPermissionRequests = new WeakMap<ScreenContextClient, Promise<boolean>>();
 
 /** Asks macOS once when two surfaces share the same in-flight request. */
@@ -86,7 +69,6 @@ export function requestScreenRecordingPermission(client: ScreenContextClient): P
 
 async function askForScreenRecordingPermission(client: ScreenContextClient): Promise<boolean> {
   let granted = false;
-  rememberScreenRecordingRequest(true);
   await client.mutate("screen_context_request_permission", { permission: "screenRecording" }, (raw) => {
     if (!raw || typeof raw !== "object" || !("granted" in raw) || typeof raw.granted !== "boolean") throw new Error("screen_context_invalid_response");
     return raw.granted;
@@ -95,18 +77,17 @@ async function askForScreenRecordingPermission(client: ScreenContextClient): Pro
 }
 
 /** Uses the current preferences when reconnecting a recording that is on. */
-export async function turnOnScreenRecording(client: ScreenContextClient, reconnect = false): Promise<void> {
+export async function turnOnScreenRecording(client: ScreenContextClient): Promise<void> {
   const current = await new Promise<ScreenContextStatus | null>((resolve, reject) => {
-    void client.consume("screen_context_get_status", {}, decodeScreenStatus, (value) => resolve(value)).catch(reject);
+    void client.consume("screen_context_get_status", { passive: true }, decodeScreenStatus, (value) => resolve(value)).catch(reject);
   });
-  if (!current || !current.helperInstalled || (current.preferences.enabled && !reconnect)) return;
+  if (!current || !current.helperInstalled || current.preferencesInvalid || current.preferences.enabled) return;
   // Recording's own description says its text also helps classify activities.
   markScreenTextNoticed();
-  const preferences = current.preferences.enabled ? current.preferences : withScreenRecordingDefaults(current.preferences, current);
+  const preferences = withScreenRecordingDefaults(current.preferences, current);
   await client.mutate("screen_context_configure", { preferences: { ...preferences, enabled: true }, resume: true },
     decodeScreenStatus, () => {});
   screenRecordingUsed.set(true);
-  rememberScreenRecordingRequest(false);
 }
 
 /**
@@ -125,40 +106,40 @@ export async function turnOnScreenRecordingAfterTrackingStarts(client: ScreenCon
   }
 }
 
-/**
- * App-wide. Learns whether recording was ever used on this computer, and on
- * macOS turns it on once tracking runs when the person pressed Drifty's Allow,
- * finished the grant outside that button (in System Settings, or the grant
- * after which macOS relaunches Drifty) and recording was never turned on
- * before. A grant without that press (an update) leaves it off, and someone who
- * turned it on and later off is never restarted.
- */
-export function useScreenRecordingStartup(client: ScreenContextClient, { mac, trackingRunning }: { readonly mac: boolean; readonly trackingRunning: boolean }) {
+/** On Mac, the OS grant is the choice to record. Poll without prompting so
+ * changes made directly in System Settings take effect with Drifty in the background. */
+export function useScreenRecordingStartup(client: ScreenContextClient, { mac, trackingRunning, accountKey }: { readonly mac: boolean; readonly trackingRunning: boolean; readonly accountKey?: string | null }) {
   useEffect(() => {
     if (!client.isDesktop()) return;
     void client.wasConfigured().then((used) => { if (used) screenRecordingUsed.set(true); }).catch(() => undefined);
   }, [client]);
   useEffect(() => {
     if (!client.isDesktop() || !mac || !trackingRunning) return;
-    let active = true; let checking = false;
+    let active = true;
+    let checking = false;
+    let reconciled = false;
     const check = async () => {
-      if (checking || !screenRecordingRequested()) return;
+      if (checking) return;
       checking = true;
       try {
-        if (await client.wasConfigured()) {
-          if (active) rememberScreenRecordingRequest(false);
-          return;
+        if (!(await client.screenRecordingPermitted())) {
+          reconciled = false;
+        } else if (active && !reconciled) {
+          await turnOnScreenRecording(client);
+          reconciled = true;
         }
-        if (!active || !(await client.screenRecordingPermitted())) return;
-        if (active && screenRecordingRequested()) await turnOnScreenRecordingAfterTrackingStarts(client);
-      } catch { /* Checked again the next time the window gains focus. */ }
+      } catch { /* Retry after tracker, permission or account readiness changes. */ }
       finally { checking = false; }
     };
     void check();
-    const onFocus = () => { void check(); };
-    window.addEventListener("focus", onFocus);
-    return () => { active = false; window.removeEventListener("focus", onFocus); };
-  }, [client, mac, trackingRunning]);
+    const timer = window.setInterval(check, 5_000);
+    window.addEventListener("focus", check);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [client, mac, trackingRunning, accountKey]);
 }
 
 /** Status polling and the native actions shared by Settings and onboarding. */

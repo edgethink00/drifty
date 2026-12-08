@@ -10,9 +10,6 @@ const LEASE = "a9db1b29-80fb-4104-9272-46e0845a4774";
 const clients: ScreenContextClient[] = [];
 afterEach(() => { clients.splice(0).forEach((client) => client.dispose()); screenRecordingUsed.set(false); window.localStorage.clear(); });
 
-/** What pressing Drifty's own Allow leaves behind before macOS relaunches the app. */
-function pressedAllowBefore() { window.localStorage.setItem("drifty.screenRecording.requested", "1"); }
-
 function fixture(notReadyTimes: number, initial: Partial<ScreenCapturePreferences> = {}, native: { granted?: boolean; configured?: boolean; general?: boolean } = {}) {
   let preferences: ScreenCapturePreferences = { enabled: false, replayEnabled: false, visibleTextEnabled: false, ocrEnabled: false, allowedApps: [], intervalSeconds: 10, ...initial };
   let refusals = notReadyTimes;
@@ -58,33 +55,31 @@ it("leaves recording that is already on as it is", async () => {
 });
 
 it("turns recording on at startup after Drifty's Allow when macOS now allows it and it was never set up", async () => {
-  pressedAllowBefore();
   const { client, preferences } = fixture(0, {}, { granted: true, configured: false });
   renderHook(() => useScreenRecordingStartup(client, { mac: true, trackingRunning: true }));
   await waitFor(() => expect(preferences().enabled).toBe(true));
   expect(screenRecordingUsed.get()).toBe(true);
-  // The press is spent once recording is on.
-  expect(window.localStorage.getItem("drifty.screenRecording.requested")).toBeNull();
 });
 
-it("leaves recording off after an update when macOS allowed it before Drifty ever asked", async () => {
-  const { client, invoke } = fixture(0, {}, { granted: true, configured: false });
+it.each([false, true])("starts on a pre-existing macOS grant with configured=%s", async (configured) => {
+  const { client, invoke, preferences } = fixture(0, {}, { granted: true, configured, general: true });
   renderHook(() => useScreenRecordingStartup(client, { mac: true, trackingRunning: true }));
-  await waitFor(() => expect(invoke.mock.calls.some(([command]) => command === "screen_context_was_configured")).toBe(true));
+  await waitFor(() => expect(preferences().enabled).toBe(true));
+  expect(invoke.mock.calls.find(([command]) => command === "screen_context_get_status")?.[1]).toMatchObject({ passive: true });
+  expect(invoke.mock.calls.filter(([command]) => command === "screen_context_configure")).toHaveLength(1);
+  expect(invoke.mock.calls.some(([command]) => command === "screen_context_request_permission")).toBe(false);
+});
+
+it("picks up a grant from System Settings while tracking is already running", async () => {
+  const permission = { granted: false };
+  const { client, invoke, preferences } = fixture(0, {}, permission);
+  renderHook(() => useScreenRecordingStartup(client, { mac: true, trackingRunning: true }));
+  await waitFor(() => expect(invoke.mock.calls.filter(([command]) => command === "screen_context_permission_status")).toHaveLength(1));
+  expect(preferences().enabled).toBe(false);
+  permission.granted = true;
   window.dispatchEvent(new Event("focus"));
-  expect(invoke.mock.calls.some(([command]) => command === "screen_context_permission_status")).toBe(false);
-  expect(invoke.mock.calls.some(([command]) => command === "screen_context_configure")).toBe(false);
-  expect(screenRecordingUsed.get()).toBe(false);
-});
-
-it("leaves recording off when it was turned on once before, even with the permission still granted", async () => {
-  pressedAllowBefore();
-  const { client, invoke } = fixture(0, {}, { granted: true, configured: true });
-  renderHook(() => useScreenRecordingStartup(client, { mac: true, trackingRunning: true }));
-  await waitFor(() => expect(invoke.mock.calls.filter(([command]) => command === "screen_context_was_configured").length).toBeGreaterThan(1));
-  expect(invoke.mock.calls.some(([command]) => command === "screen_context_configure")).toBe(false);
-  expect(screenRecordingUsed.get()).toBe(true);
-  expect(invoke.mock.calls.some(([command]) => command === "screen_context_permission_status")).toBe(false);
+  await waitFor(() => expect(preferences().enabled).toBe(true));
+  expect(invoke.mock.calls.some(([command]) => command === "screen_context_request_permission")).toBe(false);
 });
 
 it("shares one pending native permission request across entry points", async () => {
@@ -97,7 +92,6 @@ it("shares one pending native permission request across entry points", async () 
 });
 
 it("does nothing without the permission, before tracking runs or on Windows", async () => {
-  pressedAllowBefore();
   for (const [granted, mac, trackingRunning] of [[false, true, true], [true, true, false], [true, false, true]] as const) {
     const { client, invoke } = fixture(0, {}, { granted, configured: false });
     const view = renderHook(() => useScreenRecordingStartup(client, { mac, trackingRunning }));
@@ -116,12 +110,11 @@ it("starts native general recording with same-image OCR and no document allowlis
     ocrEnabled: true, visibleTextEnabled: false, allowedApps: [] });
 });
 
-it("does not restart a previously disabled recorder when general capture becomes available", async () => {
-  pressedAllowBefore();
-  const { client, invoke, preferences } = fixture(0, { enabled: false, replayEnabled: true, allowedApps: ["textedit"] },
+it("resumes a previously disabled Mac recorder with the OS grant and keeps its saved retention", async () => {
+  const { client, invoke, preferences } = fixture(0, { enabled: false, replayEnabled: true, allowedApps: ["textedit"], retention: "week", maxStorageGb: 5 },
     { granted: true, configured: true, general: true });
   renderHook(() => useScreenRecordingStartup(client, { mac: true, trackingRunning: true }));
-  await waitFor(() => expect(invoke.mock.calls.some(([command]) => command === "screen_context_was_configured")).toBe(true));
-  expect(preferences().enabled).toBe(false);
-  expect(invoke.mock.calls.some(([command]) => command === "screen_context_configure")).toBe(false);
+  await waitFor(() => expect(preferences().enabled).toBe(true));
+  expect(preferences()).toMatchObject({ scope: "active_display_scene", replayEnabled: true, retention: "week", maxStorageGb: 5 });
+  expect(invoke.mock.calls.find(([command]) => command === "screen_context_configure")?.[1]).toMatchObject({ resume: true });
 });

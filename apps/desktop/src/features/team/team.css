@@ -1959,6 +1959,10 @@
   color: var(--text-soft);
 }
 
+.content--team .team-person__no-record {
+  color: var(--text-soft);
+}
+
 .content--team .team-focus__caption,
 .content--team .team-focus__live {
   font-family: var(--font-mono);
@@ -7446,3 +7450,54 @@ button.team-matrix__cell:disabled {
   font-size: var(--text-xs);
   line-height: 1.45;
 }
+
+/* No project time to chart (owner decision 2026-12-03): the first empty panel says why,
+   as Classification's empty panels do, and the share panel keeps its ring. */
+.content--team .team-no-projects {
+  margin-top: 0;
+}
+
+.content--team .team-no-projects__body {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--space-2);
+  min-height: clamp(7.6rem, 12vw, 8.8rem);
+}
+
+.content--team .team-no-projects__body strong {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.content--team .team-no-projects__body p {
+  margin: 0 0 var(--space-1);
+  max-width: 40ch;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+/* The share panel's empty ring, with the words or one line on what shows there beside it. */
+.content--team .team-no-projects__pair {
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-content: stretch;
+  gap: var(--space-4);
+  min-height: clamp(7.6rem, 12vw, 8.8rem);
+}
+
+.content--team .team-no-projects__pair .team-no-projects__body {
+  min-height: 0;
+}
+
+.content--team .team-gap-ring__caption {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* A tile with no figure (nothing per person is shared) is its head alone, without an empty second row. */
+.content--team .team-tile:not(:has(.team-tile__figure)) {
+  grid-template-rows: auto;
+}
+

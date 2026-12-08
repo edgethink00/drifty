@@ -1,7 +1,7 @@
 import type { ActivityCategory, ActivitySegment, ProductivityLabel } from "@drifty/domain";
 import { describe, expect, it } from "vitest";
 import { buildInsightEvidence } from "./insightEvidence";
-import { buildInsightSourceLists } from "./insightData";
+import { buildInsightSourceLists, listFocusDriftTransitions } from "./insightData";
 import { selectInsightSegments } from "./insightSegments";
 
 type SegmentInput = {
@@ -67,7 +67,7 @@ segments[segments.length - 1] = { ...segments[segments.length - 1]!, exclusionSo
 
 describe("insight evidence", () => {
   it("adds every app row's records up to the number on the row", () => {
-    const lists = buildInsightSourceLists(segments, "drift");
+    const lists = buildInsightSourceLists(segments).drift;
     expect(lists.apps.length).toBeGreaterThan(2);
     for (const item of lists.apps) {
       const evidence = buildInsightEvidence(segments, { variant: "drift", list: "apps", itemId: item.id }, item, undefined);
@@ -77,8 +77,10 @@ describe("insight evidence", () => {
   });
 
   it("counts every switch behind a transition row", () => {
+    const lists = buildInsightSourceLists(segments);
     for (const variant of ["drift", "focus"] as const) {
-      for (const item of buildInsightSourceLists(segments, variant).topics) {
+      expect(lists[variant].topics.length).toBeGreaterThan(0);
+      for (const item of lists[variant].topics) {
         const evidence = buildInsightEvidence(segments, { variant, list: "topics", itemId: item.id }, item, undefined);
         expect(evidence.kind === "switches" ? evidence.count : -1).toBe(item.count);
         expect(evidence.totalSeconds).toBe(item.seconds);
@@ -86,8 +88,31 @@ describe("insight evidence", () => {
     }
   });
 
+  it("orders transitions by absolute time and keeps input order for simultaneous records", () => {
+    const focus = { ...segments[0]!, startedAt: "2026-10-12T13:00:00+09:00" };
+    const drift = { ...segments[1]!, startedAt: "2026-10-12T04:00:00Z" };
+    const later = { ...segments[3]!, startedAt: "2026-10-12T05:00:00Z" };
+
+    expect(listFocusDriftTransitions([later, focus, drift])).toEqual([{ focus, drift }]);
+    expect(listFocusDriftTransitions([later, drift, focus])).toEqual([]);
+  });
+
+  it("uses the same category preference for app totals and transition rows", () => {
+    const [code, drift] = segments;
+    const neutral = { ...code, classification: { ...code.classification!, source: "llm", productivity: "neutral" } } as const;
+    const input = [drift, neutral];
+    expect(buildInsightSourceLists(input).focus).toEqual({ topics: [], apps: [] });
+
+    const options = { categoryProductivity: { workspace: "focus" } } as const;
+    const lists = buildInsightSourceLists(input, options);
+    expect(lists.focus.apps).toMatchObject([{ label: "Code", seconds: code.durationSeconds }]);
+    expect(lists.focus.topics).toMatchObject([{ label: "Code", count: 1 }]);
+    expect(lists.drift.topics).toMatchObject([{ label: "youtube.com", count: 1 }]);
+    expect(listFocusDriftTransitions(input, options)).toEqual([{ focus: neutral, drift }]);
+  });
+
   it("merges a stretch on one page, lists newest first and groups by day", () => {
-    const item = buildInsightSourceLists(segments, "drift").apps.find((entry) => entry.label === "youtube.com")!;
+    const item = buildInsightSourceLists(segments).drift.apps.find((entry) => entry.label === "youtube.com")!;
     const evidence = buildInsightEvidence(segments, { variant: "drift", list: "apps", itemId: item.id }, item, undefined);
     if (evidence.kind !== "records") throw new Error("expected records");
     expect(evidence.days.map((day) => day.dayKey)).toEqual(["2026-10-13", "2026-10-12"]);
@@ -97,13 +122,13 @@ describe("insight evidence", () => {
   });
 
   it("starts a day at the user's start of day", () => {
-    const item = buildInsightSourceLists(segments, "drift").apps.find((entry) => entry.label === "Local Notes")!;
+    const item = buildInsightSourceLists(segments).drift.apps.find((entry) => entry.label === "Local Notes")!;
     const evidence = buildInsightEvidence(segments, { variant: "drift", list: "apps", itemId: item.id }, item, undefined, 9 * 60);
     expect(evidence.days.map((day) => day.dayKey)).toEqual(["2026-10-13"]);
   });
 
   it("shows nothing when the period no longer has the row", () => {
-    const item = buildInsightSourceLists(segments, "drift").apps[0]!;
+    const item = buildInsightSourceLists(segments).drift.apps[0]!;
     const evidence = buildInsightEvidence([], { variant: "drift", list: "apps", itemId: item.id }, item, undefined);
     expect(evidence).toMatchObject({ kind: "records", totalSeconds: 0, recordCount: 0, days: [] });
   });
@@ -111,7 +136,7 @@ describe("insight evidence", () => {
   it("uses clipped display bounds at the selected window's logical-day boundary", () => {
     const raw = segment({id: "crossing", start: "12T03:00", minutes: 120, ...code});
     const input = selectInsightSegments({historySegments: [raw], selectedDaySegments: [], range: {start: new Date("2026-10-12T04:00:00").toISOString(), end: new Date("2026-10-13T03:59:59").toISOString()}, endExclusiveMs: new Date("2026-10-13T04:00:00").getTime()});
-    const item = buildInsightSourceLists(input, "focus").apps[0]!;
+    const item = buildInsightSourceLists(input).focus.apps[0]!;
     const evidence = buildInsightEvidence(input, {variant: "focus", list: "apps", itemId: item.id}, item, undefined, 240);
     expect(evidence.totalSeconds).toBe(3600);
     expect(evidence.days.map(day => day.dayKey)).toEqual(["2026-10-12"]);
@@ -123,7 +148,7 @@ describe("insight evidence", () => {
 
   it("splits an overnight record and never merges stretches across logical days", () => {
     const raw = [segment({id: "crossing", start: "12T03:30", minutes: 60, ...code}), segment({id: "next", start: "12T04:30", minutes: 30, ...code})];
-    const item = buildInsightSourceLists(raw, "focus").apps[0]!;
+    const item = buildInsightSourceLists(raw).focus.apps[0]!;
     const evidence = buildInsightEvidence(raw, {variant: "focus", list: "apps", itemId: item.id}, item, undefined, 240);
     expect(evidence.totalSeconds).toBe(5400);
     expect(evidence.days.map(day => [day.dayKey, day.totalSeconds])).toEqual([["2026-10-12", 3600], ["2026-10-11", 1800]]);
@@ -135,7 +160,7 @@ describe("insight evidence", () => {
 
   it("conserves sparse captured time across calendar days including DST", () => {
     const raw = {...segment({id: "sparse", start: "31T23:30", minutes: 60, ...code}), startedAt: new Date("2026-10-31T23:30:00").toISOString(), endedAt: new Date("2026-11-02T00:30:00").toISOString(), durationSeconds: 3600};
-    const item = buildInsightSourceLists([raw], "focus").apps[0]!;
+    const item = buildInsightSourceLists([raw]).focus.apps[0]!;
     const evidence = buildInsightEvidence([raw], {variant: "focus", list: "apps", itemId: item.id}, item, undefined);
     expect(evidence.days.map(day => day.dayKey)).toEqual(["2026-11-02", "2026-11-01", "2026-10-31"]);
     expect(evidence.totalSeconds).toBeCloseTo(3600, 8);

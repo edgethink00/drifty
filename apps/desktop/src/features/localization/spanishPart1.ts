@@ -304,7 +304,6 @@ export const SPANISH_PART_1 = {
   "shell.toggleTheme": "Cambiar tema",
   "shell.switchToLightMode": "Cambiar a modo claro",
   "shell.switchToDarkMode": "Cambiar a modo oscuro",
-  "shell.refreshingTracker": "Actualizando datos del registro…",
   "shell.error.storageBusy": "Otra tarea estaba usando la base de datos de actividad. Inténtalo de nuevo en un momento.",
   "shell.error.timeout": "Drifty tardó demasiado en responder. Inténtalo de nuevo en un momento.",
   "shell.error.network": "Comprueba tu conexión a internet e inténtalo de nuevo.",

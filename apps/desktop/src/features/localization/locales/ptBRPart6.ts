@@ -60,6 +60,7 @@ export const BRAZILIAN_PORTUGUESE_PART_6 = {
   "projects.detail.records": "Registros: {{count}}",
   "projects.detail.recordsOne": "1 registro",
   "projects.detail.work": "Trabalho",
+  "projects.detail.openRecordInCalendar": "Abrir um registro no calendário",
   "projects.detail.evidence": "Por que está neste projeto",
   "projects.detail.evidenceAi": "Atribuído pela IA",
   "projects.detail.evidenceConfidence": "{{pct}} de confiança",

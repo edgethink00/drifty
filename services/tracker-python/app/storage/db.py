@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 from app.fs_safety import ensure_directory
 from app.storage.compact_timeline import CompactTimelineBuilder
 from app.storage.activity_segment_serialization import serialize_youtube_metadata
+from app.storage.project_assignment_correction import correct_project_assignment, project_assignment_from_row
 from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
     EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge,
@@ -158,7 +159,13 @@ BrowserHistoryResolver = Callable[[Optional[str], Optional[str], Optional[str]],
 BrowserHistoryTitlePolicy = Callable[[Optional[str]], bool]
 
 
-def fetch_row_dicts(conn: sqlite3.Connection, query: str, params: tuple[Any, ...]) -> list[dict[str, Any]]:
+def fetch_row_dicts(
+    conn: sqlite3.Connection,
+    query: str,
+    params: tuple[Any, ...],
+    *,
+    serialize: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     """Run a query and return each row as a plain dict, in column order.
 
     Equivalent to [dict(row) for row in conn.execute(...)] on a sqlite3.Row
@@ -166,17 +173,22 @@ def fetch_row_dicts(conn: sqlite3.Connection, query: str, params: tuple[Any, ...
     column up by name. On a 12.9k-row week timeline this cut fetching plus
     serializing from about 146ms to 91ms. When a query repeats a column name,
     the first occurrence wins, matching sqlite3.Row name lookup.
+    A serializer consumes rows directly from the cursor so large responses do
+    not accumulate a second list of raw rows or intermediate dictionaries.
     """
-    cursor = conn.cursor()
-    cursor.row_factory = None
-    cursor.execute(query, params)
-    columns = [description[0] for description in cursor.description]
-    rows = cursor.fetchall()
-    if len(set(columns)) == len(columns):
-        return [dict(zip(columns, row)) for row in rows]
-    unique_columns = list(dict.fromkeys(columns))
-    first_index = {column: columns.index(column) for column in unique_columns}
-    return [{column: row[first_index[column]] for column in unique_columns} for row in rows]
+    with closing(conn.cursor()) as cursor:
+        cursor.row_factory = None
+        cursor.execute(query, params)
+        columns = [description[0] for description in cursor.description]
+        if len(set(columns)) == len(columns):
+            if serialize is not None:
+                return [serialize(dict(zip(columns, row))) for row in cursor]
+            return [dict(zip(columns, row)) for row in cursor.fetchall()]
+        unique_columns = list(dict.fromkeys(columns))
+        first_index = {column: columns.index(column) for column in unique_columns}
+        if serialize is not None:
+            return [serialize({column: row[first_index[column]] for column in unique_columns}) for row in cursor]
+        return [{column: row[first_index[column]] for column in unique_columns} for row in cursor.fetchall()]
 
 
 @dataclass(frozen=True)
@@ -259,6 +271,7 @@ class TrackerDatabase:
         self.read_only = read_only
         self._pin_request_file = pin_request_file
         self._request_file_identity: tuple[int, int] | None = None
+        self._history_connection_key = ""
         self.capture_timeline = CaptureTimeline()
         if not self.read_only:
             ensure_directory(self.db_path.parent)
@@ -430,6 +443,7 @@ class TrackerDatabase:
                 raise
             self._request_file_identity = file_after
         self._connection = connection
+        self._history_connection_key = uuid.uuid4().hex
         return connection
 
     def require_named_request_file(self) -> None:
@@ -4701,8 +4715,21 @@ class TrackerDatabase:
                         skipped_manual += 1
         return {"saved": saved, "skippedManual": skipped_manual}
 
+    def correct_project_assignment(self, correction: Any) -> dict[str, Any]:
+        with self.connect() as conn:
+            return correct_project_assignment(conn, correction)
+
     def get_project_assignments(self, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
-        query = """
+        with self.connect() as conn:
+            # Overlap needs both bounds, but an index walk can use only one. Walk
+            # the side with fewer rows: a recent day or week ends near the newest
+            # record, while the start-time index would read almost every row.
+            segments = (
+                "activity_segments s INDEXED BY idx_activity_segments_ended_at"
+                if self._end_bound_is_nearer(conn, start, end)
+                else "activity_segments s"
+            )
+            query = f"""
             SELECT
                 a.segment_id,
                 a.project_id,
@@ -4714,28 +4741,35 @@ class TrackerDatabase:
                 a.assigned_at,
                 a.stale
             FROM activity_project_assignments a
-            JOIN activity_segments s ON s.id = a.segment_id
+            JOIN {segments} ON s.id = a.segment_id
             WHERE 1 = 1
         """
-        params: list[Any] = []
-        query = self._append_overlap_filters(query, params, start, end, table_name="s")
-        query += " ORDER BY datetime(s.started_at) ASC, a.segment_id ASC"
-        with self.connect() as conn:
+            params: list[Any] = []
+            query = self._append_overlap_filters(query, params, start, end, table_name="s")
+            query += " ORDER BY datetime(s.started_at) ASC, a.segment_id ASC"
             rows = conn.execute(query, params).fetchall()
-        return [
-            {
-                "segmentId": str(row["segment_id"]),
-                "projectId": row["project_id"],
-                "source": row["source"],
-                "confidence": row["confidence"],
-                "reason": row["reason"],
-                "passId": row["pass_id"],
-                "chunkFingerprint": row["chunk_fingerprint"],
-                "assignedAt": row["assigned_at"],
-                "stale": bool(row["stale"]),
-            }
-            for row in rows
-        ]
+        return [project_assignment_from_row(row) for row in rows]
+
+    @staticmethod
+    def _end_bound_is_nearer(conn: sqlite3.Connection, start: str | None, end: str | None) -> bool:
+        """Whether fewer records end after `start` than begin before `end`.
+
+        Compares the window against the newest end and oldest start, which the
+        expression indexes return directly, as a proxy for the row counts.
+        """
+        if not start:
+            return False
+        if not end:
+            return True
+        newer, older = conn.execute(
+            """
+            SELECT
+                (SELECT julianday(max(datetime(ended_at))) FROM activity_segments) - julianday(datetime(?)),
+                julianday(datetime(?)) - (SELECT julianday(min(datetime(started_at))) FROM activity_segments)
+            """,
+            (TrackerDatabase._normalize_range_bound(start), TrackerDatabase._normalize_range_bound(end)),
+        ).fetchone()
+        return newer is not None and older is not None and newer <= older
 
     def save_project_window_assignments(self, assignments: list[dict[str, Any]]) -> dict[str, int]:
         saved = 0
@@ -5185,7 +5219,14 @@ class TrackerDatabase:
     def get_team_project_assignments(
         self, start: str | None = None, end: str | None = None
     ) -> list[dict[str, Any]]:
-        query = """
+        with self.connect() as conn:
+            # Same overlap walk as get_project_assignments.
+            segments = (
+                "activity_segments s INDEXED BY idx_activity_segments_ended_at"
+                if self._end_bound_is_nearer(conn, start, end)
+                else "activity_segments s"
+            )
+            query = f"""
             SELECT
                 a.segment_id,
                 a.team_project_id,
@@ -5196,13 +5237,12 @@ class TrackerDatabase:
                 a.assigned_at,
                 a.stale
             FROM team_project_assignments a
-            JOIN activity_segments s ON s.id = a.segment_id
+            JOIN {segments} ON s.id = a.segment_id
             WHERE 1 = 1
         """
-        params: list[Any] = []
-        query = self._append_overlap_filters(query, params, start, end, table_name="s")
-        query += " ORDER BY datetime(s.started_at) ASC, a.segment_id ASC"
-        with self.connect() as conn:
+            params: list[Any] = []
+            query = self._append_overlap_filters(query, params, start, end, table_name="s")
+            query += " ORDER BY datetime(s.started_at) ASC, a.segment_id ASC"
             rows = conn.execute(query, params).fetchall()
         return [
             {
@@ -6087,11 +6127,30 @@ class TrackerDatabase:
                 )
             """
             params.extend([normalized_before_ended_at, normalized_before_ended_at, cursor_segment_id])
-        query += " ORDER BY datetime(activity_segments.ended_at) DESC, activity_segments.id DESC LIMIT ?"
-        params.append(page_limit + 1)
-
         with self.connect() as conn:
-            rows = fetch_row_dicts(conn, query, tuple(params))
+            candidate_ids = None
+            if start and before_ended_at is None and before_segment_id is None and not self.read_only:
+                # A quiet period above a long archive can make the end-ordered
+                # scan cross the whole table. The existing sampled-end index
+                # finds a bounded set of candidates without that scan.
+                # Keep the candidate IDs and payload on the same snapshot.
+                if not conn.in_transaction:
+                    conn.execute("BEGIN")
+                candidate_ids = [row[0] for row in conn.execute(
+                    f"SELECT id FROM activity_segments WHERE ({_SAMPLED_END_SQL}) >= julianday(?) LIMIT ?",
+                    (self._normalize_range_bound(start), page_limit + 1),
+                )]
+
+            if candidate_ids == []:
+                rows = []
+            else:
+                if candidate_ids is not None and len(candidate_ids) <= page_limit:
+                    placeholders = ", ".join("?" for _ in candidate_ids)
+                    query += f" AND activity_segments.id IN ({placeholders})"
+                    params.extend(candidate_ids)
+                query += " ORDER BY datetime(activity_segments.ended_at) DESC, activity_segments.id DESC LIMIT ?"
+                params.append(page_limit + 1)
+                rows = fetch_row_dicts(conn, query, tuple(params))
 
         page_rows = rows[:page_limit]
         has_more = len(rows) > page_limit
@@ -6120,64 +6179,55 @@ class TrackerDatabase:
             return {"items": [], "hasMore": False, "nextCursor": None}
 
         page_limit = self._clamp_timeline_page_limit(limit)
-        sql = f"""
-            SELECT
-                activity_segments.*,
-                youtube_video_metadata.category AS youtube_category,
-                youtube_video_metadata.channel_id AS youtube_channel_id,
-                youtube_video_metadata.channel_name AS youtube_channel_name,
-                youtube_video_metadata.title AS youtube_title,
-                youtube_video_metadata.description AS youtube_description,
-                youtube_video_metadata.keywords_json AS youtube_keywords_json,
-                youtube_video_metadata.duration_seconds AS youtube_duration_seconds,
-                youtube_video_metadata.view_count AS youtube_view_count,
-                youtube_video_metadata.is_live AS youtube_is_live,
-                youtube_video_metadata.is_unlisted AS youtube_is_unlisted,
-                youtube_video_metadata.publish_date AS youtube_publish_date,
-                youtube_video_metadata.upload_date AS youtube_upload_date,
-                activity_classifications.category AS classification_category,
-                activity_classifications.productivity AS classification_productivity,
-                activity_classifications.source AS classification_source,
-                activity_classifications.confidence AS classification_confidence,
-                activity_classifications.reason AS classification_reason,
-                activity_classifications.model AS classification_model,
-                activity_classifications.prompt_version AS classification_prompt_version,
-                activity_classifications.taxonomy_version AS classification_taxonomy_version,
-                activity_classifications.input_fingerprint AS classification_input_fingerprint,
-                activity_classifications.classified_at AS classification_classified_at,
-                activity_classifications.ai_result AS classification_ai_result,
-                activity_classifications.stale AS classification_stale,
-                activity_classifications.request_id AS classification_request_id,
-                activity_classifications.latency_ms AS classification_latency_ms,
-                activity_classifications.classification_rule_id AS classification_rule_id,
-                sync_classification_provenance.rule_snapshot_kind AS classification_rule_snapshot_kind
+        matches = """
+            SELECT activity_segments.id
             FROM activity_segments
-            LEFT JOIN youtube_video_metadata
-              ON youtube_video_metadata.video_id = activity_segments.youtube_video_id
             LEFT JOIN activity_classifications
               ON activity_classifications.segment_id = activity_segments.id
-            LEFT JOIN {self._classification_provenance_source()} AS sync_classification_provenance
-              ON sync_classification_provenance.segment_id = activity_classifications.segment_id
             LEFT JOIN activity_project_assignments
               ON activity_project_assignments.segment_id = activity_segments.id
             LEFT JOIN projects
               ON projects.id = activity_project_assignments.project_id
-            WHERE 1=1
         """
-        params: list[Any] = []
-        sql = self._append_timeline_overlap_filters(sql, params, start, end, "activity_segments")
+        range_params: list[Any] = []
+        bounds = self._append_timeline_overlap_filters("1=1", range_params, start, end, "activity_segments")
+        conn = self.connect()
+        # SQLite's built-in LIKE already ignores ASCII case. Avoid lower()
+        # on every searched field, with the original expression as a fallback
+        # for SQLite builds with case-sensitive LIKE or Unicode lower().
+        folds_ascii_like = conn.execute(
+            "SELECT 'a' LIKE 'A' ESCAPE '\\' AND lower('Ä') = 'Ä'"
+        ).fetchone()[0]
+        field_expression = "lower(coalesce({}, ''))"
+        if folds_ascii_like:
+            # Nonempty patterns cannot match an empty field. SQLite can stop
+            # reading a LIKE pattern at an embedded NUL, so keep that fallback.
+            field_expression = "coalesce({}, '')" if "\0" in query else "{}"
+        token_filters = []
+        token_params = []
         for token in tokens:
             field_predicates = [
-                f"lower(coalesce({field}, '')) LIKE ? ESCAPE '\\'"
+                f"{field_expression.format(field)} LIKE ? ESCAPE '\\'"
                 for field in TIMELINE_SEARCH_FIELDS
             ]
-            sql += f" AND ({' OR '.join(field_predicates)})"
-            params.extend([f"%{token}%" for _ in TIMELINE_SEARCH_FIELDS])
+            token_filters.append(f"({' OR '.join(field_predicates)})")
+            token_params.extend([f"%{token}%" for _ in TIMELINE_SEARCH_FIELDS])
+
+        text_match = " AND ".join(token_filters)
+        if (start, end) == ("1970-01-01T00:00:00+00:00", "9999-12-31T23:59:59+00:00"):
+            # Desktop History searches this entire range. CASE lets SQLite skip
+            # the overlap calculation for rows the text search has ruled out.
+            matches += f" WHERE CASE WHEN {text_match} THEN {bounds} ELSE 0 END"
+            params = token_params + range_params
+        else:
+            # Narrow searches still expose the bounds to the query planner.
+            matches += f" WHERE {bounds} AND {text_match}"
+            params = range_params + token_params
 
         cursor_segment_id = self._parse_timeline_page_cursor_segment_id(before_segment_id)
         if before_ended_at and cursor_segment_id is not None:
             normalized_before_ended_at = self._normalize_range_bound(before_ended_at)
-            sql += """
+            matches += """
                 AND (
                   datetime(activity_segments.ended_at) < datetime(?)
                   OR (
@@ -6187,11 +6237,14 @@ class TrackerDatabase:
                 )
             """
             params.extend([normalized_before_ended_at, normalized_before_ended_at, cursor_segment_id])
-        sql += " ORDER BY datetime(activity_segments.ended_at) DESC, activity_segments.id DESC LIMIT ?"
+        order = " ORDER BY datetime(activity_segments.ended_at) DESC, activity_segments.id DESC"
+        matches += order + " LIMIT ?"
         params.append(page_limit + 1)
 
-        with self.connect() as conn:
-            rows = fetch_row_dicts(conn, sql, tuple(params))
+        # Find and paginate matching IDs before loading display-only metadata.
+        details = self._timeline_detail_query() + " AND activity_segments.id IN (SELECT id FROM matches)" + order
+        with conn:
+            rows = fetch_row_dicts(conn, f"WITH matches AS ({matches}) {details}", tuple(params))
 
         page_rows = rows[:page_limit]
         has_more = len(rows) > page_limit
@@ -6207,8 +6260,79 @@ class TrackerDatabase:
         }
 
     def dashboard_week_timeline(self, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
+        query, params = self._dashboard_week_timeline_query(start, end)
+        with self.connect() as conn:
+            return fetch_row_dicts(conn, query, params, serialize=serialize_dashboard_week_activity_row)
+
+    def dashboard_week_timeline_snapshot(
+        self, start: str | None, end: str | None, reuse: object = None,
+    ) -> dict[str, Any]:
+        with self.connect() as conn:
+            if not conn.in_transaction:
+                conn.execute("BEGIN")
+            # A table read pins the snapshot before we read its connection
+            # version. Changes from the daemon and from this connection both
+            # invalidate the stamp, as does reopening or replacing the DB.
+            revision = conn.execute("SELECT seq FROM sync_counter WHERE id = 1").fetchone()[0]
+            read_version = (
+                self._history_connection_key,
+                conn.execute("PRAGMA data_version").fetchone()[0],
+                conn.total_changes,
+            )
+            normalized_start = self._normalize_range_bound(start) if start else None
+            normalized_end = self._normalize_range_bound(end) if end else None
+            reuse_start = self._matching_history_suffix(reuse, normalized_start, normalized_end, read_version)
+            query, params = self._dashboard_week_timeline_query(normalized_start, normalized_end, reuse_start)
+            rows: list[Any]
+            if reuse_start is None:
+                rows = fetch_row_dicts(conn, query, params, serialize=serialize_dashboard_week_activity_row)
+            else:
+                # Emit cached identities in the original order. Reusing a
+                # suffix must also handle segments that start before its
+                # boundary but overlap it, including sampled point records.
+                with closing(conn.cursor()) as cursor:
+                    cursor.row_factory = None
+                    cursor.execute(query, params)
+                    columns = [column[0] for column in cursor.description][1:]
+                    rows = [
+                        str(row[1]) if row[0]
+                        else serialize_dashboard_week_activity_row(dict(zip(columns, row[1:])))
+                        for row in cursor
+                    ]
+            return {"rows": rows, "revision": revision,
+                    "token": self._history_read_token(normalized_start, normalized_end, read_version)}
+
+    @staticmethod
+    def _history_read_token(start: str | None, end: str | None, version: tuple[str, int, int]) -> str:
+        return hashlib.sha256(json.dumps((start, end, version)).encode("ascii")).hexdigest()
+
+    def _matching_history_suffix(
+        self, reuse: object, start: str | None, end: str | None, version: tuple[str, int, int],
+    ) -> str | None:
+        if start is None or end is None or not isinstance(reuse, dict):
+            return None
+        cached_start, cached_end, token = reuse.get("start"), reuse.get("end"), reuse.get("token")
+        if not isinstance(cached_start, str) or not isinstance(cached_end, str) or not isinstance(token, str):
+            return None
+        try:
+            cached_start = self._normalize_range_bound(cached_start)
+            cached_end = self._normalize_range_bound(cached_end)
+        except (ValueError, OverflowError):
+            return None
+        if start < cached_start <= end and cached_end == end and token == self._history_read_token(cached_start, cached_end, version):
+            return cached_start
+        return None
+
+    def _dashboard_week_timeline_query(
+        self, start: str | None, end: str | None, reuse_start: str | None = None,
+    ) -> tuple[str, tuple[Any, ...]]:
+        marker = ""
+        params: list[Any] = []
+        if reuse_start is not None:
+            marker = f"({self._sampled_effective_end_sql('activity_segments')}) >= julianday(?) AS reused, "
+            params.append(reuse_start)
         query = f"""
-            SELECT
+            SELECT {marker}
                 activity_segments.id,
                 activity_segments.sync_seq,
                 activity_segments.started_at,
@@ -6252,12 +6376,9 @@ class TrackerDatabase:
               ON sync_classification_provenance.segment_id = activity_classifications.segment_id
             WHERE 1=1
         """
-        params: list[Any] = []
         query = self._append_timeline_overlap_filters(query, params, start, end, "activity_segments")
         query += " ORDER BY activity_segments.started_at ASC"
-        with self.connect() as conn:
-            rows = fetch_row_dicts(conn, query, tuple(params))
-        return [serialize_dashboard_week_activity_row(row) for row in rows]
+        return query, tuple(params)
 
     def project_trend_timeline(self, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
         # Minimal segment view for the Projects tab trend chart + detail sources:

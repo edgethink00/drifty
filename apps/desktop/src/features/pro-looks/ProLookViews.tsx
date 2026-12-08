@@ -3,6 +3,7 @@ import { darkAccentTone } from "../../lib/accentTone";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { TranslationKey } from "../localization/translations";
 import { getPetModeCoatSpec } from "../pet-mode/petModeData";
+import { petAccessoryChipImage } from "../pet-mode/petAccessories";
 import { PetCoatSwatchCat } from "../settings/PetCoatSwatchCat";
 import { APP_ICON_PREVIEWS, localizedProLookLabel } from "./proLookCatalog";
 import { CUSTOM_ACCENT, isKnownWithoutPro, sameLook, type ProLook, type ProLooksAccess } from "./proLooks";
@@ -42,6 +43,14 @@ const LOOK_COPY: Readonly<Record<ProLook["kind"], LookCopy>> = {
     upgrade: "settings.proLooks.accentUpgrade",
     previewHint: "settings.proLooks.accentPreviewHint",
     putAway: "settings.proLooks.accentPutAway",
+  },
+  accessory: {
+    title: "settings.proLooks.accessoryTitle",
+    previewTitle: "settings.proLooks.accessoryPreviewTitle",
+    guest: "settings.proLooks.accessoryGuest",
+    upgrade: "settings.proLooks.accessoryUpgrade",
+    previewHint: "settings.proLooks.accessoryPreviewHint",
+    putAway: "settings.proLooks.accessoryPutAway",
   },
 };
 
@@ -246,6 +255,7 @@ export function ProLookRowNote({ looks, kind }: {
   if (kind === "icon" && reverted.icon) look = { kind: "icon", id: reverted.icon };
   else if (kind === "coat" && reverted.coat) look = { kind: "coat", id: reverted.coat };
   else if (kind === "accent" && reverted.accent) look = { kind: "accent", id: reverted.accent };
+  else if (kind === "accessory" && reverted.accessory) look = { kind: "accessory", id: reverted.accessory };
   if (!look) return null;
   const actionKey = proLookActionKey(access);
   return (
@@ -279,6 +289,14 @@ export function ProLookThumbnail({ look }: { readonly look: ProLook }) {
       >
         <span className="pro-look-thumb__side"><i className="is-on" /><i /><i /></span>
         <span className="pro-look-thumb__main"><i className="is-label" /><i /><i className="is-bar" /><i className="is-toggle" /></span>
+      </span>
+    );
+  }
+  if (look.kind === "accessory") {
+    // The item alone on the grey plate its Settings chip uses.
+    return (
+      <span className="pro-look-thumb pro-look-thumb--accessory" aria-hidden="true">
+        <img src={petAccessoryChipImage(look.id)} alt="" draggable={false} />
       </span>
     );
   }

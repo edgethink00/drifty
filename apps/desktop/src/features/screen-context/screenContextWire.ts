@@ -1,3 +1,4 @@
+import { SCREEN_CAPTURE_DROP_REASONS, SCREEN_CAPTURE_RECOVERY_CODES, SCREEN_CAPTURE_RETRY_CAUSES, SCREEN_CAPTURE_STAGES } from "@drifty/domain";
 import type {
   ScreenCapturePreferences, ScreenContextFailure, ScreenContextStatus, ScreenEvidenceCursor,
   ScreenEvidencePage, ScreenEvidenceDetail, ScreenEvidenceDeletion, ScreenDeletionPreview, ScreenTextSource, ScreenTextState,
@@ -24,6 +25,10 @@ const STATES: readonly ScreenTextState[] = ["not_requested", "recognized", "no_t
 const FAILURES: readonly ScreenContextFailure[] = ["permission", "excluded", "visibility", "protected", "unsupported", "cancelled",
   "deadline", "unavailable", "invalidated", "storage", "no_text", "text_deadline", "text_unavailable",
   "accessibility_permission", "capture_retrying", "capture_stopped"];
+function decodeDrop(raw: unknown) {
+  const v = object(raw);
+  return { reason: choice(v.reason, SCREEN_CAPTURE_DROP_REASONS), stage: choice(v.stage, SCREEN_CAPTURE_STAGES) };
+}
 export function decodeScreenPreferences(raw: unknown): ScreenCapturePreferences {
   const v = object(raw);
   if (!Array.isArray(v.allowedApps) || v.allowedApps.length > 12) throw new Error(INVALID);
@@ -45,12 +50,16 @@ export function decodeScreenStatus(raw: unknown): ScreenContextStatus {
   return { activityCleanupPending: v.activityCleanupPending === undefined ? false : bool(v.activityCleanupPending),
     preferences: decodeScreenPreferences(v.preferences), preferencesInvalid: bool(v.preferencesInvalid), captureEnabled: bool(v.captureEnabled),
     ...(v.generalCaptureSupported === undefined ? {} : { generalCaptureSupported: bool(v.generalCaptureSupported) }),
+    ...(v.screenRecordingGranted == null ? {} : { screenRecordingGranted: bool(v.screenRecordingGranted) }),
     helperInstalled: bool(v.helperInstalled), globalPaused: bool(v.globalPaused), ocrSupported: bool(v.ocrSupported), supportedApps: v.supportedApps.map((a) => {
       const app = object(a); return { id: text(app.id, 32), name: text(app.name, 64) };
     }), paused: bool(v.paused),
     ...(v.resumeBlock == null ? {} : { resumeBlock: choice(v.resumeBlock, ["permission", "tracker", "exclusions", "policy", "clock", "storage"] as const) }),
     running: bool(v.running), preparing: bool(v.preparing), accepted: integer(v.accepted),
     dropped: integer(v.dropped), lastFailure: v.lastFailure === null ? null : choice(v.lastFailure, FAILURES),
+    ...(v.recovery === undefined ? {} : { recovery: v.recovery === null ? null : choice(v.recovery, SCREEN_CAPTURE_RECOVERY_CODES) }),
+    ...(v.retryCause === undefined ? {} : { retryCause: v.retryCause === null ? null : choice(v.retryCause, SCREEN_CAPTURE_RETRY_CAUSES) }),
+    ...(v.lastDrop === undefined ? {} : { lastDrop: v.lastDrop === null ? null : decodeDrop(v.lastDrop) }),
     lastAcceptedAtMs: v.lastAcceptedAtMs === null ? null : integer(v.lastAcceptedAtMs),
     ...(v.storedBytes === undefined || v.storedBytes === null ? {} : { storedBytes: integer(v.storedBytes) }) };
 }

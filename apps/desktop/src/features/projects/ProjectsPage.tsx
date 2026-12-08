@@ -102,6 +102,7 @@ export interface ProjectsPageProps {
   readonly onTrendWindowChange: (range: { readonly startDay: string; readonly endDay: string }) => void;
   readonly onConfigureModel: () => void;
   readonly onOpenTrends: () => void;
+  readonly onOpenSessionRecord?: (segment: ActivitySegment) => void;
   /** Opens the category editor on a project, or on a new one for null. */
   readonly onEditProject: (project: Project | null) => void;
   readonly onRunAnalysis: () => void;
@@ -561,6 +562,7 @@ export function ProjectsPage(props: ProjectsPageProps) {
           totalCaption={totalCaption}
           busy={props.running || props.projectsLoading}
           onEdit={() => props.onEditProject(selectedProject)}
+          onOpenSessionRecord={props.onOpenSessionRecord}
         />
       ) : props.projects.length === 0 && props.projectsLoading ? (
         // The library is still loading: hold the table's place instead of the

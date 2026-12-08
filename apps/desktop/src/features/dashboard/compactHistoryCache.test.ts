@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ActivitySegment } from "@drifty/domain";
 import type { BuiltInHeuristicClassificationMaterialization } from "../classification/heuristicClassificationMaterialization";
 import {
   COMPACT_HISTORY_CACHE_MAX_ENTRIES,
   COMPACT_HISTORY_CACHE_TTL_MS,
   findDisplayableCompactHistoryLoad,
   findFreshCompactHistoryLoad,
+  findFreshCompactHistorySuffix,
   pruneCompactHistoryLoads,
+  restoreCompactHistorySnapshot,
   type CompactHistoryLoad,
 } from "./compactHistoryCache";
 
@@ -30,6 +33,24 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it("selects only a fresh stamped suffix with the same end", () => {
+  const load = { ...createLoad("suffix", Date.now(), CURRENT_WEEK), sourceSnapshot: { token: "token", rows: [] } };
+  const cache = new Map([[load.key, load]]);
+  expect(findFreshCompactHistorySuffix(cache, ROLLING_WEEK)).toEqual({ ...CURRENT_WEEK, token: "token", rows: [] });
+  expect(findFreshCompactHistorySuffix(cache, { ...ROLLING_WEEK, end: "2026-05-22T03:59:59" })).toBeUndefined();
+  vi.advanceTimersByTime(COMPACT_HISTORY_CACHE_TTL_MS + 1);
+  expect(findFreshCompactHistorySuffix(cache, ROLLING_WEEK)).toBeUndefined();
+});
+
+it("reconstructs the tracker order and rejects an unresolved reused ID", () => {
+  const cached = { id: "cached" } as ActivitySegment;
+  const older = { id: "older" } as ActivitySegment;
+  const reply = { rows: [cached.id, older], revision: 12, token: "token" };
+  expect(restoreCompactHistorySnapshot(reply, [cached])).toEqual({ ...reply, rows: [cached, older] });
+  expect(restoreCompactHistorySnapshot(reply, [])).toBeNull();
+  expect(restoreCompactHistorySnapshot([older])).toEqual({ rows: [older] });
 });
 
 describe("pruneCompactHistoryLoads", () => {

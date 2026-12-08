@@ -1,3 +1,4 @@
+import type { ActivitySegment, CompactHistoryReuseHint, CompactHistorySnapshotReply } from "@drifty/domain";
 import type { BuiltInHeuristicClassificationMaterialization } from "../classification/heuristicClassificationMaterialization";
 
 export type CompactHistoryLoad = {
@@ -6,6 +7,8 @@ export type CompactHistoryLoad = {
   readonly end: string;
   readonly loadedAtMs: number;
   readonly materialized: BuiltInHeuristicClassificationMaterialization;
+  readonly revision?: number;
+  readonly sourceSnapshot?: { readonly token: string; readonly rows: ActivitySegment[] };
 };
 
 export type CompactHistoryRange = {
@@ -63,6 +66,37 @@ export function findFreshCompactHistoryLoad(cache: ReadonlyMap<string, CompactHi
     if (isFreshCompactHistoryLoad(load) && compactHistoryRangeContains(load, range)) return load;
   }
   return null;
+}
+
+export function findFreshCompactHistorySuffix(
+  cache: ReadonlyMap<string, CompactHistoryLoad>, range: CompactHistoryRange,
+): (CompactHistoryReuseHint & { readonly rows: ActivitySegment[] }) | undefined {
+  for (const load of cache.values()) {
+    if (load.sourceSnapshot && isFreshCompactHistoryLoad(load) && load.end === range.end
+        && load.start > range.start && compactHistoryRangeContains(range, load)) {
+      return { start: load.start, end: load.end, ...load.sourceSnapshot };
+    }
+  }
+  return undefined;
+}
+
+export function restoreCompactHistorySnapshot(
+  reply: ActivitySegment[] | CompactHistorySnapshotReply, cachedRows?: ActivitySegment[],
+): { rows: ActivitySegment[]; token?: string; revision?: number } | null {
+  if (Array.isArray(reply)) return { rows: reply };
+  const rows: ActivitySegment[] = [];
+  let cachedById: Map<string, ActivitySegment> | undefined;
+  for (const entry of reply.rows) {
+    if (typeof entry !== "string") {
+      rows.push(entry);
+      continue;
+    }
+    cachedById ??= new Map(cachedRows?.map((row) => [row.id, row]));
+    const cached = cachedById.get(entry);
+    if (!cached) return null;
+    rows.push(cached);
+  }
+  return { rows, token: reply.token, revision: reply.revision };
 }
 
 // For painting only: prefer a fresh load, otherwise fall back to the newest

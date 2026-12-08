@@ -6,6 +6,8 @@ import { HistoryView } from "./HistoryView";
 import { trackerClient } from "../../lib/api/trackerClient";
 import { readAppStyles, readCssWithImports } from "../../test/readStyles";
 import { fireIntersection, installMockIntersectionObserver } from "../../test/intersectionObserverMock";
+import { formatLocalizedCompactTimeRange } from "../../lib/formatting";
+import { LocalizationTestProvider } from "../localization/LocalizationContext";
 
 const styles = `${readAppStyles()}\n${readCssWithImports("src/features/history/history.css")}`;
 
@@ -74,6 +76,29 @@ describe("HistoryView", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("refreshes the time labels when the device region changes within French", () => {
+    const appIcons = {};
+    const onDeleteSelected = vi.fn();
+    const page = () => (
+      <LocalizationTestProvider language="fr">
+        <HistoryView appIcons={appIcons} segments={historySegments} deleting={false} onDeleteSelected={onDeleteSelected} />
+      </LocalizationTestProvider>
+    );
+    const record = historySegments[1]!;
+    vi.stubGlobal("navigator", { languages: ["fr-CA"], language: "fr-CA" });
+    const { rerender } = render(page());
+    const timeLabel = () => screen.getByRole("checkbox", { name: /Issue triage/ })
+      .closest(".history-row")?.querySelector(".history-row__time span")?.textContent;
+    const canada = formatLocalizedCompactTimeRange(record.startedAt, record.endedAt, "fr");
+    expect(timeLabel()).toBe(canada);
+
+    vi.stubGlobal("navigator", { languages: ["fr-FR"], language: "fr-FR" });
+    rerender(page());
+    const france = formatLocalizedCompactTimeRange(record.startedAt, record.endedAt, "fr");
+    expect(france).not.toBe(canada);
+    expect(timeLabel()).toBe(france);
   });
 
   it("renders grouped local history and filters by query", () => {

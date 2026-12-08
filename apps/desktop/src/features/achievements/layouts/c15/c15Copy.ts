@@ -1,8 +1,11 @@
 import type { CSSProperties } from "react";
-import { localeForDisplayLanguage } from "../../../../lib/formatting";
+import { formatLocalizedCompactDurationFromSeconds, localeForDisplayLanguage } from "../../../../lib/formatting";
 import type { DisplayLanguage } from "../../../localization/languagePreference";
 import type { Translate } from "../../../localization/translate";
+import type { TranslationKey } from "../../../localization/translations";
 import { achievementDay, achievementName, shownRarity } from "../../achievementCopy";
+import type { AchievementDayFacts } from "../../achievementFacts";
+import { dayMeasure, dayMeasureKind, type DayMeasureKind } from "../../achievementDayMeasure";
 import { formatRarityPercent } from "../../achievementRarity";
 import type { AchievementId } from "../../achievementCatalog";
 import { mutedBadgeHex } from "../../render3d/palette";
@@ -14,6 +17,32 @@ export const RARE_BELOW_PERCENT = 10;
 /** A progress bar filled in the enamel colour of the medal it leads to, as Search Console fills its bars in its badges' colour. */
 export function medalTint(id: AchievementId): CSSProperties {
   return { "--c15-bar-fill": mutedBadgeHex(id) } as CSSProperties;
+}
+
+/** The colour of the light a card's medal stands in: its own enamel, as on its share image. */
+export function medalGlow(hex: string): CSSProperties {
+  return { "--c15-glow-tint": hex } as CSSProperties;
+}
+
+const FIGURE_KEYS: Readonly<Record<Exclude<DayMeasureKind, "drift">, TranslationKey>> = {
+  run: "achievements.c15.pop.figure.run",
+  focus: "achievements.c15.pop.figure.focus",
+  early: "achievements.c15.pop.figure.early",
+  late: "achievements.c15.pop.figure.late",
+  noDrift: "achievements.c15.pop.figure.noDrift",
+  tracked: "achievements.c15.pop.figure.tracked",
+};
+
+/** "2h 4m unbroken focus": the figure a measured kind reached. */
+export function figureFor(kind: DayMeasureKind, value: number, t: Translate, language: DisplayLanguage): string {
+  if (kind === "drift") return t("achievements.c15.pop.figure.drift", { percent: Math.round(value * 100) });
+  return t(FIGURE_KEYS[kind], { duration: formatLocalizedCompactDurationFromSeconds(value, language) });
+}
+
+/** What the day it was earned reached, from that day's kept summary; null for achievements not judged on one day. */
+export function dayFigure(item: AchievementItem, facts: AchievementDayFacts | undefined, t: Translate, language: DisplayLanguage): string | null {
+  const kind = dayMeasureKind(item.definition.id);
+  return kind && facts ? figureFor(kind, dayMeasure(kind, facts), t, language) : null;
 }
 
 /** What the back of an earned medal carries: its name and the day it was first earned, with the year ("2026년 9월 28일"). */

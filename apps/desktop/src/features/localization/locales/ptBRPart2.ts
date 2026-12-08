@@ -57,7 +57,6 @@ export const BRAZILIAN_PORTUGUESE_PART_2 = {
   "shell.toggleTheme": "Alternar tema",
   "shell.switchToLightMode": "Usar modo claro",
   "shell.switchToDarkMode": "Usar modo escuro",
-  "shell.refreshingTracker": "Atualizando dados do rastreador…",
   "shell.error.storageBusy": "Outra tarefa estava usando o banco de atividades. Tente novamente em instantes.",
   "shell.error.timeout": "O Drifty demorou muito para responder. Tente novamente em instantes.",
   "shell.error.network": "Verifique sua conexão com a internet e tente novamente.",

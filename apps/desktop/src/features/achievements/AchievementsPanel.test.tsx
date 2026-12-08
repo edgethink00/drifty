@@ -6,6 +6,8 @@ import { EMPTY_ACHIEVEMENT_STORE, mergeAchievementFacts } from "./achievementSto
 import { buildAchievementItems, type AchievementsSnapshot } from "./useAchievements";
 import { AchievementsPanel } from "./AchievementsPanel";
 import { AchievementUnlockDialog } from "./AchievementUnlockDialog";
+import { REVIEW_APP_MILESTONES } from "./appMilestoneReview";
+import { appMilestoneItem } from "./appMilestones";
 
 // These describe the production layout (c15): goals under way with their bars, then a medal grid, each opening its own popup.
 
@@ -42,10 +44,19 @@ describe("AchievementsPanel", () => {
     expect(tabpanel.textContent).not.toMatch(/of 13/);
     expect(within(tabpanel).queryByRole("heading", { name: "Unexpected" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "4 hidden achievements, not earned yet" })).toHaveLength(1);
-    const adrift = screen.getByRole("button", { name: "Adrift, earned" });
+    const adrift = screen.getByRole("button", { name: "Adrift, earned", description: "New" });
     expect(adrift.getAttribute("aria-haspopup")).toBe("dialog");
     expect(adrift.closest("li")?.getAttribute("data-new")).toBe("true");
     expect(onSeen).toHaveBeenCalledWith(["driftDay"]);
+  });
+
+  it("leads the earned medals with what is new and tags it", () => {
+    render(<AchievementsPanel snapshot={snapshot()} onRetry={vi.fn()} onOpenDay={vi.fn()} onSeen={vi.fn()} />);
+    const earned = screen.getByRole("heading", { name: "Earned" }).closest("section")!;
+    const tiles = within(earned).getAllByRole("listitem");
+    expect(tiles[0]!.getAttribute("data-new")).toBe("true");
+    expect(within(tiles[0]!).getByText("New")).toBeTruthy();
+    expect(tiles.slice(1).every((tile) => tile.getAttribute("data-new") === null)).toBe(true);
   });
 
   it("shows the best day for a locked achievement and opens an earned one's latest day, naming no medal metal", () => {
@@ -113,5 +124,68 @@ describe("AchievementUnlockDialog", () => {
     // The share is the card's large figure, its words set small under it.
     expect(screen.getByText("2.3%")).toBeTruthy();
     expect(screen.getByText("of Drifty users have earned this")).toBeTruthy();
+  });
+
+  it("says which day earned it and opens that day, leaving what the day reached to the day", () => {
+    const items = snapshot().items.filter((item) => item.definition.id === "driftDay");
+    const onOpenDay = vi.fn();
+    render(<AchievementUnlockDialog items={items} firstLook={false} today="2026-11-04" onOpenDay={onOpenDay} onClose={vi.fn()} onView={vi.fn()} />);
+    const day = screen.getByRole("button", { name: /^Open November 3/ });
+    expect(day.textContent).toMatch(/^Yesterday · November 3/);
+    // The day's figures (Adrift's 80% drift) stay on the day and the achievement's page.
+    expect(screen.queryByText("80% drift")).toBeNull();
+    fireEvent.click(day);
+    expect(onOpenDay).toHaveBeenCalledWith("2026-11-03");
+  });
+
+  it("names an older day by its date alone", () => {
+    const items = snapshot().items.filter((item) => item.definition.id === "driftDay");
+    render(<AchievementUnlockDialog items={items} firstLook={false} today="2026-11-10" onClose={vi.fn()} onView={vi.fn()} />);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector('[data-history-day="2026-11-03"]')?.textContent).toMatch(/^November 3/);
+    expect(dialog.textContent).not.toMatch(/Yesterday/);
+  });
+
+  it("opens sharing from a button beside View achievements into the day share's dialog, whose × closes the card", () => {
+    const items = snapshot().items.filter((item) => item.definition.id === "driftDay");
+    const onClose = vi.fn();
+    render(<AchievementUnlockDialog items={items} firstLook={false} onClose={onClose} onView={vi.fn()} />);
+    const dialog = screen.getByRole("dialog");
+    // The corner × closes the card; the footer carries no second Close.
+    expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    // Share sits in the footer, before the main action.
+    const footer = within(dialog).getByRole("button", { name: "View achievements" }).parentElement!;
+    const shareButton = within(footer).getByRole("button", { name: "Share" });
+    expect(shareButton.compareDocumentPosition(within(footer).getByRole("button", { name: "View achievements" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(shareButton);
+    const share = screen.getByRole("dialog", { name: "Share this achievement" });
+    expect(share.classList.contains("share-card-modal")).toBe(true);
+    // The same actions as sharing a day: Copy image, then Save, X and LinkedIn as icons; no back or title row.
+    for (const name of ["Copy image", "Save PNG", "X", "LinkedIn"]) expect(within(share).getByRole("button", { name })).toBeTruthy();
+    expect(within(share).queryByRole("button", { name: /Back/ })).toBeNull();
+    expect(within(share).queryByRole("heading")).toBeNull();
+    fireEvent.click(within(share).getByRole("button", { name: "Close share card" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("offers no sharing for an app's step, whose name stays on this computer", () => {
+    const app = REVIEW_APP_MILESTONES.find((item) => item.tier !== null)!;
+    render(<AchievementUnlockDialog items={[]} apps={[{ item: app, hours: app.tier! }]} firstLook={false} onClose={vi.fn()} onView={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+    expect(screen.getByRole("button", { name: "View achievements" })).toBeTruthy();
+  });
+
+  it("points an app's new step at its next one, with the focus so far and what is left, and at none past the last", () => {
+    const xcode = appMilestoneItem({ key: "xcode", label: "Xcode", appName: "Xcode", bundleId: "com.apple.dt.Xcode", domain: null }, 612 * 3600);
+    const { unmount } = render(<AchievementUnlockDialog items={[]} apps={[{ item: xcode, hours: 500 }]} firstLook={false} onClose={vi.fn()} onView={vi.fn()} />);
+    const next = screen.getByRole("region", { name: "Next" });
+    expect(next.getAttribute("data-next-app-step")).toBe("1000");
+    expect(next.textContent).toContain("1000h focused in Xcode");
+    expect(next.textContent).toContain("612h / 1000h");
+    expect(next.textContent).toContain("388h to go");
+    unmount();
+    const done = appMilestoneItem(xcode.source, 1003 * 3600);
+    render(<AchievementUnlockDialog items={[]} apps={[{ item: done, hours: 1000 }]} firstLook={false} onClose={vi.fn()} onView={vi.fn()} />);
+    expect(screen.queryByRole("region", { name: "Next" })).toBeNull();
   });
 });

@@ -12,10 +12,13 @@ const CHANGED = "screen_context_account_changed";
 const UNAVAILABLE = "screen_context_account_unavailable";
 const NATIVE_ERRORS = [CHANGED, UNAVAILABLE, "memory_unavailable", "memory_credentials_required", "memory_recording_required", "screen_context_unavailable", "screen_context_key_unavailable", "screen_context_storage_full",
   "screen_context_clock_changed", "screen_context_invalid_settings", "screen_context_unsupported_app", "screen_context_ocr_unavailable",
-  "screen_context_helper_unavailable", "screen_context_tracker_not_ready", "screen_context_invalid_range",
+  "screen_context_helper_unavailable", "screen_context_permission_required", "screen_context_tracker_not_ready", "screen_context_invalid_range",
   "screen_context_ai_recipient_unavailable", "screen_context_ai_settings_unsaved"];
 function nativeError(raw: unknown): Error {
   return new Error(typeof raw === "string" && NATIVE_ERRORS.includes(raw) ? raw : UNAVAILABLE);
+}
+export function isTemporaryScreenReadFailure(error: unknown): boolean {
+  return error instanceof Error && error.message === "screen_context_unavailable";
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // A failed bind (network still down after wake, a verification that timed out)
@@ -237,11 +240,13 @@ export class ScreenContextClient {
   canDisplay(generation: number): boolean {
     return this.isCurrent(generation) && this.snapshot.connection === "ready" && this.leaseCurrent();
   }
-  /** Decode only after lease/generation checks. The synchronous callback must
-   * tag rendered state with generation and check canDisplay() in render. */
+  /** Decode only after lease/generation checks. A deferred read can also bind
+   * its native invocation to the generation it was queued under. The callback
+   * must tag rendered state with generation and check canDisplay() in render. */
   async consume<T>(command: string, args: Record<string, unknown>, decode: (value: unknown) => T,
-    accept: (value: T, generation: number) => void): Promise<void> {
+    accept: (value: T, generation: number) => void, expectedGeneration?: number): Promise<void> {
     await this.connect();
+    if (expectedGeneration !== undefined && !this.canDisplay(expectedGeneration)) throw new Error(CHANGED);
     const generation = this.snapshot.generation;
     const leaseId = this.leaseId;
     if (!leaseId) throw new Error(CHANGED);

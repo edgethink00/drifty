@@ -1,5 +1,8 @@
 import json
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -96,6 +99,38 @@ class SafariUrlTests(unittest.TestCase):
             runner = Mock()
             self.assertIs(refine_safari_url(self.browser, "com.apple.Safari", 42, runner), self.browser)
             runner.assert_not_called()
+
+
+@unittest.skipUnless(sys.platform == "darwin" and shutil.which("xcrun"), "macOS Swift helper")
+class SafariNativeUrlTests(unittest.TestCase):
+    def test_excludes_the_window_tab_strip_without_excluding_page_groups(self):
+        product = SERVICE_ROOT / "app/tracker/chatgpt_session_ax.swift"
+        library = product.read_text().split("// Browser-owned scripting metadata admits", 1)[0]
+        fixture = """
+let elements: [(String, Int, String?, Bool)] = [
+    ("AXGroup", 1, "TabBar", true),
+    ("AXTabGroup", 1, "TabBar", false),
+    ("AXGroup", 2, "TabBar", false),
+    ("AXGroup", 1, "BrowserView", false),
+    ("AXGroup", 1, nil, false),
+]
+var identifierReads = 0
+for (role, depth, identifier, expected) in elements {
+    let isTabBar = isSafariWindowTabBar(role: role, depth: depth) {
+        identifierReads += 1
+        return identifier
+    }
+    precondition(isTabBar == expected)
+}
+precondition(identifierReads == 3)
+"""
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "safari_tab_bar.swift"
+            helper = source.with_suffix("")
+            source.write_text(library + fixture)
+            subprocess.run(["xcrun", "swiftc", "-O", str(source), "-o", str(helper)],
+                           check=True, capture_output=True, timeout=120)
+            subprocess.run([str(helper)], check=True, capture_output=True, timeout=10)
 
 
 if __name__ == "__main__":

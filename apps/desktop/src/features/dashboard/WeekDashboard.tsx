@@ -298,10 +298,11 @@ type WeekDashboardProps = {
   /** Opens the category editor from the legend, the breakdown, and the activity inspector. */
   readonly onEditCategories?: (target: CategoryEditorTarget) => void;
   /**
-   * A record opened from History: scroll to the block that holds it and open
-   * that block's card once the week has loaded.
+   * A record opened from another surface: scroll to the block that holds it
+   * and open that block's card once the week has loaded.
    */
   readonly revealSegmentId?: string | null;
+  readonly selectRevealedProjectRecord?: boolean;
   /** Called once the card opens, or when the week holds no such record. */
   readonly onRevealSettled?: () => void;
 };
@@ -318,6 +319,7 @@ type WeekActivityInspectorState = {
   readonly anchorElement: HTMLElement;
   readonly restoreFocusTarget: HTMLElement | null;
   readonly initialView: ActivityInspectorView;
+  readonly initialProjectRecordId: string | null;
 };
 
 /** The day's blocks that hold any of the selected records, with how many each holds. */
@@ -329,6 +331,12 @@ function blocksHoldingRecords(events: readonly WeekCalendarEvent[] | undefined, 
       overlap: event.segmentIds.reduce((count, segmentId) => count + (sourceIds.has(segmentId) ? 1 : 0), 0),
     }))
     .filter((candidate) => candidate.overlap > 0);
+}
+
+/** A block inside a still-open window, whose name is still being made. */
+function eventInOpenWindow(event: WeekCalendarEvent, openWindows: readonly { readonly startMs: number; readonly endMs: number }[] | undefined): boolean {
+  if (!openWindows?.length || !event.sourceTimeRanges?.length) return false;
+  return event.sourceTimeRanges.some((range) => openWindows.some((window) => range.startMs <= window.endMs && range.endMs >= window.startMs));
 }
 
 export function WeekCalendarIdentityIcon({ identity, appIcons }: { identity: WeekCalendarEventIdentity; appIcons: AppIconMap }) {
@@ -380,6 +388,7 @@ export function WeekDashboard({
   onDeleteActivity,
   onEditCategories,
   revealSegmentId = null,
+  selectRevealedProjectRecord = false,
   onRevealSettled,
 }: WeekDashboardProps) {
   const inspection = useActivityInspection();
@@ -536,7 +545,17 @@ export function WeekDashboard({
   const effectiveAxisScalePercent = timeZoom ? calendarHourHeight / WEEK_CALENDAR_DEFAULT_HOUR_HEIGHT_PX * 100 : axisScalePercent;
   const calendarHours = Array.from({ length: calendarEndHour - calendarStartHour }, (_, index) => calendarStartHour + index);
   const calendarRows = rows;
+  // Until the week's stored names are read, a block that will become a named
+  // card would first show its app strip and then the card. For people whose
+  // last read had names, draw blocks the way a card does instead: the leading
+  // app's icon where the card's icon sits, the name filled in when it arrives.
+  // Blocks in a window still open stay unnamed, so they keep their strip.
+  const holdingForLabels = Boolean(activityLabels?.loading && activityLabels.namesLikely);
+  // Icons normally mount a beat after the week does, to keep the switch quick.
+  // While holding for names they mount at once, so an icon that is about to
+  // sit beside its name is not first drawn empty.
   const canMountIdentityIcons = useDeferredWeekIdentityIcons({ endDay, startDay });
+  const mountIdentityIcons = canMountIdentityIcons || holdingForLabels;
   const minCalendarMinute = calendarStartHour * 60;
   const maxCalendarMinute = calendarEndHour * 60;
   const isRealCurrentCalendarWeek = startDay <= todayDay && todayDay <= endDay;
@@ -733,6 +752,7 @@ export function WeekDashboard({
     event: WeekCalendarEvent,
     target: HTMLElement,
     initialView: ActivityInspectorView = "overview",
+    initialProjectRecordId: string | null = null,
   ) => {
     const eventElement = target.closest<HTMLElement>(".week-v2-calendar__event") ?? target;
     const sourceDay = eventElement.closest<HTMLElement>(".week-v2-calendar__day-column")?.dataset.weekDay;
@@ -753,6 +773,7 @@ export function WeekDashboard({
       anchorElement: eventElement,
       restoreFocusTarget,
       initialView,
+      initialProjectRecordId,
     });
   }, [displayCalendarEvents, projectBySegmentId, projectsById, segmentsById, startOfDayMinutes]);
 
@@ -800,7 +821,7 @@ export function WeekDashboard({
     });
   }, [displayCalendarEvents, endDay, projectBySegmentId, projectsById, refreshStatus, segmentsById, startDay]);
 
-  // Open the card of a record sent from History once its block has rendered;
+  // Open the card of a linked record once its block has rendered;
   // the scroll above has already brought the block into view.
   const onRevealSettledRef = useRef(onRevealSettled);
   onRevealSettledRef.current = onRevealSettled;
@@ -817,12 +838,17 @@ export function WeekDashboard({
     const element = Array.from(calendarBodyElement?.querySelectorAll<HTMLElement>(".week-v2-calendar__event[data-event-id]") ?? [])
       .find((candidate) => candidate.dataset.eventId === revealTarget.eventId);
     if (!event || !element) return;
-    // Acknowledging History clears the request. Keep its short block in this
+    // Acknowledging the link clears the request. Keep its short block in this
     // visible week so the inspector retains its anchor and close restores focus.
     setRetainedHistoryReveal({ segmentId: revealSegmentId, range: historyRevealRange });
-    openActivityInspector(event, element.querySelector<HTMLElement>(".week-v2-calendar__event-open") ?? element);
+    openActivityInspector(
+      event,
+      element.querySelector<HTMLElement>(".week-v2-calendar__event-open") ?? element,
+      "overview",
+      selectRevealedProjectRecord ? revealSegmentId : null,
+    );
     onRevealSettledRef.current?.();
-  }, [calendarBodyElement, displayCalendarEvents, historyRevealRange, openActivityInspector, revealSegmentId, revealTarget]);
+  }, [calendarBodyElement, displayCalendarEvents, historyRevealRange, openActivityInspector, revealSegmentId, revealTarget, selectRevealedProjectRecord]);
   const activityActionsDisabledReason = useMemo(() => {
     if (!activityInspector) return null;
     return resolveActivityActionsDisabledReason(
@@ -1067,6 +1093,9 @@ export function WeekDashboard({
                       // The icon and name show together wherever both fit whole; a
                       // thinner block shows its colour alone (the hover still names it).
                       const showsWorkName = Boolean(workLabel) && drawnHeight >= weekWorkNameMinHeight(rootFontSizePx);
+                      const awaitingName = holdingForLabels && !workLabel && !eventInOpenWindow(event, activityLabels?.openWindows);
+                      const pendingWorkIcon = awaitingName && Boolean(event.identities[0]) && drawnHeight >= weekWorkNameMinHeight(rootFontSizePx);
+                      const namedLayout = Boolean(workLabel) || pendingWorkIcon;
                       // A block too short for one whole line shows its colour alone, like a tiny one.
                       const showsAppName = (event.isGroupedCluster && eventLayout.showsIdentityStrip)
                         || drawnHeight >= WEEK_APP_NAME_CHROME_PX + WEEK_APP_NAME_LINE_REM * rootFontSizePx;
@@ -1091,7 +1120,7 @@ export function WeekDashboard({
                       };
                       return (
                         <article
-                          className={`week-v2-calendar__event week-v2-calendar__event--${event.productivity}${event.isShort ? " week-v2-calendar__event--short" : ""}${event.isGroupedCluster ? " week-v2-calendar__event--grouped" : ""}${drawnTiny ? " week-v2-calendar__event--tiny" : ""}${eventLayout.isMicroEvent ? " week-v2-calendar__event--micro" : ""}${event.laneCount > 1 ? " week-v2-calendar__event--stacked" : ""}${event.laneCount > 2 ? " week-v2-calendar__event--dense" : ""}${drawnCompact ? " week-v2-calendar__event--compact" : ""}${workLabel ? " week-v2-calendar__event--named" : ""}${workLabel && drawnHeight < WEEK_WORK_ICON_TOP_ROW_MIN_HEIGHT_PX ? " week-v2-calendar__event--named-thin" : ""}${activityInspector?.event.id === event.id ? " is-inspected" : ""}`}
+                          className={`week-v2-calendar__event week-v2-calendar__event--${event.productivity}${event.isShort ? " week-v2-calendar__event--short" : ""}${event.isGroupedCluster ? " week-v2-calendar__event--grouped" : ""}${drawnTiny ? " week-v2-calendar__event--tiny" : ""}${eventLayout.isMicroEvent ? " week-v2-calendar__event--micro" : ""}${event.laneCount > 1 ? " week-v2-calendar__event--stacked" : ""}${event.laneCount > 2 ? " week-v2-calendar__event--dense" : ""}${drawnCompact ? " week-v2-calendar__event--compact" : ""}${namedLayout ? " week-v2-calendar__event--named" : ""}${namedLayout && drawnHeight < WEEK_WORK_ICON_TOP_ROW_MIN_HEIGHT_PX ? " week-v2-calendar__event--named-thin" : ""}${activityInspector?.event.id === event.id ? " is-inspected" : ""}`}
                           data-funnel-classified-result={event.category !== "unknown" && event.segmentIds.some((id) => classifiedResultIds?.has(id)) ? "true" : undefined}
                           data-event-id={event.id}
                           key={event.id}
@@ -1115,7 +1144,7 @@ export function WeekDashboard({
                             onClick={(clickEvent) => openActivityInspector(event, clickEvent.currentTarget)}
                           >
                             <span className={`category-dot category-dot--${event.category}`} style={colorMode === "project" ? { background: event.projectColor } : undefined} aria-hidden="true" />
-                            {eventLayout.showsIdentityStrip && !workLabel ? (
+                            {eventLayout.showsIdentityStrip && !workLabel && !awaitingName ? (
                               <span
                                 className="week-v2-calendar__identity-strip"
                                 style={identityStrip.tilePx !== 18 ? {
@@ -1126,7 +1155,7 @@ export function WeekDashboard({
                               >
                                 {event.identities.slice(0, identityStrip.visibleCount).map((identity) => (
                                   <span className="week-v2-calendar__identity" key={identity.id} title={inspection.hover === "full" ? localizedExcludedIdentityLabel(identity, t) : undefined}>
-                                    {canMountIdentityIcons ? <WeekCalendarIdentityIcon appIcons={appIcons} identity={identity} /> : null}
+                                    {mountIdentityIcons ? <WeekCalendarIdentityIcon appIcons={appIcons} identity={identity} /> : null}
                                   </span>
                                 ))}
                                 {identityStrip.hiddenCount > 0 ? (
@@ -1134,12 +1163,12 @@ export function WeekDashboard({
                                 ) : null}
                               </span>
                             ) : null}
-                            {eventLayout.hidesInlineText ? null : (
+                            {eventLayout.hidesInlineText || (awaitingName && !pendingWorkIcon) ? null : (
                               <strong
                                 // A grouped block's app list sits in its icon strip and its text is
                                 // only for screen readers. A work name replaces that strip: it says
                                 // more than the icons, and the hover card still lists every app.
-                                className={workLabel
+                                className={namedLayout
                                   ? "week-v2-calendar__event-work-label" + (wrapsWorkLabel ? " week-v2-calendar__event-work-label--wrap" : "")
                                   : event.isGroupedCluster && eventLayout.showsIdentityStrip ? "week-v2-calendar__event-label" : undefined}
                                 data-work-label-origin={workLabel?.origin}
@@ -1149,21 +1178,29 @@ export function WeekDashboard({
                                     {/* The block's dominant app leads its work name. */}
                                     {event.identities[0] && showsWorkName ? (
                                       <span className="week-v2-calendar__identity week-v2-calendar__event-work-icon" aria-hidden="true">
-                                        {canMountIdentityIcons ? <WeekCalendarIdentityIcon appIcons={appIcons} identity={event.identities[0]} /> : null}
+                                        {mountIdentityIcons ? <WeekCalendarIdentityIcon appIcons={appIcons} identity={event.identities[0]} /> : null}
                                       </span>
                                     ) : null}
                                     {showsWorkName ? <span className="week-v2-calendar__event-work-text">{workLabel.title}</span> : null}
                                   </>
+                                ) : pendingWorkIcon ? (
+                                  <>
+                                    <span className="week-v2-calendar__identity week-v2-calendar__event-work-icon" aria-hidden="true">
+                                      {mountIdentityIcons ? <WeekCalendarIdentityIcon appIcons={appIcons} identity={event.identities[0]} /> : null}
+                                    </span>
+                                    {/* Holds the name's line so the icon sits where it will beside the name. */}
+                                    <span className="week-v2-calendar__event-work-text week-v2-calendar__event-work-text--pending" aria-hidden="true">{"\u00a0"}</span>
+                                  </>
                                 ) : showsAppName ? event.appName : null}
                               </strong>
                             )}
-                            {!drawnCompact ? (
+                            {!drawnCompact && !awaitingName ? (
                               <small className="week-v2-calendar__event-time">
                                 <span>{event.startLabel}</span>
                                 <span>–{event.endLabel}</span>
                               </small>
                             ) : null}
-                            {eventLayout.showsInlineDetail && !drawnClipped ? <em className="week-v2-calendar__event-detail"><span>{event.detailSummary}</span></em> : null}
+                            {eventLayout.showsInlineDetail && !drawnClipped && !awaitingName ? <em className="week-v2-calendar__event-detail"><span>{event.detailSummary}</span></em> : null}
                           </button>
                         </article>
                       );
@@ -1210,6 +1247,7 @@ export function WeekDashboard({
             actionsDisabledReason={activityActionsDisabledReason}
             projectOptions={projectOptions}
             initialView={activityInspector.initialView}
+            initialProjectRecordId={activityInspector.initialProjectRecordId}
             anchorRefreshing={refreshStatus === "loading" && activityInspector.sourceDay >= startDay && activityInspector.sourceDay <= endDay}
             regroupedBlockCount={activityInspector.regroupedBlockCount}
             onClose={(restoreFocus) => closeActivityInspector(activityInspector.sessionId, restoreFocus)}

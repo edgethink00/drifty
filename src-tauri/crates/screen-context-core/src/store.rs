@@ -782,17 +782,24 @@ impl EvidenceStore {
 
     pub(crate) fn resume_capture(&mut self, now_ms: i64) -> Result<(), Error> {
         self.maintenance(now_ms)?;
+        let mut rolled_back = false;
         let result = (|| -> Result<(), Error> {
             let tx = self.db.transaction()?;
             if self.capture_stopped_by_user {
                 tx.execute("DROP TABLE capture_user_stop", [])?;
             }
-            tx.execute("UPDATE control SET capture_paused=0 WHERE id=1", [])?;
+            if let Err(error) = tx.execute("UPDATE control SET capture_paused=0 WHERE id=1", []) {
+                // No commit was attempted. SQLite may already have rolled back
+                // a failed statement. If rollback is confirmed, the durable
+                // pause and any explicit stop still match the in-memory state.
+                rolled_back = tx.is_autocommit() || tx.rollback().is_ok();
+                return Err(error.into());
+            }
             tx.commit()?;
             Ok(())
         })();
         if let Err(error) = result {
-            self.poisoned = true;
+            self.poisoned = !rolled_back;
             return Err(error);
         }
         self.capture_paused = false;

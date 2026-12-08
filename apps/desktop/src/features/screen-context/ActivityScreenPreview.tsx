@@ -67,6 +67,8 @@ export function ActivityScreenPreview({ client, selection, mode, buttonRef, onOp
   let body: ReactNode = null;
   if (view?.status === "retrying") {
     body = <div className="screen-preview-entry__meta" role="status">{t("screenRecording.preview.retrying")}</div>;
+  } else if (view?.status === "failed") {
+    body = <div className="screen-preview-entry__meta" role="status">{t("screenRecording.viewer.failed")}</div>;
   } else if (view && rows && rows.length > 0) {
     if (mode === "button" || playable.length === 0) {
       body = <button ref={buttonRef} type="button" className="app-btn app-btn--secondary week-activity-inspector__evidence-entry screen-preview-entry" onClick={() => onOpen(null)}>
@@ -166,9 +168,9 @@ function ScreenPlayer({ client, selection, rows, lines, seek, initialRecordId, b
   usePlaybackClock({ playing, speed, holdSeconds, index: current, count, onStep: setIndex, onEnd: () => setPlaying(false) });
 
   const wanted = useMemo(() => {
-    const ids = [rows[shown]?.id];
-    if (playing) for (let ahead = 1; ahead <= PREFETCH_AHEAD; ahead += 1) ids.push(rows[current + ahead]?.id);
-    return ids.filter((id): id is string => typeof id === "string");
+    const frames = playing ? rows.slice(current + 1, current + PREFETCH_AHEAD + 1) : [];
+    if (rows[shown]) frames.unshift(rows[shown]);
+    return frames;
   }, [rows, shown, playing, current]);
   useEffect(() => { cache.want(wanted); }, [cache, wanted]);
 

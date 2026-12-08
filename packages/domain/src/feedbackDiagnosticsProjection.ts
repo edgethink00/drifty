@@ -1,4 +1,5 @@
 import { SUPPORT_EVENTS, SUPPORT_PROPERTY_RULES } from "./feedbackSupportEvents";
+import { SCREEN_CAPTURE_DROP_REASONS, SCREEN_CAPTURE_RECOVERY_CODES, SCREEN_CAPTURE_RETRY_CAUSES, SCREEN_CAPTURE_STAGES } from "./screenContext";
 
 /** Content-free diagnostic schema shared by desktop and Edge. Unknown fields
  * and unrecognized error text never pass through, including older reports. */
@@ -352,6 +353,9 @@ export function diagnosticCode(v: unknown): string | null {
 }
 type Rule = (v: unknown) => unknown;
 const code: Rule = diagnosticCode;
+function fixedCode(allowed: readonly string[]): Rule {
+  return v => typeof v !== "string" || !v ? null : allowed.includes(v) ? v : "other";
+}
 const bool: Rule = v => typeof v === "boolean" ? v : null;
 const num: Rule = v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= Number.MAX_SAFE_INTEGER ? v : null;
 const signed: Rule = v => typeof v === "number" && Number.isSafeInteger(v) && Math.abs(v) <= 86_400_000 ? v : null;
@@ -448,8 +452,11 @@ const projection = object({
     pacing: object({ ...fields("lastAttemptAt lastSuccessAt lastErrorAt nextAutomaticAttemptAt", time), consecutiveFailureCount: num }) }),
   crashes: array(object({ incidentId: uuid, kind: code, appVersion: version, at: time }), 5), recentEvents: array(event, 80),
   collection: object(fields("tracker native installLocation openAtLogin managedLocal screen memory", code)),
-  screen: object({ ...fields("enabled replayEnabled ocrEnabled helperInstalled captureEnabled globalPaused paused running preparing ocrSupported preferencesInvalid activityCleanupPending", bool),
-    accepted: num, dropped: num, lastFailure: code, lastAcceptedAgeSeconds: num }),
+  screen: object({ ...fields("enabled replayEnabled ocrEnabled helperInstalled captureEnabled globalPaused paused running preparing ocrSupported preferencesInvalid activityCleanupPending screenRecordingGranted", bool),
+    accepted: num, dropped: num, lastAcceptedAgeSeconds: num,
+    lastFailure: fixedCode([...SCREEN_CAPTURE_DROP_REASONS, ...SCREEN_CAPTURE_RECOVERY_CODES, "capture_stopped"]),
+    recovery: fixedCode(SCREEN_CAPTURE_RECOVERY_CODES), retryCause: fixedCode(SCREEN_CAPTURE_RETRY_CAUSES),
+    lastDrop: object({ reason: fixedCode(SCREEN_CAPTURE_DROP_REASONS), stage: fixedCode(SCREEN_CAPTURE_STAGES) }) }),
   memory: object({ ...fields("supported enabled active", bool), ...fields("sources groups wikiPages", num), error: code,
     route: object(fields("kind error embedding", code)), diagnostics: object({ phase: code,
       ...fields("facts running waiting exhausted errors writes_hour writes_day queries_hour writes_hour_limit writes_day_limit queries_hour_limit", num),

@@ -57,7 +57,6 @@ export const GERMAN_PART_2 = {
   "shell.toggleTheme": "Design wechseln",
   "shell.switchToLightMode": "Zum hellen Modus wechseln",
   "shell.switchToDarkMode": "Zum dunklen Modus wechseln",
-  "shell.refreshingTracker": "Erfasste Daten werden aktualisiert…",
   "shell.error.storageBusy": "Die Aktivitätsdatenbank war durch eine andere Aufgabe belegt. Versuch es gleich noch einmal.",
   "shell.error.timeout": "Drifty hat zu lange für die Antwort gebraucht. Versuch es gleich noch einmal.",
   "shell.error.network": "Prüfe deine Internetverbindung und versuch es erneut.",

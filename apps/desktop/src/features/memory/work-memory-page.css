@@ -187,6 +187,9 @@
   min-height: 0;
   overflow: auto;
   padding: 0 var(--space-2) var(--space-3);
+  /* Rows scrolling down fade over the list's bottom padding instead of being cut at the foot block's edge. */
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--space-3)), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--space-3)), transparent);
 }
 
 .work-memory-rail__empty { padding: var(--space-4) var(--space-2); }
@@ -314,14 +317,21 @@
 
 .work-memory-rail-page[aria-current] { font-weight: 500; }
 
+/*
+ * Status, Manage and settings sit in one soft block inset from the rail's
+ * edges, at its floor. No full-width divider cuts the rail in two, so a tall
+ * window reads as one column whose list runs down to the block.
+ */
 .work-memory-rail__foot {
   display: flex;
   flex: 0 0 auto;
-  margin-top: auto;
   flex-direction: column;
   gap: 1px;
-  padding: var(--space-2);
-  border-top: 1px solid var(--line);
+  margin: auto var(--space-2) var(--space-2);
+  padding: var(--space-1);
+  /* The rows' 8px corners plus the block's padding. */
+  border-radius: var(--block-radius);
+  background: color-mix(in srgb, var(--text) 4%, var(--memory-rail));
 }
 
 .work-memory-rail__status {
@@ -354,15 +364,17 @@
 }
 
 .work-memory-rail__foot-item svg { color: var(--text-soft); }
-.work-memory-rail__foot-item:hover:not(:disabled) { background: var(--memory-hover); color: var(--text); }
-.work-memory-rail__foot-item[aria-pressed="true"] { background: var(--memory-selected); color: var(--text); font-weight: 500; }
-.work-memory-rail__foot-item[aria-pressed="true"] svg { color: var(--text); }
+.work-memory-rail__foot-item:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.work-memory-rail__foot-item[aria-current] { background: var(--memory-selected); color: var(--text); font-weight: 500; }
+.work-memory-rail__foot-item[aria-current] svg { color: var(--text); }
 .work-memory-rail__foot-item:disabled { cursor: default; opacity: 0.5; }
 
 /*
  * In the graph the canvas runs under the rail: its list gives way (the graph
- * is the list there) and its controls stay exactly where they are, over a
- * backing in the canvas colour that is invisible until a page passes under it.
+ * is the list there) and its controls, top and foot alike, stay exactly where
+ * and as they are, over a backing in the canvas colour that is invisible until
+ * a page passes under it. Manage opens the rail again with its button under
+ * the pointer, unmoved.
  */
 .work-memory-layout.is-graph > .work-memory-main { grid-column: 1 / -1; grid-row: 1; }
 
@@ -383,26 +395,10 @@
 }
 
 .work-memory-layout.is-graph .work-memory-rail__top { padding-bottom: var(--space-3); }
-
-/* Manage and settings become a small toolbar, framed like the zoom buttons in the opposite corner. */
+/* Over the graph the block keeps its fill, mixed from the canvas instead of the rail. */
 .work-memory-layout.is-graph .work-memory-rail__foot {
-  flex-flow: row wrap;
-  align-self: flex-start;
-  gap: 0;
-  /* Still at the foot of the rail, where it is in every other view. */
-  margin: auto 0 var(--space-3) var(--space-3);
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--graph-stage);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  background: color-mix(in srgb, var(--text) 4%, var(--graph-stage));
 }
-
-.work-memory-layout.is-graph .work-memory-rail__foot-item { width: auto; padding: 0 var(--space-3); border-radius: 0; }
-.work-memory-layout.is-graph .work-memory-rail__foot-item + .work-memory-rail__foot-item { border-left: 1px solid var(--line); }
-.work-memory-layout.is-graph .work-memory-rail__status { flex-basis: 100%; padding: var(--space-2) var(--space-3) 0; }
 
 /* ── Main: the opened session, page, graph or Manage table ── */
 
@@ -1541,6 +1537,16 @@
 }
 
 .work-memory-graph-panel .work-memory-block__head { flex-wrap: wrap; row-gap: 0; }
+
+/*
+ * The panel is about half as wide as a page read on its own, so its text steps down
+ * one size (owner review 2026-12-02): a 20px title, a 15px summary over 14px lists,
+ * which keeps about 24–26 Korean characters a line at the default 400px width.
+ */
+.work-memory-graph-panel .work-memory-title { font-size: var(--text-2xl); }
+.work-memory-graph-panel .work-memory-prose { font-size: var(--text-md); line-height: 1.6; }
+.work-memory-graph-panel .work-memory-prose__lead { font-size: var(--text-lg); line-height: 1.65; }
+.work-memory-graph-panel .work-memory-rows.is-body .work-memory-row__text { font-size: var(--text-lg); line-height: 1.65; }
 
 @media (prefers-reduced-motion: reduce) {
   .work-memory-graph__dot,

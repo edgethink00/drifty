@@ -33,9 +33,16 @@ export const POSTHOG_EVENT_NAMES = [
   "day_review_notification",
   "chat_attempt",
   "morning_brief",
+  "pet_accessory_changed",
+  "pet_accessory_season_started",
 ] as const;
 
 export type PostHogEventName = (typeof POSTHOG_EVENT_NAMES)[number];
+
+/** Items the desktop cat can wear; pet-mode/petAccessories.ts keeps the same list. */
+export const PET_ACCESSORY_ITEMS = ["santa-hat", "blue-earmuffs", "bee-wings", "jazz-sunglasses", "amber-glasses", "gingerbread-pin"] as const;
+/** Where an accessory was put on or taken off. */
+export const PET_ACCESSORY_CHANGE_SOURCES = ["menu", "settings"] as const;
 
 /** How the evening Day Review notification went; "opened" is a click on it (macOS). */
 export const DAY_REVIEW_NOTIFICATION_OUTCOMES = ["sent", "denied", "permission_unanswered", "failed", "opened"] as const;
@@ -223,7 +230,7 @@ export const GITHUB_STAR_PROMPT_METHODS = ["gh", "browser"] as const;
  * never sent: holdings stay off analytics (privacy policy, "Achievement shares").
  * The card's rarity is sent only as a coarse band, to judge the 30% card rule.
  */
-export const ACHIEVEMENT_ACTIONS = ["card_shown", "card_opened_tab", "card_closed", "tab_opened", "detail_opened"] as const;
+export const ACHIEVEMENT_ACTIONS = ["card_shown", "card_opened_tab", "card_opened_day", "card_shared", "card_closed", "tab_opened", "detail_opened"] as const;
 export const ACHIEVEMENT_CARD_KINDS = ["single", "first_look"] as const;
 export const ACHIEVEMENT_RARITY_BANDS = ["under_1", "under_10", "under_30", "over_30", "unknown"] as const;
 /** Once per new install: how many days it took to reach 10 and 30 tracked hours. */
@@ -524,5 +531,14 @@ export const POSTHOG_EVENT_PROPERTY_ALLOWLIST: {
     action: ACHIEVEMENT_ACTIONS,
     card_kind: ACHIEVEMENT_CARD_KINDS,
     rarity_band: ACHIEVEMENT_RARITY_BANDS,
+  },
+  pet_accessory_changed: {
+    item: PET_ACCESSORY_ITEMS,
+    worn: "boolean",
+    source: PET_ACCESSORY_CHANGE_SOURCES,
+  },
+  pet_accessory_season_started: {
+    item: PET_ACCESSORY_ITEMS,
+    worn: "boolean",
   },
 } as const;

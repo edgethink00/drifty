@@ -9,6 +9,7 @@ import {
   useFocusSessionClock,
   type FocusSession,
 } from "./focusSession";
+import { useSharedFocusDevices } from "./useSharedFocusSession";
 import "./focusSession.css";
 
 /*
@@ -113,6 +114,8 @@ function RunningPanel({ session, now, anchor, onClose, focusSecondsToday }: {
   const left = formatCountdown((phase?.end ?? session.endsAt) - now);
   const endsAt = clockLabel(session.endsAt, locale);
   const state = onBreak ? t("focus.session.break") : t("focus.session.focusing");
+  const shared = useSharedFocusDevices();
+  const onIPhone = shared.onIPhone && session.sharedId !== undefined && shared.sharedId === session.sharedId.toLowerCase();
   const end = () => {
     endFocusSession({ focusSecondsNow: focusSecondsToday });
     onClose();
@@ -127,6 +130,7 @@ function RunningPanel({ session, now, anchor, onClose, focusSecondsToday }: {
       </span>
       <span className="fs-hero__time">{left}</span>
       <span className="fs-hero__sub">{t("focus.session.endsAt", { time: endsAt })}</span>
+      {onIPhone ? <span className="fs-hero__device">{t("focus.session.onIPhone")}</span> : null}
       <button type="button" className="fs-hero__end" onClick={end}>{t("focus.session.end")}</button>
     </Popover>
   );
@@ -147,11 +151,15 @@ export function FocusSessionTitlebarTimer({ focusSecondsToday }: { readonly focu
   const onBreak = phase?.kind === "break";
   const left = formatCountdown((phase?.end ?? running.endsAt) - now);
   const progress = (now - running.startedAt) / (running.endsAt - running.startedAt);
-  const label = onBreak
-    ? t("focus.session.break") + " " + left
-    : running.mode === "pomodoro" && phase
-      ? phase.round + "/" + phase.rounds + " · " + left
-      : t("focus.session.focusing") + " " + left;
+  const pomodoroPhase = running.mode === "pomodoro" && phase ? phase : null;
+  // Reads "3/4 · 7:23", "Break 4:59" or "Focusing 45:00". The parts are
+  // separate because the collapsed rail keeps only the time, under the ring.
+  const state = onBreak
+    ? t("focus.session.break")
+    : pomodoroPhase
+      ? pomodoroPhase.round + "/" + pomodoroPhase.rounds
+      : t("focus.session.focusing");
+  const separator = !onBreak && pomodoroPhase ? " · " : " ";
   return (
     <div className="fs-titlebar">
       <button
@@ -163,8 +171,14 @@ export function FocusSessionTitlebarTimer({ focusSecondsToday }: { readonly focu
         aria-label={t("focus.session.aria", { time: formatCountdown(running.endsAt - now) })}
         onClick={() => setOpen((value) => !value)}
       >
-        <ProgressRing value={progress} />
-        <span className="fs-titlebar__time">{label}</span>
+        <span className="fs-titlebar__ring">
+          <ProgressRing value={progress} />
+        </span>
+        <span className="fs-titlebar__time">
+          <span className="fs-titlebar__state">{state}</span>
+          <span className="fs-titlebar__separator">{separator}</span>
+          <span className="fs-titlebar__left">{left}</span>
+        </span>
       </button>
       {open ? <RunningPanel session={running} now={now} anchor={anchor} onClose={() => setOpen(false)} focusSecondsToday={focusSecondsToday} /> : null}
     </div>

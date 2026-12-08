@@ -29,6 +29,14 @@ export const BADGE_COLORS: Record<AchievementId, number> = {
 export const SILVER = 0xc4c8ce;
 export const ROSE_GOLD = 0xe4a58e;
 
+/** The enamel of each app focus step, so the step reads before its number does: teal, ink blue, violet, plum. */
+export const APP_STEP_ENAMEL: Readonly<Record<100 | 250 | 500 | 1000, number>> = { 100: 0x3a9d93, 250: 0x4f78a3, 500: 0x7b62c6, 1000: 0xb14a68 };
+
+/** An app step's enamel colour as a CSS hex, for the light it stands in on the new-achievement card. */
+export function appStepHex(hours: 100 | 250 | 500 | 1000): string {
+  return "#" + APP_STEP_ENAMEL[hours].toString(16).padStart(6, "0");
+}
+
 /**
  * The muted palette's enamel colour as a CSS hex, for things drawn in the
  * medal's colour outside three.js (progress bars). Matches medal.ts, which

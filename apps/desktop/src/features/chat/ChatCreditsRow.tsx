@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 
 import { useLocalization } from "../localization/LocalizationContext";
-import { readChatCloudStatus, type ChatCloudCredits, type ChatCloudStatus } from "./chatCloudClient";
+import { CHAT_CREDITS_LOW_SHARE, chatCreditsShare, readChatCloudStatus, type ChatCloudCredits, type ChatCloudStatus } from "./chatCloudClient";
 import { CHAT_COPY, chatLanguage } from "./chatCopy";
 import "./ChatCreditsRow.css";
 
@@ -103,7 +103,7 @@ export function ChatCreditsRow({ invoke, accountKey = null, expectCredits = true
   const remaining = ready?.credits.remaining ?? 0;
   const granted = ready?.credits.granted ?? 0;
   const renewsAt = ready?.credits.renewsAt ?? null;
-  const share = granted > 0 ? Math.max(0, Math.min(1, remaining / granted)) : 0;
+  const share = ready ? chatCreditsShare(ready.credits) : 0;
   const description = state.kind === "loading"
     ? null
     : state.kind === "message"
@@ -131,7 +131,7 @@ export function ChatCreditsRow({ invoke, accountKey = null, expectCredits = true
         <>
           <span className="chat-credits-row__count">{ready ? copy.creditsAccountCount(remaining, granted) : null}</span>
           <span
-            className={"chat-credits-row__bar" + (ready && share < 0.1 ? " is-low" : "")}
+            className={"chat-credits-row__bar" + (ready && share < CHAT_CREDITS_LOW_SHARE ? " is-low" : "")}
             role={ready ? "meter" : undefined}
             aria-label={ready ? copy.creditsAccountTitle : undefined}
             aria-valuemin={ready ? 0 : undefined}
