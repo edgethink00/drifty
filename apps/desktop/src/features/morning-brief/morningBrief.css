@@ -1923,3 +1923,105 @@
   border-radius: var(--radius-pill);
 }
 
+
+/* Small-element candidates for the card (?briefSlot=). */
+.sb-slot__body {
+  display: block;
+}
+
+.sb-slot--press {
+  width: 100%;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.sb-slot--press:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-strong);
+}
+
+.sb-slot__press svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sb-slot:not([data-lead]) {
+  padding-left: var(--space-4);
+}
+
+.sb-slot__press {
+  white-space: nowrap;
+  position: absolute;
+  top: 50%;
+  right: var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  transform: translateY(-50%);
+}
+
+.sb-slot--press {
+  position: relative;
+  padding-right: calc(var(--space-4) + 6rem);
+}
+
+.sb-slot[data-border="dashed"] {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: transparent;
+}
+
+.sb-slot__quiet {
+  margin-left: calc(-1 * var(--space-2));
+}
+
+/* The quiet button's own padding already spaces it from the words over it. */
+.sb-slot__action:has(> .sb-slot__quiet) {
+  margin-top: var(--space-1);
+}
+
+/* The step line's own look: an accent arrow, then the words. */
+.sb-slot__step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sb-slot__step svg {
+  color: var(--accent);
+}
+
+.sb-slot__step:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.sb-slot .sb-row__kicker + .sb-slot__title {
+  margin-top: 0;
+}
+
+.sb-lead--mark img {
+  width: 100%;
+  height: 100%;
+  padding: 18%;
+  border-radius: var(--radius-md);
+  background: var(--surface-strong);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:root[data-theme="dark"] .sb-lead--mark img {
+  filter: invert(1);
+}
+

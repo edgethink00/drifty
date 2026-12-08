@@ -10,6 +10,8 @@ import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import { BriefDayControl, BriefDayTitle } from "./MorningBriefDayNav";
 import { useBriefReviewValue } from "./briefReview";
 import { screenPlace } from "./briefSources";
+import { NavChevronIcon } from "../../components/NavChevronIcon";
+import driftyMark from "../../assets/drifty-mark.svg";
 import { localizedCategoryLabel } from "../localization/activityTranslations";
 import type { ActivityCategory } from "@drifty/domain";
 import type { BriefDay, BriefDone, BriefItemThread, BriefScreen } from "./briefTypes";
@@ -137,6 +139,13 @@ const CopyGlyph = ({ done }: { readonly done: boolean }) => (
 const RemakeGlyph = () => (
   <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4.5v4h-4" />
+  </svg>
+);
+
+/** A first make: the arrow the steps under each piece of work use. ↻ stays for making again. */
+const MakeGlyph = () => (
+  <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 12h13M13 6l6 6-6 6" />
   </svg>
 );
 
@@ -521,6 +530,7 @@ function GhostList({ still }: { readonly still: boolean }) {
 const EMPTY_WORDS = {
   ko: {
     title: "이 아침 브리핑은 아직 없어요", body: "그날 아침까지의 기록과 대화로 1분쯤이면 만들어요",
+    titleShort: "이 아침 브리핑", kickerNone: "아직 만들지 않았어요", kickerError: "만들지 못했어요",
     summaryNote: "만들면 여기에 이어서 할 일이 정리돼요", recorded: (day: string) => day + " 기록",
     readRecord: (day: string) => day + " 기록 읽기", readThreads: "최근 3일 대화 읽기", sortOut: (provider: string) => "내 " + provider + "로 정리하기",
     threads: (count: number) => "대화 " + count + "개", making: "만드는 중…",
@@ -528,6 +538,7 @@ const EMPTY_WORDS = {
   },
   en: {
     title: "No briefing for this morning yet", body: "Made in about a minute from that morning's records and conversations",
+    titleShort: "This morning's briefing", kickerNone: "Not made yet", kickerError: "Could not make it",
     summaryNote: "Making it lists what to pick up here", recorded: (day: string) => "Recorded " + day,
     readRecord: (day: string) => "Read " + day + "'s records", readThreads: "Read the last 3 days' conversations", sortOut: (provider: string) => "Sort it out with your " + provider,
     threads: (count: number) => count + " conversations", making: "Making…",
@@ -617,7 +628,7 @@ function EmptyFoot({ state, disabled, onMake, note }: { readonly state: EmptySta
     <footer className="sb-foot">
       <div className="sb-foot__actions">
         <button type="button" className={FOOT_CLASS + " sb-remake"} data-busy={state === "running" || undefined} data-lead={state === "none" || undefined} disabled={disabled || state === "running"} onClick={onMake}>
-          {state === "running" ? <span className="action-label__spinner" aria-hidden="true" /> : <RemakeGlyph />}
+          {state === "running" ? <span className="action-label__spinner" aria-hidden="true" /> : state === "none" ? <MakeGlyph /> : <RemakeGlyph />}
           <span>{label}</span>
         </button>
       </div>
@@ -630,7 +641,7 @@ function EmptyFoot({ state, disabled, onMake, note }: { readonly state: EmptySta
  * Third round: the state takes the place the first piece of work will have, as a card of the same
  * size and border, so making it only fills the card in.
  */
-function SlotCard({ state, title, body, action, children, lead }: {
+function SlotCard({ state, title, body, action, children, lead, kicker, dashed = false, onPress, pressLabel }: {
   readonly state: EmptyState;
   readonly title: string;
   readonly body: string | null;
@@ -638,17 +649,50 @@ function SlotCard({ state, title, body, action, children, lead }: {
   readonly children?: ReactNode;
   /** The CLI that makes the list, in the place a row's app icon has. */
   readonly lead?: ReactNode;
+  /** A small line over the title, as the first piece of work's "pick up first". */
+  readonly kicker?: string;
+  readonly dashed?: boolean;
+  /** The whole card is the button (review candidate "card"), with its label at the right end. */
+  readonly onPress?: () => void;
+  readonly pressLabel?: string;
 }) {
-  return (
-    <div className="sb-slot" data-state={state} data-lead={lead ? true : undefined} role={state === "error" ? "alert" : "status"}>
+  const inner = (
+    <>
       {lead ? <span className="sb-slot__lead">{lead}</span> : null}
+      {kicker ? <em className="sb-row__kicker">{kicker}</em> : null}
       <strong className="sb-slot__title">{title}</strong>
-      {body ? <p className="sb-slot__body">{body}</p> : null}
+      {body ? <span className="sb-slot__body">{body}</span> : null}
       {children}
-      {action ? <div className="sb-slot__action">{action}</div> : null}
-    </div>
+      {action ? <span className="sb-slot__action">{action}</span> : null}
+      {onPress && pressLabel ? <span className="sb-slot__press">{pressLabel}<NavChevronIcon direction="right" /></span> : null}
+    </>
   );
+  const shared = { "data-state": state, "data-lead": lead ? true : undefined, "data-border": dashed ? "dashed" : undefined } as const;
+  return onPress
+    ? <button type="button" className="sb-slot sb-slot--press" {...shared} onClick={onPress}>{inner}</button>
+    : <div className="sb-slot" {...shared} role={state === "error" ? "alert" : "status"}>{inner}</div>;
 }
+
+/**
+ * Small-element candidates for the fourth look's card (?briefSlot=, dev server only): which existing
+ * button makes the list, where it sits, the card's icon, its border and a kicker. Making again
+ * after a failure uses the same button.
+ */
+const SLOT_PRESETS = {
+  now: { button: "primary", icon: "codex", dashed: false, kicker: false },
+  quiet: { button: "quiet", icon: "codex", dashed: false, kicker: false },
+  foot: { button: "foot", icon: "codex", dashed: false, kicker: false },
+  card: { button: "card", icon: "codex", dashed: false, kicker: false },
+  secondary: { button: "secondary", icon: "codex", dashed: false, kicker: false },
+  item: { button: "step", icon: "codex", dashed: false, kicker: true },
+  drifty: { button: "quiet", icon: "drifty", dashed: false, kicker: false },
+  dashed: { button: "quiet", icon: "none", dashed: true, kicker: false },
+  itemMark: { button: "step", icon: "drifty", dashed: false, kicker: true },
+  // Second loop: the item card's words, with a button that is not a step line.
+  itemQuiet: { button: "quiet", icon: "codex", dashed: false, kicker: true },
+  itemCard: { button: "card", icon: "codex", dashed: false, kicker: true },
+} as const;
+type SlotPresetName = keyof typeof SLOT_PRESETS;
 
 /** The day's record in one line over its ribbon: its time, and the kinds of work that took most of it. */
 function DayLegend({ record }: { readonly record: BriefDay }) {
@@ -689,6 +733,7 @@ export function StandupEmptyDay({ day, controller, icons = {} }: { readonly day:
     making: t("brief.day.making"), makingBody: t("brief.day.makingBody"), nothing: t("brief.day.nothing"),
   };
   const lookValue = useBriefReviewValue("briefEmpty");
+  const slotPresetValue = useBriefReviewValue("briefSlot");
   const look: BriefEmptyLook = BRIEF_EMPTY_LOOKS.find((candidate) => candidate === lookValue) ?? "now";
   const forcedValue = useBriefReviewValue("briefEmptyState");
   const forced = EMPTY_STATES.find((candidate) => candidate === forcedValue) ?? null;
@@ -753,17 +798,48 @@ export function StandupEmptyDay({ day, controller, icons = {} }: { readonly day:
     const w4 = EMPTY_WORDS[effectiveLanguage === "ko" ? "ko" : "en"];
     const hasRuns = record !== null && (record.dayRuns?.length ?? 0) > 0;
     const app = controller.provider === "claude" ? "Claude" : icons.Codex ? "Codex" : "ChatGPT";
-    const lead = <span className="mb-app sb-lead" data-size="sm"><AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" /></span>;
+    const presetName = slotPresetValue as SlotPresetName | null;
+    const preset = presetName && presetName in SLOT_PRESETS ? SLOT_PRESETS[presetName] : SLOT_PRESETS.now;
+    const lead = preset.icon === "none" ? undefined
+      : preset.icon === "drifty" ? <span className="mb-app sb-lead sb-lead--mark" data-size="sm"><img src={driftyMark} alt="" /></span>
+        : <span className="mb-app sb-lead" data-size="sm"><AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" /></span>;
+    const actionLabel = state === "error" ? t("brief.retry") : t("brief.day.make");
+    const actionable = state === "none" || state === "error";
+    const actionDisabled = !controller.available || busy;
+    let slotAction: ReactNode = null;
+    if (actionable) {
+      if (preset.button === "primary") slotAction = makeButton(state === "none", actionLabel);
+      else if (preset.button === "secondary") slotAction = makeButton(false, actionLabel);
+      else if (preset.button === "quiet") slotAction = <button type="button" className={FOOT_CLASS + " sb-remake sb-slot__quiet"} disabled={actionDisabled} onClick={makeIt}>{state === "none" ? <MakeGlyph /> : <RemakeGlyph />}<span>{actionLabel}</span></button>;
+      else if (preset.button === "step") slotAction = (
+        <button type="button" className="sb-slot__step" disabled={actionDisabled} onClick={makeIt}>
+          <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
+          {actionLabel}
+        </button>
+      );
+    }
+    const kicker = preset.kicker ? (state === "error" ? w4.kickerError : state === "none" ? w4.kickerNone : undefined) : undefined;
     const right4 = state === "running"
       ? (
         <>
-          <SlotCard state={state} title={c.making} body={null} action={null} lead={lead}>
+          <SlotCard state={state} title={c.making} body={null} action={null} lead={lead} dashed={preset.dashed}>
             <ReadSteps record={record} state={state} providerName={providerName} />
           </SlotCard>
           <GhostRows still={false} count={3} />
         </>
       )
-      : <SlotCard state={state} lead={lead} title={state === "none" ? w4.title : title} body={state === "none" ? w4.body : body} action={state === "none" ? makeButton(true) : state === "error" ? makeButton(false, t("brief.retry")) : null} />;
+      : (
+        <SlotCard
+          state={state}
+          lead={lead}
+          kicker={kicker}
+          dashed={preset.dashed}
+          title={state === "none" ? (preset.kicker ? w4.titleShort : w4.title) : title}
+          body={state === "none" ? w4.body : body}
+          action={slotAction}
+          {...(preset.button === "card" && actionable && !actionDisabled ? { onPress: makeIt, pressLabel: actionLabel } : {})}
+        />
+      );
     return (
       <div className="mb-drawer mb-list sb sb--split sb--empty" data-fit="fillRight" data-today="firstNext" data-state={state} data-look={look}>
         <StandupHeader morning={day} />
@@ -776,6 +852,7 @@ export function StandupEmptyDay({ day, controller, icons = {} }: { readonly day:
           <section className="sb-pane sb-pane--today">
             <h3 className="sb-pane__title">{s.today}</h3>
             <section className="sb-section">{right4}</section>
+            {preset.button === "foot" ? <EmptyFoot state={state} disabled={actionDisabled} onMake={makeIt} note={null} /> : null}
           </section>
         </div>
       </div>
