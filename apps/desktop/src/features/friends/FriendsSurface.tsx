@@ -13,16 +13,16 @@ import { alignFriendWeek, usualWeekSeconds } from "./friendsModel";
 import type { FriendsPreviewScenario } from "./friendsPreview";
 import { useFriendsController } from "./useFriendsController";
 
-/** The weekly community model as published on 2026-12-08, so the preview line reads like the live one. */
+/** An invented weekly community model, shaped like a small live board, so the preview line reads like the real one. */
 const PREVIEW_COMMUNITY_MODEL: CommunityFocusPercentileModel = {
   version: 1,
   period: "weekly",
   source: "leaderboard",
-  sampleSize: 43,
-  participantCount: 43,
-  logMeanMinutes: 5.4464,
-  logStandardDeviationMinutes: 1.3185,
-  generatedAt: "2026-12-08T09:14:02.939Z",
+  sampleSize: 40,
+  participantCount: 40,
+  logMeanMinutes: 5.4,
+  logStandardDeviationMinutes: 1.3,
+  generatedAt: "2026-12-08T09:00:00.000Z",
 };
 const PREVIEW_USUAL_WEEK_SECONDS = 11 * 3600 + 2 * 60;
 const PREVIEW_INVITE_CODE = "DRIFTY-7K2PQ9XW3M";
