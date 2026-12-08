@@ -57,6 +57,7 @@ export function FriendsSurface(props: FriendsSurfaceProps) {
     windowEndDay: props.windowEndDay,
     language: effectiveLanguage,
     selfDays,
+    selfDisplayName: props.displayName,
   });
   const [communityModel, setCommunityModel] = useState<CommunityFocusPercentileModel | null>(
     preview ? PREVIEW_COMMUNITY_MODEL : peekCommunityFocusPercentileModels()?.weekly ?? null,

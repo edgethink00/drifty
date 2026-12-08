@@ -28,19 +28,21 @@ describe("friendsService", () => {
     expect(readFriendWeekRow({ friend_id: "f", display_name: "x", window_end_date: "2026-12-07", day_focus_seconds: [1, 2] })?.days).toEqual([]);
   });
 
-  it("publishes only seven daily totals, the window's end day and its timezone", async () => {
+  it("publishes only seven daily totals, the window's end day, its timezone and the chosen name", async () => {
     const { client: rpcClient, rpc } = client({ data: true, error: null });
     const ok = await publishFriendFocusWeek([
       { day: "2026-12-08", focusSeconds: 1800.4 },
       { day: "2026-12-02", focusSeconds: 30 * 3600 },
       { day: "2026-11-01", focusSeconds: 500 },
-    ], "2026-12-08", "Asia/Seoul", rpcClient);
+    ], "2026-12-08", "Asia/Seoul", "  Ari  ", rpcClient);
     expect(ok).toBe(true);
     expect(rpc).toHaveBeenCalledWith("publish_friend_focus_week", {
       window_end_date: "2026-12-08",
       timezone: "Asia/Seoul",
       day_focus_seconds: [MAX_DAY_FOCUS_SECONDS, 0, 0, 0, 0, 0, 1800],
+      display_name: "Ari",
     });
+    expect(await publishFriendFocusWeek([], "2026-12-08", "UTC", null, client({ data: false, error: null }).client)).toBe(false);
   });
 
   it("maps add results and failures", async () => {

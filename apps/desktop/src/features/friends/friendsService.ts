@@ -145,16 +145,19 @@ export async function fetchFriendSuggestions(client?: FriendsClient | null): Pro
 
 /**
  * Publish the signed-in person's own week so friends see it. Only seven daily
- * focus totals, the window's end day and its timezone leave the device.
+ * focus totals, the window's end day, its timezone and the name shown to
+ * friends leave the device. The server keeps the week only while the person
+ * has a friend.
  */
-export async function publishFriendFocusWeek(days: readonly FriendWeekDay[], windowEndDay: string, timezone: string, client?: FriendsClient | null): Promise<boolean> {
+export async function publishFriendFocusWeek(days: readonly FriendWeekDay[], windowEndDay: string, timezone: string, displayName: string | null, client?: FriendsClient | null): Promise<boolean> {
   const resolved = resolveClient(client);
   if (!resolved || !ISO_DAY.test(windowEndDay)) return false;
   const byDay = new Map(days.map((entry) => [entry.day, entry.focusSeconds]));
   const totals = friendWeekDays(windowEndDay).map((day) => Math.min(MAX_DAY_FOCUS_SECONDS, Math.max(0, Math.round(byDay.get(day) ?? 0))));
+  const name = displayName?.trim().slice(0, 64) || null;
   try {
-    const { error } = await resolved.rpc("publish_friend_focus_week", { window_end_date: windowEndDay, timezone, day_focus_seconds: totals });
-    return !error;
+    const { data, error } = await resolved.rpc("publish_friend_focus_week", { window_end_date: windowEndDay, timezone, day_focus_seconds: totals, display_name: name });
+    return !error && data !== false;
   } catch {
     return false;
   }

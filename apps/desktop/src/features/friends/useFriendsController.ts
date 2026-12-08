@@ -38,6 +38,8 @@ export type FriendsControllerOptions = {
   readonly language: DisplayLanguage;
   /** The signed-in person's own week from local records; published while the page is open. */
   readonly selfDays: readonly FriendWeekDay[] | null;
+  /** The name friends see, the same one the leaderboard uses. */
+  readonly selfDisplayName: string | null;
   readonly client?: FriendsClient | null;
 };
 
@@ -53,7 +55,7 @@ function localTimezone(): string {
 }
 
 export function useFriendsController(options: FriendsControllerOptions): FriendsController {
-  const { enabled, isSignedIn, previewScenario, windowEndDay, language, selfDays, client } = options;
+  const { enabled, isSignedIn, previewScenario, windowEndDay, language, selfDays, selfDisplayName, client } = options;
   const preview = previewScenario !== null;
   const previewBoard = useMemo(
     () => (previewScenario ? previewFriendsBoard(previewScenario, windowEndDay, language) : null),
@@ -63,7 +65,7 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
   const [friends, setFriends] = useState<readonly FriendEntry[]>(previewBoard?.friends ?? []);
   const [suggestions, setSuggestions] = useState<readonly FriendSuggestion[]>(previewBoard?.suggestions ?? []);
   const [reloadKey, setReloadKey] = useState(0);
-  const lastPublish = useRef<{ readonly signature: string; readonly at: number } | null>(null);
+  const lastPublish = useRef<{ readonly signature: string; readonly at: number; readonly friendCount: number } | null>(null);
 
   useEffect(() => {
     if (!previewBoard) return;
@@ -97,16 +99,20 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     };
   }, [client, enabled, isSignedIn, preview, reloadKey]);
 
-  // Friends see the week the person last published; publish while the page is open.
+  // Friends see the week the person last published; publish while the page is
+  // open, and again as soon as the friend list changes (the server keeps a
+  // week only while its owner has a friend).
+  const friendCount = friends.length;
   useEffect(() => {
-    if (preview || !enabled || !isSignedIn || status !== "ready" || !selfDays) return;
-    const signature = windowEndDay + ":" + selfDays.map((day) => day.day + "=" + Math.round(day.focusSeconds / 60)).join(",");
+    if (preview || !enabled || !isSignedIn || status !== "ready" || !selfDays || friendCount === 0) return;
+    const signature = windowEndDay + "|" + (selfDisplayName ?? "") + "|" + selfDays.map((day) => day.day + "=" + Math.round(day.focusSeconds / 60)).join(",");
     const previous = lastPublish.current;
     const now = Date.now();
-    if (previous && (previous.signature === signature || now - previous.at < PUBLISH_INTERVAL_MS)) return;
-    lastPublish.current = { signature, at: now };
-    void publishFriendFocusWeek(selfDays, windowEndDay, localTimezone(), client);
-  }, [client, enabled, isSignedIn, preview, selfDays, status, windowEndDay]);
+    const friendsChanged = previous !== null && previous.friendCount !== friendCount;
+    if (previous && !friendsChanged && (previous.signature === signature || now - previous.at < PUBLISH_INTERVAL_MS)) return;
+    lastPublish.current = { signature, at: now, friendCount };
+    void publishFriendFocusWeek(selfDays, windowEndDay, localTimezone(), selfDisplayName, client);
+  }, [client, enabled, friendCount, isSignedIn, preview, selfDays, selfDisplayName, status, windowEndDay]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
