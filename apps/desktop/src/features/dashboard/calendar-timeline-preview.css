@@ -403,3 +403,8 @@
 .flow-chart-legend__connect:is(:hover, :focus-visible) { border-style: solid; color: var(--text); }
 .flow-chart-legend__connect-plus { font-weight: 500; line-height: 1; }
 
+
+/* A long stored name stays inside its column (owner review 2026-12-08). */
+.your-day-device-heads > .your-day-device-head { max-width: 100%; overflow: hidden; }
+.your-day-device-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
