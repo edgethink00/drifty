@@ -1080,60 +1080,6 @@
   width: var(--space-6);
 }
 
-.sb-done {
-  display: grid;
-  margin: 0;
-  padding: 0 var(--space-3);
-  list-style: none;
-}
-
-.sb-done li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.sb-done li:last-child {
-  border-bottom: 0;
-}
-
-.sb-check {
-  color: var(--accent);
-}
-
-.sb-done__title {
-  color: var(--text);
-  font-size: var(--text-md);
-  line-height: 1.45;
-}
-
-.sb-done__meta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.sb-done__meta .mb-app :is(.app-icon, .app-glyph) {
-  width: var(--space-4);
-  height: var(--space-4);
-}
-
-.sb-done--compact li {
-  padding: var(--space-1) 0;
-  border-bottom: 0;
-}
-
-.sb-done--compact .sb-done__title {
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-}
-
 .morning-brief[data-frame="cover"] .sb--split > * {
   width: min(62rem, 100%);
 }
@@ -1292,21 +1238,6 @@
   font-size: var(--text-2xs);
   font-style: normal;
   font-variant-numeric: tabular-nums;
-}
-
-.sb-ribbon__untimed {
-  display: grid;
-  gap: var(--space-1);
-}
-
-/* With nothing to pin, the work is listed beside the day. */
-.sb-ribbon__beside {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: calc(3.6rem + 8px + 28px + var(--space-1));
-  display: grid;
-  gap: var(--space-1);
 }
 
 /* ---- The standup's actions: copy and make again, one quiet line at the end of the page ----

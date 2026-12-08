@@ -50,7 +50,7 @@ describe("morning brief dialog", () => {
   });
 
   it("shows yesterday beside today's work, opens a row in place for its evidence and records feedback", () => {
-    const today = { ...previewBriefDay("2026-12-02", "2026-12-01"), done: [{ title: "Shipped the planner's watering reminders", threads: [], activity: [] }] };
+    const today = { ...previewBriefDay("2026-12-02", "2026-12-01"), done: [{ title: "Shipped the planner's watering reminders", threads: [], activity: [], screens: [{ app: "Xcode", site: "", title: "Planner", minutes: 50, lastAt: "2026-12-01T16:20:00" }] }] };
     const brief = controller({ consent: "on", days: [today] });
     render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "Briefing for Wednesday, December 2" })).toBeTruthy();

@@ -7,7 +7,10 @@ const item = (title: string) => ({ title, why: "Open.", openSignal: "", threads:
 const brief = (feedback: BriefDay["feedback"] = {}): BriefDay => ({
   day: "2026-12-04", sourceDay: "2026-12-03", generatedAt: "", provider: "codex", status: "ready", threadCount: 3, hasActivity: true,
   failedHosts: [], seenAt: null, feedback,
-  done: [{ title: "1.25.4 released", threads: [], activity: [] }, { title: "Team overview empty state merged", threads: [], activity: [] }],
+  done: [
+    { title: "1.25.4 released", threads: [], activity: [], screens: [{ app: "Terminal", site: "", title: "release", minutes: 40, lastAt: "2026-12-03T15:10:00" }] },
+    { title: "Team overview empty state merged", threads: [{ app: "codex", title: "Team overview", folder: "drifty", host: "local", turnTimes: ["2026-12-03T18:20:00"] }], activity: [] },
+  ],
   items: [item("Recheck memory on the reporting Mac"), item("iPad summary before/after"), item("Achievement share copy")],
 });
 const labels = { yesterday: "Yesterday (Thu, Dec 3)", today: "Today" };
@@ -18,6 +21,22 @@ describe("morning standup", () => {
     expect(parts.done.map((entry) => entry.title)).toEqual(["1.25.4 released", "Team overview empty state merged"]);
     expect(parts.next.map((entry) => entry.position)).toEqual([1, 2, 3]);
     expect(Object.keys(parts)).toEqual(["done", "next"]);
+  });
+
+  it("lists as done only work with a time inside yesterday, from the day's start to the next one", () => {
+    const thread = (turnTimes: string[]) => [{ app: "codex" as const, title: "t", folder: "drifty", host: "local", turnTimes }];
+    const day = { ...brief(), done: [
+      ...(brief().done ?? []),
+      // The night before: 01:30 on December 3 still belongs to December 2.
+      { title: "Night before", threads: thread(["2026-12-03T01:30:00"]), activity: [] },
+      // Past midnight, inside December 3's day.
+      { title: "Late night", threads: thread(["2026-12-03T23:50:00", "2026-12-04T01:40:00"]), activity: [] },
+      // Stored with no time at all.
+      { title: "No time", threads: [], activity: ["Pricing"] },
+    ] };
+    expect(standupParts(day).done.map((entry) => entry.title)).toEqual(["1.25.4 released", "Team overview empty state merged", "Late night"]);
+    expect(standupText(day, labels)).not.toContain("Night before");
+    expect(standupText(day, labels)).not.toContain("No time");
   });
 
   it("copies yesterday and today as headed lists", () => {

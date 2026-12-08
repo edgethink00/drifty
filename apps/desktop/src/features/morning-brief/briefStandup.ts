@@ -1,4 +1,59 @@
-import type { BriefDay, BriefDone, BriefItem } from "./briefTypes";
+import { lastOnScreen } from "./briefSources";
+import type { BriefDay, BriefDone, BriefItem, BriefItemThread, BriefScreen } from "./briefTypes";
+
+/** Minutes after the source day's local midnight. */
+export function dayClock(sourceDay: string) {
+  const [year, month, date] = sourceDay.split("-").map(Number);
+  const midnight = new Date(year, month - 1, date).getTime();
+  return (iso: string) => (Date.parse(iso) - midnight) / 60000;
+}
+
+/**
+ * Minutes after the source day's midnight a stop may sit at: the person's whole day, from its start
+ * to the next one, as the brief was made from. Work before it, like the night before, belongs to
+ * another day; work after this computer stopped recording (on another one, say) still belongs here.
+ */
+function dayWindow(brief: BriefDay): readonly [number, number] {
+  const start = brief.dayStartMinutes ?? 240;
+  return [start, 24 * 60 + start];
+}
+
+/**
+ * When an entry's threads last moved within the day: their last turn that day, so a thread that
+ * went on past the day's end still pins where the work happened.
+ */
+function stopOf(threads: readonly BriefItemThread[], brief: BriefDay): string | undefined {
+  const minute = dayClock(brief.sourceDay);
+  const [from, to] = dayWindow(brief);
+  return threads
+    .flatMap((thread) => (thread.turnTimes && thread.turnTimes.length > 0 ? thread.turnTimes : thread.lastAt ? [thread.lastAt] : []))
+    .filter((at) => minute(at) >= from && minute(at) < to)
+    .sort()
+    .pop();
+}
+
+type Cited = { readonly threads: readonly BriefItemThread[]; readonly screens?: readonly BriefScreen[] };
+
+/**
+ * When an entry's work stopped within the day: its threads' last turn that day, or, for work Drifty
+ * alone records, when its activity was last on screen. None means the entry is not about that day.
+ */
+export function entryStop(entry: Cited, brief: BriefDay): string | undefined {
+  const byThread = stopOf(entry.threads, brief);
+  if (byThread) return byThread;
+  const at = lastOnScreen(entry.screens);
+  if (!at) return undefined;
+  const minute = dayClock(brief.sourceDay)(at);
+  const [from, to] = dayWindow(brief);
+  if (minute >= from && minute <= to) return at;
+  // Screens come from the day's own record, so one that ran past the day's end stops there, as the
+  // ribbon's last time does.
+  if (minute > to) {
+    const [year, month, date] = brief.sourceDay.split("-").map(Number);
+    return new Date(year, month - 1, date, 0, to).toISOString();
+  }
+  return undefined;
+}
 
 /** A list item with its 1-based place in the brief, the key its feedback is stored under. */
 export type PlacedItem = { readonly item: BriefItem; readonly position: number };
@@ -12,8 +67,16 @@ export type StandupParts = {
   readonly next: readonly PlacedItem[];
 };
 
+/**
+ * Yesterday's done work is only work with a time inside that day: the parser keeps no other, and a
+ * briefing stored before it did leaves such an entry out here, so the count, the ribbon and the
+ * copied text all list the same work.
+ */
 export function standupParts(brief: BriefDay): StandupParts {
-  return { done: brief.done ?? [], next: brief.items.map((item, index) => ({ item, position: index + 1 })) };
+  return {
+    done: (brief.done ?? []).filter((entry) => entryStop(entry, brief) !== undefined),
+    next: brief.items.map((item, index) => ({ item, position: index + 1 })),
+  };
 }
 
 export type StandupLabels = {

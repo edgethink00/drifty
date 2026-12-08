@@ -6,10 +6,10 @@ import { CATEGORY_COLORS } from "../../lib/activityLabels";
 import { useLocalization } from "../localization/LocalizationContext";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { Evidence, FeedbackButtons, PROVIDER_NAMES, useCopy } from "./MorningBriefParts";
-import { standupParts, standupText, type PlacedItem } from "./briefStandup";
+import { dayClock, entryStop, standupParts, standupText, type PlacedItem } from "./briefStandup";
 import { briefDayLabel, type MorningBriefController } from "./useMorningBrief";
 import { setBriefReviewValue, useBriefReviewValue, type BriefReviewKey } from "./briefReview";
-import { lastOnScreen, screenPlace } from "./briefSources";
+import { screenPlace } from "./briefSources";
 import type { BriefDay, BriefDone, BriefItemThread, BriefScreen } from "./briefTypes";
 import "../../components/action-label.css";
 
@@ -32,7 +32,6 @@ const COPY = {
     noNext: "이어서 할 일은 없어요",
     first: "먼저 이어갈 일",
     markDone: "이미 함으로 표시",
-    noTime: "시간 기록 없음",
     otherFolder: "그 밖에",
     remake: "다시 만들기",
     remaking: "다시 만드는 중…",
@@ -49,7 +48,6 @@ const COPY = {
     noNext: "Nothing to pick up",
     first: "Pick up first",
     markDone: "Mark as already done",
-    noTime: "No time recorded",
     otherFolder: "Other",
     remake: "Make again",
     remaking: "Making again…",
@@ -120,58 +118,7 @@ function agentApp(thread: BriefItemThread | undefined, icons: AppIconLookup): st
   return icons.Codex ? "Codex" : "ChatGPT";
 }
 
-/** Minutes after the source day's local midnight. */
-function dayClock(sourceDay: string) {
-  const [year, month, date] = sourceDay.split("-").map(Number);
-  const midnight = new Date(year, month - 1, date).getTime();
-  return (iso: string) => (Date.parse(iso) - midnight) / 60000;
-}
-
-/**
- * Minutes after the source day's midnight a stop may sit at: the person's whole day, from its start
- * to the next one, as the brief was made from. Work before it, like the night before, belongs to
- * another day; work after this computer stopped recording (on another one, say) still belongs here.
- */
-function dayWindow(brief: BriefDay): readonly [number, number] {
-  const start = brief.dayStartMinutes ?? 240;
-  return [start, 24 * 60 + start];
-}
-
-/**
- * When an entry's threads last moved within the day: their last turn that day, so a thread that
- * went on past the day's end still pins where the work happened.
- */
-function stopOf(threads: readonly BriefItemThread[], brief: BriefDay): string | undefined {
-  const minute = dayClock(brief.sourceDay);
-  const [from, to] = dayWindow(brief);
-  return threads
-    .flatMap((thread) => (thread.turnTimes && thread.turnTimes.length > 0 ? thread.turnTimes : thread.lastAt ? [thread.lastAt] : []))
-    .filter((at) => minute(at) >= from && minute(at) < to)
-    .sort()
-    .pop();
-}
-
 type Cited = { readonly threads: readonly BriefItemThread[]; readonly screens?: readonly BriefScreen[] };
-
-/**
- * When an entry's work stopped within the recorded day: its threads' last turn that day, or, for
- * work Drifty alone records, when its activity was last on screen.
- */
-function entryStop(entry: Cited, brief: BriefDay): string | undefined {
-  const byThread = stopOf(entry.threads, brief);
-  if (byThread) return byThread;
-  const at = lastOnScreen(entry.screens);
-  if (!at) return undefined;
-  const minute = dayClock(brief.sourceDay)(at);
-  const [from, to] = dayWindow(brief);
-  if (minute >= from && minute <= to) return at;
-  // A record that ran a little past the day's end stops there, as the ribbon's last time does.
-  if (minute > to && minute <= to + 90) {
-    const [year, month, date] = brief.sourceDay.split("-").map(Number);
-    return new Date(year, month - 1, date, 0, to).toISOString();
-  }
-  return undefined;
-}
 
 /** Where an entry's work happened: its thread's folder, else the site or app it was on screen in. */
 function usePlace() {
@@ -255,14 +202,6 @@ function Lead({ apps, threads, screens, icons, mark = "browser" }: { readonly ap
 /** A small app icon inside a row's text (review candidates other than "lead"). */
 function InlineIcon({ app, icons }: { readonly app: string; readonly icons: AppIconLookup }) {
   return <i className="sb-ico" title={app}><AppGlyph appName={app} iconSrc={icons[app] ?? null} size="sm" /></i>;
-}
-
-function CheckGlyph() {
-  return (
-    <svg className="sb-check" viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" />
-    </svg>
-  );
 }
 
 const CopyGlyph = ({ done }: { readonly done: boolean }) => (
@@ -389,26 +328,6 @@ function Empty({ children }: { readonly children: ReactNode }) {
   return <p className="sb-empty">{children}</p>;
 }
 
-/** Done work with no time to pin it by: what got done, then when. */
-function DoneList({ brief, done, compact = false }: { readonly brief: BriefDay; readonly done: readonly BriefDone[]; readonly compact?: boolean }) {
-  const clock = useClock();
-  return (
-    <ul className={"sb-done" + (compact ? " sb-done--compact" : "")}>
-      {done.map((entry, index) => {
-        const time = clock(entryStop(entry, brief));
-        return (
-          <li key={index}>
-            <CheckGlyph />
-            <span className="sb-done__title">{entry.title}</span>
-            {time ? <span className="sb-done__meta">{time}</span> : null}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/** One of today's items: the work, then why it is open; opens in place for the evidence. */
 function ItemRow({ brief, entry, open, onToggle, controller, icons, first, iconAt, today, siteMark }: {
   readonly brief: BriefDay;
   readonly entry: PlacedItem;
@@ -494,7 +413,6 @@ const RIBBON_HEIGHT = 440;
 const RIBBON_MIN_HEIGHT = 160;
 const RIBBON_LABEL_GAP = 10;
 const RIBBON_LABEL_GUESS = 40;
-const RIBBON_UNTIMED_GAP = 12;
 
 /**
  * Where each label of the ribbon sits: beside its dot where it can, in order and never touching.
@@ -539,14 +457,10 @@ function ribbonAxis(minutes: readonly number[], size: number) {
  * Yesterday as one ribbon in the Calendar's category colours, each piece of done work pinned with
  * a curved link at the time it stopped. The day's first and last record are named to the minute;
  * the last ends at the day's own end (a record running past it belongs to the next day). In
- * Korean the small hours read 자정 and 새벽.
- */
-/**
- * size, when given, is all the height the ribbon has (its card fitted to the window): the day takes
- * what the list of work without a time leaves of it.
+ * Korean the small hours read 자정 and 새벽. size, when given, is all the height the ribbon has
+ * (its card fitted to the window).
  */
 function DayRibbon({ brief, done, size }: { readonly brief: BriefDay; readonly done: readonly BriefDone[]; readonly size?: number }) {
-  const c = useStandupCopy();
   const clock = useClock();
   const clockText = useClockText();
   const { effectiveLanguage } = useLocalization();
@@ -560,18 +474,14 @@ function DayRibbon({ brief, done, size }: { readonly brief: BriefDay; readonly d
     const next = labels.current.slice(0, done.length).map((label) => label?.offsetHeight ?? RIBBON_LABEL_GUESS);
     if (next.some((value, index) => value !== heights[index])) setHeights(next);
   }, [done, heights]);
-  const untimedRef = useRef<HTMLDivElement | null>(null);
-  const [untimedHeight, setUntimedHeight] = useState(0);
-  useLayoutEffect(() => {
-    const next = untimedRef.current ? untimedRef.current.offsetHeight + RIBBON_UNTIMED_GAP : 0;
-    if (next !== untimedHeight) setUntimedHeight(next);
-  }, [done, size, untimedHeight]);
-  const stops = done.map((entry) => ({ entry, at: entryStop(entry, brief) }));
-  const timed = stops.filter((stop): stop is { entry: BriefDone; at: string } => Boolean(stop.at)).map((stop) => ({ ...stop, minute: minute(stop.at) }));
-  const untimed = stops.filter((stop) => !stop.at);
+  // Every entry here has its time in the day (standupParts keeps no other).
+  const timed = done.flatMap((entry) => {
+    const at = entryStop(entry, brief);
+    return at ? [{ entry, at, minute: minute(at) }] : [];
+  });
   const minutes = [...runs.flatMap((run) => [run.from, run.to]), ...timed.map((stop) => stop.minute)];
-  if (minutes.length === 0) return <DoneList brief={brief} done={done} />;
-  const axis = ribbonAxis(minutes, size === undefined ? RIBBON_HEIGHT : Math.max(RIBBON_MIN_HEIGHT, size - untimedHeight));
+  if (minutes.length === 0) return null;
+  const axis = ribbonAxis(minutes, size === undefined ? RIBBON_HEIGHT : Math.max(RIBBON_MIN_HEIGHT, size));
   const dayEnd = 24 * 60 + (brief.dayStartMinutes ?? 240);
   const caps = runs.length > 0
     ? [Math.min(...runs.map((run) => run.from)), Math.min(Math.max(...runs.map((run) => run.to)), dayEnd)]
@@ -594,8 +504,6 @@ function DayRibbon({ brief, done, size }: { readonly brief: BriefDay; readonly d
   const lastLabel = placed.length > 0 ? placed[placed.length - 1].top + (heights[placed.length - 1] ?? RIBBON_LABEL_GUESS) : 0;
   const height = Math.max(axis.height, lastLabel);
   const link = (dot: number, top: number) => "M0 " + dot + " C 14 " + dot + ", 14 " + (top + 12) + ", 28 " + (top + 12);
-  // With nothing to pin, the day still shows and the work is listed beside it.
-  const besideOnly = timed.length === 0;
   return (
     <div className="sb-ribbon">
       <div className="sb-ribbon__chart" style={{ height }}>
@@ -621,19 +529,7 @@ function DayRibbon({ brief, done, size }: { readonly brief: BriefDay; readonly d
             </li>
           ))}
         </ol>
-        {besideOnly ? (
-          <div className="sb-ribbon__beside">
-            <p className="sb-section__label">{c.noTime}</p>
-            <DoneList brief={brief} done={untimed.map((stop) => stop.entry)} compact />
-          </div>
-        ) : null}
       </div>
-      {untimed.length > 0 && !besideOnly ? (
-        <div ref={untimedRef} className="sb-ribbon__untimed">
-          <p className="sb-section__label">{c.noTime}</p>
-          <DoneList brief={brief} done={untimed.map((stop) => stop.entry)} compact />
-        </div>
-      ) : null}
     </div>
   );
 }
