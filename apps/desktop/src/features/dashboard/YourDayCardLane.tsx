@@ -20,6 +20,7 @@ import { LaneNotes, type LaneNotesProps, type LaneInteract, type LaneItem, type 
 import type { FlowBlockHoverGroup } from "../flow-chart/flowHoverGroups";
 import { buildFlowHoverOverlaySegments } from "../flow-chart/flowHoverOverlay";
 import { PreviewDeviceGlyph, type PreviewDeviceKind } from "./previewDeviceGlyph";
+import { compactComputerName } from "./previewDeviceNames";
 
 /*
  * The day's timeline cards beside the hours-down chart. The blocks are the
@@ -291,7 +292,10 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
     onPhoneSelect: () => { setOpenedRanges(null); inspection.dismissSelection(); },
     mark: deviceMarks && deviceMark && !slot ? (item) => {
       const computer = laneItemDevice(item, deviceMarks);
-      if (deviceMark.style === "name") return computer === "local" ? null : <span className="your-day-naming-chip your-day-device-tag">{deviceMark.name[computer]}</span>;
+      if (deviceMark.style === "name") return computer === "local" ? null : <span className="your-day-naming-chip your-day-device-tag" title={deviceMark.name[computer]}>
+          <span className="your-day-device-tag__full">{deviceMark.name[computer]}</span>
+          <span className="your-day-device-tag__compact">{compactComputerName(deviceMark.name[computer])}</span>
+        </span>;
       return <span className="your-day-device-mark" title={deviceMark.name[computer]}><PreviewDeviceGlyph kind={deviceMark.glyph[computer]} className="your-day-device-mark__glyph" /></span>;
     } : undefined,
   };

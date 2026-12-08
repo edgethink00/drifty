@@ -321,7 +321,8 @@
    chip (the "Naming" chip's shape) before its length; this computer's cards
    stay as they are. */
 .your-day-device-tag {
-  max-width: 7.5rem;
+  /* Room for "다른 MacBook Pro (M5 Max)" on a full card; a narrow card still keeps its name first. */
+  max-width: min(11rem, 40%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -407,4 +408,12 @@
 /* A long stored name stays inside its column (owner review 2026-12-08). */
 .your-day-device-heads > .your-day-device-head { max-width: 100%; overflow: hidden; }
 .your-day-device-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A narrow column of cards (the activity log beside the flow chart) takes the
+   short name: the full one would push the activity's own name out. */
+.your-day-device-tag__compact { display: none; }
+@container your-day-notes (width < 22rem) {
+  .your-day-device-tag__full { display: none; }
+  .your-day-device-tag__compact { display: inline; }
+}
 

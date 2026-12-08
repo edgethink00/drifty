@@ -28,15 +28,27 @@ const BRANDS: readonly (readonly [RegExp, string])[] = [
 ];
 const BRAND_PREFIX = /^(SAMSUNG ELECTRONICS CO\.,? LTD\.?|Micro-Star International Co\.,? Ltd\.?|ASUSTeK COMPUTER INC\.?|Dell Inc\.?|LG Electronics|Microsoft Corporation|Hewlett-Packard|Gigabyte Technology Co\.,? Ltd\.?|[A-Za-z]+)\s*/;
 
-/** "Intel(R) Core(TM) i7-1355U" as "i7", "Apple M2 Pro" as "M2 Pro". */
+/** "Apple M5 Max" as "M5 Max", "Intel(R) Core(TM) i7-1355U" as "i7", "Core Ultra 7 155H" as "Ultra 7". */
 function shortChip(chip: string | null): string | null {
   if (!chip) return null;
   const apple = chip.match(/Apple (M\d+(?: (?:Pro|Max|Ultra))?)/);
   if (apple) return apple[1]!;
+  const ultra = chip.match(/Ultra (\d)/);
+  if (ultra) return "Ultra " + ultra[1];
   const intel = chip.match(/\b(i[3579])-\d/);
   if (intel) return intel[1]!;
-  const ryzen = chip.match(/Ryzen (\d)/);
-  return ryzen ? "Ryzen " + ryzen[1] : null;
+  const ryzen = chip.match(/Ryzen (?:AI )?(\d)/);
+  if (ryzen) return "Ryzen " + ryzen[1];
+  const snapdragon = chip.match(/Snapdragon(?:\(R\))? (X\d? (?:Elite|Plus))/);
+  return snapdragon ? snapdragon[1]! : null;
+}
+
+/** How a name is written: the model as Apple writes it or shortened ("Mac Air"), the chip only where names collide or always. */
+export type PreviewNameForm = { readonly model: "official" | "short"; readonly chip: "needed" | "always" };
+const DEFAULT_FORM: PreviewNameForm = { model: "official", chip: "needed" };
+/** "MacBook Air" as "Mac Air". MacBook Pro as "Mac Pro" would read as Apple's Mac Pro tower. */
+function shortModel(name: string): string {
+  return name.replace(/^MacBook Air\b/, "Mac Air").replace(/^MacBook Pro\b/, "Mac Pro").replace(/^MacBook Neo\b/, "Mac Neo");
 }
 
 function splitLabel(label: string): { readonly model: string; readonly chip: string | null } {
@@ -62,6 +74,8 @@ export function shortComputerName(device: PreviewDeviceRecord): string {
     if (/^[A-Z]?[a-z]+(?:[A-Z][a-z]+)*$/.test(token) || /^(XPS|ROG|TUF|OMEN)$/i.test(token)) words.push(token);
     else break;
   }
+  // Surface names itself; "Microsoft Surface Laptop" says Microsoft twice.
+  if (brand === "Microsoft" && words[0] === "Surface") return words.slice(0, 2).join(" ");
   const name = [brand, ...words.slice(0, 2)].filter(Boolean).join(" ");
   return name || "Windows PC";
 }
@@ -71,7 +85,7 @@ export function previewComputerGlyph(device: PreviewDeviceRecord): PreviewDevice
 }
 
 /** Each computer's name on the calendar, in the given style. */
-export function previewComputerNames(devices: readonly PreviewDeviceRecord[], style: PreviewNamingStyle): string[] {
+export function previewComputerNames(devices: readonly PreviewDeviceRecord[], style: PreviewNamingStyle, form: PreviewNameForm = DEFAULT_FORM): string[] {
   if (style === "raw") return devices.map((device) => device.label);
   if (style === "relative") {
     let other = 0;
@@ -88,12 +102,14 @@ export function previewComputerNames(devices: readonly PreviewDeviceRecord[], st
     return name === currentShort ? "다른 " + name : name;
   });
   const chips = devices.map((device) => shortChip(splitLabel(device.label).chip));
+  const written = (name: string) => (form.model === "short" ? name.replace(/^(다른 )?(.*)$/, (_, other: string | undefined, model: string) => (other ?? "") + shortModel(model)) : name);
   const names = base.map((name, index) => {
-    const twins = base.flatMap((other, at) => (other === name && at !== index ? [at] : []));
-    if (!twins.length || devices[index]!.current) return name;
-    // Two computers called the same: the chip tells them apart when it differs.
     const chip = chips[index];
-    return chip && twins.every((at) => chips[at] !== chip) ? name + " " + chip : name;
+    if (devices[index]!.current) return name;
+    if (form.chip === "always") return chip ? written(name) + " (" + chip + ")" : written(name);
+    const twins = base.flatMap((other, at) => (other === name && at !== index ? [at] : []));
+    // Two computers called the same: the chip tells them apart when it differs.
+    return chip && twins.length && twins.every((at) => chips[at] !== chip) ? written(name) + " (" + chip + ")" : written(name);
   });
   // Still the same: number them in the order they were added.
   const seen = new Map<string, number>();
@@ -111,7 +127,20 @@ export const PREVIEW_COMPUTER_SCENARIOS = {
   "pro-pro": [{ label: "MacBook Pro (Apple M3 Pro)", platform: "macos", current: true }, { label: "MacBook Pro (Apple M1 Pro)", platform: "macos", current: false }],
   "air-air": [{ label: "MacBook Air (Apple M2)", platform: "macos", current: true }, { label: "MacBook Air (Apple M2)", platform: "macos", current: false }],
   "air-lenovo": [{ label: "MacBook Air (Apple M2)", platform: "macos", current: true }, { label: "LENOVO 83JC (13th Gen Intel(R) Core(TM) i7-1355U)", platform: "windows", current: false }],
+  "pro-max": [{ label: "MacBook Pro (Apple M4 Max)", platform: "macos", current: true }, { label: "MacBook Pro (Apple M5 Max)", platform: "macos", current: false }],
+  "air-surface": [{ label: "MacBook Air (Apple M5)", platform: "macos", current: true }, { label: "Microsoft Corporation Surface Laptop 7th Edition (Snapdragon(R) X Elite - X1E80100 - Qualcomm(R) Oryon(TM) CPU)", platform: "windows", current: false }],
   "air-samsung": [{ label: "MacBook Air (Apple M3)", platform: "macos", current: true }, { label: "SAMSUNG ELECTRONICS CO., LTD. 960XHA (Intel(R) Core(TM) Ultra 7 155H)", platform: "windows", current: false }],
 } as const satisfies Record<string, readonly PreviewDeviceRecord[]>;
 export type PreviewComputerScenario = keyof typeof PREVIEW_COMPUTER_SCENARIOS;
+
+const COMPACT_BRANDS = new Set(["Samsung", "Lenovo", "Dell", "HP", "ASUS", "Acer", "MSI", "Gigabyte", "LG", "Microsoft", "Huawei"]);
+/** The name for a narrow card: the family word and what tells it apart.
+ *  "다른 MacBook Pro" as "다른 Pro", "MacBook Pro (M5 Max)" as "Pro M5 Max", "HP EliteBook" as "EliteBook", "Surface Laptop" as "Surface". */
+export function compactComputerName(name: string): string {
+  const other = name.startsWith("다른 ") ? "다른 " : "";
+  let short = name.slice(other.length).replace(/^(?:MacBook|Mac) (Air|Pro|Neo)\b/, "$1").replace(/^Surface Laptop\b/, "Surface");
+  const [first, ...rest] = short.split(" ");
+  if (first && COMPACT_BRANDS.has(first) && rest.length && !rest[0]!.startsWith("(")) short = rest.join(" ");
+  return other + short.replace(/ \((.*)\)$/, " $1");
+}
 

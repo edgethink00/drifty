@@ -47,7 +47,7 @@ import type { IndividualPricingQuote } from "../billing/individualPricing";
 import type { CategoryEditorTarget } from "../categories/categoryEditorModel";
 import { YourDayCardLane, YourDayLaneTitle, type PreviewComputer, type YourDayLaneSource } from "./YourDayCardLane";
 import { PreviewDeviceGlyph, type PreviewDeviceKind } from "./previewDeviceGlyph";
-import { PREVIEW_COMPUTER_SCENARIOS, previewComputerGlyph, previewComputerNames, type PreviewComputerScenario, type PreviewNamingStyle } from "./previewDeviceNames";
+import { PREVIEW_COMPUTER_SCENARIOS, previewComputerGlyph, previewComputerNames, type PreviewComputerScenario, type PreviewNameForm, type PreviewNamingStyle } from "./previewDeviceNames";
 import { logicalMinuteOfDay } from "@drifty/domain";
 import { YourDayUsageSummary } from "./YourDayUsageSummary";
 import { FocusSessionDayList } from "../focus-session/FocusSessionDayList";
@@ -321,6 +321,10 @@ export function DashboardPage({
     const value = previewParam("calendarScenario");
     return value && value in PREVIEW_COMPUTER_SCENARIOS ? value as PreviewComputerScenario : "air-mini";
   });
+  const [previewNameForm, setPreviewNameForm] = useState<PreviewNameForm>(() => ({
+    model: previewParam("calendarNameModel") === "short" ? "short" : "official",
+    chip: previewParam("calendarNameChip") === "always" ? "always" : "needed",
+  }));
   const [previewNaming, setPreviewNaming] = useState<PreviewNamingStyle>(() => {
     const value = previewParam("calendarNaming");
     return value === "raw" || value === "relative" ? value : "short";
@@ -330,7 +334,7 @@ export function DashboardPage({
   useEffect(() => {
     if (!import.meta.env.DEV || !PREVIEW_DAY_LAYOUT || window.parent === window) return undefined;
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; column?: boolean; phone?: boolean; noPhone?: string; connect?: boolean; computers?: number; scenario?: string; naming?: string; marks?: string; lanes?: string } | null;
+      const data = event.data as { type?: string; column?: boolean; phone?: boolean; noPhone?: string; connect?: boolean; computers?: number; scenario?: string; naming?: string; nameModel?: string; nameChip?: string; marks?: string; lanes?: string } | null;
       if (data?.type !== "drifty-calendar-preview") return;
       if (typeof data.column === "boolean") setPreviewColumn(data.column);
       if (typeof data.phone === "boolean") setPreviewHidePhone(!data.phone);
@@ -339,6 +343,8 @@ export function DashboardPage({
       if (data.computers === 1 || data.computers === 2) setPreviewComputers(data.computers);
       if (data.scenario && data.scenario in PREVIEW_COMPUTER_SCENARIOS) setPreviewScenario(data.scenario as PreviewComputerScenario);
       if (data.naming === "raw" || data.naming === "short" || data.naming === "relative") setPreviewNaming(data.naming);
+      if (data.nameModel === "official" || data.nameModel === "short") { const model = data.nameModel; setPreviewNameForm((form) => ({ ...form, model })); }
+      if (data.nameChip === "needed" || data.nameChip === "always") { const chip = data.nameChip; setPreviewNameForm((form) => ({ ...form, chip })); }
       if (data.marks === "icon" || data.marks === "name") setPreviewMarkStyle(data.marks);
       if (data.lanes === "merged" || data.lanes === "split") setPreviewSplitLanes(data.lanes === "split");
     };
@@ -503,7 +509,7 @@ export function DashboardPage({
     revealSegmentId,
   };
   const scenarioDevices = PREVIEW_COMPUTER_SCENARIOS[previewScenario];
-  const scenarioNames = previewComputerNames(scenarioDevices, previewNaming);
+  const scenarioNames = previewComputerNames(scenarioDevices, previewNaming, previewNameForm);
   const computerNames: Record<PreviewComputer, string> = { local: scenarioNames[0]!, second: scenarioNames[1]! };
   const computerGlyphs: Record<PreviewComputer, PreviewDeviceKind> = { local: previewComputerGlyph(scenarioDevices[0]), second: previewComputerGlyph(scenarioDevices[1]) };
   const laneDeviceMark = { style: previewMarkStyle, glyph: computerGlyphs, name: computerNames };
