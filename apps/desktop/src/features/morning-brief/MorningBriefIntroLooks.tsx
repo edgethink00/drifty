@@ -7,7 +7,7 @@ import codexIcon from "../../assets/agent-tools/codex_light.svg";
 import claudeIcon from "../../assets/agent-tools/claude-ai-icon.svg";
 import { useLocalization } from "../localization/LocalizationContext";
 import { GuidePhrases } from "../onboarding/guideLineBreaks";
-import { previewBriefDay } from "./briefFixture";
+import { previewAppIcons, previewBriefDay } from "./briefFixture";
 import { BriefStandupView, type AppIconLookup } from "./MorningBriefStandup";
 import type { MorningBriefController } from "./useMorningBrief";
 
@@ -16,7 +16,7 @@ import type { MorningBriefController } from "./useMorningBrief";
  * real briefing drawn from made-up sample data in place of a drawing. ?briefIntroFor=on shows the
  * once-only version for someone whose briefing is already on (a connected Codex or Claude Code).
  */
-export const INTRO_LOOKS = ["split", "cover", "steps", "type", "split2", "cover2", "cover3", "guide", "guideOne", "guideStage", "guideGreen", "guideTint", "guideReal"] as const;
+export const INTRO_LOOKS = ["split", "cover", "steps", "type", "split2", "cover2", "cover3", "guide", "guideOne", "guideStage", "guideGreen", "guideTint", "guideReal", "guideNetPaper", "guideNetSage", "guideNetBokeh", "guideChips"] as const;
 export type IntroLook = (typeof INTRO_LOOKS)[number];
 
 /** The candidates drawn in the onboarding guide's card: centred over the app on its scrim, without the close button. */
@@ -25,7 +25,7 @@ export function isGuideLook(look: IntroLook | null): boolean {
 }
 
 /** The larger guide cards with big pictures (owner review 2026-12-10: the first ones were too small to read). */
-const BIG_LOOKS: readonly IntroLook[] = ["guideGreen", "guideTint", "guideReal"];
+const BIG_LOOKS: readonly IntroLook[] = ["guideGreen", "guideTint", "guideReal", "guideNetPaper", "guideNetSage", "guideNetBokeh", "guideChips"];
 
 const WORDS = {
   ko: {
@@ -52,6 +52,7 @@ const WORDS = {
     account: (provider: string) => "내 " + provider + " 계정", made: "여기서 만들어요", notServer: "Drifty 서버로는 보내지 않아요",
     progress: (current: number, total: number) => total + "장 중 " + current + "번째",
     firstToday: "오늘 먼저 이어갈 일", yesterday: "어제",
+    doneCount: (count: number) => "어제 끝낸 일 " + count + "개", orClaude: "또는 Claude Code",
   },
   en: {
     kicker: "Daily briefing", title: "See yesterday, pick up today",
@@ -76,6 +77,7 @@ const WORDS = {
     account: (provider: string) => "Your " + provider + " account", made: "Made here", notServer: "Nothing goes to Drifty's servers",
     progress: (current: number, total: number) => "Card " + current + " of " + total,
     firstToday: "Pick up first today", yesterday: "Yesterday",
+    doneCount: (count: number) => count + " finished yesterday", orClaude: "or Claude Code",
   },
 };
 
@@ -408,7 +410,9 @@ function GuideIntro({ look, on, available, providerName, icons, onEnable, onLate
           {!big
             ? (step === 0 ? <BriefWindow icons={icons} stage={stage} /> : <RoundTrip providerName={providerName} icons={icons} />)
             : step === 1 ? <BigTrip providerName={providerName} />
-            : look === "guideReal" ? <BigReal icons={icons} /> : <JoinVisual icons={icons} ribbon={look === "guideTint"} />}
+            : look === "guideReal" ? <BigReal icons={icons} />
+            : look.startsWith("guideNet") ? <NetVisual />
+            : <JoinVisual icons={icons} ribbon={look === "guideTint"} sources={look === "guideChips"} />}
         </div>
       </div>
     </div>
@@ -444,7 +448,7 @@ function agentIcon(app: string | undefined): string {
  * Yesterday's finished work as three chips joining into the first thing to pick up today, drawn at
  * reading size from the sample briefing. ribbon adds yesterday's strip in the category colours.
  */
-function JoinVisual({ icons, ribbon }: { readonly icons: AppIconLookup; readonly ribbon: boolean }) {
+function JoinVisual({ icons, ribbon, sources = false }: { readonly icons: AppIconLookup; readonly ribbon: boolean; readonly sources?: boolean }) {
   const w = useWords();
   const { effectiveLanguage } = useLocalization();
   const clock = useClock();
@@ -467,7 +471,9 @@ function JoinVisual({ icons, ribbon }: { readonly icons: AppIconLookup; readonly
       <ul className="mbh-chips">
         {done.map((entry) => (
           <li key={entry.title}>
-            <span className="mbh-chips__check">{CHECK}</span>
+            {sources
+              ? <span className="mbh-chips__source"><img src={agentIcon(entry.threads[0]?.app)} alt="" data-agent={entry.threads[0]?.app} /></span>
+              : <span className="mbh-chips__check">{CHECK}</span>}
             <span className="mbh-chips__title">{entry.title}</span>
             <time>{clock(entry.threads[0]?.lastAt)}</time>
           </li>
@@ -518,9 +524,12 @@ function BigTrip({ providerName }: { readonly providerName: string }) {
           <span className="mbg-trip__lane" data-dir="in"><em>{w.back2}</em></span>
         </span>
         <span className="mbh-trip__node">
-          <span className="mbh-trip__tile"><img src={providerName === "Claude Code" ? claudeIcon : codexIcon} alt="" /></span>
+          <span className="mbh-trip__pair">
+            <span className="mbh-trip__tile"><img src={providerName === "Claude Code" ? claudeIcon : codexIcon} alt="" /></span>
+            {providerName === "Claude Code" ? null : <span className="mbh-trip__tile mbh-trip__tile--alt"><img src={claudeIcon} alt="" /></span>}
+          </span>
           <strong>{w.account(providerName)}</strong>
-          <em>{w.made}</em>
+          <em>{providerName === "Claude Code" ? w.made : w.orClaude}</em>
         </span>
       </div>
       <p className="mbh-trip__never">
@@ -530,6 +539,50 @@ function BigTrip({ providerName }: { readonly providerName: string }) {
         </svg>
         {w.notServer}
       </p>
+    </div>
+  );
+}
+
+
+/* Where the briefing reads from, as Dayflow draws its sources: the conversations (Codex, Claude) and the
+   apps and sites in yesterday's records, joining at Drifty on this computer and running into the briefing.
+   Fixed coordinates in a 440 x 410 box. On the dev server the apps are review icons; the app itself would
+   use the person's own most-used apps from yesterday. */
+const NET_APPS = [
+  { key: "Google Chrome", x: 56, y: 44 },
+  { key: "site:github.com", x: 92, y: 138 },
+  { key: "site:docs.google.com", x: 220, y: 150 },
+  { key: "Notion", x: 348, y: 138 },
+  { key: "Slack", x: 384, y: 44 },
+] as const;
+const NET_AGENTS = [{ app: "codex", x: 156, y: 64 }, { app: "claude", x: 284, y: 64 }] as const;
+const NET_NODE = { x: 220, y: 228 };
+
+function NetVisual() {
+  const w = useWords();
+  const { effectiveLanguage } = useLocalization();
+  const brief = useSampleBrief();
+  const icons = useMemo(() => previewAppIcons(["Google Chrome", "Slack", "Notion"], ["github.com", "docs.google.com"]), []);
+  const first = brief.items[0];
+  const apps = NET_APPS.filter((app) => icons[app.key]);
+  const curve = (x: number, y: number) => "M" + x + " " + y + " C" + x + " " + (y + NET_NODE.y) / 2 + " " + NET_NODE.x + " " + (NET_NODE.y - 60) + " " + NET_NODE.x + " " + NET_NODE.y;
+  return (
+    <div className="mbn" aria-hidden="true">
+      <svg className="mbn__lines" viewBox="0 0 440 410">
+        {[...apps, ...NET_AGENTS].map((point) => <path key={point.x + "-" + point.y} d={curve(point.x, point.y)} />)}
+        <path d={"M" + NET_NODE.x + " " + NET_NODE.y + " L" + NET_NODE.x + " 268"} />
+      </svg>
+      {apps.map((app) => <span key={app.key} className="mbn__dot mbn__dot--app" style={{ left: app.x, top: app.y }}><img src={icons[app.key]} alt="" /></span>)}
+      {NET_AGENTS.map((agent) => <span key={agent.app} className="mbn__dot mbn__dot--agent" style={{ left: agent.x, top: agent.y }}><img src={agentIcon(agent.app)} alt="" data-agent={agent.app} /></span>)}
+      <span className="mbn__dot mbn__dot--node" style={{ left: NET_NODE.x, top: NET_NODE.y }}><img src={driftyMark} alt="" /></span>
+      {first ? (
+        <div className="mbn__card">
+          <span className="mbn__done"><span className="mbh-chips__check">{CHECK}</span>{w.doneCount((brief.done ?? []).length)}<em>{dateLabel(brief.sourceDay, effectiveLanguage)}</em></span>
+          <span className="mbh-today__kicker">{w.firstToday}</span>
+          <strong>{first.title}</strong>
+          <span className="mbh-today__left">{first.openSignal}</span>
+        </div>
+      ) : null}
     </div>
   );
 }
