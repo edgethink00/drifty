@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { FriendEntry } from "./friendsModel";
+import type { FriendEntry, FriendNewsItem } from "./friendsModel";
 import {
   alignFriendWeek,
+  applyFriendReaction,
   defaultComparisonFriendId,
   describeFriendGap,
+  describeFriendStreak,
+  friendReactionDigest,
   friendWeekDays,
   isFriendWeekStale,
   normalizeFriendCode,
@@ -86,3 +89,56 @@ describe("friendsModel", () => {
   });
 });
 
+
+
+describe("friend streaks, reactions and the reaction digest", () => {
+  it("counts today locally once both reached an hour, and names who is still left", () => {
+    expect(describeFriendStreak({ streakDays: 12, streakToday: false }, 3700, 1800)).toEqual({ days: 12, state: "friendLeft", selfRemainingSeconds: 0 });
+    expect(describeFriendStreak({ streakDays: 12, streakToday: false }, 1800, 3700)).toEqual({ days: 12, state: "selfLeft", selfRemainingSeconds: 1800 });
+    expect(describeFriendStreak({ streakDays: 12, streakToday: false }, 3600, 3600).days).toBe(13);
+    expect(describeFriendStreak({ streakDays: 13, streakToday: true }, 0, 0)).toMatchObject({ days: 13, state: "kept" });
+    expect(describeFriendStreak({}, 0, 0)).toMatchObject({ days: 0, state: "bothLeft" });
+  });
+
+  it("ranks by today alone when asked", () => {
+    const end = "2026-12-08";
+    const self: FriendEntry = { id: "self", displayName: "Ari", avatarUrl: null, days: [{ day: end, focusSeconds: 7200 }, { day: "2026-12-07", focusSeconds: 100 }], isSelf: true, updatedAt: null };
+    const minji: FriendEntry = { id: "m", displayName: "Minji", avatarUrl: null, days: [{ day: "2026-12-07", focusSeconds: 36000 }, { day: end, focusSeconds: 600 }], isSelf: false, updatedAt: null };
+    expect(rankFriends(self, [minji], end, "en", "week").map((entry) => entry.id)).toEqual(["m", "self"]);
+    const today = rankFriends(self, [minji], end, "en", "day");
+    expect(today.map((entry) => [entry.id, entry.totalSeconds])).toEqual([["self", 7200], ["m", 600]]);
+  });
+
+  const item = (reactions: FriendNewsItem["reactions"], myReaction: FriendNewsItem["myReaction"]): FriendNewsItem => ({
+    id: "n", friendId: "m", isMine: false, displayName: "Minji", avatarUrl: null, kind: "daily_focus", value: 3, detail: null,
+    eventDate: "2026-12-08", updatedAt: "2026-12-08T00:00:00Z", myReaction, reactions, reactors: null,
+  });
+
+  it("moves one's own reaction between counts", () => {
+    const changed = applyFriendReaction(item([{ reaction: "clap", count: 2 }], "clap"), "fire");
+    expect(changed.reactions).toEqual([{ reaction: "clap", count: 1 }, { reaction: "fire", count: 1 }]);
+    expect(applyFriendReaction(changed, null).reactions).toEqual([{ reaction: "clap", count: 1 }]);
+  });
+
+  it("bundles new reactions to one's own news, newest first, leaving out muted friends", () => {
+    const mine: FriendNewsItem = {
+      ...item([], null),
+      isMine: true,
+      friendId: null,
+      reactors: [
+        { friendId: "a", name: "Seoyeon", reaction: "clap", at: "2026-12-08T07:00:00Z" },
+        { friendId: "m", name: "Minji", reaction: "fire", at: "2026-12-08T09:00:00Z" },
+        { friendId: "j", name: "Junho", reaction: "clap", at: "2026-12-07T07:00:00Z" },
+        { friendId: "x", name: "Muted", reaction: "heart", at: "2026-12-08T10:00:00Z" },
+      ],
+    };
+    const since = Date.parse("2026-12-08T00:00:00Z");
+    expect(friendReactionDigest([mine], since, new Set(["x"]))).toEqual({
+      total: 2,
+      counts: [{ reaction: "clap", count: 1 }, { reaction: "fire", count: 1 }],
+      names: ["Minji", "Seoyeon"],
+    });
+    expect(friendReactionDigest([mine], Date.parse("2026-12-09T00:00:00Z"))).toBeNull();
+    expect(friendReactionDigest([item([], null)], null)).toBeNull();
+  });
+});

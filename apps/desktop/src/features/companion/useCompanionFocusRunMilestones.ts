@@ -4,6 +4,7 @@ import { trackerClient } from "../../lib/api/trackerClient";
 import { getLogicalDayRange } from "../../lib/formatting";
 import {
   buildCompanionFocusRunRecordBaseline,
+  COMPANION_FOCUS_RECORDS,
   evaluateCompanionFocusRunRecords,
   initializeCompanionFocusRunRecords,
   type CompanionFocusRunRecordBaseline,
@@ -20,6 +21,7 @@ export function useCompanionFocusRunMilestones({
   classificationOptions,
   announcementsEnabled,
   translate,
+  onRecordRun,
 }: {
   readonly ready: boolean;
   readonly day: string;
@@ -28,6 +30,8 @@ export function useCompanionFocusRunMilestones({
   readonly classificationOptions?: ClassificationOptions;
   readonly announcementsEnabled: boolean;
   readonly translate?: Translate;
+  /** Called on each tick while the run in progress holds a record (Friends news). */
+  readonly onRecordRun?: (run: { readonly day: string; readonly runSeconds: number; readonly recordDays: 7 | 14 | 30 }) => void;
 }) {
   const progressRef = useRef<CompanionFocusRunRecordProgress | null>(null);
   const baselineRef = useRef<CompanionFocusRunRecordBaseline | null>(null);
@@ -35,6 +39,8 @@ export function useCompanionFocusRunMilestones({
   currentRunRef.current = currentRunSeconds;
   const translateRef = useRef(translate);
   translateRef.current = translate;
+  const onRecordRunRef = useRef(onRecordRun);
+  onRecordRunRef.current = onRecordRun;
 
   useEffect(() => {
     if (!ready) {
@@ -82,6 +88,11 @@ export function useCompanionFocusRunMilestones({
       translate: translateRef.current,
     });
     progressRef.current = result.progress;
+    const held = COMPANION_FOCUS_RECORDS.filter((record) => result.progress.announcedForRun.includes(record.id));
+    const longest = held[held.length - 1];
+    if (longest && currentRunSeconds > 0) {
+      onRecordRunRef.current?.({ day, runSeconds: currentRunSeconds, recordDays: longest.days });
+    }
     for (const event of result.events) {
       void showNativeCompanionMilestone(event).catch((error: unknown) => {
         console.warn("Failed to show a Companion focus record", error);

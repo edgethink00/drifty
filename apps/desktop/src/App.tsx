@@ -153,6 +153,7 @@ import { accessibilityClient } from "./lib/api/accessibilityClient";
 import type { HostPlatform } from "./lib/api/accessibilityClient";
 import { shouldUsePreviewData } from "./lib/api/previewData";
 import { readFriendsPreviewScenario } from "./features/friends/friendsPreview";
+import { useFriendsBackgroundSync } from "./features/friends/useFriendsBackgroundSync";
 import { FRIENDS_BETA_STORAGE_KEY, resolveInitialFriendsBetaEnabled } from "./features/settings/settingsStorage";
 import { setMainWindowThemeAppearance, setOnboardingWindowPresentation } from "./lib/api/windowChromeClient";
 import {
@@ -8910,6 +8911,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     translate: companionTranslate,
   });
 
+  // Friends beta: keep today's total, streaks and news current for friends
+  // while the app is open, and raise one in-app dot a day for requests and reactions.
+  const friendsSync = useFriendsBackgroundSync({
+    enabled: canOpenFriendsBeta && friendsPreviewScenario === null && isSupabaseConfigured && isCloudOnline && isPolicySignedIn && hasRequiredAccountAuth,
+    day: todayDay,
+    focusSecondsToday: classificationAssessmentReady && companionDailyFocusEvaluable ? companionTodaySnapshot.focusSecondsToday : null,
+    displayName: leaderboardProfileDisplayName,
+  });
+
   useCompanionFocusRunMilestones({
     ready: classificationAssessmentReady && companionDailyFocusEvaluable,
     day: todayDay,
@@ -8918,6 +8928,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     classificationOptions: companionFocusRecordClassificationOptions,
     announcementsEnabled: companionAchievementAnnouncementsEnabled,
     translate: companionTranslate,
+    onRecordRun: friendsSync.reportRecordRun,
   });
 
   const publishWeeklyLeaderboardCheckpoint = useCallback(async (period: "weekly", day: string) => (
@@ -12451,6 +12462,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             activeTab={dayNotePageOpen || dayRecordVisible || chatVisible || memoryVisible ? "settings" : activeTab}
             canOpenAgentsBeta={canOpenAgentsBeta}
             canOpenFriendsBeta={canOpenFriendsBeta}
+            friendsAttention={friendsSync.attention && activeTab !== "friends"}
             canOpenProfileBeta={canOpenProfileBeta}
             canOpenTeamsBeta={canOpenTeamsBeta}
             isCollapsed={isSidebarVisuallyCollapsed}
@@ -13092,6 +13104,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             avatarUrl={profile?.avatar_url || null}
             friendInvite={friendInvite}
             friendInviteAccountKey={friendInviteLoader ? friendInviteAccountKey(user?.email, user?.id) : null}
+            onSeen={friendsSync.markSeen}
             onSignIn={openDefaultAuthModal}
           />
         ) : null}

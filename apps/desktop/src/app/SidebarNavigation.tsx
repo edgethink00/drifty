@@ -25,6 +25,8 @@ type SidebarNavigationProps = {
   readonly canOpenAgentsBeta: boolean;
   /** Friends beta (Dev mode): one more Social destination, above the leaderboard. */
   readonly canOpenFriendsBeta?: boolean;
+  /** Friends requests or reactions are waiting (at most one dot a day). */
+  readonly friendsAttention?: boolean;
   readonly canOpenProfileBeta: boolean;
   readonly canOpenTeamsBeta: boolean;
   readonly isCollapsed: boolean;
@@ -44,6 +46,7 @@ function SidebarNavButton({
   onClick,
   variant,
   badge,
+  attention,
 }: {
   readonly active: boolean;
   readonly collapsed: boolean;
@@ -55,6 +58,8 @@ function SidebarNavButton({
   readonly variant?: "period";
   /** A status word after the label, as Chat shows Beta. */
   readonly badge?: string;
+  /** A small dot after the label and why it is there, for screen readers. */
+  readonly attention?: string;
 }) {
   const className = ["nav-item", variant === "period" ? "nav-item--period" : null, active ? "active" : null]
     .filter(Boolean)
@@ -65,13 +70,14 @@ function SidebarNavButton({
       type="button"
       className={className}
       aria-current={active ? "page" : undefined}
-      aria-description={badge}
+      aria-description={[badge, attention].filter(Boolean).join(", ") || undefined}
       // A shortened rail name still announces the full place name.
       aria-label={shownLabel === label ? undefined : label}
       onClick={onClick}
     >
       <NavIcon type={icon} />
       <span>{shownLabel}</span>
+      {attention ? <i className="nav-item__dot" aria-hidden="true" /> : null}
       {badge ? <span className="status-badge status-badge--beta nav-item__badge" aria-hidden="true">{badge}</span> : null}
       {collapsed ? <span className="nav-item__hover-label" aria-hidden="true">{label}</span> : null}
     </button>
@@ -81,12 +87,13 @@ function SidebarNavButton({
 function SocialNavigation({
   activeTab,
   canOpenFriendsBeta = false,
+  friendsAttention = false,
   canOpenProfileBeta,
   collapsed,
   socialSection,
   t,
   onNavigate,
-}: Pick<SidebarNavigationProps, "activeTab" | "canOpenFriendsBeta" | "canOpenProfileBeta" | "socialSection" | "t" | "onNavigate"> & { readonly collapsed: boolean }) {
+}: Pick<SidebarNavigationProps, "activeTab" | "canOpenFriendsBeta" | "friendsAttention" | "canOpenProfileBeta" | "socialSection" | "t" | "onNavigate"> & { readonly collapsed: boolean }) {
   return (
     <nav className="sidebar-nav sidebar-nav--social" aria-label={t("nav.socialNavigation")}>
       {canOpenFriendsBeta ? (
@@ -96,6 +103,7 @@ function SocialNavigation({
           icon="friends"
           label={t("friends.nav")}
           badge={t("common.beta")}
+          attention={friendsAttention ? t("friends.navAttention") : undefined}
           onClick={() => onNavigate("friends")}
         />
       ) : null}
