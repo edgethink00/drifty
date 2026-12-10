@@ -215,7 +215,7 @@ pub(in crate::commands::managed_ai) fn install_fixture(
     let runtime_path = root.join("runtime").join(super::super::RUNTIME_FILE_NAME);
     let model_path = root.join(spec.file_name);
     let location = runtime_model_location(&model_path);
-    let args = runtime_args(location.argument, spec);
+    let args = runtime_args(location.argument, spec, &[]);
     *RUNTIME_CHILD.lock().expect("fixture slot") = Some(ManagedRuntimeChild {
         root: root.to_owned(),
         screen_identity: Arc::new(()),
@@ -245,7 +245,7 @@ mod policy_tests {
             .join("runtime")
             .join(super::super::super::RUNTIME_FILE_NAME);
         let spec = super::super::super::super::require_model("drifty-qwen3-5-4b-default").unwrap();
-        let args = runtime_args(&root.join(spec.file_name), spec);
+        let args = runtime_args(&root.join(spec.file_name), spec, &[]);
         let config = configuration(root, &path, spec, &args, None).expect("native config");
         let revision = AiRecipientRevision::from_native_configuration(&config).unwrap();
         let mut other_args = args.clone();
@@ -266,7 +266,7 @@ mod policy_tests {
         // On Windows, a relative model argument is resolved against the
         // selected model directory. Identical argv in another directory must
         // invalidate the recipient observation too.
-        let relative = runtime_args(Path::new(spec.file_name), spec);
+        let relative = runtime_args(Path::new(spec.file_name), spec, &[]);
         let directory = root.join("models");
         let with_directory = configuration(root, &path, spec, &relative, Some(&directory)).unwrap();
         let changed_directory = root.join("different-models");

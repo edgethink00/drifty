@@ -152,3 +152,44 @@ describe("self-hosted thinking-off fallback", () => {
     expect(invokeChat).toHaveBeenCalledTimes(1);
   });
 });
+
+
+describe("managed classifier adapters", () => {
+  const provider = { provider: "managed_local" as const, modelId: MODEL_ID, baseUrl: RUNNING_STATUS.baseUrl, model: RUNNING_STATUS.model };
+
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+
+  async function sentRequest(status: Record<string, unknown>, request: Record<string, unknown>) {
+    const sent: Record<string, unknown>[] = [];
+    invokeMock.mockImplementation((command: string) => {
+      if (command === "managed_ai_status") return Promise.resolve(status);
+      return Promise.reject(new Error("Unexpected command: " + command));
+    });
+    await invokeOpenAiChatWithManagedLocalRetry(request, provider, () => true, {
+      invokeChat: (next) => { sent.push(next); return Promise.resolve({ status: 200, body: "{}" }); },
+    });
+    return sent[0]!;
+  }
+
+  it("asks for intent probabilities and keeps the adapters when titles are shared", async () => {
+    const sent = await sentRequest({ ...RUNNING_STATUS, adapterCount: 4 }, { messages: [], managedTitlesShared: true });
+    expect(sent).toMatchObject({ logprobs: true, topLogprobs: 0 });
+    expect(sent).not.toHaveProperty("lora");
+    expect(sent).not.toHaveProperty("managedTitlesShared");
+  });
+
+  it("switches every adapter off when titles are withheld", async () => {
+    const sent = await sentRequest({ ...RUNNING_STATUS, adapterCount: 4 }, { messages: [], managedTitlesShared: false });
+    expect(sent.lora).toEqual([0, 1, 2, 3].map((id) => ({ id, scale: 0 })));
+    expect(sent.logprobs).toBe(true);
+  });
+
+  it("sends the base request when the runtime has no adapters", async () => {
+    const sent = await sentRequest(RUNNING_STATUS, { messages: [], managedTitlesShared: false });
+    expect(sent).not.toHaveProperty("lora");
+    expect(sent).not.toHaveProperty("logprobs");
+    expect(sent).not.toHaveProperty("managedTitlesShared");
+  });
+});

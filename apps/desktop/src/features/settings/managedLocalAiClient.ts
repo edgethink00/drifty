@@ -42,6 +42,8 @@ export type ManagedLocalAiStatus = {
   /** Present on structured resource preflight failures; optional for legacy fixtures/status files. */
   readonly requiredResourceBytes?: number | null;
   readonly availableResourceBytes?: number | null;
+  /** LoRA adapters the running server loaded with the base model. */
+  readonly adapterCount?: number | null;
 };
 
 export async function listManagedLocalAiModels(): Promise<readonly ManagedLocalAiModel[]> {
@@ -122,7 +124,12 @@ export function parseManagedLocalAiStatus(value: unknown): ManagedLocalAiStatus 
     memoryUsageBytes: parseMemoryUsageBytes(value.memoryUsageBytes),
     requiredResourceBytes: parseResourceBytes(value.requiredResourceBytes),
     availableResourceBytes: parseResourceBytes(value.availableResourceBytes),
+    adapterCount: parseAdapterCount(value.adapterCount),
   };
+}
+
+function parseAdapterCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
 }
 
 function parseResourceBytes(value: unknown): number | null {

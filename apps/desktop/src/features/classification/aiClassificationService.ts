@@ -26,6 +26,7 @@ import {
   invokeOpenAiChatWithManagedLocalRetry,
   type NativeOpenAiChatResponse,
 } from "./managedLocalAiChat";
+import { intentProbabilitiesById, withIntentProbabilityConfidence } from "./localIntentProbability";
 import {
   buildProviderSafeEnhancedContext,
   enhancedContextRetryEligibility,
@@ -280,7 +281,7 @@ export type LiveAiClassificationResult =
   | { kind: "unavailable"; reason: string };
 
 type OpenAiChatResponse = {
-  choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }>;
+  choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown }; logprobs?: { content?: unknown } | null }>;
 };
 
 type AiClassificationUsageRow = {
@@ -2410,8 +2411,13 @@ function toLocalClassificationResponse(response: NativeOpenAiChatResponse, model
   const classificationResponse = Array.isArray(parsed)
     ? { results: parsed }
     : isBareLocalClassification(parsed) ? { results: [parsed] } : parsed;
+  const intentProbabilities = intentProbabilitiesById(firstChoice?.logprobs?.content);
+  const results = Array.isArray(classificationResponse.results)
+    ? withIntentProbabilityConfidence(classificationResponse.results, intentProbabilities)
+    : classificationResponse.results;
   return {
     ...classificationResponse,
+    results,
     model,
     latencyMs: responseLatencyMs(response),
     resultLatencyMsById: {},

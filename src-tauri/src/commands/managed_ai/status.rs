@@ -88,6 +88,9 @@ pub struct ManagedAiStatus {
     pub(super) required_resource_bytes: Option<u64>,
     #[serde(default)]
     pub(super) available_resource_bytes: Option<u64>,
+    /// LoRA adapters the running server loaded with the base model.
+    #[serde(default)]
+    pub(super) adapter_count: Option<u32>,
 }
 
 pub(super) fn status_for_spec(
@@ -109,6 +112,7 @@ pub(super) fn status_for_spec(
         memory_usage_bytes: None,
         required_resource_bytes: None,
         available_resource_bytes: None,
+        adapter_count: None,
     }
 }
 
@@ -131,6 +135,7 @@ pub(super) fn status_for_model_error(
         memory_usage_bytes: None,
         required_resource_bytes: None,
         available_resource_bytes: None,
+        adapter_count: None,
     }
 }
 
@@ -148,6 +153,7 @@ pub(super) fn status_for_global_error(message: &str) -> ManagedAiStatus {
         memory_usage_bytes: None,
         required_resource_bytes: None,
         available_resource_bytes: None,
+        adapter_count: None,
     }
 }
 
@@ -168,6 +174,7 @@ pub(super) fn status_for_download_progress(
         memory_usage_bytes: None,
         required_resource_bytes: None,
         available_resource_bytes: None,
+        adapter_count: None,
     }
 }
 
@@ -292,6 +299,7 @@ pub(super) fn default_status() -> ManagedAiStatus {
         memory_usage_bytes: None,
         required_resource_bytes: None,
         available_resource_bytes: None,
+        adapter_count: None,
     }
 }
 

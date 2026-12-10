@@ -193,6 +193,23 @@ type OpenAiCompatibleRequestOptions = {
   };
 };
 
+/**
+ * Marks whether a managed classification request carries window titles. The
+ * managed runtime turns this into per-request adapter scales: Drifty's 4B
+ * classifier adapters are applied when titles are shared and switched off
+ * when they are withheld, where the base model classifies more accurately.
+ */
+export const MANAGED_TITLES_SHARED_FIELD = "managedTitlesShared";
+
+function withManagedTitleMarker(
+  payload: readonly MinimizedActivityPayload[],
+  request: LocalAiProviderRequest | null,
+): LocalAiProviderRequest | null {
+  if (!request) return request;
+  const titlesShared = payload.some((item) => typeof item.windowTitle === "string" && item.windowTitle.trim() !== "");
+  return { ...request, request: { ...request.request, [MANAGED_TITLES_SHARED_FIELD]: titlesShared } };
+}
+
 export function toLocalProviderRequest(
   provider: LocalAiProviderConfig,
   payload: readonly MinimizedActivityPayload[],
@@ -221,7 +238,7 @@ function buildLocalProviderRequest(input: {
     case "claude_cli":
       return { model: provider.model, request: { cliProvider: provider.provider === "codex_cli" ? "codex" : "claude", cliModel: provider.model, messages: browserContentPromptMessages(buildClassificationPrompt(input.payload, input.workProfile, input.enhancedRetryContext, input.memoryContext ?? null), input.payload.some(item => Boolean(normalizeBrowserContentClues(item.browserContext)))) } };
     case "managed_local":
-      return openAiCompatibleProviderRequest(
+      return withManagedTitleMarker(input.payload, openAiCompatibleProviderRequest(
         {
           baseUrl: provider.baseUrl,
           model: provider.model,
@@ -236,7 +253,7 @@ function buildLocalProviderRequest(input: {
           MANAGED_LOCAL_AI_CLASSIFICATION_MAX_TOKENS,
           MANAGED_LOCAL_AI_CLASSIFICATION_TIMEOUT_MS,
         ),
-      );
+      ));
     case "self_hosted":
       return openAiCompatibleProviderRequest(
         {

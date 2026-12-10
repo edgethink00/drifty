@@ -4,6 +4,7 @@ use std::{ffi::OsString, path::Path};
 use objc2_foundation::NSProcessInfo;
 
 use super::super::{ManagedAiModelSpec, MANAGED_CONTEXT_TOKENS};
+use super::adapters::VerifiedAdapter;
 use super::{RUNTIME_HOST, RUNTIME_PORT};
 
 const RUNTIME_PARALLEL_SLOTS: &str = "1";
@@ -55,8 +56,25 @@ fn runtime_model_location_for_platform(
     }
 }
 
-pub(super) fn runtime_args(model_path: &Path, spec: ManagedAiModelSpec) -> Vec<OsString> {
-    runtime_args_for_platform(model_path, spec, legacy_macos_cpu_fallback())
+pub(super) fn runtime_args(
+    model_path: &Path,
+    spec: ManagedAiModelSpec,
+    adapters: &[VerifiedAdapter],
+) -> Vec<OsString> {
+    let mut args = runtime_args_for_platform(model_path, spec, legacy_macos_cpu_fallback());
+    if !adapters.is_empty() {
+        let mut value = OsString::new();
+        for (index, adapter) in adapters.iter().enumerate() {
+            if index > 0 {
+                value.push(",");
+            }
+            value.push(adapter.path.as_os_str());
+            value.push(":");
+            value.push(adapter.scale);
+        }
+        args.extend([OsString::from("--lora-scaled"), value]);
+    }
+    args
 }
 
 fn runtime_args_for_platform(
@@ -120,10 +138,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn runtime_args_load_verified_adapters_with_their_scales() {
+        let spec = super::super::super::require_model("drifty-qwen3-5-4b-default")
+            .expect("known managed model");
+        let adapters = [
+            VerifiedAdapter {
+                path: "/models/a.gguf".into(),
+                scale: "0.75",
+            },
+            VerifiedAdapter {
+                path: "/models/b.gguf".into(),
+                scale: "0.5",
+            },
+        ];
+        let args = runtime_args(Path::new("/tmp/Qwen3.5-4B-Q4_K_M.gguf"), spec, &adapters)
+            .into_iter()
+            .map(|value| value.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["--lora-scaled", "/models/a.gguf:0.75,/models/b.gguf:0.5"]));
+        let base = runtime_args(Path::new("/tmp/Qwen3.5-4B-Q4_K_M.gguf"), spec, &[]);
+        assert!(!base.iter().any(|value| value == "--lora-scaled"));
+    }
+
+    #[test]
     fn runtime_args_limit_context_slots_and_prompt_cache() {
         let spec = super::super::super::require_model("drifty-qwen3-5-4b-default")
             .expect("known managed model");
-        let args = runtime_args(Path::new("/tmp/Qwen3.5-4B-Q4_K_M.gguf"), spec)
+        let args = runtime_args(Path::new("/tmp/Qwen3.5-4B-Q4_K_M.gguf"), spec, &[])
             .into_iter()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect::<Vec<_>>();

@@ -554,6 +554,36 @@ fn posts_optional_generation_controls_for_managed_local_runtime() {
 }
 
 #[test]
+fn posts_adapter_scales_and_token_probabilities_when_requested() {
+    let (address, server) = capture_one_chat_request();
+    let mut request = chat_request(format!("http://{address}"));
+    request.lora = Some(json!([{ "id": 0, "scale": 0.0 }, { "id": 1, "scale": 0.0 }]));
+    request.logprobs = Some(true);
+    request.top_logprobs = Some(0);
+
+    post_openai_chat(request).expect("chat request succeeds");
+
+    let request = server.join().expect("join server");
+    let body = request_body_json(&request);
+    assert_eq!(
+        body.get("lora"),
+        Some(&json!([{ "id": 0, "scale": 0.0 }, { "id": 1, "scale": 0.0 }]))
+    );
+    assert_eq!(body.get("logprobs"), Some(&json!(true)));
+    assert_eq!(body.get("top_logprobs"), Some(&json!(0)));
+}
+
+#[test]
+fn leaves_adapter_and_probability_fields_out_by_default() {
+    let (address, server) = capture_one_chat_request();
+    post_openai_chat(chat_request(format!("http://{address}"))).expect("chat request succeeds");
+    let body = request_body_json(&server.join().expect("join server"));
+    assert!(body.get("lora").is_none());
+    assert!(body.get("logprobs").is_none());
+    assert!(body.get("top_logprobs").is_none());
+}
+
+#[test]
 fn omits_temperature_and_renames_token_limit_for_direct_reasoning_models() {
     let (address, server) = capture_one_chat_request();
     let mut request = chat_request(format!("http://{address}"));
@@ -827,6 +857,9 @@ fn chat_request(base_url: String) -> AiClassificationChatRequest {
         response_format: None,
         chat_template_kwargs: serde_json::Map::new(),
         reasoning_format: None,
+        lora: None,
+        logprobs: None,
+        top_logprobs: None,
     }
 }
 

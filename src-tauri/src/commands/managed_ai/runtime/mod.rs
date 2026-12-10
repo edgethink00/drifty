@@ -5,6 +5,7 @@ use super::{
     ManagedAiModelSpec, ManagedAiStatus, ManagedAiStatusErrorKind,
 };
 
+mod adapters;
 mod args;
 mod install;
 mod memory;
@@ -281,6 +282,7 @@ fn running_status(
         "Managed local AI runtime is running.",
     );
     status.memory_usage_bytes = process::server_memory_usage_bytes(runtime_path);
+    status.adapter_count = adapters::installed_adapter_count(artifact_dir, spec);
     status
 }
 

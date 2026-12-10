@@ -21,7 +21,52 @@ pub(super) struct ManagedAiModelSpec {
     pub(super) min_memory_bytes: u64,
     pub(super) good_memory_bytes: u64,
     pub(super) recommended: bool,
+    /// LoRA adapters loaded with the base model when all of them are present.
+    pub(super) adapters: &'static [ManagedAiAdapterSpec],
 }
+
+/// One pinned LoRA adapter file and the scale the server applies by default.
+#[derive(Clone, Copy)]
+pub(super) struct ManagedAiAdapterSpec {
+    pub(super) file_name: &'static str,
+    pub(super) expected_size_bytes: u64,
+    pub(super) expected_sha256: &'static str,
+    pub(super) scale: &'static str,
+}
+
+/// Folder inside a model's artifact directory that holds its adapters.
+pub(super) const ADAPTER_DIR_NAME: &str = "adapters";
+
+/// Drifty's activity classifier for Qwen 3.5 4B: attention and feed-forward
+/// LoRA parts from two fine-tuned seeds, mixed by per-part scale. Request
+/// bodies may override the scales (for example to 0 when window titles are
+/// withheld, where the base model is more accurate).
+const QWEN4B_LAYERED_CLASSIFIER_ADAPTERS: &[ManagedAiAdapterSpec] = &[
+    ManagedAiAdapterSpec {
+        file_name: "drifty-qwen3.5-4b-classifier-s1-attention.gguf",
+        expected_size_bytes: 28_775_072,
+        expected_sha256: "38f1510c9c96286fda5066ab7367eba6001ee9bb1029dff06001054c0727afe6",
+        scale: "0.75",
+    },
+    ManagedAiAdapterSpec {
+        file_name: "drifty-qwen3.5-4b-classifier-s1-ffn.gguf",
+        expected_size_bytes: 36_189_216,
+        expected_sha256: "88ab70270c795e4bdc1aae968aa4f01e429ddd79914b62f1a00e7555b086f636",
+        scale: "0.5",
+    },
+    ManagedAiAdapterSpec {
+        file_name: "drifty-qwen3.5-4b-classifier-s2-attention.gguf",
+        expected_size_bytes: 28_775_072,
+        expected_sha256: "bc2d67f6c128c188c8dca30d1bcbaf44fb28a8fe10209ff7abcea9a12702f34c",
+        scale: "0.25",
+    },
+    ManagedAiAdapterSpec {
+        file_name: "drifty-qwen3.5-4b-classifier-s2-ffn.gguf",
+        expected_size_bytes: 36_189_216,
+        expected_sha256: "93b6bb6a0705a77dd3a8ae97938eae8f637469b36c5b4fd677c061ec420d4e52",
+        scale: "0.5",
+    },
+];
 
 pub(super) const MANAGED_MODELS: &[ManagedAiModelSpec] = &[
     ManagedAiModelSpec {
@@ -42,6 +87,7 @@ pub(super) const MANAGED_MODELS: &[ManagedAiModelSpec] = &[
         min_memory_bytes: 8 * GIB,
         good_memory_bytes: 8 * GIB,
         recommended: false,
+        adapters: &[],
     },
     ManagedAiModelSpec {
         id: "drifty-qwen3-5-4b-default",
@@ -61,6 +107,7 @@ pub(super) const MANAGED_MODELS: &[ManagedAiModelSpec] = &[
         min_memory_bytes: 8 * GIB,
         good_memory_bytes: 16 * GIB,
         recommended: true,
+        adapters: QWEN4B_LAYERED_CLASSIFIER_ADAPTERS,
     },
     ManagedAiModelSpec {
         id: "drifty-gemma-4-12b-local",
@@ -80,6 +127,7 @@ pub(super) const MANAGED_MODELS: &[ManagedAiModelSpec] = &[
         min_memory_bytes: 16 * GIB,
         good_memory_bytes: 32 * GIB,
         recommended: false,
+        adapters: &[],
     },
     ManagedAiModelSpec {
         id: "drifty-qwen3-6-27b-smart",
@@ -99,6 +147,7 @@ pub(super) const MANAGED_MODELS: &[ManagedAiModelSpec] = &[
         min_memory_bytes: 36 * GIB,
         good_memory_bytes: 48 * GIB,
         recommended: false,
+        adapters: &[],
     },
 ];
 

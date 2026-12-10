@@ -2,7 +2,7 @@ import { invokeCliAiChat } from "./cliAiChat";
 import { managedLocalAiQueue } from "./managedLocalAiQueue";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { LocalAiProviderConfig } from "./localAiProviderRequest";
+import { MANAGED_TITLES_SHARED_FIELD, type LocalAiProviderConfig } from "./localAiProviderRequest";
 import { invokePreviewAwareAiCommand } from "../settings/previewAiBridge";
 import { invokeAnthropicNativeChat, isAnthropicWireRequest } from "./anthropicChat";
 import {
@@ -145,7 +145,17 @@ function requestWithManagedLocalRuntime(
   const baseUrl = status.baseUrl ?? provider.baseUrl;
   const model = status.model ?? provider.model;
   if (!baseUrl || !model) throw new ManagedLocalAiChatError("Managed local AI runtime started without a usable endpoint.");
-  return { ...request, baseUrl, model };
+  const { [MANAGED_TITLES_SHARED_FIELD]: titlesShared, ...rest } = request;
+  const next: Record<string, unknown> = { ...rest, baseUrl, model };
+  const adapterCount = status.adapterCount ?? 0;
+  if (adapterCount > 0 && typeof titlesShared === "boolean") {
+    // The result's intent token probabilities stand in for the adapters'
+    // fixed written confidence (see localIntentProbability.ts).
+    next.logprobs = true;
+    next.topLogprobs = 0;
+    if (!titlesShared) next.lora = Array.from({ length: adapterCount }, (_, id) => ({ id, scale: 0 }));
+  }
+  return next;
 }
 
 function readyManagedLocalStatus(status: ManagedLocalAiStatus, modelId: string): ManagedLocalAiStatus | null {

@@ -81,7 +81,11 @@ pub(super) fn start_child(
     }
     stop_child_in_guard(&mut guard)?;
     let location = runtime_model_location(model_path);
-    let args = runtime_args(location.argument, spec);
+    let adapters = model_path
+        .parent()
+        .map(|artifact_dir| super::adapters::verified_adapters(artifact_dir, spec))
+        .unwrap_or_default();
+    let args = runtime_args(location.argument, spec, &adapters);
     #[cfg(not(drifty_screen_context_excluded))]
     let screen_configuration =
         screen_recipient::configuration(root, runtime_path, spec, &args, location.current_dir);

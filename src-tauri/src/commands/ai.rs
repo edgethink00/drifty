@@ -62,6 +62,14 @@ pub struct AiClassificationChatRequest {
     pub provider: serde_json::Map<String, serde_json::Value>,
     #[serde(default)]
     pub headers: serde_json::Map<String, serde_json::Value>,
+    /// Per-request LoRA scales for a server started with adapters (llama.cpp).
+    #[serde(default)]
+    pub lora: Option<serde_json::Value>,
+    /// Ask for the chosen tokens' log probabilities (llama.cpp, OpenAI).
+    #[serde(default)]
+    pub logprobs: Option<bool>,
+    #[serde(default)]
+    pub top_logprobs: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -257,6 +265,15 @@ fn post_openai_chat_with_context_limit(
             "provider".to_string(),
             serde_json::Value::Object(request.provider),
         );
+    }
+    if let Some(lora) = request.lora {
+        body.insert("lora".to_string(), lora);
+    }
+    if let Some(logprobs) = request.logprobs {
+        body.insert("logprobs".to_string(), json!(logprobs));
+    }
+    if let Some(top_logprobs) = request.top_logprobs {
+        body.insert("top_logprobs".to_string(), json!(top_logprobs));
     }
 
     let mut builder = builder.json(&body);
