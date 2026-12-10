@@ -326,7 +326,8 @@ function AgentsRunBlock({ run, day, grouping, top, height, selected, startOfDayM
 
 /* ── Week: half-hour chart ─────────────────────────────────────────────── */
 
-export type AgentsWeekColor = "all" | "tool" | "repo";
+/** Bars always stack by tool or by repository; height alone is the same in both. */
+export type AgentsWeekColor = "tool" | "repo";
 export type AgentsWeekPin = { readonly day: string; readonly start: number };
 export type AgentsWeekDay = { readonly day: string; readonly runs: readonly PlacedRun[] };
 
@@ -358,17 +359,14 @@ export function AgentsWeekChart({ days, color, onColorChange, pinned, onPin, onO
 
   const segments = (slot: AgentsWeekSlot): { key: string; minutes: number; fill: string }[] => {
     if (color === "tool") return [...slot.byTool.entries()].map(([provider, minutes]) => ({ key: provider, minutes, fill: "color-mix(in srgb, " + agentToolColor(provider) + " 70%, var(--surface))" }));
-    if (color === "repo") {
-      let rest = 0;
-      const known: { key: string; minutes: number; fill: string }[] = [];
-      for (const [repo, minutes] of slot.byRepo) {
-        if (topRepos.includes(repo)) known.push({ key: repo, minutes, fill: "color-mix(in srgb, " + agentsRepoColor(repo) + " 70%, var(--surface))" });
-        else rest += minutes;
-      }
-      known.sort((a, b) => topRepos.indexOf(a.key) - topRepos.indexOf(b.key));
-      return rest > 0 ? [...known, { key: "\u0000other", minutes: rest, fill: OTHER_COLOR }] : known;
+    let rest = 0;
+    const known: { key: string; minutes: number; fill: string }[] = [];
+    for (const [repo, minutes] of slot.byRepo) {
+      if (topRepos.includes(repo)) known.push({ key: repo, minutes, fill: "color-mix(in srgb, " + agentsRepoColor(repo) + " 70%, var(--surface))" });
+      else rest += minutes;
     }
-    return [{ key: "all", minutes: slot.average * WEEK_SLOT_MINUTES, fill: NEUTRAL_WORK_COLOR }];
+    known.sort((a, b) => topRepos.indexOf(a.key) - topRepos.indexOf(b.key));
+    return rest > 0 ? [...known, { key: "\u0000other", minutes: rest, fill: OTHER_COLOR }] : known;
   };
 
   const hovered = hover ? { entry: days[hover.row]!, slot: slots[hover.row]![hover.index]! } : null;
@@ -379,17 +377,15 @@ export function AgentsWeekChart({ days, color, onColorChange, pinned, onPin, onO
         <div className="flow-chart-head__actions">
           <div className="flow-chart-head__controls">
             <div className="seg flow-color-mode-control" role="group" aria-label={t("agentsView.colorAria")}>
-              {(["all", "tool", "repo"] as const).map((id) => (
+              {(["repo", "tool"] as const).map((id) => (
                 <button key={id} type="button" aria-pressed={color === id} className={color === id ? "on" : undefined} onClick={() => onColorChange(id)}>
-                  {t(id === "all" ? "agentsView.colorAll" : id === "tool" ? "agentsView.colorTool" : "agentsView.colorRepo")}
+                  {t(id === "tool" ? "agentsView.colorTool" : "agentsView.colorRepo")}
                 </button>
               ))}
             </div>
           </div>
           <div className="flow-chart-legend agents-view__week-legend">
-            {color === "all" ? (
-              <span className="agents-view__key">{t("agentsView.heightNote", { value: String(Math.round(maxAverage * 10) / 10) })}</span>
-            ) : color === "tool" ? tools.map((provider) => (
+            {color === "tool" ? tools.map((provider) => (
               <span key={provider} className="flow-chart-legend__group flow-chart-legend__group--categories">
                 <span className="flow-chart-legend__parent">{agentToolName(provider)}</span>
                 <span className="flow-chart-legend__categories"><span className="flow-chart-legend__dot" style={{ background: agentToolColor(provider) }} /></span>
@@ -451,6 +447,7 @@ export function AgentsWeekChart({ days, color, onColorChange, pinned, onPin, onO
           </div>
         </div>
       </div>
+      <p className="agents-view__week-note">{t("agentsView.heightNote", { value: String(Math.round(maxAverage * 10) / 10) })}</p>
       {hover && hovered && hovered.slot.peak > 0 ? (
         <div className="focus-drift-hover-card agents-view__hovercard" style={hoverCardStyle(hover.at)} role="tooltip">
           <div className="focus-drift-hover-card__head">
