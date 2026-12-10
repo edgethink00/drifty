@@ -305,6 +305,17 @@ describe("LeaderboardView", () => {
     expect(screen.getByRole("dialog", { name: /alex/i }).getAttribute("aria-modal")).toBe("true");
   });
 
+  it("leaves the empty bio line off someone else's card and keeps it on your own", () => {
+    const row = makeLeaderboardRow({ display_name: "Alex", focus_seconds: 3600, rank: 2, period: "weekly", public_id: "pub-alex" });
+    const profile = { public_id: "pub-alex", display_name: "Alex", bio: "", avatar_url: "", website_url: "alex.dev", github_url: "", linkedin_url: "", focus_seconds_7d: null, rank: null, updated_at: "" };
+    const { rerender } = render(<ProfileModal row={row} profile={profile} isLoading={false} error={null} onClose={vi.fn()} />);
+    expect(screen.queryByText(/no public bio yet/i)).toBeNull();
+    expect(screen.getByText("alex.dev")).toBeTruthy();
+
+    rerender(<ProfileModal row={row} profile={profile} isLoading={false} error={null} isOwn onClose={vi.fn()} />);
+    expect(screen.getByText(/no public bio yet/i)).toBeTruthy();
+  });
+
   it("keeps loading separate from the public bio state and reuses the leaderboard avatar", () => {
     const row = makeLeaderboardRow({
       display_name: "Alex",
@@ -336,7 +347,7 @@ describe("LeaderboardView", () => {
     expect(dialog.querySelector<HTMLImageElement>(".profile-modal__avatar")?.src).toBe(row.avatar_url);
   });
 
-  it("shows the empty-bio copy only after a profile resolves", () => {
+  it("shows the empty-bio copy on your own card only after a profile resolves", () => {
     render(
       <ProfileModal
         row={makeLeaderboardRow({ display_name: "Alex", focus_seconds: 3600, rank: 2, period: "weekly" })}
@@ -354,6 +365,7 @@ describe("LeaderboardView", () => {
         }}
         isLoading={false}
         error={null}
+        isOwn
         onClose={vi.fn()}
       />,
     );

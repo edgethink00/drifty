@@ -38,6 +38,7 @@ export function ProfileModal({
   isLoading,
   error,
   leaderboardRows = [],
+  isOwn = false,
   onClose,
 }: {
   row: LeaderboardRow;
@@ -45,6 +46,8 @@ export function ProfileModal({
   isLoading: boolean;
   error: string | null;
   leaderboardRows?: readonly LeaderboardRow[];
+  /** Your own card keeps the empty-bio line as a reminder; others leave it out, as they do empty links. */
+  isOwn?: boolean;
   onClose: () => void;
 }) {
   const { effectiveLanguage, t } = useLocalization();
@@ -114,7 +117,7 @@ export function ProfileModal({
             <p className="profile-modal__bio profile-modal__bio--error" role="alert">{error}</p>
           ) : profile ? (
             <>
-              <p className={`profile-modal__bio ${bio ? "" : "profile-modal__bio--empty"}`.trim()}>{bio || t("profile.noBio")}</p>
+              {bio || isOwn ? <p className={`profile-modal__bio ${bio ? "" : "profile-modal__bio--empty"}`.trim()}>{bio || t("profile.noBio")}</p> : null}
               <ProfileSocialLinks profile={profile} hideWhenEmpty />
             </>
           ) : (
