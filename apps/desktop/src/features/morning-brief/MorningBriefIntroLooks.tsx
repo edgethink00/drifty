@@ -3,6 +3,7 @@ import { shiftIsoDate } from "@drifty/domain";
 import { AppGlyph } from "../../components/AppGlyph";
 import driftyMark from "../../assets/drifty-mark.svg";
 import { useLocalization } from "../localization/LocalizationContext";
+import { GuidePhrases } from "../onboarding/guideLineBreaks";
 import { previewBriefDay } from "./briefFixture";
 import { BriefStandupView, type AppIconLookup } from "./MorningBriefStandup";
 import type { MorningBriefController } from "./useMorningBrief";
@@ -12,8 +13,13 @@ import type { MorningBriefController } from "./useMorningBrief";
  * real briefing drawn from made-up sample data in place of a drawing. ?briefIntroFor=on shows the
  * once-only version for someone whose briefing is already on (a connected Codex or Claude Code).
  */
-export const INTRO_LOOKS = ["split", "cover", "steps", "type", "split2", "cover2", "cover3"] as const;
+export const INTRO_LOOKS = ["split", "cover", "steps", "type", "split2", "cover2", "cover3", "guide", "guideOne", "guideStage"] as const;
 export type IntroLook = (typeof INTRO_LOOKS)[number];
+
+/** The candidates drawn in the onboarding guide's card: centred over the app on its scrim, without the close button. */
+export function isGuideLook(look: IntroLook | null): boolean {
+  return look === "guide" || look === "guideOne" || look === "guideStage";
+}
 
 const WORDS = {
   ko: {
@@ -28,6 +34,17 @@ const WORDS = {
     ends: "메시지는 앞뒤만 읽고, 도구 출력과 파일은 읽지 않아요",
     later: "나중에", enable: "켜기", nextStep: "다음", back: "이전", seen: "브리핑 보기", sample: "예시",
     from: "이 컴퓨터의 기록과 대화", to: (provider: string) => "내 " + provider + " 계정", server: "Drifty 서버",
+    skip: "건너뛰기",
+    gTitle: "어제를 보고, 오늘을 이어서",
+    gBody: "최근 3일 대화와 어제 기록에서 끝낸 일과 이어서 할 일을 찾아, 아침마다 한 화면에 정리해요.",
+    // A no-break space keeps "Codex 계정으로" on one line and the second sentence whole.
+    gSendTitle: (provider: string) => "내 " + provider + "\u00a0계정으로 보내 만들어요",
+    gSendBody: "브리핑 내용은 Drifty 서버로 보내지 않고, 이 컴퓨터에만 14일 남아요. 대화는\u00a0메시지\u00a0앞뒤만 읽어요.",
+    gOneBody: (provider: string) => "최근 3일 대화와 어제 기록을 내 " + provider + " 계정으로 보내, 끝낸 일과 이어서 할 일을 정리해요. Drifty 서버로는 보내지 않아요.",
+    needsCli: "Codex나 Claude Code를 연결하면 켤 수 있어요.",
+    computer: "이 컴퓨터", kept: "브리핑은 14일", sent: "어제 기록 · 3일 대화", back2: "브리핑",
+    account: (provider: string) => "내 " + provider + " 계정", made: "여기서 만들어요", notServer: "Drifty 서버로는 보내지 않아요",
+    progress: (current: number, total: number) => total + "장 중 " + current + "번째",
   },
   en: {
     kicker: "Daily briefing", title: "See yesterday, pick up today",
@@ -41,6 +58,16 @@ const WORDS = {
     ends: "Only the start and end of each message are read, never tool output or files",
     later: "Not now", enable: "Turn on", nextStep: "Next", back: "Back", seen: "Show my briefing", sample: "Example",
     from: "Records and threads on this computer", to: (provider: string) => "Your " + provider + " account", server: "Drifty's servers",
+    skip: "Skip",
+    gTitle: "See yesterday, pick up today",
+    gBody: "From three days of threads and yesterday's records, what you finished and what to pick up, on one screen each morning.",
+    gSendTitle: (provider: string) => "Made with your own " + provider + " account",
+    gSendBody: "Nothing from it goes to Drifty's servers; it stays on this computer for 14 days. Only the start and end of each message are read.",
+    gOneBody: (provider: string) => "Three days of threads and yesterday's records go to your own " + provider + " account to sort what you finished and what to pick up. Nothing goes to Drifty's servers.",
+    needsCli: "Connect Codex or Claude Code to turn it on.",
+    computer: "This computer", kept: "Kept 14 days", sent: "Records · 3 days of threads", back2: "Briefing",
+    account: (provider: string) => "Your " + provider + " account", made: "Made here", notServer: "Nothing goes to Drifty's servers",
+    progress: (current: number, total: number) => "Card " + current + " of " + total,
   },
 };
 
@@ -149,6 +176,9 @@ export function IntroLookView({ look, on, available, providerName, icons, onEnab
 }) {
   const w = useWords();
   const [step, setStep] = useState<0 | 1>(0);
+  if (isGuideLook(look)) {
+    return <GuideIntro look={look} on={on} available={available} providerName={providerName} icons={icons} onEnable={onEnable} onLater={onLater} onSeen={onSeen} />;
+  }
   const actions = <Actions on={on} available={available} onEnable={onEnable} onLater={onLater} onSeen={onSeen} />;
   const head = (
     <>
@@ -230,6 +260,143 @@ export function IntroLookView({ look, on, available, providerName, icons, onEnab
         <Features plain />
         <Privacy providerName={providerName} heading />
         {actions}
+      </div>
+    </div>
+  );
+}
+
+/** The sample briefing as a window inside the guide card's stage. */
+function BriefWindow({ icons, stage }: { readonly icons: AppIconLookup; readonly stage: boolean }) {
+  return (
+    <div className="mbg-window" data-stage={stage || undefined}>
+      <SampleBriefing icons={icons} header size={[820, 640]} scale={0.46} />
+    </div>
+  );
+}
+
+/** Where the briefing is made: records and threads go to the person's own account and the briefing comes back; Drifty's servers are left out. */
+function RoundTrip({ providerName, icons }: { readonly providerName: string; readonly icons: AppIconLookup }) {
+  const w = useWords();
+  const agent = providerName === "Claude Code" ? "Claude" : icons.Codex ? "Codex" : "ChatGPT";
+  return (
+    <div className="mbg-trip" aria-hidden="true">
+      <div className="mbg-trip__row">
+        <span className="mbg-trip__node">
+          <span className="mbg-trip__tile"><img src={driftyMark} alt="" /></span>
+          <strong>{w.computer}</strong>
+          <em>{w.kept}</em>
+        </span>
+        <span className="mbg-trip__lanes">
+          <span className="mbg-trip__lane" data-dir="out"><em>{w.sent}</em></span>
+          <span className="mbg-trip__lane" data-dir="in"><em>{w.back2}</em></span>
+        </span>
+        <span className="mbg-trip__node">
+          <span className="mbg-trip__tile"><AppGlyph appName={agent} iconSrc={icons[agent] ?? null} size="md" /></span>
+          <strong>{w.account(providerName)}</strong>
+          <em>{w.made}</em>
+        </span>
+      </div>
+      <div className="mbg-trip__off">
+        <svg className="mbg-trip__never" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          <path d="M3.6 12.4 12.4 3.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+        <em>{w.notServer}</em>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The introduction in the onboarding guide's card: the same shell, progress dots, type and button pair
+ * as the intro after onboarding, with the briefing itself on the stage. guide: two cards (what it gives,
+ * then where it is made); guideOne: one card; guideStage: two cards on the sign-up screen's green stage.
+ */
+function GuideIntro({ look, on, available, providerName, icons, onEnable, onLater, onSeen }: {
+  readonly look: IntroLook;
+  readonly on: boolean;
+  readonly available: boolean;
+  readonly providerName: string;
+  readonly icons: AppIconLookup;
+  readonly onEnable: () => void;
+  readonly onLater: () => void;
+  readonly onSeen: () => void;
+}) {
+  const w = useWords();
+  const { effectiveLanguage } = useLocalization();
+  const language = effectiveLanguage === "ko" ? "ko" : "en";
+  const single = look === "guideOne";
+  const stage = look === "guideStage";
+  const [step, setStep] = useState<0 | 1>(0);
+  const [direction, setDirection] = useState<"initial" | "forward" | "backward">("initial");
+  // Like the guide, the first button's focus ring shows only once the person uses the keyboard.
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    if (keyboard) return undefined;
+    const mark = (event: KeyboardEvent) => { if (!event.metaKey && !event.ctrlKey) setKeyboard(true); };
+    window.addEventListener("keydown", mark, true);
+    return () => window.removeEventListener("keydown", mark, true);
+  }, [keyboard]);
+  const go = (next: 0 | 1) => { setDirection(next > step ? "forward" : "backward"); setStep(next); };
+  const last = single || step === 1;
+  const primary = !last
+    ? { label: w.nextStep, run: () => go(1) }
+    : on ? { label: w.seen, run: onSeen } : available ? { label: w.enable, run: onEnable } : null;
+  // Already on, a single card has nothing to skip to but the briefing itself: one button.
+  const secondary = !single && step === 1
+    ? { label: w.back, run: () => go(0) }
+    : on ? (single ? null : { label: w.skip, run: onSeen }) : { label: w.later, run: onLater };
+  const title = single || step === 0 ? w.gTitle : w.gSendTitle(providerName);
+  const body = single ? w.gOneBody(providerName) : step === 0 ? w.gBody : w.gSendBody;
+  return (
+    <div
+      className="mbg"
+      data-look={look}
+      data-step={step}
+      data-direction={direction}
+      data-keyboard={keyboard || undefined}
+      onKeyDown={(event) => {
+        if (single || event.altKey || event.metaKey || event.ctrlKey) return;
+        if (event.key === "ArrowRight" && step === 0) { event.preventDefault(); go(1); }
+        else if (event.key === "ArrowLeft" && step === 1) { event.preventDefault(); go(0); }
+      }}
+    >
+      <div className="post-onboarding-sidebar-guide__left">
+        <div className="post-onboarding-sidebar-guide__header">
+          {single ? (
+            <span className="mbg-kicker">{w.kicker}</span>
+          ) : (
+            <div className="post-onboarding-sidebar-guide__dots" aria-label={w.progress(step + 1, 2)}>
+              <i aria-hidden="true" data-active={step === 0 || undefined} />
+              <i aria-hidden="true" data-active={step === 1 || undefined} />
+            </div>
+          )}
+        </div>
+        <div className="post-onboarding-sidebar-guide__copy" role="status" aria-live="polite" aria-atomic="true">
+          <div className="mbg-page" key={step}>
+            <h2><GuidePhrases text={title} language={language} /></h2>
+            <p><GuidePhrases text={body} language={language} /></p>
+            {last && !on && !available ? <p className="mbg-fine">{w.needsCli}</p> : null}
+          </div>
+        </div>
+        <div className="post-onboarding-sidebar-guide__actions">
+          {secondary ? <button type="button" className="app-btn app-btn--quiet" onClick={secondary.run}>{secondary.label}</button> : <span />}
+          {primary ? (
+            <button type="button" className="app-btn app-btn--primary morning-brief__initial" onClick={primary.run}>
+              {primary.label}
+              {last ? null : (
+                <svg className="post-onboarding-sidebar-guide__next-arrow" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <div className="post-onboarding-sidebar-guide__visual mbg-visual" data-stage={stage || undefined}>
+        <div className="mbg-page mbg-page--visual" key={step}>
+          {step === 0 ? <BriefWindow icons={icons} stage={stage} /> : <RoundTrip providerName={providerName} icons={icons} />}
+        </div>
       </div>
     </div>
   );

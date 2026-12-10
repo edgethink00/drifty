@@ -10,7 +10,7 @@ import { useBriefReviewValue } from "./briefReview";
 import { BriefStandupView, StandupEmptyDay, type AppIconLookup } from "./MorningBriefStandup";
 import type { MorningBriefController } from "./useMorningBrief";
 import { previewAppIcons } from "./briefFixture";
-import { INTRO_LOOKS, IntroLookView } from "./MorningBriefIntroLooks";
+import { INTRO_LOOKS, IntroLookView, isGuideLook } from "./MorningBriefIntroLooks";
 import "./morningBrief.css";
 
 /**
@@ -141,7 +141,8 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
         onClick={(event) => event.stopPropagation()}
         ref={sectionRef}
       >
-        <ModalCloseButton label={t("brief.close")} onClick={onClose} />
+        {/* The onboarding guide's card has no close button: its quiet button and Escape leave it. */}
+        {isGuideLook(introLook) ? null : <ModalCloseButton label={t("brief.close")} onClick={onClose} />}
         <span id={titleId} className="morning-brief__sr-title">{intro ? t("brief.intro.title") : t("brief.title")}</span>
         {introLook ? (
           <IntroLookView look={introLook} on={introOn} available={controller.available} providerName={providerName} icons={appIcons} onEnable={controller.enable} onLater={() => { controller.later(); onClose(); }} onSeen={onClose} />

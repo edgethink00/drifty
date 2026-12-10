@@ -2110,3 +2110,265 @@
   bottom: auto;
   transform: translate(-50%, -50%);
 }
+
+/* ---- Introduction in the onboarding guide's card (?briefIntro=guide | guideOne | guideStage, dev review) ----
+   The intro after onboarding is the model (onboarding/post-onboarding-sidebar-guide.css): its scrim over the
+   whole app, a 740 x 346 card in the standard modal shell, the copy column with progress dots, the quiet and
+   primary button pair, and the stage on the right. The copy, dots and buttons use the guide's own classes. */
+.auth-modal__overlay:has(> .morning-brief[data-layout^="intro-guide"]) {
+  background: color-mix(in srgb, var(--text) 24%, transparent);
+}
+
+.morning-brief.modal-shell[data-layout^="intro-guide"] {
+  --guide-stage-gap: 8px;
+  box-sizing: border-box;
+  display: block;
+  width: min(740px, calc(100vw - 40px));
+  height: 346px;
+  max-height: calc(100dvh - 40px);
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--modal-radius-standard);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(28, 28, 25, 0.05), 0 24px 56px rgba(28, 28, 25, 0.1);
+  overflow: hidden;
+}
+
+.mbg {
+  --sidebar-guide-page-shift: 16px;
+  display: grid;
+  grid-template-columns: 43% 57%;
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+
+.mbg[data-direction="backward"] {
+  --sidebar-guide-page-shift: -16px;
+}
+
+.mbg[data-direction="forward"] .mbg-page,
+.mbg[data-direction="backward"] .mbg-page {
+  animation: sidebar-guide-page-in 240ms var(--ease-out-quart) both;
+}
+
+.mbg:not([data-keyboard]) .app-btn:focus-visible {
+  outline: none;
+}
+
+.mbg-kicker {
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mbg .post-onboarding-sidebar-guide__copy .mbg-fine {
+  margin-top: var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.mbg-page--visual {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+/* The sample briefing as a card on the stage, like the guide's chart card. */
+.mbg-window {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(28, 28, 25, 0.05), 0 10px 24px rgba(28, 28, 25, 0.06);
+}
+
+/* guideStage: the sign-up screen's stage (onboarding-entry.css): one soft green from the top-left and a
+   faint dot grid, with the briefing as a window that runs off the right and bottom edges. */
+.mbg-visual[data-stage] {
+  --mbg-stage-dot: rgba(28, 28, 25, 0.085);
+  isolation: isolate;
+  background:
+    radial-gradient(90% 60% at 72% 40%, color-mix(in srgb, var(--surface) 75%, transparent), transparent 70%),
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 58%),
+    linear-gradient(170deg, color-mix(in srgb, var(--accent-soft) 35%, var(--canvas)), var(--canvas) 50%);
+}
+
+.mbg-visual[data-stage]::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(var(--mbg-stage-dot) 1px, transparent 1.3px);
+  background-size: 14px 14px;
+  content: "";
+  -webkit-mask-image: linear-gradient(160deg, black 10%, transparent 60%);
+  mask-image: linear-gradient(160deg, black 10%, transparent 60%);
+}
+
+:root[data-theme="dark"] .mbg-visual[data-stage] {
+  --mbg-stage-dot: rgba(232, 230, 223, 0.075);
+  background:
+    radial-gradient(90% 60% at 72% 40%, color-mix(in srgb, var(--surface) 30%, transparent), transparent 70%),
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 58%),
+    linear-gradient(170deg, color-mix(in srgb, var(--accent-soft) 35%, var(--canvas)), var(--canvas) 55%);
+}
+
+.mbg-window[data-stage] {
+  border: 0;
+  background: linear-gradient(var(--shell-glass-bg), var(--shell-glass-bg)), var(--canvas);
+  box-shadow: 0 0 0 1px var(--line-strong), 0 30px 60px -20px rgba(0, 0, 0, 0.26), 0 14px 30px -16px rgba(28, 28, 25, 0.22);
+}
+
+:root[data-theme="dark"] .mbg-window[data-stage] {
+  box-shadow: 0 0 0 1px var(--line-strong), 0 24px 60px rgba(0, 0, 0, 0.42), 0 8px 20px rgba(0, 0, 0, 0.24);
+}
+
+/* Where it is made: this computer and the person's own account, both ways; Drifty's servers left out. */
+.mbg-trip {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--space-4);
+  width: calc(100% - 48px);
+  padding: var(--space-6) var(--space-4) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(28, 28, 25, 0.05), 0 10px 24px rgba(28, 28, 25, 0.06);
+}
+
+.mbg-trip__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-1);
+}
+
+.mbg-trip__node {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  text-align: center;
+}
+
+.mbg-trip__node strong {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.mbg-trip__node em,
+.mbg-trip__off em {
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+  font-style: normal;
+  line-height: 1.35;
+}
+
+.mbg-trip__tile {
+  position: relative;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-2);
+  place-items: center;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), 0 4px 12px rgba(28, 28, 25, 0.08);
+}
+
+.mbg-trip__tile > img {
+  width: 24px;
+  height: 24px;
+}
+
+:root[data-theme="dark"] .mbg-trip__tile > img {
+  filter: invert(1);
+}
+
+.mbg-trip__lanes {
+  display: grid;
+  gap: var(--space-3);
+  width: 118px;
+  padding-top: var(--space-1);
+}
+
+.mbg-trip__lane {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding-bottom: var(--space-1);
+}
+
+.mbg-trip__lane em {
+  color: var(--text-soft);
+  font-size: var(--text-2xs);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.mbg-trip__lane::before {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: var(--text-faint);
+  content: "";
+}
+
+.mbg-trip__lane::after {
+  position: absolute;
+  bottom: -3px;
+  width: 6px;
+  height: 6px;
+  border-top: 1px solid var(--text-faint);
+  border-right: 1px solid var(--text-faint);
+  content: "";
+}
+
+.mbg-trip__lane[data-dir="out"]::after {
+  right: 0;
+  transform: rotate(45deg);
+}
+
+/* The briefing coming back is the one line in the brand colour, like the guide's active dot. */
+.mbg-trip__lane[data-dir="in"] em {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.mbg-trip__lane[data-dir="in"]::before {
+  background: var(--accent);
+}
+
+.mbg-trip__lane[data-dir="in"]::after {
+  left: 0;
+  border-color: var(--accent);
+  transform: rotate(-135deg);
+}
+
+.mbg-trip__off {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--line);
+}
+
+.mbg-trip__never {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--text-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mbg[data-direction] .mbg-page {
+    animation: none;
+  }
+}
