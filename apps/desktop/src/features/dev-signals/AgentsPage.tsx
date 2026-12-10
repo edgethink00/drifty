@@ -72,7 +72,7 @@ export function AgentsPage({
   const boundaryMinutes = normalizeStartOfDayMinutes(startOfDayMinutes);
   const [period, setPeriod] = useState<AgentsPeriod>("Today");
   const [grouping, setGrouping] = useState<AgentsDayGrouping>("concurrent");
-  const [weekColor, setWeekColor] = useState<AgentsWeekColor>("all");
+  const [weekColor, setWeekColor] = useState<AgentsWeekColor>("repo");
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [pinnedSlot, setPinnedSlot] = useState<AgentsWeekPin | null>(null);
   const [scrollToMinute, setScrollToMinute] = useState<number | null>(null);
