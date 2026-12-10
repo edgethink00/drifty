@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { shiftIsoDate } from "@drifty/domain";
 import { AppGlyph } from "../../components/AppGlyph";
 import driftyMark from "../../assets/drifty-mark.svg";
+import driftyIcon from "../../assets/drifty-icon.png";
+import codexIcon from "../../assets/agent-tools/codex_light.svg";
+import claudeIcon from "../../assets/agent-tools/claude-ai-icon.svg";
 import { useLocalization } from "../localization/LocalizationContext";
 import { GuidePhrases } from "../onboarding/guideLineBreaks";
 import { previewBriefDay } from "./briefFixture";
@@ -13,13 +16,16 @@ import type { MorningBriefController } from "./useMorningBrief";
  * real briefing drawn from made-up sample data in place of a drawing. ?briefIntroFor=on shows the
  * once-only version for someone whose briefing is already on (a connected Codex or Claude Code).
  */
-export const INTRO_LOOKS = ["split", "cover", "steps", "type", "split2", "cover2", "cover3", "guide", "guideOne", "guideStage"] as const;
+export const INTRO_LOOKS = ["split", "cover", "steps", "type", "split2", "cover2", "cover3", "guide", "guideOne", "guideStage", "guideGreen", "guideTint", "guideReal"] as const;
 export type IntroLook = (typeof INTRO_LOOKS)[number];
 
 /** The candidates drawn in the onboarding guide's card: centred over the app on its scrim, without the close button. */
 export function isGuideLook(look: IntroLook | null): boolean {
-  return look === "guide" || look === "guideOne" || look === "guideStage";
+  return look !== null && look.startsWith("guide");
 }
+
+/** The larger guide cards with big pictures (owner review 2026-12-10: the first ones were too small to read). */
+const BIG_LOOKS: readonly IntroLook[] = ["guideGreen", "guideTint", "guideReal"];
 
 const WORDS = {
   ko: {
@@ -45,6 +51,7 @@ const WORDS = {
     computer: "이 컴퓨터", kept: "브리핑은 14일", sent: "어제 기록 · 3일 대화", back2: "브리핑",
     account: (provider: string) => "내 " + provider + " 계정", made: "여기서 만들어요", notServer: "Drifty 서버로는 보내지 않아요",
     progress: (current: number, total: number) => total + "장 중 " + current + "번째",
+    firstToday: "오늘 먼저 이어갈 일", yesterday: "어제",
   },
   en: {
     kicker: "Daily briefing", title: "See yesterday, pick up today",
@@ -68,6 +75,7 @@ const WORDS = {
     computer: "This computer", kept: "Kept 14 days", sent: "Records · 3 days of threads", back2: "Briefing",
     account: (provider: string) => "Your " + provider + " account", made: "Made here", notServer: "Nothing goes to Drifty's servers",
     progress: (current: number, total: number) => "Card " + current + " of " + total,
+    firstToday: "Pick up first today", yesterday: "Yesterday",
   },
 };
 
@@ -327,6 +335,7 @@ function GuideIntro({ look, on, available, providerName, icons, onEnable, onLate
   const language = effectiveLanguage === "ko" ? "ko" : "en";
   const single = look === "guideOne";
   const stage = look === "guideStage";
+  const big = BIG_LOOKS.includes(look);
   const [step, setStep] = useState<0 | 1>(0);
   const [direction, setDirection] = useState<"initial" | "forward" | "backward">("initial");
   // Like the guide, the first button's focus ring shows only once the person uses the keyboard.
@@ -352,6 +361,7 @@ function GuideIntro({ look, on, available, providerName, icons, onEnable, onLate
     <div
       className="mbg"
       data-look={look}
+      data-big={big || undefined}
       data-step={step}
       data-direction={direction}
       data-keyboard={keyboard || undefined}
@@ -393,11 +403,133 @@ function GuideIntro({ look, on, available, providerName, icons, onEnable, onLate
           ) : null}
         </div>
       </div>
-      <div className="post-onboarding-sidebar-guide__visual mbg-visual" data-stage={stage || undefined}>
+      <div className="post-onboarding-sidebar-guide__visual mbg-visual" data-stage={stage || look === "guideReal" || undefined} data-tone={big ? look : undefined}>
         <div className="mbg-page mbg-page--visual" key={step}>
-          {step === 0 ? <BriefWindow icons={icons} stage={stage} /> : <RoundTrip providerName={providerName} icons={icons} />}
+          {!big
+            ? (step === 0 ? <BriefWindow icons={icons} stage={stage} /> : <RoundTrip providerName={providerName} icons={icons} />)
+            : step === 1 ? <BigTrip providerName={providerName} />
+            : look === "guideReal" ? <BigReal icons={icons} /> : <JoinVisual icons={icons} ribbon={look === "guideTint"} />}
         </div>
       </div>
+    </div>
+  );
+}
+
+
+function useSampleBrief() {
+  const { effectiveLanguage } = useLocalization();
+  return useMemo(() => {
+    const today = new Date();
+    const day = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+    return previewBriefDay(day, shiftIsoDate(day, -1), effectiveLanguage);
+  }, [effectiveLanguage]);
+}
+
+function useClock() {
+  const { effectiveLanguage } = useLocalization();
+  return (iso: string | undefined) => iso ? new Intl.DateTimeFormat(effectiveLanguage === "ko" ? "ko-KR" : "en-US", { hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "";
+}
+
+const CHECK = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.4 6.8 11 12 5.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+
+function dateLabel(day: string, language: string): string {
+  return new Intl.DateTimeFormat(language === "ko" ? "ko-KR" : "en-US", { month: "long", day: "numeric", weekday: "short" }).format(new Date(day + "T12:00:00"));
+}
+
+function agentIcon(app: string | undefined): string {
+  return app === "claude" ? claudeIcon : codexIcon;
+}
+
+/**
+ * Yesterday's finished work as three chips joining into the first thing to pick up today, drawn at
+ * reading size from the sample briefing. ribbon adds yesterday's strip in the category colours.
+ */
+function JoinVisual({ icons, ribbon }: { readonly icons: AppIconLookup; readonly ribbon: boolean }) {
+  const w = useWords();
+  const { effectiveLanguage } = useLocalization();
+  const clock = useClock();
+  const brief = useSampleBrief();
+  const done = (brief.done ?? []).slice(0, 3);
+  const first = brief.items[0];
+  const thread = first?.threads[0];
+  const appIcon = first?.apps?.map((app) => icons[app]).find(Boolean) ?? null;
+  const runs = brief.dayRuns ?? [];
+  const start = runs[0]?.from ?? 0;
+  const span = Math.max(1, (runs[runs.length - 1]?.to ?? 1440) - start);
+  return (
+    <div className="mbh-join" aria-hidden="true">
+      <p className="mbh-join__label"><span>{w.done}</span><em>{dateLabel(brief.sourceDay, effectiveLanguage)}</em></p>
+      {ribbon ? (
+        <div className="mbh-ribbon">
+          {runs.map((run) => <i key={run.from} style={{ left: ((run.from - start) / span) * 100 + "%", width: ((run.to - run.from) / span) * 100 + "%", background: "var(--category-" + run.category.replace(/_/g, "-") + ")" }} />)}
+        </div>
+      ) : null}
+      <ul className="mbh-chips">
+        {done.map((entry) => (
+          <li key={entry.title}>
+            <span className="mbh-chips__check">{CHECK}</span>
+            <span className="mbh-chips__title">{entry.title}</span>
+            <time>{clock(entry.threads[0]?.lastAt)}</time>
+          </li>
+        ))}
+      </ul>
+      <svg className="mbh-lines" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M70 0 C70 24 150 16 150 40" vectorEffect="non-scaling-stroke" />
+        <path d="M150 0 L150 40" vectorEffect="non-scaling-stroke" />
+        <path d="M230 0 C230 24 150 16 150 40" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {first ? (
+        <div className="mbh-today">
+          <span className="mbh-today__icon">{appIcon ? <img src={appIcon} alt="" /> : <img src={agentIcon(thread?.app)} alt="" data-agent={thread?.app} />}</span>
+          <span className="mbh-today__body">
+            <span className="mbh-today__kicker">{w.firstToday}</span>
+            <strong>{first.title}</strong>
+            <span className="mbh-today__left">{first.openSignal}</span>
+            <span className="mbh-today__source"><img src={agentIcon(thread?.app)} alt="" data-agent={thread?.app} />{thread?.folder} · {clock(thread?.lastAt)}</span>
+          </span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The real sample briefing at reading size, opened on today's list and running off the stage's edges. */
+function BigReal({ icons }: { readonly icons: AppIconLookup }) {
+  return (
+    <div className="mbh-real">
+      <SampleBriefing icons={icons} header size={[1000, 640]} scale={0.74} />
+    </div>
+  );
+}
+
+/** Where it is made, in the apps' own icons at full size. */
+function BigTrip({ providerName }: { readonly providerName: string }) {
+  const w = useWords();
+  return (
+    <div className="mbh-trip" aria-hidden="true">
+      <div className="mbh-trip__row">
+        <span className="mbh-trip__node">
+          <img className="mbh-trip__app" src={driftyIcon} alt="" />
+          <strong>{w.computer}</strong>
+          <em>{w.kept}</em>
+        </span>
+        <span className="mbg-trip__lanes mbh-trip__lanes">
+          <span className="mbg-trip__lane" data-dir="out"><em>{w.sent}</em></span>
+          <span className="mbg-trip__lane" data-dir="in"><em>{w.back2}</em></span>
+        </span>
+        <span className="mbh-trip__node">
+          <span className="mbh-trip__tile"><img src={providerName === "Claude Code" ? claudeIcon : codexIcon} alt="" /></span>
+          <strong>{w.account(providerName)}</strong>
+          <em>{w.made}</em>
+        </span>
+      </div>
+      <p className="mbh-trip__never">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          <path d="M3.6 12.4 12.4 3.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+        {w.notServer}
+      </p>
     </div>
   );
 }
