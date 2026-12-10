@@ -735,6 +735,80 @@ fn qa_starts_real_runtime_from_existing_managed_ai_root() {
     assert!(matches!(status.state, ManagedAiInstallState::Running));
 }
 
+#[test]
+#[ignore]
+fn qa_starts_4b_with_classifier_adapters_from_existing_managed_ai_root() {
+    let _globals = lock_runtime_globals();
+    let _listeners = runtime::override_runtime_listener_pids_for_tests(None);
+    let root = std::env::var("DRIFTY_MANAGED_AI_QA_ROOT")
+        .map(PathBuf::from)
+        .expect("set DRIFTY_MANAGED_AI_QA_ROOT to a managed-ai directory with the 4B model and its adapters");
+    runtime::prepare_runtime(&root).expect("install runtime");
+    let mut status = start_model_at_root(&root, "drifty-qwen3-5-4b-default", None)
+        .expect("start runtime");
+    for _ in 0..120 {
+        if matches!(status.state, ManagedAiInstallState::Running) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        status = read_status(&root).expect("read runtime status");
+    }
+    let outcome = std::panic::catch_unwind(|| {
+        assert!(matches!(status.state, ManagedAiInstallState::Running));
+        assert_eq!(status.adapter_count, Some(4));
+        let base_url = status.base_url.clone().expect("base url");
+        let server = base_url.trim_end_matches("/v1").to_string();
+        let loaded: serde_json::Value = reqwest::blocking::Client::builder()
+            .no_proxy()
+            .build()
+            .expect("client")
+            .get(format!("{server}/lora-adapters"))
+            .send()
+            .expect("lora adapters")
+            .json()
+            .expect("lora json");
+        let scales = loaded
+            .as_array()
+            .expect("adapter list")
+            .iter()
+            .map(|adapter| adapter["scale"].as_f64().expect("scale"))
+            .collect::<Vec<_>>();
+        assert_eq!(scales, vec![0.75, 0.5, 0.25, 0.5]);
+        for lora in [None, Some(serde_json::json!([0, 1, 2, 3].map(|id| serde_json::json!({ "id": id, "scale": 0.0 }))))] {
+            let response = crate::commands::ai::post_openai_chat(crate::commands::ai::AiClassificationChatRequest {
+                base_url: base_url.clone(),
+                api_key: None,
+                model: status.model.clone(),
+                models: None,
+                messages: vec![serde_json::json!({ "role": "user", "content": "Answer with JSON {\"results\":[{\"id\":\"a\",\"intent\":\"leisure\"}]}" })],
+                max_tokens: Some(48),
+                timeout_ms: Some(120_000),
+                temperature: Some(0.0),
+                omit_temperature: false,
+                use_max_completion_tokens: false,
+                response_format: None,
+                reasoning_format: Some("none".to_string()),
+                chat_template_kwargs: serde_json::Map::new(),
+                provider: serde_json::Map::new(),
+                headers: serde_json::Map::new(),
+                lora,
+                logprobs: Some(true),
+                top_logprobs: Some(0),
+            })
+            .expect("classification request");
+            assert_eq!(response.status, 200, "{}", response.body);
+            let body: serde_json::Value = serde_json::from_str(&response.body).expect("body json");
+            assert!(body["choices"][0]["logprobs"]["content"]
+                .as_array()
+                .is_some_and(|tokens| !tokens.is_empty()));
+        }
+    });
+    runtime::stop_runtime_for_tests();
+    if let Err(panic) = outcome {
+        std::panic::resume_unwind(panic);
+    }
+}
+
 #[cfg(not(drifty_screen_context_excluded))]
 mod screen_recipient_tests {
 use super::*;

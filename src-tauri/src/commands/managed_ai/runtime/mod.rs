@@ -141,6 +141,9 @@ fn observed_runtime_status(
     enforce_start_timeout: bool,
 ) -> Result<ManagedAiStatus, ManagedAiError> {
     let runtime_path = install::expected_runtime_path(root);
+    let adapter_count = artifact_dir
+        .as_deref()
+        .and_then(|dir| adapters::installed_adapter_count(dir, spec));
     if process::server_has_model(&runtime_path, spec) {
         process::mark_child_ready(root, spec.id)?;
         let mut running = status_for_spec(
@@ -150,6 +153,7 @@ fn observed_runtime_status(
             "Managed local AI runtime is running.",
         );
         running.memory_usage_bytes = process::server_memory_usage_bytes(&runtime_path);
+        running.adapter_count = adapter_count;
         return Ok(running);
     }
 
@@ -178,7 +182,7 @@ fn observed_runtime_status(
                     ManagedAiStatusErrorKind::RuntimeFailed,
                 ));
             }
-            return Ok(status_for_spec(
+            let mut observed = status_for_spec(
                 if became_ready {
                     // Keep one failed 400 ms probe from flashing a healthy,
                     // previously-ready runtime back to Starting. Explicit
@@ -195,7 +199,11 @@ fn observed_runtime_status(
                 } else {
                     "Managed local AI runtime is starting."
                 },
-            ));
+            );
+            if became_ready {
+                observed.adapter_count = adapter_count;
+            }
+            return Ok(observed);
         }
         process::TrackedChildState::Exited {
             became_ready,
