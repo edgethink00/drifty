@@ -2097,3 +2097,16 @@
 .mbi-sheet {
   background: var(--canvas);
 }
+
+/* cover3: the choice in the middle over a dimmed sample. */
+.mbi--cover3 .mbi-backdrop {
+  opacity: 0.35;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.mbi--cover3 .mbi-sheet {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}

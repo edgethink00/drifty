@@ -120,7 +120,7 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
     if (controller.reviewDay) setPicked(controller.reviewDay === controller.today ? null : controller.reviewDay);
   }, [controller.reviewDay, controller.today]);
   // The introduction is a dialog; the standup takes the content panel's place.
-  const covered = !intro || introLook === "cover" || introLook === "cover2";
+  const covered = !intro || introLook === "cover" || introLook === "cover2" || introLook === "cover3";
   const frameStyle = useContentPanelRect(covered);
 
   return (

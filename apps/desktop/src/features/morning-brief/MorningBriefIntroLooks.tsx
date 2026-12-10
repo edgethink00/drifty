@@ -12,7 +12,7 @@ import type { MorningBriefController } from "./useMorningBrief";
  * real briefing drawn from made-up sample data in place of a drawing. ?briefIntroFor=on shows the
  * once-only version for someone whose briefing is already on (a connected Codex or Claude Code).
  */
-export const INTRO_LOOKS = ["split", "cover", "steps", "type", "split2", "cover2"] as const;
+export const INTRO_LOOKS = ["split", "cover", "steps", "type", "split2", "cover2", "cover3"] as const;
 export type IntroLook = (typeof INTRO_LOOKS)[number];
 
 const WORDS = {
@@ -175,10 +175,12 @@ export function IntroLookView({ look, on, available, providerName, icons, onEnab
       </div>
     );
   }
-  if (look === "cover" || look === "cover2") {
-    const second = look === "cover2";
+  // cover3: the sheet in the middle over a dimmed sample, as a choice the person makes before the
+  // briefing, rather than a strip along its foot.
+  if (look === "cover" || look === "cover2" || look === "cover3") {
+    const second = look !== "cover";
     return (
-      <div className={"mbi mbi--cover" + (second ? " mbi--cover2" : "")}>
+      <div className={"mbi mbi--cover" + (second ? " mbi--cover2" : "") + (look === "cover3" ? " mbi--cover3" : "")}>
         <div className="mbi-backdrop">
           <span className="mbi-badge">{w.sample}</span>
           <SampleBriefing icons={icons} header />
