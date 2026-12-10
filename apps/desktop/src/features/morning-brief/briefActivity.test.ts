@@ -25,6 +25,20 @@ describe("morning brief activity", () => {
     expect(activity.text).not.toContain("https://");
     expect(activity.text).not.toContain("Payroll");
   });
+
+  it("sends each app or site without its titles when titles are kept from the AI", () => {
+    const activity = summarizeBriefActivity([
+      segment("1", { windowTitle: "Pricing page v4" }),
+      segment("2", { windowTitle: "Hiring plan", startedAt: "2026-12-01T11:00:00", endedAt: "2026-12-01T11:05:00", durationSeconds: 300 }),
+      segment("3", { appName: "Safari", siteDomain: "docs.example", siteTitle: "Reminder API" }),
+    ], { withTitles: false });
+    expect(activity.text).toContain("| Figma |");
+    expect(activity.text).toContain("Safari · docs.example");
+    expect(activity.text).not.toContain("Pricing");
+    expect(activity.text).not.toContain("Hiring");
+    expect(activity.text).not.toContain("Reminder");
+    expect(activity.contexts.c1).toMatchObject({ app: "Figma", title: "", seconds: 900 });
+  });
 });
 
 describe("morning brief activity facts", () => {
@@ -111,5 +125,13 @@ describe("the day's record before the standup is made", () => {
     expect(Date.parse(stretches[0].from)).toBe(Date.parse("2026-12-01T18:05:00"));
     expect(Date.parse(stretches[0].to)).toBe(Date.parse("2026-12-01T20:10:00"));
     expect(Date.parse(stretches[1].from)).toBe(Date.parse("2026-12-01T22:00:00"));
+  });
+
+  it("names a day in small pieces by its longest short stretches", () => {
+    const piece = (id: string, appName: string, start: string, minutes: number) => segment(id, {
+      appName, startedAt: "2026-12-01T" + start + ":00", endedAt: new Date(Date.parse("2026-12-01T" + start + ":00") + minutes * 60_000).toISOString(), durationSeconds: minutes * 60,
+    });
+    const day = [piece("a", "Mail", "09:00", 17), piece("b", "Notes", "11:00", 12), piece("c", "Slack", "13:00", 9), piece("d", "Code", "15:00", 14)];
+    expect(summarizeDayStretches(day, "2026-12-01", 240).map((stretch) => stretch.app)).toEqual(["Mail", "Notes", "Code"]);
   });
 });

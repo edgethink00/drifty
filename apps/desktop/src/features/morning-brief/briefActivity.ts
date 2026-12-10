@@ -37,6 +37,11 @@ export type BriefActivityOptions = {
   readonly earlier?: readonly (readonly ActivitySegment[])[];
   /** Titles of the agent threads the brief reads, so work no thread covers can be told apart. */
   readonly threadTitles?: readonly string[];
+  /**
+   * Window and page titles may go to the AI (Settings › Privacy › AI requests, as classification and
+   * Chat follow). Off, each context is its app or site alone, with no title.
+   */
+  readonly withTitles?: boolean;
 };
 
 const MAX_CONTEXTS = 60;
@@ -65,14 +70,17 @@ function cleanTitle(app: string, title: string | null | undefined): string {
   return trimmed.length > TITLE_CHARS ? trimmed.slice(0, TITLE_CHARS - 1) + "…" : trimmed;
 }
 
-/** The context a segment belongs to, or null when it is not titled work the brief reads. */
-function contextKey(segment: ActivitySegment): { key: string; app: string; site: string; title: string } | null {
+/**
+ * The context a segment belongs to, or null when it is not work the brief reads: titled work, or
+ * with titles kept from the AI, its app or site alone.
+ */
+function contextKey(segment: ActivitySegment, withTitles: boolean): { key: string; app: string; site: string; title: string } | null {
   if (segment.durationSeconds <= 0 || segment.exclusionSource) return null;
   if (segment.classification?.productivity === "drift") return null;
   const app = segment.appName.trim();
   if (!app || NOISE_APPS.has(app)) return null;
-  const title = cleanTitle(app, segment.siteTitle || segment.windowTitle);
-  if (!title) return null;
+  const title = withTitles ? cleanTitle(app, segment.siteTitle || segment.windowTitle) : "";
+  if (!title && withTitles) return null;
   const site = segment.siteDomain ?? "";
   return { key: app + "\u0000" + site + "\u0000" + title, app, site, title };
 }
@@ -101,7 +109,7 @@ export function summarizeBriefActivity(segments: readonly ActivitySegment[], opt
   const sorted = [...segments].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
   for (const segment of sorted) {
     if (segment.durationSeconds > 0 && !segment.exclusionSource) trackedSeconds += segment.durationSeconds;
-    const context = contextKey(segment);
+    const context = contextKey(segment, options.withTitles !== false);
     if (!context) continue;
     const start = Date.parse(segment.startedAt);
     const end = Date.parse(segment.endedAt);
@@ -120,7 +128,7 @@ export function summarizeBriefActivity(segments: readonly ActivitySegment[], opt
   for (const day of options.earlier ?? []) {
     const seen = new Map<string, number>();
     for (const segment of day) {
-      const context = contextKey(segment);
+      const context = contextKey(segment, options.withTitles !== false);
       if (context) seen.set(context.key, (seen.get(context.key) ?? 0) + segment.durationSeconds);
     }
     for (const [key, seconds] of seen) {
@@ -201,6 +209,9 @@ const STRETCH_BIN_MS = 30 * 60_000;
 const STRETCH_LEAD_SECONDS = 8 * 60;
 const STRETCH_MIN_SECONDS = 25 * 60;
 const MAX_STRETCHES = 5;
+/** A day in small pieces has no long stretch; its few longest short ones still say where it went. */
+const SHORT_STRETCH_MIN_SECONDS = 10 * 60;
+const MAX_SHORT_STRETCHES = 3;
 const MAX_USES = 3;
 
 function usedSegments(segments: readonly ActivitySegment[]): ActivitySegment[] {
@@ -238,7 +249,8 @@ type Lead = { app: string; site: string; seconds: number; first: number; last: n
 /**
  * The source day's long stretches, each named by the app or site that led it: the day in half
  * hours, each led by what was on screen most of it, half hours in a row with the same lead joined.
- * The five longest, in the order they happened, from the lead's first moment in them to its last.
+ * The five longest of 25 minutes or more, in the order they happened, from the lead's first moment
+ * in them to its last; a day with none such names its three longest of ten minutes or more.
  */
 export function summarizeDayStretches(segments: readonly ActivitySegment[], sourceDay: string, startOfDayMinutes: number): BriefStretch[] {
   const dayStart = logicalDayStartMs(sourceDay, startOfDayMinutes);
@@ -276,10 +288,11 @@ export function summarizeDayStretches(segments: readonly ActivitySegment[], sour
       runs.push({ ...lead, key, bin });
     }
   }
-  return runs
-    .filter((run) => run.seconds >= STRETCH_MIN_SECONDS)
-    .sort((a, b) => b.seconds - a.seconds)
-    .slice(0, MAX_STRETCHES)
+  const long = runs.filter((run) => run.seconds >= STRETCH_MIN_SECONDS);
+  const chosen = long.length > 0
+    ? long.sort((a, b) => b.seconds - a.seconds).slice(0, MAX_STRETCHES)
+    : runs.filter((run) => run.seconds >= SHORT_STRETCH_MIN_SECONDS).sort((a, b) => b.seconds - a.seconds).slice(0, MAX_SHORT_STRETCHES);
+  return chosen
     .sort((a, b) => a.first - b.first)
     .map((run) => ({ app: run.app, site: run.site, seconds: Math.round(run.seconds), from: new Date(run.first).toISOString(), to: new Date(run.last).toISOString() }));
 }
