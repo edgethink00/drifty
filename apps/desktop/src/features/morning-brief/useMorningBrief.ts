@@ -8,6 +8,7 @@ import { logicalTodayIsoDate } from "../../lib/formatting";
 import { createChatClient, type ChatClient } from "../chat/chatClient";
 import type { ChatProvider, ChatRuntimeStatus } from "../chat/chatTypes";
 import { loadSshAgentSources } from "../dev-signals/sshAgentSourcesStorage";
+import { readAiPrivacyRequestSettings } from "../settings/aiPrivacyRequestSettings";
 import { DISPLAY_LANGUAGES, type DisplayLanguage } from "../localization/languageCatalog";
 import { readRecentAgentThreads } from "./agentThreadsClient";
 import { previewBriefDay, reviewBriefRecord } from "./briefFixture";
@@ -341,6 +342,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
         today: day, startOfDayMinutes, provider, language, dayLabel: (entry) => briefDayLabel(entry, language), sshHosts,
         ...(past ? { untilMs: logicalDayStartMs(day, startOfDayMinutes) } : {}),
         ...(defaultOn ? { apps: [provider] } : {}),
+        windowTitles: readAiPrivacyRequestSettings().optional.windowTitle,
       },
       {
         client, getTimeline: (range) => trackerClient.getTimeline(range), readThreads: readRecentAgentThreads,

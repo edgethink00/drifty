@@ -151,4 +151,16 @@ describe("morning brief run steps", () => {
     expect(steps[1].stage === "threads" && steps[1].record.stretches.map((stretch) => stretch.app)).toEqual(["Keynote"]);
     expect(steps[2]).toMatchObject({ threads: 1 });
   });
+  it("keeps window titles out of the prompt when titles are kept from the AI", async () => {
+    const send = vi.fn<ChatClient["send"]>(async (_, line) => {
+      line(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "{\"done\": [], \"next\": []}" } }));
+      line("{\"type\":\"turn.completed\"}");
+      return { code: 0, cancelled: false, stderrTail: "" };
+    });
+    const work = { id: "w", startedAt: "2026-12-01T10:00:00", endedAt: "2026-12-01T11:30:00", durationSeconds: 5400, appName: "Keynote", windowTitle: "Seminar deck" } as ActivitySegment;
+    const getTimeline = async (range: { start: string; end: string }) => (range.start.startsWith("2026-12-01") ? [work] : []);
+    await generateMorningBrief({ ...input, windowTitles: false }, { client: client(send), getTimeline, readThreads: async () => ({ threads: [], sources: [] }) });
+    expect(send.mock.calls[0][0].prompt).toContain("Keynote");
+    expect(send.mock.calls[0][0].prompt).not.toContain("Seminar deck");
+  });
 });

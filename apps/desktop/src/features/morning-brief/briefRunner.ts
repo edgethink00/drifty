@@ -51,6 +51,8 @@ export type BriefRunInput = {
   readonly sshHosts: readonly string[];
   /** Only threads from these apps; absent reads both Codex and Claude Code. */
   readonly apps?: readonly ("codex" | "claude")[];
+  /** Window and page titles may go to the CLI (Settings › Privacy › AI requests); absent, they may. */
+  readonly windowTitles?: boolean;
 };
 
 function failureCode(text: string): BriefErrorCode {
@@ -133,7 +135,7 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
   const failedHosts = threadResult.sources.filter((source) => !source.ok).map((source) => source.host);
   const sourceDayRange = { start: logicalDayStartMs(sourceDay, input.startOfDayMinutes), end: logicalDayEndExclusiveMs(sourceDay, input.startOfDayMinutes) };
   const block = buildThreadBlock(threadResult.threads, sourceDayRange);
-  const activity = summarizeBriefActivity(segments, { earlier: [dayBefore, twoDaysBefore], threadTitles: Object.values(block.index).map((thread) => thread.title) });
+  const activity = summarizeBriefActivity(segments, { earlier: [dayBefore, twoDaysBefore], threadTitles: Object.values(block.index).map((thread) => thread.title), withTitles: input.windowTitles !== false });
   const base = {
     day: input.today,
     sourceDay,
