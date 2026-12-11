@@ -113,6 +113,45 @@ describe("useProjectClassification request ownership", () => {
     }
   });
 
+  it("restores the selected day's review history after the tracker is ready", async () => {
+    vi.useFakeTimers();
+    try {
+      const getAiReviewEvents = vi.fn()
+        .mockRejectedValueOnce(new TrackerInvokeError("tracker_get_ai_review_events", "tracker_database_unavailable"))
+        .mockResolvedValue([reviewEventA]);
+      const { hook } = renderClassification({ getAiReviewEvents } as unknown as TrackerApi, { selectedDayRange: rangeA });
+      await act(async () => vi.advanceTimersByTimeAsync(14_999));
+      expect(getAiReviewEvents).toHaveBeenCalledExactlyOnceWith(rangeA);
+      expect(hook.result.current.aiReviewEvents).toEqual([]);
+
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(getAiReviewEvents).toHaveBeenNthCalledWith(2, rangeA);
+      expect(hook.result.current.aiReviewEvents).toEqual([reviewEventA]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("skips an older day's retry after a new day loads", async () => {
+    vi.useFakeTimers();
+    try {
+      const getAiReviewEvents = vi.fn()
+        .mockRejectedValueOnce(new TrackerInvokeError("tracker_get_ai_review_events", "tracker_database_unavailable"))
+        .mockResolvedValue([reviewEventB]);
+      const { hook, initialProps } = renderClassification(
+        { getAiReviewEvents } as unknown as TrackerApi, { selectedDayRange: rangeA },
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      hook.rerender({ ...initialProps, selectedDayRange: rangeB });
+      await act(async () => vi.advanceTimersByTimeAsync(30_000));
+
+      expect(getAiReviewEvents.mock.calls).toEqual([[rangeA], [rangeB]]);
+      expect(hook.result.current.aiReviewEvents).toEqual([reviewEventB]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the latest selected-day assignments and review events when range A resolves after range B", async () => {
     const { tracker, assignmentRequests, reviewEventRequests, getProjectAssignments, getAiReviewEvents } = createTracker();
     const { hook, initialProps } = renderClassification(tracker, { selectedDayRange: rangeA });
