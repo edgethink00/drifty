@@ -1,0 +1,373 @@
+/* Classification › Apps & Sites: the source row's menu, its category list
+   and the delete confirmation. The menu follows the shared --menu-* recipe. */
+
+.classification-panel-view__source-item {
+  position: relative;
+  min-width: 0;
+}
+
+/* The "…" button takes the share line's place while the row is pointed at or
+   focused; the time above it stays. Nothing is reserved for it at rest, so
+   narrow windows keep the names as wide as before. */
+.classification-panel-view__source-more {
+  position: absolute;
+  /* The measure column is centred: time above, the share line 11px below centre. */
+  top: calc(50% + 1px);
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.classification-panel-view__source-more svg {
+  width: 14px;
+  height: 14px;
+}
+
+.classification-panel-view__source-item:hover .classification-panel-view__source-more,
+.classification-panel-view__source-item:has(:focus-visible) .classification-panel-view__source-more,
+.classification-panel-view__source-more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.classification-panel-view__source-share {
+  transition: opacity 0.12s ease;
+}
+
+.classification-panel-view__source-item:hover .classification-panel-view__source-share,
+.classification-panel-view__source-item:has(:focus-visible) .classification-panel-view__source-share,
+.classification-panel-view__source-item[data-menu-open="true"] .classification-panel-view__source-share {
+  opacity: 0;
+}
+
+.classification-panel-view__source-more:hover,
+.classification-panel-view__source-more[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--line) 52%, transparent);
+  color: var(--text);
+  transform: none;
+}
+
+.classification-panel-view__source-more:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+  color: var(--text);
+}
+
+/* The row stays marked while its menu is open, so the menu reads as its own. */
+.classification-panel-view__source-item[data-menu-open="true"] > .classification-panel-view__source-row:not([data-selected="true"]) {
+  background: var(--surface-strong);
+}
+
+.classification-panel-view__source-item[data-menu-open="true"] > .classification-panel-view__source-row {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 85%, transparent);
+}
+
+.classification-source-menu {
+  position: fixed;
+  z-index: var(--z-settings-popover);
+  display: grid;
+  gap: 2px;
+  min-width: 12.5rem;
+  padding: var(--menu-pad);
+  border: 1px solid color-mix(in srgb, var(--line-strong) 80%, var(--line));
+  border-radius: var(--menu-radius);
+  background: var(--menu-surface);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
+}
+
+.classification-source-menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.42rem 0.6rem;
+  border: 0;
+  border-radius: var(--menu-item-radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-family: var(--font-ui);
+  font-size: var(--menu-item-size);
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  /* A native menu moves its highlight at once. */
+  transition: none;
+}
+
+/* Items stay put under the pointer. */
+.classification-source-menu button:hover {
+  transform: none;
+}
+
+.classification-source-menu button:focus,
+.classification-source-menu__move > button[data-open="true"] {
+  background: color-mix(in srgb, var(--accent-soft) 52%, transparent);
+  outline: none;
+}
+
+.classification-source-menu button:disabled {
+  cursor: default;
+}
+
+.classification-source-menu button.danger {
+  color: var(--warn);
+}
+
+.classification-source-menu button.danger:focus {
+  background: color-mix(in srgb, var(--warn-soft) 72%, transparent);
+}
+
+.classification-source-menu svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  opacity: 0.8;
+}
+
+.classification-source-menu__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.classification-source-menu .classification-source-menu__chevron {
+  width: 12px;
+  height: 12px;
+  margin-right: -2px;
+  color: var(--text-soft);
+}
+
+.classification-source-menu__separator {
+  height: 1px;
+  margin: 2px 0.35rem;
+  background: color-mix(in srgb, var(--line) 80%, transparent);
+}
+
+.classification-source-menu__move {
+  position: relative;
+}
+
+/* The category list sits beside the menu, its first option level with "Move to category". */
+.classification-source-menu__submenu {
+  position: absolute;
+  top: calc(-1 * var(--menu-pad) - 1px);
+  left: calc(100% + var(--menu-pad) + 5px);
+  display: grid;
+  gap: 2px;
+  padding: var(--menu-pad);
+  border: 1px solid color-mix(in srgb, var(--line-strong) 80%, var(--line));
+  border-radius: var(--menu-radius);
+  background: var(--menu-surface);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
+  animation: classification-source-submenu-in 120ms var(--ease-out-quart) backwards;
+}
+
+.classification-source-menu[data-submenu-side="left"] .classification-source-menu__submenu {
+  right: calc(100% + var(--menu-pad) + 5px);
+  left: auto;
+}
+
+/* The current category is where the source already is: shown, not offered. */
+.classification-source-menu__submenu button[aria-checked="true"] {
+  color: var(--text-soft);
+}
+
+.classification-source-menu__dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.classification-source-menu .classification-source-menu__check {
+  width: 13px;
+  height: 13px;
+  color: var(--text-soft);
+}
+
+.classification-source-menu__scope {
+  margin: 3px 0 0;
+  padding: 7px 0.6rem 3px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  color: var(--text-soft);
+  font-family: var(--font-ui);
+  font-size: var(--type-caption-size);
+  line-height: 1.35;
+  white-space: normal;
+}
+
+@keyframes classification-source-submenu-in {
+  from {
+    opacity: 0;
+    transform: translateX(-3px);
+  }
+}
+
+.classification-source-menu[data-submenu-side="left"] .classification-source-menu__submenu {
+  animation-name: classification-source-submenu-in-left;
+}
+
+@keyframes classification-source-submenu-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .classification-panel-view__source-more,
+  .classification-panel-view__source-share {
+    transition: none;
+  }
+
+  .classification-source-menu__submenu {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .classification-source-menu,
+  .classification-source-menu__submenu {
+    border-color: CanvasText;
+  }
+
+  .classification-source-menu button:focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.classification-source-delete {
+  max-width: 27rem;
+}
+
+.classification-source-delete .auth-modal__header {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.classification-source-delete__target {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px; /* token-exempt: the same target card as History's "don't record" confirmation */
+  background: color-mix(in srgb, var(--text) 3.5%, transparent);
+}
+
+.classification-source-delete__icon {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+}
+
+.classification-source-delete__name {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.classification-source-delete__name strong {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--type-setting-label-size);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-shell .auth-modal__header .classification-source-delete__name span {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: var(--type-caption-size);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.classification-source-delete__detail {
+  display: grid;
+}
+
+.classification-source-delete__detail > p {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.classification-source-delete__detail.has-error > p:first-child {
+  visibility: hidden;
+}
+
+.classification-source-delete .auth-modal__header .classification-source-delete__error {
+  color: var(--warn);
+}
+
+.modal-shell .auth-modal__header .classification-source-delete__synced {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--type-caption-size);
+  line-height: 1.35;
+}
+
+.classification-source-delete__choices {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  font-size: var(--type-setting-desc-size);
+}
+
+.classification-source-delete__choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--text);
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.classification-source-delete__choice input {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
+  accent-color: var(--warn);
+}
+
+.classification-source-delete__choice[data-tone="neutral"] input {
+  accent-color: var(--accent);
+}
+
+.classification-source-delete__hint {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-soft);
+  font-size: var(--type-caption-size);
+}
+
+.classification-source-delete__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+

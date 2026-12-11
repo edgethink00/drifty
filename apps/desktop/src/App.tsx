@@ -25,6 +25,7 @@ import {
   buildFlowBlocksForIntervals,
   filterSegmentsByDevice,
   isFailedForegroundCaptureSegment,
+  isRemoteDeviceSegment,
   buildCategoryDurations,
   buildProductivityDurations,
   classifyActivity,
@@ -638,6 +639,9 @@ import { ProfileDialogs } from "./features/profile/ProfileDialogs";
 import { copyTextToClipboard } from "./features/profile/ProfileModals";
 import { useDeferredTabBodyReady } from "./app/useDeferredTabBodyReady";
 import { buildClassificationCorrectionDraft, buildClassificationCorrectionRecord, classificationCorrectionScopeForRow, persistClassificationCorrection, persistUnidentifiedRecordsCorrection, type ClassificationCorrectionDraft, type ClassificationCorrectionNotice, type ClassificationCorrectionScope } from "./features/classification/classificationCorrection";
+import { buildClassificationSourceDeleteScope, movedSourceProductivity, type ClassificationSourceDeleteScope } from "./features/classification/classificationSourceActions";
+import type { ClassificationSourceDeleteChoice } from "./features/classification/ClassificationSourceDeleteDialog";
+import { classificationRulePreviewInput } from "./features/classification/classificationRulePreview";
 import { captureCorrectionEvidence } from "./features/classification/correctionEvidence";
 import { learnLivingSoulFromFeedback, type SoulLearningProvider } from "./features/classification/soulLearning";
 import type { MemorySuggestionProvider } from "./features/classification/memorySuggestionJob";
@@ -929,6 +933,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [weeklyChartMode, setWeeklyChartMode] = useState<WeeklyChartMode>("category");
   const [classifySelectedCategoryId, setClassifySelectedCategoryId] = useState<ActivityCategory | null>(null);
   const [classifySelectedSourceId, setClassifySelectedSourceId] = useState<string | null>(null);
+  // A source menu's "Edit classification…" on another row opens the editor once that row is selected.
+  const pendingClassificationSourceEditRef = useRef<string | null>(null);
   const [expandedClassificationActivityRows, setExpandedClassificationActivityRows] = useState<Set<string>>(() => new Set());
   const [classificationCorrectionDraft, setClassificationCorrectionDraft] = useState<ClassificationCorrectionDraft | null>(null);
   const [classificationCorrectionNotice, setClassificationCorrectionNotice] = useState<ClassificationCorrectionNotice | null>(null);
@@ -4856,12 +4862,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       }
     }
   }
-  function startClassificationCorrection(scope: ClassificationCorrectionScope, rowId: string | null = null) {
+  function startClassificationCorrection(scope: ClassificationCorrectionScope, rowId: string | null = null, { toggle = true }: { readonly toggle?: boolean } = {}) {
     const sourceRow = rowId ? classificationActivityRows.find((row) => row.id === rowId) ?? null : null;
     // A row we could not name has no title or URL to write a rule about, so its
     // pencil edits the captured records instead of promising a future rule.
     const effectiveScope = classificationCorrectionScopeForRow(scope, sourceRow);
-    if (classificationCorrectionDraft?.scope === effectiveScope && classificationCorrectionDraft.rowId === rowId) {
+    if (toggle && classificationCorrectionDraft?.scope === effectiveScope && classificationCorrectionDraft.rowId === rowId) {
       setClassificationCorrectionDraft(null);
       setClassificationCorrectionNotice(null);
       return;
@@ -4887,6 +4893,118 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   function updateClassificationCorrectionDraft(next: Partial<Pick<ClassificationCorrectionDraft, "category" | "productivity">>) {
     setClassificationCorrectionNotice(null);
     setClassificationCorrectionDraft((current) => current ? { ...current, ...next } : current);
+  }
+
+  /**
+   * Saves a rule correction (the pencil's or a source menu's move) and learns
+   * from it as any manual correction does. The caller refreshes the views.
+   */
+  async function saveClassificationRuleCorrection(draft: ClassificationCorrectionDraft): Promise<boolean> {
+    // Unnamed records save no rule; saveClassificationCorrection handles them.
+    if (draft.scope === "records") return false;
+    let feedbackSegment: ActivitySegment | null = null;
+    if (draft.scope === "detail" && draft.rowId) {
+      const row = classificationActivityRows.find((item) => item.id === draft.rowId) ?? null;
+      if (row && row.segments.length > 0) {
+        feedbackSegment = row.segments[row.segments.length - 1] ?? null;
+      }
+    } else {
+      feedbackSegment = [...segmentsRef.current].reverse().find((segment) => (
+        draft.targetKind === "site"
+          ? segment.siteDomain?.trim().toLocaleLowerCase() === draft.targetValue.trim().toLocaleLowerCase()
+          : (segment.bundleId?.trim() || segment.appName.trim()).toLocaleLowerCase() === draft.targetValue.trim().toLocaleLowerCase()
+      )) ?? null;
+    }
+
+    const saved = await persistClassificationCorrection(draft, {
+      saveRule: saveClassificationRule,
+    });
+    if (!saved) return false;
+
+    if (feedbackSegment) {
+      const feedback = {
+        kind: "manual_correction" as const,
+        segment: feedbackSegment,
+        correctedCategory: draft.category,
+        correctedProductivity: draft.productivity,
+        occurredAt: new Date().toISOString(),
+      };
+      await captureCorrectionEvidence({
+        feedback,
+        correctionScope: draft.scope,
+        contextSegments: segmentsRef.current,
+        classificationOptions,
+      }).catch((error) => console.warn("Unable to capture classification correction evidence.", error));
+      void learnLivingSoulFromFeedback({
+        feedback,
+        contextSegments: segmentsRef.current,
+        provider: currentSoulLearningProvider(selectedLocalAiClassificationOptions, canUseSelectedCloudAiClassification),
+        canSend: () => soulLearningScopeRef.current === soulLearningScope,
+      }).catch((error) => console.warn("Unable to learn from classification correction.", error));
+    }
+    return true;
+  }
+
+  /** The records a Classification source row stands for: this range, this category. */
+  function classificationSourceRecords(sourceKey: string): ActivitySegment[] {
+    return classificationSourceSegments.filter((segment) => classifySegmentSourceKey(segment) === sourceKey);
+  }
+
+  function classificationSourceMoveDraft(sourceKey: string): ClassificationCorrectionDraft | null {
+    const segment = classificationSourceRecords(sourceKey)[0];
+    if (!segment) return null;
+    const summary = classificationSourceSummaries.find((item) => classifySourceKey(item) === sourceKey) ?? null;
+    return buildClassificationCorrectionDraft({
+      rowId: null,
+      scope: "surface",
+      segment,
+      classificationOptions,
+      displayLabel: summary?.label ?? null,
+    });
+  }
+
+  async function moveClassificationSource(sourceKey: string, category: ActivityCategory): Promise<void> {
+    const draft = classificationSourceMoveDraft(sourceKey);
+    if (!draft) throw new Error("No records to move.");
+    const summary = classificationSourceSummaries.find((item) => classifySourceKey(item) === sourceKey) ?? null;
+    const productivity = movedSourceProductivity(category, summary, classificationOptions, draft.productivity);
+    setClassificationCorrectionDraft(null);
+    setClassificationCorrectionNotice(null);
+    const saved = await saveClassificationRuleCorrection({ ...draft, category, productivity });
+    if (!saved) throw new Error("The classification rule was not saved.");
+    clearLocalActivityCaches();
+    await refresh(selectedDayRef.current);
+  }
+
+  function editClassificationSource(sourceKey: string) {
+    if (sourceKey === effectiveClassifySourceId) {
+      if (classificationCorrectionDraft?.scope !== "surface") startClassificationCorrection("surface");
+      return;
+    }
+    // Selecting the row clears any open editor; the surface editor opens once it has.
+    pendingClassificationSourceEditRef.current = sourceKey;
+    setClassifySelectedSourceId(sourceKey);
+  }
+
+  function classificationSourceDeleteScope(sourceKey: string): ClassificationSourceDeleteScope {
+    return buildClassificationSourceDeleteScope(classificationSourceRecords(sourceKey));
+  }
+
+  async function deleteClassificationSource(sourceKey: string, choice: ClassificationSourceDeleteChoice): Promise<{ deleted: number }> {
+    const records = classificationSourceRecords(sourceKey);
+    const { exclusion } = buildClassificationSourceDeleteScope(records);
+    if ((choice.allTime || choice.exclude) && exclusion) {
+      if (choice.allTime) {
+        const outcome = await handleHistoryExclusion({ rule: exclusion.rule, save: choice.exclude, deletePast: true });
+        return { deleted: outcome.deleted };
+      }
+      await trackerClient.saveExcludedApp(exclusion.rule);
+    }
+    // Synced records belong to the device that recorded them, as in the week inspector.
+    const ids = records.filter((segment) => !isRemoteDeviceSegment(segment)).map((segment) => segment.id);
+    if (ids.length === 0) return { deleted: 0 };
+    await commitDashboardActivityDeletion(ids);
+    return { deleted: ids.length };
   }
 
   async function saveClassificationCorrection() {
@@ -4917,48 +5035,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         return;
       }
 
-      let feedbackSegment: ActivitySegment | null = null;
-      if (draft.scope === "detail" && draft.rowId) {
-        const row = classificationActivityRows.find((item) => item.id === draft.rowId) ?? null;
-        if (row && row.segments.length > 0) {
-          feedbackSegment = row.segments[row.segments.length - 1] ?? null;
-        }
-      } else {
-        feedbackSegment = [...segmentsRef.current].reverse().find((segment) => (
-          draft.targetKind === "site"
-            ? segment.siteDomain?.trim().toLocaleLowerCase() === draft.targetValue.trim().toLocaleLowerCase()
-            : (segment.bundleId?.trim() || segment.appName.trim()).toLocaleLowerCase() === draft.targetValue.trim().toLocaleLowerCase()
-        )) ?? null;
-      }
-
-      const saved = await persistClassificationCorrection(draft, {
-        saveRule: saveClassificationRule,
-      });
+      const saved = await saveClassificationRuleCorrection(draft);
       if (!saved) {
         setClassificationCorrectionNotice({ kind: "error", message: localization.t("classification.correction.saveError") });
         return;
-      }
-
-      if (feedbackSegment) {
-        const feedback = {
-          kind: "manual_correction" as const,
-          segment: feedbackSegment,
-          correctedCategory: draft.category,
-          correctedProductivity: draft.productivity,
-          occurredAt: new Date().toISOString(),
-        };
-        await captureCorrectionEvidence({
-          feedback,
-          correctionScope: draft.scope,
-          contextSegments: segmentsRef.current,
-          classificationOptions,
-        }).catch((error) => console.warn("Unable to capture classification correction evidence.", error));
-        void learnLivingSoulFromFeedback({
-          feedback,
-          contextSegments: segmentsRef.current,
-          provider: currentSoulLearningProvider(selectedLocalAiClassificationOptions, canUseSelectedCloudAiClassification),
-          canSend: () => soulLearningScopeRef.current === soulLearningScope,
-        }).catch((error) => console.warn("Unable to learn from classification correction.", error));
       }
       setClassificationCorrectionDraft(null);
       setClassificationCorrectionNotice({
@@ -10062,6 +10142,16 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setClassificationCorrectionDraft(null);
     setClassificationCorrectionNotice(null);
   }, [activeTab, effectiveClassifyCategoryId, effectiveClassifySourceId]);
+  // Runs after the reset above, so the editor a source menu asked for survives the selection.
+  useEffect(() => {
+    const pending = pendingClassificationSourceEditRef.current;
+    if (!pending || pending !== effectiveClassifySourceId) return;
+    pendingClassificationSourceEditRef.current = null;
+    // The draft read here may still be the previous source's, cleared in this same commit.
+    startClassificationCorrection("surface", null, { toggle: false });
+    // startClassificationCorrection reads this render's selection; the source id is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveClassifySourceId]);
   // A browser holds every site at once, so "top app" named the browser while a
   // single site took most of the day. Count sites on their own, as the panel
   // below does, and the tile names where the time actually went.
@@ -12866,6 +12956,16 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             onStartClassificationSurfaceCorrection={() => startClassificationCorrection("surface")}
             onTodayClassificationRange={() => selectDay(getSafeClassificationNavigationDay(selectedDay, classificationRange, 0, todayDay, startOfDayMinutes, startOfWeek))}
             onEditCategories={setCategoryEditorTarget}
+            sourceActions={{
+              ruleInput: (sourceKey) => {
+                const draft = classificationSourceMoveDraft(sourceKey);
+                return draft ? classificationRulePreviewInput(draft) : null;
+              },
+              deleteScope: classificationSourceDeleteScope,
+              move: moveClassificationSource,
+              edit: editClassificationSource,
+              remove: deleteClassificationSource,
+            }}
           />
         ) : null}
 
