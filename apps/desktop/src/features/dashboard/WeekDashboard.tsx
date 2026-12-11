@@ -1,4 +1,5 @@
 import { hoversWhileSelected, useActivityInspection } from "./ActivityInspectionContext";
+import { useStickyDuringLoad } from "./useStickyDuringLoad";
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import type { Ref } from "react";
 import { AppGlyph } from "../../components/AppGlyph";
@@ -283,6 +284,10 @@ type WeekDashboardProps = {
   readonly deviceLabelById?: ReadonlyMap<string, string>;
   readonly activityActionsEnabled?: boolean;
   readonly projectOptions?: readonly ActivityInspectorProjectOption[];
+  /** The week's project assignments are still being read (another week was just opened). */
+  readonly projectAssignmentsPending?: boolean;
+  /** Whether Project colours are available elsewhere (the Day view); used before this week has read any. */
+  readonly projectModeHint?: boolean;
   readonly projectBySegmentId?: ReadonlyMap<string, string | null>;
   readonly onSaveActivityValues?: ActivityInspectorSaveHandler;
   readonly onAssignProject?: (
@@ -377,6 +382,8 @@ export function WeekDashboard({
   deviceLabelById,
   activityActionsEnabled = false,
   projectOptions = EMPTY_ACTIVITY_INSPECTOR_PROJECT_OPTIONS,
+  projectAssignmentsPending = false,
+  projectModeHint = false,
   projectBySegmentId = EMPTY_PROJECT_BY_SEGMENT_ID,
   colorMode: controlledColorMode,
   onColorModeChange,
@@ -400,8 +407,13 @@ export function WeekDashboard({
   const sideOpen = controlledSideOpen ?? localSideOpen;
   const toggleSide = onToggleSide ?? (() => setLocalSideOpen((open) => !open));
   const [localColorMode, setLocalColorMode] = useState<WeekDashboardColorMode>("category");
-  const projectModeAvailable = projectOptions.some(project => project.id !== null)
+  const projectModeReady = projectOptions.some(project => project.id !== null)
     && (projectAssignments.length > 0 || projectWindowAssignments.length > 0);
+  // While another week's assignments are read, keep the Project option (and a
+  // Project view already chosen) instead of removing it for a moment, which
+  // shifted the whole control row and flipped the colours to Category and back.
+  const heldProjectMode = useStickyDuringLoad<boolean | null>(projectAssignmentsPending ? null : projectModeReady, projectAssignmentsPending);
+  const projectModeAvailable = projectAssignmentsPending ? heldProjectMode ?? projectModeHint : projectModeReady;
   const selectedColorMode = controlledColorMode ?? localColorMode;
   const colorMode = selectedColorMode === "project" && !projectModeAvailable ? "category" : selectedColorMode;
   const setColorMode = onColorModeChange ?? setLocalColorMode;

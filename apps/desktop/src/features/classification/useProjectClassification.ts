@@ -111,6 +111,8 @@ export interface UseProjectClassificationResult {
   readonly insightAssignments: ProjectAssignmentRecord[];
   /** Fixed-window AI assignments across the whole Trends insight window. */
   readonly insightWindowAssignments: ProjectWindowAssignmentRecord[];
+  /** "start:end" of the insight window the assignments above belong to; null before any read. */
+  readonly insightAssignmentsRangeKey: string | null;
   readonly projectColorBySegment: Map<string, string>;
   readonly projectLegend: ProjectLegendEntry[];
   readonly projectModeAvailable: boolean;
@@ -186,6 +188,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
   const [windowAssignments, setWindowAssignments] = useState<ProjectWindowAssignmentRecord[]>([]);
   const [insightAssignments, setInsightAssignments] = useState<ProjectAssignmentRecord[]>([]);
   const [insightWindowAssignments, setInsightWindowAssignments] = useState<ProjectWindowAssignmentRecord[]>([]);
+  const [insightAssignmentsRangeKey, setInsightAssignmentsRangeKey] = useState<string | null>(null);
   const [passRuns, setPassRuns] = useState<ProjectPassRun[]>([]);
   const [lastSuccessfulPassAtMs, setLastSuccessfulPassAtMs] = useState<number | null>(null);
   const [aiReviewEvents, setAiReviewEvents] = useState<AiReviewEvent[]>([]);
@@ -285,6 +288,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
       if (isCurrentRequest()) {
         setInsightAssignments([]);
         setInsightWindowAssignments([]);
+        setInsightAssignmentsRangeKey(null);
       }
       return;
     }
@@ -301,11 +305,13 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
       if (isCurrentRequest()) {
         setInsightAssignments(nextAssignments ?? []);
         setInsightWindowAssignments(nextWindowAssignments ?? []);
+        setInsightAssignmentsRangeKey(insightRangeStart + ":" + insightRangeEnd);
       }
     } catch {
       if (isCurrentRequest()) {
         setInsightAssignments([]);
         setInsightWindowAssignments([]);
+        setInsightAssignmentsRangeKey(insightRangeStart + ":" + insightRangeEnd);
       }
     }
   }, [tracker, insightRangeStart, insightRangeEnd]);
@@ -617,6 +623,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
     windowAssignments,
     insightAssignments,
     insightWindowAssignments,
+    insightAssignmentsRangeKey,
     projectColorBySegment: projectColorBySegmentMap,
     projectLegend,
     projectModeAvailable,

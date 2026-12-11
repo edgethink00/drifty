@@ -9597,8 +9597,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Preserve the fixed 3-minute decisions as virtual activity slices. Legacy
   // segment rows remain as fallback for days that have not been re-analyzed yet,
   // and manual segment assignments override every overlapping AI slice.
-  const insightProjectProjection = useMemo(
+  // The insight window moved but its project assignments are still being read.
+  const insightAssignmentsPending = projectClassification.insightAssignmentsRangeKey !== insightRange.start + ":" + insightRange.end;
+  const freshInsightProjectProjection = useMemo(
     () => {
+      if (insightAssignmentsPending) return null;
       // The Project chart is unavailable without an assignment. Skip building
       // unassigned slices until a range has a saved project decision.
       if (!projectClassification.insightAssignments.length && !projectClassification.insightWindowAssignments.length) return null;
@@ -9608,8 +9611,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         projectClassification.insightAssignments,
       );
     },
-    [activeInsightSegments, projectClassification.insightAssignments, projectClassification.insightWindowAssignments],
+    [activeInsightSegments, insightAssignmentsPending, projectClassification.insightAssignments, projectClassification.insightWindowAssignments],
   );
+  // While the new window's assignments are read, the Project lens keeps the
+  // window it last drew (like the Day view keeps its last day) and swaps once
+  // they land. Dropping it instead removed the Project tab for a moment, which
+  // shifted the control row and flipped the chart to Category and back.
+  const insightProjectProjection = useStickyDuringLoad(freshInsightProjectProjection, insightAssignmentsPending);
   const insightProjectBySegmentId = insightProjectProjection?.projectBySegmentId;
   const insightProjectSegments = insightProjectProjection?.segments ?? EMPTY_ACTIVITY_SEGMENTS;
   const weeklyProjectChart = useMemo(() => {
