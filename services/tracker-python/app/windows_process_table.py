@@ -130,10 +130,8 @@ def _script_host_process_table(deadline: float, *, pid: int | None = None) -> di
             result = subprocess.run(
                 [str(host), "//Nologo", "//U", "//B", str(script)]
                 + ([str(pid)] if pid is not None else []),
-                capture_output=True,
-                text=True,
-                encoding="utf-16le",
-                errors="strict",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
                 timeout=remaining,
                 check=False,
                 creationflags=_no_window_flag(),
@@ -175,12 +173,17 @@ def _powershell_process_table(deadline: float, *, pid: int | None = None) -> dic
 
 
 def _parse_process_table(result: subprocess.CompletedProcess) -> dict | None:
-    if result.returncode != 0 or not result.stdout.strip():
+    if result.returncode != 0:
         return None
 
     try:
-        payload = json.loads(result.stdout.lstrip("\ufeff"))
-    except json.JSONDecodeError:
+        stdout = result.stdout
+        # Decode cscript's stdout here so a malformed stream cannot raise in
+        # subprocess's Windows pipe-reader thread.
+        if isinstance(stdout, bytes):
+            stdout = stdout.decode("utf-16le")
+        payload = json.loads(stdout.lstrip("\ufeff"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
         return None
     # A single process serializes as an object rather than a list.
     if isinstance(payload, dict):

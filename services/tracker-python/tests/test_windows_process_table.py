@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -93,10 +94,11 @@ class WindowsProcessTableTests(unittest.TestCase):
 
         command = 'tracker.exe --db C:\\한글 😀\\"qa"\tline\nend.sqlite3'
         payload = '\ufeff' + json.dumps([{"ProcessId":1234,"CommandLine":command}], ensure_ascii=False)
-        with patch.object(wpt.subprocess, "run", return_value=_completed(payload)) as run:
+        result = subprocess.CompletedProcess(args=[], returncode=0, stdout=payload.encode("utf-16le"))
+        with patch.object(wpt.subprocess, "run", return_value=result) as run:
             self.assertEqual(wpt.windows_process_table(), {1234: command})
-        self.assertEqual(run.call_args.kwargs["encoding"], "utf-16le")
-        self.assertEqual(run.call_args.kwargs["errors"], "strict")
+        self.assertNotIn("encoding", run.call_args.kwargs)
+        self.assertNotIn("text", run.call_args.kwargs)
 
     def test_query_script_is_private_static_and_cleaned_up(self) -> None:
         script_path = None
@@ -128,6 +130,40 @@ class WindowsProcessTableTests(unittest.TestCase):
         ]) as run:
             self.assertEqual(wpt.windows_process_table(), {})
         self.assertEqual(run.call_count, 2)
+
+    def test_native_query_ignores_non_utf16_diagnostics_on_stderr(self) -> None:
+        run = subprocess.run
+        payload = '[{"ProcessId":7,"CommandLine":"owned.exe"}]'.encode("utf-16le")
+        child = f"import sys; sys.stdout.buffer.write({payload!r}); sys.stderr.buffer.write(b'warning\\n!')"
+
+        def query(args, **kwargs):
+            self.assertNotEqual(args[0], "powershell")
+            return run([sys.executable, "-c", child], **kwargs)
+
+        with patch.object(wpt.subprocess, "run", side_effect=query) as helper, patch.object(
+            threading, "excepthook"
+        ) as thread_error:
+            self.assertEqual(wpt.windows_process_table(), {7: "owned.exe"})
+        helper.assert_called_once()
+        thread_error.assert_not_called()
+
+    def test_truncated_utf16_snapshot_falls_back_without_caching(self) -> None:
+        run = subprocess.run
+        payload = '[]'.encode("utf-16le") + b'\n'
+        child = f"import sys; sys.stdout.buffer.write({payload!r})"
+
+        def query(args, **kwargs):
+            if args[0] == "powershell":
+                return _completed("", returncode=1)
+            return run([sys.executable, "-c", child], **kwargs)
+
+        with patch.object(wpt.subprocess, "run", side_effect=query) as helper, patch.object(
+            threading, "excepthook"
+        ) as thread_error:
+            self.assertIsNone(wpt.windows_process_table())
+        self.assertEqual(helper.call_count, 2)
+        thread_error.assert_not_called()
+        self.assertIsNone(wpt._cached_table)
 
     def test_fallback_shares_remaining_stop_deadline(self) -> None:
         clock = [10.0]
