@@ -9,6 +9,7 @@ are running" and "the process list could not be read".
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import threading
@@ -26,8 +27,8 @@ from app import platform_locks  # noqa: E402
 from app import windows_process_table as wpt  # noqa: E402
 
 
-def _completed(stdout: str, returncode: int = 0) -> subprocess.CompletedProcess:
-    return subprocess.CompletedProcess(args=[], returncode=returncode, stdout=stdout, stderr="")
+def _completed(stdout: str, returncode: int = 0, *, encoding: str = "utf-16le") -> subprocess.CompletedProcess:
+    return subprocess.CompletedProcess(args=[], returncode=returncode, stdout=stdout.encode(encoding))
 
 
 class WindowsProcessTableTests(unittest.TestCase):
@@ -90,8 +91,6 @@ class WindowsProcessTableTests(unittest.TestCase):
         self.assertLessEqual(run.call_args.kwargs["timeout"], 20)
 
     def test_native_query_preserves_unicode_quotes_and_control_characters(self) -> None:
-        import json
-
         command = 'tracker.exe --db C:\\한글 😀\\"qa"\tline\nend.sqlite3'
         payload = '\ufeff' + json.dumps([{"ProcessId":1234,"CommandLine":command}], ensure_ascii=False)
         result = subprocess.CompletedProcess(args=[], returncode=0, stdout=payload.encode("utf-16le"))
@@ -118,15 +117,45 @@ class WindowsProcessTableTests(unittest.TestCase):
     def test_disabled_script_host_falls_back_without_changing_policy(self) -> None:
         with patch.object(wpt.subprocess, "run", side_effect=[
             _completed("Windows Script Host access is disabled", returncode=1),
-            _completed('[{"ProcessId":7,"CommandLine":"owned.exe"}]'),
+            _completed('[{"ProcessId":7,"CommandLine":"owned.exe"}]', encoding="utf-8"),
         ]) as run:
             self.assertEqual(wpt.windows_process_table(), {7: "owned.exe"})
         self.assertEqual(run.call_args_list[1].args[0][0], "powershell")
         self.assertNotIn("//S", run.call_args_list[0].args[0])
 
+    def test_fallback_preserves_unicode_command_lines(self) -> None:
+        command = 'tracker.exe --db "C:\한글 日本語 🚀\tracker.sqlite3"'
+        payload = json.dumps({"ProcessId": 7, "CommandLine": command}, ensure_ascii=False).encode("utf-8")
+        result = subprocess.CompletedProcess(args=[], returncode=0, stdout=payload)
+        with patch.object(wpt, "_script_host_process_table", return_value=None), patch.object(
+            wpt.subprocess, "run", return_value=result
+        ) as run:
+            self.assertEqual(wpt.windows_process_command(7), command)
+            self.assertEqual(wpt.windows_process_table(), {7: command})
+        for call in run.call_args_list:
+            self.assertIn("[Console]::OutputEncoding", call.args[0][-1])
+            self.assertNotIn("text", call.kwargs)
+            self.assertNotIn("encoding", call.kwargs)
+        self.assertIn("-Filter 'ProcessId = 7'", run.call_args_list[0].args[0][-1])
+
+    def test_fallback_rejects_invalid_utf8_instead_of_caching_a_damaged_path(self) -> None:
+        run = subprocess.run
+        payload = b'[{"ProcessId":7,"CommandLine":"invalid\xff.exe"}]'
+        child = f"import sys; sys.stdout.buffer.write({payload!r})"
+
+        def query(args, **kwargs):
+            self.assertEqual(args[0], "powershell")
+            return run([sys.executable, "-c", child], **kwargs)
+
+        with patch.object(wpt, "_script_host_process_table", return_value=None), patch.object(
+            wpt.subprocess, "run", side_effect=query
+        ):
+            self.assertIsNone(wpt.windows_process_table())
+        self.assertIsNone(wpt._cached_table)
+
     def test_invalid_native_output_falls_back(self) -> None:
         with patch.object(wpt.subprocess, "run", side_effect=[
-            _completed("not json"), _completed("[]"),
+            _completed("not json"), _completed("[]", encoding="utf-8"),
         ]) as run:
             self.assertEqual(wpt.windows_process_table(), {})
         self.assertEqual(run.call_count, 2)
@@ -174,7 +203,7 @@ class WindowsProcessTableTests(unittest.TestCase):
                 clock[0] = 11.25
                 raise OSError("script host unavailable")
             self.assertEqual(kwargs["timeout"], 1.75)
-            return _completed("[]")
+            return _completed("[]", encoding="utf-8")
 
         with patch.object(wpt.time, "monotonic", side_effect=lambda: clock[0]), patch.object(
             wpt.subprocess, "run", side_effect=query
@@ -277,7 +306,7 @@ class WindowsProcessTableTests(unittest.TestCase):
                 return _completed("disabled", returncode=1)
             self.assertIn("-Filter 'ProcessId = 501'", args[-1])
             self.assertEqual(kwargs["timeout"], 1.75)
-            return _completed('[{"ProcessId":501,"CommandLine":"owned.exe"}]')
+            return _completed('[{"ProcessId":501,"CommandLine":"owned.exe"}]', encoding="utf-8")
 
         with patch.object(wpt.time, "monotonic", side_effect=lambda: clock[0]), patch.object(
             wpt.subprocess, "run", side_effect=query
