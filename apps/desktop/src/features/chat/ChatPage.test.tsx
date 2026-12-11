@@ -93,7 +93,7 @@ describe("Chat page", () => {
     expect(screen.queryByText("retried")).toBeNull();
   });
 
-  it("keeps completed and running temporary turns through verified renewal, but clears on revocation", async () => {
+  it("keeps memory turns through verified renewal and revocation", async () => {
     vi.useFakeTimers();
     const lease = "11111111-1111-4111-8111-111111111111";
     const { client: baseClient, pending, cancel } = fakeClient();
@@ -124,10 +124,10 @@ describe("Chat page", () => {
         pending[1].finish({ code: 0, cancelled: false, stderrTail: "" });
       });
       expect(screen.getByText("PRIVATE_SECOND_ANSWER")).toBeTruthy();
-      expect(JSON.stringify(window.localStorage)).not.toContain("PRIVATE_");
       act(() => context.invalidate());
-      expect(screen.queryByText("PRIVATE_FIRST_ANSWER")).toBeNull();
-      expect(screen.queryByText("PRIVATE_SECOND_ANSWER")).toBeNull();
+      expect(screen.getByText("PRIVATE_FIRST_ANSWER")).toBeTruthy();
+      expect(screen.getByText("PRIVATE_SECOND_ANSWER")).toBeTruthy();
+      expect(JSON.stringify(window.localStorage)).toContain("PRIVATE_SECOND_ANSWER");
     } finally {
       cleanup(); context.dispose(); vi.clearAllTimers(); vi.useRealTimers();
     }
@@ -165,20 +165,21 @@ describe("Chat page", () => {
       });
       fireEvent.click(await screen.findByRole("button", { name: /TextEdit ·/ }));
       await screen.findByText("PRIVATE_PENDING_REVIEW");
-      expect(JSON.stringify(window.localStorage)).not.toContain("PRIVATE_");
       enabled = false;
       act(() => context.invalidate());
       await waitFor(() => expect(screen.queryByRole("button", { name: "Pick up where I left off" })).toBeNull());
-      expect(screen.queryByText("PRIVATE_RESUME_ANSWER")).toBeNull();
+      expect(screen.getByText("PRIVATE_RESUME_ANSWER")).toBeTruthy();
+      expect(JSON.stringify(window.localStorage)).toContain("PRIVATE_RESUME_ANSWER");
     }
     expect(cloudInvoke.mock.calls.some((call) => JSON.stringify(call).includes('"action":"record"'))).toBe(false);
     context.dispose();
   });
 
-  it("uses the native memory capability without saving or recording the conversation", async () => {
+  it("saves a memory conversation on this computer without sharing it, also after memory turns off", async () => {
     const { client: baseClient, pending } = fakeClient();
     const endMemory = vi.fn(async () => {});
-    const client = { ...baseClient, beginMemory: async () => "memory-session", endMemory };
+    let memoryOn = true;
+    const client = { ...baseClient, beginMemory: async () => memoryOn ? "memory-session" : null, endMemory };
     const cloudInvoke = vi.fn(async () => ({ status: 200, data: { ok: true } }));
     window.localStorage.setItem(CHAT_IMPROVEMENT_PREFERENCE_STORAGE_KEY, "1");
     render(<LocalizationTestProvider language="en"><ChatPage client={client} cloudInvoke={cloudInvoke} /></LocalizationTestProvider>);
@@ -193,11 +194,25 @@ describe("Chat page", () => {
     });
     expect(await screen.findByText("PRIVATE_ATLAS_ANSWER")).toBeTruthy();
     expect(endMemory).toHaveBeenCalledWith("memory-session");
-    expect(JSON.stringify(window.localStorage)).not.toContain("PRIVATE_ATLAS");
+    await waitFor(() => expect(JSON.stringify(window.localStorage)).toContain("PRIVATE_ATLAS_ANSWER"));
+    // A follow-up without a memory session keeps the saved memory turn and is not shared either.
+    memoryOn = false;
+    fireEvent.change(input, { target: { value: "PRIVATE_FOLLOWUP" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[1].request.memorySession ?? null).toBeNull();
+    await act(async () => {
+      pending[1].onLine(message("answer", "PRIVATE_FOLLOWUP_ANSWER"));
+      pending[1].finish({ code: 0, cancelled: false, stderrTail: "" });
+    });
+    expect(await screen.findByText("PRIVATE_FOLLOWUP_ANSWER")).toBeTruthy();
+    expect(screen.getByText("PRIVATE_ATLAS_ANSWER")).toBeTruthy();
+    await waitFor(() => expect(JSON.stringify(window.localStorage)).toContain("PRIVATE_FOLLOWUP_ANSWER"));
+    expect(JSON.stringify(window.localStorage)).toContain("PRIVATE_ATLAS_ANSWER");
     expect(cloudInvoke.mock.calls.some((call) => JSON.stringify(call).includes('"action":"record"'))).toBe(false);
   });
 
-  it.each([false, true])("keeps forgetting feedback after clearing the temporary conversation (failure=%s)", async (fail) => {
+  it.each([false, true])("keeps the answer and forgetting feedback after forgetting a source (failure=%s)", async (fail) => {
     const { client: baseClient, pending } = fakeClient();
     const id = "22222222-2222-4222-8222-222222222222";
     const lease = "11111111-1111-4111-8111-111111111111";
@@ -225,7 +240,7 @@ describe("Chat page", () => {
     fireEvent.click(screen.getByRole("button", {name:"Forget this source’s memories"}));
     fireEvent.click(screen.getByRole("button", {name:"Forget this source"}));
     await screen.findByText(fail ? /Could not confirm forgetting/ : /Memories from this source were forgotten/);
-    expect(screen.queryByText("PRIVATE_ANSWER")).toBeNull();
+    expect(screen.getByText("PRIVATE_ANSWER")).toBeTruthy();
     expect(screen.queryByText("PRIVATE_SOURCE")).toBeNull();
     expect(invoke).toHaveBeenCalledWith("memory_forget_source", {recordId:id,leaseId:lease});
     expect(invoke.mock.calls.some(([name])=>name === "screen_context_delete_evidence")).toBe(false);
@@ -289,8 +304,9 @@ describe("Chat page", () => {
     });
     expect(cancel).toHaveBeenCalledWith(pending[0].request.requestId);
     expect(screen.queryByText("PRIVATE_LATE_ANSWER")).toBeNull();
-    expect(screen.queryByText("PRIVATE_QUESTION")).toBeNull();
-    expect(JSON.stringify(window.localStorage)).not.toContain("PRIVATE_");
+    expect(screen.getByText("PRIVATE_QUESTION")).toBeTruthy();
+    await waitFor(() => expect(window.localStorage.getItem("drifty.chat.conversations.v1")).toContain('"status":"cancelled"'));
+    expect(JSON.stringify(window.localStorage)).not.toContain("PRIVATE_LATE_ANSWER");
   });
 
   it("answers from the agent's stream, offers its follow-ups and keeps the chat on this computer", async () => {
