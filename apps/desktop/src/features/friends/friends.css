@@ -297,6 +297,29 @@ button.fr-row__main:focus-visible { outline: 2px solid var(--focus-ring); outlin
 
 /* ---------- Narrow windows ---------- */
 /* ---------- Settings › Account › Friends ---------- */
+.fr-settings__row { align-items: flex-start; }
+.fr-settings__row > .lbl { display: block; padding-top: 6px; }
+.fr-idfield { display: grid; justify-items: end; gap: 4px; }
+.fr-idfield__box { display: flex; align-items: center; gap: 2px; width: 15rem; height: 2.125rem; padding: 0 4px 0 10px; border: 1px solid var(--field-line); border-radius: var(--radius-sm); background: var(--field-bg); color: var(--text); transition: border-color var(--transition-fast), box-shadow var(--transition-fast); }
+.fr-idfield__box:focus-within { border-color: var(--field-focus-border); box-shadow: var(--field-focus-shadow); }
+.fr-idfield__box.is-error { border-color: color-mix(in srgb, var(--warn) 60%, var(--field-line)); }
+.fr-idfield__at { color: var(--text-soft); font-size: var(--type-input-size); }
+.fr-idfield__box input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--type-input-size); font-weight: 500; outline: none; }
+.fr-idfield__copy,
+.fr-idfield__save { display: inline-grid; flex: none; place-items: center; height: 1.625rem; border: 0; border-radius: var(--radius-xs); background: transparent; cursor: pointer; }
+.fr-idfield__copy { width: 1.625rem; padding: 0; color: var(--text-soft); }
+.fr-idfield__copy:hover { background: var(--bg-2); color: var(--text); }
+.fr-idfield__save { padding: 0 10px; background: var(--text); color: var(--surface); font-size: var(--text-xs); font-weight: 600; }
+.fr-idfield__save:disabled { opacity: 0.5; cursor: default; }
+.fr-idfield__copy:focus-visible,
+.fr-idfield__save:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.fr-idfield__msg { max-width: 15rem; color: var(--text-soft); font-size: var(--text-xs); line-height: 1.4; text-align: right; }
+.fr-idfield__msg.is-error { color: var(--warn); }
+.fr-settings__scope { flex: 1; min-width: 0; }
+.fr-settings__scope .fr-scope { margin: 0; }
+
+/* ---------- Narrow windows ---------- */
+/* ---------- Settings › Account › Friends ---------- */
 .fr-settings__edit { display: grid; gap: 4px; min-width: 0; }
 .fr-settings__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .fr-settings__handle { margin-right: var(--space-1); color: var(--text); font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; }

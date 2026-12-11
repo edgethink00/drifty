@@ -3,6 +3,7 @@ import { Toggle } from "../../components/Toggle";
 import { useLocalization } from "../localization/LocalizationContext";
 import { RequestScopeField } from "../friends/FriendsAddFlowParts";
 import type { FriendRequestScope, FriendsAddFlow } from "../friends/friendsAddFlow";
+import { CheckIcon, CopyIcon } from "../friends/friendsIcons";
 import { normalizeFriendHandle } from "../friends/friendsModel";
 import type { FriendsPreviewScenario } from "../friends/friendsPreview";
 import { PREVIEW_TAKEN_HANDLES, previewFriendsBoard } from "../friends/friendsPreview";
@@ -22,9 +23,8 @@ export type FriendIdSettingsProps = {
 type Load = { readonly status: "loading" | "ready" | "failed"; readonly me: FriendHandle | null };
 
 /**
- * Settings › Account › Friends: the person's own ID, to copy or change, and
- * whether others may send requests by ID or email. The ID starts as the sign-in
- * email before "@"; until it is changed the row says so, because friends see it.
+ * Settings › Account › Friends: the person's ID, edited in place and copied
+ * with one press, and whether others may send requests by ID or email.
  */
 export function FriendIdSettings({ isEnabled, isSignedIn, previewScenario, addFlow = "a", client }: FriendIdSettingsProps) {
   const { t, effectiveLanguage } = useLocalization();
@@ -34,6 +34,7 @@ export function FriendIdSettings({ isEnabled, isSignedIn, previewScenario, addFl
     : { status: "loading", me: null }));
   const [scope, setScope] = useState<FriendRequestScope>("everyone");
   const [allowBusy, setAllowBusy] = useState(false);
+  const idInput = useId();
 
   useEffect(() => {
     if (preview || !isEnabled || !isSignedIn) return;
@@ -55,7 +56,7 @@ export function FriendIdSettings({ isEnabled, isSignedIn, previewScenario, addFl
       : await setFriendHandle(handle, client);
     if (result.kind === "done" && result.status === "ok" && result.handle) {
       const saved = result.handle;
-      setLoad((current) => ({ status: "ready", me: { handle: saved, acceptsRequests: current.me?.acceptsRequests ?? true, automatic: false } }));
+      setLoad((current) => ({ status: "ready", me: { handle: saved, acceptsRequests: current.me?.acceptsRequests ?? true } }));
     }
     return result;
   }, [client, preview]);
@@ -68,19 +69,15 @@ export function FriendIdSettings({ isEnabled, isSignedIn, previewScenario, addFl
 
   if (!preview && (!isEnabled || !isSignedIn)) return null;
   const me = load.me;
-  const allowId = "fr-settings-allow";
 
   return (
     <div className="settings-block fr-settings">
       <h3 className="settings-block__title-with-badge">{t("friends.settings.title")}<span className="status-badge status-badge--beta">{t("common.beta")}</span></h3>
-      <div className="settings-row settings-row--stacked-action">
-        <div>
-          <div className="lbl">{t("friends.dialog.myId")}</div>
-          <div className="desc">{me?.automatic ? t("friends.dialog.idAutomatic") : t("friends.settings.idDesc")}</div>
-        </div>
-        <div className="ctrl fr-settings__id">
+      <div className="settings-row fr-settings__row">
+        <label className="lbl" htmlFor={idInput}>{t("friends.settings.id")}</label>
+        <div className="ctrl">
           {load.status === "loading" ? <span className="desc">{t("friends.settings.loading")}</span>
-            : me ? <MyIdField me={me} onChange={changeHandle} /> : <span className="desc">{t("friends.dialog.idUnavailable")}</span>}
+            : me ? <FriendIdField inputId={idInput} handle={me.handle} onSave={changeHandle} /> : <span className="desc">{t("friends.dialog.idUnavailable")}</span>}
         </div>
       </div>
       {me ? (
@@ -92,7 +89,7 @@ export function FriendIdSettings({ isEnabled, isSignedIn, previewScenario, addFl
           ) : (
             <>
               <div>
-                <div className="lbl" id={allowId}>{t("friends.dialog.allowRequests")}</div>
+                <div className="lbl">{t("friends.dialog.allowRequests")}</div>
                 <div className="desc">{t("friends.dialog.allowRequestsHint")}</div>
               </div>
               <div className="ctrl">
@@ -114,36 +111,48 @@ export function FriendIdSettings({ isEnabled, isSignedIn, previewScenario, addFl
   );
 }
 
-/** The person's own ID: copy it to share, or change it in place. */
-function MyIdField({ me, onChange }: { readonly me: FriendHandle; readonly onChange: (input: string) => Promise<SetFriendHandleResult> }) {
+/**
+ * The ID is the field: type over it and press Enter or Save, Escape puts it
+ * back. Unchanged, the field offers copy instead. The rules show only when an
+ * ID cannot be used.
+ */
+function FriendIdField({ inputId, handle, onSave }: {
+  readonly inputId: string;
+  readonly handle: string;
+  readonly onSave: (input: string) => Promise<SetFriendHandleResult>;
+}) {
   const { t } = useLocalization();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(handle);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ readonly text: string; readonly error: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
-  const inputId = useId();
-  const editRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const typed = draft.trim().replace(/^[@\uFF20]+/u, "").toLowerCase();
+  const dirty = typed !== handle;
+
+  useEffect(() => setDraft(handle), [handle]);
   useEffect(() => {
-    if (editing) editRef.current?.focus();
-  }, [editing]);
+    if (!copied && !(message && !message.error)) return;
+    const timer = window.setTimeout(() => { setCopied(false); setMessage((current) => (current?.error ? current : null)); }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied, message]);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (saving) return;
-    const typed = normalizeFriendHandle(draft);
-    if (!typed) return setMessage({ text: t("friends.dialog.invalid"), error: true });
+    if (saving || !dirty) return;
+    const normalized = normalizeFriendHandle(draft);
+    if (!normalized) return setMessage({ text: t("friends.dialog.invalid"), error: true });
     setSaving(true);
-    const result = await onChange(draft);
+    const result = await onSave(draft);
     setSaving(false);
     if (result.kind === "failed") return setMessage({ text: t("friends.dialog.idFailed"), error: true });
     switch (result.status) {
       case "ok":
-        setEditing(false);
-        setMessage({ text: t("friends.dialog.idSaved", { handle: result.handle ?? typed }), error: false });
+        setMessage({ text: t("friends.settings.saved"), error: false });
+        inputRef.current?.blur();
         return;
       case "taken":
-        return setMessage({ text: t("friends.dialog.idTaken", { handle: typed }), error: true });
+        return setMessage({ text: t("friends.dialog.idTaken", { handle: normalized }), error: true });
       case "reserved":
         return setMessage({ text: t("friends.dialog.idReserved"), error: true });
       case "invalid":
@@ -151,50 +160,49 @@ function MyIdField({ me, onChange }: { readonly me: FriendHandle; readonly onCha
     }
   };
 
-  if (editing) {
-    return (
-      <form className="fr-settings__edit" onSubmit={(event) => void save(event)}>
-        <label className="sr-only" htmlFor={inputId}>{t("friends.dialog.newIdLabel")}</label>
-        <div className="fr-settings__line">
-          <span className="fr-field fr-field--input fr-handle-field">
-            <span aria-hidden="true">@</span>
-            <input
-              id={inputId}
-              ref={editRef}
-              value={draft}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              aria-invalid={message?.error ? true : undefined}
-              aria-describedby={inputId + "-hint"}
-              onChange={(event) => { setDraft(event.currentTarget.value); setMessage(null); }}
-            />
-          </span>
-          <button type="submit" className="settings-btn primary" disabled={saving || draft.trim() === ""} aria-busy={saving}>{t("friends.dialog.saveId")}</button>
-          <button type="button" className="settings-btn" disabled={saving} onClick={() => { setEditing(false); setMessage(null); }}>{t("friends.dialog.cancelEdit")}</button>
-        </div>
-        <p id={inputId + "-hint"} className={message?.error ? "fr-error" : "fr-hint"} role={message?.error ? "alert" : undefined}>{message?.text ?? t("friends.dialog.idRules")}</p>
-      </form>
-    );
-  }
-
   return (
-    <div className="fr-settings__edit">
-      <div className="fr-settings__line">
-        <span className="fr-settings__handle">@{me.handle}</span>
-        <button
-          type="button"
-          className="settings-btn"
-          onClick={() => {
-            if (!navigator.clipboard) return;
-            void navigator.clipboard.writeText("@" + me.handle).then(() => setCopied(true), () => undefined);
+    <form className="fr-idfield" onSubmit={(event) => void save(event)}>
+      <span className={"fr-idfield__box" + (message?.error ? " is-error" : "")}>
+        <span className="fr-idfield__at" aria-hidden="true">@</span>
+        <input
+          id={inputId}
+          ref={inputRef}
+          value={draft}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={21}
+          aria-invalid={message?.error ? true : undefined}
+          aria-describedby={message ? inputId + "-message" : undefined}
+          onChange={(event) => { setDraft(event.currentTarget.value); setMessage(null); }}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !dirty) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setDraft(handle);
+            setMessage(null);
           }}
-        >
-          {copied ? t("friends.dialog.copied") : t("friends.dialog.copy")}
-        </button>
-        <button type="button" className="settings-btn" onClick={() => { setDraft(me.handle); setEditing(true); setMessage(null); }}>{t("friends.dialog.editId")}</button>
-      </div>
-      {message ? <p className="fr-hint" role="status">{message.text}</p> : null}
-    </div>
+        />
+        {dirty ? (
+          <button type="submit" className="fr-idfield__save" disabled={saving || typed === ""} aria-busy={saving}>{t("friends.dialog.saveId")}</button>
+        ) : (
+          <button
+            type="button"
+            className="fr-idfield__copy"
+            aria-label={copied ? t("friends.dialog.copied") : t("friends.dialog.copy")}
+            title={copied ? t("friends.dialog.copied") : t("friends.dialog.copy")}
+            onClick={() => {
+              if (!navigator.clipboard) return;
+              void navigator.clipboard.writeText("@" + handle).then(() => setCopied(true), () => undefined);
+            }}
+          >
+            {copied ? <CheckIcon /> : <CopyIcon />}
+          </button>
+        )}
+      </span>
+      {message ? (
+        <span id={inputId + "-message"} className={message.error ? "fr-idfield__msg is-error" : "fr-idfield__msg"} role={message.error ? "alert" : "status"}>{message.text}</span>
+      ) : null}
+    </form>
   );
 }

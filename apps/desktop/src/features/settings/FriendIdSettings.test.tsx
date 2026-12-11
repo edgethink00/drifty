@@ -5,10 +5,10 @@ import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import { FriendIdSettings } from "./FriendIdSettings";
 import type { FriendsClient } from "../friends/friendsService";
 
-function fakeClient(handle: Record<string, unknown>) {
+function fakeClient(handle: Record<string, unknown>, setResult: Record<string, unknown> = { status: "ok", handle: "ari.k" }) {
   const rpc = vi.fn(async (name: string) => {
     if (name === "ensure_friend_handle") return { data: [handle], error: null };
-    if (name === "set_friend_handle") return { data: [{ status: "ok", handle: "ari.k" }], error: null };
+    if (name === "set_friend_handle") return { data: [setResult], error: null };
     return { data: true, error: null };
   });
   return { client: { rpc } as unknown as FriendsClient, rpc };
@@ -25,21 +25,38 @@ function renderSettings(client: FriendsClient) {
 describe("FriendIdSettings", () => {
   afterEach(cleanup);
 
-  it("says an automatic ID came from the sign-in email until it is changed", async () => {
-    const { client, rpc } = fakeClient({ handle: "ari.shin_1", accepts_requests: true, automatic: true });
+  it("shows the ID in a field that copies until it is edited, then saves on Enter", async () => {
+    const { client, rpc } = fakeClient({ handle: "ari.shin_1", accepts_requests: true });
     renderSettings(client);
-    expect(await screen.findByText("@ari.shin_1")).toBeTruthy();
-    expect(screen.getByText("Made from your sign-in email before the @. Friends see it, so change it if you like.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Change" }));
-    fireEvent.change(screen.getByLabelText("New ID"), { target: { value: "Ari.K" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Your ID is now @ari.k.")).toBeTruthy();
+    const field = await screen.findByLabelText("ID");
+    expect((field as HTMLInputElement).value).toBe("ari.shin_1");
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    fireEvent.change(field, { target: { value: "Ari.K" } });
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+    fireEvent.submit(field.closest("form") as HTMLFormElement);
+    expect(await screen.findByText("Saved")).toBeTruthy();
     expect(rpc).toHaveBeenCalledWith("set_friend_handle", { new_handle: "ari.k" });
-    expect(screen.queryByText("Made from your sign-in email before the @. Friends see it, so change it if you like.")).toBeNull();
+    expect((field as HTMLInputElement).value).toBe("ari.k");
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+  });
+
+  it("says why an ID cannot be used, and Escape puts the saved one back", async () => {
+    const { client } = fakeClient({ handle: "ari", accepts_requests: true }, { status: "taken", handle: null });
+    renderSettings(client);
+    const field = await screen.findByLabelText("ID");
+    fireEvent.change(field, { target: { value: "a" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "minji" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/@minji/u)).toBeTruthy();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect((field as HTMLInputElement).value).toBe("ari");
   });
 
   it("turns requests by ID or email off", async () => {
-    const { client, rpc } = fakeClient({ handle: "ari", accepts_requests: true, automatic: false });
+    const { client, rpc } = fakeClient({ handle: "ari", accepts_requests: true });
     renderSettings(client);
     fireEvent.click(await screen.findByRole("switch", { name: "Let people send friend requests to my ID or email" }));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("set_friend_requests_allowed", { allowed: false }));

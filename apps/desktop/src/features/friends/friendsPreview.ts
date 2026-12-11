@@ -76,7 +76,7 @@ function namesFor(language: DisplayLanguage): Record<PreviewName, string> {
 
 /** Every flow makes the ID from the sign-in email, untouched so far. */
 function meFor(handle: string): FriendHandle {
-  return { handle, acceptsRequests: true, automatic: true };
+  return { handle, acceptsRequests: true };
 }
 
 function week(hours: readonly number[], windowEndDay: string): FriendWeekDay[] {

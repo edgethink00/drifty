@@ -102,7 +102,7 @@ describe("useFriendsController", () => {
       add_friend_by_email: [{ status: "requested", friend_id: "r2", display_name: null }],
     });
     const view = renderHook(() => useFriendsController(options(client)));
-    await waitFor(() => expect(view.result.current.me).toEqual({ handle: "ari", acceptsRequests: true, automatic: false }));
+    await waitFor(() => expect(view.result.current.me).toEqual({ handle: "ari", acceptsRequests: true }));
     await act(async () => {
       expect(await view.result.current.addFriend("x")).toEqual({ kind: "invalid" });
       expect(await view.result.current.addFriend("  @Hana ")).toMatchObject({ kind: "done", status: "requested", target: { kind: "handle", handle: "hana" } });

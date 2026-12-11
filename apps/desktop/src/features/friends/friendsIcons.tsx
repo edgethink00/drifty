@@ -18,3 +18,4 @@ export function RefreshIcon() { return <svg {...iconProps} width="14" height="14
 export function AlertIcon() { return <svg {...iconProps} width="16" height="16"><path d="M12 4 2.8 19.5h18.4Z" /><path d="M12 10v4M12 17h.01" /></svg>; }
 export function UsersIcon() { return <svg {...iconProps} width="14" height="14"><path d="M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1" /><circle cx="9.5" cy="8" r="3.5" /><path d="M21 20v-1a4 4 0 0 0-3-3.9M15.5 4.6a3.5 3.5 0 0 1 0 6.8" /></svg>; }
 export function MailIcon() { return <svg {...iconProps} width="16" height="16"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></svg>; }
+export function CheckIcon() { return <svg {...iconProps} width="14" height="14"><path d="m5 12 5 5 9-10" /></svg>; }
