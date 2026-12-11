@@ -8956,7 +8956,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const selectedDayContext = describeRelativeDay(selectedDay, startOfDayMinutes);
   const classificationWeekRange = useMemo(() => getDashboardPeriodRange(selectedDay, "Week", startOfDayMinutes, startOfWeek), [selectedDay, startOfDayMinutes, startOfWeek]);
   const shouldBuildClassificationModels = activeTab === "classification";
-  const classificationSegments = useMemo(() => aggregateDeviceElapsedTime((
+  const freshClassificationSegments = useMemo(() => aggregateDeviceElapsedTime((
     shouldBuildClassificationModels && classificationRange === "Week"
       ? filterSegmentsForRange(historySegments, classificationWeekRange.start, classificationWeekRange.end, {
           start: Date.parse(classificationWeekRange.start),
@@ -8968,6 +8968,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       ? { start: Date.parse(classificationWeekRange.start), end: logicalDayEndExclusiveMs(classificationWeekRange.endDay, startOfDayMinutes) }
       : { start: logicalDayStartMs(selectedDay, startOfDayMinutes), end: logicalDayEndExclusiveMs(selectedDay, startOfDayMinutes) })),
   [classificationRange, classificationWeekRange.end, classificationWeekRange.endDay, classificationWeekRange.start, historySegments, segments, selectedDay, startOfDayMinutes, shouldBuildClassificationModels]);
+  // Moving to another day or week reads its records first. Until they arrive,
+  // keep the page that is on screen (its date included), as the Calendar does,
+  // instead of flashing "No category data yet" and then growing to the new day.
+  const isClassificationRangeLoading = shouldBuildClassificationModels && hasLoadedOnce && (classificationRange === "Week"
+    ? historySegmentsLoadedRange === null || !compactHistoryRangeContains(historySegmentsLoadedRange, classificationWeekRange)
+    : segmentsLoadedDay !== selectedDay);
+  const classificationSegments = useStickyDuringLoad(freshClassificationSegments, isClassificationRangeLoading);
   const classificationRuleSegments = useMemo(() => {
     if (classificationSegments.length === 0) return recordedDaySegments;
     if (recordedDaySegments.length === 0) return classificationSegments;
@@ -9189,9 +9196,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const canShiftClassificationForward = classificationRange === "Week"
     ? getDashboardPeriodRange(rawNextClassificationDay, "Week", startOfDayMinutes, startOfWeek).startDay <= todayDay
     : rawNextClassificationDay <= todayDay;
-  const classificationDateLabel = classificationRange === "Week"
+  const classificationDateLabel = useStickyDuringLoad(classificationRange === "Week"
     ? formatLocalizedDateRangeLabel(classificationWeekRange.startDay, classificationWeekRange.endDay, localization.effectiveLanguage)
-    : selectedDayLabel;
+    : selectedDayLabel, isClassificationRangeLoading);
   const isCurrentDashboardPeriod = dashPeriod === "Week"
     ? dashboardRange.startDay <= todayDay && todayDay <= dashboardRange.endDay
     : isTodaySelected;
