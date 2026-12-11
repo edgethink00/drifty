@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { MAX_MY_NOTE, type MemoryDocPoint, type MemoryWikiDoc, type MemoryWikiPage } from "../screen-context/memoryWire";
 import type { MemoryCopy } from "./memoryCopy";
 import { pageMarkdown } from "./memoryExport";
-import { citationNumbers, docEvidence, docPoints, docSegments, findEntry, linkedPageIds, linkedPages, pageEntries, pageIdsByTitle, type WikiLink } from "./memoryWikiModel";
+import { citationNumbers, docEvidence, docPoints, docSegments, findEntry, linkedPages, pageEntries, pageIdsByTitle, type WikiLink } from "./memoryWikiModel";
 import { Block, ConfirmPageDelete, Highlight, Icon, LineItem, MoreMenu, PageChip, type MemoryViewShared, type MenuItem } from "./MemoryParts";
 import { RelatedRecords } from "./MemoryRecordLinks";
 import { relatedRecords } from "./memoryRelatedRecords";
@@ -197,7 +197,7 @@ export function PageDetail({ page, pages, links, headingId, openLineId, onToggle
   // Pages the document already names in its text are not listed again at its end.
   const named = useMemo(() => new Set(doc ? docPoints(doc).flatMap((point) => docSegments(point.text, titles)
     .flatMap((segment) => segment.kind === "link" && segment.pageId ? [segment.pageId] : [])) : []), [doc, titles]);
-  const related = useMemo(() => relatedRecords(page, pages, new Set(linkedPageIds(page.id, links))), [page, pages, links]);
+  const related = useMemo(() => relatedRecords(page, pages), [page, pages]);
   const relatedIds = new Set(related.map(({ page: item }) => item.id));
   const linked = linkedPages(page.id, pages, links).filter((item) => !named.has(item.id) && !relatedIds.has(item.id));
   // A memory opened from elsewhere, such as the flow, unfolds the evidence it sits in.

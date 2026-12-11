@@ -53,7 +53,7 @@ export function RelatedRecords({ page, records, shared }: {
         {records.map((related) => (
           <li key={related.page.id}>
             <button type="button" className="work-memory-page-link" onClick={() => actions.onSelectPage(related.page.id)}>{related.page.title}</button>
-            <p className="work-memory-row__meta">{copy.relationHint(related.reason.kind, related.reason.values.join(" · "))}</p>
+            <p className="work-memory-row__meta">{copy.relationHint(related.references.join(" · "))}</p>
             <ul className="work-memory-rows">
               <li><EvidenceButton page={page} line={related.here} shared={shared} /></li>
               <li><EvidenceButton page={related.page} line={related.there} shared={shared} /></li>
