@@ -1543,6 +1543,8 @@ pub fn run() {
             #[cfg(not(drifty_screen_context_excluded))]
             commands::memory_wiki_note,
             #[cfg(not(drifty_screen_context_excluded))]
+            commands::memory_wiki_self,
+            #[cfg(not(drifty_screen_context_excluded))]
             commands::memory_export_markdown,
             #[cfg(not(drifty_screen_context_excluded))]
             commands::memory_export_clear,

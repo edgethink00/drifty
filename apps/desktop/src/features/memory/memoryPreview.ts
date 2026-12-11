@@ -21,7 +21,7 @@ import type { InstallProgress, MemoryInstaller } from "./memoryInstaller";
  * "engine-update" is memory on after an app update that pins a newer engine
  * than the one installed: the engine downloads again before memory can load.
  */
-export type MemoryPreviewState = "on" | "off" | "empty" | "many" | "setup" | "start" | "paused" | "tracking-paused" | "many-paused" | "engine-update" | "related";
+export type MemoryPreviewState = "on" | "off" | "empty" | "many" | "setup" | "start" | "paused" | "tracking-paused" | "many-paused" | "engine-update" | "related" | "self";
 
 const LEASE = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const MINUTE = 60_000;
@@ -38,6 +38,8 @@ export type PreviewPage = {
   rewrite?: { doc: PreviewDoc | null; at: number };
   /** The person's own note; the preview keeps it in the language it was written in. */
   note?: { text: string; updated: number };
+  /** Marked by the person as themselves. */
+  self?: boolean;
 };
 type PreviewSource = { id: string; app: string; observed: number; terminal?: boolean; text: string };
 /** A written note for one session of the flow, by the exact lines it was written from. */
@@ -352,7 +354,7 @@ function frame(source: PreviewSource): string | null {
 
 export function memoryPreviewState(search = typeof window === "undefined" ? "" : window.location.search): MemoryPreviewState {
   const value = new URLSearchParams(search).get("memoryPreview");
-  return value === "off" || value === "empty" || value === "many" || value === "setup" || value === "start" || value === "paused" || value === "tracking-paused" || value === "many-paused" || value === "engine-update" || value === "related" ? value : "on";
+  return value === "off" || value === "empty" || value === "many" || value === "setup" || value === "start" || value === "paused" || value === "tracking-paused" || value === "many-paused" || value === "engine-update" || value === "related" || value === "self" ? value : "on";
 }
 
 /** What "start" has done so far, kept for the tab so the reload after allowing recording keeps it. */
@@ -426,6 +428,22 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
     data.sources = []; data.notes = []; data.now = null; data.me = null;
   }
   if (reviewPages) { data.pages = reviewPages; data.sources = []; data.notes = []; data.now = null; data.me = null; }
+  if (state === "self" && data.me) {
+    // The person's own name came up as a person: on a page of its own and among About me's people.
+    const seen = started - 40 * MINUTE;
+    data.pages.push({ id: "a1000000ff01", kind: "person", title: ["Haram Yoon", "윤하람"], lines: [
+      { id: "b1000000ff01", status: "current", app: CHROME, source: null, created: seen,
+        text: ["Haram Yoon moved the Juniper release to Monday.", "윤하람이 Juniper 릴리스 일정을 월요일로 옮겼어요."] },
+      { id: "b1000000ff02", status: "current", app: TEXTEDIT, source: null, created: seen - 20 * MINUTE,
+        text: ["Haram Yoon asked Theo to check the webhook retries.", "윤하람이 Theo에게 웹훅 재시도 확인을 부탁했어요."] },
+      { id: "b1000000ff03", status: "current", app: CHROME, source: null, created: seen - 50 * MINUTE,
+        text: ["Haram Yoon wrote the staging cutover checklist.", "윤하람이 스테이징 전환 체크리스트를 작성했어요."] },
+    ] });
+    data.me.people.unshift({ text: ["[[Haram Yoon]] moves release dates and writes the cutover checklist.", "[[윤하람]]은 릴리스 일정을 조정하고 전환 체크리스트를 작성해요."],
+      lines: ["b1000000ff01", "b1000000ff03"] });
+    data.pages.find((page) => page.id === "a10000000001")?.lines.unshift({ id: "b1000000ff04", status: "current", app: CHROME, source: null, created: seen + 5 * MINUTE,
+      text: ["Haram Yoon asked Mira to sign off on the new date.", "윤하람이 Mira에게 새 일정 승인을 요청했어요."] });
+  }
   const juniper = data.pages.find((page) => page.id === "a10000000001");
   if (juniper) juniper.note = { updated: started - 2 * HOUR, text: korean
     ? "월요일 출시 전에 지원팀 FAQ 업데이트 확인하기.\nTheo에게 웹훅 모니터링 알림 기준 물어보기."
@@ -468,6 +486,7 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
   const pageView = (page: PreviewPage) => ({
     ...docView(page),
     id: page.id, title: page.title[language], kind: page.kind,
+    ...(page.self ? { self: true } : {}),
     ...(page.note ? { my_note: { text: page.note.text, updated_at_ms: page.note.updated, updated_at_utc: "" } } : {}),
     updated_at_ms: Math.max(...page.lines.map((line) => line.replaced ?? line.created)), updated_at_utc: "",
     lines: page.lines.map((line) => ({
@@ -540,7 +559,10 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
     const cited = [...page.role, ...page.owns, ...page.people].flatMap((item) => item.lines);
     if (!cited.every((id) => current.has(id))) { data.me = null; return null; }
     const point = (item: PreviewPoint) => ({ text: item.text[language], lines: item.lines });
-    return { role: page.role.map(point), owns: page.owns.map(point), people: page.people.map(point), line_ids: [...new Set(cited)].sort(),
+    // As in the engine, the person is never listed among the people they work with.
+    const own = data.pages.filter((item) => item.self).map((item) => item.title[language]);
+    const people = page.people.filter((item) => !own.some((title) => names(title, item.text[language].replace(/\[\[|\]\]/g, ""))));
+    return { role: page.role.map(point), owns: page.owns.map(point), people: people.map(point), line_ids: [...new Set(cited)].sort(),
       compiled_at_ms: page.compiled, compiled_at_utc: "" };
   };
   const invoke = async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
@@ -590,6 +612,12 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
         const page = data.pages.find((item) => item.id === args?.pageId);
         const text = String(args?.text ?? "").trim();
         if (page) page.note = text ? { text, updated: clock() } : undefined;
+        value = { saved: Boolean(page) };
+        break;
+      }
+      case "memory_wiki_self": {
+        const page = data.pages.find((item) => item.id === args?.pageId && item.kind === "person");
+        if (page) page.self = args?.mine === true;
         value = { saved: Boolean(page) };
         break;
       }

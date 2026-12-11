@@ -17,6 +17,7 @@ import { Highlight, Icon, TodayLabel, TodayMark, useTimeFormat, type IconName, t
 import { PageDetail } from "./MemoryPageDetail";
 import { SearchRecords } from "./MemoryRecordLinks";
 import { matchingRecords } from "./memoryRelatedRecords";
+import { meAsMe, pagesAsMe, selfSuggestions, selfViewFromLocation, withoutSelf } from "./memorySelf";
 import { SessionBody, SessionHead, sessionRange } from "./MemorySessionDetail";
 import { NOW_ID, NowDetail, nowLead } from "./MemoryNowDetail";
 import { ME_ID, MeDetail } from "./MemoryMeDetail";
@@ -29,6 +30,7 @@ import type { MemoryInstaller } from "./memoryInstaller";
 import "./work-memory-page.css";
 
 const VIEW_KEY = "drifty.memory.view";
+const NOT_ME_KEY = "drifty.memory.notMe";
 const RAIL_WIDTH_KEY = "drifty.memory.railWidth";
 /**
  * The rail's width in rem, kept per computer. It never folds away: the rail
@@ -161,21 +163,31 @@ function SessionList({ days, nowEntry, selectedId, onSelect, copy, now, query }:
 }
 
 /** Pages in the rail by kind; a dot marks the ones changed today. "About me", when written, leads them. */
-function PageList({ pages, meEntry, selectedId, onSelect, copy, now, query }: {
+function PageList({ pages, meEntry, ownPages = [], selectedId, onSelect, copy, now, query }: {
   readonly pages: readonly MemoryWikiPage[]; readonly meEntry: boolean; readonly selectedId: string | null; readonly onSelect: (id: string) => void;
+  /** The person's own pages, listed with About me. */
+  readonly ownPages?: readonly MemoryWikiPage[];
   readonly copy: MemoryCopy; readonly now: Date; readonly query: string;
 }) {
-  if (pages.length === 0) return <p className="work-memory-quiet work-memory-rail__empty">{copy.noMatch}</p>;
+  if (pages.length === 0 && ownPages.length === 0) return <p className="work-memory-quiet work-memory-rail__empty">{copy.noMatch}</p>;
   return (
     <>
-      {meEntry ? (
+      {meEntry || ownPages.length > 0 ? (
         <section className="work-memory-rail__group" aria-label={copy.meTitle}>
           <ul>
-            <li>
+            {meEntry ? <li>
               <button type="button" className="work-memory-rail-page is-me" aria-current={selectedId === ME_ID ? "page" : undefined} onClick={() => onSelect(ME_ID)}>
                 <span className="work-memory-rail-page__name">{copy.meTitle}</span>
               </button>
-            </li>
+            </li> : null}
+            {ownPages.map((item) => (
+              <li key={item.id}>
+                <button type="button" className="work-memory-rail-page" aria-current={item.id === selectedId ? "page" : undefined} onClick={() => onSelect(item.id)}>
+                  <span className="work-memory-rail-page__name"><Highlight text={item.title} query={query} /></span>
+                  <span className="work-memory-self-tag">{copy.self.tag}</span>
+                </button>
+              </li>
+            ))}
           </ul>
         </section>
       ) : null}
@@ -340,10 +352,21 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
   const visiblePages = held ?? shownWiki?.pages ?? null;
   const notes = useMemo(() => shownWiki?.notes ?? [], [shownWiki]);
   const currentStatus = status && client.canDisplay(status.generation) ? status.value : null;
-  const ordered = useMemo(() => orderPages(visiblePages ?? []), [visiblePages]);
+  const selfView = useMemo(() => selfViewFromLocation(), []);
+  const sorted = useMemo(() => orderPages(visiblePages ?? []), [visiblePages]);
+  const selfTitles = useMemo(() => sorted.filter((item) => item.isSelf).map((item) => item.title), [sorted]);
+  const ordered = useMemo(() => selfView === "rename" ? pagesAsMe(sorted, copy.self.label) : sorted, [sorted, selfView, copy]);
+  const ownPages = useMemo(() => ordered.filter((item) => item.isSelf), [ordered]);
+  const [notMe, setNotMe] = useState<ReadonlySet<string>>(() => {
+    try { return new Set(JSON.parse(window.localStorage.getItem(NOT_ME_KEY) ?? "[]") as string[]); } catch { return new Set(); }
+  });
+  const graphPages = useMemo(() => selfView === "merge" ? ordered.filter((item) => !item.isSelf) : ordered, [ordered, selfView]);
   const legacyGraph = graphPreview === "before";
   const links = useMemo(() => wikiLinks(ordered, legacyGraph ? "all" : "unique"), [ordered, legacyGraph]);
+  const graphLinks = useMemo(() => graphPages === ordered ? links : wikiLinks(graphPages, legacyGraph ? "all" : "unique"), [graphPages, ordered, links, legacyGraph]);
   const filtered = useMemo(() => ordered.filter((page) => pageMatches(page, query)), [ordered, query]);
+  // Kept with About me in the rail ("page"), inside About me ("merge"), or among people as "me" ("rename").
+  const railPages = useMemo(() => selfView === "rename" ? filtered : filtered.filter((item) => !item.isSelf), [filtered, selfView]);
   const matches = useMemo(() => view !== "graph" && !managing ? matchingRecords(ordered, query) : [], [ordered, query, view, managing]);
   const days = useMemo(() => flowDays(ordered, notes), [ordered, notes]);
   const shownDays = useMemo(() => filterFlow(days, query), [days, query]);
@@ -357,7 +380,12 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
   const flowTrail = flowKey && trail.session === flowKey ? trail : null;
   const flowPage = flowTrail && flowTrail.at >= 0 ? ordered.find((item) => item.id === flowTrail.ids[flowTrail.at]) ?? null : null;
   // Pages open on "about me" when there is one, as the flow opens on "now"; a search shows only pages.
-  const meDoc = shownWiki?.me ?? null;
+  const meWritten = shownWiki?.me ?? null;
+  const meDoc = useMemo(() => {
+    const me = withoutSelf(meWritten, selfTitles);
+    return selfView === "rename" ? meAsMe(me, selfTitles, copy.self.label) : me;
+  }, [meWritten, selfTitles, selfView, copy]);
+  const suggestions = useMemo(() => selfSuggestions(sorted, meWritten, notMe), [sorted, meWritten, notMe]);
   const meShown = meDoc !== null && query === "";
   const meSelected = meShown && (selectedId === ME_ID || selectedId === null);
   // The page opened stays open while a search narrows the list, unless the search leaves it out.
@@ -444,6 +472,11 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
       void mutate(() => client.mutate("memory_wiki_note", { pageId: owner.id, text: trimmed }, decodeNoteSaved, () => {}), next,
         trimmed ? copy.myNoteSaved : copy.myNoteCleared);
     },
+    onMarkSelf: (owner, mine) => {
+      const next = ordered.map((item) => item.id === owner.id ? { ...item, isSelf: mine } : item);
+      void mutate(() => client.mutate("memory_wiki_self", { pageId: owner.id, mine }, decodeNoteSaved, () => {}), next,
+        mine ? copy.self.marked : copy.self.unmarked);
+    },
     onDeletePage: (owner) => {
       setOpenLineId(null);
       void mutate(() => client.mutate("memory_wiki_delete", { pageId: owner.id }, decodeWikiDeleted, () => {}), ordered.filter((item) => item.id !== owner.id), copy.pageDeleted);
@@ -501,11 +534,17 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
       </div>
     </article>;
   } else if (view === "graph") {
-    body = <MemoryGraphView legacy={legacyGraph} grouped={graphPreview !== "overview"} pages={ordered} links={links} selectedId={graphPage?.id ?? null} onSelect={selectPage} reserve={reserve} headingId={headingId} shared={shared} />;
+    body = <MemoryGraphView legacy={legacyGraph} grouped={graphPreview !== "overview"} pages={graphPages} links={graphLinks} selectedId={graphPage?.id ?? null} onSelect={selectPage} reserve={reserve} headingId={headingId} shared={shared} />;
   } else if (view === "pages" && meSelected && meDoc) {
     body = <article key={ME_ID} className="work-memory-main__scroll" aria-labelledby={headingId} aria-busy={busy}>
       <MeDetail page={meDoc} pages={ordered} headingId={headingId} shared={shared}
-        onOpenPage={(pageId, lineId) => openPage(pageId, lineId)} onLink={(pageId) => openPage(pageId)} />
+        onOpenPage={(pageId, lineId) => openPage(pageId, lineId)} onLink={(pageId) => openPage(pageId)}
+        suggestions={suggestions} ownPages={selfView === "merge" ? ownPages : []}
+        onDismiss={(items) => {
+          const next = new Set([...notMe, ...items.map((item) => item.id)]);
+          setNotMe(next);
+          try { window.localStorage.setItem(NOT_ME_KEY, JSON.stringify([...next])); } catch { /* asked again next time */ }
+        }} />
     </article>;
   } else if (view === "pages") {
     body = page
@@ -564,7 +603,7 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
             {!hasPages ? null : view === "flow"
               ? <SessionList days={shownDays} nowEntry={nowShown && nowDoc ? nowLead(nowDoc) : null} selectedId={managing || showingMatches ? null : flowKey} copy={copy} now={now} query={query}
                 onSelect={(id) => { setSessionId(id); setManaging(false); if (showingMatches) setQuery(""); if (id === flowKey) setTrail((current) => ({ ...current, at: -1, lineId: null })); }} />
-              : <PageList pages={filtered} meEntry={view === "pages" && meShown}
+              : <PageList pages={railPages} meEntry={view === "pages" && meShown} ownPages={view === "pages" && selfView === "page" ? ownPages.filter((item) => pageMatches(item, query)) : []}
                 selectedId={managing || showingMatches ? null : view === "pages" ? (meSelected ? ME_ID : page?.id ?? null) : graphPage?.id ?? null}
                 onSelect={(id) => { if (showingMatches) openPage(id); else selectPage(id); setManaging(false); }} copy={copy} now={now} query={query} />}
           </nav>

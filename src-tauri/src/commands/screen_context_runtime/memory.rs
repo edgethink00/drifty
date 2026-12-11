@@ -1166,6 +1166,32 @@ pub async fn memory_wiki_note(
 }
 
 /// The original memory read for one source, with its text, while memory is on. Its screen
+/// Marks a person page as the person themselves, or takes the mark off. A keyless local edit.
+#[tauri::command]
+pub async fn memory_wiki_self(
+    app: AppHandle,
+    lease_id: AccountLeaseId,
+    page_id: String,
+    mine: bool,
+) -> Result<AccountReply<Value>, String> {
+    if page_id.is_empty() || page_id.len() > 64 || !page_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(MEMORY_UNAVAILABLE.into());
+    }
+    app.state::<ScreenContextAccount>()
+        .gate
+        .read(lease_id)
+        .map_err(error_code)?;
+    app.state::<ScreenContextAccount>().runtime.memory.invalidate();
+    tauri::async_runtime::spawn_blocking(move || {
+        authorized(&app, lease_id, |runtime, lease| {
+            maintenance(runtime, &app, lease, json!({"op":"wiki_self","page_id":page_id,"mine":mine}), true)
+        })
+    })
+    .await
+    .map_err(|_| MEMORY_UNAVAILABLE.to_owned())?
+}
+
+/// The original memory read for one source, with its text, while memory is on. Its screen
 /// image may already be gone (text can outlive it); a deleted or expired original is null.
 #[tauri::command]
 pub async fn memory_original(

@@ -135,6 +135,8 @@ export type MemoryWikiPage = {
   readonly doc?: MemoryWikiDoc | null;
   /** The person's own note on the page; no rewrite touches it and no model reads it. */
   readonly myNote?: MemoryMyNote | null;
+  /** The person marked this person page as themselves. */
+  readonly isSelf?: boolean;
 };
 export type MemoryMyNote = { readonly text: string; readonly updatedAt: number };
 /** One sentence of a page document and the lines it rests on. [[Title]] names another page. */
@@ -216,6 +218,7 @@ export function decodeWikiPages(raw: unknown): MemoryWikiPage[] {
       }),
       doc: decodeDoc(page.doc),
       myNote: decodeMyNote(page.my_note),
+      ...(page.self === true ? { isSelf: true } : {}),
     };
   });
 }

@@ -11,6 +11,8 @@ export type PageActions = {
   readonly onDeletePage: (page: MemoryWikiPage) => void;
   /** Sets the person's own note on a page; blank text removes it. */
   readonly onSaveNote?: (page: MemoryWikiPage, text: string) => void;
+  /** Marks a person page as the person themselves, or takes the mark off. */
+  readonly onMarkSelf?: (page: MemoryWikiPage, mine: boolean) => void;
   readonly onAsk?: (page: MemoryWikiPage) => void;
   readonly onSelectPage: (pageId: string, lineId?: string) => void;
   /** A short message in the page's notice, such as a finished copy. */

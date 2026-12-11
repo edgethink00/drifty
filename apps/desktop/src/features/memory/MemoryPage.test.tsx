@@ -52,6 +52,10 @@ function setup(enabled = true, notes: unknown[] = [], now: unknown = undefined, 
     if (command === "screen_context_bind_account") value = { mode: "local", expiresAtMs: Date.now() + 900000 };
     else if (command === "memory_get_status") value = { supported: true, preferences: { enabled, retentionHours: 24 }, status: enabled ? { active: true, wiki: { pages: current.length } } : null };
     else if (command === "memory_wiki_pages") value = { pages: current, notes, ...(now === undefined ? {} : { now }), ...(me === undefined ? {} : { me }) };
+    else if (command === "memory_wiki_self") {
+      current = current.map((page) => page.id !== args?.pageId ? page : { ...page, self: args?.mine === true });
+      value = { saved: true };
+    }
     else if (command === "memory_wiki_note") {
       const text = String(args?.text ?? "");
       current = current.map((page) => page.id !== args?.pageId ? page : { ...page, my_note: text ? { text, updated_at_ms: at(11, 58), updated_at_utc: "x" } : undefined });
@@ -78,6 +82,25 @@ beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
 describe("work memory page", () => {
+  it("asks whether a person among About me's people is the person, and keeps their page with About me once marked", async () => {
+    window.history.replaceState(null, "", "/");
+    const yoon = wire("aaaaaaaaaaa9", "Haram Yoon", "person", [{ id: "eeeeeeeeeee1", text: "Haram Yoon moved the release.", status: "current" }]);
+    const me = { ...ME_PAGE, people: [{ text: "[[Haram Yoon]] moves releases.", lines: ["eeeeeeeeeee1"] }, ...ME_PAGE.people] };
+    const { invoke } = setup(true, [], undefined, me, [...pages(), yoon]);
+    openPages();
+    const ask = await screen.findByRole("region", { name: "Are you among the people you work with?" });
+    expect(within(ask).getAllByRole("button").map((button) => button.textContent)).toEqual(["Haram Yoon", "Mira", "None of these"]);
+    fireEvent.click(within(ask).getByRole("button", { name: "Haram Yoon is me" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory_wiki_self", expect.objectContaining({ pageId: "aaaaaaaaaaa9", mine: true })));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Are you among the people you work with?" })).toBeNull());
+    const rail = screen.getByRole("navigation", { name: "Pages" });
+    expect(within(within(rail).getByRole("region", { name: "About me" })).getByRole("button", { name: /Haram Yoon/ })).toBeTruthy();
+    expect(within(within(rail).getByRole("region", { name: "People" })).queryByRole("button", { name: /Haram Yoon/ })).toBeNull();
+    const people = screen.getByRole("heading", { name: "Who I work with" }).parentElement!;
+    expect(people.textContent).toContain("signs off releases");
+    expect(people.textContent).not.toContain("moves releases");
+  });
+
   it("opens a matching record from a grouped result even without a person page", async () => {
     setup(true, [], undefined, undefined, [
       wire("aaaaaaaaaaa1", "Juniper restart", "project", [

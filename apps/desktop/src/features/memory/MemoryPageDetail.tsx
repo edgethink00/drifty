@@ -219,13 +219,16 @@ export function PageDetail({ page, pages, links, headingId, openLineId, onToggle
     ...(actions.onAsk ? [{ label: copy.ask, icon: "chat" as const, onSelect: () => actions.onAsk?.(page) }] : []),
     ...(onShowInGraph ? [{ label: copy.showInGraph, icon: "graph" as const, onSelect: onShowInGraph }] : []),
     ...(actions.onSaveNote ? [{ label: page.myNote ? copy.myNoteEdit : copy.myNoteAdd, icon: "plus" as const, onSelect: () => setNoting(true) }] : []),
+    ...(actions.onMarkSelf && page.kind === "person"
+      ? [{ label: page.isSelf ? copy.self.unmark : copy.self.mark, icon: page.isSelf ? "minus" as const : "plus" as const, disabled: actions.busy,
+        onSelect: () => actions.onMarkSelf?.(page, !page.isSelf) }] : []),
     { label: copy.copyMarkdown, icon: "copy" as const, onSelect: () => void copyPageMarkdown(page, pages, shared) },
     { label: copy.deletePage, icon: "trash", danger: true, disabled: actions.busy, onSelect: () => setConfirming(true) },
   ];
   return (
     <div ref={documentRef} className="work-memory-doc">
       <div className="work-memory-titlebar">
-        <h2 id={headingId} className="work-memory-title">{page.title}</h2>
+        <h2 id={headingId} className="work-memory-title">{page.title}{page.isSelf && page.title !== copy.self.label ? <span className="work-memory-self-tag">{copy.self.tag}</span> : null}</h2>
         <MoreMenu label={copy.more} items={menu} />
       </div>
       <p className="work-memory-meta">{copy.kinds[page.kind] + " · " + copy.updated(time(page.updatedAt))}</p>

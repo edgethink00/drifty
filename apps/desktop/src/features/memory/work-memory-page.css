@@ -608,6 +608,28 @@
 /* The evidence a document was written from, folded under it until asked for. */
 /* "About me" leads the pages in the rail like "지금" leads the flow. */
 .work-memory-rail-page.is-me { color: var(--text); font-weight: 500; }
+.work-memory-self-tag {
+  flex: none;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--memory-selected);
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  vertical-align: middle;
+}
+.work-memory-self-ask {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.work-memory-self-ask__question { margin: 0; font-weight: 500; }
+.work-memory-self-ask .work-memory-quiet { margin: 0; }
+.work-memory-self-ask__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 
 /* The person's own note, under what memory wrote: their words, set apart by a quiet rule rather than a card. */
 .work-memory-mynote {

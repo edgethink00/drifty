@@ -42,6 +42,7 @@ denied_screen_commands!(
     memory_wiki_pages,
     memory_wiki_delete,
     memory_wiki_note,
+    memory_wiki_self,
     memory_export_markdown,
     memory_export_clear,
     memory_export_open,
