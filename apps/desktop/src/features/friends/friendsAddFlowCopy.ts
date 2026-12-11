@@ -54,6 +54,13 @@ const EN = {
   "layout.streakNone": "No streak yet",
   "layout.bothDay": "Both focused an hour",
   "layout.friend": "Friend",
+  "layout.tabFriends": "Friends {{count}}",
+  "layout.tabPending": "Pending {{count}}",
+  "layout.tabPendingNone": "Pending",
+  "layout.tabsAria": "Friends and pending requests",
+  "layout.newRequests": "New requests",
+  "layout.received": "Received",
+  "layout.noPending": "No pending requests",
 } as const;
 
 export type FriendsFlowCopyKey = keyof typeof EN;
@@ -105,6 +112,13 @@ const KO: Record<FriendsFlowCopyKey, string> = {
   "layout.streakNone": "연속 기록 없음",
   "layout.bothDay": "둘 다 1시간 이상",
   "layout.friend": "친구",
+  "layout.tabFriends": "친구 {{count}}",
+  "layout.tabPending": "대기 중 {{count}}",
+  "layout.tabPendingNone": "대기 중",
+  "layout.tabsAria": "친구와 대기 중인 요청",
+  "layout.newRequests": "새 요청",
+  "layout.received": "받은 요청",
+  "layout.noPending": "대기 중인 요청이 없어요",
 };
 
 export type FriendsFlowCopy = (key: FriendsFlowCopyKey, values?: Readonly<Record<string, string | number>>) => string;

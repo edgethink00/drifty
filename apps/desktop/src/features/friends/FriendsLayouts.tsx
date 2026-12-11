@@ -1,13 +1,13 @@
 import { useId, useState, type ReactNode } from "react";
+import { PageTabs, pageTabId } from "../../components/PageTabs";
 import { formatLocalizedDuration, localeForDisplayLanguage } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
 import { sourceLine } from "./FriendsAddFlowParts";
-import type { Language, StandardInput } from "./FriendsShared";
-import { Avatar, gapText, newsDetail, newsTitle, newsWhen, pendingRowLabel, ReactionControl, ReactionTotals, RowMenu, useStandardParts } from "./FriendsShared";
+import type { StandardInput } from "./FriendsShared";
+import { Avatar, formatSignedDuration, gapText, newsDetail, newsTitle, newsWhen, pendingRowLabel, ReactionControl, ReactionTotals, RowMenu, useStandardParts } from "./FriendsShared";
 import type { FriendsAddFlow, FriendsLayout } from "./friendsAddFlow";
-import type { FriendsFlowCopy } from "./friendsAddFlowCopy";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
-import { CloseIcon, EyeIcon, FlameIcon, GiftIcon, LinkIcon, MailIcon, PlusIcon, UserPlusIcon } from "./friendsIcons";
+import { ChevronIcon, CloseIcon, EyeIcon, FlameIcon, LinkIcon, MailIcon, PlusIcon, UserPlusIcon } from "./friendsIcons";
 import type { FriendNewsItem, FriendReactionDigest, FriendsPeriod, FriendStanding } from "./friendsModel";
 import { describeFriendGap, describeFriendStreak, FRIEND_REACTION_EMOJI, FRIEND_STREAK_DAY_SECONDS, friendTodaySeconds } from "./friendsModel";
 import type { FriendRequest } from "./friendsService";
@@ -15,18 +15,19 @@ import type { FriendsController } from "./useFriendsController";
 import "./friendsLayouts.css";
 
 /**
- * Three layouts for the whole Friends tab, under review (2026-12-11). Only
- * the browser preview shows them (`&layout=board|cards|duel`); the app keeps
- * the current page until the owner picks one. All three share one standard
- * line under the title, compact requests, one accent (the person's own
- * focus) and the privacy note at the foot of the page.
+ * Layouts for the whole Friends tab, under review (2026-12-11, second round
+ * after checking Oura Circles, WakaTime, Discord, Spotify, Duolingo and Apple
+ * Fitness screens). Only the browser preview shows them
+ * (`&layout=board|rows|desk`); the app keeps the current page until the
+ * owner picks one. All share one line under the title, compact requests, one
+ * accent (the person's own focus) and the privacy note at the foot.
  *
  *  board  the ranking and the chosen friend side by side, the streak folded
  *         into the comparison, news under the ranking
- *  cards  one card per friend, each friend against the person, with the
- *         friend's latest news; ranking only as order and the line under the title
- *  duel   one friend at a time: everyone as chips in ranking order, a large
- *         comparison, news and requests underneath
+ *  rows   one flat row per person with their seven days (Oura, WakaTime); the
+ *         friend compared opens under their row; news follows (Duolingo)
+ *  desk   Friends and Pending as tabs over the list (Discord), news in a
+ *         rail beside it (Spotify)
  */
 
 export type FriendsLayoutProps = {
@@ -44,6 +45,9 @@ export type FriendsLayoutProps = {
   readonly onReact: FriendsController["react"];
   readonly outgoing: readonly FriendRequest[];
   readonly onCancelRequest: (id: string) => Promise<boolean>;
+  /** Desk shows incoming requests under its Pending tab instead of above the page. */
+  readonly incoming: readonly FriendRequest[];
+  readonly onRespond: (request: FriendRequest) => (accept: boolean) => Promise<boolean>;
   readonly inviteDays: number;
   readonly showGift: boolean;
   readonly onInvite: () => void;
@@ -56,8 +60,8 @@ export type FriendsLayoutProps = {
 export function FriendsLayoutBody(props: FriendsLayoutProps) {
   const friends = props.standings.filter((entry) => !entry.isSelf);
   if (friends.length === 0) return <LayoutEmpty {...props} />;
-  if (props.layout === "cards") return <CardsLayout {...props} friends={friends} />;
-  if (props.layout === "duel") return <DuelLayout {...props} />;
+  if (props.layout === "rows") return <RowsLayout {...props} />;
+  if (props.layout === "desk") return <DeskLayout {...props} />;
   return <BoardLayout {...props} />;
 }
 
@@ -84,7 +88,7 @@ export function FriendsPrivacyFoot() {
 }
 
 /** An incoming request in two lines: who, by which way, and accept or decline. */
-export function RequestStrip({ request, flow, onRespond }: { readonly request: FriendRequest; readonly flow: FriendsAddFlow; readonly onRespond: (accept: boolean) => Promise<boolean> }) {
+export function RequestStrip({ request, flow, onRespond, bare = false }: { readonly request: FriendRequest; readonly flow: FriendsAddFlow; readonly onRespond: (accept: boolean) => Promise<boolean>; readonly bare?: boolean }) {
   const { t } = useLocalization();
   const copy = useFriendsFlowCopy();
   const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
@@ -98,7 +102,7 @@ export function RequestStrip({ request, flow, onRespond }: { readonly request: F
   };
   const meta = [request.handle ? "@" + request.handle : null, sourceLine(t, copy, flow, request.source), copy("layout.requestBody")].filter(Boolean).join(" · ");
   return (
-    <section className="fr-card frx-request" aria-label={t("friends.request.title", { name: request.displayName })}>
+    <section className={bare ? "frx-request is-bare" : "fr-card frx-request"} aria-label={t("friends.request.title", { name: request.displayName })}>
       <Avatar name={request.displayName} src={request.avatarUrl} size={32} />
       <div className="frx-request__text">
         <strong>{t("friends.request.title", { name: request.displayName })}</strong>
@@ -189,155 +193,225 @@ function BoardRow({ entry, scale, selected, onSelect, onHide, onMute, onRemove }
   );
 }
 
-/* ---------- Cards ---------- */
+/* ---------- Rows (Oura, WakaTime, Duolingo) ---------- */
 
-function CardsLayout(props: FriendsLayoutProps & { readonly friends: readonly FriendStanding[] }) {
+/** One flat row per person, the person included; the friend compared opens under their row, news follows the list. */
+function RowsLayout(props: FriendsLayoutProps) {
   const { t } = useLocalization();
-  const copy = useFriendsFlowCopy();
+  const expanded = useExpandedFriend(props);
   return (
-    <div className="frx-cardsview">
-      <div className="frx-cardsbar">
-        {props.digest ? <DigestLine digest={props.digest} onClose={props.onCloseDigest} /> : null}
-        <span className="frx-legend"><i className="is-self" />{t("friends.you")}<i />{copy("layout.friend")}</span>
-      </div>
-      <div className="frx-cards">
-        {props.friends.map((friend) => (
-          <FriendCard
-            key={friend.id}
-            self={props.self}
-            friend={friend}
-            period={props.period}
-            windowEndDay={props.windowEndDay}
-            news={props.news.filter((item) => !item.isMine && item.friendId === friend.id)}
-            onReact={props.onReact}
-            onHide={() => props.onHide(friend)}
-            onMute={() => props.onMute(friend)}
-            onRemove={() => props.onRemove(friend)}
-          />
-        ))}
-        <InviteTile flow={props.flow} days={props.inviteDays} showGift={props.showGift} onInvite={props.onInvite} onAdd={props.onAdd} />
-      </div>
-      <PendingList outgoing={props.outgoing} onCancel={props.onCancelRequest} boxed />
+    <div className="frx-rowsview">
+      <section className="fr-card frx-peoplecard" aria-labelledby="frx-people-title">
+        <div className="fr-cardhead">
+          <h2 id="frx-people-title" className="fr-label">{t(props.period === "day" ? "friends.listTitleDay" : "friends.listTitle")}</h2>
+          <span className="fr-label">{t("friends.listDiff")}</span>
+        </div>
+        <PeopleList {...props} viz="spark" expandedId={expanded.id} onToggle={expanded.toggle} />
+        <div className="frx-rank__foot">
+          <PendingList outgoing={props.outgoing} onCancel={props.onCancelRequest} />
+          <InviteLine flow={props.flow} days={props.inviteDays} showGift={props.showGift} onInvite={props.onInvite} />
+        </div>
+      </section>
+      <NewsPanel {...props} />
     </div>
   );
 }
 
-function FriendCard({ self, friend, period, windowEndDay, news, onReact, onHide, onMute, onRemove }: {
+/* ---------- Desk (Discord, Spotify) ---------- */
+
+type DeskTab = "friends" | "pending";
+
+/** Friends and pending requests as tabs over the list, news in a rail beside it. */
+function DeskLayout(props: FriendsLayoutProps) {
+  const copy = useFriendsFlowCopy();
+  const [tab, setTab] = useState<DeskTab>("friends");
+  const expanded = useExpandedFriend(props);
+  const friends = props.standings.length - 1;
+  const pending = props.incoming.length + props.outgoing.length;
+  return (
+    <div className="frx-desk">
+      <div className="page-toolbar frx-desk__toolbar">
+        <PageTabs<DeskTab>
+          tabs={[
+            { id: "friends", label: copy("layout.tabFriends", { count: friends }) },
+            { id: "pending", label: pending > 0 ? copy("layout.tabPending", { count: pending }) : copy("layout.tabPendingNone"), badgeLabel: props.incoming.length > 0 ? copy("layout.newRequests") : undefined },
+          ]}
+          activeTab={tab}
+          onChange={setTab}
+          ariaLabel={copy("layout.tabsAria")}
+          idPrefix="frx-desk"
+          panelId="frx-desk-panel"
+        />
+      </div>
+      <div className="frx-desk__body">
+        <section id="frx-desk-panel" role="tabpanel" aria-labelledby={pageTabId("frx-desk", tab)} className="fr-card frx-peoplecard">
+          {tab === "friends" ? (
+            <>
+              <PeopleList {...props} viz="bar" expandedId={expanded.id} onToggle={expanded.toggle} />
+              <div className="frx-rank__foot">
+                <InviteLine flow={props.flow} days={props.inviteDays} showGift={props.showGift} onInvite={props.onInvite} />
+              </div>
+            </>
+          ) : <PendingPanel {...props} />}
+        </section>
+        <NewsPanel {...props} rail />
+      </div>
+    </div>
+  );
+}
+
+function PendingPanel(props: FriendsLayoutProps) {
+  const copy = useFriendsFlowCopy();
+  if (props.incoming.length === 0 && props.outgoing.length === 0) return <p className="frx-quiet frx-pendingpanel__none">{copy("layout.noPending")}</p>;
+  return (
+    <div className="frx-pendingpanel">
+      {props.incoming.length > 0 ? (
+        <div className="frx-pending">
+          <h3 className="fr-label">{copy("layout.received")} <span className="frx-count">{props.incoming.length}</span></h3>
+          <ul className="frx-received">
+            {props.incoming.map((request) => <li key={request.id}><RequestStrip request={request} flow={props.flow} onRespond={props.onRespond(request)} bare /></li>)}
+          </ul>
+        </div>
+      ) : null}
+      <PendingList outgoing={props.outgoing} onCancel={props.onCancelRequest} />
+    </div>
+  );
+}
+
+/* ---------- People rows ---------- */
+
+function useExpandedFriend(props: FriendsLayoutProps) {
+  const [closed, setClosed] = useState(false);
+  const current = props.comparison?.id ?? null;
+  return {
+    id: closed ? null : current,
+    toggle: (id: string) => {
+      if (id === current && !closed) { setClosed(true); return; }
+      setClosed(false);
+      props.onSelect(id);
+    },
+  };
+}
+
+function PeopleList(props: FriendsLayoutProps & { readonly viz: "spark" | "bar"; readonly expandedId: string | null; readonly onToggle: (id: string) => void }) {
+  const daysScale = Math.max(3600, ...props.standings.flatMap((entry) => entry.days.map((day) => day.focusSeconds)));
+  const totalScale = Math.max(60, ...props.standings.map((entry) => entry.totalSeconds));
+  return (
+    <ol className={"frx-people frx-people--" + props.viz}>
+      {props.standings.map((entry) => (
+        <PersonRow
+          key={entry.id}
+          entry={entry}
+          self={props.self}
+          period={props.period}
+          viz={props.viz}
+          scale={props.viz === "spark" ? daysScale : totalScale}
+          expanded={!entry.isSelf && props.expandedId === entry.id}
+          onToggle={() => props.onToggle(entry.id)}
+          onHide={() => props.onHide(entry)}
+          onMute={() => props.onMute(entry)}
+          onRemove={() => props.onRemove(entry)}
+        />
+      ))}
+    </ol>
+  );
+}
+
+function PersonRow({ entry, self, period, viz, scale, expanded, onToggle, onHide, onMute, onRemove }: {
+  readonly entry: FriendStanding;
   readonly self: FriendStanding;
-  readonly friend: FriendStanding;
   readonly period: FriendsPeriod;
-  readonly windowEndDay: string;
-  readonly news: readonly FriendNewsItem[];
-  readonly onReact: FriendsController["react"];
+  readonly viz: "spark" | "bar";
+  readonly scale: number;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
   readonly onHide: () => void;
   readonly onMute: () => void;
   readonly onRemove: () => void;
 }) {
   const { t, effectiveLanguage } = useLocalization();
   const copy = useFriendsFlowCopy();
-  const streak = useStreak(self, friend);
-  const latest = news[0] ?? null;
-  const titleId = useId();
-  return (
-    <article className="fr-card frx-fcard" aria-labelledby={titleId}>
-      <header className="frx-fcard__head">
-        <Avatar name={friend.displayName} src={friend.avatarUrl} size={32} />
-        <span className="frx-fcard__who">
-          <strong id={titleId}>{friend.displayName}</strong>
-          <small>{[friend.handle ? "@" + friend.handle : null, friend.hidesMyFocus ? t("friends.hiddenByMe") : null, friend.mutesNews ? t("friends.mutedByMe") : null].filter(Boolean).join(" · ")}</small>
+  const detailId = useId();
+  const streak = !entry.isSelf && (entry.streakDays ?? 0) >= 2 ? entry.streakDays ?? 0 : 0;
+  const sub = [
+    entry.isSelf ? entry.handle : null,
+    streak ? copy("layout.streakShort", { count: streak }) : null,
+    entry.hidesMyFocus ? t("friends.hiddenByMe") : null,
+    entry.mutesNews ? t("friends.mutedByMe") : null,
+  ].filter(Boolean).join(" · ");
+  const today = entry.days[entry.days.length - 1]?.day;
+  const cells = (
+    <>
+      <span className="frx-row__rank">{entry.rank}</span>
+      <span className="frx-person__who">
+        <Avatar name={entry.displayName} src={entry.avatarUrl} self={entry.isSelf} />
+        <span className="frx-person__name">
+          <span><strong>{entry.displayName}</strong>{entry.isSelf ? <span className="frx-tag">{t("friends.you")}</span> : null}</span>
+          {sub ? <small>{streak ? <FlameIcon /> : null}{sub}</small> : null}
         </span>
-        <RowMenu name={friend.displayName} idLabel={friend.handle ? "@" + friend.handle : null} hidden={friend.hidesMyFocus === true} muted={friend.mutesNews === true} onHide={onHide} onMute={onMute} onRemove={onRemove} />
-      </header>
-      <div className="frx-fcard__figure">
-        <b>{formatLocalizedDuration(friend.totalSeconds, effectiveLanguage)}</b>
-        <span data-kind={describeFriendGap(self.totalSeconds, friend.totalSeconds).kind}>{vsMe(copy, self, friend, effectiveLanguage)}</span>
+      </span>
+      {viz === "spark" ? (
+        <span className={"frx-spark" + (entry.isSelf ? " is-self" : "") + (period === "day" ? " is-day" : "")} aria-hidden="true">
+          {entry.days.map((day) => <i key={day.day} className={day.day === today ? "is-today" : undefined} style={{ height: day.focusSeconds <= 0 ? 2 : Math.max(3, Math.round((day.focusSeconds / scale) * 28)) }} />)}
+        </span>
+      ) : (
+        <span className="frx-row__bar" aria-hidden="true"><span style={{ width: (entry.totalSeconds <= 0 ? 0 : Math.max(2, Math.round((entry.totalSeconds / scale) * 100))) + "%" }} /></span>
+      )}
+      <span className="frx-person__time">{formatLocalizedDuration(entry.totalSeconds, effectiveLanguage)}</span>
+      <span className="frx-person__diff">{entry.diffFromSelfSeconds === null ? "" : formatSignedDuration(entry.diffFromSelfSeconds, effectiveLanguage)}</span>
+      <span className="frx-person__chev" aria-hidden="true">{entry.isSelf ? null : <ChevronIcon />}</span>
+    </>
+  );
+  return (
+    <li className={"frx-person" + (entry.isSelf ? " is-self" : "") + (expanded ? " is-open" : "")}>
+      <div className="frx-person__line">
+        {entry.isSelf
+          ? <div className="frx-person__main">{cells}</div>
+          : <button type="button" className="frx-person__main" aria-expanded={expanded} aria-controls={expanded ? detailId : undefined} onClick={onToggle}>{cells}</button>}
+        <span className="frx-row__menu">
+          {entry.isSelf ? null : <RowMenu name={entry.displayName} idLabel={entry.handle ? "@" + entry.handle : null} hidden={entry.hidesMyFocus === true} muted={entry.mutesNews === true} onHide={onHide} onMute={onMute} onRemove={onRemove} />}
+        </span>
       </div>
-      <PairBars self={self} friend={friend} period={period} size="sm" />
+      {expanded ? <PersonDetail id={detailId} self={self} friend={entry} period={period} /> : null}
+    </li>
+  );
+}
+
+/** Under an open row: me against the friend day by day, and the streak. */
+function PersonDetail({ id, self, friend, period }: { readonly id: string; readonly self: FriendStanding; readonly friend: FriendStanding; readonly period: FriendsPeriod }) {
+  const { t, effectiveLanguage } = useLocalization();
+  const copy = useFriendsFlowCopy();
+  const gap = describeFriendGap(self.totalSeconds, friend.totalSeconds);
+  const streak = useStreak(self, friend);
+  return (
+    <div id={id} className="frx-detail">
+      <div className="frx-detail__head">
+        <strong>{gapText(t, gap, friend.displayName, effectiveLanguage)}</strong>
+        <span className="frx-legend"><i className="is-self" />{t("friends.you")}<i />{friend.displayName}<i className="is-mark"><FlameIcon /></i>{copy("layout.bothDay")}</span>
+      </div>
+      <PairBars self={self} friend={friend} period={period} size="row" marks />
       {streak ? (
-        <p className={"frx-fcard__streak" + (streak.atRisk ? " is-risk" : "")}>
+        <p className={"frx-streakline" + (streak.atRisk ? " is-risk" : "")}>
           <FlameIcon />
           <b>{streak.started ? copy("layout.streakShort", { count: streak.days }) : copy("layout.streakNone")}</b>
           <span>{streak.status}</span>
         </p>
       ) : null}
-      <div className="frx-fcard__news">
-        {latest ? <NewsRow item={latest} windowEndDay={windowEndDay} onReact={onReact} bare /> : <p className="frx-quiet">{copy("layout.noNews")}</p>}
-      </div>
-    </article>
-  );
-}
-
-function InviteTile({ flow, days, showGift, onInvite, onAdd }: { readonly flow: FriendsAddFlow; readonly days: number; readonly showGift: boolean; readonly onInvite: () => void; readonly onAdd: () => void }) {
-  const { t } = useLocalization();
-  const copy = useFriendsFlowCopy();
-  const body = flow === "c" ? copy("c.rowBody", { days }) : showGift ? t("friends.invite.rowBody", { days }) : t("friends.invite.rowBodyNoGift");
-  return (
-    <section className="frx-invitetile">
-      <span className="frx-invitetile__icon" aria-hidden="true"><UserPlusIcon /></span>
-      <strong>{flow === "c" ? copy("c.row") : t("friends.invite.row")}</strong>
-      <p>{body}</p>
-      <div className="frx-invitetile__actions">
-        <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={onInvite}>{flow === "c" ? <LinkIcon /> : <GiftIcon />}{flow === "c" ? copy("c.emptyPrimary") : t("friends.dialog.inviteInsteadAction")}</button>
-        <button type="button" className="app-btn app-btn--quiet app-btn--compact" onClick={onAdd}>{t("friends.invite.addById")}</button>
-      </div>
-    </section>
-  );
-}
-
-/* ---------- Duel ---------- */
-
-function DuelLayout(props: FriendsLayoutProps) {
-  const { t, effectiveLanguage } = useLocalization();
-  const { standings, comparison, self, period } = props;
-  return (
-    <div className="frx-duel">
-      <div className="frx-chips" role="group" aria-label={t(period === "day" ? "friends.listTitleDay" : "friends.listTitle")}>
-        {standings.map((entry) => {
-          const inner = (
-            <>
-              <span className="frx-chip__rank">{entry.rank}</span>
-              <Avatar name={entry.displayName} src={entry.avatarUrl} size={22} self={entry.isSelf} />
-              <span className="frx-chip__name">{entry.isSelf ? t("friends.you") : entry.displayName}</span>
-              <span className="frx-chip__time">{formatLocalizedDuration(entry.totalSeconds, effectiveLanguage)}</span>
-            </>
-          );
-          return entry.isSelf
-            ? <span key={entry.id} className="frx-chip is-self">{inner}</span>
-            : <button key={entry.id} type="button" className="frx-chip" aria-pressed={entry.id === comparison?.id} onClick={() => props.onSelect(entry.id)}>{inner}</button>;
-        })}
-        <button type="button" className="frx-chip frx-chip--add" onClick={props.onInvite}><PlusIcon />{t("friends.invite.row")}</button>
-      </div>
-      {comparison ? (
-        <DuelCard
-          self={self}
-          friend={comparison}
-          period={period}
-          size="lg"
-          menu={<RowMenu name={comparison.displayName} idLabel={comparison.handle ? "@" + comparison.handle : null} hidden={comparison.hidesMyFocus === true} muted={comparison.mutesNews === true} onHide={() => props.onHide(comparison)} onMute={() => props.onMute(comparison)} onRemove={() => props.onRemove(comparison)} />}
-        />
-      ) : null}
-      <div className="frx-duel__below">
-        <NewsPanel {...props} />
-        {props.outgoing.length > 0 ? (
-          <section className="fr-card frx-manage">
-            <PendingList outgoing={props.outgoing} onCancel={props.onCancelRequest} />
-          </section>
-        ) : null}
-      </div>
     </div>
   );
 }
 
+
 /* ---------- Shared parts ---------- */
 
 /** Me against one friend: both totals, the gap, the seven days and the streak in one card. */
-function DuelCard({ self, friend, period, size, menu }: { readonly self: FriendStanding; readonly friend: FriendStanding; readonly period: FriendsPeriod; readonly size: "md" | "lg"; readonly menu?: ReactNode }) {
+function DuelCard({ self, friend, period, size, menu }: { readonly self: FriendStanding; readonly friend: FriendStanding; readonly period: FriendsPeriod; readonly size: "md"; readonly menu?: ReactNode }) {
   const { t, effectiveLanguage } = useLocalization();
   const copy = useFriendsFlowCopy();
   const gap = describeFriendGap(self.totalSeconds, friend.totalSeconds);
   const streak = useStreak(self, friend);
   const titleId = useId();
-  const avatar = size === "lg" ? 40 : 32;
+  const avatar = 32;
   return (
     <section className={"fr-card frx-duelcard frx-duelcard--" + size} aria-labelledby={titleId}>
       <div className="fr-cardhead">
@@ -370,10 +444,10 @@ function DuelCard({ self, friend, period, size, menu }: { readonly self: FriendS
   );
 }
 
-function PairBars({ self, friend, period, size, marks = false }: { readonly self: FriendStanding; readonly friend: FriendStanding; readonly period: FriendsPeriod; readonly size: "sm" | "md" | "lg"; readonly marks?: boolean }) {
+function PairBars({ self, friend, period, size, marks = false }: { readonly self: FriendStanding; readonly friend: FriendStanding; readonly period: FriendsPeriod; readonly size: "row" | "md"; readonly marks?: boolean }) {
   const { t, effectiveLanguage } = useLocalization();
   const locale = localeForDisplayLanguage(effectiveLanguage);
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: size === "sm" ? "narrow" : "short" });
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
   const scale = Math.max(3600, ...self.days.map((day) => day.focusSeconds), ...friend.days.map((day) => day.focusSeconds));
   const today = self.days[self.days.length - 1]?.day;
   return (
@@ -400,11 +474,11 @@ function barHeight(seconds: number, scale: number): string {
   return seconds <= 0 ? "2px" : Math.max(4, Math.round((seconds / scale) * 100)) + "%";
 }
 
-function NewsPanel(props: FriendsLayoutProps) {
+function NewsPanel(props: FriendsLayoutProps & { readonly rail?: boolean }) {
   const { t } = useLocalization();
   const titleId = useId();
   return (
-    <section className="fr-card frx-news" aria-labelledby={titleId}>
+    <section className={"fr-card frx-news" + (props.rail ? " is-rail" : "")} aria-labelledby={titleId}>
       <div className="fr-cardhead">
         <h2 id={titleId} className="fr-label">{t("friends.news.title")}</h2>
         <span className="fr-label">{t("friends.news.range")}</span>
@@ -537,11 +611,3 @@ function useStreak(self: FriendStanding, friend: FriendStanding) {
         : t(started ? "friends.streak.bothLeft" : "friends.streak.startBoth");
   return { days: streak.days, started, status, atRisk: started && streak.state !== "kept" };
 }
-
-function vsMe(copy: FriendsFlowCopy, self: FriendStanding, friend: FriendStanding, language: Language): string {
-  const gap = describeFriendGap(self.totalSeconds, friend.totalSeconds);
-  if (gap.kind === "tied") return copy("layout.vsTied");
-  const duration = formatLocalizedDuration(gap.seconds, language);
-  return copy(gap.kind === "friendAhead" ? "layout.vsAhead" : "layout.vsBehind", { duration });
-}
-

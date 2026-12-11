@@ -228,7 +228,7 @@ export function FriendsPage(props: FriendsPageProps) {
         />
       ) : null}
 
-      {ready ? incoming.map((request) => (layout === "current"
+      {ready && layout !== "desk" ? incoming.map((request) => (layout === "current"
         ? <RequestCard key={request.id} request={request} flow={flow} onRespond={respond(request)} />
         : <RequestStrip key={request.id} request={request} flow={flow} onRespond={respond(request)} />)) : null}
 
@@ -272,6 +272,8 @@ export function FriendsPage(props: FriendsPageProps) {
             onReact={controller.react}
             outgoing={outgoing}
             onCancelRequest={controller.cancelRequest}
+            incoming={incoming}
+            onRespond={respond}
             inviteDays={props.invite.durationDays}
             showGift={props.invite.state !== "unavailable"}
             onInvite={() => setDialog("invite")}
