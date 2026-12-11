@@ -8,6 +8,9 @@ import claudeIcon from "../../assets/agent-tools/claude-ai-icon.svg";
 import { useLocalization } from "../localization/LocalizationContext";
 import { GuidePhrases } from "../onboarding/guideLineBreaks";
 import { previewAppIcons, previewBriefDay } from "./briefFixture";
+import { useBriefReviewValue } from "./briefReview";
+import { PetModeCat } from "../pet-mode/PetModeCat";
+import { IVORY_CAT_STYLE } from "../onboarding/components/GuideCatTile";
 import { BriefStandupView, type AppIconLookup } from "./MorningBriefStandup";
 import type { MorningBriefController } from "./useMorningBrief";
 import type { BriefProvider } from "./briefTypes";
@@ -67,6 +70,7 @@ const WORDS = {
     gOneBodyCloud: "어제 기록을 Drifty Cloud로 보내 끝낸 일과 이어서 할 일을 정리해요. 대화는 읽지 않고, 열 때 한 번 만들어요.",
     cloudMade: "Claude · 크레딧", sentCloud: "어제 기록만", neverCloud: "대화는 보내지 않아요",
     noneAccount: "Codex · Claude Code", noneMade: "또는 Drifty Cloud", noneNever: "하나를 연결하면 켤 수 있어요",
+    madeWith: (provider: string) => "내 " + provider + " 계정으로 만들었어요", madeCloud: "Drifty Cloud로 만들었어요", keptHere: "이 컴퓨터에 14일",
     doneCount: (count: number) => "어제 끝낸 일 " + count + "개", orClaude: "또는 Claude Code",
   },
   en: {
@@ -100,6 +104,7 @@ const WORDS = {
     gOneBodyCloud: "Yesterday's records go to Drifty Cloud to sort what you finished and what to pick up. Conversations aren't read; it's made when you open it.",
     cloudMade: "Claude · credits", sentCloud: "Yesterday's records only", neverCloud: "Conversations are never sent",
     noneAccount: "Codex · Claude Code", noneMade: "or Drifty Cloud", noneNever: "Connect one to turn it on",
+    madeWith: (provider: string) => "Made with your own " + provider + " account", madeCloud: "Made with Drifty Cloud", keptHere: "Kept here 14 days",
     doneCount: (count: number) => count + " finished yesterday", orClaude: "or Claude Code",
   },
 };
@@ -363,6 +368,9 @@ function GuideIntro({ look, on, available, route, providerName, icons, onEnable,
   const single = look === "guideOne";
   const stage = look === "guideStage";
   const big = BIG_LOOKS.includes(look);
+  // Design review: how the second card draws where the briefing is made (?briefTrip=).
+  const tripValue = useBriefReviewValue("briefTrip");
+  const trip: TripStyle = TRIP_STYLES.find((candidate) => candidate === tripValue) ?? "tile";
   const [step, setStep] = useState<0 | 1>(0);
   const [direction, setDirection] = useState<"initial" | "forward" | "backward">("initial");
   // Like the guide, the first button's focus ring shows only once the person uses the keyboard.
@@ -438,9 +446,9 @@ function GuideIntro({ look, on, available, route, providerName, icons, onEnable,
         <div className="mbg-page mbg-page--visual" key={step}>
           {!big
             ? (step === 0 ? <BriefWindow icons={icons} stage={stage} /> : <RoundTrip providerName={providerName} icons={icons} />)
-            : step === 1 ? <BigTrip providerName={providerName} route={route} />
+            : step === 1 ? (trip === "tile" ? <BigTrip providerName={providerName} route={route} /> : <TripVisual style={trip} route={route} providerName={providerName} />)
             : look === "guideReal" ? <BigReal icons={icons} />
-            : look.startsWith("guideNet") ? <NetVisual conversations={route === "cli"} />
+            : look.startsWith("guideNet") ? <NetVisual conversations={route === "cli"} clawd={trip === "clawd" || trip === "cardClawd"} />
             : <JoinVisual icons={icons} ribbon={look === "guideTint"} sources={look === "guideChips"} />}
         </div>
       </div>
@@ -603,7 +611,7 @@ const NET_AGENTS = [{ app: "codex", x: 156, y: 64 }, { app: "claude", x: 284, y:
 const NET_MORE_APPS = [{ key: "KakaoTalk", x: 156, y: 64 }, { key: "Microsoft PowerPoint", x: 284, y: 64 }] as const;
 const NET_NODE = { x: 220, y: 228 };
 
-function NetVisual({ conversations = true }: { readonly conversations?: boolean }) {
+function NetVisual({ conversations = true, clawd = false }: { readonly conversations?: boolean; readonly clawd?: boolean }) {
   const w = useWords();
   const { effectiveLanguage } = useLocalization();
   const brief = useSampleBrief();
@@ -619,7 +627,9 @@ function NetVisual({ conversations = true }: { readonly conversations?: boolean 
         <path d={"M" + NET_NODE.x + " " + NET_NODE.y + " L" + NET_NODE.x + " 268"} />
       </svg>
       {apps.map((app) => <span key={app.key} className="mbn__dot mbn__dot--app" style={{ left: app.x, top: app.y }}><img src={icons[app.key]} alt="" /></span>)}
-      {agents.map((agent) => <span key={agent.app} className="mbn__dot mbn__dot--agent" style={{ left: agent.x, top: agent.y }}><img src={agentIcon(agent.app)} alt="" data-agent={agent.app} /></span>)}
+      {agents.map((agent) => clawd && agent.app === "claude"
+        ? <span key={agent.app} className="mbn__clawd" style={{ left: agent.x, top: agent.y }}><PixelClawd size={58} /></span>
+        : <span key={agent.app} className="mbn__dot mbn__dot--agent" style={{ left: agent.x, top: agent.y }}><img src={agentIcon(agent.app)} alt="" data-agent={agent.app} /></span>)}
       <span className="mbn__dot mbn__dot--node" style={{ left: NET_NODE.x, top: NET_NODE.y }}><img src={driftyMark} alt="" /></span>
       {first ? (
         <div className="mbn__card">
@@ -629,6 +639,121 @@ function NetVisual({ conversations = true }: { readonly conversations?: boolean 
           <span className="mbh-today__left">{first.openSignal}</span>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+
+/* ---- Where it is made, without tiles (owner review 2026-12-11) ----
+   circle: the same frosted circles as the first card; bare: the marks alone; clawd: Claude as a pixel
+   creature, after the one Dayflow draws for Claude Code; cardClawd and cardCat: the made briefing as a
+   card with a character beside it, as Dayflow's second card does, Claude's creature or Drifty's own cat. */
+export const TRIP_STYLES = ["tile", "circle", "bare", "clawd", "cardClawd", "cardCat"] as const;
+export type TripStyle = (typeof TRIP_STYLES)[number];
+
+const CLAWD_ROWS = [
+  ".XXXXXXXXXX.",
+  ".XXEXXXXEXX.",
+  ".XXEXXXXEXX.",
+  "XXXXXXXXXXXX",
+  "XXXXXXXXXXXX",
+  ".XXXXXXXXXX.",
+  ".XXXXXXXXXX.",
+  ".X.X....X.X.",
+  ".X.X....X.X.",
+];
+
+/** A pixel creature in Claude's orange: a body, two eyes, arms and four legs on a 12 x 9 grid. */
+function PixelClawd({ size = 56 }: { readonly size?: number }) {
+  return (
+    <svg className="mb-clawd" viewBox="0 0 12 9" width={size} height={(size * 9) / 12} shapeRendering="crispEdges" aria-hidden="true">
+      {CLAWD_ROWS.flatMap((row, y) => [...row].map((cell, x) => cell === "." ? null : (
+        <rect key={x + "-" + y} x={x} y={y} width={1.02} height={1.02} fill={cell === "E" ? "#2b1f19" : "#d97757"} />
+      )))}
+    </svg>
+  );
+}
+
+/** Drifty's own cat, sitting: the desktop pet's ivory coat. */
+function SittingCat({ scale = 0.6, facing = "right" }: { readonly scale?: number; readonly facing?: "left" | "right" }) {
+  return (
+    <span className="mb-cat" style={{ ["--mb-cat-k" as string]: String(scale) }} aria-hidden="true">
+      <span className="mb-cat__floor" />
+      <span className="mb-cat__body" style={IVORY_CAT_STYLE}>
+        <PetModeCat phase="idle" facing={facing} pawFrame={0} publishHitRegion={false} decorative />
+      </span>
+    </span>
+  );
+}
+
+function NeverLine({ route }: { readonly route: IntroRoute }) {
+  const w = useWords();
+  return (
+    <p className="mbh-trip__never">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M3.6 12.4 12.4 3.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+      {route === "cloud" ? w.neverCloud : route === "none" ? w.noneNever : w.notServer}
+    </p>
+  );
+}
+
+function TripVisual({ style, route, providerName }: { readonly style: TripStyle; readonly route: IntroRoute; readonly providerName: string }) {
+  const w = useWords();
+  const brief = useSampleBrief();
+  const cloud = route === "cloud";
+  const claude = cloud || providerName === "Claude Code";
+  const makerMark = claude ? claudeIcon : codexIcon;
+  const makerName = cloud ? "Drifty Cloud" : route === "none" ? w.noneAccount : w.account(providerName);
+  const makerSub = cloud ? w.cloudMade : route === "none" ? w.noneMade : providerName === "Claude Code" ? w.made : w.orClaude;
+  if (style === "cardClawd" || style === "cardCat") {
+    const first = brief.items[0];
+    const character = style === "cardCat" ? <SittingCat scale={0.56} facing="left" /> : claude ? <PixelClawd size={54} /> : null;
+    return (
+      <div className="mbt-card-wrap" data-style={style} aria-hidden="true">
+        <div className="mbt-card">
+          <span className="mbh-today__kicker">{w.firstToday}</span>
+          <strong>{first?.title}</strong>
+          <span className="mbh-today__left">{first?.openSignal}</span>
+          <span className="mbt-card__foot">
+            <img src={makerMark} alt="" data-agent={claude ? "claude" : "codex"} />
+            {cloud ? w.madeCloud : w.madeWith(providerName)}
+            <em>· {w.keptHere}</em>
+          </span>
+          {character ? <span className="mbt-card__character">{character}</span> : null}
+        </div>
+        <NeverLine route={route} />
+      </div>
+    );
+  }
+  const left = style === "bare"
+    ? <img className="mbt-mark mbt-mark--drifty" src={driftyMark} alt="" />
+    : <span className="mbt-dot"><img src={driftyMark} alt="" className="mbt-dot__drifty" /></span>;
+  const right = style === "clawd" && claude
+    ? <span className="mbt-clawd"><PixelClawd size={66} /></span>
+    : style === "bare"
+      ? <img className="mbt-mark" src={makerMark} alt="" data-agent={claude ? "claude" : "codex"} />
+      : <span className="mbt-dot mbt-dot--maker"><img src={makerMark} alt="" data-agent={claude ? "claude" : "codex"} /></span>;
+  return (
+    <div className="mbh-trip mbt" data-style={style} aria-hidden="true">
+      <div className="mbh-trip__row">
+        <span className="mbh-trip__node">
+          <span className="mbt-visual">{left}</span>
+          <strong>{w.computer}</strong>
+          <em>{w.kept}</em>
+        </span>
+        <span className="mbg-trip__lanes mbh-trip__lanes" data-off={route === "none" || undefined}>
+          <span className="mbg-trip__lane" data-dir="out"><em>{cloud ? w.sentCloud : w.sent}</em></span>
+          <span className="mbg-trip__lane" data-dir="in"><em>{w.back2}</em></span>
+        </span>
+        <span className="mbh-trip__node" data-off={route === "none" || undefined}>
+          <span className="mbt-visual">{right}</span>
+          <strong>{makerName}</strong>
+          <em className="mbt-sub">{style === "clawd" && !claude && route === "cli" ? <PixelClawd size={14} /> : null}{makerSub}</em>
+        </span>
+      </div>
+      <NeverLine route={route} />
     </div>
   );
 }

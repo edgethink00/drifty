@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
  * review page then calls \`window.__driftyBriefReview.set("briefData", url)\` inside the preview's
  * frame. Elsewhere every value is null.
  */
-export type BriefReviewKey = "briefData" | "briefDays" | "briefEmptyState" | "briefIntro" | "briefIntroFor";
+export type BriefReviewKey = "briefData" | "briefDays" | "briefEmptyState" | "briefIntro" | "briefIntroFor" | "briefTrip";
 
 const changed: Partial<Record<BriefReviewKey, string | null>> = {};
 const listeners = new Set<() => void>();

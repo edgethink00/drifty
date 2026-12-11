@@ -3043,3 +3043,224 @@
 .mbh-trip__lanes[data-off] {
   opacity: 0.45;
 }
+
+/* ---- Where it is made, without tiles (?briefTrip=, dev review 2026-12-11) ---- */
+.mbt-visual {
+  display: grid;
+  height: 72px;
+  margin-bottom: var(--space-2);
+  place-items: center;
+}
+
+/* circle: the first card's frosted circles. */
+.mbt-dot {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface) 66%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, white 70%, transparent), 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent), 0 8px 20px rgba(28, 28, 25, 0.12);
+  -webkit-backdrop-filter: blur(8px) saturate(1.2);
+  backdrop-filter: blur(8px) saturate(1.2);
+}
+
+.mbt-dot img {
+  width: 32px;
+  height: 32px;
+}
+
+.mbt-dot .mbt-dot__drifty {
+  width: 24px;
+  height: 24px;
+}
+
+:root[data-theme="dark"] .mbt-dot {
+  background: color-mix(in srgb, white 90%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, white 30%, transparent), 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+/* bare: the marks alone, a little larger. */
+.mbt-mark {
+  width: 46px;
+  height: 46px;
+}
+
+.mbt-mark--drifty {
+  width: 36px;
+  height: 36px;
+}
+
+:root[data-theme="dark"] .mbt-mark--drifty,
+:root[data-theme="dark"] .mbt-mark[data-agent="codex"] {
+  filter: invert(1);
+}
+
+/* clawd: the creature standing on its own shadow, with a small idle hop. */
+.mbt-clawd {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  height: 64px;
+}
+
+.mbt-clawd::after,
+.mbn__clawd::after {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  width: 54px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(28, 28, 25, 0.16);
+  filter: blur(2px);
+  transform: translateX(-50%);
+  content: "";
+}
+
+.mb-clawd {
+  display: block;
+  animation: mb-clawd-hop 2.4s steps(1, end) infinite;
+}
+
+@keyframes mb-clawd-hop {
+  0%, 70%, 100% { transform: none; }
+  78% { transform: translateY(-3px); }
+  86% { transform: none; }
+  92% { transform: translateY(-2px); }
+}
+
+.mbt-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mbt-sub .mb-clawd {
+  animation: none;
+}
+
+.mbn__clawd {
+  position: absolute;
+  display: grid;
+  transform: translate(-50%, -50%);
+}
+
+/* card: the made briefing as one card, a character beside it, as Dayflow's second card. */
+.mbt-card-wrap {
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  gap: 30px;
+  padding-top: 40px;
+  width: calc(100% - 72px);
+  max-width: 380px;
+}
+
+.mbt-card {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 18px 20px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent), 0 18px 40px rgba(28, 28, 25, 0.14);
+}
+
+.mbt-card strong {
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.mbt-card__foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.mbt-card__foot img {
+  width: 14px;
+  height: 14px;
+}
+
+.mbt-card__foot em {
+  color: var(--text-soft);
+  font-style: normal;
+}
+
+:root[data-theme="dark"] .mbt-card__foot img[data-agent="codex"] {
+  filter: invert(1);
+}
+
+/* The character sits on the card's top edge at the right, clear of its words. */
+.mbt-card__character {
+  position: absolute;
+  right: 22px;
+  bottom: calc(100% - 1px);
+  display: block;
+  line-height: 0;
+}
+
+.mbt-card-wrap[data-style="cardCat"] .mbt-card__character {
+  right: 14px;
+  bottom: calc(100% - 6px);
+}
+
+.mbt-card-wrap[data-style="cardCat"] .mb-cat__floor {
+  display: none;
+}
+
+.mbt-card-wrap .mbt-card__character .mb-clawd {
+  filter: drop-shadow(0 6px 6px rgba(28, 28, 25, 0.18));
+}
+
+/* Drifty's cat, sitting at the chosen scale. */
+.mb-cat {
+  --mb-cat-k: 0.6;
+  position: relative;
+  display: block;
+  width: calc(144px * var(--mb-cat-k));
+  height: calc(99px * var(--mb-cat-k));
+}
+
+.mb-cat__floor {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 60%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(28, 28, 25, 0.18);
+  filter: blur(2px);
+  transform: translateX(-50%);
+}
+
+.mb-cat__body {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 144px;
+  height: 99px;
+  transform: translateX(-50%) scale(var(--mb-cat-k));
+  transform-origin: 50% 100%;
+}
+
+.mb-cat__body .pet-mode-cat__toy,
+.mb-cat__body .pet-mode-cat__alert {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-clawd {
+    animation: none;
+  }
+}
