@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { ScreenContextStatus } from "@drifty/domain";
 import { Toggle } from "../../components/Toggle";
 import { useLocalization } from "../localization/LocalizationContext";
@@ -16,7 +16,7 @@ type Bound<T> = { value: T; generation: number };
 const COPY = {
   ko: {
     title: "자동 기억", switchLabel: "일하는 동안 본 내용 기억하기",
-    switchDesc: "보이는 창을 읽어 기억 탭의 흐름과 페이지로 정리해요. 따로 메모할 필요가 없어요.",
+    switchDesc: "지금 보고 있는 창을 읽어 작업 흐름과 페이지로 정리해요. 제외한 앱과 사이트는 읽지 않아요.",
     needsTitle: "켜려면 필요한 것",
     recordingOff: "화면 기록이 꺼져 있거나 멈춰 있어요.", openRecording: "화면 기록 설정",
     modelMissing: "Drifty Cloud(체험·Pro)나 내 Anthropic 키가 필요해요.", connectKey: "키 연결",
@@ -25,11 +25,10 @@ const COPY = {
     routeCloudDesc: "Pro에 포함돼요. 기억 전용 하루 한도로 처리해서 채팅 크레딧은 쓰지 않아요.",
     routeOwnDesc: "비용은 연결한 Anthropic 계정에 청구돼요.", routeOwnHint: " 체험이나 Pro는 키 없이 쓸 수 있어요.",
     showLog: "처리 기록 보기", hideLog: "처리 기록 닫기",
-    reach: "읽는 범위",
-    reachDesc: "모든 앱과 사이트에서 보이는 창을 30초마다 읽어요. 제외 목록, 비공개 창, 비밀번호 관리자·키체인·시스템 설정은 빼요.",
-    manageExclusions: "제외 목록 관리",
-    showSending: "보내는 내용 보기", hideSending: "보내는 내용 닫기",
-    sendingBody: [
+    viewExclusions: "제외 목록 보기",
+    privacyDetails: "읽는 범위와 보내는 내용",
+    privacyDetailsBody: [
+      "켜져 있는 동안 지금 보고 있는 창을 30초 간격으로 확인해요. 시크릿 창, 비밀번호 관리자, 키체인 접근, 시스템 설정은 읽지 않아요.",
       "화면 글자와 그 화면 이미지 한 장: 기억을 뽑기 위해 Anthropic의 Claude Haiku에 보내요.",
       "뽑은 기억: 페이지와 노트를 쓰기 위해 같은 곳에 보내요. 검색용 색인은 이 Mac에서 만들어요.",
       "Drifty Cloud로 처리하면 Drifty를 거쳐 가요. 내용은 저장하지 않고 사용량만 기록해요. 내 키로는 Anthropic에 바로 보내요.",
@@ -67,7 +66,7 @@ const COPY = {
   },
   en: {
     title: "Automatic memory", switchLabel: "Remember what I see while working",
-    switchDesc: "Reads the windows you see and organizes them into the flow and pages of Work memory. No notes needed.",
+    switchDesc: "Reads the window you’re viewing and organizes what it finds into a work flow and pages. Excluded apps and sites are skipped.",
     needsTitle: "Needed to turn on",
     recordingOff: "Screen recording is off or paused.", openRecording: "Screen recording settings",
     modelMissing: "Needs Drifty Cloud (trial or Pro) or your own Anthropic key.", connectKey: "Connect key",
@@ -76,11 +75,10 @@ const COPY = {
     routeCloudDesc: "Included with Pro, on a daily allowance of its own, separate from Chat's credits.",
     routeOwnDesc: "Your connected Anthropic account is charged.", routeOwnHint: " Trials and Pro need no key.",
     showLog: "Show processing log", hideLog: "Hide processing log",
-    reach: "What it reads",
-    reachDesc: "Reads the visible window of every app and site every 30 seconds. Excluded apps and sites, private windows, password managers, Keychain and System Settings are never read.",
-    manageExclusions: "Manage exclusions",
-    showSending: "What is sent", hideSending: "Hide what is sent",
-    sendingBody: [
+    viewExclusions: "View exclusions",
+    privacyDetails: "What memory reads and sends",
+    privacyDetailsBody: [
+      "While on, memory checks the window you’re viewing every 30 seconds. It skips private windows, password managers, Keychain Access and System Settings.",
       "Screen text and one image of that screen go to Anthropic's Claude Haiku to extract memories.",
       "Extracted memories go to the same place to write pages and notes. The search index is built on this Mac.",
       "Drifty Cloud routes it through Drifty, which keeps only usage, never content. Your own key sends it straight to Anthropic.",
@@ -130,7 +128,7 @@ type Need = { readonly id: string; readonly text: string; readonly action?: { re
 /**
  * Automatic memory (beta), the first blocks of Settings › AI › Memory above the
  * classification memory: one switch with its status and what it still needs,
- * what it reads, how it is processed (the processing log folded at the end),
+ * folded details on what it reads and sends, how it is processed,
  * then how long it stays and how to delete it.
  */
 export function MemorySettings({ client, onOpenAiSettings, onOpenScreenRecording, onOpenExclusions, now = Date.now }: {
@@ -151,7 +149,8 @@ export function MemorySettings({ client, onOpenAiSettings, onOpenScreenRecording
   const [error, setError] = useState<string | null>(null);
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  const [sendingOpen, setSendingOpen] = useState(false);
+  const [privacyDetailsOpen, setPrivacyDetailsOpen] = useState(false);
+  const switchDescriptionId = useId();
   const markdown = useMarkdownExportState();
   const current = status && client.canDisplay(status.generation) ? status.value : null;
   const recording = capture && client.canDisplay(capture.generation) ? capture.value : null;
@@ -238,11 +237,6 @@ export function MemorySettings({ client, onOpenAiSettings, onOpenScreenRecording
     : current?.route?.embedding === "loading" ? [c.embeddingLoading, "idle"]
     : current?.route?.embedding === "failed" ? [c.embeddingFailed, "warn"]
     : [c.phases[d.phase], ATTENTION_PHASES.has(d.phase) ? "warn" : "ok"];
-  // What leaves the computer stays under the switch, whether memory is on or off.
-  const sending = <>
-    <button type="button" className="settings-inline-link memory-settings__sending-toggle" aria-expanded={sendingOpen} onClick={() => setSendingOpen(!sendingOpen)}>{sendingOpen ? c.hideSending : c.showSending}</button>
-    {sendingOpen && <ul className="memory-settings__sending">{c.sendingBody.map((line) => <li key={line} className="desc">{line}</li>)}</ul>}
-  </>;
   const keptCounts = [
     current?.wikiPages != null ? c.pageCount(current.wikiPages) : null,
     markdown.files ? c.fileCount(markdown.files) : null,
@@ -251,21 +245,26 @@ export function MemorySettings({ client, onOpenAiSettings, onOpenScreenRecording
     <div className="settings-block">
       <h3 className="settings-block__title-with-badge">{c.title}<span className="status-badge status-badge--beta">{t("common.beta")}</span></h3>
       <div className="settings-row">
-        <div className="memory-settings__grow"><div className="lbl">{c.switchLabel}</div><div className="desc">{c.switchDesc}</div>
+        <div className="memory-settings__grow">
+          <div className="lbl">{c.switchLabel}</div>
+          <div className="desc">
+            <span id={switchDescriptionId}>{c.switchDesc}</span>
+            {onOpenExclusions && <> <button type="button" className="settings-inline-link" onClick={onOpenExclusions}>{c.viewExclusions}</button></>}
+          </div>
           {enabled && <p className="desc memory-settings__status" role="status"><span className="memory-settings__dot" data-tone={statusTone} aria-hidden="true" />
             <span>{statusText}{d?.last_extracted_at_ms ? " · " + c.lastRun(time(d.last_extracted_at_ms)) : ""}</span></p>}
-          {current ? sending : null}</div>
-        <div className="ctrl"><Toggle checked={enabled} disabled={busy || !current || (!enabled && !canTurnOn)} ariaLabel={c.switchLabel} onChange={(next) => void configure(next)} /></div>
+          {current && <>
+            <button type="button" className="settings-inline-link memory-settings__privacy-toggle" aria-expanded={privacyDetailsOpen} onClick={() => setPrivacyDetailsOpen(!privacyDetailsOpen)}>{c.privacyDetails}</button>
+            {privacyDetailsOpen && <ul className="memory-settings__privacy-details">{c.privacyDetailsBody.map((line) => <li key={line} className="desc">{line}</li>)}</ul>}
+          </>}
+        </div>
+        <div className="ctrl"><Toggle checked={enabled} disabled={busy || !current || (!enabled && !canTurnOn)} ariaLabel={c.switchLabel} ariaDescribedBy={switchDescriptionId} onChange={(next) => void configure(next)} /></div>
       </div>
       {current?.supported === false && <MemoryRuntimeInstall ko={ko} onReady={engineReady} />}
       {!enabled && current && needs.length > 0 && <div className="settings-row">
         <div><div className="lbl">{c.needsTitle}</div>
           <ul className="memory-settings__needs">{needs.map((item) => <li key={item.id} className="desc"><span>{item.text}</span>
             {item.action ? <button type="button" className="settings-inline-link" onClick={item.action.run}>{item.action.label}</button> : null}</li>)}</ul></div>
-      </div>}
-      {current && <div className="settings-row">
-        <div><div className="lbl">{c.reach}</div><div className="desc">{c.reachDesc}</div></div>
-        {onOpenExclusions ? <div className="ctrl"><button type="button" className="settings-btn" onClick={onOpenExclusions}>{c.manageExclusions}</button></div> : null}
       </div>}
       {current && keysReady && <div className="settings-row">
         <div>{routeChoice ? <label className="lbl" htmlFor="memory-route">{c.route}</label> : <div className="lbl">{c.route}</div>}

@@ -97,6 +97,14 @@ describe("PrivacySettingsSection", () => {
     }
   });
 
+  it("explains that exclusions apply to automatic memory when the feature is available", () => {
+    const { rerender } = render(<PrivacySettingsSection />);
+    const exclusions = within(groupNamed("settings.privacy.excludedApps"));
+    expect(exclusions.queryByText("This list also applies to Automatic memory.")).toBeNull();
+    rerender(<PrivacySettingsSection automaticMemoryAvailable />);
+    expect(exclusions.getByText("This list also applies to Automatic memory.")).toBeTruthy();
+  });
+
   it("offers to retry a failed browser capture change without changing the saved OFF choice", () => {
     const retry = vi.fn();
     render(

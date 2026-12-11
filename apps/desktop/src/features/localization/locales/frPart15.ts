@@ -40,6 +40,7 @@ export const FRENCH_PART_15 = {
   "settings.proLooks.accentPutAway": "Votre accès Pro a pris fin : la couleur d’accentuation est revenue à Mousse. Activez Pro pour retrouver « {{name}} ».",
   "settings.privacy.excludedItemsTitle": "Applications et sites à ne pas enregistrer",
   "settings.privacy.excludedItemsDesc": "Seule leur durée est comptée ; les noms, titres et adresses ne sont pas enregistrés.",
+  "settings.privacy.excludedItemsMemory": "Cette liste s’applique aussi à la mémoire automatique.",
   "settings.privacy.excludedItemsSearch": "Nom de l’application ou adresse du site",
   "settings.privacy.excludedItemsPickerAria": "Applications et sites que vous pouvez masquer",
   "settings.privacy.excludedItemsGroupApps": "Applications récentes",

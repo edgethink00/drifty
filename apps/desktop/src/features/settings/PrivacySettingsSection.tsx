@@ -24,6 +24,7 @@ type PrivacySettingsSectionProps = {
   readonly onOpenImportedDate?: (timestamp: string) => void;
   readonly deviceSyncEnabled?: boolean;
   readonly screenContextClient?: ScreenContextClient;
+  readonly automaticMemoryAvailable?: boolean;
   /** Names of the user's other synced computers, for the export's device column. */
   readonly deviceLabelById?: ReadonlyMap<string, string>;
 };
@@ -36,6 +37,7 @@ export function PrivacySettingsSection({
   onOpenImportedDate,
   deviceSyncEnabled = false,
   screenContextClient,
+  automaticMemoryAvailable,
   deviceLabelById,
 }: PrivacySettingsSectionProps = {}) {
   const { t } = useLocalization();
@@ -48,7 +50,7 @@ export function PrivacySettingsSection({
     <div className="settings-section settings-section--privacy">
       <div className="settings-block">
         <h3>{t("settings.section.privacy")}</h3>
-        <ExclusionSettingsRows deviceSyncEnabled={deviceSyncEnabled} />
+        <ExclusionSettingsRows deviceSyncEnabled={deviceSyncEnabled} automaticMemoryAvailable={automaticMemoryAvailable} />
         <PrivateWindowSettingsRow />
         {/* What may leave for AI classification folds into the same card as
             what is never recorded, as its last row. */}

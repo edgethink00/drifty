@@ -13293,6 +13293,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 {settingsSection === "privacy" && (
                   <PrivacySettingsSection
                     screenContextClient={screenContextClient}
+                    automaticMemoryAvailable={memoryClient !== null}
                     deviceSyncEnabled={deviceSyncActive}
                     deviceLabelById={remoteDeviceLabelById}
                     onHistoryDeleted={handleHistoryRangeDeleted}
