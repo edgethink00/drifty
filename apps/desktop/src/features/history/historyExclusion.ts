@@ -17,12 +17,15 @@ export type HistoryExclusionTarget = {
   readonly recordedHost: string | null;
 };
 
+/** The fields that decide what "don't record" is about: a History row or a recorded segment. */
+export type HistoryExclusionSubject = Pick<HistoryRow, "appName" | "bundleId" | "browserName" | "siteDomain" | "exclusionSource">;
+
 /**
  * A browser row is about its site; the browser itself is never offered, since
  * that would hide all browsing. Other rows are about their app. Activity that
  * is already excluded has nothing left to hide.
  */
-export function historyExclusionTarget(row: HistoryRow): HistoryExclusionTarget | null {
+export function historyExclusionTarget(row: HistoryExclusionSubject): HistoryExclusionTarget | null {
   if (isExcludedSegment(row)) return null;
   if (row.siteDomain) {
     const name = suggestedExcludedSite(row.siteDomain);
