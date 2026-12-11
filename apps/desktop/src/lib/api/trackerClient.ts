@@ -60,6 +60,7 @@ import type {
   SyncedSegmentInput,
   SyncOutboxPage,
   SyncOutboxQuery,
+  SyncPushRecoveryCommit,
   SyncStateSnapshot,
   TimelinePage,
   TimelinePageQuery,
@@ -681,9 +682,9 @@ export const trackerClient: TrackerApi = {
     const result = await safeInvoke("tracker_get_sync_state");
     return result ?? fallback;
   },
-  async setSyncState(entries: Record<string, string | null>) {
+  async setSyncState(entries: Record<string, string | null>, recovery?: SyncPushRecoveryCommit) {
     if (shouldUsePreviewData()) return { written: 0 };
-    const result = await safeInvoke("tracker_set_sync_state", { query: { entries } });
+    const result = await safeInvoke("tracker_set_sync_state", { query: { entries, recovery } });
     return result ?? { written: 0 };
   },
   async setTeamPauseLock(spans) {

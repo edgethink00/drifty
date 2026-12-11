@@ -62,6 +62,7 @@ export const BRAZILIAN_PORTUGUESE_PART_12 = {
   "settings.account.friendInviteEmptyBody": "Os amigos que resgatarem seu presente aparecerão aqui.",
   "settings.account.friendInviteFootnote": "Seu link é válido até {{date}}.",
   "settings.account.syncWaiting": "Aguardando o primeiro ciclo de sincronização.",
+  "settings.account.syncHeldRecords": "Registros mantidos neste dispositivo e com envio suspenso: {{count}}",
   "settings.account.dangerZone": "Zona de perigo",
   "settings.account.deleteTitle": "Excluir conta Drifty",
   "settings.account.deleteSettingsDescription": "Exclua permanentemente esta conta e seus dados do Drifty Cloud. As atividades locais e o estado de trabalho ou configuração salvo localmente permanecem neste dispositivo.",

@@ -456,3 +456,72 @@ describe("runSyncCycle pull skipping", () => {
   });
 });
 
+
+describe("device sync recovery", () => {
+  const state = { [SYNC_ACCOUNT_ID_KEY]: "fixture-owner", [SYNC_GENERATION_KEY]: "1", [SYNC_DEVICE_ID_KEY]: "fixture-device" };
+  const response = { deviceId: "fixture-device", syncGeneration: 1, acceptedSegments: 2, acceptedDeletions: 1,
+    serverTime: "2026-10-12T07:02:00Z" };
+  const tombstone: SyncDeletionRecord = { deletionUid: "fixture-deletion", kind: "uids", segmentUids: ["fixture-target"], createdAt: response.serverTime };
+
+  it("handles the deletion independently and sends both normal rows around the held one", async () => {
+    const first = outboxSegment(1);
+    const blocked = { ...outboxSegment(2), windowTitle: "fixture\0title" };
+    const later = { ...outboxSegment(3), windowTitle: String.raw`literal \u0000` };
+    const { tracker } = makeTracker({
+      snapshot: emptySnapshot(state, 3),
+      outboxPages: [{ items: [first, blocked, later], batchMaxSeq: 3, counterSeq: 3, pendingCount: 3 }],
+      deletions: [[tombstone]],
+    });
+    const setSyncState = vi.spyOn(tracker, "setSyncState").mockResolvedValueOnce({
+      written: 2, pushRecovery: { scanSeq: 0, pushedSeq: 0, heldCount: 0 },
+    }).mockResolvedValueOnce({
+      written: 2, pushRecovery: { scanSeq: 3, pushedSeq: 1, heldCount: 1 },
+    });
+    const pushBatch = vi.fn().mockResolvedValue(response);
+    const status = await runSyncPushCycle({ tracker, pushBatch, syncAccountId: "fixture-owner" }, "manual");
+    expect(pushBatch.mock.calls).toEqual([[[], [tombstone], 1], [[first, later], [], 1]]);
+    expect(setSyncState.mock.calls[0][1]).toMatchObject({ beforeSeq: 0, throughSeq: 0, deletionUids: [tombstone.deletionUid] });
+    expect(setSyncState.mock.calls[1][1]).toMatchObject({
+      beforeSeq: 0, throughSeq: 3, sent: [{ uid: first.segmentUid, seq: 1 }, { uid: later.segmentUid, seq: 3 }],
+      held: [{ uid: blocked.segmentUid, seq: 2 }],
+    });
+    expect(status).toMatchObject({ pendingPushCount: 0, heldPushCount: 1 });
+  });
+
+  it("first verifies the live scope before recording progress through an entirely held page", async () => {
+    const first = { ...outboxSegment(1), windowTitle: "fixture\0title" };
+    const { tracker } = makeTracker({
+      snapshot: emptySnapshot(state, 1),
+      outboxPages: [{ items: [first], batchMaxSeq: 1, counterSeq: 1, pendingCount: 1 }],
+    });
+    const setSyncState = vi.spyOn(tracker, "setSyncState").mockResolvedValue({
+      written: 1, pushRecovery: { scanSeq: 1, pushedSeq: 0, heldCount: 1 },
+    });
+    const pushBatch = vi.fn();
+    const verifyPushRecoveryScope = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const options = { tracker, pushBatch, syncAccountId: "fixture-owner", verifyPushRecoveryScope };
+    await expect(runSyncPushCycle(options, "manual")).rejects.toThrow("scope could not be verified");
+    expect(setSyncState).not.toHaveBeenCalled();
+    await runSyncPushCycle(options, "manual");
+    expect(verifyPushRecoveryScope).toHaveBeenCalledWith("fixture-device", 1);
+    expect(pushBatch).not.toHaveBeenCalled();
+    expect(setSyncState.mock.calls[0][1]).toMatchObject({ throughSeq: 1, held: [{ uid: first.segmentUid, seq: 1 }] });
+  });
+
+  it("keeps the checkpoint below a hot row and does not acknowledge records above it", async () => {
+    const first = { ...outboxSegment(1), windowTitle: "fixture\0title" };
+    const { tracker } = makeTracker({
+      snapshot: emptySnapshot(state, 3),
+      outboxPages: [{ items: [first, outboxSegment(3)], batchMaxSeq: 1, counterSeq: 3, pendingCount: 2 }],
+    });
+    const setSyncState = vi.spyOn(tracker, "setSyncState").mockResolvedValue({
+      written: 1, pushRecovery: { scanSeq: 1, pushedSeq: 0, heldCount: 1 },
+    });
+    const pushBatch = vi.fn();
+    const status = await runSyncPushCycle({ tracker, pushBatch, syncAccountId: "fixture-owner",
+      verifyPushRecoveryScope: async () => true }, "manual");
+    expect(setSyncState.mock.calls[0][1]).toMatchObject({ throughSeq: 1, sent: [] });
+    expect(pushBatch).not.toHaveBeenCalled();
+    expect(status).toMatchObject({ pendingPushCount: 1, heldPushCount: 1 });
+  });
+});

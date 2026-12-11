@@ -1787,6 +1787,7 @@ pub struct SyncOutboxQuery {
 #[serde(rename_all = "camelCase")]
 pub struct SyncStateEntriesQuery {
     pub entries: serde_json::Value,
+    pub recovery: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -1863,7 +1864,7 @@ pub async fn tracker_set_sync_state(
     let controller = *controller.inner();
     async_runtime::spawn_blocking(move || {
         controller
-            .set_sync_state(&app, query.entries)
+            .set_sync_state(&app, query.entries, query.recovery)
             .map_err(|error| error.to_string())
     })
     .await

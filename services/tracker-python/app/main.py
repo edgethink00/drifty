@@ -54,6 +54,7 @@ from app.fs_safety import ensure_directory
 from app.daemon_maintenance import DaemonMaintenance
 from app import tracking_pause_gate
 from app.storage.timeline_response import EncodedTimeline, TimelineTooLarge
+from app.storage import sync_push_recovery
 from app.storage.db import (
     TRACKER_REQUEST_FILE_UNAVAILABLE,
     BrowserHistoryBackfillConfig,
@@ -2680,6 +2681,11 @@ def set_sync_state(payload: dict):
     entries = payload.get("entries")
     if not isinstance(entries, dict):
         return response(False, error="entries must be an object")
+    if "recovery" in payload:
+        try:
+            return response(True, sync_push_recovery.commit(database(), entries, payload["recovery"]))
+        except ValueError as exc:
+            return response(False, error=str(exc))
     written = database().set_sync_state(entries)
     return response(True, {"written": written})
 

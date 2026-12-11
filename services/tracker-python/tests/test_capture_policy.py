@@ -183,7 +183,7 @@ class PrivateWindowSignalTests(unittest.TestCase):
                                         live_reader=lambda hwnd, app: WindowsBrowserUiaResult(None, "private browsing window", privacy_state="private"),
                                         bridge_reader=lambda app, url: None)
         self.assertTrue(gecko.private_window)
-        edge = enrich_browser_snapshot(snapshot("MDN and 2 more pages - [InPrivate] - Microsoft Edge", "Microsoft Edge"), 1,
+        edge = enrich_browser_snapshot(snapshot("MDN and 2 more pages - [InPri\x00vate] - Microsoft Edge", "Microsoft Edge"), 1,
                                        live_reader=lambda hwnd, app: WindowsBrowserUiaResult("https://developer.mozilla.org/", None),
                                        bridge_reader=lambda app, url: None)
         self.assertTrue(edge.private_window)

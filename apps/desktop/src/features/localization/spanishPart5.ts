@@ -16,6 +16,7 @@ export const SPANISH_PART_5 = {
   "settings.account.friendInviteEmptyBody": "Los amigos que reciban tu regalo aparecen aquí.",
   "settings.account.friendInviteFootnote": "Tu enlace funciona hasta el {{date}}.",
   "settings.account.syncWaiting": "Esperando el primer ciclo de sincronización.",
+  "settings.account.syncHeldRecords": "Registros guardados en este dispositivo y retenidos sin subir: {{count}}",
   "settings.account.dangerZone": "Zona de peligro",
   "settings.account.deleteTitle": "Eliminar cuenta de Drifty",
   "settings.account.deleteSettingsDescription": "Elimina de forma permanente esta cuenta y sus datos de Drifty Cloud. Los datos locales de actividad, trabajo y configuración se conservan en este dispositivo.",
