@@ -72,6 +72,11 @@ const WORDS = {
     cloudMade: "Claude · 크레딧", sentCloud: "어제 기록만", neverCloud: "대화는 보내지 않아요",
     noneAccount: "Codex · Claude Code", noneMade: "또는 Drifty Cloud", noneNever: "하나를 연결하면 켤 수 있어요",
     madeWith: (provider: string) => "내 " + provider + " 계정으로 만들었어요", madeCloud: "Drifty Cloud로 만들었어요", keptHere: "이 컴퓨터에 14일",
+    moodBody: "아침마다, 어제가 끝난 곳에서 다시 시작해요.",
+    moodCliTitle: (provider: string) => "내 " + provider + "로 만들어요",
+    moodCliBody: "어제 기록과 최근 대화로 만들고, Drifty\u00a0서버에는 남기지\u00a0않아요.",
+    moodCloudBody: "어제 기록만 보내고, 브리핑을 열\u00a0때 크레딧으로 만들어요.",
+    moodNoneBody: "Codex나 Claude Code를 연결하거나, 체험판·Pro에서 켤 수 있어요.",
     doneCount: (count: number) => "어제 끝낸 일 " + count + "개", orClaude: "또는 Claude Code",
   },
   en: {
@@ -106,6 +111,11 @@ const WORDS = {
     cloudMade: "Claude · credits", sentCloud: "Yesterday's records only", neverCloud: "Conversations are never sent",
     noneAccount: "Codex · Claude Code", noneMade: "or Drifty Cloud", noneNever: "Connect one to turn it on",
     madeWith: (provider: string) => "Made with your own " + provider + " account", madeCloud: "Made with Drifty Cloud", keptHere: "Kept here 14 days",
+    moodBody: "Each morning, pick up where yesterday left off.",
+    moodCliTitle: (provider: string) => "Made with your " + provider,
+    moodCliBody: "From yesterday's records and recent threads; nothing is kept on Drifty's servers.",
+    moodCloudBody: "Only yesterday's records are sent; it's made with credits when you open it.",
+    moodNoneBody: "Connect Codex or Claude Code, or turn it on with a trial or Pro.",
     doneCount: (count: number) => count + " finished yesterday", orClaude: "or Claude Code",
   },
 };
@@ -394,9 +404,12 @@ function GuideIntro({ look, on, available, route, providerName, icons, onEnable,
   const secondary = !single && step === 1
     ? { label: w.back, run: () => go(0) }
     : on ? (single ? null : { label: w.skip, run: onSeen }) : { label: w.later, run: onLater };
+  const mood = scene !== null && MOOD_SCENES.includes(scene);
   // The second card names the route: the person's own CLI, Drifty Cloud, or neither yet.
-  const title = single || step === 0 ? w.gTitle : route === "cloud" ? w.gCloudTitle : route === "none" ? w.gNoneTitle : w.gSendTitle(providerName);
-  const body = single
+  const title = single || step === 0 ? w.gTitle : route === "cloud" ? w.gCloudTitle : route === "none" ? w.gNoneTitle : mood ? w.moodCliTitle(providerName) : w.gSendTitle(providerName);
+  const body = mood
+    ? (step === 0 ? w.moodBody : route === "cloud" ? w.moodCloudBody : route === "none" ? w.moodNoneBody : w.moodCliBody)
+    : single
     ? (route === "cli" ? w.gOneBody(providerName) : w.gOneBodyCloud)
     : step === 0 ? (route === "cli" ? w.gBody : w.gBodyCloud)
     : route === "cloud" ? w.gCloudBody : route === "none" ? w.gNoneBody : w.gSendBody;
@@ -405,6 +418,7 @@ function GuideIntro({ look, on, available, route, providerName, icons, onEnable,
       className="mbg"
       data-look={look}
       data-big={big || undefined}
+      data-mood={mood || undefined}
       data-step={step}
       data-direction={direction}
       data-keyboard={keyboard || undefined}
@@ -770,7 +784,9 @@ function TripVisual({ style, route, providerName }: { readonly style: TripStyle;
    finished work pinned on it; orbit: the sources in one even arc joining at today's card; sheet: the
    briefing as one sheet of paper with the cat beside it. Both cards keep the same composition; the second
    adds who made it and what is never sent. */
-export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3"] as const;
+export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3", "dawn", "yarn", "nap", "dawn2", "yarn2", "window"] as const;
+/** Scenes felt rather than read: no words on the stage, and one short line beside it. */
+const MOOD_SCENES: readonly IntroScene[] = ["dawn", "yarn", "nap", "dawn2", "yarn2", "window"];
 export type IntroScene = (typeof INTRO_SCENES)[number];
 type Words = ReturnType<typeof useWords>;
 
@@ -864,6 +880,8 @@ function SceneVisual({ scene, step, route, providerName }: { readonly scene: Int
   const apps = useMemo(() => previewAppIcons(["Google Chrome", "Slack", "Notion", "KakaoTalk", "Microsoft PowerPoint"], []), []);
   const brief = useSampleBrief();
   const never = made ? <NeverLine route={route} /> : null;
+  if (scene === "dawn" || scene === "yarn" || scene === "nap") return <MoodScene scene={scene} step={step} />;
+  if (scene === "dawn2" || scene === "yarn2" || scene === "window") return <MoodScene2 scene={scene} step={step} />;
   if (scene === "stack") {
     return (
       <div className="mbs mbs--stack" aria-hidden="true">
@@ -937,6 +955,220 @@ function SceneVisual({ scene, step, route, providerName }: { readonly scene: Int
           )}
       </div>
       {scene === "sheet" ? never : null}
+    </div>
+  );
+}
+
+
+/* ---- Mood scenes (owner review 2026-12-11: too many words; it has to be felt) ----
+   No words on the stage. The cat carries the feeling: it wakes as the sun clears yesterday's
+   horizon, plays with the thread yesterday left, or wakes in the morning light beside the note.
+   The second card is the same place a little later. */
+type CatStep = readonly [PetModeCatPhaseName, number];
+type PetModeCatPhaseName = "sleep" | "drowsy" | "stretch" | "happy" | "idle" | "sit" | "paw" | "tail" | "blink";
+const PAW_FRAMES = 17;
+
+function prefersStill(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function useDarkTheme(): boolean {
+  const [dark, setDark] = useState(() => typeof document !== "undefined" && document.documentElement.dataset.theme === "dark");
+  useEffect(() => {
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => setDark(root.dataset.theme === "dark"));
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
+  return dark;
+}
+
+/** The desktop cat playing a short sequence of its own motions, holding the last one. */
+function MoodCat({ steps, facing, scale, coat }: { readonly steps: readonly CatStep[]; readonly facing: "left" | "right"; readonly scale: number; readonly coat?: "ivory" | "charcoal" }) {
+  const dark = useDarkTheme();
+  const shownCoat = coat ?? (dark ? "ivory" : "charcoal");
+  const [index, setIndex] = useState(() => (prefersStill() ? steps.length - 1 : 0));
+  const [pawFrame, setPawFrame] = useState(0);
+  const phase = steps[Math.min(index, steps.length - 1)][0];
+  useEffect(() => {
+    if (index >= steps.length - 1) return undefined;
+    const timer = window.setTimeout(() => setIndex((value) => value + 1), steps[index][1]);
+    return () => window.clearTimeout(timer);
+  }, [index, steps]);
+  useEffect(() => {
+    if (phase !== "paw") return undefined;
+    let frame = 0;
+    const timer = window.setInterval(() => {
+      frame = (frame + 1) % (PAW_FRAMES + 10);
+      setPawFrame(Math.min(frame, PAW_FRAMES - 1));
+    }, 70);
+    return () => window.clearInterval(timer);
+  }, [phase]);
+  return (
+    <span className="mb-cat" style={{ ["--mb-cat-k" as string]: String(scale) }} aria-hidden="true">
+      <span className="mb-cat__floor" />
+      <span className="mb-cat__body" style={shownCoat === "ivory" ? IVORY_CAT_STYLE : getPetModeCoatStyle(shownCoat)}>
+        <PetModeCat phase={phase} facing={facing} coat={shownCoat} pawFrame={pawFrame} publishHitRegion={false} decorative />
+      </span>
+    </span>
+  );
+}
+
+const WAKE: readonly CatStep[] = [["sleep", 1500], ["drowsy", 900], ["stretch", 3000], ["idle", 0]];
+const AWAKE: readonly CatStep[] = [["idle", 0]];
+const PLAY: readonly CatStep[] = [["idle", 500], ["paw", 0]];
+
+/** Yesterday's runs as hard colour stops along a horizontal span, for a thread or a horizon. */
+function DayStops({ id, gap = "unknown" }: { readonly id: string; readonly gap?: string }) {
+  const brief = useSampleBrief();
+  const runs = brief.dayRuns ?? [];
+  const start = runs[0]?.from ?? 0;
+  const end = runs[runs.length - 1]?.to ?? 1440;
+  const at = (minutes: number) => ((minutes - start) / Math.max(1, end - start)) * 100;
+  const stops: { offset: number; category: string }[] = [];
+  let cursor = start;
+  for (const run of runs) {
+    if (run.from > cursor) stops.push({ offset: at(cursor), category: gap }, { offset: at(run.from), category: gap });
+    stops.push({ offset: at(run.from), category: run.category }, { offset: at(run.to), category: run.category });
+    cursor = run.to;
+  }
+  return (
+    <linearGradient id={id} x1="0" x2="1" y1="0" y2="0">
+      {stops.map((stop, index) => <stop key={index} offset={stop.offset + "%"} className={"mbm-cat-" + stop.category.replace(/_/g, "-")} />)}
+    </linearGradient>
+  );
+}
+
+function MoodScene({ scene, step }: { readonly scene: "dawn" | "yarn" | "nap"; readonly step: 0 | 1 }) {
+  const later = step === 1;
+  if (scene === "dawn") {
+    return (
+      <div className="mbm mbm--dawn" data-later={later || undefined} aria-hidden="true">
+        <svg className="mbm__art" viewBox="0 0 480 440" preserveAspectRatio="xMidYMax slice">
+          <defs><DayStops id="mbm-dawn-day" /></defs>
+          <rect className="mbm-sky" width="480" height="440" />
+          <g className="mbm-sun">
+            <circle className="mbm-sun__halo" cx="318" cy="300" r="112" />
+            <circle className="mbm-sun__disc" cx="318" cy="300" r="64" />
+          </g>
+          <path className="mbm-hill mbm-hill--far" d="M0 292 C 110 250 210 266 300 282 S 430 252 480 262 V440 H0 Z" />
+          <path className="mbm-hill mbm-hill--mid" d="M0 330 C 96 296 196 318 280 326 S 410 300 480 314 V440 H0 Z" />
+          <path className="mbm-hill mbm-hill--near" d="M0 372 C 120 344 250 350 336 360 S 446 346 480 352 V440 H0 Z" />
+          <path className="mbm-horizon" d="M0 372 C 120 344 250 350 336 360 S 446 346 480 352" stroke="url(#mbm-dawn-day)" />
+        </svg>
+        <span className="mbm__cat" style={{ left: 150, top: 352 }}><MoodCat steps={later ? AWAKE : WAKE} facing="right" scale={0.62} /></span>
+      </div>
+    );
+  }
+  if (scene === "yarn") {
+    return (
+      <div className="mbm mbm--yarn" data-later={later || undefined} aria-hidden="true">
+        <svg className="mbm__art" viewBox="0 0 480 440" preserveAspectRatio="xMidYMid slice">
+          <defs><DayStops id="mbm-yarn-day" /></defs>
+          <rect className="mbm-floor" width="480" height="440" />
+          <path className="mbm-thread" pathLength={1} d="M-10 250 C 40 170 110 330 170 262 S 250 168 300 250 S 330 318 318 312" stroke="url(#mbm-yarn-day)" />
+          {later ? <path className="mbm-thread mbm-thread--on" pathLength={1} d="M352 330 C 400 360 430 300 490 318" /> : null}
+          <g className="mbm-ball">
+            <circle className="mbm-ball__body" cx="330" cy="314" r="30" />
+            <path className="mbm-ball__wrap" d="M306 300 C 322 290 344 292 356 304 M302 318 C 320 304 346 306 360 322 M310 334 C 326 322 344 324 354 338 M322 286 C 314 302 314 324 324 342" />
+          </g>
+        </svg>
+        <span className="mbm__cat" style={{ left: later ? 360 : 352, top: 340 }}><MoodCat steps={later ? AWAKE : PLAY} facing="left" scale={0.6} /></span>
+      </div>
+    );
+  }
+  return (
+    <div className="mbm mbm--nap" data-later={later || undefined} aria-hidden="true">
+      <svg className="mbm__art" viewBox="0 0 480 440" preserveAspectRatio="xMidYMid slice">
+        <rect className="mbm-floor" width="480" height="440" />
+        <g className="mbm-light">
+          <path className="mbm-light__patch" d="M150 96 L 352 96 L 430 384 L 104 384 Z" />
+          <path className="mbm-light__frame" d="M251 96 L 267 384 M127 240 L 391 240" />
+        </g>
+        <g className="mbm-note" transform="rotate(-7 292 292)">
+          <rect className="mbm-note__paper" x="248" y="236" width="92" height="112" rx="4" />
+          <path className="mbm-note__fold" d="M248 278 H 340" />
+          <path className="mbm-note__line" d="M262 300 H 320 M262 316 H 306" />
+          <circle className="mbm-note__check" cx="322" cy="254" r="9" />
+          <path className="mbm-note__tick" d="M317.5 254.5 L 320.8 257.6 L 326.6 251" />
+        </g>
+      </svg>
+      <span className="mbm__cat" style={{ left: 176, top: 326 }}><MoodCat steps={later ? AWAKE : WAKE} facing="right" scale={0.62} /></span>
+    </div>
+  );
+}
+
+
+const SETTLE: readonly CatStep[] = [["idle", 900], ["tail", 0]];
+const SIT_UP: readonly CatStep[] = [["sleep", 1700], ["drowsy", 800], ["sit", 0]];
+const SIT_TAIL: readonly CatStep[] = [["sit", 0]];
+
+/**
+ * Second loop. dawn2: a bigger cat on the ridge, a warm sun clearing it, yesterday's day along the ridge
+ * with its quiet hours in the hill's own colour. yarn2: the cat beside the ball, batting it; card two
+ * unrolls a green thread on. window: the cat waking on a sill before a dawn window.
+ */
+function MoodScene2({ scene, step }: { readonly scene: "dawn2" | "yarn2" | "window"; readonly step: 0 | 1 }) {
+  const later = step === 1;
+  if (scene === "dawn2") {
+    return (
+      <div className="mbm mbm--dawn mbm--dawn2" data-later={later || undefined} aria-hidden="true">
+        <svg className="mbm__art" viewBox="0 0 480 440" preserveAspectRatio="xMidYMax slice">
+          <defs><DayStops id="mbm-dawn2-day" gap="ridge" /></defs>
+          <rect className="mbm-sky" width="480" height="440" />
+          <g className="mbm-sun">
+            <circle className="mbm-sun__halo" cx="300" cy="300" r="128" />
+            <circle className="mbm-sun__disc" cx="300" cy="300" r="70" />
+          </g>
+          <path className="mbm-hill mbm-hill--far" d="M0 300 C 120 262 220 278 310 290 S 440 262 480 270 V440 H0 Z" />
+          <path className="mbm-hill mbm-hill--near" d="M0 352 C 90 330 170 318 240 322 S 400 346 480 336 V440 H0 Z" />
+          <path className="mbm-horizon" d="M0 352 C 90 330 170 318 240 322 S 400 346 480 336" stroke="url(#mbm-dawn2-day)" />
+        </svg>
+        <span className="mbm__cat mbm__cat--ridge"><MoodCat steps={later ? SETTLE : WAKE} facing="right" scale={0.9} /></span>
+      </div>
+    );
+  }
+  if (scene === "yarn2") {
+    return (
+      <div className="mbm mbm--yarn mbm--yarn2" data-later={later || undefined} aria-hidden="true">
+        <svg className="mbm__art" viewBox="0 0 480 440" preserveAspectRatio="xMidYMid slice">
+          <defs><DayStops id="mbm-yarn2-day" gap="floorline" /></defs>
+          <rect className="mbm-floor" width="480" height="440" />
+          <path className="mbm-thread" pathLength={1} d="M-10 196 C 60 132 120 262 190 214 S 270 118 318 196 S 318 300 300 318" stroke="url(#mbm-yarn2-day)" />
+          {later ? <path className="mbm-thread mbm-thread--on" pathLength={1} d="M326 338 C 370 372 420 318 492 330" /> : null}
+          <g className="mbm-ball">
+            <circle className="mbm-ball__body" cx="310" cy="330" r="34" />
+            <path className="mbm-ball__wrap" d="M284 314 C 302 302 326 304 340 318 M280 334 C 300 318 328 320 344 338 M290 352 C 306 340 326 342 338 358 M302 298 C 292 316 292 342 304 362" />
+          </g>
+        </svg>
+        <span className="mbm__cat mbm__cat--yarn"><MoodCat steps={later ? SETTLE : PLAY} facing="right" scale={0.82} /></span>
+      </div>
+    );
+  }
+  return (
+    <div className="mbm mbm--window" data-later={later || undefined} aria-hidden="true">
+      <svg className="mbm__art" viewBox="0 0 480 440" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <clipPath id="mbm-window-glass"><path d="M128 312 V 196 A 112 112 0 0 1 352 196 V 312 Z" /></clipPath>
+          <DayStops id="mbm-window-day" gap="ridge" />
+        </defs>
+        <rect className="mbm-wall" width="480" height="440" />
+        <g clipPath="url(#mbm-window-glass)">
+          <rect className="mbm-sky" x="128" y="84" width="224" height="228" />
+          <g className="mbm-sun">
+            <circle className="mbm-sun__halo" cx="282" cy="300" r="80" />
+            <circle className="mbm-sun__disc" cx="282" cy="300" r="40" />
+          </g>
+          <path className="mbm-hill mbm-hill--far" d="M128 272 C 180 252 240 260 290 268 S 340 254 352 256 V312 H128 Z" />
+          <path className="mbm-hill mbm-hill--near" d="M128 294 C 180 282 240 284 292 290 S 340 282 352 284 V312 H128 Z" />
+          <path className="mbm-horizon mbm-horizon--thin" d="M128 294 C 180 282 240 284 292 290 S 340 282 352 284" stroke="url(#mbm-window-day)" />
+        </g>
+        <path className="mbm-window__frame" d="M128 312 V 196 A 112 112 0 0 1 352 196 V 312 Z" />
+        <path className="mbm-window__bar" d="M240 84 V 312 M128 222 H 352" />
+        <rect className="mbm-sill" x="96" y="306" width="288" height="14" rx="5" />
+        <rect className="mbm-sill__shade" x="104" y="320" width="272" height="8" rx="4" />
+      </svg>
+      <span className="mbm__cat mbm__cat--sill"><MoodCat steps={later ? SIT_TAIL : SIT_UP} facing="right" scale={0.92} /></span>
     </div>
   );
 }

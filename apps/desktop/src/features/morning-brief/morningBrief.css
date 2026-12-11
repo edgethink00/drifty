@@ -3852,3 +3852,315 @@
 :root[data-theme="dark"] .mbs-sheet__first {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
+
+/* ---- Mood scenes (?briefScene=dawn | yarn | nap, dev review 2026-12-11) ----
+   No words on the stage: flat shapes in the app's own colours, the cat carrying the feeling. */
+.mbg[data-mood] .post-onboarding-sidebar-guide__copy h2 {
+  max-width: 11em;
+}
+
+.mbg-visual:is([data-scene="dawn"], [data-scene="yarn"], [data-scene="nap"]) {
+  border-color: transparent;
+  background: var(--canvas);
+}
+
+.mbg-visual:is([data-scene="dawn"], [data-scene="yarn"], [data-scene="nap"]) .mbg-page--visual {
+  place-items: stretch;
+}
+
+.mbm {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.mbm__art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The cat's feet sit on the given point of the 480 x 440 picture, which is drawn centred in the stage. */
+.mbm__cat {
+  position: absolute;
+  margin-left: calc((100cqw - 480px) / 2);
+  line-height: 0;
+  transform: translate(-50%, -100%);
+}
+
+.mbm {
+  container-type: size;
+}
+
+.mbm__cat {
+  margin-top: calc((100cqh - 440px) / 2);
+}
+
+.mbm--dawn .mbm__cat {
+  margin-top: calc(100cqh - 440px);
+}
+
+.mbm .mb-cat__floor {
+  display: none;
+}
+
+/* Category colours for the day's stops, softened to sit in the scene. */
+.mbm-cat-workspace { stop-color: var(--category-workspace); }
+.mbm-cat-learning { stop-color: var(--category-learning); }
+.mbm-cat-communication { stop-color: var(--category-communication); }
+.mbm-cat-music { stop-color: var(--category-music); }
+.mbm-cat-game { stop-color: var(--category-game); }
+.mbm-cat-social-media { stop-color: var(--category-social-media); }
+.mbm-cat-entertainment { stop-color: var(--category-entertainment); }
+.mbm-cat-shopping { stop-color: var(--category-shopping); }
+.mbm-cat-utility { stop-color: var(--category-utility); }
+.mbm-cat-unknown { stop-color: color-mix(in srgb, var(--text) 14%, var(--canvas)); }
+
+/* dawn: the sun rises over hills whose near edge is yesterday. */
+.mbm-sky {
+  fill: color-mix(in srgb, var(--category-game) 7%, var(--canvas));
+}
+
+.mbm-sun__disc {
+  fill: color-mix(in srgb, var(--category-entertainment) 34%, var(--canvas));
+}
+
+.mbm-sun__halo {
+  fill: color-mix(in srgb, var(--category-entertainment) 10%, var(--canvas));
+}
+
+.mbm-sun {
+  transform: translateY(70px);
+  animation: mbm-rise 4.6s cubic-bezier(.22, 1, .36, 1) forwards;
+}
+
+.mbm--dawn[data-later] .mbm-sun {
+  transform: translateY(-96px);
+  animation: none;
+}
+
+@keyframes mbm-rise {
+  to { transform: translateY(-40px); }
+}
+
+.mbm-hill--far { fill: color-mix(in srgb, var(--accent) 16%, var(--canvas)); }
+.mbm-hill--mid { fill: color-mix(in srgb, var(--accent) 28%, var(--canvas)); }
+.mbm-hill--near { fill: color-mix(in srgb, var(--accent) 44%, var(--canvas)); }
+
+.mbm-horizon {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+:root[data-theme="dark"] .mbm-sky { fill: color-mix(in srgb, var(--category-communication) 12%, var(--canvas)); }
+:root[data-theme="dark"] .mbm-sun__disc { fill: color-mix(in srgb, var(--category-entertainment) 60%, var(--canvas)); }
+:root[data-theme="dark"] .mbm-sun__halo { fill: color-mix(in srgb, var(--category-entertainment) 16%, var(--canvas)); }
+:root[data-theme="dark"] .mbm-hill--far { fill: color-mix(in srgb, var(--accent) 12%, var(--canvas)); }
+:root[data-theme="dark"] .mbm-hill--mid { fill: color-mix(in srgb, var(--accent) 20%, var(--canvas)); }
+:root[data-theme="dark"] .mbm-hill--near { fill: color-mix(in srgb, var(--accent) 30%, var(--canvas)); }
+
+/* yarn: yesterday as a thread drawn across the floor into the ball the cat plays with. */
+.mbm-floor {
+  fill: color-mix(in srgb, var(--category-game) 6%, var(--canvas));
+}
+
+:root[data-theme="dark"] .mbm-floor {
+  fill: color-mix(in srgb, var(--text) 4%, var(--canvas));
+}
+
+.mbm-thread {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: mbm-draw 2.4s cubic-bezier(.65, 0, .35, 1) .2s forwards;
+}
+
+.mbm--yarn[data-later] .mbm-thread {
+  stroke-dashoffset: 0;
+  animation: none;
+}
+
+.mbm--yarn[data-later] .mbm-thread--on {
+  stroke: var(--accent);
+  stroke-dashoffset: 1;
+  animation: mbm-draw 1.4s cubic-bezier(.65, 0, .35, 1) .2s forwards;
+}
+
+@keyframes mbm-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.mbm-ball__body {
+  fill: color-mix(in srgb, var(--accent) 70%, var(--canvas));
+}
+
+.mbm-ball__wrap {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 100%, var(--text) 18%);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.mbm-ball {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mbm-nudge 1.9s ease-in-out 2.6s infinite;
+}
+
+.mbm--yarn[data-later] .mbm-ball {
+  transform: translateX(22px) rotate(40deg);
+  animation: none;
+}
+
+@keyframes mbm-nudge {
+  0%, 60%, 100% { transform: none; }
+  70% { transform: translateX(-6px) rotate(-14deg); }
+  82% { transform: translateX(-2px) rotate(-4deg); }
+}
+
+/* nap: morning light through a window on the floor, the note in it, the cat waking beside it. */
+.mbm-light__patch {
+  fill: color-mix(in srgb, white 70%, var(--category-game) 8%);
+  opacity: 0;
+  animation: mbm-light 3.2s ease-out .1s forwards;
+}
+
+.mbm-light__frame {
+  fill: none;
+  stroke: color-mix(in srgb, var(--category-game) 6%, var(--canvas));
+  stroke-width: 10;
+  opacity: 0;
+  animation: mbm-light 3.2s ease-out .1s forwards;
+}
+
+.mbm--nap[data-later] :is(.mbm-light__patch, .mbm-light__frame) {
+  opacity: 1;
+  animation: none;
+}
+
+@keyframes mbm-light {
+  to { opacity: 1; }
+}
+
+:root[data-theme="dark"] .mbm-light__patch {
+  fill: color-mix(in srgb, var(--category-shopping) 22%, var(--canvas));
+}
+
+:root[data-theme="dark"] .mbm-light__frame {
+  stroke: color-mix(in srgb, var(--text) 4%, var(--canvas));
+}
+
+.mbm-note__paper {
+  fill: var(--surface);
+  filter: drop-shadow(0 6px 10px rgba(28, 28, 25, 0.1));
+}
+
+.mbm-note__fold,
+.mbm-note__line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text) 12%, transparent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.mbm-note__fold {
+  stroke: color-mix(in srgb, var(--text) 7%, transparent);
+  stroke-width: 1;
+}
+
+.mbm-note__check {
+  fill: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+
+.mbm-note__tick {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:root[data-theme="dark"] .mbm-note__paper {
+  fill: color-mix(in srgb, var(--text) 12%, var(--surface));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mbm-sun { transform: translateY(-40px); animation: none; }
+  .mbm-thread { stroke-dashoffset: 0; animation: none; }
+  .mbm-ball { animation: none; }
+  :is(.mbm-light__patch, .mbm-light__frame) { opacity: 1; animation: none; }
+}
+
+/* ---- Mood scenes, second loop ---- */
+.mbm-cat-ridge { stop-color: color-mix(in srgb, var(--accent) 44%, var(--canvas)); }
+.mbm-cat-floorline { stop-color: color-mix(in srgb, var(--category-game) 22%, var(--canvas)); }
+:root[data-theme="dark"] .mbm-cat-ridge { stop-color: color-mix(in srgb, var(--accent) 30%, var(--canvas)); }
+
+/* Positions on the 480 x 440 picture: x, y of the cat's feet. */
+.mbm__cat--ridge { left: 168px; top: 334px; }
+.mbm__cat--yarn { left: 236px; top: 352px; }
+.mbm__cat--sill { left: 176px; top: 310px; }
+
+.mbm--dawn2 .mbm-sky { fill: color-mix(in srgb, var(--category-shopping) 9%, var(--canvas)); }
+.mbm--dawn2 .mbm-sun__disc,
+.mbm--window .mbm-sun__disc { fill: color-mix(in srgb, var(--category-shopping) 46%, var(--category-entertainment) 14%); }
+.mbm--dawn2 .mbm-sun__halo,
+.mbm--window .mbm-sun__halo { fill: color-mix(in srgb, var(--category-shopping) 16%, var(--canvas)); }
+.mbm--dawn2 .mbm-hill--far { fill: color-mix(in srgb, var(--accent) 20%, var(--canvas)); }
+.mbm--dawn2 .mbm-hill--near { fill: color-mix(in srgb, var(--accent) 44%, var(--canvas)); }
+.mbm--dawn2 .mbm-horizon { stroke-width: 6; }
+
+:root[data-theme="dark"] .mbm--dawn2 .mbm-sky,
+:root[data-theme="dark"] .mbm--window .mbm-sky { fill: color-mix(in srgb, var(--category-communication) 14%, var(--canvas)); }
+:root[data-theme="dark"] .mbm--dawn2 .mbm-sun__disc,
+:root[data-theme="dark"] .mbm--window .mbm-sun__disc { fill: color-mix(in srgb, var(--category-shopping) 70%, var(--canvas)); }
+:root[data-theme="dark"] .mbm--dawn2 .mbm-sun__halo,
+:root[data-theme="dark"] .mbm--window .mbm-sun__halo { fill: color-mix(in srgb, var(--category-shopping) 18%, var(--canvas)); }
+:root[data-theme="dark"] .mbm--dawn2 .mbm-hill--near { fill: color-mix(in srgb, var(--accent) 30%, var(--canvas)); }
+
+.mbm--dawn2 .mbm-sun { transform: translateY(80px); animation: mbm-rise2 5s cubic-bezier(.22, 1, .36, 1) forwards; }
+.mbm--dawn2[data-later] .mbm-sun { transform: translateY(-110px); animation: none; }
+@keyframes mbm-rise2 { to { transform: translateY(-34px); } }
+
+/* yarn2 */
+.mbm--yarn2 .mbm-thread { stroke-width: 6; }
+.mbm--yarn2 .mbm-ball__body { fill: color-mix(in srgb, var(--accent) 64%, var(--canvas)); }
+.mbm--yarn2[data-later] .mbm-ball { transform: translateX(18px) rotate(50deg); }
+.mbm--yarn2[data-later] .mbm__cat--yarn { left: 252px; }
+
+/* window */
+.mbm-wall { fill: color-mix(in srgb, var(--category-game) 7%, var(--canvas)); }
+.mbm--window .mbm-sky { fill: color-mix(in srgb, var(--category-shopping) 10%, var(--canvas)); }
+.mbm--window .mbm-hill--far { fill: color-mix(in srgb, var(--accent) 22%, var(--canvas)); }
+.mbm--window .mbm-hill--near { fill: color-mix(in srgb, var(--accent) 42%, var(--canvas)); }
+.mbm-horizon--thin { stroke-width: 4; }
+.mbm-window__frame,
+.mbm-window__bar {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 10;
+}
+.mbm-sill { fill: var(--surface); }
+.mbm-sill__shade { fill: color-mix(in srgb, var(--text) 6%, transparent); }
+:root[data-theme="dark"] .mbm-wall { fill: color-mix(in srgb, var(--text) 4%, var(--canvas)); }
+:root[data-theme="dark"] :is(.mbm-window__frame, .mbm-window__bar) { stroke: color-mix(in srgb, var(--text) 14%, var(--canvas)); }
+:root[data-theme="dark"] .mbm-sill { fill: color-mix(in srgb, var(--text) 14%, var(--canvas)); }
+.mbm--window .mbm-sun { transform: translateY(70px); animation: mbm-rise3 5s cubic-bezier(.22, 1, .36, 1) .6s forwards; }
+.mbm--window[data-later] .mbm-sun { transform: translateY(-96px); animation: none; }
+@keyframes mbm-rise3 { to { transform: translateY(-26px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mbm--dawn2 .mbm-sun { transform: translateY(-34px); animation: none; }
+  .mbm--window .mbm-sun { transform: translateY(-26px); animation: none; }
+}
+
+/* window, second pass: the cat in front of the glass, sitting on the sill. */
+.mbm__cat--sill { left: 190px; top: 310px; }
+.mbm-window__frame, .mbm-window__bar { stroke-width: 8; }
+.mbm--window .mbm-sun { transform: translateY(60px); animation: mbm-rise3 5s cubic-bezier(.22, 1, .36, 1) .6s forwards; }
+.mbm--window[data-later] .mbm-sun { transform: translateY(-104px); animation: none; }
+@keyframes mbm-rise3 { to { transform: translateY(-40px); } }
