@@ -5,7 +5,10 @@
   /* The auth-modal family caps dialogs at 400px; release notes need a line wide
      enough for the version and its date. */
   max-width: none;
-  max-height: min(40rem, calc(100vh - 2 * var(--space-6)));
+  /* The changelog always fills this height, so the dialog opens at it: the
+     notes arrive from drifty.so after it opens, and a dialog sized to its
+     loading line would then grow and push the title up. */
+  height: min(40rem, calc(100vh - 2 * var(--space-6)));
   padding-bottom: 0;
 }
 
