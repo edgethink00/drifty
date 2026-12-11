@@ -76,6 +76,8 @@ const WORDS = {
     noneAccount: "Codex · Claude Code", noneMade: "또는 Drifty Cloud", noneNever: "하나를 연결하면 켤 수 있어요",
     madeWith: (provider: string) => "내 " + provider + " 계정으로 만들었어요", madeCloud: "Drifty Cloud로 만들었어요", keptHere: "이 컴퓨터에 14일",
     moodBody: "아침마다, 어제가 끝난 곳에서 다시 시작해요.",
+    yesterdayTag: "어제", todayTag: "오늘",
+    stepsDone: ["물 주기 알림 모델 추가", "설정 줄 추가"], stepsNext: ["알림 문구 쓰기", "실제 캘린더에서 시험"],
     moodCliTitle: (provider: string) => "내 " + provider + "로 만들어요",
     moodCliBody: "어제 기록과 최근 대화로 만들고, Drifty\u00a0서버에는 남기지\u00a0않아요.",
     moodCloudBody: "어제 기록만 보내고, 브리핑을 열\u00a0때 크레딧으로 만들어요.",
@@ -115,6 +117,8 @@ const WORDS = {
     noneAccount: "Codex · Claude Code", noneMade: "or Drifty Cloud", noneNever: "Connect one to turn it on",
     madeWith: (provider: string) => "Made with your own " + provider + " account", madeCloud: "Made with Drifty Cloud", keptHere: "Kept here 14 days",
     moodBody: "Each morning, pick up where yesterday left off.",
+    yesterdayTag: "Yesterday", todayTag: "Today",
+    stepsDone: ["Reminder model added", "Settings row added"], stepsNext: ["Write the reminder copy", "Test on a real calendar"],
     moodCliTitle: (provider: string) => "Made with your " + provider,
     moodCliBody: "From yesterday's records and recent threads; nothing is kept on Drifty's servers.",
     moodCloudBody: "Only yesterday's records are sent; it's made with credits when you open it.",
@@ -789,11 +793,11 @@ function TripVisual({ style, route, providerName }: { readonly style: TripStyle;
    finished work pinned on it; orbit: the sources in one even arc joining at today's card; sheet: the
    briefing as one sheet of paper with the cat beside it. Both cards keep the same composition; the second
    adds who made it and what is never sent. */
-export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3", "dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass"] as const;
+export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3", "dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps"] as const;
 /** Scenes felt rather than read: no words on the stage, and one short line beside it. */
-const MOOD_SCENES: readonly IntroScene[] = ["dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass"];
+const MOOD_SCENES: readonly IntroScene[] = ["dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps"];
 /** Dayflow's grammar in Drifty's things: a soft photograph, one piece of the product on it, the cat on one card only. */
-const PHOTO_SCENES: readonly IntroScene[] = ["photoCard", "photoRibbon", "photoDawn", "photoGlass"];
+const PHOTO_SCENES: readonly IntroScene[] = ["photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps"];
 function photoFor(scene: IntroScene | null, dark: boolean): string | null {
   if (!scene || !PHOTO_SCENES.includes(scene)) return null;
   return dark ? meadowDark : scene === "photoDawn" || scene === "photoGlass" ? meadowDawn : meadowGreen;
@@ -893,6 +897,7 @@ function SceneVisual({ scene, step, route, providerName }: { readonly scene: Int
   const never = made ? <NeverLine route={route} /> : null;
   if (scene === "dawn" || scene === "yarn" || scene === "nap") return <MoodScene scene={scene} step={step} />;
   if (scene === "dawn2" || scene === "yarn2" || scene === "window") return <MoodScene2 scene={scene} step={step} />;
+  if (scene === "pair" || scene === "flip" || scene === "steps") return <PlainScene scene={scene} step={step} route={route} providerName={providerName} />;
   if (scene === "photoGlass") return <HourglassScene step={step} route={route} providerName={providerName} />;
   if (scene === "photoCard" || scene === "photoRibbon" || scene === "photoDawn") return <PhotoScene scene={scene} step={step} route={route} providerName={providerName} />;
   if (scene === "stack") {
@@ -1345,6 +1350,93 @@ function HourglassScene({ step, route, providerName }: { readonly step: 0 | 1; r
         ) : (
           <span className="mbp-glass__cat"><MoodCat steps={[["idle", 2600], ["sit", 0]]} facing="right" scale={0.56} /></span>
         )}
+      </div>
+    </div>
+  );
+}
+
+
+/* ---- Plain scenes (owner review 2026-12-11: say the title as a picture) ----
+   The title, drawn: yesterday's finished work and the piece of today that continues it, from the sample's
+   own thread (reminder model added yesterday, reminder copy and a real-calendar test today). pair: two
+   cards joined by a line; flip: a tear-off calendar turns from yesterday to today; steps: one thread
+   of work, yesterday's steps ticked and today's next step lit. No cat. */
+function DayTag({ today = false }: { readonly today?: boolean }) {
+  const w = useWords();
+  return <span className="mbq-tag" data-today={today || undefined}>{today ? w.todayTag : w.yesterdayTag}</span>;
+}
+
+function MakerBadge({ route, providerName }: { readonly route: IntroRoute; readonly providerName: string }) {
+  const maker = makerIcon(route, providerName);
+  return <span className="mbq-badge"><img src={maker.src} alt="" data-agent={maker.agent} /></span>;
+}
+
+function PlainScene({ scene, step, route, providerName }: { readonly scene: "pair" | "flip" | "steps"; readonly step: 0 | 1; readonly route: IntroRoute; readonly providerName: string }) {
+  const w = useWords();
+  const { effectiveLanguage } = useLocalization();
+  const brief = useSampleBrief();
+  const later = step === 1;
+  const done = brief.done?.[0];
+  const next = brief.items[0];
+  const arrow = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h8.5M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  if (scene === "pair") {
+    return (
+      <div className="mbq mbq--pair" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <div className="mbq-card mbq-card--yesterday">
+            <DayTag />
+            <p className="mbq-row"><span className="mbq-check">{CHECK}</span><span>{done?.title}</span></p>
+          </div>
+          <svg className="mbq-link" viewBox="0 0 480 440"><path pathLength={1} d="M150 168 C 150 230 230 214 262 262" /></svg>
+          <div className="mbq-card mbq-card--today">
+            <DayTag today />
+            <p className="mbq-row"><span className="mbq-next">{arrow}</span><strong>{next?.title}</strong></p>
+            {later ? <MakerBadge route={route} providerName={providerName} /> : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (scene === "flip") {
+    const locale = effectiveLanguage === "ko" ? "ko-KR" : "en-US";
+    const dayNum = (iso: string) => String(Number(iso.slice(8, 10)));
+    const month = (iso: string) => new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(iso + "T12:00:00"));
+    const weekday = (iso: string) => new Intl.DateTimeFormat(locale, { weekday: "long" }).format(new Date(iso + "T12:00:00"));
+    const page = (iso: string, today: boolean) => (
+      <div className="mbq-page" data-today={today || undefined}>
+        <p className="mbq-page__head"><span>{month(iso)}</span><span>{weekday(iso)}</span></p>
+        <p className="mbq-page__day">{dayNum(iso)}</p>
+        {today
+          ? <p className="mbq-row"><span className="mbq-next">{arrow}</span><strong>{next?.title}</strong></p>
+          : <p className="mbq-row"><span className="mbq-check">{CHECK}</span><span>{done?.title}</span></p>}
+      </div>
+    );
+    return (
+      <div className="mbq mbq--flip" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <div className="mbq-cal">
+            {/* Yesterday's torn page stays on the desk behind today's. */}
+            <div className="mbq-cal__torn">{page(brief.sourceDay, false)}</div>
+            <span className="mbq-cal__rings"><i /><i /></span>
+            <div className="mbq-cal__under">{page(brief.day, true)}</div>
+            {later ? null : <div className="mbq-cal__over">{page(brief.sourceDay, false)}</div>}
+            {later ? <MakerBadge route={route} providerName={providerName} /> : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="mbq mbq--steps" data-later={later || undefined} aria-hidden="true">
+      <div className="mbp__box">
+        <div className="mbq-card mbq-card--steps">
+          <ol className="mbq-steps">
+            {w.stepsDone.map((label) => <li key={label} data-state="done"><span className="mbq-dot">{CHECK}</span><span>{label}</span></li>)}
+            <li className="mbq-steps__divide"><DayTag /><i /><DayTag today /></li>
+            {w.stepsNext.map((label, index) => <li key={label} data-state={index === 0 ? "now" : "later"}><span className="mbq-dot" /><span>{label}</span></li>)}
+          </ol>
+          {later ? <MakerBadge route={route} providerName={providerName} /> : null}
+        </div>
       </div>
     </div>
   );
