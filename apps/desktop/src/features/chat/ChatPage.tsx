@@ -75,7 +75,7 @@ import { decodeMemoryForgotten } from "../screen-context/memoryWire";
 import { useMemoryTaskAvailable } from "./useMemoryTaskAvailable";
 import { ChatMemorySources } from "./ChatMemorySources";
 import { ChatAnswerText } from "./ChatAnswerText";
-import { isMemoryTurn, memoryEvidence, withoutMemoryTurns } from "./chatMemory";
+import { isMemoryTurn } from "./chatMemory";
 
 export const CHAT_CONNECTION_STORAGE_KEY = "drifty.chat.connection";
 export const CHAT_CLOUD_MODEL_STORAGE_KEY = "drifty.chat.cloudModel";
@@ -600,7 +600,7 @@ function ChatTurnView({ turn, lang, copy, onRetry, onRate, canRetry, isLast, tur
         {turn.answer ? <ChatAnswerText text={turn.answer} /> : null}
         {turn.status === "done" && turn.guide && onOpenGuide
           ? <ChatGuideCard guide={turn.guide} lang={lang} automaticClose={automaticClose} onOpenGuide={onOpenGuide} /> : null}
-        {isMemoryTurn(turn) ? <><ChatMemorySources tools={turn.tools} client={screenContextClient} korean={lang === "ko"} onForgetMemory={onForgetMemory} /><p className="chat-answer__note">{lang === "ko" ? "기억을 사용하는 임시 대화예요. 대화 기록과 제품 분석에 저장하지 않아요." : "This temporary memory conversation is not saved in history or product analytics."}</p></> : null}
+        {isMemoryTurn(turn) ? <ChatMemorySources tools={turn.tools} client={screenContextClient} korean={lang === "ko"} onForgetMemory={onForgetMemory} /> : null}
         {running && !turn.answer ? (
           <p className="chat-answer__pending"><span>{turn.tools.length > 0 ? copy.thinking : copy.checking}</span></p>
         ) : null}
@@ -775,7 +775,15 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
         void client.endMemory?.(active.session).catch(() => undefined);
       }
     }
-    setConversations((current) => withoutMemoryTurns(current));
+    // Saved memory chats stay; only an answer still arriving under the old grant stops.
+    const stoppedAt = new Date().toISOString();
+    setConversations((current) => current.map((conversation) => conversation.turns.some((turn) => turn.status === "running" && isMemoryTurn(turn)) ? {
+      ...conversation,
+      turns: conversation.turns.map((turn) => turn.status === "running" && isMemoryTurn(turn) ? {
+        ...turn, status: "cancelled", finishedAt: stoppedAt,
+        tools: turn.tools.map((tool) => tool.status === "running" ? { ...tool, status: "failed" } : tool),
+      } : turn),
+    } : conversation));
   }, [client]);
   useLayoutEffect(() => {
     if (!screenContextClient) return;
@@ -785,12 +793,6 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
       if (generation !== next) { generation = next; setMemoryNotice(null); invalidateMemory(); }
     });
   }, [screenContextClient, invalidateMemory]);
-  useEffect(() => {
-    const expiry = conversations.flatMap((conversation) => conversation.turns.flatMap((turn) => memoryEvidence(turn.tools).map((source) => source.expiresAt)));
-    if (!expiry.length) return;
-    const timer = setTimeout(invalidateMemory, Math.max(0, Math.min(...expiry) - Date.now()));
-    return () => clearTimeout(timer);
-  }, [conversations, invalidateMemory]);
   useEffect(() => () => {
     startingMemory.current = false;
     const active = memoryRun.current;
@@ -1043,8 +1045,7 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
       memoryError = lang === "ko" ? "업무 기억이 꺼져 있거나 연결할 수 없어요. 설정에서 기억 상태를 확인해 주세요." : "Work memory is off or unavailable. Check its status in Settings.";
     }
     if (memorySession && memoryGuard.invalidated) { void client.endMemory?.(memorySession); return; }
-    const stored = conversations.find((conversation) => conversation.id === activeId) ?? null;
-    const existing = memorySession ? stored : stored ? withoutMemoryTurns([stored])[0] ?? null : null;
+    const existing = conversations.find((conversation) => conversation.id === activeId) ?? null;
     const history = existing?.turns ?? [];
     const startedAt = now().toISOString();
     const referenceTime = task?.referenceTime && Number.isFinite(Date.parse(task.referenceTime)) ? task.referenceTime : offsetTimestamp(now());

@@ -1,4 +1,4 @@
-import type { ChatConversation, ChatToolStep, ChatTurn } from "./chatTypes";
+import type { ChatToolStep, ChatTurn } from "./chatTypes";
 
 export type MemoryEvidence = {
   readonly id: string;
@@ -8,17 +8,8 @@ export type MemoryEvidence = {
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isMemoryTool = (name: string) => /^(?:mcp__drifty__)?memory_(search|source|recent|wiki)$/.test(name);
+/** Memory turns, and every later turn in their chat, stay out of product analytics and chat sharing. */
 export const isMemoryTurn = (turn: ChatTurn) => turn.memorySensitive === true || turn.tools.some((tool) => isMemoryTool(tool.name));
-
-/** Temporary memory content never enters plaintext saved chats or analytics. */
-export function withoutMemoryTurns(conversations: readonly ChatConversation[]): ChatConversation[] {
-  return conversations.flatMap((conversation) => {
-    const firstMemory = conversation.turns.findIndex(isMemoryTurn);
-    // Later questions may paraphrase a memory answer even without a tool call.
-    const turns = firstMemory < 0 ? conversation.turns : conversation.turns.slice(0, firstMemory);
-    return turns.length ? [{ ...conversation, turns }] : [];
-  });
-}
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
