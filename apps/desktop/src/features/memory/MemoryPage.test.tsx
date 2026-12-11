@@ -78,6 +78,53 @@ beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
 describe("work memory page", () => {
+  it("opens a matching record from a grouped result even without a person page", async () => {
+    setup(true, [], undefined, undefined, [
+      wire("aaaaaaaaaaa1", "Juniper restart", "project", [
+        { id: "bbbbbbbbbbb1", text: "Dara requested a second check.", status: "current", observed_at_ms: at(11, 30) },
+        { id: "bbbbbbbbbbb2", text: "Dara sent the restart notes.", status: "current", observed_at_ms: at(11, 30) },
+        { id: "bbbbbbbbbbb3", text: "Daralyn read the notes.", status: "current", observed_at_ms: at(11, 30) },
+      ]),
+    ]);
+    await screen.findByRole("heading", { name: "Juniper restart" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search memory" }), { target: { value: "Dara" } });
+    const matches = await screen.findByRole("region", { name: "Matching memories" });
+    expect(within(matches).getAllByRole("button")).toHaveLength(2);
+    fireEvent.click(within(matches).getByRole("button", { name: /^Dara sent/ }));
+    expect(screen.getByRole("tab", { name: "Pages" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("button", { name: /^Dara sent/ }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.queryByRole("region", { name: "Matching memories" })).toBeNull();
+  });
+
+  it("opens a cited record in a suggested page and keeps the suggestion out of the graph", async () => {
+    setup(true, [], undefined, undefined, [
+      wire("aaaaaaaaaaa1", "Juniper restart", "project", [
+        { id: "bbbbbbbbbbb1", text: "In 3.4.2, check the recurring permission popup in quill/desktop#42.", status: "current", observed_at_ms: at(11, 30) },
+      ]),
+      wire("aaaaaaaaaaa2", "Installer measurements", "project", [
+        { id: "ccccccccccc1", text: "The popup reappeared in quill/desktop#42.", status: "current", observed_at_ms: at(11, 15) },
+      ]),
+      wire("aaaaaaaaaaa3", "Separate upgrade check", "project", [
+        { id: "ddddddddddd1", text: "Check the recurring permission popup after upgrading to 3.4.2.", status: "current", observed_at_ms: at(11, 10) },
+      ]),
+    ]);
+    openPages();
+    const pageList = await screen.findByRole("navigation", { name: "Pages" });
+    fireEvent.click(within(pageList).getByRole("button", { name: /^Juniper restart/ }));
+    await screen.findByRole("heading", { name: "Juniper restart" });
+    const suggested = await screen.findByRole("region", { name: "Suggested related records" });
+    expect(within(suggested).getByText("Shared issue or pull request · quill/desktop#42")).toBeTruthy();
+    expect(within(suggested).queryByRole("button", { name: "Separate upgrade check" })).toBeNull();
+    fireEvent.click(within(suggested).getByRole("button", { name: /^The popup reappeared/ }));
+    expect(await screen.findByRole("heading", { name: "Installer measurements" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^The popup reappeared/, expanded: true })).toBeTruthy();
+    fireEvent.click(within(pageList).getByRole("button", { name: /^Separate upgrade check/ }));
+    expect(await screen.findByRole("heading", { name: "Separate upgrade check" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Suggested related records" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Graph" }));
+    expect(await screen.findByRole("group", { name: "Memory graph of 3 pages and 0 links" })).toBeTruthy();
+  });
+
   it("opens on the flow with the newest session and opens each memory's page in its place", async () => {
     setup();
     expect(await screen.findByRole("heading", { name: "Juniper release · Mira" })).toBeTruthy();
