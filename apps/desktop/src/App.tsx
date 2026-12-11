@@ -12642,7 +12642,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       </SiteIconProvider>
 
       {/* ── Main content ── */}
-      <MainContentShell activeTab={activeTab} error={error} contentRef={contentRef}>
+      <MainContentShell surface={chatVisible ? "chat" : activeTab} error={error} contentRef={contentRef}>
         <Suspense fallback={<DeferredPageImportFallback label={activeTab} />}>
         {/* Dev-server review only: the day note's own page covers the tab under it. */}
         {DayNotePagePreview && dayNotePageOpen ? (
