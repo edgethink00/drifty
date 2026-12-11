@@ -29,7 +29,9 @@ __all__ = ["windows_process_table", "windows_process_command"]
 
 # CIM is the supported successor to the removed `wmic` utility. Selecting only
 # ProcessId/CommandLine keeps the payload small on a busy desktop.
+# Windows PowerShell otherwise uses its console code page when writing to the pipe.
 _POWERSHELL_QUERY = (
+    "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
     "Get-CimInstance Win32_Process | "
     "Select-Object ProcessId,CommandLine | "
     "ConvertTo-Json -Compress -Depth 2"
@@ -136,7 +138,7 @@ def _script_host_process_table(deadline: float, *, pid: int | None = None) -> di
                 check=False,
                 creationflags=_no_window_flag(),
             )
-            return _parse_process_table(result)
+            return _parse_process_table(result, encoding="utf-16le")
     except Exception:
         return None
 
@@ -159,30 +161,25 @@ def _powershell_process_table(deadline: float, *, pid: int | None = None) -> dic
                     f"Get-CimInstance Win32_Process -Filter 'ProcessId = {pid}'",
                 ),
             ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             timeout=remaining,
             check=False,
             creationflags=_no_window_flag(),
         )
     except Exception:
         return None
-    return _parse_process_table(result)
+    return _parse_process_table(result, encoding="utf-8")
 
 
-def _parse_process_table(result: subprocess.CompletedProcess) -> dict | None:
+def _parse_process_table(result: subprocess.CompletedProcess, *, encoding: str) -> dict | None:
     if result.returncode != 0:
         return None
 
     try:
-        stdout = result.stdout
-        # Decode cscript's stdout here so a malformed stream cannot raise in
-        # subprocess's Windows pipe-reader thread.
-        if isinstance(stdout, bytes):
-            stdout = stdout.decode("utf-16le")
-        payload = json.loads(stdout.lstrip("\ufeff"))
+        # Decode outside the pipe reader and reject damaged paths rather than
+        # treating them as evidence that an existing daemon belongs to another DB.
+        payload = json.loads(result.stdout.decode(encoding).lstrip("\ufeff"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return None
     # A single process serializes as an object rather than a list.

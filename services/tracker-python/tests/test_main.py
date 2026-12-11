@@ -935,7 +935,7 @@ class TrackerMainTests(unittest.TestCase):
             def query(*args, **kwargs):
                 queried_states.append(stopped)
                 rows = [] if stopped else [{"ProcessId": 501, "CommandLine": command}]
-                return subprocess.CompletedProcess(args[0], 0, stdout=json.dumps(rows), stderr="")
+                return subprocess.CompletedProcess(args[0], 0, stdout=json.dumps(rows).encode("utf-16le"))
 
             def cooperative_stop(pid, db_path, executable, verify, timeout, **kwargs):
                 nonlocal stopped
@@ -1016,7 +1016,7 @@ class TrackerMainTests(unittest.TestCase):
         def late_query(*args, **kwargs):
             nonlocal now
             now = tracker_main.TRACKER_EXIT_TIMEOUT_SECONDS
-            return MagicMock(returncode=0, stdout="[]")
+            return MagicMock(returncode=0, stdout="[]".encode("utf-16le"))
 
         db = MagicMock()
         db.get_meta.return_value = None
@@ -1054,7 +1054,7 @@ class TrackerMainTests(unittest.TestCase):
             nonlocal calls
             calls += 1
             if calls == 1:
-                return subprocess.CompletedProcess(args[0], 0, stdout="[]")
+                return subprocess.CompletedProcess(args[0], 0, stdout="[]".encode("utf-16le"))
             return run([sys.executable, "-c", "import time; time.sleep(2); print('[]')"], **kwargs)
 
         db = MagicMock()
@@ -1145,7 +1145,7 @@ class TrackerMainTests(unittest.TestCase):
                     rows = [{"ProcessId": pid, "CommandLine": command} for pid in active]
                     # Unrelated namespaces cannot buy a larger Stop budget.
                     rows.extend({"ProcessId": pid, "CommandLine": foreign} for pid in range(900, 920))
-                    return subprocess.CompletedProcess(args[0], 0, stdout=json.dumps(rows))
+                    return subprocess.CompletedProcess(args[0], 0, stdout=json.dumps(rows).encode("utf-16le"))
 
                 db = MagicMock()
                 db.get_meta.return_value = None
