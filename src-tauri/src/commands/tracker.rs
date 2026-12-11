@@ -1615,7 +1615,7 @@ pub async fn tracker_get_ai_review_events(
     async_runtime::spawn_blocking(move || {
         controller
             .get_ai_review_events(&app, query.day, query.start, query.end)
-            .map_err(|error| error.to_string())
+            .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
     .map_err(|error| error.to_string())?

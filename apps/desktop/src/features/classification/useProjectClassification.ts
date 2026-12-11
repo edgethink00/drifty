@@ -324,7 +324,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
     }
   }, [tracker]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loadReviewEvents = useCallback(async () => {
+  const loadReviewEvents = useCallback(async (retryUnavailable = false) => {
     const requestId = ++reviewEventsRequestRef.current;
     const isCurrentRequest = () => (
       isMountedRef.current && reviewEventsRequestRef.current === requestId
@@ -335,15 +335,18 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
       return;
     }
 
-    try {
-      const nextReviewEvents = await tracker.getAiReviewEvents?.({
-        start: selectedDayRangeStart,
-        end: selectedDayRangeEnd,
-      });
-      if (isCurrentRequest()) setAiReviewEvents(nextReviewEvents ?? []);
-    } catch {
-      if (isCurrentRequest()) setAiReviewEvents([]);
-    }
+    const range = { start: selectedDayRangeStart, end: selectedDayRangeEnd };
+    const read = async () => {
+      try {
+        return (await tracker.getAiReviewEvents?.(range)) ?? [];
+      } catch (error) {
+        if (isCurrentRequest()) setAiReviewEvents([]);
+        throw error;
+      }
+    };
+    const nextReviewEvents = await (retryUnavailable ? retryTrackerDatabaseRead(read, isCurrentRequest) : read())
+      .catch(() => null);
+    if (nextReviewEvents !== null && isCurrentRequest()) setAiReviewEvents(nextReviewEvents);
   }, [tracker, selectedDayRangeStart, selectedDayRangeEnd]);
 
   const revertReviewEvent = useCallback(
@@ -383,7 +386,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
 
   useEffect(() => {
     void loadAssignments(true);
-    void loadReviewEvents();
+    void loadReviewEvents(true);
   }, [loadAssignments, loadReviewEvents]);
 
   useEffect(() => {
