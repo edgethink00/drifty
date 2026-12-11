@@ -11,6 +11,7 @@ import { previewAppIcons, previewBriefDay } from "./briefFixture";
 import { useBriefReviewValue } from "./briefReview";
 import { PetModeCat } from "../pet-mode/PetModeCat";
 import { IVORY_CAT_STYLE } from "../onboarding/components/GuideCatTile";
+import { getPetModeCoatStyle } from "../pet-mode/petModeCoats";
 import { BriefStandupView, type AppIconLookup } from "./MorningBriefStandup";
 import type { MorningBriefController } from "./useMorningBrief";
 import type { BriefProvider } from "./briefTypes";
@@ -371,6 +372,9 @@ function GuideIntro({ look, on, available, route, providerName, icons, onEnable,
   // Design review: how the second card draws where the briefing is made (?briefTrip=).
   const tripValue = useBriefReviewValue("briefTrip");
   const trip: TripStyle = TRIP_STYLES.find((candidate) => candidate === tripValue) ?? "tile";
+  // Design review: a whole scene for both cards, designed from scratch (?briefScene=).
+  const sceneValue = useBriefReviewValue("briefScene");
+  const scene: IntroScene | null = big ? INTRO_SCENES.find((candidate) => candidate === sceneValue) ?? null : null;
   const [step, setStep] = useState<0 | 1>(0);
   const [direction, setDirection] = useState<"initial" | "forward" | "backward">("initial");
   // Like the guide, the first button's focus ring shows only once the person uses the keyboard.
@@ -442,9 +446,10 @@ function GuideIntro({ look, on, available, route, providerName, icons, onEnable,
           ) : null}
         </div>
       </div>
-      <div className="post-onboarding-sidebar-guide__visual mbg-visual" data-stage={stage || look === "guideReal" || undefined} data-tone={big ? look : undefined}>
+      <div className="post-onboarding-sidebar-guide__visual mbg-visual" data-stage={stage || look === "guideReal" || undefined} data-tone={big && !scene ? look : undefined} data-scene={scene ?? undefined}>
         <div className="mbg-page mbg-page--visual" key={step}>
-          {!big
+          {scene ? <SceneVisual scene={scene} step={step} route={route} providerName={providerName} />
+            : !big
             ? (step === 0 ? <BriefWindow icons={icons} stage={stage} /> : <RoundTrip providerName={providerName} icons={icons} />)
             : step === 1 ? (trip === "tile" ? <BigTrip providerName={providerName} route={route} /> : <TripVisual style={trip} route={route} providerName={providerName} />)
             : look === "guideReal" ? <BigReal icons={icons} />
@@ -675,12 +680,12 @@ function PixelClawd({ size = 56 }: { readonly size?: number }) {
 }
 
 /** Drifty's own cat, sitting: the desktop pet's ivory coat. */
-function SittingCat({ scale = 0.6, facing = "right" }: { readonly scale?: number; readonly facing?: "left" | "right" }) {
+function SittingCat({ scale = 0.6, facing = "right", coat = "ivory" }: { readonly scale?: number; readonly facing?: "left" | "right"; readonly coat?: "ivory" | "charcoal" }) {
   return (
     <span className="mb-cat" style={{ ["--mb-cat-k" as string]: String(scale) }} aria-hidden="true">
       <span className="mb-cat__floor" />
-      <span className="mb-cat__body" style={IVORY_CAT_STYLE}>
-        <PetModeCat phase="idle" facing={facing} pawFrame={0} publishHitRegion={false} decorative />
+      <span className="mb-cat__body" style={coat === "ivory" ? IVORY_CAT_STYLE : getPetModeCoatStyle(coat)}>
+        <PetModeCat phase="idle" facing={facing} coat={coat} pawFrame={0} publishHitRegion={false} decorative />
       </span>
     </span>
   );
@@ -754,6 +759,184 @@ function TripVisual({ style, route, providerName }: { readonly style: TripStyle;
         </span>
       </div>
       <NeverLine route={route} />
+    </div>
+  );
+}
+
+
+/* ---- Scenes (owner review 2026-12-11: score the look, design again from scratch, loop) ----
+   Quiet stage, one rich thing on it. stack: yesterday's finished work and today's first card as two
+   sheets, the cat on top; ribbon: yesterday as Drifty's own day strip in category colours with the
+   finished work pinned on it; orbit: the sources in one even arc joining at today's card; sheet: the
+   briefing as one sheet of paper with the cat beside it. Both cards keep the same composition; the second
+   adds who made it and what is never sent. */
+export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3"] as const;
+export type IntroScene = (typeof INTRO_SCENES)[number];
+type Words = ReturnType<typeof useWords>;
+
+function sceneMaker(route: IntroRoute, providerName: string, w: Words) {
+  const claude = route === "cloud" || providerName === "Claude Code";
+  return { mark: claude ? claudeIcon : codexIcon, agent: claude ? "claude" : "codex", line: route === "cloud" ? w.madeCloud : w.madeWith(providerName) };
+}
+
+function SceneMade({ route, providerName }: { readonly route: IntroRoute; readonly providerName: string }) {
+  const w = useWords();
+  const m = sceneMaker(route, providerName, w);
+  return <span className="mbs-made"><img src={m.mark} alt="" data-agent={m.agent} />{m.line}<em>· {w.keptHere}</em></span>;
+}
+
+function SceneToday({ className = "", made, route, providerName, kicker = true }: { readonly className?: string; readonly made: boolean; readonly route: IntroRoute; readonly providerName: string; readonly kicker?: boolean }) {
+  const w = useWords();
+  const first = useSampleBrief().items[0];
+  return (
+    <div className={"mbs-today " + className}>
+      {kicker ? <span className="mbs-kicker">{w.firstToday}</span> : null}
+      <strong>{first?.title}</strong>
+      <span className="mbs-left">{first?.openSignal}</span>
+      {made ? <SceneMade route={route} providerName={providerName} /> : null}
+    </div>
+  );
+}
+
+function SceneDone({ times = true, limit = 3 }: { readonly times?: boolean; readonly limit?: number }) {
+  const brief = useSampleBrief();
+  const clock = useClock();
+  return (
+    <ul className="mbs-done">
+      {(brief.done ?? []).slice(0, limit).map((entry) => (
+        <li key={entry.title}>
+          <span className="mbs-check">{CHECK}</span>
+          <span className="mbs-done__title">{entry.title}</span>
+          {times ? <time>{clock(entry.threads[0]?.lastAt)}</time> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function useDayHead() {
+  const { effectiveLanguage } = useLocalization();
+  const brief = useSampleBrief();
+  const ko = effectiveLanguage === "ko";
+  const long = new Intl.DateTimeFormat(ko ? "ko-KR" : "en-US", { month: "long", day: "numeric", weekday: "long" }).format(new Date(brief.day + "T12:00:00"));
+  return { yesterday: dateLabel(brief.sourceDay, effectiveLanguage), today: long, title: ko ? long + " 브리핑" : "Briefing, " + long, hour: (h: number) => ko ? h + "시" : (h % 12 || 12) + (h < 12 ? "am" : "pm") };
+}
+
+/** Yesterday as Drifty's day strip: category colours along the hours, the finished work pinned where it ended. */
+function DayStrip({ from = 9, to = 22, pins = true, callouts = false }: { readonly from?: number; readonly to?: number; readonly pins?: boolean; readonly callouts?: boolean }) {
+  const clock = useClock();
+  const brief = useSampleBrief();
+  const head = useDayHead();
+  const start = from * 60;
+  const span = (to - from) * 60;
+  const at = (minutes: number) => Math.max(0, Math.min(100, ((minutes - start) / span) * 100));
+  const ends = (brief.done ?? []).map((entry) => { const d = new Date(entry.threads[0]?.lastAt ?? ""); return d.getHours() * 60 + d.getMinutes(); }).filter((m) => Number.isFinite(m));
+  return (
+    <div className="mbs-strip">
+      <div className="mbs-strip__bar">
+        {(brief.dayRuns ?? []).map((run) => <i key={run.from} style={{ left: at(run.from) + "%", width: at(run.to) - at(run.from) + "%", background: "var(--category-" + run.category.replace(/_/g, "-") + ")" }} />)}
+      </div>
+      {pins ? ends.map((minutes) => <span key={minutes} className="mbs-strip__pin" style={{ left: at(minutes) + "%" }}>{CHECK}</span>) : null}
+      {callouts ? (brief.done ?? []).map((entry, index) => {
+        const d = new Date(entry.threads[0]?.lastAt ?? "");
+        const left = at(d.getHours() * 60 + d.getMinutes());
+        return (
+          <span key={entry.title} className="mbs-callout" data-row={index % 2} data-side={left > 60 ? "end" : left < 30 ? "start" : "mid"} style={{ left: left + "%" }}>
+            <b>{entry.title}</b><time>{clock(entry.threads[0]?.lastAt)}</time>
+          </span>
+        );
+      }) : null}
+      <div className="mbs-strip__hours">
+        {[9, 12, 15, 18, 21].filter((h) => h >= from && h <= to).map((h) => <span key={h} style={{ left: at(h * 60) + "%" }}>{head.hour(h)}</span>)}
+      </div>
+    </div>
+  );
+}
+
+const ORBIT_CLI = ["Google Chrome", "codex", "claude", "Slack", "Notion"] as const;
+const ORBIT_CLOUD = ["Google Chrome", "Notion", "Slack", "KakaoTalk", "Microsoft PowerPoint"] as const;
+const ORBIT_AT = [[44, 92], [122, 46], [200, 28], [278, 46], [356, 92]] as const;
+
+function SceneVisual({ scene, step, route, providerName }: { readonly scene: IntroScene; readonly step: 0 | 1; readonly route: IntroRoute; readonly providerName: string }) {
+  const w = useWords();
+  const head = useDayHead();
+  const made = step === 1;
+  const apps = useMemo(() => previewAppIcons(["Google Chrome", "Slack", "Notion", "KakaoTalk", "Microsoft PowerPoint"], []), []);
+  const brief = useSampleBrief();
+  const never = made ? <NeverLine route={route} /> : null;
+  if (scene === "stack") {
+    return (
+      <div className="mbs mbs--stack" aria-hidden="true">
+        <div className="mbs-stack">
+          <div className="mbs-paper mbs-paper--done">
+            <p className="mbs-head"><span>{w.done}</span><em>{head.yesterday}</em></p>
+            <SceneDone />
+            <span className="mbs-stack__cat"><SittingCat scale={0.5} facing="left" /></span>
+          </div>
+          <SceneToday className="mbs-paper mbs-paper--today" made={made} route={route} providerName={providerName} />
+        </div>
+        {never}
+      </div>
+    );
+  }
+  if (scene === "ribbon" || scene === "ribbon2" || scene === "ribbon3") {
+    const doneCount = (brief.done ?? []).length;
+    return (
+      <div className={"mbs mbs--ribbon mbs--" + scene} aria-hidden="true">
+        <div className="mbs-paper mbs-paper--day">
+          <p className="mbs-head"><span>{scene === "ribbon" ? w.done : w.doneCount(doneCount)}</span><em>{head.yesterday}</em></p>
+          <DayStrip callouts={scene === "ribbon3"} pins={scene !== "ribbon3"} />
+          {scene === "ribbon" ? <SceneDone /> : null}
+        </div>
+        <SceneToday className="mbs-paper mbs-paper--today" made={made} route={route} providerName={providerName} />
+        {never}
+      </div>
+    );
+  }
+  if (scene === "orbit") {
+    const keys = route === "cloud" ? ORBIT_CLOUD : ORBIT_CLI;
+    const makerKey = route === "cli" ? (providerName === "Claude Code" ? "claude" : "codex") : null;
+    return (
+      <div className="mbs mbs--orbit" aria-hidden="true">
+        <svg className="mbs-orbit__lines" viewBox="0 0 400 380">
+          {ORBIT_AT.map(([x, y]) => <path key={x} d={"M" + x + " " + (y + 26) + " C" + x + " " + (y + 90) + " 200 120 200 176"} />)}
+        </svg>
+        {keys.map((key, index) => {
+          const src = key === "codex" ? codexIcon : key === "claude" ? claudeIcon : apps[key];
+          if (!src) return null;
+          return (
+            <span key={key} className="mbs-orbit__dot" style={{ left: ORBIT_AT[index][0], top: ORBIT_AT[index][1] }} data-dim={made && key !== makerKey ? true : undefined} data-maker={made && key === makerKey ? true : undefined}>
+              <img src={src} alt="" data-agent={key === "codex" ? "codex" : undefined} />
+            </span>
+          );
+        })}
+        <span className="mbs-orbit__join"><img src={driftyMark} alt="" /></span>
+        <SceneToday className="mbs-paper mbs-paper--today" made={made} route={route} providerName={providerName} />
+        {made ? <span className="mbs-orbit__never">{never}</span> : null}
+      </div>
+    );
+  }
+  return (
+    <div className={"mbs mbs--sheet mbs--" + scene} aria-hidden="true">
+      <div className="mbs-sheet">
+        <p className="mbs-sheet__date">{head.title}</p>
+        {scene === "sheet3" ? <DayStrip pins={false} /> : null}
+        <p className="mbs-sheet__label">{w.done}</p>
+        <SceneDone times={false} limit={scene === "sheet3" ? 2 : 3} />
+        <p className="mbs-sheet__label">{w.next}</p>
+        <SceneToday className="mbs-sheet__first" made={false} kicker={false} route={route} providerName={providerName} />
+        {made ? <SceneMade route={route} providerName={providerName} /> : null}
+        {scene === "sheet"
+          ? <span className="mbs-sheet__cat"><SittingCat scale={0.5} facing="left" /></span>
+          : (
+            // The charcoal cat on light, the ivory one on dark, so it always stands out from the stage.
+            <>
+              <span className="mbs-sheet__cat" data-for="light"><SittingCat scale={0.58} facing="left" coat="charcoal" /></span>
+              <span className="mbs-sheet__cat" data-for="dark"><SittingCat scale={0.58} facing="left" /></span>
+            </>
+          )}
+      </div>
+      {scene === "sheet" ? never : null}
     </div>
   );
 }
