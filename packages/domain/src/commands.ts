@@ -241,7 +241,7 @@ export type TrackerCommandMap = {
   tracker_get_browser_history_environment: { args: undefined; result: BrowserHistoryEnvironment };
   tracker_get_sync_outbox: { args: { query: SyncOutboxQuery }; result: SyncOutboxPage };
   tracker_get_sync_state: { args: undefined; result: SyncStateSnapshot };
-  tracker_set_sync_state: { args: { query: { entries: Record<string, string | null> } }; result: { written: number } };
+  tracker_set_sync_state: { args: { query: { entries: Record<string, string | null>; recovery?: SyncPushRecoveryCommit } }; result: SyncStateWriteResult };
   /** Spans (Unix seconds) when a managed team keeps its member from pausing; an empty list lifts the lock. */
   tracker_set_team_pause_lock: { args: { spans: readonly { readonly teamName: string; readonly startsAt: number; readonly endsAt: number }[] }; result: null };
   tracker_apply_synced_definition: { args: { query: { input: SyncedDefinitionInput } }; result: SyncedDefinitionResult };
@@ -969,6 +969,28 @@ export interface SyncStateSnapshot {
   state: Record<string, string>;
   counterSeq: number;
   pendingDeletions: number;
+  pushRecovery?: SyncPushRecoveryState;
+}
+
+export interface SyncPushRecoveryState {
+  scanSeq: number;
+  heldCount: number;
+}
+
+export interface SyncPushRecoveryCommit {
+  accountId: string;
+  deviceId: string;
+  generation: number;
+  beforeSeq: number;
+  throughSeq: number;
+  held: { uid: string; seq: number }[];
+  sent: { uid: string; seq: number }[];
+  deletionUids: string[];
+}
+
+export interface SyncStateWriteResult {
+  written: number;
+  pushRecovery?: SyncPushRecoveryState & { pushedSeq: number };
 }
 
 export interface SyncedSegmentInput extends Omit<SyncOutboxSegment, "syncSeq"> {
@@ -1108,7 +1130,7 @@ export interface TrackerApi {
   getBrowserHistoryEnvironment(): Promise<BrowserHistoryEnvironment>;
   getSyncOutbox(query: SyncOutboxQuery): Promise<SyncOutboxPage>;
   getSyncState(): Promise<SyncStateSnapshot>;
-  setSyncState(entries: Record<string, string | null>): Promise<{ written: number }>;
+  setSyncState(entries: Record<string, string | null>, recovery?: SyncPushRecoveryCommit): Promise<SyncStateWriteResult>;
   setTeamPauseLock(spans: readonly { readonly teamName: string; readonly startsAt: number; readonly endsAt: number }[]): Promise<void>;
   applySyncedDefinition(input: SyncedDefinitionInput): Promise<SyncedDefinitionResult>;
   applySyncedSegments(segments: SyncedSegmentInput[]): Promise<SyncApplyResult>;

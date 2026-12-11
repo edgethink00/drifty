@@ -106,8 +106,17 @@ impl TrackerController {
         self.invoke::<Value>(app, "set_capture_policy", policy)
     }
 
-    pub fn set_sync_state(&self, app: &AppHandle, entries: Value) -> Result<Value, TrackerError> {
-        self.invoke::<Value>(app, "set_sync_state", json!({ "entries": entries }))
+    pub fn set_sync_state(
+        &self,
+        app: &AppHandle,
+        entries: Value,
+        recovery: Option<Value>,
+    ) -> Result<Value, TrackerError> {
+        let mut payload = json!({ "entries": entries });
+        if let Some(recovery) = recovery {
+            payload["recovery"] = recovery;
+        }
+        self.invoke::<Value>(app, "set_sync_state", payload)
     }
 
     pub fn apply_synced_definition(

@@ -1,4 +1,4 @@
-import type { SyncDeletionRecord, SyncedSegmentInput, SyncOutboxSegment, TrackerApi } from "@drifty/domain";
+import type { SyncOutboxPage, SyncDeletionRecord, SyncedSegmentInput, SyncOutboxSegment, TrackerApi } from "@drifty/domain";
 import type { DeviceSyncCycleReason, DeviceSyncStatus, SyncPushResponse } from "./deviceSyncTypes";
 
 // Durable cursors live in tracker_meta so they survive reinstalls of the web
@@ -51,6 +51,8 @@ export type DeviceSyncEngineDeps = {
   readonly fetchDeletionsPullPage?: (cursor: string | null, excludeDeviceId: string | null) => Promise<SyncDeletionsPullPage>;
   /** Resolves this desktop installation's cloud device id when nothing has been pushed yet. */
   readonly resolveDeviceId?: () => Promise<string | null>;
+  /** A held-only page needs the current server scope without an activity write. */
+  readonly verifyPushRecoveryScope?: (deviceId: string, generation: number) => Promise<boolean>;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly now?: () => Date;
   /** Prevents an in-flight cycle from writing state after the signed-in account changes. */
@@ -103,16 +105,91 @@ function accountBoundState(
   return deps.syncAccountId ? { ...entries, [SYNC_ACCOUNT_ID_KEY]: deps.syncAccountId } : entries;
 }
 
+function containsNul(value: unknown): boolean {
+  if (typeof value === "string") return value.includes("\0");
+  if (value === null || typeof value !== "object") return false;
+  return Object.entries(value).some(([key, entry]) => key.includes("\0") || containsNul(entry));
+}
+
+async function recoverPushPage(
+  deps: DeviceSyncEngineDeps,
+  page: SyncOutboxPage,
+  deletions: readonly SyncDeletionRecord[],
+  beforeSeq: number,
+  deviceId: string,
+  generation: number,
+  lastPushedAt: string | null,
+) {
+  const accountId = deps.syncAccountId;
+  if (!accountId) throw new Error("Device sync recovery requires an account.");
+  const ready: SyncOutboxSegment[] = [];
+  const held: SyncOutboxSegment[] = [];
+  // The tracker clamps this ceiling below a still-growing activity. A row
+  // above it is still reachable later, even if it was returned in this page.
+  for (const row of page.items) {
+    if (row.syncSeq > page.batchMaxSeq) continue;
+    (containsNul(row) ? held : ready).push(row);
+  }
+  const noteResponse = (response: SyncPushResponse) => {
+    if (response.deviceId !== deviceId || response.syncGeneration !== generation) {
+      throw new Error("Device sync recovery scope changed.");
+    }
+    lastPushedAt = response.serverTime ?? (deps.now ?? (() => new Date()))().toISOString();
+  };
+  const commit = async (
+    throughSeq: number,
+    sent: readonly SyncOutboxSegment[],
+    blocked: readonly SyncOutboxSegment[],
+    deletionUids: string[] = [],
+  ) => {
+    const snapshot = await deps.tracker.getSyncState();
+    assertSyncAccount(snapshot, deps, generation);
+    if (snapshot.state[SYNC_DEVICE_ID_KEY] !== deviceId) throw new Error("Device sync recovery scope changed.");
+    const references = (rows: readonly SyncOutboxSegment[]) => rows.map(({ segmentUid, syncSeq }) => ({ uid: segmentUid, seq: syncSeq }));
+    const result = await deps.tracker.setSyncState(
+      { [SYNC_LAST_PUSHED_AT_KEY]: lastPushedAt },
+      { accountId, deviceId, generation, beforeSeq, throughSeq, held: references(blocked), sent: references(sent), deletionUids },
+    );
+    if (!result.pushRecovery) throw new Error("The tracker did not acknowledge device sync recovery.");
+    return result.pushRecovery;
+  };
+
+  let progress;
+  // Send deletions independently so a blocked activity cannot block them.
+  if (deletions.length > 0) {
+    const response = await deps.pushBatch([], deletions, generation);
+    noteResponse(response);
+    if (response.acceptedDeletions !== deletions.length) throw new Error("The server did not acknowledge all sync deletions.");
+    progress = await commit(beforeSeq, [], [], deletions.map(({ deletionUid }) => deletionUid));
+  }
+  if (ready.length > 0) {
+    assertSyncAccount(await deps.tracker.getSyncState(), deps, generation);
+    noteResponse(await deps.pushBatch(ready, [], generation));
+  } else if (held.length > 0 && deletions.length === 0) {
+    if (!await deps.verifyPushRecoveryScope?.(deviceId, generation)) {
+      throw new Error("Device sync recovery scope could not be verified.");
+    }
+  }
+  if (ready.length > 0 || held.length > 0) {
+    // The SQL may acknowledge fewer rows because tombstones block resurrection.
+    // A successful request covers that whole submitted set under the same generation.
+    progress = await commit(page.batchMaxSeq, ready, held);
+  }
+  return { progress, lastPushedAt, scannedCount: ready.length + held.length };
+}
+
 export async function runSyncPushCycle(deps: DeviceSyncEngineDeps, _reason: DeviceSyncCycleReason): Promise<DeviceSyncStatus> {
   const sleep = deps.sleep ?? defaultSleep;
   const now = deps.now ?? (() => new Date());
 
   const snapshot = await deps.tracker.getSyncState();
   assertSyncAccount(snapshot, deps);
-  let afterSeq = parseSeq(snapshot.state[SYNC_PUSH_SEQ_KEY]);
+  let afterSeq = snapshot.pushRecovery?.scanSeq ?? parseSeq(snapshot.state[SYNC_PUSH_SEQ_KEY]);
+  let heldPushCount = snapshot.pushRecovery?.heldCount ?? 0;
+  let recovering = snapshot.pushRecovery !== undefined;
   let syncGeneration = parseSyncGeneration(snapshot.state[SYNC_GENERATION_KEY]);
   let deviceId = snapshot.state[SYNC_DEVICE_ID_KEY] ?? null;
-  let lastPushedAt = snapshot.state[SYNC_LAST_PUSHED_AT_KEY] ?? null;
+  let lastPushedAt: string | null = snapshot.state[SYNC_LAST_PUSHED_AT_KEY] ?? null;
   let pendingPushCount = 0;
 
   for (let chunk = 0; chunk < SYNC_MAX_CHUNKS_PER_CYCLE; chunk += 1) {
@@ -121,6 +198,22 @@ export async function runSyncPushCycle(deps: DeviceSyncEngineDeps, _reason: Devi
     pendingPushCount = outbox.pendingCount;
     if (outbox.items.length === 0 && deletions.length === 0) {
       break;
+    }
+
+    if (recovering || outbox.items.some(containsNul)) {
+      if (!deviceId || syncGeneration === null) throw new Error("Device sync recovery requires an admitted device.");
+      const result = await recoverPushPage(deps, outbox, deletions, afterSeq, deviceId, syncGeneration, lastPushedAt);
+      lastPushedAt = result.lastPushedAt;
+      if (result.progress) {
+        afterSeq = result.progress.scanSeq;
+        heldPushCount = result.progress.heldCount;
+        recovering = heldPushCount > 0;
+      }
+      pendingPushCount = Math.max(0, outbox.pendingCount - result.scannedCount);
+      if (outbox.items.length < SYNC_PUSH_BATCH_LIMIT && deletions.length < SYNC_DELETION_BATCH_LIMIT) break;
+      if (result.scannedCount === 0 && deletions.length === 0) break;
+      await sleep(SYNC_CHUNK_YIELD_MS);
+      continue;
     }
 
     const response = await deps.pushBatch(outbox.items, deletions, syncGeneration);
@@ -160,6 +253,7 @@ export async function runSyncPushCycle(deps: DeviceSyncEngineDeps, _reason: Devi
     lastPushedAt,
     lastPulledAt: snapshot.state[SYNC_LAST_PULLED_AT_KEY] ?? null,
     pendingPushCount,
+    heldPushCount,
     backfill: {
       totalSeq: snapshot.counterSeq,
       pushedSeq: afterSeq,

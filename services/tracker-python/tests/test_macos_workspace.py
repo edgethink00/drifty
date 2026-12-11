@@ -1000,16 +1000,17 @@ class MacosWorkspaceTests(unittest.TestCase):
             browser_name='Safari',
             site_domain='example.com',
             site_url='https://example.com/plan',
-            ax_window_title='Plan, Private Browsing',
+            ax_window_title='Plan, Private Brows\x00ing',
             match_state='accessibility-address-bar',
             browser_automation_status='granted',
             address_field_editing=False,
         )
         with patch('app.tracker.macos_workspace._run_osascript') as mock_run, \
              patch('app.tracker.macos_workspace._browser_metadata', return_value=metadata):
-            mock_run.return_value = 'Safari\ncom.apple.Safari\nPlan, Private Browsing'
+            mock_run.return_value = 'Safari\ncom.apple.Safari\nPlan, Private Brows\x00ing'
             snapshot = current_snapshot()
         self.assertIs(snapshot.private_window, True)
+        self.assertEqual(snapshot.window_title, 'Plan, Private Browsing')
         self.assertEqual(snapshot.capture_confidence, 0.6)
 
 

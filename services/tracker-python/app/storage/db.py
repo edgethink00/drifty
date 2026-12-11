@@ -32,6 +32,7 @@ from app.storage.ai_review_schema import ensure_ai_review_schema
 from app.storage.sync_deletion_barrier import (
     SyncDeletionBarrier, ensure_received_deletion_schema, sync_account_scope,
 )
+from app.storage import sync_push_recovery
 from app.text_safety import without_lone_surrogates
 from app.storage.classification_rule_url import canonicalize_classification_rule_site_url
 from app.capture_platform import CAPTURE_PLATFORM
@@ -835,6 +836,7 @@ class TrackerDatabase:
                 conn.execute("INSERT OR IGNORE INTO sync_counter(id, seq) VALUES (1, 0)")
             self._ensure_columns(conn)
             self._ensure_sync_schema(conn)
+            sync_push_recovery.initialize(conn)
             ensure_ai_review_schema(conn)
             activity_block_labels.ensure_activity_block_label_schema(conn)
             activity_timeline_cards.ensure_activity_timeline_card_schema(conn)
@@ -3305,6 +3307,8 @@ class TrackerDatabase:
                 "SELECT key, value FROM tracker_meta WHERE key LIKE ?",
                 (f"{self.SYNC_META_PREFIX}%",),
             ).fetchall()
+            state = dict(rows)
+            recovery = sync_push_recovery.read_state(conn, state.get("sync_push_seq"))
             counter_seq = int(conn.execute("SELECT seq FROM sync_counter WHERE id = 1").fetchone()["seq"])
             pending_deletions = int(
                 conn.execute(
@@ -3319,14 +3323,19 @@ class TrackerDatabase:
                 ).fetchone()["count"]
             )
         return {
-            "state": {row["key"]: row["value"] for row in rows},
+            "state": state,
             "counterSeq": counter_seq,
             "pendingDeletions": pending_deletions,
+            **({"pushRecovery": recovery} if recovery is not None else {}),
         }
 
     def set_sync_state(self, entries: dict[str, Any], *, _conn: sqlite3.Connection | None = None) -> int:
         written = 0
         with self._definition_connection(_conn) as conn:
+            if any(key in entries for key in ("sync_account_id", "sync_device_id", "sync_generation")):
+                if not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
+                sync_push_recovery.clear_on_scope_change(conn, entries)
             for key, value in entries.items():
                 if not isinstance(key, str) or not key.startswith(self.SYNC_META_PREFIX):
                     continue

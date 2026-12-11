@@ -62,6 +62,7 @@ export const SIMPLIFIED_CHINESE_PART_12 = {
   "settings.account.friendInviteEmptyBody": "领取你赠礼的好友会显示在这里。",
   "settings.account.friendInviteFootnote": "你的链接有效至 {{date}}。",
   "settings.account.syncWaiting": "正在等待首次同步。",
+  "settings.account.syncHeldRecords": "保留在此设备上且暂缓上传的记录：{{count}} 条",
   "settings.account.dangerZone": "危险操作",
   "settings.account.deleteTitle": "删除 Drifty 账户",
   "settings.account.deleteSettingsDescription": "永久删除此账户及其 Drifty Cloud 数据。本地活动，以及本地保存的工作内容或设置状态，会保留在此设备上。",

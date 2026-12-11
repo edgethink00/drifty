@@ -166,6 +166,11 @@ export function useDeviceSyncController({
             fetchPullPage: (cursor, excludeDeviceId) => fetchSyncedSegmentsPage(cursor, excludeDeviceId, accountId, accountState.syncGeneration),
             fetchDeletionsPullPage: (cursor, excludeDeviceId) => fetchSyncedDeletionsPage(cursor, excludeDeviceId, accountId, accountState.syncGeneration),
             resolveDeviceId: refreshDeviceLabels,
+            verifyPushRecoveryScope: async (deviceId, generation) => {
+              const verified = await loadDeviceAccountState();
+              return verified?.syncStatus === "active" && verified.deviceId === deviceId
+                && verified.syncGeneration === generation;
+            },
             syncAccountId: accountId,
             isSyncAccountCurrent: isScopeCurrent,
             syncExcludedApps: (scopeAccountId) => syncExcludedAppsForAccount(scopeAccountId, isScopeCurrent),
