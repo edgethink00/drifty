@@ -78,6 +78,7 @@ import { useTeamExclusionOffered } from "./features/team/useTeamExclusionOffered
 import { useTeamPresenceReport } from "./features/team/useTeamPresenceReport";
 import type { TeamProjectsSubView } from "./features/team/useTeamProjects";
 import { TEAM_INVITE_DEEP_LINK_EVENT, readPendingTeamInviteFromEvent, type PendingTeamInvite } from "./features/team/teamInviteDeepLinks";
+import { FRIEND_LINK_DEEP_LINK_EVENT, readFriendLinkCodeFromEvent } from "./features/friends/friendLinkDeepLinks";
 import { HISTORY_TIMELINE_PAGE_SIZE, mergeHistoryTimelinePages } from "./features/history/historyPagination";
 import type { HistoryRow as HistoryRowModel } from "./features/history/historyGroups";
 import type { HistoryRecordSurface } from "./features/history/HistoryRowMenu";
@@ -1048,6 +1049,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [dailyRecordPreviewEnabled, setDailyRecordPreviewEnabled] = useState(resolveInitialDailyRecordPreviewEnabled);
   const [teamSubView, setTeamSubView] = useState<TeamProjectsSubView>("dashboards");
   const [pendingTeamInvite, setPendingTeamInvite] = useState<PendingTeamInvite | null>(null);
+  // A friend link (drifty://friend?code=…) waiting on the Friends page.
+  const [pendingFriendLink, setPendingFriendLink] = useState<string | null>(null);
+  const clearPendingFriendLink = useCallback(() => setPendingFriendLink(null), []);
   useAutomaticUpdateScheduler({
     enabled: isTauriRuntime() && !windowsBetaAutomaticChecksEnabled,
     checkForUpdates: () => handleCheckForUpdates("automatic"),
@@ -1631,6 +1635,17 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     if (!pendingTeamInvite || !canOpenTeamsBeta) return;
     navigateToTab("team");
   }, [canOpenTeamsBeta, navigateToTab, pendingTeamInvite]);
+
+  useEffect(() => {
+    const handleFriendLink = (event: Event) => {
+      const code = readFriendLinkCodeFromEvent(event);
+      if (!code) return;
+      setPendingFriendLink(code);
+      if (canOpenFriendsBeta) navigateToTab("friends");
+    };
+    window.addEventListener(FRIEND_LINK_DEEP_LINK_EVENT, handleFriendLink);
+    return () => window.removeEventListener(FRIEND_LINK_DEEP_LINK_EVENT, handleFriendLink);
+  }, [canOpenFriendsBeta, navigateToTab]);
   const {
     replayState: dashboardDemoReplayState,
     restartReplay: restartDashboardDemoReplay,
@@ -13104,6 +13119,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             avatarUrl={profile?.avatar_url || null}
             friendInvite={friendInvite}
             friendInviteAccountKey={friendInviteLoader ? friendInviteAccountKey(user?.email, user?.id) : null}
+            pendingFriendLink={pendingFriendLink}
+            onPendingFriendLinkHandled={clearPendingFriendLink}
             onSeen={friendsSync.markSeen}
             onSignIn={openDefaultAuthModal}
           />

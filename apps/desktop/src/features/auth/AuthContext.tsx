@@ -57,6 +57,7 @@ import {
 } from "./passwordRecovery";
 import { cleanupTauriEventListener } from "../../lib/tauriEventCleanup";
 import { dispatchTeamInviteDeepLink } from "../team/teamInviteDeepLinks";
+import { dispatchFriendLinkDeepLink } from "../friends/friendLinkDeepLinks";
 import { readBillingSuccessDeepLink, storePendingPromoHandoff } from "../billing/promoHandoff";
 import {
   authorizeGoogleCalendar,
@@ -1268,6 +1269,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const handleAuthCallbackUrls = async (urls: string[]) => {
       for (const url of urls) {
         if (dispatchTeamInviteDeepLink(url)) {
+          continue;
+        }
+        if (dispatchFriendLinkDeepLink(url)) {
           continue;
         }
         const billingSuccess = readBillingSuccessDeepLink(url);

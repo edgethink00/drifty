@@ -7,8 +7,10 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { buildFriendInviteUrl } from "../settings/FriendInviteCard";
 import { storeCreatedFriendInvite } from "../settings/friendInviteStore";
 import type { DailyProductivityPoint } from "../share/dailyProductivity";
+import { readPreviewFriendLink } from "./friendLinkDeepLinks";
 import type { FriendsCommunityModels, FriendsInviteLink } from "./FriendsPage";
 import { FriendsPage } from "./FriendsPage";
+import { readFriendsAddFlow } from "./friendsAddFlow";
 import { alignFriendWeek, usualWeekSeconds } from "./friendsModel";
 import type { FriendsPreviewScenario } from "./friendsPreview";
 import { useFriendsController } from "./useFriendsController";
@@ -47,6 +49,9 @@ export type FriendsSurfaceProps = {
   readonly avatarUrl: string | null;
   readonly friendInvite: FriendInvite | null;
   readonly friendInviteAccountKey: string | null;
+  /** A friend link that opened the app, until the page handles it. */
+  readonly pendingFriendLink?: string | null;
+  readonly onPendingFriendLinkHandled?: () => void;
   /** Clears the sidebar dot; Friends counts reactions after the previous look as new. */
   readonly onSeen?: () => number | null;
   readonly onSignIn: () => void;
@@ -55,6 +60,9 @@ export type FriendsSurfaceProps = {
 export function FriendsSurface(props: FriendsSurfaceProps) {
   const { effectiveLanguage } = useLocalization();
   const preview = props.previewScenario !== null;
+  // Review flows and a stand-in friend link exist only in the browser preview.
+  const [addFlow] = useState(readFriendsAddFlow);
+  const [previewLink] = useState(readPreviewFriendLink);
   const selfDays = useMemo(
     () => (props.dailyProductivity
       ? alignFriendWeek(props.dailyProductivity.map((point) => ({ day: point.day, focusSeconds: point.focus })), props.windowEndDay)
@@ -69,6 +77,9 @@ export function FriendsSurface(props: FriendsSurfaceProps) {
     language: effectiveLanguage,
     selfDays,
     selfDisplayName: props.displayName,
+    addFlow,
+    pendingLinkCode: props.pendingFriendLink ?? previewLink,
+    onPendingLinkHandled: props.onPendingFriendLinkHandled,
   });
   const [communityModels, setCommunityModels] = useState<FriendsCommunityModels>(() => {
     if (preview) return { daily: PREVIEW_DAILY_MODEL, weekly: PREVIEW_WEEKLY_MODEL };
@@ -129,7 +140,7 @@ export function FriendsSurface(props: FriendsSurfaceProps) {
       self={self}
       windowEndDay={props.windowEndDay}
       usualWeekSeconds={preview
-        ? (props.previewScenario === "suggest" ? null : PREVIEW_USUAL_WEEK_SECONDS)
+        ? (props.previewScenario === "suggest" || props.previewScenario === "receive" ? null : PREVIEW_USUAL_WEEK_SECONDS)
         : usualWeekSeconds(props.dailyProductivity, props.windowEndDay)}
       communityModels={communityModels}
       invite={invite}

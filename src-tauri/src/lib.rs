@@ -609,6 +609,7 @@ fn remember_auth_deep_links<R: Runtime>(
             is_auth_callback_deep_link(url)
                 || is_billing_success_deep_link(url)
                 || is_team_invite_deep_link(url)
+                || is_friend_link_deep_link(url)
         })
         .collect();
 
@@ -658,6 +659,11 @@ fn is_team_invite_deep_link(url: &str) -> bool {
     url == "drifty://team-invite"
         || url.starts_with("drifty://team-invite?")
         || url.starts_with("drifty://team-invite/")
+}
+
+/// A friend link opened from drifty.so/f/<code>; the app checks the code.
+fn is_friend_link_deep_link(url: &str) -> bool {
+    url.starts_with("drifty://friend?") || url.starts_with("drifty://friend/?")
 }
 
 fn should_hide_instead_of_close(label: &str) -> bool {

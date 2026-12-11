@@ -1,4 +1,5 @@
 import { isSupabaseEnabled, supabase } from "../../lib/supabase/client";
+import type { FriendRequestSource } from "./friendsAddFlow";
 import type { FriendEntry, FriendNewsItem, FriendNewsKind, FriendReaction, FriendReactionCount, FriendReactor, FriendWeekDay } from "./friendsModel";
 import { FRIEND_NEWS_KINDS, FRIEND_WEEK_DAYS, friendWeekDays, isFriendReaction } from "./friendsModel";
 
@@ -18,6 +19,8 @@ export type FriendSuggestion = {
   readonly displayName: string;
   readonly avatarUrl: string | null;
   readonly createdAt: string | null;
+  /** How the invitee arrived; review flows C and E word the card by it. */
+  readonly via?: "gift" | "link" | "email";
 };
 
 export type FriendRequest = {
@@ -29,6 +32,10 @@ export type FriendRequest = {
   readonly handle: string | null;
   readonly avatarUrl: string | null;
   readonly createdAt: string | null;
+  /** Review flows: how the request reached the person. */
+  readonly source?: FriendRequestSource | null;
+  /** Review flow B: names of friends both people share; [] warns about an unfamiliar request. */
+  readonly mutualFriends?: readonly string[] | null;
 };
 
 /**
