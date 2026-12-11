@@ -2,20 +2,28 @@ import type { DisplayLanguage } from "../localization/languageCatalog";
 import {
   type ActivityCategory,
   type AppIconMap,
+  type ClassificationRuleInput,
   type ClassificationOptions,
   type ProductivityLabel,
 } from "@drifty/domain";
 import type { ClassificationCorrectionDraft, ClassificationCorrectionNotice } from "./classificationCorrection";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AppGlyph } from "../../components/AppGlyph";
+import { AnchoredPresence } from "../../components/AnchoredPresence";
 import { DateNavigator } from "../../components/DateNavigator";
+import { ModalPresence } from "../../components/ModalPresence";
+import { NoticeCard, type NoticeIconName, type NoticeTone } from "../../components/NoticeCard";
 import { SiteFavicon } from "../../components/SiteFavicon";
+import { useFloatingNotice } from "../../components/useFloatingNotice";
+import { describeActionError, type DescribedActionError } from "../../lib/actionErrors";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedCompactTimeRange, formatLocalizedDuration, formatLocalizedShortDurationFromSeconds, localeForDisplayLanguage } from "../../lib/formatting";
 import type { CategoryEditorTarget } from "../categories/categoryEditorModel";
 import { CategoryIcon } from "../categories/definitionIcons";
 import { PencilGlyph } from "../../components/PencilGlyph";
 import "../categories/categoryEditor.css";
+import "./classification-source-menu.css";
 import type { ClassificationRange } from "../dashboard/dashboardPeriods";
 import {
   CLASSIFICATION_FOCUS_RATE_DESCRIPTION,
@@ -23,6 +31,9 @@ import {
 } from "./classificationFocusRate";
 import type { ClassificationPanelStyle } from "./ClassificationBreakdownCards";
 import { ClassificationCorrectionPopover } from "./ClassificationCorrectionPopover";
+import { ClassificationSourceMenu, type ClassificationSourceChange } from "./ClassificationSourceMenu";
+import { ClassificationSourceDeleteDialog, type ClassificationSourceDeleteChoice } from "./ClassificationSourceDeleteDialog";
+import type { ClassificationSourceDeleteScope, SourceMenuAnchor } from "./classificationSourceActions";
 import { useClassificationRulePreview } from "./useClassificationRulePreview";
 import { classificationRulePreviewInput } from "./classificationRulePreview";
 import {
@@ -97,7 +108,43 @@ type ClassificationPageProps = {
   readonly onTodayClassificationRange: () => void;
   /** Opens the category editor, where the categories this page sorts by are defined. */
   readonly onEditCategories?: (target: CategoryEditorTarget) => void;
+  /** What a source row's menu can do; without it the rows open no menu. */
+  readonly sourceActions?: ClassificationSourceActions;
 };
+
+/** The app's side of a source row's menu, keyed by the row's source key. */
+export type ClassificationSourceActions = {
+  /** The rule a move would save, to count the past records it reaches. */
+  readonly ruleInput: (sourceKey: string) => ClassificationRuleInput | null;
+  /** Which of the records on screen can be deleted here, and what deleting can reach beyond them. */
+  readonly deleteScope: (sourceKey: string) => ClassificationSourceDeleteScope;
+  /** Saves the source's new category or productivity as a rule for its past and future records. */
+  readonly reclassify: (sourceKey: string, change: ClassificationSourceChange) => Promise<void>;
+  readonly remove: (sourceKey: string, choice: ClassificationSourceDeleteChoice) => Promise<{ readonly deleted: number }>;
+};
+
+type SourceMenuState = { readonly sourceKey: string; readonly anchor: SourceMenuAnchor; readonly focusFirst: boolean };
+type SourceDeleteState = { readonly source: ClassificationSourceSummary; readonly scope: ClassificationSourceDeleteScope };
+type SourceNotice = { readonly key: number; readonly tone: NoticeTone; readonly icon: NoticeIconName; readonly title: string; readonly detail?: string };
+
+function ClassificationSourceNotice({ notice, onDismiss }: { readonly notice: SourceNotice; readonly onDismiss: () => void }) {
+  const { t } = useLocalization();
+  const floating = useFloatingNotice(onDismiss);
+  return (
+    <NoticeCard
+      tone={notice.tone}
+      icon={notice.icon}
+      title={notice.title}
+      detail={notice.detail}
+      floating={floating}
+      timerLabel={t("settings.deleteHistory.noticeTimer")}
+    />
+  );
+}
+
+function MoreGlyph() {
+  return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5.4" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="18.6" cy="12" r="1.7" /></svg>;
+}
 
 function ClassificationCheckGlyph() {
   return (
@@ -233,6 +280,7 @@ export function ClassificationPage({
   onStartClassificationSurfaceCorrection,
   onTodayClassificationRange,
   onEditCategories,
+  sourceActions,
 }: ClassificationPageProps) {
   const { effectiveLanguage, t } = useLocalization();
   const sourceMetaLabel = (item: { readonly sessionCount: number; readonly averageSessionSeconds: number }) => `${item.sessionCount === 1 ? t("classification.sessionCountOne") : t("classification.sessionCount", { count: item.sessionCount })} · ${t("classification.averageValue", { duration: formatLocalizedShortDurationFromSeconds(item.averageSessionSeconds, effectiveLanguage) })}`;
@@ -264,6 +312,131 @@ export function ClassificationPage({
     if (element) detailCorrectionButtonRefs.current.set(rowId, element);
     else detailCorrectionButtonRefs.current.delete(rowId);
   };
+
+  const [sourceMenu, setSourceMenu] = useState<SourceMenuState | null>(null);
+  const sourceMenuRef = useRef<SourceMenuState | null>(null);
+  sourceMenuRef.current = sourceMenu;
+  const [sourceDelete, setSourceDelete] = useState<SourceDeleteState | null>(null);
+  const [sourceDeleting, setSourceDeleting] = useState(false);
+  const [sourceDeleteError, setSourceDeleteError] = useState<DescribedActionError | null>(null);
+  const [sourceNotice, setSourceNotice] = useState<SourceNotice | null>(null);
+  const sourceRowRefs = useRef(new Map<string, HTMLButtonElement>());
+  const menuSource = sourceMenu
+    ? classificationSourceSummaries.find((item) => classifySourceKey(item) === sourceMenu.sourceKey) ?? null
+    : null;
+  const menuRulePreview = useClassificationRulePreview(sourceMenu && sourceActions ? sourceActions.ruleInput(sourceMenu.sourceKey) : null);
+
+  // A source that leaves the list (another day, a move, a deletion) takes its menu with it.
+  useEffect(() => {
+    if (sourceMenu && !menuSource) setSourceMenu(null);
+  }, [menuSource, sourceMenu]);
+
+  const registerSourceRow = (sourceKey: string) => (element: HTMLButtonElement | null) => {
+    if (element) sourceRowRefs.current.set(sourceKey, element);
+    else sourceRowRefs.current.delete(sourceKey);
+  };
+
+  const closeSourceMenu = useCallback((restoreFocus: boolean) => {
+    const current = sourceMenuRef.current;
+    setSourceMenu(null);
+    if (current && restoreFocus) sourceRowRefs.current.get(current.sourceKey)?.focus({ preventScroll: true });
+  }, []);
+
+  const openSourceMenuAt = (sourceKey: string, element: HTMLElement, focusFirst: boolean) => {
+    const rect = element.getBoundingClientRect();
+    setSourceMenu({ sourceKey, anchor: { kind: "rect", left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }, focusFirst });
+  };
+
+  const openSourceContextMenu = (sourceKey: string, event: ReactMouseEvent<HTMLElement>) => {
+    if (!sourceActions) return;
+    event.preventDefault();
+    // The keyboard's context-menu key reports no pointer position: open under the row instead.
+    if (event.clientX === 0 && event.clientY === 0) {
+      openSourceMenuAt(sourceKey, event.currentTarget, true);
+      return;
+    }
+    setSourceMenu({ sourceKey, anchor: { kind: "point", x: event.clientX, y: event.clientY }, focusFirst: false });
+  };
+
+  const menuScope = (() => {
+    if (!menuSource) return null;
+    const target = menuSource.label;
+    if (!menuRulePreview) return t("classification.correction.surfaceScope", { target });
+    const count = menuRulePreview.matchedCount;
+    const values = {
+      target,
+      count: count.toLocaleString(localeForDisplayLanguage(effectiveLanguage)),
+      // "5h 4m" stays on one line when the note wraps.
+      duration: formatLocalizedCompactDurationFromSeconds(menuRulePreview.matchedSeconds, effectiveLanguage).replace(/ /gu, "\u00a0"),
+    };
+    return t(count === 0 ? "classification.correction.surfaceScopeNone" : count === 1 ? "classification.correction.surfaceScopeOne" : "classification.correction.surfaceScopeCount", values);
+  })();
+
+  const reclassifySource = (source: ClassificationSourceSummary, change: ClassificationSourceChange) => {
+    if (!sourceActions) return;
+    setSourceMenu(null);
+    const name = source.label;
+    const notice = change.kind === "category"
+      ? (() => {
+        const category = localizedCategoryLabel(change.category, t);
+        return {
+          title: t("classification.sourceMenu.moved", { name, category }),
+          detail: t("classification.sourceMenu.movedDetail", { category }),
+        };
+      })()
+      : (() => {
+        const productivity = localizedProductivityLabel(change.productivity, t);
+        return {
+          title: t("classification.sourceMenu.productivitySet", { name, productivity }),
+          detail: t("classification.sourceMenu.productivitySetDetail", { productivity }),
+        };
+      })();
+    sourceActions.reclassify(classifySourceKey(source), change).then(
+      () => setSourceNotice({ key: Date.now(), tone: "ok", icon: "check", ...notice }),
+      () => setSourceNotice({ key: Date.now(), tone: "warn", icon: "warn", title: t("classification.sourceMenu.changeError", { name }) }),
+    );
+  };
+
+  const openSourceDelete = (source: ClassificationSourceSummary) => {
+    if (!sourceActions) return;
+    setSourceMenu(null);
+    setSourceDeleteError(null);
+    setSourceDelete({ source, scope: sourceActions.deleteScope(classifySourceKey(source)) });
+  };
+
+  const closeSourceDelete = () => {
+    if (sourceDeleting) return;
+    setSourceDelete(null);
+    setSourceDeleteError(null);
+  };
+
+  const confirmSourceDelete = async (choice: ClassificationSourceDeleteChoice) => {
+    if (!sourceDelete || !sourceActions || sourceDeleting) return;
+    const { source, scope: { exclusion } } = sourceDelete;
+    setSourceDeleting(true);
+    setSourceDeleteError(null);
+    try {
+      const { deleted } = await sourceActions.remove(classifySourceKey(source), choice);
+      setSourceDelete(null);
+      setSourceNotice({
+        key: Date.now(),
+        tone: "ok",
+        icon: "trash",
+        title: t(deleted === 1 ? "classification.sourceDelete.doneOne" : "classification.sourceDelete.done", { count: deleted, name: source.label }),
+        detail: choice.exclude && exclusion ? t("classification.sourceDelete.doneExcluded", { name: exclusion.target.name }) : undefined,
+      });
+    } catch (failure) {
+      setSourceDeleteError(describeActionError(failure, t("classification.sourceDelete.error")));
+    } finally {
+      setSourceDeleting(false);
+    }
+  };
+
+  const sourceIcon = (item: ClassificationSourceSummary, size: number): ReactNode => (
+    item.usageKind === "site" && item.siteDomain
+      ? <SiteFavicon domain={item.siteDomain} size={size} fallbackIconSrc={appIcons[item.appName] ?? null} />
+      : <AppGlyph appName={item.usageKind === "site" ? item.label : item.appName} iconSrc={appIcons[item.appName] ?? null} size="sm" />
+  );
 
   const renderClassificationCorrectionPopover = () => {
     if (!classificationCorrectionDraft || !selectedClassificationSourceSummary) return null;
@@ -487,19 +660,25 @@ export function ClassificationPage({
                     {classificationSourceSummaries.map((item) => {
                       const sourceKey = classifySourceKey(item);
                       const isSelected = sourceKey === effectiveClassifySourceId;
+                      const menuOpen = sourceMenu?.sourceKey === sourceKey;
                       return (
+                        <div key={sourceKey} className="classification-panel-view__source-item" role="listitem" data-menu-open={String(menuOpen)}>
                         <button
-                          key={sourceKey}
+                          ref={registerSourceRow(sourceKey)}
                           type="button"
                           className="classification-panel-view__source-row"
                           data-selected={String(isSelected)}
                           aria-pressed={isSelected}
                           onClick={() => onSourceSelect(sourceKey)}
+                          onContextMenu={sourceActions ? (event) => openSourceContextMenu(sourceKey, event) : undefined}
+                          onKeyDown={sourceActions ? (event) => {
+                            if (!(event.shiftKey && event.key === "F10")) return;
+                            event.preventDefault();
+                            openSourceMenuAt(sourceKey, event.currentTarget, true);
+                          } : undefined}
                         >
                           <div className="classification-panel-view__source-icon">
-                            {item.usageKind === "site" && item.siteDomain
-                              ? <SiteFavicon domain={item.siteDomain} size={24} fallbackIconSrc={appIcons[item.appName] ?? null} />
-                              : <AppGlyph appName={item.usageKind === "site" ? item.label : item.appName} iconSrc={appIcons[item.appName] ?? null} size="sm" />}
+                            {sourceIcon(item, 24)}
                           </div>
                           <div className="classification-panel-view__source-copy">
                             {/* Narrow windows cut long names; the full name stays on hover. */}
@@ -529,6 +708,31 @@ export function ClassificationPage({
                             </div>
                           </div>
                         </button>
+                        {sourceActions ? (
+                          <button
+                            type="button"
+                            className="classification-panel-view__source-more"
+                            aria-label={t("classification.sourceMenu.trigger", { name: item.label })}
+                            title={t("classification.sourceMenu.trigger", { name: item.label })}
+                            aria-haspopup="menu"
+                            aria-expanded={menuOpen}
+                            onPointerDown={(event) => {
+                              // The open menu would close on this press and the click reopen it.
+                              if (menuOpen) event.stopPropagation();
+                            }}
+                            onClick={(event) => {
+                              if (menuOpen) {
+                                setSourceMenu(null);
+                                return;
+                              }
+                              // Enter and Space click with a detail of 0.
+                              openSourceMenuAt(sourceKey, event.currentTarget, event.detail === 0);
+                            }}
+                          >
+                            <MoreGlyph />
+                          </button>
+                        ) : null}
+                        </div>
                       );
                     })}
                   </div>
@@ -744,6 +948,44 @@ export function ClassificationPage({
         </section>
       )}
       {renderClassificationCorrectionPopover()}
+      {sourceActions && typeof document !== "undefined" ? createPortal(
+        <AnchoredPresence>{sourceMenu && menuSource ? (
+          <ClassificationSourceMenu
+            key={sourceMenu.sourceKey}
+            sourceLabel={menuSource.label}
+            anchor={sourceMenu.anchor}
+            focusFirst={sourceMenu.focusFirst}
+            currentCategory={selectedClassificationBreakdown?.category ?? "unknown"}
+            currentProductivity={menuSource.productivityMix.length === 1 ? menuSource.productivityMix[0]!.productivity : null}
+            scope={menuScope}
+            onChange={(change) => reclassifySource(menuSource, change)}
+            onDelete={() => openSourceDelete(menuSource)}
+            onClose={closeSourceMenu}
+          />
+        ) : null}</AnchoredPresence>,
+        document.body,
+      ) : null}
+      <ModalPresence>
+        {sourceDelete ? (
+          <ClassificationSourceDeleteDialog
+            key={classifySourceKey(sourceDelete.source)}
+            sourceLabel={sourceDelete.source.label}
+            icon={sourceIcon(sourceDelete.source, 24)}
+            rangeLabel={classificationDateLabel}
+            recordCount={sourceDelete.scope.localCount}
+            syncedCount={sourceDelete.scope.syncedCount}
+            durationLabel={formatLocalizedShortDurationFromSeconds(sourceDelete.source.totalSeconds, effectiveLanguage)}
+            exclusion={sourceDelete.scope.exclusion}
+            deleting={sourceDeleting}
+            error={sourceDeleteError}
+            onCancel={closeSourceDelete}
+            onConfirm={(choice) => void confirmSourceDelete(choice)}
+          />
+        ) : null}
+      </ModalPresence>
+      {sourceNotice ? (
+        <ClassificationSourceNotice key={sourceNotice.key} notice={sourceNotice} onDismiss={() => setSourceNotice(null)} />
+      ) : null}
     </div>
   );
 }

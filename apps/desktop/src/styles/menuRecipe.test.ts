@@ -18,6 +18,8 @@ const MENUS: ReadonlyArray<readonly [file: string, selector: string]> = [
   ["./settings-polish.css", ".classification-rule-card__menu"],
   ["../features/dashboard/timeline-zoom.css", ".timeline-zoom .settings-select-control__menu"],
   ["../features/history/history.css", ".history-row-menu"],
+  ["../features/classification/classification-source-menu.css", ".classification-source-menu"],
+  ["../features/classification/classification-source-menu.css", ".classification-source-menu__submenu"],
   ["../features/leaderboard/leaderboard-screen.css", ".lb7-menu"],
   ["../features/projects/projects.css", ".projects-page .pt-menu"],
   ["../features/projects/projects.css", ".project-switcher__menu"],
