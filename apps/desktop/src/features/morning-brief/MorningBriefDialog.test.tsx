@@ -47,7 +47,7 @@ describe("morning brief dialog", () => {
   it("asks for a signed-in CLI instead of offering to turn on without one", () => {
     render(<MorningBriefDialog controller={controller({}, { available: false, provider: null })} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByText("This needs Codex or Claude Code signed in on this computer.")).toBeTruthy();
+    expect(screen.getByText("This needs Codex or Claude Code on this computer, or Drifty Cloud with a trial or Pro.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
   });
 

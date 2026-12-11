@@ -1,6 +1,7 @@
 import type { ActivitySegment } from "@drifty/domain";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatClient } from "../chat/chatClient";
+import { BriefCloudError } from "./briefCloudClient";
 import { BriefRunError, generateMorningBrief } from "./briefRunner";
 import type { AgentThreadsResult, BriefProgress } from "./briefTypes";
 
@@ -162,5 +163,38 @@ describe("morning brief run steps", () => {
     await generateMorningBrief({ ...input, windowTitles: false }, { client: client(send), getTimeline, readThreads: async () => ({ threads: [], sources: [] }) });
     expect(send.mock.calls[0][0].prompt).toContain("Keynote");
     expect(send.mock.calls[0][0].prompt).not.toContain("Seminar deck");
+  });
+  it("on Drifty Cloud reads no conversations and sends the records alone", async () => {
+    const send = vi.fn<ChatClient["send"]>();
+    const readThreads = vi.fn(async () => THREADS);
+    const stages: string[] = [];
+    const makeWithCloud = vi.fn(async (_request: { briefId: string; instructions: string; prompt: string }) => ({
+      text: JSON.stringify({ done: [], next: [{ title: "Interview notes", kind: "carried", why: "Worked on them yesterday.", signal: "30m yesterday", refs: ["c1"] }] }),
+      charged: 6,
+      remaining: 994,
+    }));
+    const notes: ActivitySegment = { id: "n", startedAt: "2026-12-01T10:00:00", endedAt: "2026-12-01T11:30:00", durationSeconds: 5400, appName: "Notes", windowTitle: "Interview notes" } as ActivitySegment;
+    const brief = await generateMorningBrief({ ...input, provider: "cloud" }, {
+      client: client(send), getTimeline: async () => [notes], readThreads, makeWithCloud,
+      onProgress: (progress: BriefProgress) => stages.push(progress.stage),
+    });
+    expect(readThreads).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(stages).toEqual(["record", "writing"]);
+    expect(makeWithCloud).toHaveBeenCalledTimes(1);
+    const request = makeWithCloud.mock.calls[0][0];
+    expect(request.briefId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(request.prompt).toContain("There are no AI agent threads.");
+    expect(request.prompt).not.toContain("Garden planner reminders");
+    expect(brief).toMatchObject({ provider: "cloud", status: "ready", threadCount: 0 });
+    expect(brief.items.map((item) => item.title)).toEqual(["Interview notes"]);
+  });
+
+  it("on Drifty Cloud passes the refusal through as the briefing's error", async () => {
+    const notes: ActivitySegment = { id: "n", startedAt: "2026-12-01T10:00:00", endedAt: "2026-12-01T11:30:00", durationSeconds: 5400, appName: "Notes", windowTitle: "Interview notes" } as ActivitySegment;
+    const makeWithCloud = vi.fn(async () => { throw new BriefCloudError("credits"); });
+    await expect(generateMorningBrief({ ...input, provider: "cloud" }, {
+      client: client(vi.fn()), getTimeline: async () => [notes], readThreads: async () => THREADS, makeWithCloud,
+    })).rejects.toMatchObject({ code: "credits" });
   });
 });

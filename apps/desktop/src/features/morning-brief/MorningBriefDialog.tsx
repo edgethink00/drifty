@@ -145,9 +145,9 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
         {isGuideLook(introLook) ? null : <ModalCloseButton label={t("brief.close")} onClick={onClose} />}
         <span id={titleId} className="morning-brief__sr-title">{intro ? t("brief.intro.title") : t("brief.title")}</span>
         {introLook ? (
-          <IntroLookView look={introLook} on={introOn} available={controller.available} providerName={providerName} icons={appIcons} onEnable={controller.enable} onLater={() => { controller.later(); onClose(); }} onSeen={onClose} />
+          <IntroLookView look={introLook} on={introOn} available={controller.available} provider={provider} providerName={providerName} icons={appIcons} onEnable={controller.enable} onLater={() => { controller.later(); onClose(); }} onSeen={onClose} />
         ) : intro ? (
-          <BriefIntro available={controller.available} providerName={providerName} onEnable={controller.enable} onLater={() => { controller.later(); onClose(); }} />
+          <BriefIntro available={controller.available} providerName={providerName} cloud={provider === "cloud"} onEnable={controller.enable} onLater={() => { controller.later(); onClose(); }} />
         ) : (
           <BriefDayNavContext.Provider value={nav}>
             {standup

@@ -3031,3 +3031,15 @@
 :root[data-theme="dark"] [data-tone="guideNetBokeh"] .mbn__dot--node {
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 16%, transparent), 0 0 26px color-mix(in srgb, var(--accent) 40%, transparent);
 }
+
+/* Routes (owner decision 2026-12-11): Drifty Cloud's tile carries the Drifty mark as its badge; with no
+   route yet, the account side and its lanes are faded. */
+.mbh-trip__tile--mark img {
+  width: 16px;
+  height: 16px;
+}
+
+.mbh-trip__node[data-off],
+.mbh-trip__lanes[data-off] {
+  opacity: 0.45;
+}

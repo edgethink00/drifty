@@ -12,7 +12,7 @@ function isDay(value: unknown): value is BriefDay {
   if (!value || typeof value !== "object") return false;
   const day = value as Partial<BriefDay>;
   return typeof day.day === "string" && typeof day.sourceDay === "string" && Array.isArray(day.items)
-    && (day.status === "ready" || day.status === "no_threads") && (day.provider === "codex" || day.provider === "claude");
+    && (day.status === "ready" || day.status === "no_threads") && (day.provider === "codex" || day.provider === "claude" || day.provider === "cloud");
 }
 
 export function loadBriefState(storage: Pick<Storage, "getItem"> | null = globalThis.localStorage ?? null): BriefState {

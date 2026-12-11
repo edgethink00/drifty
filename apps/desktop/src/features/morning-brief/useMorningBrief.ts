@@ -6,6 +6,7 @@ import { capturePostHogEvent } from "../../lib/analytics/posthog";
 import { MORNING_BRIEF_POSITIONS, type COUNT_BUCKETS } from "../../lib/analytics/eventTaxonomy";
 import { logicalTodayIsoDate } from "../../lib/formatting";
 import { createChatClient, type ChatClient } from "../chat/chatClient";
+import { readChatCloudStatus, type ChatCloudStatus } from "../chat/chatCloudClient";
 import type { ChatProvider, ChatRuntimeStatus } from "../chat/chatTypes";
 import { loadSshAgentSources } from "../dev-signals/sshAgentSourcesStorage";
 import { readAiPrivacyRequestSettings } from "../settings/aiPrivacyRequestSettings";
@@ -18,7 +19,7 @@ import {
   BRIEF_KEPT_DAYS, MAX_AUTOMATIC_ATTEMPTS, attemptsOn, briefForDay, loadBriefState, saveBriefState,
   withAttempt, withBriefDay, withFeedback, withRemade, withSeen,
 } from "./briefStore";
-import type { BriefDay, BriefFeedback, BriefProgress, BriefRecord, BriefState } from "./briefTypes";
+import type { BriefDay, BriefFeedback, BriefProgress, BriefProvider, BriefRecord, BriefState } from "./briefTypes";
 
 /** Chat's remembered connection (features/chat/ChatPage.tsx CHAT_CONNECTION_STORAGE_KEY). */
 export const CHAT_CONNECTION_KEY = "drifty.chat.connection";
@@ -59,7 +60,7 @@ export function connectedBriefProvider(chatPreference: string | null, classifica
 }
 
 export type BriefPlan = {
-  readonly provider: ChatProvider | null;
+  readonly provider: BriefProvider | null;
   /** On without a choice, because the person already sends Drifty's records to this CLI. */
   readonly defaultOn: boolean;
   readonly enabled: boolean;
@@ -70,25 +71,42 @@ export type BriefPlan = {
  * sends their records to that CLI, so the brief is on for them until they turn it off, and
  * reads only that CLI's own threads: a Claude Code conversation never goes to Codex, or the
  * other way round, without a choice. Anyone else turns it on in the introduction.
+ *
+ * Without a signed-in CLI, an account whose plan includes Drifty Cloud (cloud) can turn it on
+ * to have it made with Drifty Cloud from the records alone (owner decision 2026-12-11). That
+ * route is never on by default: it spends credits and sends records through Drifty.
  */
 export function planMorningBrief(
   consent: BriefState["consent"],
   status: ChatRuntimeStatus | null,
   chatPreference: string | null,
   classificationProvider: string | null | undefined,
+  cloud = false,
 ): BriefPlan {
   const connected = connectedBriefProvider(chatPreference, classificationProvider);
   if (consent === null && connected && pickBriefProvider(status, connected) === connected) {
     return { provider: connected, defaultOn: true, enabled: true };
   }
-  const provider = pickBriefProvider(status, connected);
+  const provider: BriefProvider | null = pickBriefProvider(status, connected) ?? (cloud ? "cloud" : null);
   return { provider, defaultOn: false, enabled: consent === "on" && provider !== null };
+}
+
+/** The plan includes Drifty Cloud's default model, so the briefing can be made there. */
+export function cloudBriefAvailable(status: ChatCloudStatus | null): boolean {
+  return status?.kind === "ready" && status.available && status.models.some((model) => model.key === "sonnet" && model.allowed);
+}
+
+/** Design review: which way the briefing is made (?briefRoute=codex|claude|cloud|none). */
+type ReviewRoute = BriefProvider | "none";
+function previewRoute(): ReviewRoute | null {
+  const value = new URLSearchParams(globalThis.location?.search ?? "").get("briefRoute");
+  return value === "codex" || value === "claude" || value === "cloud" || value === "none" ? value : null;
 }
 
 type PreviewMode = "intro" | "default" | "brief" | "running" | "empty" | "none" | "nocli" | "failed";
 
 const PREVIEW_MODES: readonly PreviewMode[] = ["intro", "default", "brief", "running", "empty", "none", "nocli", "failed"];
-const PREVIEW_ERRORS: readonly BriefErrorCode[] = ["not_installed", "authentication", "rate_limited", "timeout", "invalid_response", "unavailable"];
+const PREVIEW_ERRORS: readonly BriefErrorCode[] = ["not_installed", "authentication", "rate_limited", "timeout", "invalid_response", "unavailable", "credits", "plan"];
 
 function previewMode(): PreviewMode | null {
   if (!shouldUsePreviewData()) return null;
@@ -123,9 +141,9 @@ export type MorningBriefAutoOpen = "intro" | "brief" | null;
 export type MorningBriefController = {
   /** The Dev mode beta is on (or a review preview runs), so the briefing may show at all. */
   readonly allowed: boolean;
-  /** A signed-in Codex or Claude Code CLI is on this computer. */
+  /** A signed-in Codex or Claude Code CLI is on this computer, or the plan includes Drifty Cloud. */
   readonly available: boolean;
-  readonly provider: ChatProvider | null;
+  readonly provider: BriefProvider | null;
   /** On by default (see planMorningBrief). */
   readonly defaultOn: boolean;
   /** On by default and never opened yet: the first list opens by itself once. */
@@ -211,6 +229,10 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     return loadBriefState();
   });
   const [status, setStatus] = useState<ChatRuntimeStatus | null>(null);
+  // Read only when no CLI can make the briefing: whether the plan includes Drifty Cloud.
+  const [cloudStatus, setCloudStatus] = useState<ChatCloudStatus | null>(null);
+  // The Drifty Cloud route makes a morning only once the briefing is open on it (or turned on there).
+  const [openedOn, setOpenedOn] = useState<string | null>(null);
   const [runningDay, setRunningDay] = useState<string | null>(() => preview === "running" ? logicalTodayIsoDate(startOfDayMinutes) : null);
   const [errors, setErrors] = useState<Readonly<Record<string, BriefErrorCode>>>(() => preview === "failed" ? { [logicalTodayIsoDate(startOfDayMinutes)]: previewError() } : {});
   const [records, setRecords] = useState<Readonly<Record<string, BriefRecord>>>({});
@@ -289,7 +311,11 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     if (preview || !allowed || client.kind === "unavailable") return;
     if (Date.now() - checkedAt.current < STATUS_RECHECK_MS) return;
     checkedAt.current = Date.now();
-    void client.getStatus().then(setStatus).catch(() => setStatus(null));
+    void client.getStatus().then((next) => {
+      setStatus(next);
+      if (pickBriefProvider(next, null)) return;
+      void readChatCloudStatus().then(setCloudStatus).catch(() => setCloudStatus(null));
+    }).catch(() => setStatus(null));
   }, [allowed, client, preview, startOfDayMinutes]);
 
   useEffect(() => {
@@ -300,11 +326,13 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     return () => { window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
   }, [refresh]);
 
+  const route = preview ? previewRoute() : null;
+  const reviewProvider: BriefProvider | null = route === "none" || preview === "nocli" ? null : route ?? "codex";
   const plan: BriefPlan = !allowed
     ? { provider: null, defaultOn: false, enabled: false }
     : preview
-    ? { provider: preview === "nocli" ? null : "codex", defaultOn: preview === "default", enabled: preview !== "intro" && preview !== "nocli" }
-    : planMorningBrief(state.consent, status, readPreferredConnection(), classificationProvider);
+    ? { provider: reviewProvider, defaultOn: preview === "default" && reviewProvider !== "cloud", enabled: preview !== "intro" && reviewProvider !== null }
+    : planMorningBrief(state.consent, status, readPreferredConnection(), classificationProvider, cloudBriefAvailable(cloudStatus));
   const provider = plan.provider;
   const defaultOn = plan.defaultOn;
   const brief = briefForDay(state, today);
@@ -341,7 +369,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
       {
         today: day, startOfDayMinutes, provider, language, dayLabel: (entry) => briefDayLabel(entry, language), sshHosts,
         ...(past ? { untilMs: logicalDayStartMs(day, startOfDayMinutes) } : {}),
-        ...(defaultOn ? { apps: [provider] } : {}),
+        ...(defaultOn && provider !== "cloud" ? { apps: [provider] } : {}),
         windowTitles: readAiPrivacyRequestSettings().optional.windowTitle,
       },
       {
@@ -372,9 +400,11 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     });
   }, [client, defaultOn, language, preview, provider, reviewDays, setError, startOfDayMinutes, state, today, update]);
 
+  // A CLI makes today's list by itself; Drifty Cloud only once the briefing is open on today.
+  const waitsForOpen = provider === "cloud" && openedOn !== today;
   useEffect(() => {
-    if (plan.enabled && !brief && !error) make(today, true);
-  }, [brief, error, plan.enabled, make, today]);
+    if (plan.enabled && !brief && !error && !waitsForOpen) make(today, true);
+  }, [brief, error, plan.enabled, make, today, waitsForOpen]);
 
   const autoOpen: MorningBriefAutoOpen = !provider
     ? null
@@ -413,6 +443,8 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     autoOpen,
     enable: () => {
       update((current) => ({ ...current, consent: "on", introShownOn: current.introShownOn ?? today }));
+      // Turned on inside the open briefing: Drifty Cloud makes this morning now.
+      setOpenedOn(today);
       setError(today, null);
       capturePostHogEvent("morning_brief", { action: "intro_enabled", ...(provider ? { provider } : {}) });
     },
@@ -441,6 +473,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
       }, PREVIEW_REMAKE_MS);
     },
     markOpened: (source) => {
+      setOpenedOn(today);
       if (state.consent === null) update((current) => ({ ...current, introShownOn: current.introShownOn ?? today }));
       if (brief) update((current) => ({ ...withSeen(current, today, new Date().toISOString()), firstOpened: true }));
       capturePostHogEvent("morning_brief", { action: "opened", source, ...(brief ? { item_count_bucket: countBucket(brief.items.length) } : {}) });

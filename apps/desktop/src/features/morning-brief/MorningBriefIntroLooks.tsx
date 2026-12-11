@@ -10,6 +10,13 @@ import { GuidePhrases } from "../onboarding/guideLineBreaks";
 import { previewAppIcons, previewBriefDay } from "./briefFixture";
 import { BriefStandupView, type AppIconLookup } from "./MorningBriefStandup";
 import type { MorningBriefController } from "./useMorningBrief";
+import type { BriefProvider } from "./briefTypes";
+
+/** How the briefing would be made: the person's own CLI, Drifty Cloud from the records alone, or neither yet. */
+type IntroRoute = "cli" | "cloud" | "none";
+function introRoute(provider: BriefProvider | null): IntroRoute {
+  return provider === "cloud" ? "cloud" : provider ? "cli" : "none";
+}
 
 /**
  * Design review only (?briefIntro=, dev server): four ways to introduce the briefing, each with a
@@ -52,6 +59,14 @@ const WORDS = {
     account: (provider: string) => "내 " + provider + " 계정", made: "여기서 만들어요", notServer: "Drifty 서버로는 보내지 않아요",
     progress: (current: number, total: number) => total + "장 중 " + current + "번째",
     firstToday: "오늘 먼저 이어갈 일", yesterday: "어제",
+    gBodyCloud: "어제 기록에서 끝낸 일과 이어서 할 일을 찾아, 아침마다 한 화면에 정리해요.",
+    gCloudTitle: "Drifty Cloud로 만들어요",
+    gCloudBody: "어제 기록만 보내고, 대화는\u00a0읽지\u00a0않아요. 브리핑을 열 때 한 번 만들고 크레딧을\u00a0써요. 보낸 내용은 Drifty\u00a0서버에 남지\u00a0않아요.",
+    gNoneTitle: "만들 곳이 아직 없어요",
+    gNoneBody: "이 컴퓨터에 Codex나 Claude Code를 연결하면 내 계정으로, 체험판이나 Pro라면 Drifty Cloud로 만들 수 있어요.",
+    gOneBodyCloud: "어제 기록을 Drifty Cloud로 보내 끝낸 일과 이어서 할 일을 정리해요. 대화는 읽지 않고, 열 때 한 번 만들어요.",
+    cloudMade: "Claude · 크레딧", sentCloud: "어제 기록만", neverCloud: "대화는 보내지 않아요",
+    noneAccount: "Codex · Claude Code", noneMade: "또는 Drifty Cloud", noneNever: "하나를 연결하면 켤 수 있어요",
     doneCount: (count: number) => "어제 끝낸 일 " + count + "개", orClaude: "또는 Claude Code",
   },
   en: {
@@ -77,6 +92,14 @@ const WORDS = {
     account: (provider: string) => "Your " + provider + " account", made: "Made here", notServer: "Nothing goes to Drifty's servers",
     progress: (current: number, total: number) => "Card " + current + " of " + total,
     firstToday: "Pick up first today", yesterday: "Yesterday",
+    gBodyCloud: "From yesterday's records, what you finished and what to pick up, on one screen each morning.",
+    gCloudTitle: "Made with Drifty Cloud",
+    gCloudBody: "Only yesterday's records are sent; conversations aren't read. It's made once when you open it, using credits. Nothing sent is kept on Drifty's servers.",
+    gNoneTitle: "Nothing to make it with yet",
+    gNoneBody: "Connect Codex or Claude Code on this computer to use your own account, or use Drifty Cloud with a trial or Pro.",
+    gOneBodyCloud: "Yesterday's records go to Drifty Cloud to sort what you finished and what to pick up. Conversations aren't read; it's made when you open it.",
+    cloudMade: "Claude · credits", sentCloud: "Yesterday's records only", neverCloud: "Conversations are never sent",
+    noneAccount: "Codex · Claude Code", noneMade: "or Drifty Cloud", noneNever: "Connect one to turn it on",
     doneCount: (count: number) => count + " finished yesterday", orClaude: "or Claude Code",
   },
 };
@@ -173,11 +196,12 @@ function Actions({ on, available, onEnable, onLater, onSeen, extra }: {
   );
 }
 
-export function IntroLookView({ look, on, available, providerName, icons, onEnable, onLater, onSeen }: {
+export function IntroLookView({ look, on, available, provider = "codex", providerName, icons, onEnable, onLater, onSeen }: {
   readonly look: IntroLook;
   /** The briefing is already on: this is the once-only introduction before the first one. */
   readonly on: boolean;
   readonly available: boolean;
+  readonly provider?: BriefProvider | null;
   readonly providerName: string;
   readonly icons: AppIconLookup;
   readonly onEnable: () => void;
@@ -187,7 +211,7 @@ export function IntroLookView({ look, on, available, providerName, icons, onEnab
   const w = useWords();
   const [step, setStep] = useState<0 | 1>(0);
   if (isGuideLook(look)) {
-    return <GuideIntro look={look} on={on} available={available} providerName={providerName} icons={icons} onEnable={onEnable} onLater={onLater} onSeen={onSeen} />;
+    return <GuideIntro look={look} on={on} available={available} route={introRoute(provider)} providerName={providerName} icons={icons} onEnable={onEnable} onLater={onLater} onSeen={onSeen} />;
   }
   const actions = <Actions on={on} available={available} onEnable={onEnable} onLater={onLater} onSeen={onSeen} />;
   const head = (
@@ -322,10 +346,11 @@ function RoundTrip({ providerName, icons }: { readonly providerName: string; rea
  * as the intro after onboarding, with the briefing itself on the stage. guide: two cards (what it gives,
  * then where it is made); guideOne: one card; guideStage: two cards on the sign-up screen's green stage.
  */
-function GuideIntro({ look, on, available, providerName, icons, onEnable, onLater, onSeen }: {
+function GuideIntro({ look, on, available, route, providerName, icons, onEnable, onLater, onSeen }: {
   readonly look: IntroLook;
   readonly on: boolean;
   readonly available: boolean;
+  readonly route: IntroRoute;
   readonly providerName: string;
   readonly icons: AppIconLookup;
   readonly onEnable: () => void;
@@ -357,8 +382,12 @@ function GuideIntro({ look, on, available, providerName, icons, onEnable, onLate
   const secondary = !single && step === 1
     ? { label: w.back, run: () => go(0) }
     : on ? (single ? null : { label: w.skip, run: onSeen }) : { label: w.later, run: onLater };
-  const title = single || step === 0 ? w.gTitle : w.gSendTitle(providerName);
-  const body = single ? w.gOneBody(providerName) : step === 0 ? w.gBody : w.gSendBody;
+  // The second card names the route: the person's own CLI, Drifty Cloud, or neither yet.
+  const title = single || step === 0 ? w.gTitle : route === "cloud" ? w.gCloudTitle : route === "none" ? w.gNoneTitle : w.gSendTitle(providerName);
+  const body = single
+    ? (route === "cli" ? w.gOneBody(providerName) : w.gOneBodyCloud)
+    : step === 0 ? (route === "cli" ? w.gBody : w.gBodyCloud)
+    : route === "cloud" ? w.gCloudBody : route === "none" ? w.gNoneBody : w.gSendBody;
   return (
     <div
       className="mbg"
@@ -388,7 +417,7 @@ function GuideIntro({ look, on, available, providerName, icons, onEnable, onLate
           <div className="mbg-page" key={step}>
             <h2><GuidePhrases text={title} language={language} /></h2>
             <p><GuidePhrases text={body} language={language} /></p>
-            {last && !on && !available ? <p className="mbg-fine">{w.needsCli}</p> : null}
+            {last && !on && !available && route !== "none" ? <p className="mbg-fine">{w.needsCli}</p> : null}
           </div>
         </div>
         <div className="post-onboarding-sidebar-guide__actions">
@@ -409,9 +438,9 @@ function GuideIntro({ look, on, available, providerName, icons, onEnable, onLate
         <div className="mbg-page mbg-page--visual" key={step}>
           {!big
             ? (step === 0 ? <BriefWindow icons={icons} stage={stage} /> : <RoundTrip providerName={providerName} icons={icons} />)
-            : step === 1 ? <BigTrip providerName={providerName} />
+            : step === 1 ? <BigTrip providerName={providerName} route={route} />
             : look === "guideReal" ? <BigReal icons={icons} />
-            : look.startsWith("guideNet") ? <NetVisual />
+            : look.startsWith("guideNet") ? <NetVisual conversations={route === "cli"} />
             : <JoinVisual icons={icons} ribbon={look === "guideTint"} sources={look === "guideChips"} />}
         </div>
       </div>
@@ -509,8 +538,10 @@ function BigReal({ icons }: { readonly icons: AppIconLookup }) {
 }
 
 /** Where it is made, in the apps' own icons at full size. */
-function BigTrip({ providerName }: { readonly providerName: string }) {
+function BigTrip({ providerName, route = "cli" }: { readonly providerName: string; readonly route?: IntroRoute }) {
   const w = useWords();
+  const cloud = route === "cloud";
+  const none = route === "none";
   return (
     <div className="mbh-trip" aria-hidden="true">
       <div className="mbh-trip__row">
@@ -519,25 +550,37 @@ function BigTrip({ providerName }: { readonly providerName: string }) {
           <strong>{w.computer}</strong>
           <em>{w.kept}</em>
         </span>
-        <span className="mbg-trip__lanes mbh-trip__lanes">
-          <span className="mbg-trip__lane" data-dir="out"><em>{w.sent}</em></span>
+        <span className="mbg-trip__lanes mbh-trip__lanes" data-off={none || undefined}>
+          <span className="mbg-trip__lane" data-dir="out"><em>{cloud ? w.sentCloud : w.sent}</em></span>
           <span className="mbg-trip__lane" data-dir="in"><em>{w.back2}</em></span>
         </span>
-        <span className="mbh-trip__node">
-          <span className="mbh-trip__pair">
-            <span className="mbh-trip__tile"><img src={providerName === "Claude Code" ? claudeIcon : codexIcon} alt="" /></span>
-            {providerName === "Claude Code" ? null : <span className="mbh-trip__tile mbh-trip__tile--alt"><img src={claudeIcon} alt="" /></span>}
+        {cloud ? (
+          // Drifty Cloud: made by Claude on Drifty's account, charged to the person's credits.
+          <span className="mbh-trip__node">
+            <span className="mbh-trip__pair">
+              <span className="mbh-trip__tile"><img src={claudeIcon} alt="" /></span>
+              <span className="mbh-trip__tile mbh-trip__tile--alt mbh-trip__tile--mark"><img src={driftyMark} alt="" /></span>
+            </span>
+            <strong>Drifty Cloud</strong>
+            <em>{w.cloudMade}</em>
           </span>
-          <strong>{w.account(providerName)}</strong>
-          <em>{providerName === "Claude Code" ? w.made : w.orClaude}</em>
-        </span>
+        ) : (
+          <span className="mbh-trip__node" data-off={none || undefined}>
+            <span className="mbh-trip__pair">
+              <span className="mbh-trip__tile"><img src={providerName === "Claude Code" ? claudeIcon : codexIcon} alt="" /></span>
+              {providerName === "Claude Code" ? null : <span className="mbh-trip__tile mbh-trip__tile--alt"><img src={claudeIcon} alt="" /></span>}
+            </span>
+            <strong>{none ? w.noneAccount : w.account(providerName)}</strong>
+            <em>{none ? w.noneMade : providerName === "Claude Code" ? w.made : w.orClaude}</em>
+          </span>
+        )}
       </div>
       <p className="mbh-trip__never">
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.4" />
           <path d="M3.6 12.4 12.4 3.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
         </svg>
-        {w.notServer}
+        {cloud ? w.neverCloud : none ? w.noneNever : w.notServer}
       </p>
     </div>
   );
@@ -556,24 +599,27 @@ const NET_APPS = [
   { key: "Slack", x: 384, y: 44 },
 ] as const;
 const NET_AGENTS = [{ app: "codex", x: 156, y: 64 }, { app: "claude", x: 284, y: 64 }] as const;
+/** Drifty Cloud reads no conversations: two more of yesterday's apps take the agents' places. */
+const NET_MORE_APPS = [{ key: "KakaoTalk", x: 156, y: 64 }, { key: "Microsoft PowerPoint", x: 284, y: 64 }] as const;
 const NET_NODE = { x: 220, y: 228 };
 
-function NetVisual() {
+function NetVisual({ conversations = true }: { readonly conversations?: boolean }) {
   const w = useWords();
   const { effectiveLanguage } = useLocalization();
   const brief = useSampleBrief();
-  const icons = useMemo(() => previewAppIcons(["Google Chrome", "Slack", "Notion"], ["github.com", "docs.google.com"]), []);
+  const icons = useMemo(() => previewAppIcons(["Google Chrome", "Slack", "Notion", "KakaoTalk", "Microsoft PowerPoint"], ["github.com", "docs.google.com"]), []);
   const first = brief.items[0];
-  const apps = NET_APPS.filter((app) => icons[app.key]);
+  const apps = [...NET_APPS, ...(conversations ? [] : NET_MORE_APPS)].filter((app) => icons[app.key]);
+  const agents = conversations ? NET_AGENTS : [];
   const curve = (x: number, y: number) => "M" + x + " " + y + " C" + x + " " + (y + NET_NODE.y) / 2 + " " + NET_NODE.x + " " + (NET_NODE.y - 60) + " " + NET_NODE.x + " " + NET_NODE.y;
   return (
     <div className="mbn" aria-hidden="true">
       <svg className="mbn__lines" viewBox="0 0 440 410">
-        {[...apps, ...NET_AGENTS].map((point) => <path key={point.x + "-" + point.y} d={curve(point.x, point.y)} />)}
+        {[...apps, ...agents].map((point) => <path key={point.x + "-" + point.y} d={curve(point.x, point.y)} />)}
         <path d={"M" + NET_NODE.x + " " + NET_NODE.y + " L" + NET_NODE.x + " 268"} />
       </svg>
       {apps.map((app) => <span key={app.key} className="mbn__dot mbn__dot--app" style={{ left: app.x, top: app.y }}><img src={icons[app.key]} alt="" /></span>)}
-      {NET_AGENTS.map((agent) => <span key={agent.app} className="mbn__dot mbn__dot--agent" style={{ left: agent.x, top: agent.y }}><img src={agentIcon(agent.app)} alt="" data-agent={agent.app} /></span>)}
+      {agents.map((agent) => <span key={agent.app} className="mbn__dot mbn__dot--agent" style={{ left: agent.x, top: agent.y }}><img src={agentIcon(agent.app)} alt="" data-agent={agent.app} /></span>)}
       <span className="mbn__dot mbn__dot--node" style={{ left: NET_NODE.x, top: NET_NODE.y }}><img src={driftyMark} alt="" /></span>
       {first ? (
         <div className="mbn__card">

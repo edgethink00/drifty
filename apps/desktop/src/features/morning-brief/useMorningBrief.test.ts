@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAT_CONNECTION_STORAGE_KEY } from "../chat/ChatPage";
-import { CHAT_CONNECTION_KEY, countBucket, pickBriefProvider, planMorningBrief } from "./useMorningBrief";
+import type { ChatCloudStatus } from "../chat/chatCloudClient";
+import { CHAT_CONNECTION_KEY, cloudBriefAvailable, countBucket, pickBriefProvider, planMorningBrief } from "./useMorningBrief";
 
 const status = (codex: { installed: boolean; signedIn?: boolean }, claude: { installed: boolean; signedIn?: boolean }) => ({
   providers: [{ provider: "codex" as const, version: null, ...codex }, { provider: "claude" as const, version: null, ...claude }],
@@ -19,6 +20,27 @@ describe("morning brief provider", () => {
     expect(pickBriefProvider(status({ installed: true, signedIn: false }, { installed: true }), null)).toBe("claude");
     expect(pickBriefProvider(status({ installed: false }, { installed: true, signedIn: false }), "codex")).toBeNull();
     expect(pickBriefProvider(null, "codex")).toBeNull();
+  });
+
+  it("uses Drifty Cloud only without a signed-in CLI, and never on by default", () => {
+    const noCli = status({ installed: false }, { installed: true, signedIn: false });
+    expect(planMorningBrief(null, noCli, "cloud", null, true)).toEqual({ provider: "cloud", defaultOn: false, enabled: false });
+    expect(planMorningBrief("on", noCli, null, null, true)).toEqual({ provider: "cloud", defaultOn: false, enabled: true });
+    expect(planMorningBrief("on", noCli, null, null, false)).toEqual({ provider: null, defaultOn: false, enabled: false });
+    // A signed-in CLI keeps the briefing on the person's own account.
+    expect(planMorningBrief("on", status({ installed: true }, { installed: false }), null, null, true)).toEqual({ provider: "codex", defaultOn: false, enabled: true });
+  });
+
+  it("offers Drifty Cloud when the plan includes its default model", () => {
+    const ready = (allowed: boolean, available = true): ChatCloudStatus => ({
+      kind: "ready", available, plan: "active", credits: { remaining: 0, granted: 0, renewsAt: null }, defaultModel: "sonnet",
+      models: [{ key: "sonnet", label: "Sonnet 5.5", allowed, minimumCredits: 5 }],
+    });
+    expect(cloudBriefAvailable(ready(true))).toBe(true);
+    expect(cloudBriefAvailable(ready(false))).toBe(false);
+    expect(cloudBriefAvailable(ready(true, false))).toBe(false);
+    expect(cloudBriefAvailable({ kind: "sign_in_required", message: null })).toBe(false);
+    expect(cloudBriefAvailable(null)).toBe(false);
   });
 
   it("buckets counts like other events", () => {

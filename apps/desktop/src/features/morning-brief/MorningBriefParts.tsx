@@ -6,7 +6,7 @@ import { formatLocalizedShortDurationFromSeconds } from "../../lib/formatting";
 import { screenPlace } from "./briefSources";
 import type { BriefFeedback, BriefItem, BriefItemThread, BriefKind } from "./briefTypes";
 
-export const PROVIDER_NAMES = { codex: "Codex", claude: "Claude Code" } as const;
+export const PROVIDER_NAMES = { codex: "Codex", claude: "Claude Code", cloud: "Drifty Cloud" } as const;
 
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -261,9 +261,11 @@ function IntroRow({ icon, title, body }: { readonly icon: ReactNode; readonly ti
 }
 
 /** Two steps: what the brief gives you, then how it is made, with the choice. */
-export function BriefIntro({ available, providerName, onEnable, onLater }: {
+export function BriefIntro({ available, providerName, cloud = false, onEnable, onLater }: {
   readonly available: boolean;
   readonly providerName: string;
+  /** Made with Drifty Cloud from the records alone: no conversations, made on open, credits. */
+  readonly cloud?: boolean;
   readonly onEnable: () => void;
   readonly onLater: () => void;
 }) {
@@ -278,8 +280,15 @@ export function BriefIntro({ available, providerName, onEnable, onLater }: {
         {step === 0 ? (
           <ul className="morning-brief__features">
             <IntroRow icon={INTRO_ICONS.done} title={t("brief.intro.feature.done")} body={t("brief.intro.feature.doneBody")} />
-            <IntroRow icon={INTRO_ICONS.left} title={t("brief.intro.feature.left")} body={t("brief.intro.feature.leftBody")} />
-            <IntroRow icon={INTRO_ICONS.proof} title={t("brief.intro.feature.proof")} body={t("brief.intro.feature.proofBody")} />
+            <IntroRow icon={INTRO_ICONS.left} title={t("brief.intro.feature.left")} body={t(cloud ? "brief.intro.feature.leftBodyCloud" : "brief.intro.feature.leftBody")} />
+            <IntroRow icon={INTRO_ICONS.proof} title={t("brief.intro.feature.proof")} body={t(cloud ? "brief.intro.feature.proofBodyCloud" : "brief.intro.feature.proofBody")} />
+          </ul>
+        ) : cloud ? (
+          <ul className="morning-brief__features morning-brief__features--plain">
+            <IntroRow icon={INTRO_ICONS.local} title={t("brief.intro.point.cloud")} />
+            <IntroRow icon={INTRO_ICONS.ends} title={t("brief.intro.point.recordsOnly")} />
+            <IntroRow icon={INTRO_ICONS.done} title={t("brief.intro.point.onOpen")} />
+            <IntroRow icon={INTRO_ICONS.noServer} title={t("brief.intro.point.notKept")} />
           </ul>
         ) : (
           <ul className="morning-brief__features morning-brief__features--plain">

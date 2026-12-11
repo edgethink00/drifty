@@ -5,11 +5,11 @@ import { isCliNotInstalledMessage } from "../../lib/cliFailure";
 import type { ChatClient } from "../chat/chatClient";
 import { CHAT_CLI_DEFAULTS, CODEX_AUTOMATIC_MODEL } from "../chat/chatCliModels";
 import { EMPTY_CHAT_STREAM, chatStreamAnswer, reduceChatStreamLine } from "../chat/chatStream";
-import type { ChatProvider } from "../chat/chatTypes";
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import { recordedDaySeconds, summarizeBriefActivity, summarizeDayRuns, summarizeDayStretches, summarizeDayUses } from "./briefActivity";
 import { BRIEF_INSTRUCTIONS, buildBriefPrompt, buildThreadBlock, parseBriefAnswer } from "./briefPrompt";
-import type { AgentThreadsResult, BriefDay, BriefProgress, BriefRecord } from "./briefTypes";
+import { BriefCloudError, makeBriefWithCloud, type BriefCloudAnswer, type BriefCloudRequest } from "./briefCloudClient";
+import type { AgentThreadsResult, BriefDay, BriefProgress, BriefProvider, BriefRecord } from "./briefTypes";
 
 /** Threads from the three logical days ending with the day read, and the brief's own day so far. */
 export const BRIEF_LOOKBACK_DAYS = 3;
@@ -19,7 +19,8 @@ export const BRIEF_SOURCE_MINUTES = 60;
 export const BRIEF_SOURCE_DAYS_BACK = 7;
 const RUN_TIMEOUT_MS = 5 * 60_000;
 
-export type BriefErrorCode = "not_installed" | "authentication" | "rate_limited" | "timeout" | "invalid_response" | "unavailable";
+/** credits and plan come from the Drifty Cloud route only: no credits left, or no trial or Pro (or not signed in). */
+export type BriefErrorCode = "not_installed" | "authentication" | "rate_limited" | "timeout" | "invalid_response" | "unavailable" | "credits" | "plan";
 
 export class BriefRunError extends Error {
   constructor(readonly code: BriefErrorCode) {
@@ -36,13 +37,15 @@ export type BriefRunDeps = {
   readonly requestId?: () => string;
   /** Each step as it starts, so the briefing can mark what it has read while it is made. */
   readonly onProgress?: (progress: BriefProgress) => void;
+  /** The Drifty Cloud route's call (briefCloudClient.ts); tests pass their own. */
+  readonly makeWithCloud?: (request: BriefCloudRequest) => Promise<BriefCloudAnswer>;
 };
 
 export type BriefRunInput = {
   /** The logical day the brief is for: today, or a past morning the person opened. */
   readonly today: string;
   readonly startOfDayMinutes: number;
-  readonly provider: ChatProvider;
+  readonly provider: BriefProvider;
   readonly language: DisplayLanguage;
   /** A logical day's name for the prompt, such as "Monday, December 1". */
   readonly dayLabel: (day: string) => string;
@@ -64,6 +67,13 @@ function failureCode(text: string): BriefErrorCode {
 
 function randomId(): string {
   return "brief-" + (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : String(Date.now()));
+}
+
+/** A Drifty Cloud run's id: the server charges a run once however often it is sent. */
+function cloudRunId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const hex = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-4" + hex.slice(13, 16) + "-8" + hex.slice(17, 20) + "-" + hex.slice(20, 32);
 }
 
 function recordedMinutes(segments: readonly ActivitySegment[]): number {
@@ -120,11 +130,14 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
   deps.onProgress?.({ stage: "record" });
   const { sourceDay, segments } = await pickSourceDay(input.today, input.startOfDayMinutes, deps.getTimeline);
   const record = briefRecordFrom(sourceDay, segments, input.startOfDayMinutes);
-  deps.onProgress?.({ stage: "threads", record });
+  // Drifty Cloud reads the records only: no conversation is read, so none can be sent.
+  const cloud = input.provider === "cloud";
+  if (!cloud) deps.onProgress?.({ stage: "threads", record });
   const sinceMs = logicalDayStartMs(shiftIsoDate(sourceDay, 1 - BRIEF_LOOKBACK_DAYS), input.startOfDayMinutes);
   const timeline = (day: string) => deps.getTimeline(getLogicalDayRange(day, day, input.startOfDayMinutes)).catch(() => [] as readonly ActivitySegment[]);
+  const noThreads: AgentThreadsResult = { threads: [], sources: [] };
   const [allThreads, dayBefore, twoDaysBefore] = await Promise.all([
-    input.untilMs === undefined ? deps.readThreads(sinceMs, input.sshHosts) : deps.readThreads(sinceMs, input.sshHosts, input.untilMs),
+    cloud ? Promise.resolve(noThreads) : input.untilMs === undefined ? deps.readThreads(sinceMs, input.sshHosts) : deps.readThreads(sinceMs, input.sshHosts, input.untilMs),
     timeline(shiftIsoDate(sourceDay, -1)),
     timeline(shiftIsoDate(sourceDay, -2)),
   ]);
@@ -159,7 +172,26 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
     activityText: activity.text,
     threadText: block.text,
   });
-  const defaults = CHAT_CLI_DEFAULTS[input.provider];
+  if (input.provider === "cloud") {
+    const make = deps.makeWithCloud ?? makeBriefWithCloud;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new BriefRunError("timeout")), RUN_TIMEOUT_MS); });
+    try {
+      const answer = await Promise.race([
+        make({ briefId: cloudRunId(), instructions: BRIEF_INSTRUCTIONS, prompt }).catch((error: unknown) => {
+          throw new BriefRunError(error instanceof BriefCloudError ? error.code : "unavailable");
+        }),
+        timeout,
+      ]);
+      const standup = parseBriefAnswer(answer.text, activity.contexts, block.index, sourceDayRange);
+      if (!standup) throw new BriefRunError("invalid_response");
+      return { ...base, generatedAt: now().toISOString(), status: "ready", items: standup.items, done: standup.done };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  const provider = input.provider;
+  const defaults = CHAT_CLI_DEFAULTS[provider];
   const requestId = (deps.requestId ?? randomId)();
   let stream = EMPTY_CHAT_STREAM;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -173,14 +205,14 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
     const exit = await Promise.race([
       deps.client.send({
         requestId,
-        provider: input.provider,
+        provider,
         detail: "safe",
         withoutTools: true,
         effort: "medium",
         ...(defaults.model !== CODEX_AUTOMATIC_MODEL ? { model: defaults.model } : {}),
         instructions: BRIEF_INSTRUCTIONS,
         prompt,
-      }, (line) => { stream = reduceChatStreamLine(stream, input.provider, line); }).catch((error: unknown) => {
+      }, (line) => { stream = reduceChatStreamLine(stream, provider, line); }).catch((error: unknown) => {
         throw new BriefRunError(failureCode(error instanceof Error ? error.message : String(error ?? "")));
       }),
       timeout,

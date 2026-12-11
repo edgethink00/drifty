@@ -543,10 +543,14 @@ function ReadsLine({ record, provider, providerName, icons }: {
           {t("brief.reads.record", { day: dayName(record.sourceDay), time: span(record.seconds) })}
         </span>
       ) : null}
-      <span>
-        <span className="sb-reads__icons"><UseMark use={{ app: agent, site: "", seconds: 0 }} icons={icons} /></span>
-        {t("brief.reads.threads", { provider: providerName })}
-      </span>
+      {provider === "cloud" ? (
+        <span>{t("brief.reads.cloud")}</span>
+      ) : (
+        <span>
+          <span className="sb-reads__icons"><UseMark use={{ app: agent, site: "", seconds: 0 }} icons={icons} /></span>
+          {t("brief.reads.threads", { provider: providerName })}
+        </span>
+      )}
     </p>
   );
 }
@@ -554,7 +558,7 @@ function ReadsLine({ record, provider, providerName, icons }: {
 type StepStatus = "todo" | "now" | "done";
 
 /** The three things a briefing does while it is made, each marked as it goes. */
-function ReadSteps({ record, progress, providerName }: { readonly record: BriefRecord | null; readonly progress: BriefProgress | null; readonly providerName: string }) {
+function ReadSteps({ record, progress, providerName, cloud = false }: { readonly record: BriefRecord | null; readonly progress: BriefProgress | null; readonly providerName: string; readonly cloud?: boolean }) {
   const { t } = useLocalization();
   const dayName = useDayName();
   const span = useSpan();
@@ -562,16 +566,17 @@ function ReadSteps({ record, progress, providerName }: { readonly record: BriefR
   const known = progress && progress.stage !== "record" ? progress.record : record;
   const statuses: readonly StepStatus[] = stage === "record" ? ["now", "todo", "todo"] : stage === "threads" ? ["done", "now", "todo"] : ["done", "done", "now"];
   const steps = [
-    { label: known ? t("brief.steps.record", { day: dayName(known.sourceDay) }) : t("brief.steps.recordYesterday"), detail: statuses[0] === "done" && known ? span(known.seconds) : null },
-    { label: t("brief.steps.threads"), detail: progress?.stage === "writing" ? t("brief.steps.threadCount", { count: progress.threads }) : null },
-    { label: t("brief.steps.write", { provider: providerName }), detail: null },
+    { label: known ? t("brief.steps.record", { day: dayName(known.sourceDay) }) : t("brief.steps.recordYesterday"), detail: statuses[0] === "done" && known ? span(known.seconds) : null, status: statuses[0] },
+    // Drifty Cloud reads no conversations, so it has no step for them.
+    ...(cloud ? [] : [{ label: t("brief.steps.threads"), detail: progress?.stage === "writing" ? t("brief.steps.threadCount", { count: progress.threads }) : null, status: statuses[1] }]),
+    { label: cloud ? t("brief.steps.writeCloud") : t("brief.steps.write", { provider: providerName }), detail: null, status: statuses[2] },
   ];
   return (
     <ol className="sb-steps">
       {steps.map((step, index) => (
-        <li key={index} data-status={statuses[index]}>
+        <li key={index} data-status={step.status}>
           <span className="sb-steps__mark" aria-hidden="true">
-            {statuses[index] === "now" ? <span className="action-label__spinner" /> : statuses[index] === "done" ? <CheckMark /> : null}
+            {step.status === "now" ? <span className="action-label__spinner" /> : step.status === "done" ? <CheckMark /> : null}
           </span>
           <span className="sb-steps__label">{step.label}</span>
           {step.detail ? <em>{step.detail}</em> : null}
@@ -612,7 +617,12 @@ export function StandupEmptyDay({ day, controller, icons: shownIcons = {} }: { r
   if (running) {
     state = "running"; title = t("brief.day.making");
   } else if (error) {
-    state = "error"; title = t(`brief.error.${error}.title`, { provider: providerName }); body = t(`brief.error.${error}.body`, { provider: providerName });
+    state = "error"; title = t(`brief.error.${error}.title`, { provider: providerName });
+    // Drifty Cloud has no Terminal to check, and its limit is the day's eight runs.
+    const cloudBody = controller.provider === "cloud" && (error === "unavailable" || error === "rate_limited");
+    body = cloudBody
+      ? t(error === "unavailable" ? "brief.error.unavailable.cloudBody" : "brief.error.rate_limited.cloudBody")
+      : t(`brief.error.${error}.body`, { provider: providerName });
   } else if (forced === "quiet" || (!forced && brief)) {
     state = "quiet"; title = brief?.status === "no_threads" ? t("brief.noThreads") : t("brief.day.nothing");
   } else if (!forced && !controller.available) {
@@ -641,7 +651,7 @@ export function StandupEmptyDay({ day, controller, icons: shownIcons = {} }: { r
             <p className="sb-wait__title">{title}</p>
             {body ? <p className="sb-wait__body">{body}</p> : null}
             {state === "running"
-              ? <ReadSteps record={record} progress={controller.progressFor(day)} providerName={providerName} />
+              ? <ReadSteps record={record} progress={controller.progressFor(day)} providerName={providerName} cloud={controller.provider === "cloud"} />
               : record && (state === "none" || state === "error") ? <ReadsLine record={record} provider={controller.provider} providerName={providerName} icons={icons} /> : null}
             {action}
           </div>

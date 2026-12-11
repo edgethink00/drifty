@@ -1,5 +1,8 @@
 import type { ChatProvider } from "../chat/chatTypes";
 
+/** Who makes the briefing: the person's own Codex or Claude Code, or Drifty Cloud (records only, see briefCloudClient.ts). */
+export type BriefProvider = ChatProvider | "cloud";
+
 /** One turn of an agent thread, as the native reader returns it: already cut short. */
 export type AgentTurn = {
   readonly ts: string;
@@ -153,7 +156,7 @@ export type BriefDay = {
   /** The logical day whose activity it read. */
   readonly sourceDay: string;
   readonly generatedAt: string;
-  readonly provider: ChatProvider;
+  readonly provider: BriefProvider;
   readonly status: BriefStatus;
   /** What to pick up today, including what waits on the person's answer. */
   readonly items: readonly BriefItem[];
