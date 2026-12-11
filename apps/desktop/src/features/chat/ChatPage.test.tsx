@@ -1039,6 +1039,43 @@ describe("grounded task delivery", () => {
     expect(screen.getByRole("list", { name: CHAT_COPY.ko.tasks })).toBeTruthy();
   });
 
+  it("places the memory task with the others instead of inserting it ahead of them later", async () => {
+    const { client: baseClient } = fakeClient();
+    let answerMemory: () => void = () => {};
+    const memoryAnswered = new Promise<void>((resolve) => { answerMemory = resolve; });
+    const lease = "11111111-1111-4111-8111-111111111111";
+    const context = new ScreenContextClient(async (command) => {
+      if (command === "screen_context_revoke_account") return;
+      if (command === "memory_get_status") {
+        await memoryAnswered;
+        return { leaseId: lease, value: { supported: true, preferences: { enabled: true, retentionHours: 24 }, status: { active: true, sources: 1, remembered_groups: 0 } } };
+      }
+      return { leaseId: lease, value: { mode: "local", expiresAtMs: Date.now() + 60000 } };
+    }, true);
+    context.setAccount(null);
+    const client = { ...baseClient, beginMemory: async () => "memory-session", endMemory: vi.fn(async () => {}) };
+    const view = () => <LocalizationTestProvider language="en"><ChatPage client={client} screenContextClient={context} /></LocalizationTestProvider>;
+    const firstTask = () => within(screen.getByRole("list", { name: CHAT_COPY.en.tasks })).getAllByRole("button")[0].getAttribute("aria-label");
+    try {
+      const { unmount } = render(view());
+      // The local summary has answered; the memory status has not.
+      await waitFor(() => expect(baseClient.runTool).toHaveBeenCalled());
+      await act(async () => {});
+      expect(screen.queryByRole("list", { name: CHAT_COPY.en.tasks })).toBeNull();
+
+      answerMemory();
+      await screen.findByRole("list", { name: CHAT_COPY.en.tasks });
+      expect(firstTask()).toBe("Pick up where I left off");
+      unmount();
+
+      // Opening Chat again shows the same list at once.
+      render(view());
+      expect(firstTask()).toBe("Pick up where I left off");
+    } finally {
+      cleanup(); context.dispose();
+    }
+  });
+
   it("keeps a useful recorded-day recommendation when previous weeks are empty, without a model call", async () => {
     const { client, pending } = fakeClient();
     const runTool = vi.fn(async () => ({ isError: false, text: JSON.stringify({ ok: true, data: {
