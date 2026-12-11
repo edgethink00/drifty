@@ -793,11 +793,11 @@ function TripVisual({ style, route, providerName }: { readonly style: TripStyle;
    finished work pinned on it; orbit: the sources in one even arc joining at today's card; sheet: the
    briefing as one sheet of paper with the cat beside it. Both cards keep the same composition; the second
    adds who made it and what is never sent. */
-export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3", "dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps"] as const;
+export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3", "dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns"] as const;
 /** Scenes felt rather than read: no words on the stage, and one short line beside it. */
-const MOOD_SCENES: readonly IntroScene[] = ["dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps"];
+const MOOD_SCENES: readonly IntroScene[] = ["dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns"];
 /** Dayflow's grammar in Drifty's things: a soft photograph, one piece of the product on it, the cat on one card only. */
-const PHOTO_SCENES: readonly IntroScene[] = ["photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps"];
+const PHOTO_SCENES: readonly IntroScene[] = ["photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns"];
 function photoFor(scene: IntroScene | null, dark: boolean): string | null {
   if (!scene || !PHOTO_SCENES.includes(scene)) return null;
   return dark ? meadowDark : scene === "photoDawn" || scene === "photoGlass" ? meadowDawn : meadowGreen;
@@ -897,7 +897,7 @@ function SceneVisual({ scene, step, route, providerName }: { readonly scene: Int
   const never = made ? <NeverLine route={route} /> : null;
   if (scene === "dawn" || scene === "yarn" || scene === "nap") return <MoodScene scene={scene} step={step} />;
   if (scene === "dawn2" || scene === "yarn2" || scene === "window") return <MoodScene2 scene={scene} step={step} />;
-  if (scene === "pair" || scene === "flip" || scene === "steps") return <PlainScene scene={scene} step={step} route={route} providerName={providerName} />;
+  if (scene === "pair" || scene === "flip" || scene === "steps" || scene === "carry" || scene === "notebook" || scene === "columns") return <PlainScene scene={scene} step={step} route={route} providerName={providerName} />;
   if (scene === "photoGlass") return <HourglassScene step={step} route={route} providerName={providerName} />;
   if (scene === "photoCard" || scene === "photoRibbon" || scene === "photoDawn") return <PhotoScene scene={scene} step={step} route={route} providerName={providerName} />;
   if (scene === "stack") {
@@ -1366,12 +1366,13 @@ function DayTag({ today = false }: { readonly today?: boolean }) {
   return <span className="mbq-tag" data-today={today || undefined}>{today ? w.todayTag : w.yesterdayTag}</span>;
 }
 
+/** The maker's own mark, bare (owner review 2026-12-11: no white disc behind it). */
 function MakerBadge({ route, providerName }: { readonly route: IntroRoute; readonly providerName: string }) {
   const maker = makerIcon(route, providerName);
-  return <span className="mbq-badge"><img src={maker.src} alt="" data-agent={maker.agent} /></span>;
+  return <img className="mbq-maker" src={maker.src} alt="" data-agent={maker.agent} />;
 }
 
-function PlainScene({ scene, step, route, providerName }: { readonly scene: "pair" | "flip" | "steps"; readonly step: 0 | 1; readonly route: IntroRoute; readonly providerName: string }) {
+function PlainScene({ scene, step, route, providerName }: { readonly scene: "pair" | "flip" | "steps" | "carry" | "notebook" | "columns"; readonly step: 0 | 1; readonly route: IntroRoute; readonly providerName: string }) {
   const w = useWords();
   const { effectiveLanguage } = useLocalization();
   const brief = useSampleBrief();
@@ -1392,6 +1393,79 @@ function PlainScene({ scene, step, route, providerName }: { readonly scene: "pai
             <DayTag today />
             <p className="mbq-row"><span className="mbq-next">{arrow}</span><strong>{next?.title}</strong></p>
             {later ? <MakerBadge route={route} providerName={providerName} /> : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const maker = later ? <MakerBadge route={route} providerName={providerName} /> : null;
+  if (scene === "carry") {
+    // A to-do list carried over: yesterday's unfinished line moves down into today.
+    return (
+      <div className="mbq mbq--carry" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <div className="mbq-card mbq-card--carry">
+            <DayTag />
+            <ul className="mbq-list">
+              {w.stepsDone.map((label) => <li key={label} data-state="done"><span className="mbq-check">{CHECK}</span><span>{label}</span></li>)}
+              <li data-state="left"><span className="mbq-open" /><span>{w.stepsNext[0]}</span></li>
+            </ul>
+            <i className="mbq-divide" />
+            <DayTag today />
+            <ul className="mbq-list">
+              <li data-state="now" className="mbq-carried"><span className="mbq-next">{arrow}</span><strong>{w.stepsNext[0]}</strong></li>
+              <li data-state="later"><span className="mbq-open" /><span>{w.stepsNext[1]}</span></li>
+            </ul>
+            {maker}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (scene === "notebook") {
+    // A diary spread: yesterday's page ticked, today's page with what continues it, the ribbon on today.
+    const fmt = (iso: string) => new Intl.DateTimeFormat(effectiveLanguage === "ko" ? "ko-KR" : "en-US", { month: "long", day: "numeric", weekday: "short" }).format(new Date(iso + "T12:00:00"));
+    return (
+      <div className="mbq mbq--notebook" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <div className="mbq-book">
+            <div className="mbq-book__page" data-side="left">
+              <p className="mbq-book__date">{fmt(brief.sourceDay)}</p>
+              <ul className="mbq-list">
+                {w.stepsDone.map((label) => <li key={label} data-state="done"><span className="mbq-check">{CHECK}</span><span>{label}</span></li>)}
+              </ul>
+            </div>
+            <div className="mbq-book__page" data-side="right">
+              <p className="mbq-book__date" data-today>{fmt(brief.day)}</p>
+              <ul className="mbq-list">
+                <li data-state="now"><span className="mbq-next">{arrow}</span><strong>{w.stepsNext[0]}</strong></li>
+                <li data-state="later"><span className="mbq-open" /><span>{w.stepsNext[1]}</span></li>
+              </ul>
+            </div>
+            <span className="mbq-book__ribbon" />
+            {maker}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (scene === "columns") {
+    // Two columns, yesterday and today: the unfinished card moves across.
+    return (
+      <div className="mbq mbq--columns" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <div className="mbq-board">
+            <div className="mbq-col">
+              <DayTag />
+              {w.stepsDone.map((label) => <div key={label} className="mbq-tile" data-state="done"><span className="mbq-check">{CHECK}</span><span>{label}</span></div>)}
+              <div className="mbq-tile mbq-tile--gap" />
+            </div>
+            <div className="mbq-col">
+              <DayTag today />
+              <div className="mbq-tile mbq-tile--moved" data-state="now"><span className="mbq-next">{arrow}</span><strong>{w.stepsNext[0]}</strong></div>
+              <div className="mbq-tile" data-state="later"><span className="mbq-open" /><span>{w.stepsNext[1]}</span></div>
+            </div>
+            {maker}
           </div>
         </div>
       </div>
