@@ -8,6 +8,16 @@ import claudeIcon from "../../assets/agent-tools/claude-ai-icon.svg";
 import meadowGreen from "../../assets/morning-brief/meadow-green.webp";
 import meadowDawn from "../../assets/morning-brief/meadow-dawn.webp";
 import meadowDark from "../../assets/morning-brief/meadow-dark.webp";
+import gradDusk from "../../assets/morning-brief/grad-dusk.webp";
+import gradDuskDark from "../../assets/morning-brief/grad-dusk-dark.webp";
+import gradAurora from "../../assets/morning-brief/grad-aurora.webp";
+import gradAuroraDark from "../../assets/morning-brief/grad-aurora-dark.webp";
+import gradSilk from "../../assets/morning-brief/grad-silk.webp";
+import gradSilkDark from "../../assets/morning-brief/grad-silk-dark.webp";
+import gradVerdant from "../../assets/morning-brief/grad-verdant.webp";
+import gradVerdantDark from "../../assets/morning-brief/grad-verdant-dark.webp";
+import gradBloom from "../../assets/morning-brief/grad-bloom.webp";
+import gradBloomDark from "../../assets/morning-brief/grad-bloom-dark.webp";
 import { useLocalization } from "../localization/LocalizationContext";
 import { GuidePhrases } from "../onboarding/guideLineBreaks";
 import { previewAppIcons, previewBriefDay } from "./briefFixture";
@@ -79,6 +89,7 @@ const WORDS = {
     yesterdayTag: "어제", todayTag: "오늘",
     stepsDone: ["물 주기 알림 모델 추가", "설정 줄 추가"], stepsNext: ["알림 문구 쓰기", "실제 캘린더에서 시험"],
     resumeHere: "어제 여기까지", resumeGo: "이어서 하기", night: "밤", now: "지금",
+    goodMorning: "좋은 아침이에요", pickUp: "어제 멈춘 곳에서 이어가요", upTo: (step: string) => "어제 " + step + "까지 했어요",
     moodCliTitle: (provider: string) => "내 " + provider + "로 만들어요",
     moodCliBody: "어제 기록과 최근 대화로 만들고, Drifty\u00a0서버에는 남기지\u00a0않아요.",
     moodCloudBody: "어제 기록만 보내고, 브리핑을 열\u00a0때 크레딧으로 만들어요.",
@@ -121,6 +132,7 @@ const WORDS = {
     yesterdayTag: "Yesterday", todayTag: "Today",
     stepsDone: ["Reminder model added", "Settings row added"], stepsNext: ["Write the reminder copy", "Test on a real calendar"],
     resumeHere: "Left off here", resumeGo: "Continue", night: "Night", now: "Now",
+    goodMorning: "Good morning", pickUp: "Picking up where yesterday stopped", upTo: (step: string) => "Yesterday you got to: " + step,
     moodCliTitle: (provider: string) => "Made with your " + provider,
     moodCliBody: "From yesterday's records and recent threads; nothing is kept on Drifty's servers.",
     moodCloudBody: "Only yesterday's records are sent; it's made with credits when you open it.",
@@ -795,13 +807,25 @@ function TripVisual({ style, route, providerName }: { readonly style: TripStyle;
    finished work pinned on it; orbit: the sources in one even arc joining at today's card; sheet: the
    briefing as one sheet of paper with the cat beside it. Both cards keep the same composition; the second
    adds who made it and what is never sent. */
-export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3", "dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns", "resume", "sticky", "cursor", "week", "strip"] as const;
+export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3", "dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns", "resume", "sticky", "cursor", "week", "strip", "dusk", "recall", "bloom", "silk", "stack2", "ring", "notify"] as const;
 /** Scenes felt rather than read: no words on the stage, and one short line beside it. */
-const MOOD_SCENES: readonly IntroScene[] = ["dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns", "resume", "sticky", "cursor", "week", "strip"];
+const MOOD_SCENES: readonly IntroScene[] = ["dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns", "resume", "sticky", "cursor", "week", "strip", "dusk", "recall", "bloom", "silk", "stack2", "ring", "notify"];
 /** Dayflow's grammar in Drifty's things: a soft photograph, one piece of the product on it, the cat on one card only. */
-const PHOTO_SCENES: readonly IntroScene[] = ["photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns", "resume", "sticky", "cursor", "week", "strip"];
+const PHOTO_SCENES: readonly IntroScene[] = ["photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns", "resume", "sticky", "cursor", "week", "strip", "dusk", "recall", "bloom", "silk", "stack2", "ring", "notify"];
+/** Each gradient scene keeps its own light (owner review 2026-12-11: not one background for every option). */
+const GRADIENTS: Partial<Record<IntroScene, readonly [string, string]>> = {
+  dusk: [gradDusk, gradDuskDark],
+  recall: [gradAurora, gradAuroraDark],
+  bloom: [gradBloom, gradBloomDark],
+  silk: [gradSilk, gradSilkDark],
+  stack2: [gradVerdant, gradVerdantDark],
+  ring: [gradSilk, gradSilkDark],
+  notify: [gradBloom, gradBloomDark],
+};
 function photoFor(scene: IntroScene | null, dark: boolean): string | null {
   if (!scene || !PHOTO_SCENES.includes(scene)) return null;
+  const gradient = GRADIENTS[scene];
+  if (gradient) return dark ? gradient[1] : gradient[0];
   return dark ? meadowDark : scene === "photoDawn" || scene === "photoGlass" ? meadowDawn : meadowGreen;
 }
 export type IntroScene = (typeof INTRO_SCENES)[number];
@@ -899,6 +923,7 @@ function SceneVisual({ scene, step, route, providerName }: { readonly scene: Int
   const never = made ? <NeverLine route={route} /> : null;
   if (scene === "dawn" || scene === "yarn" || scene === "nap") return <MoodScene scene={scene} step={step} />;
   if (scene === "dawn2" || scene === "yarn2" || scene === "window") return <MoodScene2 scene={scene} step={step} />;
+  if (GRAD_SCENES.includes(scene as GradSceneName)) return <GradScene scene={scene as GradSceneName} step={step} route={route} providerName={providerName} />;
   if (PLAIN_SCENES.includes(scene as PlainSceneName)) return <PlainScene scene={scene as PlainSceneName} step={step} route={route} providerName={providerName} />;
   if (scene === "pair") return <PlainScene scene={scene} step={step} route={route} providerName={providerName} />;
   if (scene === "photoGlass") return <HourglassScene step={step} route={route} providerName={providerName} />;
@@ -1640,4 +1665,131 @@ function PlainScene({ scene, step, route, providerName }: { readonly scene: Plai
       </div>
     </div>
   );
+}
+
+
+/* ---- Gradient scenes (owner review 2026-12-11: reuse the feeling gradient, liquid glass over colour) ----
+   Every option has its own light and its own composition. dusk: yesterday on the dusk side, today on the
+   dawn side, one line between; recall: one glass window greeting the morning, yesterday and today as two
+   tiles; bloom: yesterday's steps drift up and fade, today's card rises out of the bloom; silk: yesterday's
+   two steps climb a fold of light to today's card; stack2: yesterday's page behind, today's in front. */
+const GRAD_SCENES = ["dusk", "recall", "bloom", "silk", "stack2", "ring", "notify"] as const;
+type GradSceneName = (typeof GRAD_SCENES)[number];
+
+function GradScene({ scene, step, route, providerName }: { readonly scene: GradSceneName; readonly step: 0 | 1; readonly route: IntroRoute; readonly providerName: string }) {
+  const w = useWords();
+  const { effectiveLanguage } = useLocalization();
+  const brief = useSampleBrief();
+  const head = useDayHead();
+  const later = step === 1;
+  const maker = later ? <MakerBadge route={route} providerName={providerName} /> : null;
+  const yesterday = dateLabel(brief.sourceDay, effectiveLanguage);
+  const today = dateLabel(brief.day, effectiveLanguage);
+  const arrow = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h8.5M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  const done = (
+    <ul className="mbq-list">
+      {w.stepsDone.map((label) => <li key={label} data-state="done"><span className="mbq-check">{CHECK}</span><span>{label}</span></li>)}
+    </ul>
+  );
+  const first = <p className="mbq-row"><span className="mbq-next">{arrow}</span><strong>{w.stepsNext[0]}</strong></p>;
+  const frame = (body: ReactNode) => (
+    <div className={"mbv mbv--" + scene} data-later={later || undefined} aria-hidden="true">
+      <div className="mbp__box">{body}</div>
+    </div>
+  );
+  if (scene === "dusk") {
+    return frame(<>
+      <div className="mbv-glass mbv-yesterday"><span className="mbv-date">{yesterday}</span>{done}</div>
+      <svg className="mbv-link" viewBox="0 0 480 440"><path pathLength={1} d="M150 218 C 150 262 176 300 220 306" /></svg>
+      <div className="mbv-glass mbv-today mbv-today--dusk"><span className="mbv-date" data-today>{today}</span>{first}{maker}</div>
+    </>);
+  }
+  if (scene === "recall") {
+    const runs = brief.dayRuns ?? [];
+    const start = runs[0]?.from ?? 0, end = runs[runs.length - 1]?.to ?? 1440;
+    const at = (minutes: number) => ((minutes - start) / Math.max(1, end - start)) * 100;
+    return frame(
+      <div className="mbv-glass mbv-window">
+        <p className="mbv-hello">{w.goodMorning}</p>
+        <p className="mbv-sub">{w.pickUp}</p>
+        <div className="mbv-tiles">
+          <div className="mbv-tile">
+            <span className="mbv-date">{yesterday}</span>
+            <div className="mbv-strip">{runs.map((run) => <i key={run.from} className={"mbm-fill-" + run.category.replace(/_/g, "-")} style={{ left: at(run.from) + "%", width: at(run.to) - at(run.from) + "%" }} />)}</div>
+            {done}
+          </div>
+          <div className="mbv-tile mbv-tile--today">
+            <span className="mbv-date" data-today>{today}</span>
+            {first}
+            <ul className="mbq-list"><li data-state="later"><span className="mbq-open" /><span>{w.stepsNext[1]}</span></li></ul>
+            {maker}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (scene === "bloom") {
+    return frame(<>
+      <ul className="mbv-past">
+        <li className="mbv-date">{yesterday}</li>
+        {w.stepsDone.map((label) => <li key={label} className="mbv-glass mbv-chip"><span className="mbq-check">{CHECK}</span>{label}</li>)}
+      </ul>
+      <div className="mbv-glass mbv-today mbv-today--bloom"><span className="mbv-date" data-today>{today}</span>{first}{maker}</div>
+    </>);
+  }
+  if (scene === "silk") {
+    return frame(<>
+      <svg className="mbv-link mbv-link--silk" viewBox="0 0 480 440"><path pathLength={1} d="M96 350 C 108 318 136 300 156 288 C 184 270 214 236 244 196" /></svg>
+      {w.stepsDone.map((label, index) => <div key={label} className="mbv-glass mbv-chip mbv-step" data-step={index}><span className="mbq-check">{CHECK}</span>{label}</div>)}
+      <div className="mbv-glass mbv-today mbv-today--silk"><span className="mbv-date" data-today>{today}</span>{first}{maker}</div>
+    </>);
+  }
+  if (scene === "ring") {
+    // One piece of work as a ring: yesterday's two arcs closed, today's arc lighting up, the last one still ahead.
+    const cx = 240, cy = 212, r = 150;
+    const at = (deg: number) => { const a = (deg * Math.PI) / 180; return (cx + r * Math.cos(a)).toFixed(1) + " " + (cy + r * Math.sin(a)).toFixed(1); };
+    const arc = (from: number, to: number) => "M" + at(from) + " A" + r + " " + r + " 0 0 1 " + at(to);
+    const dot = (deg: number) => { const a = (deg * Math.PI) / 180; return { left: cx + r * Math.cos(a), top: cy + r * Math.sin(a) }; };
+    return frame(<>
+      <svg className="mbv-ring" viewBox="0 0 480 440">
+        <path className="mbv-ring__arc" data-state="later" d={arc(184, 266)} />
+        <path className="mbv-ring__arc" data-state="done" pathLength={1} d={arc(-86, -4)} />
+        <path className="mbv-ring__arc" data-state="done" data-second pathLength={1} d={arc(4, 86)} />
+        <path className="mbv-ring__arc" data-state="now" pathLength={1} d={arc(94, 176)} />
+      </svg>
+      {[-45, 45].map((deg, index) => <span key={deg} className="mbv-ring__check" data-index={index} style={dot(deg)}>{CHECK}</span>)}
+      <span className="mbv-ring__tag" style={{ left: 432, top: cy }}><DayTag /></span>
+      <span className="mbv-ring__tag mbv-ring__tag--today" style={dot(135)}><DayTag today /></span>
+      <div className="mbv-glass mbv-disc">
+        <span className="mbv-date" data-today>{today}</span>
+        <strong>{w.stepsNext[0]}</strong>
+        {maker}
+      </div>
+    </>);
+  }
+  if (scene === "notify") {
+    // A morning screen: the clock, and one note from Drifty saying where yesterday stopped and what comes next.
+    return frame(<>
+      <div className="mbv-clock"><span>{head.today}</span><strong>9:00</strong></div>
+      <div className="mbv-glass mbv-peek" />
+      <div className="mbv-glass mbv-note">
+        <img className="mbv-note__icon" src={driftyIcon} alt="" />
+        <div className="mbv-note__body">
+          <p className="mbv-note__head"><b>Drifty</b>{later ? null : <time>{w.now}</time>}</p>
+          <strong>{w.stepsNext[0]}</strong>
+          <span>{w.upTo(w.stepsDone[1] ?? "")}</span>
+        </div>
+        {maker}
+      </div>
+    </>);
+  }
+  return frame(<>
+    <div className="mbv-glass mbv-back"><span className="mbv-date">{yesterday}</span>{done}</div>
+    <div className="mbv-glass mbv-today mbv-today--stack">
+      <span className="mbv-date" data-today>{today}</span>
+      {first}
+      <ul className="mbq-list"><li data-state="later"><span className="mbq-open" /><span>{w.stepsNext[1]}</span></li></ul>
+      {maker}
+    </div>
+  </>);
 }
