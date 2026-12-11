@@ -1098,7 +1098,12 @@ function AddFriendDialog({ flow, me, handleChangeAvailableAt, requestScope, onAd
           ) : (
             <>
               <span className="fr-label">{t("friends.dialog.myId")}</span>
-              <MyIdField me={me} canChange={!handleChangeAvailableAt} onChange={onChangeHandle} />
+              <MyIdField
+                me={me}
+                canChange={!handleChangeAvailableAt}
+                note={flow === "a" && me?.automatic ? t("friends.dialog.idAutomatic") : null}
+                onChange={onChangeHandle}
+              />
               {flow === "b" || flow === "c" ? <HandleChangeNote availableAt={handleChangeAvailableAt} /> : null}
               {flow === "b" ? <RequestScopeField scope={requestScope} onChange={onSetRequestScope} /> : allowToggle}
             </>
@@ -1236,7 +1241,13 @@ function suggestHandle(displayName: string): string {
 }
 
 /** The person's own ID: copy it to share, or change it in place. */
-function MyIdField({ me, canChange = true, onChange }: { readonly me: FriendHandle | null; readonly canChange?: boolean; readonly onChange: FriendsController["changeHandle"] }) {
+function MyIdField({ me, canChange = true, note = null, onChange }: {
+  readonly me: FriendHandle | null;
+  readonly canChange?: boolean;
+  /** Shown under the ID until a change message replaces it. */
+  readonly note?: string | null;
+  readonly onChange: FriendsController["changeHandle"];
+}) {
   const { t } = useLocalization();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -1316,7 +1327,7 @@ function MyIdField({ me, canChange = true, onChange }: { readonly me: FriendHand
         </button>
         {canChange ? <button type="button" className="fr-linkbtn" onClick={() => { setDraft(me.handle); setEditing(true); setMessage(null); }}>{t("friends.dialog.editId")}</button> : null}
       </div>
-      {message ? <p className="fr-hint" role="status">{message.text}</p> : null}
+      {message ? <p className="fr-hint" role="status">{message.text}</p> : note ? <p className="fr-hint">{note}</p> : null}
     </>
   );
 }

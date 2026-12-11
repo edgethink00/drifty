@@ -169,6 +169,7 @@ export const FRIENDS_EN = {
   "friends.invite.pointExisting": "Friends already on Drifty add you by your ID **@{{handle}}**",
   "friends.invite.pointExistingNoId": "Friends already on Drifty are added **by ID**",
   "friends.invite.addById": "Add by ID",
+  "friends.dialog.idAutomatic": "Made from your sign-in email before the @. Friends see it, so change it if you like.",
 } as const;
 
 type FriendsKey = keyof typeof FRIENDS_EN;
@@ -335,6 +336,7 @@ export const FRIENDS_KO: Record<FriendsKey, string> = {
   "friends.invite.pointExisting": "이미 Drifty를 쓰는 친구는 내 아이디 **@{{handle}}**로 추가해요",
   "friends.invite.pointExistingNoId": "이미 Drifty를 쓰는 친구는 **아이디로 추가**해요",
   "friends.invite.addById": "아이디로 추가",
+  "friends.dialog.idAutomatic": "가입한 이메일의 @ 앞부분으로 만들었어요. 친구에게 보이니 원하면 바꾸세요.",
 };
 
 export const FRIENDS_ES: Record<FriendsKey, string> = {
@@ -499,6 +501,7 @@ export const FRIENDS_ES: Record<FriendsKey, string> = {
   "friends.invite.pointExisting": "Quienes ya usan Drifty te agregan con tu ID **@{{handle}}**",
   "friends.invite.pointExistingNoId": "A quienes ya usan Drifty se les agrega **por ID**",
   "friends.invite.addById": "Agregar por ID",
+  "friends.dialog.idAutomatic": "Se creó con la parte de tu correo antes de la @. Tus amigos lo ven, así que puedes cambiarlo.",
 };
 
 export const FRIENDS_DE: Record<FriendsKey, string> = {
@@ -663,6 +666,7 @@ export const FRIENDS_DE: Record<FriendsKey, string> = {
   "friends.invite.pointExisting": "Wer Drifty schon nutzt, fügt dich über deine ID **@{{handle}}** hinzu",
   "friends.invite.pointExistingNoId": "Wer Drifty schon nutzt, wird **über die ID** hinzugefügt",
   "friends.invite.addById": "Über ID hinzufügen",
+  "friends.dialog.idAutomatic": "Aus dem Teil deiner Anmelde-E-Mail vor dem @ erstellt. Freunde sehen sie, du kannst sie ändern.",
 };
 
 export const FRIENDS_FR: Record<FriendsKey, string> = {
@@ -827,6 +831,7 @@ export const FRIENDS_FR: Record<FriendsKey, string> = {
   "friends.invite.pointExisting": "Les amis qui utilisent déjà Drifty vous ajoutent avec votre ID **@{{handle}}**",
   "friends.invite.pointExistingNoId": "Les amis qui utilisent déjà Drifty s'ajoutent **par ID**",
   "friends.invite.addById": "Ajouter par ID",
+  "friends.dialog.idAutomatic": "Créé à partir de la partie de votre e-mail avant le @. Vos amis le voient, vous pouvez le modifier.",
 };
 
 export const FRIENDS_JA: Record<FriendsKey, string> = {
@@ -991,6 +996,7 @@ export const FRIENDS_JA: Record<FriendsKey, string> = {
   "friends.invite.pointExisting": "すでにDriftyを使っている友だちは、自分のID **@{{handle}}** で追加します",
   "friends.invite.pointExistingNoId": "すでにDriftyを使っている友だちは **IDで追加** します",
   "friends.invite.addById": "IDで追加",
+  "friends.dialog.idAutomatic": "登録メールアドレスの @ より前の部分から作りました。友達に表示されるので、必要なら変更してください。",
 };
 
 export const FRIENDS_PTBR: Record<FriendsKey, string> = {
@@ -1155,6 +1161,7 @@ export const FRIENDS_PTBR: Record<FriendsKey, string> = {
   "friends.invite.pointExisting": "Quem já usa o Drifty adiciona você pelo seu ID **@{{handle}}**",
   "friends.invite.pointExistingNoId": "Quem já usa o Drifty é adicionado **pelo ID**",
   "friends.invite.addById": "Adicionar por ID",
+  "friends.dialog.idAutomatic": "Criado com a parte do seu e-mail antes do @. Seus amigos veem, então você pode mudar.",
 };
 
 export const FRIENDS_ZHHANS: Record<FriendsKey, string> = {
@@ -1319,6 +1326,7 @@ export const FRIENDS_ZHHANS: Record<FriendsKey, string> = {
   "friends.invite.pointExisting": "已在使用 Drifty 的好友可以用你的 ID **@{{handle}}** 添加你",
   "friends.invite.pointExistingNoId": "已在使用 Drifty 的好友**通过 ID 添加**",
   "friends.invite.addById": "通过 ID 添加",
+  "friends.dialog.idAutomatic": "根据你注册邮箱 @ 前面的部分生成。好友能看到它，可以随时修改。",
 };
 
 export const FRIENDS_KEYS = Object.keys(FRIENDS_EN) as TranslationKey[];

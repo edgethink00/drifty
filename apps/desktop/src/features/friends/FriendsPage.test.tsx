@@ -294,6 +294,18 @@ describe("FriendsPage", () => {
   });
 
   describe("add flows under review", () => {
+    it("says an automatic ID came from the sign-in email until it is changed", async () => {
+      const changeHandle = vi.fn(async () => ({ kind: "done" as const, status: "ok" as const, handle: "ari.k" }));
+      renderPage({ controller: controller({ me: { handle: "ari.shin_1", acceptsRequests: true, automatic: true }, changeHandle }) });
+      fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
+      expect(within(screen.getByRole("dialog")).getByText("@ari.shin_1")).toBeTruthy();
+      expect(screen.getByText("Made from your sign-in email before the @. Friends see it, so change it if you like.")).toBeTruthy();
+      cleanup();
+      renderPage({ controller: controller({ me: { handle: "ari.k", acceptsRequests: true, automatic: false } }) });
+      fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
+      expect(screen.queryByText("Made from your sign-in email before the @. Friends see it, so change it if you like.")).toBeNull();
+    });
+
     it("C: a friend link that opened the app becomes a friendship with one press", async () => {
       const acceptPendingLink = vi.fn(async () => ({ kind: "done" as const, status: "added" as const, friendId: "link-ari", displayName: "Ari" }));
       renderPage({

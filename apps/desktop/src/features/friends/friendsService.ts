@@ -48,8 +48,11 @@ export type AddFriendResult =
   | { readonly kind: "done"; readonly status: AddFriendStatus; readonly friendId: string | null; readonly displayName: string | null }
   | { readonly kind: "failed"; readonly reason: "unavailable" | "sign_in_required" | "error" };
 
-/** The signed-in person's own ID and whether others may send requests to it. */
-export type FriendHandle = { readonly handle: string; readonly acceptsRequests: boolean };
+/**
+ * The signed-in person's own ID and whether others may send requests to it.
+ * automatic: still the ID made from their sign-in email before "@".
+ */
+export type FriendHandle = { readonly handle: string; readonly acceptsRequests: boolean; readonly automatic?: boolean };
 export type SetFriendHandleStatus = "ok" | "taken" | "invalid" | "reserved";
 export type SetFriendHandleResult =
   | { readonly kind: "done"; readonly status: SetFriendHandleStatus; readonly handle: string | null }
@@ -336,10 +339,10 @@ export async function ensureFriendHandle(client?: FriendsClient | null): Promise
   try {
     const { data, error } = await resolved.rpc("ensure_friend_handle");
     if (error) return { ok: false, reason: failureReason(error) };
-    const row = (rows(data)[0] ?? null) as { handle?: unknown; accepts_requests?: unknown } | null;
+    const row = (rows(data)[0] ?? null) as { handle?: unknown; accepts_requests?: unknown; automatic?: unknown } | null;
     const handle = text(row?.handle);
     if (!handle) return { ok: false, reason: "error" };
-    return { ok: true, data: { handle, acceptsRequests: row?.accepts_requests !== false } };
+    return { ok: true, data: { handle, acceptsRequests: row?.accepts_requests !== false, automatic: row?.automatic === true } };
   } catch {
     return { ok: false, reason: "error" };
   }

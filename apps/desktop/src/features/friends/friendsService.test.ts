@@ -106,7 +106,8 @@ describe("friendsService requests, news and reactions", () => {
     const { client: rpcClient, rpc } = client({ data: [{ status: "requested", friend_id: "r", display_name: "Hana" }], error: null });
     await addFriendByHandle("hana", rpcClient);
     expect(rpc).toHaveBeenCalledWith("add_friend_by_handle", { friend_handle: "hana" });
-    expect(await ensureFriendHandle(client({ data: [{ handle: "ari", accepts_requests: false }], error: null }).client)).toEqual({ ok: true, data: { handle: "ari", acceptsRequests: false } });
+    expect(await ensureFriendHandle(client({ data: [{ handle: "ari", accepts_requests: false }], error: null }).client)).toEqual({ ok: true, data: { handle: "ari", acceptsRequests: false, automatic: false } });
+    expect(await ensureFriendHandle(client({ data: [{ handle: "ari.shin_1", accepts_requests: true, automatic: true }], error: null }).client)).toEqual({ ok: true, data: { handle: "ari.shin_1", acceptsRequests: true, automatic: true } });
     expect(await ensureFriendHandle(client({ data: [], error: null }).client)).toEqual({ ok: false, reason: "error" });
   });
 

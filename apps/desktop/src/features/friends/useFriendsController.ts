@@ -279,7 +279,7 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
       if ((addFlow === "b" || addFlow === "c") && me) {
         setHandleChangeAvailableAt(new Date(Date.now() + FRIEND_HANDLE_CHANGE_DAYS * 24 * 60 * 60 * 1000).toISOString());
       }
-      setMe((current) => ({ handle: saved, acceptsRequests: current?.acceptsRequests ?? true }));
+      setMe((current) => ({ handle: saved, acceptsRequests: current?.acceptsRequests ?? true, automatic: false }));
     }
     return result;
   }, [addFlow, client, me, preview]);

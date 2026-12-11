@@ -112,7 +112,8 @@ function meFor(flow: FriendsAddFlow, scenario: FriendsPreviewScenario, self: { r
       return { handle: emailOf(self.handle), acceptsRequests: true };
     case "a":
     default:
-      return { handle: self.handle, acceptsRequests: true };
+      // Made from the sign-in email (ari@example.com -> ari) and not changed yet.
+      return { handle: self.handle, acceptsRequests: true, automatic: true };
   }
 }
 
