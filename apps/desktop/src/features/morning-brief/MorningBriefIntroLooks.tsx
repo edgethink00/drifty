@@ -78,6 +78,7 @@ const WORDS = {
     moodBody: "아침마다, 어제가 끝난 곳에서 다시 시작해요.",
     yesterdayTag: "어제", todayTag: "오늘",
     stepsDone: ["물 주기 알림 모델 추가", "설정 줄 추가"], stepsNext: ["알림 문구 쓰기", "실제 캘린더에서 시험"],
+    resumeHere: "어제 여기까지", resumeGo: "이어서 하기", night: "밤", now: "지금",
     moodCliTitle: (provider: string) => "내 " + provider + "로 만들어요",
     moodCliBody: "어제 기록과 최근 대화로 만들고, Drifty\u00a0서버에는 남기지\u00a0않아요.",
     moodCloudBody: "어제 기록만 보내고, 브리핑을 열\u00a0때 크레딧으로 만들어요.",
@@ -119,6 +120,7 @@ const WORDS = {
     moodBody: "Each morning, pick up where yesterday left off.",
     yesterdayTag: "Yesterday", todayTag: "Today",
     stepsDone: ["Reminder model added", "Settings row added"], stepsNext: ["Write the reminder copy", "Test on a real calendar"],
+    resumeHere: "Left off here", resumeGo: "Continue", night: "Night", now: "Now",
     moodCliTitle: (provider: string) => "Made with your " + provider,
     moodCliBody: "From yesterday's records and recent threads; nothing is kept on Drifty's servers.",
     moodCloudBody: "Only yesterday's records are sent; it's made with credits when you open it.",
@@ -793,11 +795,11 @@ function TripVisual({ style, route, providerName }: { readonly style: TripStyle;
    finished work pinned on it; orbit: the sources in one even arc joining at today's card; sheet: the
    briefing as one sheet of paper with the cat beside it. Both cards keep the same composition; the second
    adds who made it and what is never sent. */
-export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3", "dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns"] as const;
+export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3", "dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns", "resume", "sticky", "cursor", "week", "strip"] as const;
 /** Scenes felt rather than read: no words on the stage, and one short line beside it. */
-const MOOD_SCENES: readonly IntroScene[] = ["dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns"];
+const MOOD_SCENES: readonly IntroScene[] = ["dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns", "resume", "sticky", "cursor", "week", "strip"];
 /** Dayflow's grammar in Drifty's things: a soft photograph, one piece of the product on it, the cat on one card only. */
-const PHOTO_SCENES: readonly IntroScene[] = ["photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns"];
+const PHOTO_SCENES: readonly IntroScene[] = ["photoCard", "photoRibbon", "photoDawn", "photoGlass", "pair", "flip", "steps", "carry", "notebook", "columns", "resume", "sticky", "cursor", "week", "strip"];
 function photoFor(scene: IntroScene | null, dark: boolean): string | null {
   if (!scene || !PHOTO_SCENES.includes(scene)) return null;
   return dark ? meadowDark : scene === "photoDawn" || scene === "photoGlass" ? meadowDawn : meadowGreen;
@@ -897,7 +899,8 @@ function SceneVisual({ scene, step, route, providerName }: { readonly scene: Int
   const never = made ? <NeverLine route={route} /> : null;
   if (scene === "dawn" || scene === "yarn" || scene === "nap") return <MoodScene scene={scene} step={step} />;
   if (scene === "dawn2" || scene === "yarn2" || scene === "window") return <MoodScene2 scene={scene} step={step} />;
-  if (scene === "pair" || scene === "flip" || scene === "steps" || scene === "carry" || scene === "notebook" || scene === "columns") return <PlainScene scene={scene} step={step} route={route} providerName={providerName} />;
+  if (PLAIN_SCENES.includes(scene as PlainSceneName)) return <PlainScene scene={scene as PlainSceneName} step={step} route={route} providerName={providerName} />;
+  if (scene === "pair") return <PlainScene scene={scene} step={step} route={route} providerName={providerName} />;
   if (scene === "photoGlass") return <HourglassScene step={step} route={route} providerName={providerName} />;
   if (scene === "photoCard" || scene === "photoRibbon" || scene === "photoDawn") return <PhotoScene scene={scene} step={step} route={route} providerName={providerName} />;
   if (scene === "stack") {
@@ -1372,7 +1375,10 @@ function MakerBadge({ route, providerName }: { readonly route: IntroRoute; reado
   return <img className="mbq-maker" src={maker.src} alt="" data-agent={maker.agent} />;
 }
 
-function PlainScene({ scene, step, route, providerName }: { readonly scene: "pair" | "flip" | "steps" | "carry" | "notebook" | "columns"; readonly step: 0 | 1; readonly route: IntroRoute; readonly providerName: string }) {
+const PLAIN_SCENES = ["pair", "flip", "steps", "carry", "notebook", "columns", "resume", "sticky", "cursor", "week", "strip"] as const;
+type PlainSceneName = (typeof PLAIN_SCENES)[number];
+
+function PlainScene({ scene, step, route, providerName }: { readonly scene: PlainSceneName; readonly step: 0 | 1; readonly route: IntroRoute; readonly providerName: string }) {
   const w = useWords();
   const { effectiveLanguage } = useLocalization();
   const brief = useSampleBrief();
@@ -1399,6 +1405,126 @@ function PlainScene({ scene, step, route, providerName }: { readonly scene: "pai
     );
   }
   const maker = later ? <MakerBadge route={route} providerName={providerName} /> : null;
+  const thread = next?.threads[0]?.title ?? "";
+  const yesterdayLabel = dateLabel(brief.sourceDay, effectiveLanguage);
+  const todayLabel = dateLabel(brief.day, effectiveLanguage);
+  if (scene === "resume") {
+    // "Continue watching": the work's progress bar stops where yesterday did, and one button picks it up.
+    return (
+      <div className="mbq mbq--resume" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <div className="mbq-card mbq-card--resume">
+            <p className="mbq-resume__title">{thread}</p>
+            <div className="mbq-resume__bar">
+              <span className="mbq-resume__fill" />
+              <span className="mbq-resume__mark"><em>{w.resumeHere}</em></span>
+            </div>
+            <ul className="mbq-list mbq-resume__done">
+              {w.stepsDone.map((label) => <li key={label} data-state="done"><span className="mbq-check">{CHECK}</span><span>{label}</span></li>)}
+            </ul>
+            <div className="mbq-resume__go">
+              <span className="mbq-next">{arrow}</span>
+              <span><em>{w.resumeGo}</em><strong>{w.stepsNext[0]}</strong></span>
+            </div>
+            {maker}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (scene === "sticky") {
+    // Yesterday's page with a sticky note; the note is peeled off and stuck on today's page.
+    return (
+      <div className="mbq mbq--sticky" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <div className="mbq-sheet mbq-sheet--yesterday">
+            <p className="mbq-sheet__date">{yesterdayLabel}</p>
+            <ul className="mbq-list">
+              {w.stepsDone.map((label) => <li key={label} data-state="done"><span className="mbq-check">{CHECK}</span><span>{label}</span></li>)}
+            </ul>
+          </div>
+          <div className="mbq-sheet mbq-sheet--today">
+            <p className="mbq-sheet__date" data-today>{todayLabel}</p>
+            <div className="mbq-note"><strong>{w.stepsNext[0]}</strong></div>
+            {maker}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (scene === "cursor") {
+    // One running note: yesterday's lines, the caret where they stopped, and today typed on after it.
+    return (
+      <div className="mbq mbq--cursor" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <div className="mbq-card mbq-card--doc">
+            <p className="mbq-doc__date">{yesterdayLabel}</p>
+            <p className="mbq-doc__line">{w.stepsDone[0]}</p>
+            <p className="mbq-doc__line mbq-doc__line--last">{w.stepsDone[1]}<i className="mbq-caret mbq-caret--yesterday" /></p>
+            <p className="mbq-doc__date mbq-doc__date--today">{todayLabel}</p>
+            <p className="mbq-doc__line mbq-doc__line--today"><span className="mbq-type">{w.stepsNext[0]}</span><i className="mbq-caret mbq-caret--today" /></p>
+            {maker}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (scene === "week") {
+    // Drifty's own calendar, two days: yesterday's coloured blocks, and today's first block placed at the morning.
+    const runs = (brief.dayRuns ?? []).filter((run) => run.to - run.from >= 40);
+    const top = 9 * 60, span = 13 * 60, height = 248;
+    const y = (minutes: number) => ((minutes - top) / span) * height;
+    return (
+      <div className="mbq mbq--week" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <div className="mbq-cal2">
+            <div className="mbq-cal2__head"><span>{yesterdayLabel}</span><span data-today>{todayLabel}</span></div>
+            <div className="mbq-cal2__grid">
+              <div className="mbq-cal2__col">
+                {runs.map((run) => <i key={run.from} className={"mbq-block mbm-fill-" + run.category.replace(/_/g, "-")} style={{ top: y(run.from), height: Math.max(8, y(run.to) - y(run.from) - 3) }} />)}
+                <span className="mbq-cal2__end" style={{ top: y(runs[runs.length - 1]?.to ?? top) }}><span className="mbq-check">{CHECK}</span></span>
+              </div>
+              <div className="mbq-cal2__col">
+                <span className="mbq-cal2__now" style={{ top: y(9 * 60 + 30) }}><em>{w.now}</em></span>
+                <div className="mbq-cal2__first" style={{ top: y(9 * 60 + 40) }}><strong>{w.stepsNext[0]}</strong></div>
+              </div>
+            </div>
+            {maker}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (scene === "strip") {
+    // Yesterday's day strip runs to where it stopped; after the night, today's strip starts with the first piece of work.
+    const runs = brief.dayRuns ?? [];
+    const start = runs[0]?.from ?? 0, end = runs[runs.length - 1]?.to ?? 1440;
+    const at = (minutes: number) => ((minutes - start) / Math.max(1, end - start)) * 100;
+    return (
+      <div className="mbq mbq--strip" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <div className="mbq-card mbq-card--strip">
+            <div className="mbq-strip__row">
+              <DayTag />
+              <div className="mbq-strip__bar">
+                {runs.map((run) => <i key={run.from} className={"mbm-fill-" + run.category.replace(/_/g, "-")} style={{ left: at(run.from) + "%", width: at(run.to) - at(run.from) + "%" }} />)}
+                <span className="mbq-strip__stop"><span className="mbq-check">{CHECK}</span></span>
+              </div>
+            </div>
+            <p className="mbq-strip__night"><span>{w.night}</span></p>
+            <div className="mbq-strip__row">
+              <DayTag today />
+              <div className="mbq-strip__bar mbq-strip__bar--today">
+                <i className="mbq-strip__first" />
+              </div>
+            </div>
+            <div className="mbq-strip__card"><span className="mbq-next">{arrow}</span><strong>{w.stepsNext[0]}</strong></div>
+            {maker}
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (scene === "carry") {
     // A to-do list carried over: yesterday's unfinished line moves down into today.
     return (
