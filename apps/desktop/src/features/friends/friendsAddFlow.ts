@@ -30,18 +30,3 @@ export function buildFriendLinkUrl(code: string): string {
   return FRIEND_LINK_ORIGIN + "/f/" + encodeURIComponent(code);
 }
 
-/**
- * Where "request sent" shows, under review (2026-12-11; preview `&sent=…`):
- *  page    the line at the top of Friends (today)
- *  notice  the app notice at the bottom right, like a sent team invite
- *  dialog  Add friend stays open with the line under its field, for the next one
- *  row     no message; the new request's row in the list lights up
- */
-export const FRIENDS_SENT_FEEDBACK = ["page", "notice", "dialog", "row"] as const;
-export type FriendsSentFeedback = (typeof FRIENDS_SENT_FEEDBACK)[number];
-
-export function readFriendsSentFeedback(search: string = typeof window === "undefined" ? "" : window.location.search): FriendsSentFeedback {
-  if (!shouldUsePreviewData()) return "page";
-  const value = new URLSearchParams(search).get("sent")?.trim().toLowerCase() ?? "";
-  return (FRIENDS_SENT_FEEDBACK as readonly string[]).includes(value) ? value as FriendsSentFeedback : "page";
-}

@@ -10,7 +10,7 @@ import type { DailyProductivityPoint } from "../share/dailyProductivity";
 import { readPreviewFriendLink } from "./friendLinkDeepLinks";
 import type { FriendsCommunityModels, FriendsInviteLink } from "./FriendsPage";
 import { FriendsPage } from "./FriendsPage";
-import { readFriendsAddFlow, readFriendsSentFeedback } from "./friendsAddFlow";
+import { readFriendsAddFlow } from "./friendsAddFlow";
 import { alignFriendWeek, usualWeekSeconds } from "./friendsModel";
 import type { FriendsPreviewScenario } from "./friendsPreview";
 import { useFriendsController } from "./useFriendsController";
@@ -62,7 +62,6 @@ export function FriendsSurface(props: FriendsSurfaceProps) {
   const preview = props.previewScenario !== null;
   // Review flows and a stand-in friend link exist only in the browser preview.
   const [addFlow] = useState(readFriendsAddFlow);
-  const [sentFeedback] = useState(readFriendsSentFeedback);
   const [previewLink] = useState(readPreviewFriendLink);
   const selfDays = useMemo(
     () => (props.dailyProductivity
@@ -145,7 +144,6 @@ export function FriendsSurface(props: FriendsSurfaceProps) {
         : usualWeekSeconds(props.dailyProductivity, props.windowEndDay)}
       communityModels={communityModels}
       invite={invite}
-      sentFeedback={sentFeedback}
       reactionsSeenAt={reactionsSeenAt}
       onSignIn={props.onSignIn}
     />

@@ -16,12 +16,11 @@ import type { CommunityFocusPercentileModel } from "../companion/communityFocusP
 import { estimateCommunityFocusPercentile } from "../companion/communityFocusPercentile";
 import { useLocalization } from "../localization/LocalizationContext";
 import { MutualLine, PendingLinkCard, sourceLine } from "./FriendsAddFlowParts";
-import type { FriendsAddFlow, FriendsSentFeedback } from "./friendsAddFlow";
+import type { FriendsAddFlow } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
 import {
   BellIcon,
   BellOffIcon,
-  CheckIcon,
   CloseIcon,
   CopyIcon,
   DotsIcon,
@@ -79,15 +78,16 @@ export type FriendsPageProps = {
   readonly invite: FriendsInviteLink;
   /** Reactions after this moment are new; null shows every reaction from the last week. */
   readonly reactionsSeenAt: number | null;
-  /** Where "request sent" shows; only the browser preview picks another than the page line. */
-  readonly sentFeedback?: FriendsSentFeedback;
   readonly onSignIn: () => void;
 };
 
 type T = ReturnType<typeof useLocalization>["t"];
 type Language = Parameters<typeof formatLocalizedDuration>[1];
 
-/** A short page notice. The page line shows its text; the app notice shows title and detail. */
+/**
+ * A short notice in the app's bottom-right stack, like a sent team invite
+ * (owner decision 2026-12-11). The text is its accessible name.
+ */
 type PageNotice = {
   readonly id: number;
   readonly text: string;
@@ -109,7 +109,6 @@ export function FriendsPage(props: FriendsPageProps) {
   const locale = localeForDisplayLanguage(effectiveLanguage);
   const { controller, windowEndDay } = props;
   const flow = controller.addFlow;
-  const sentFeedback = props.sentFeedback ?? "page";
   const [period, setPeriod] = useState<FriendsPeriod>("week");
   const days = friendWeekDays(windowEndDay);
   const range = formatLocalizedDateRangeLabel(days[0] ?? windowEndDay, windowEndDay, effectiveLanguage);
@@ -136,8 +135,6 @@ export function FriendsPage(props: FriendsPageProps) {
     noticeCount.current += 1;
     setNoticeState({ id: noticeCount.current, text, tone: "ok", icon: "check", ...look });
   };
-  /** The target of a request just sent ("@minji.k" or the email); its row lights up for a moment. */
-  const [freshSent, setFreshSent] = useState<string | null>(null);
   const [digestClosed, setDigestClosed] = useState(false);
   const friendIds = standings.filter((entry) => !entry.isSelf).map((entry) => entry.id);
   const comparisonId = selectedId && friendIds.includes(selectedId) ? selectedId : defaultComparisonFriendId(standings);
@@ -149,19 +146,6 @@ export function FriendsPage(props: FriendsPageProps) {
   const outgoing = controller.requests.filter((request) => request.direction === "outgoing");
   const muted = useMemo(() => new Set(controller.friends.filter((entry) => entry.mutesNews).map((entry) => entry.id)), [controller.friends]);
   const digest = useMemo(() => friendReactionDigest(controller.news, props.reactionsSeenAt, muted), [controller.news, muted, props.reactionsSeenAt]);
-
-  useEffect(() => {
-    // The app notice keeps its own five seconds, paused under the pointer.
-    if (!notice || sentFeedback === "notice") return;
-    const timer = window.setTimeout(() => setNoticeState(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [notice, sentFeedback]);
-
-  useEffect(() => {
-    if (!freshSent) return;
-    const timer = window.setTimeout(() => setFreshSent(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [freshSent]);
 
   const changePreference = async (entry: FriendStanding, change: "hide" | "mute") => {
     const next = change === "hide" ? !entry.hidesMyFocus : !entry.mutesNews;
@@ -179,13 +163,9 @@ export function FriendsPage(props: FriendsPageProps) {
       if (outcome.friendId) setSelectedId(outcome.friendId);
       return;
     }
-    if (sentFeedback === "row") {
-      setFreshSent(outcome.target);
-      return;
-    }
     setNotice(t("friends.dialog.requestedTo", { target: outcome.target }), {
-      title: copy("sent.noticeTitle"),
-      detail: copy("sent.noticeDetail", { target: outcome.target }),
+      title: t("friends.sent.title"),
+      detail: t("friends.sent.detail", { target: outcome.target }),
       icon: "mail",
     });
   };
@@ -221,9 +201,7 @@ export function FriendsPage(props: FriendsPageProps) {
         ) : null}
       </header>
 
-      {notice && sentFeedback !== "notice" ? <p className="fr-notice" role="status">{notice.text}</p> : null}
-      {notice && sentFeedback === "notice" ? <FriendsNoticeCard key={notice.id} notice={notice} onDismiss={() => setNoticeState(null)} /> : null}
-      {freshSent ? <p className="sr-only" role="status">{t("friends.dialog.requestedTo", { target: freshSent })}</p> : null}
+      {notice ? <FriendsNoticeCard key={notice.id} notice={notice} onDismiss={() => setNoticeState(null)} /> : null}
 
       {ready && controller.pendingLink ? (
         <PendingLinkCard
@@ -302,12 +280,7 @@ export function FriendsPage(props: FriendsPageProps) {
                   />
                 ))}
                 {outgoing.map((request) => (
-                  <PendingRow
-                    key={request.id}
-                    request={request}
-                    fresh={freshSent !== null && pendingRowLabel(request) === freshSent}
-                    onCancel={() => controller.cancelRequest(request.id)}
-                  />
+                  <PendingRow key={request.id} request={request} onCancel={() => controller.cancelRequest(request.id)} />
                 ))}
                 <InviteRow flow={flow} durationDays={props.invite.durationDays} showGift={props.invite.state !== "unavailable"} onInvite={() => setDialog("invite")} />
               </ol>
@@ -340,7 +313,6 @@ export function FriendsPage(props: FriendsPageProps) {
         {dialog === "add" ? (
           <AddFriendDialog
             flow={flow}
-            keepOpen={sentFeedback === "dialog"}
             onAdd={controller.addFriend}
             onDone={finishAdd}
             onInvite={() => setDialog("invite")}
@@ -524,26 +496,21 @@ function pendingRowLabel(request: FriendRequest): string {
   return request.handle && request.source === "handle" ? "@" + request.handle : request.displayName;
 }
 
-function PendingRow({ request, fresh, onCancel }: { readonly request: FriendRequest; readonly fresh: boolean; readonly onCancel: () => Promise<boolean> }) {
+function PendingRow({ request, onCancel }: { readonly request: FriendRequest; readonly onCancel: () => Promise<boolean> }) {
   const { t } = useLocalization();
-  const copy = useFriendsFlowCopy();
-  const rowRef = useRef<HTMLLIElement>(null);
   const [busy, setBusy] = useState(false);
   const byEmail = request.source === "email";
   const label = pendingRowLabel(request);
   const idNote = !byEmail && request.source !== "handle" && request.handle ? "@" + request.handle + " · " : "";
-  useEffect(() => {
-    if (fresh) rowRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [fresh]);
   return (
-    <li ref={rowRef} className={"fr-row is-pending" + (fresh ? " is-fresh" : "")}>
+    <li className="fr-row is-pending">
       <div className="fr-row__main">
         <span className="fr-row__rank" />
         <span className="fr-row__who">
           {byEmail ? <span className="fr-avatar fr-avatar--add" aria-hidden="true"><MailIcon /></span> : <Avatar name={request.handle ?? request.displayName} src={request.avatarUrl} />}
           <span className="fr-row__name">
             <strong>{label}</strong>
-            <small>{idNote + (fresh ? copy("sent.justNow") : t("friends.pending.sent"))}</small>
+            <small>{idNote + t("friends.pending.sent")}</small>
           </span>
         </span>
         <span className="fr-row__pending-action">
@@ -978,10 +945,8 @@ function Bold({ text }: { readonly text: string }): ReactNode {
   return <>{parts.map((part, index) => (index % 2 === 1 ? <strong key={index}>{part}</strong> : <Fragment key={index}>{part}</Fragment>))}</>;
 }
 
-function AddFriendDialog({ flow, keepOpen, onAdd, onDone, onInvite, onClose }: {
+function AddFriendDialog({ flow, onAdd, onDone, onInvite, onClose }: {
   readonly flow: FriendsAddFlow;
-  /** Stay open after a request is sent, with the line under the field, so the next one can follow. */
-  readonly keepOpen: boolean;
   readonly onAdd: FriendsController["addFriend"];
   readonly onDone: (outcome: AddFriendOutcome) => void;
   readonly onInvite: () => void;
@@ -993,7 +958,6 @@ function AddFriendDialog({ flow, keepOpen, onAdd, onDone, onInvite, onClose }: {
   const [value, setValue] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState<string | null>(null);
   const inputId = useId();
   useModalDismiss(onClose, { disabled: adding });
   const overlayDismiss = useOverlayDismiss(onClose, { disabled: adding });
@@ -1004,7 +968,6 @@ function AddFriendDialog({ flow, keepOpen, onAdd, onDone, onInvite, onClose }: {
     if (adding) return;
     setAdding(true);
     setError(null);
-    setSent(null);
     const result = await onAdd(value);
     setAdding(false);
     if (result.kind === "invalid") return setError(t("friends.dialog.invalidTarget"));
@@ -1013,11 +976,6 @@ function AddFriendDialog({ flow, keepOpen, onAdd, onDone, onInvite, onClose }: {
     const target = friendTargetLabel(result.target);
     switch (result.status) {
       case "requested":
-        if (keepOpen) {
-          setValue("");
-          setSent(t("friends.dialog.requestedTo", { target }));
-          return;
-        }
         onDone({ kind: "requested", target });
         return;
       case "added":
@@ -1067,7 +1025,7 @@ function AddFriendDialog({ flow, keepOpen, onAdd, onDone, onInvite, onClose }: {
               autoCapitalize="none"
               spellCheck={false}
               aria-invalid={error ? true : undefined}
-              aria-describedby={inputId + (error ? "-error" : sent ? "-sent" : "-hint")}
+              aria-describedby={inputId + (error ? "-error" : "-hint")}
               onChange={(event) => { setValue(event.currentTarget.value); setError(null); }}
             />
             <button type="submit" className="app-btn app-btn--primary" disabled={adding || value.trim() === ""} aria-busy={adding}>
@@ -1076,9 +1034,7 @@ function AddFriendDialog({ flow, keepOpen, onAdd, onDone, onInvite, onClose }: {
           </div>
           {error
             ? <p id={inputId + "-error"} className="fr-error" role="alert">{error}</p>
-            : sent
-              ? <p id={inputId + "-sent"} className="fr-sent" role="status"><CheckIcon />{sent}</p>
-              : <p id={inputId + "-hint"} className="fr-hint">{t("friends.dialog.targetHint")}</p>}
+            : <p id={inputId + "-hint"} className="fr-hint">{t("friends.dialog.targetHint")}</p>}
         </form>
         <p className="fr-dialog__switch">
           <span>{flow === "c" ? copy("c.addSwitch") : t("friends.dialog.inviteInstead")}</span>
