@@ -284,10 +284,13 @@ export function decodeWikiMe(raw: unknown): MemoryMe | null {
 }
 export type MemoryWiki = {
   readonly pages: MemoryWikiPage[]; readonly notes: MemorySessionNote[]; readonly now: MemoryNow | null; readonly me: MemoryMe | null;
+  /** The engine can mark a person page as the person themselves; older engines cannot. */
+  readonly selfMarking: boolean;
 };
 /** The wiki as the Memory page reads it: its pages, the flow's notes, the "now" page and the "about me" page. */
 export function decodeWiki(raw: unknown): MemoryWiki {
-  return { pages: decodeWikiPages(raw), notes: decodeWikiNotes(raw), now: decodeWikiNow(raw), me: decodeWikiMe(raw) };
+  return { pages: decodeWikiPages(raw), notes: decodeWikiNotes(raw), now: decodeWikiNow(raw), me: decodeWikiMe(raw),
+    selfMarking: object(raw).self_marking === true };
 }
 export function decodeNoteSaved(raw: unknown): boolean {
   const saved = object(raw).saved;

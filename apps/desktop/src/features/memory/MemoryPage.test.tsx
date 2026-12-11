@@ -51,7 +51,7 @@ function setup(enabled = true, notes: unknown[] = [], now: unknown = undefined, 
     if (command === "screen_context_revoke_account") return;
     if (command === "screen_context_bind_account") value = { mode: "local", expiresAtMs: Date.now() + 900000 };
     else if (command === "memory_get_status") value = { supported: true, preferences: { enabled, retentionHours: 24 }, status: enabled ? { active: true, wiki: { pages: current.length } } : null };
-    else if (command === "memory_wiki_pages") value = { pages: current, notes, ...(now === undefined ? {} : { now }), ...(me === undefined ? {} : { me }) };
+    else if (command === "memory_wiki_pages") value = { pages: current, notes, self_marking: true, ...(now === undefined ? {} : { now }), ...(me === undefined ? {} : { me }) };
     else if (command === "memory_wiki_self") {
       current = current.map((page) => page.id !== args?.pageId ? page : { ...page, self: args?.mine === true });
       value = { saved: true };
@@ -82,7 +82,7 @@ beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
 describe("work memory page", () => {
-  it("asks whether a person among About me's people is the person, and keeps their page with About me once marked", async () => {
+  it("asks once whether the person is among About me's people, then reads their name as me", async () => {
     window.history.replaceState(null, "", "/");
     const yoon = wire("aaaaaaaaaaa9", "Haram Yoon", "person", [{ id: "eeeeeeeeeee1", text: "Haram Yoon moved the release.", status: "current" }]);
     const me = { ...ME_PAGE, people: [{ text: "[[Haram Yoon]] moves releases.", lines: ["eeeeeeeeeee1"] }, ...ME_PAGE.people] };
@@ -93,12 +93,22 @@ describe("work memory page", () => {
     fireEvent.click(within(ask).getByRole("button", { name: "Haram Yoon is me" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory_wiki_self", expect.objectContaining({ pageId: "aaaaaaaaaaa9", mine: true })));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Are you among the people you work with?" })).toBeNull());
-    const rail = screen.getByRole("navigation", { name: "Pages" });
-    expect(within(within(rail).getByRole("region", { name: "About me" })).getByRole("button", { name: /Haram Yoon/ })).toBeTruthy();
-    expect(within(within(rail).getByRole("region", { name: "People" })).queryByRole("button", { name: /Haram Yoon/ })).toBeNull();
     const people = screen.getByRole("heading", { name: "Who I work with" }).parentElement!;
     expect(people.textContent).toContain("signs off releases");
     expect(people.textContent).not.toContain("moves releases");
+    const rail = screen.getByRole("navigation", { name: "Pages" });
+    const listed = within(within(rail).getByRole("region", { name: "People" })).getAllByRole("button").map((button) => button.textContent);
+    expect(listed.some((name) => name?.includes("Haram Yoon"))).toBe(false);
+    expect(listed.some((name) => name?.includes("Me"))).toBe(true);
+    // The memory keeps the name as seen; search still finds it and shows it read as "me".
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search memory" }), { target: { value: "Haram" } });
+    const matches = await screen.findByRole("region", { name: "Matching memories" });
+    expect(within(matches).getByRole("button", { name: /^I moved the release/ })).toBeTruthy();
+  });
+
+  it("does not ask with an engine that cannot mark the person", async () => {
+    expect(decodeWiki({ pages: [] }).selfMarking).toBe(false);
+    expect(decodeWiki({ pages: [], self_marking: true }).selfMarking).toBe(true);
   });
 
   it("opens a matching record from a grouped result even without a person page", async () => {

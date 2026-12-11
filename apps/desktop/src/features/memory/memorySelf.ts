@@ -1,16 +1,10 @@
 import type { MemoryDocPoint, MemoryMe, MemoryWikiDoc, MemoryWikiPage } from "../screen-context/memoryWire";
+import type { RecordMatchGroup } from "./memoryRelatedRecords";
 
-/**
- * How the person's own page shows once they marked a person page as themselves (v0.1 comparison):
- * "page" keeps it as its own page beside About me, "merge" shows its memories inside About me,
- * and "rename" shows the person's names as "me" wherever they appear.
+/*
+ * Once the person marks a person page as themselves, their names read as "나" ("me") wherever
+ * memory shows them. The stored memory keeps the names as seen on screen; only the view changes.
  */
-export type SelfView = "page" | "merge" | "rename";
-
-export function selfViewFromLocation(search = typeof window === "undefined" ? "" : window.location.search): SelfView {
-  const value = new URLSearchParams(search).get("memorySelfView");
-  return value === "merge" || value === "rename" ? value : "page";
-}
 
 function escaped(value: string) {
   return value.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&");
@@ -41,21 +35,32 @@ export function withoutSelf(me: MemoryMe | null, titles: readonly string[]): Mem
   return { ...me, people: me.people.filter((point) => !namesAny(point.text, titles)) };
 }
 
-// Korean particles after a name, and what they become after "나".
+// Korean particles after a name, and what the name and particle become for "나".
 const KOREAN: readonly (readonly [string, string])[] = [
-  ["님이", "내가"], ["님은", "나는"], ["님의", "나의"], ["님께서", "내가"], ["님", "나"], ["이", "내가"], ["가", "내가"],
-  ["은", "나는"], ["는", "나는"], ["을", "나를"], ["를", "나를"], ["의", "나의"], ["과", "나와"], ["와", "나와"], ["에게", "나에게"], ["도", "나도"],
+  ["님께서", "내가"], ["님이", "내가"], ["님은", "나는"], ["님의", "나의"], ["님", "나"], ["에게", "나에게"], ["이", "내가"], ["가", "내가"],
+  ["은", "나는"], ["는", "나는"], ["을", "나를"], ["를", "나를"], ["의", "나의"], ["과", "나와"], ["와", "나와"], ["도", "나도"],
 ];
+const PARTICLES = KOREAN.map(([particle]) => particle).join("|");
+// Quoted text keeps the name as it was written, for instance a message someone else sent.
+const QUOTED = /(“[^”]*”|"[^"]*"|‘[^’]*’|「[^」]*」|『[^』]*』)/u;
 
-/** Shows the person's own names as "me" in remembered text; a link to their page goes with it. */
+function english(possessive: boolean, start: boolean) {
+  if (possessive) return start ? "My" : "my";
+  return start ? "I" : "me";
+}
+
+function replaceOutsideQuotes(text: string, title: string, label: string) {
+  // Stricter than finding a mention: a longer word such as "윤하람팀" is someone or something else.
+  const pattern = new RegExp("(?:\\[\\[)?(?<![\\p{L}\\p{N}_])" + escaped(title) + "(?:\\]\\])?('s|" + PARTICLES + ")?(?![\\p{L}\\p{N}_])", "giu");
+  return text.split(QUOTED).map((part, index) => index % 2 === 1 ? part : part.replace(pattern, (_: string, suffix: string | undefined, offset: number) => {
+    if (label !== "나") return english(suffix === "'s", !part.slice(0, offset).trim() || /[.!?]\s*$/.test(part.slice(0, offset)));
+    return KOREAN.find(([particle]) => particle === suffix)?.[1] ?? "나";
+  })).join("");
+}
+
+/** Remembered text with the person's own names read as "me". */
 export function asMe(text: string, titles: readonly string[], label: string) {
-  let result = text;
-  for (const title of titles) {
-    const particles = KOREAN.map(([particle]) => particle).join("|");
-    result = result.replace(new RegExp("(?:\\[\\[)?" + mention(title) + "(?:\\]\\])?(" + particles + ")?", "giu"), (_, particle?: string) =>
-      label === "나" ? KOREAN.find(([from]) => from === particle)?.[1] ?? "나" : label);
-  }
-  return result;
+  return titles.reduce((result, title) => replaceOutsideQuotes(result, title, label), text);
 }
 
 function pointAsMe(point: MemoryDocPoint, titles: readonly string[], label: string): MemoryDocPoint {
@@ -83,5 +88,14 @@ export function meAsMe(me: MemoryMe | null, titles: readonly string[], label: st
   if (!me || titles.length === 0) return me;
   const point = (item: MemoryDocPoint) => pointAsMe(item, titles, label);
   return { ...me, role: me.role.map(point), owns: me.owns.map(point), people: me.people.map(point) };
+}
+
+/** Search runs on the names as remembered; its results show as the pages read. */
+export function shownMatches(groups: readonly RecordMatchGroup[], pages: readonly MemoryWikiPage[]): RecordMatchGroup[] {
+  const byId = new Map(pages.map((page) => [page.id, page]));
+  return groups.map((group) => ({ ...group, records: group.records.map(({ page, line }) => {
+    const shown = byId.get(page.id) ?? page;
+    return { page: shown, line: shown.lines.find((item) => item.id === line.id) ?? line };
+  }) }));
 }
 

@@ -228,7 +228,7 @@ export function PageDetail({ page, pages, links, headingId, openLineId, onToggle
   return (
     <div ref={documentRef} className="work-memory-doc">
       <div className="work-memory-titlebar">
-        <h2 id={headingId} className="work-memory-title">{page.title}{page.isSelf && page.title !== copy.self.label ? <span className="work-memory-self-tag">{copy.self.tag}</span> : null}</h2>
+        <h2 id={headingId} className="work-memory-title">{page.title}</h2>
         <MoreMenu label={copy.more} items={menu} />
       </div>
       <p className="work-memory-meta">{copy.kinds[page.kind] + " · " + copy.updated(time(page.updatedAt))}</p>

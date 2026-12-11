@@ -606,7 +606,7 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
         if (memoryPrefs.enabled && screenStatus.paused) throw "memory_recording_required";
         // Memory on reads its pages through the engine, so it cannot read them without one.
         if (memoryPrefs.enabled && !engineInstalled()) throw "memory_unavailable";
-        value = { pages: data.pages.map(pageView), notes: notesView(), now: nowView(), me: meView() };
+        value = { pages: data.pages.map(pageView), notes: notesView(), now: nowView(), me: meView(), self_marking: true };
         break;
       case "memory_wiki_note": {
         const page = data.pages.find((item) => item.id === args?.pageId);
