@@ -6,8 +6,8 @@ import { localizedCategoryLabel, localizedProductivityLabel } from "../localizat
 import { useCategoryChoices, useDeletedCategories, useProductivityChoices } from "../settings/categoryCustomizationStore";
 import { SOURCE_MENU_MARGIN, sourceMenuPlacement, type SourceMenuAnchor, type SourceMenuPlacement } from "./classificationSourceActions";
 
-/** Wide enough for the longest built-in category name and the scope note. */
-export const SOURCE_MENU_SUBMENU_WIDTH = 216;
+/** Wide enough for the category names, and for Focus · Neutral · Drift on one row in English. */
+export const SOURCE_MENU_SUBMENU_WIDTH = 232;
 /** How long the classification list stays while the pointer crosses a sibling on its way there. */
 const SUBMENU_CLOSE_DELAY_MS = 260;
 
@@ -274,7 +274,6 @@ export function ClassificationSourceMenu({
             style={{ width: SOURCE_MENU_SUBMENU_WIDTH, "--submenu-lift": `${submenuLift}px` } as CSSProperties}
           >
             <div className="classification-source-menu__group" role="group" aria-label={t("common.category")}>
-              <span className="classification-source-menu__group-label" aria-hidden="true">{t("common.category")}</span>
               {categories.map((category) => {
                 const current = category === currentCategory;
                 return (
@@ -296,27 +295,30 @@ export function ClassificationSourceMenu({
               })}
             </div>
             <div className="classification-source-menu__separator" role="separator" />
-            <div className="classification-source-menu__group" role="group" aria-label={t("common.productivity")}>
+            {/* Three choices fit one row of chips, which keeps the list short; long
+                or renamed levels wrap to a second row instead of being cut. */}
+            <div className="classification-source-menu__group classification-source-menu__group--chips" role="group" aria-label={t("common.productivity")}>
               <span className="classification-source-menu__group-label" aria-hidden="true">{t("common.productivity")}</span>
-              {productivityChoices.map((productivity) => {
-                const current = productivity === currentProductivity;
-                return (
-                  <button
-                    key={productivity}
-                    type="button"
-                    role="menuitemradio"
-                    tabIndex={-1}
-                    aria-checked={current}
-                    disabled={current}
-                    onPointerMove={followPointer}
-                    onClick={() => onChange({ kind: "productivity", productivity })}
-                  >
-                    <i className="classification-source-menu__dot" style={{ background: PRODUCTIVITY_COLORS[productivity] }} aria-hidden="true" />
-                    <span className="classification-source-menu__label">{localizedProductivityLabel(productivity, t)}</span>
-                    {current ? <CheckGlyph /> : null}
-                  </button>
-                );
-              })}
+              <div className="classification-source-menu__chips">
+                {productivityChoices.map((productivity) => {
+                  const current = productivity === currentProductivity;
+                  return (
+                    <button
+                      key={productivity}
+                      type="button"
+                      role="menuitemradio"
+                      tabIndex={-1}
+                      aria-checked={current}
+                      disabled={current}
+                      onPointerMove={followPointer}
+                      onClick={() => onChange({ kind: "productivity", productivity })}
+                    >
+                      <i className="classification-source-menu__dot" style={{ background: PRODUCTIVITY_COLORS[productivity] }} aria-hidden="true" />
+                      <span className="classification-source-menu__label">{localizedProductivityLabel(productivity, t)}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             {scope ? <p className="classification-source-menu__scope">{scope}</p> : null}
           </div>

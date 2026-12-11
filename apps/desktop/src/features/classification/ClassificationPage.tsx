@@ -366,7 +366,8 @@ export function ClassificationPage({
     const values = {
       target,
       count: count.toLocaleString(localeForDisplayLanguage(effectiveLanguage)),
-      duration: formatLocalizedCompactDurationFromSeconds(menuRulePreview.matchedSeconds, effectiveLanguage),
+      // "5h 4m" stays on one line when the note wraps.
+      duration: formatLocalizedCompactDurationFromSeconds(menuRulePreview.matchedSeconds, effectiveLanguage).replace(/ /gu, "\u00a0"),
     };
     return t(count === 0 ? "classification.correction.surfaceScopeNone" : count === 1 ? "classification.correction.surfaceScopeOne" : "classification.correction.surfaceScopeCount", values);
   })();

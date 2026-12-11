@@ -198,6 +198,43 @@
   gap: 2px;
 }
 
+/* Categories are a scannable column, a step tighter than the top menu so the
+   whole list stays well inside the window. */
+.classification-source-menu__group:not(.classification-source-menu__group--chips) > button {
+  padding-top: 0.32rem;
+  padding-bottom: 0.32rem;
+}
+
+.classification-source-menu__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 2px 2px;
+}
+
+.classification-source-menu .classification-source-menu__chips > button {
+  flex: 1 1 auto;
+  justify-content: center;
+  width: auto;
+  gap: 0.3rem;
+  padding: 0.34rem 0.4rem;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.classification-source-menu .classification-source-menu__chips > button .classification-source-menu__label {
+  flex: 0 1 auto;
+}
+
+/* The current productivity reads as chosen, not as unavailable; weight stays
+   the same so the chips keep their widths. */
+.classification-source-menu .classification-source-menu__chips > button[aria-checked="true"] {
+  background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, var(--line));
+  color: var(--text);
+  /* It is disabled only because choosing it again would change nothing. */
+  opacity: 1;
+}
+
 /* Category above, productivity below: the same pair the pencil editor offers. */
 .classification-source-menu__group-label {
   padding: 4px 0.6rem 2px;
