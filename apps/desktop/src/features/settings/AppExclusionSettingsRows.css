@@ -38,6 +38,16 @@
   padding: 0;
 }
 
+/* Same height as a chip; keeps the row's size while the list loads. */
+.excluded-apps-chip-placeholder {
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+  border-radius: 8px;
+  display: block;
+  /* A chip's 1.75rem plus its 1px top and bottom border. */
+  height: calc(1.75rem + 2px);
+  width: 7.5rem;
+}
+
 .excluded-apps-chips > li {
   display: flex;
   max-width: 100%;
