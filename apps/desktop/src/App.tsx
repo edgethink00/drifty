@@ -11711,6 +11711,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Keep the date, chart, activity lane and summary as one committed picture.
   // The request date still drives fetching and the live navigation controls.
   const hoursDownDayPending = yourDayRowsEnabled && isDayBreakdownLoading;
+  // Week does the same: moving to a week whose records are not read yet keeps
+  // the week on screen instead of drawing an empty one ("0m focused", "No
+  // recorded activity") until they arrive. A failed read lets it go, so the
+  // error shows on the week the user asked for.
+  const weekNavigationPending = dashPeriod === "Week" && hasLoadedOnce && weekRefreshStatus === "loading"
+    && dashboardWeekCompactHistoryLoad === null
+    && !(historySegmentsLoadedRange !== null && compactHistoryRangeContains(historySegmentsLoadedRange, dashboardWeekHistoryRange));
+  const dashboardPresentationPending = hoursDownDayPending || weekNavigationPending;
   const dayPresentation = useDayNavigationSnapshot({
     label: dashboardDateLabel,
     props: {
@@ -11736,14 +11744,20 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       selectedDayLabel,
       totalSeconds: stickyTotalSeconds,
       phoneTimeBlocks,
+      weekRows,
+      weekCalendarEvents,
+      weekProjectAssignments: dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.assignments : undefined,
+      weekProjectWindowAssignments: dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.windowAssignments : undefined,
     },
-  }, hoursDownDayPending, JSON.stringify([user?.id, deviceTimelineFilter, startOfDayMinutes, dashPeriod, yourDayRowsEnabled, Boolean(dashboardReplay)]));
+  }, dashboardPresentationPending, JSON.stringify([user?.id, deviceTimelineFilter, startOfDayMinutes, dashPeriod, yourDayRowsEnabled, Boolean(dashboardReplay)]));
 
+  // The held picture keeps its own block names; the new range's labels are not read yet.
+  const presentedActivityBlockLabels = useStickyDuringLoad(activityBlockLabels, dayPresentation.holding);
   const dashboardDateNavigator = (
     <DateNavigator
       ariaLabel={dashPeriod === "Today" ? localization.t("dashboard.today.dateSelector") : localization.t("dashboard.week.dateSelector")}
       label={dayPresentation.value.label}
-      pendingLabel={hoursDownDayPending && !error ? `${localization.t("dashboard.loadingAria")} · ${dashboardDateLabel}` : undefined}
+      pendingLabel={dayPresentation.holding && !error ? `${localization.t("dashboard.loadingAria")} · ${dashboardDateLabel}` : undefined}
       todayLabel={localization.t("common.today")}
       todayActionLabel={localization.effectiveLanguage !== "en"
         ? localization.t(dashPeriod === "Today" ? "dashboard.today.goToday" : "dashboard.week.goCurrent")
@@ -12700,7 +12714,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
         {/* Dashboard */}
         {activeTab === "dashboard" ? (
-          <ActivityLabelsContext.Provider value={activityBlockLabels}>
+          <ActivityLabelsContext.Provider value={presentedActivityBlockLabels}>
           <TeamBlockExclusionContext.Provider value={teamHoursEnabled && Boolean(user) && teamExclusionOffered}>
           <ActivityDeleteStyleContext.Provider value={activityDeleteStyle}>
           <ScreenEvidenceContext.Provider value={screenContextClient.isDesktop() ? screenContextClient : null}>
@@ -12720,8 +12734,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             deviceLabelById={remoteDeviceLabelById}
             deviceTimelineFilter={deviceTimelineFilter}
             onDeviceTimelineFilterChange={setDeviceTimelineFilter}
-            weekProjectAssignments={dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.assignments : undefined}
-            weekProjectWindowAssignments={dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.windowAssignments : undefined}
             focusDriftSection={focusDriftSection}
             yourDayRows={yourDayRowsEnabled}
             historyClassificationOptions={historyClassificationOptions}
@@ -12735,11 +12747,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             onRecordingRecovery={handleRecordingRecovery}
             onOpenStorageSettings={chromeRecordingHealth.kind === "storageFull"
               ? openTrackerStorageSettings : () => { setSettingsSection("privacy"); navigateToTab("settings"); }}
-            weekCalendarEvents={weekCalendarEvents}
             googleCalendarWeekEvents={googleCalendarWeek.events}
             googleCalendarWeekStatus={googleCalendarWeek.status}
             weekRefreshStatus={weekRefreshStatus}
-            weekRows={weekRows}
             weekCurrentCalendarDay={isDashboardDemoReplayActive && dashPeriod === "Week" ? effectiveTodayDayForWeekModel : null}
             weekCurrentMinuteOfDay={isDashboardDemoReplayActive && dashPeriod === "Week" ? effectiveCurrentMinuteOfDay : null}
             onDismissDashboardAiRecovery={handleDismissDashboardAiRecovery}
