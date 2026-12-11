@@ -124,16 +124,18 @@ const trackerClientInvokeCommandLiterals: readonly TrackerClientCommand[] = [
 ];
 
 describe("database availability boundary", () => {
-  it("gives a rejected read exactly one retry and leaves unrelated errors alone", async () => {
+  it("gives a database readiness failure at most two retries and leaves unrelated errors alone", async () => {
     vi.useFakeTimers();
     try {
       const unavailable = new TrackerInvokeError("tracker_get_project_window_assignments", "tracker_database_unavailable");
       const unexpected = new TrackerInvokeError("tracker_get_project_window_assignments", "database is locked");
       const read = vi.fn<() => Promise<unknown>>().mockRejectedValue(unavailable);
       const rejection = expect(retryTrackerDatabaseRead(read, () => true)).rejects.toBe(unavailable);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(read).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(45_000);
       await rejection;
-      expect(read).toHaveBeenCalledTimes(2);
+      expect(read).toHaveBeenCalledTimes(3);
 
       read.mockClear().mockRejectedValue(unexpected);
       await expect(retryTrackerDatabaseRead(read, () => true)).rejects.toBe(unexpected);
