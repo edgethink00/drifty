@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { shiftIsoDate } from "@drifty/domain";
 import { ActionLabel } from "../../components/ActionLabel";
 import { DayWeekToggle } from "../../components/DayWeekToggle";
