@@ -815,13 +815,15 @@ export function ChatPage({ client: providedClient, now = () => new Date(), proje
     // The preview Chat bridge owns a separate synthetic ledger. Its query ids
     // must come from that ledger, not the dashboard's sample project ids.
     projects: client.kind === "preview" ? taskAvailability?.projects : JSON.parse(projectsKey) as Array<{ id: string; name: string }>,
-    now: taskNow, availability: taskAvailability, memory: memoryTaskAvailable,
+    now: taskNow, availability: taskAvailability, memory: memoryTaskAvailable === true,
   }), [lang, projectKey, projectsKey, taskNow, taskAvailability, client.kind, memoryTaskAvailable]);
   const taskDay = localDay(taskNow);
   const toolsUnavailable = status !== null && !status.toolsAvailable;
   // The tasks need only the local summary. Waiting for the agent CLI checks as
   // well added their seconds to the summary's and pushed the composer up late.
-  const recommendationsReady = taskAvailability !== undefined || toolsUnavailable;
+  // The memory task leads the list, so its first answer is awaited too (briefly)
+  // instead of pushing every task along when it arrives.
+  const recommendationsReady = (taskAvailability !== undefined || toolsUnavailable) && memoryTaskAvailable !== undefined;
   // Tasks remembered from an earlier visit appear at once; late ones fade in.
   const [revealTasksLater] = useState(() => !recommendationsReady);
   const busy = Boolean(running);
