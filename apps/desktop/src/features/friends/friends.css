@@ -257,6 +257,10 @@ button.fr-row__main:focus-visible { outline: 2px solid var(--focus-ring); outlin
 .fr-handle-field:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .fr-handle-field.is-mine { color: var(--text); font-weight: 500; }
 .fr-hint { margin: 6px 0 0; color: var(--text-soft); font-size: var(--text-xs); }
+.fr-sent { gap: 4px; }
+.fr-sentlist { display: grid; margin: 0; padding: 0; list-style: none; }
+.fr-sentlist li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; color: var(--text-muted); font-size: var(--text-sm); }
+.fr-sentlist li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-dialog__switch { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); color: var(--text-soft); font-size: var(--text-sm); }
 .fr-linkrow .app-btn { flex: none; gap: 6px; }
 .fr-points { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); line-height: 1.45; }

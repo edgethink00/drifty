@@ -1,172 +1,54 @@
-/* Friends tab layouts under review (2026-12-11, FriendsLayouts.tsx): board,
-   cards and duel. One accent, the person's own focus; friends stay neutral.
-   Built on the leaderboard's card, row and thin-bar tokens. */
+/* Friends tab cut to what it needs (owner, 2026-12-11; FriendsLayouts.tsx):
+   people with one number each beside friend news. One accent, the person's
+   own row; everything else is the neutral ramp. */
 
-.frx-subline { display: flex; flex-wrap: wrap; align-items: baseline; margin: calc(var(--space-1) * -1) 0 var(--space-1); color: var(--text-soft); font-size: var(--text-sm); }
-.frx-subline span + span::before { margin: 0 8px; color: var(--text-faint); content: "·"; }
-.frx-subline .is-lead { color: var(--text); font-weight: 500; }
-.frx-privacy { display: flex; align-items: center; gap: 6px; margin: var(--space-1) 0 0; color: var(--text-soft); font-size: var(--text-xs); }
-.frx-privacy svg { flex: none; }
-.frx-quiet { margin: 0; color: var(--text-soft); font-size: var(--text-sm); line-height: 1.5; }
-.frx-col { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+.frx-min { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 1fr); align-items: start; gap: var(--space-3); min-width: 0; }
+.frx-quiet { margin: 0; color: var(--text-soft); font-size: var(--text-sm); }
+
+/* ---------- People ---------- */
+.frx-people { display: grid; gap: 2px; margin: 0 -8px; padding: 0; list-style: none; }
+.frx-person { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 2rem; align-items: center; column-gap: 12px; min-height: 48px; padding: 0 0 0 10px; border-radius: var(--radius-sm); }
+.frx-person.is-self { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+.frx-person__name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.frx-person__name strong { min-width: 0; overflow: hidden; font-size: var(--text-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.frx-streak { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--text-soft); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.frx-streak svg { width: 12px; height: 12px; }
+.frx-person__time { font-size: var(--text-sm); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.frx-person__menu { display: grid; place-items: center; opacity: 0; transition: opacity var(--transition-fast); }
+.frx-person:hover .frx-person__menu,
+.frx-person:focus-within .frx-person__menu { opacity: 1; }
+
+/* ---------- News ---------- */
+.frx-newslist { display: grid; gap: 2px; margin: 0 -8px; padding: 0; list-style: none; }
+.frx-news__item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 48px; padding: 4px 8px; border-radius: var(--radius-sm); }
+.frx-news__text { display: grid; gap: 1px; min-width: 0; }
+.frx-news__text strong { font-size: var(--text-sm); font-weight: 500; line-height: 1.35; }
+.frx-news__text small { color: var(--text-soft); font-size: var(--text-2xs); }
+.frx-news .fr-kudo { height: 1.5rem; padding: 0 7px; font-size: var(--text-xs); }
+/* Reactions stay neutral; the accent belongs to the person's own row. */
+.frx-news .fr-kudo.is-on { border-color: color-mix(in srgb, var(--line-strong) 80%, transparent); background: color-mix(in srgb, var(--bg-2) 70%, var(--surface)); color: var(--text); }
 .frx-avatar--mark { color: var(--text-soft); }
 .frx-avatar--mark svg { width: 12px; height: 12px; }
 
-/* ---------- Request ---------- */
-.frx-request { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 10px 14px; }
-.frx-request__text { display: grid; gap: 2px; min-width: 0; }
-.frx-request__text strong { font-size: var(--text-sm); font-weight: 500; }
-.frx-request__text small { overflow: hidden; color: var(--text-soft); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
-.frx-request__text .fr-error { margin: 0; }
+/* ---------- Incoming request ---------- */
+.frx-request { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 12px 8px 14px; }
+.frx-request p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; margin: 0; font-size: var(--text-sm); }
+.frx-request p strong { font-weight: 500; }
+.frx-request p span { color: var(--text-soft); font-size: var(--text-xs); }
+.frx-request p .fr-error { margin: 0; color: var(--warn); }
 .frx-request__actions { display: flex; gap: var(--space-2); }
 
-/* ---------- Board ---------- */
-.frx-board { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: var(--space-3); min-width: 0; }
-.frx-rows { display: grid; gap: 2px; margin: 4px -8px 0; padding: 0; list-style: none; }
-.frx-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 2rem; align-items: center; border-radius: var(--radius-sm); }
-.frx-row__main { display: grid; grid-template-columns: 2ch minmax(0, 1.15fr) minmax(3rem, 1fr) 5.6rem; align-items: center; column-gap: var(--space-3); width: 100%; min-height: 44px; padding: 0 4px 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; text-align: left; }
-button.frx-row__main { cursor: pointer; transition: background var(--transition-fast); }
-button.frx-row__main:hover { background: color-mix(in srgb, var(--bg-2) 60%, transparent); }
-button.frx-row__main:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.frx-row.is-selected { background: color-mix(in srgb, var(--bg-2) 80%, transparent); }
-.frx-row.is-self { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
-.frx-row__rank { color: var(--text-soft); font-family: var(--font-mono); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
-.frx-row__who { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.frx-row__who strong { min-width: 0; overflow: hidden; font-size: var(--text-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.frx-tag { flex: none; padding: 1px 7px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-strong); font-size: var(--text-2xs); font-weight: 500; }
-:root[data-theme="dark"] .frx-tag { color: var(--accent); }
-.frx-streakbadge { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--text-soft); font-size: var(--text-2xs); font-variant-numeric: tabular-nums; }
-.frx-streakbadge svg { width: 12px; height: 12px; }
-.frx-row__bar { display: block; height: 4px; overflow: hidden; border-radius: 2px; /* token-exempt: thin bar end */ background: color-mix(in srgb, var(--text) 7%, transparent); }
-.frx-row__bar > span { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--text) 26%, transparent); }
-.frx-row.is-self .frx-row__bar > span { background: var(--productivity-focus); }
-.frx-row__time { font-size: var(--text-sm); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.frx-row__menu { display: grid; place-items: center; opacity: 0; transition: opacity var(--transition-fast); }
-.frx-row:hover .frx-row__menu,
-.frx-row:focus-within .frx-row__menu,
-.frx-row.is-selected .frx-row__menu { opacity: 1; }
-.frx-rank__foot { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-
-.frx-pending h3 { margin: 0 0 4px; }
-.frx-count { margin-left: 2px; color: var(--text-faint); font-family: var(--font-mono); }
-.frx-pending ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.frx-pending li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 32px; }
-.frx-pending__name { overflow: hidden; color: var(--text-muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
-.frx-pending.is-boxed { padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: var(--radius-md); }
-
-.frx-inviteline { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; width: calc(100% + 16px); margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; text-align: left; cursor: pointer; transition: background var(--transition-fast); }
-.frx-inviteline .fr-avatar { grid-row: 1 / span 2; }
-.frx-inviteline strong { color: var(--text-muted); font-size: var(--text-sm); font-weight: 500; }
-.frx-inviteline small { color: var(--text-soft); font-size: var(--text-2xs); }
-.frx-inviteline:hover { background: color-mix(in srgb, var(--bg-2) 60%, transparent); }
-.frx-inviteline:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-
-/* ---------- Me against one friend ---------- */
-.frx-duelcard { display: grid; gap: 14px; }
-.frx-duelcard .fr-cardhead { margin-bottom: 0; }
-.frx-vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
-.frx-vs__side { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.frx-vs__side.is-friend { justify-content: flex-end; text-align: right; }
-.frx-vs__side span { display: grid; min-width: 0; }
-.frx-vs__side small { overflow: hidden; color: var(--text-soft); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
-.frx-vs__side b { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.frx-vs__gap { margin: 0; color: var(--text-muted); font-size: var(--text-sm); text-align: center; }
-/* Beside the ranking the card is narrow: both totals on one line, the gap under them. */
-.frx-duelcard--md .frx-vs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 10px; }
-.frx-duelcard--md .frx-vs__gap { grid-column: 1 / -1; grid-row: 2; color: var(--text); font-weight: 500; }
-
-
-
-.frx-streakline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--text-sm); }
-.frx-streakline svg { flex: none; color: color-mix(in srgb, var(--productivity-focus) 85%, var(--text)); }
-.frx-streakline b { font-weight: 600; }
-.frx-streakline span { color: var(--text-soft); }
-/* A streak that ends tonight reads in body ink behind one small warning dot. */
-.frx-streakline.is-risk span { color: var(--text); font-weight: 500; }
-.frx-streakline.is-risk span::before { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--warn); vertical-align: 0.15em; content: ""; }
-
-/* ---------- News ---------- */
-.frx-newslist { display: grid; gap: 2px; margin: 2px -8px 0; padding: 0; list-style: none; }
-.frx-newsrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border-radius: var(--radius-sm); }
-.frx-newsrow.is-bare { grid-template-columns: minmax(0, 1fr) auto; min-height: 0; padding: 0; }
-.frx-newsrow:not(.is-bare):hover,
-.frx-newsrow:not(.is-bare):focus-within { background: color-mix(in srgb, var(--bg-2) 55%, transparent); }
-.frx-newsrow__text { display: grid; min-width: 0; }
-.frx-newsrow__text strong { overflow: hidden; font-size: var(--text-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.frx-newsrow__text small { overflow: hidden; color: var(--text-soft); font-size: var(--text-2xs); text-overflow: ellipsis; white-space: nowrap; }
-.frx-newsrow .fr-kudo { height: 1.5rem; padding: 0 7px; font-size: var(--text-xs); }
-.frx-digest { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; padding: 6px 6px 6px 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bg-2) 60%, transparent); font-size: var(--text-sm); }
-.frx-digest__kudos { display: inline-flex; flex: none; gap: 8px; }
-.frx-digest__kudos b { margin-left: 2px; font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
-.frx-digest__text { flex: 1; min-width: 0; color: var(--text-muted); }
-.frx-digest .fr-iconbtn { width: 1.5rem; height: 1.5rem; }
-
-/* ---------- People rows (rows, desk) ---------- */
-.frx-rowsview { display: grid; gap: var(--space-3); min-width: 0; }
-.frx-people { display: grid; margin: 4px -8px 0; padding: 0; list-style: none; }
-.frx-person { border-radius: var(--radius-sm); }
-.frx-person + .frx-person { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
-.frx-person__line { display: grid; grid-template-columns: minmax(0, 1fr) 2rem; align-items: center; }
-.frx-person__main { display: grid; grid-template-columns: 2ch minmax(11rem, 1.5fr) minmax(3rem, 1fr) 6.25rem 5.5rem; align-items: center; column-gap: var(--space-3); width: 100%; min-height: 52px; padding: 0 4px 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; text-align: left; }
-.frx-person.is-self { background: color-mix(in srgb, var(--accent-soft) 50%, transparent); }
-.frx-person.is-self .frx-row__bar > span { background: var(--productivity-focus); }
-.frx-person__who { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.frx-person__name { display: grid; min-width: 0; }
-.frx-person__name > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.frx-person__name strong { min-width: 0; overflow: hidden; font-size: var(--text-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.frx-person__name small { display: inline-flex; align-items: center; gap: 3px; overflow: hidden; color: var(--text-soft); font-size: var(--text-2xs); text-overflow: ellipsis; white-space: nowrap; }
-.frx-person__name small svg { flex: none; width: 11px; height: 11px; color: color-mix(in srgb, var(--productivity-focus) 85%, var(--text)); }
-.frx-person__time { font-size: var(--text-sm); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.frx-person__diff { color: var(--text-soft); font-size: var(--text-xs); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.frx-person .frx-row__menu { opacity: 0; transition: opacity var(--transition-fast); }
-.frx-person:hover .frx-row__menu,
-.frx-person:focus-within .frx-row__menu { opacity: 1; }
-.frx-person__name small .frx-risk { color: var(--text); font-weight: 500; }
-.frx-person__name small .frx-risk::before { display: inline-block; width: 5px; height: 5px; margin: 0 5px 0 4px; border-radius: 50%; background: var(--warn); vertical-align: 0.15em; content: ""; }
-
-/* ---------- Desk ---------- */
-.frx-desk { display: grid; gap: var(--space-3); min-width: 0; }
-.frx-desk__toolbar { margin-top: calc(var(--space-1) * -1); }
-.frx-desk__body { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 1fr); align-items: start; gap: var(--space-3); }
-/* Beside the rail the list keeps the name, the total and the gap; the bar would crowd the streak note. */
-.frx-desk .frx-person__main { grid-template-columns: 2ch minmax(0, 1fr) 6.25rem 5.5rem; }
-.frx-desk .frx-person .frx-row__bar { display: none; }
-.frx-news.is-rail .frx-newsrow { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "avatar text" ". react"; row-gap: 4px; }
-.frx-news.is-rail .frx-newsrow > :first-child { grid-area: avatar; align-self: start; margin-top: 2px; }
-.frx-news.is-rail .frx-newsrow__text { grid-area: text; }
-.frx-news.is-rail .frx-newsrow__text strong { white-space: normal; }
-.frx-news.is-rail .frx-newsrow > :last-child { grid-area: react; justify-self: start; }
-.frx-news.is-rail .frx-digest { align-items: flex-start; }
-.frx-pendingpanel { display: grid; gap: var(--space-4); padding-top: 4px; }
-.frx-pendingpanel__none { padding: 12px 2px; }
-.frx-received { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.frx-request.is-bare { padding: 8px 0; }
-
-
 /* ---------- No friends yet ---------- */
-.frx-emptyview { display: grid; gap: var(--space-3); }
-.frx-empty { display: grid; justify-items: center; gap: 10px; padding: 48px 24px; text-align: center; }
-.frx-empty__icon { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: color-mix(in srgb, var(--accent-soft) 80%, var(--surface)); color: var(--accent-strong); }
-:root[data-theme="dark"] .frx-empty__icon { color: var(--accent); }
-.frx-empty strong { font-size: var(--text-xl); font-weight: 600; }
-.frx-empty p { max-width: 32rem; margin: 0 0 6px; color: var(--text-soft); font-size: var(--text-sm); line-height: 1.6; }
-.frx-empty__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.frx-empty { display: grid; justify-items: center; gap: 8px; padding: 56px 24px; text-align: center; }
+.frx-empty strong { font-size: var(--text-lg); font-weight: 600; }
+.frx-empty p { margin: 0 0 8px; color: var(--text-soft); font-size: var(--text-sm); }
+.frx-empty__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
 
 @container friends (max-width: 46rem) {
-  .frx-board,
-  .frx-desk__body { grid-template-columns: minmax(0, 1fr); }
-  .frx-vs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .frx-vs__gap { grid-column: 1 / -1; grid-row: 2; }
-  .frx-person__main { grid-template-columns: 2ch minmax(0, 1fr) 6rem; }
-  .frx-person .frx-row__bar,
-  .frx-person__diff { display: none; }
-  .frx-request { grid-template-columns: auto minmax(0, 1fr); }
-  .frx-request__actions { grid-column: 2; }
+  .frx-min { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .frx-row__menu,
-  button.frx-row__main,
-  .frx-inviteline { transition: none; }
+  .frx-person__menu { transition: none; }
 }
 

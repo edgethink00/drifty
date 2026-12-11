@@ -350,30 +350,20 @@ describe("FriendsPage", () => {
       { id: "out1", direction: "outgoing" as const, displayName: "@doyun", handle: "doyun", avatarUrl: null, createdAt: null, source: "handle" as const },
     ];
 
-    it("rows: one number per person for the chosen period, without the seven days", () => {
-      renderPage({ layout: "rows" });
+    it("desk: one number per person beside the news; an incoming request is one line, sent ones wait in the add dialog", () => {
+      renderPage({ layout: "desk", controller: controller({ requests }) });
       const list = document.querySelector(".frx-people");
       if (!(list instanceof HTMLElement)) throw new Error("no list");
       expect(within(list).getAllByRole("listitem")).toHaveLength(4);
       expect(screen.queryByRole("img")).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Today" }));
-      expect(screen.getByText("Focus today")).toBeTruthy();
-    });
-
-    it("desk: requests wait under the Pending tab", () => {
-      renderPage({ layout: "desk", controller: controller({ requests }) });
-      expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
-      fireEvent.click(screen.getByRole("tab", { name: /Pending 2/u }));
       expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Cancel the request to @doyun" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Cancel the request to @doyun" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
+      expect(within(screen.getByRole("dialog", { name: "Add friend" })).getByRole("button", { name: "Cancel the request to @doyun" })).toBeTruthy();
     });
 
-    it("board: a row picks the friend compared, and no friends shows one empty state", () => {
-      renderPage({ layout: "board" });
-      fireEvent.click(screen.getByRole("button", { name: /Junho/u, pressed: false }));
-      expect(screen.getByRole("heading", { name: "You and Junho" })).toBeTruthy();
-      cleanup();
-      renderPage({ layout: "board", controller: controller({ friends: [] }) });
+    it("desk: no friends shows one empty state", () => {
+      renderPage({ layout: "desk", controller: controller({ friends: [] }) });
       expect(screen.getByText("No friends yet")).toBeTruthy();
     });
   });

@@ -34,7 +34,7 @@ export function buildFriendLinkUrl(code: string): string {
  * Layouts of the whole Friends tab under review (2026-12-11; preview
  * `&layout=…`, see FriendsLayouts): current is today's page.
  */
-export const FRIENDS_LAYOUTS = ["current", "board", "rows", "desk"] as const;
+export const FRIENDS_LAYOUTS = ["current", "desk"] as const;
 export type FriendsLayout = (typeof FRIENDS_LAYOUTS)[number];
 
 export function readFriendsLayout(search: string = typeof window === "undefined" ? "" : window.location.search): FriendsLayout {

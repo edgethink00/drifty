@@ -13,7 +13,7 @@ import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import type { CommunityFocusPercentileModel } from "../companion/communityFocusPercentile";
 import { useLocalization } from "../localization/LocalizationContext";
 import { MutualLine, PendingLinkCard, sourceLine } from "./FriendsAddFlowParts";
-import { FriendsLayoutBody, FriendsPrivacyFoot, FriendsSubline, RequestStrip } from "./FriendsLayouts";
+import { FriendsLayoutBody, RequestStrip } from "./FriendsLayouts";
 import { Avatar, formatSignedDuration, gapText, newsDetail, newsTitle, newsWhen, pendingRowLabel, ReactionControl, ReactionTotals, RowMenu, StandardLine } from "./FriendsShared";
 import type { FriendsAddFlow, FriendsLayout } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
@@ -139,13 +139,6 @@ export function FriendsPage(props: FriendsPageProps) {
   const outgoing = controller.requests.filter((request) => request.direction === "outgoing");
   const muted = useMemo(() => new Set(controller.friends.filter((entry) => entry.mutesNews).map((entry) => entry.id)), [controller.friends]);
   const digest = useMemo(() => friendReactionDigest(controller.news, props.reactionsSeenAt, muted), [controller.news, muted, props.reactionsSeenAt]);
-  const standard = {
-    period,
-    selfSeconds: selfStanding?.totalSeconds ?? 0,
-    usualWeekSeconds: props.usualWeekSeconds,
-    communityModel: period === "day" ? props.communityModels.daily : props.communityModels.weekly,
-  };
-
   const respond = (request: FriendRequest) => async (accept: boolean) => {
     const result = await controller.respondRequest(request.id, accept);
     if (result.kind !== "done") return false;
@@ -210,8 +203,6 @@ export function FriendsPage(props: FriendsPageProps) {
         ) : null}
       </header>
 
-      {ready && layout !== "current" ? <FriendsSubline standings={standings} standard={standard} /> : null}
-
       {notice ? <FriendsNoticeCard key={notice.id} notice={notice} onDismiss={() => setNoticeState(null)} /> : null}
 
       {ready && controller.pendingLink ? (
@@ -228,9 +219,9 @@ export function FriendsPage(props: FriendsPageProps) {
         />
       ) : null}
 
-      {ready && layout !== "desk" ? incoming.map((request) => (layout === "current"
+      {ready ? incoming.map((request) => (layout === "current"
         ? <RequestCard key={request.id} request={request} flow={flow} onRespond={respond(request)} />
-        : <RequestStrip key={request.id} request={request} flow={flow} onRespond={respond(request)} />)) : null}
+        : <RequestStrip key={request.id} request={request} onRespond={respond(request)} />)) : null}
 
       {ready ? controller.suggestions.map((suggestion) => (
         <SuggestionCard
@@ -256,34 +247,21 @@ export function FriendsPage(props: FriendsPageProps) {
       <StatusBody status={controller.status} onRetry={controller.reload} onSignIn={props.onSignIn} />
 
       {ready && layout !== "current" && selfStanding ? (
-        <>
-          <FriendsLayoutBody
-            layout={layout}
-            flow={flow}
-            period={period}
-            windowEndDay={windowEndDay}
-            standings={standings}
-            self={selfStanding}
-            comparison={comparison}
-            onSelect={setSelectedId}
-            news={controller.news}
-            digest={digestClosed ? null : digest}
-            onCloseDigest={() => setDigestClosed(true)}
-            onReact={controller.react}
-            outgoing={outgoing}
-            onCancelRequest={controller.cancelRequest}
-            incoming={incoming}
-            onRespond={respond}
-            inviteDays={props.invite.durationDays}
-            showGift={props.invite.state !== "unavailable"}
-            onInvite={() => setDialog("invite")}
-            onAdd={() => setDialog("add")}
-            onHide={(entry) => void changePreference(entry, "hide")}
-            onMute={(entry) => void changePreference(entry, "mute")}
-            onRemove={setRemoveTarget}
-          />
-          <FriendsPrivacyFoot />
-        </>
+        <FriendsLayoutBody
+          layout={layout}
+          flow={flow}
+          windowEndDay={windowEndDay}
+          standings={standings}
+          news={controller.news}
+          onReact={controller.react}
+          inviteDays={props.invite.durationDays}
+          showGift={props.invite.state !== "unavailable"}
+          onInvite={() => setDialog("invite")}
+          onAdd={() => setDialog("add")}
+          onHide={(entry) => void changePreference(entry, "hide")}
+          onMute={(entry) => void changePreference(entry, "mute")}
+          onRemove={setRemoveTarget}
+        />
       ) : null}
 
       {ready && layout === "current" ? (
@@ -342,6 +320,8 @@ export function FriendsPage(props: FriendsPageProps) {
         {dialog === "add" ? (
           <AddFriendDialog
             flow={flow}
+            sent={layout === "current" ? null : outgoing}
+            onCancelSent={controller.cancelRequest}
             onAdd={controller.addFriend}
             onDone={finishAdd}
             onInvite={() => setDialog("invite")}
@@ -804,8 +784,11 @@ function Bold({ text }: { readonly text: string }): ReactNode {
   return <>{parts.map((part, index) => (index % 2 === 1 ? <strong key={index}>{part}</strong> : <Fragment key={index}>{part}</Fragment>))}</>;
 }
 
-function AddFriendDialog({ flow, onAdd, onDone, onInvite, onClose }: {
+function AddFriendDialog({ flow, sent, onCancelSent, onAdd, onDone, onInvite, onClose }: {
   readonly flow: FriendsAddFlow;
+  /** Requests the person sent; the layout under review lists them here instead of on the page. */
+  readonly sent: readonly FriendRequest[] | null;
+  readonly onCancelSent: (id: string) => Promise<boolean>;
   readonly onAdd: FriendsController["addFriend"];
   readonly onDone: (outcome: AddFriendOutcome) => void;
   readonly onInvite: () => void;
@@ -895,6 +878,7 @@ function AddFriendDialog({ flow, onAdd, onDone, onInvite, onClose }: {
             ? <p id={inputId + "-error"} className="fr-error" role="alert">{error}</p>
             : <p id={inputId + "-hint"} className="fr-hint">{t("friends.dialog.targetHint")}</p>}
         </form>
+        {sent && sent.length > 0 ? <SentRequests sent={sent} onCancel={onCancelSent} /> : null}
         <p className="fr-dialog__switch">
           <span>{flow === "c" ? copy("c.addSwitch") : t("friends.dialog.inviteInstead")}</span>
           <button type="button" className="fr-linkbtn fr-linkbtn--accent" onClick={onInvite}>
@@ -902,6 +886,40 @@ function AddFriendDialog({ flow, onAdd, onDone, onInvite, onClose }: {
           </button>
         </p>
       </section>
+    </div>
+  );
+}
+
+/** Requests the person sent and can still cancel, under the add field. */
+function SentRequests({ sent, onCancel }: { readonly sent: readonly FriendRequest[]; readonly onCancel: (id: string) => Promise<boolean> }) {
+  const { t } = useLocalization();
+  const copy = useFriendsFlowCopy();
+  const [busy, setBusy] = useState<string | null>(null);
+  return (
+    <div className="fr-dialog__block fr-sent">
+      <span className="fr-label">{copy("layout.sent")}</span>
+      <ul className="fr-sentlist">
+        {sent.map((request) => {
+          const label = pendingRowLabel(request);
+          return (
+            <li key={request.id}>
+              <span>{label}</span>
+              <button
+                type="button"
+                className="fr-linkbtn"
+                disabled={busy === request.id}
+                aria-label={t("friends.pending.cancelAria", { name: label })}
+                onClick={() => {
+                  setBusy(request.id);
+                  void onCancel(request.id).finally(() => setBusy(null));
+                }}
+              >
+                {t("friends.pending.cancel")}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
