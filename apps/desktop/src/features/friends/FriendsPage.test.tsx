@@ -44,17 +44,11 @@ function controller(overrides: Partial<FriendsController> = {}): FriendsControll
     requests: [],
     news: [],
     me: { handle: "ari", acceptsRequests: true },
-    handleChangeAvailableAt: null,
-    requestScope: "everyone",
     friendLink: null,
     pendingLink: null,
     previewSelf: null,
     reload: vi.fn(),
-    addByHandle: vi.fn(async () => ({ kind: "done" as const, status: "requested" as const, friendId: "hana", displayName: "Hana" })),
-    changeHandle: vi.fn(async () => ({ kind: "done" as const, status: "ok" as const, handle: "ari.k" })),
-    checkHandle: vi.fn(async () => ({ kind: "done" as const, status: "ok" as const, handle: "ari.k" })),
-    setAcceptsRequests: vi.fn(async () => true),
-    setRequestScope: vi.fn(async () => true),
+    addFriend: vi.fn(async () => ({ kind: "done" as const, status: "requested" as const, friendId: "r1", displayName: null, target: { kind: "handle" as const, handle: "hana" } })),
     regenerateFriendLink: vi.fn(async () => true),
     acceptPendingLink: vi.fn(async () => ({ kind: "done" as const, status: "added" as const, friendId: "ari", displayName: "Ari" })),
     dismissPendingLink: vi.fn(),
@@ -136,55 +130,50 @@ describe("FriendsPage", () => {
     expect(screen.getByText("Friends see only each other's daily focus totals. Apps and sites stay private.")).toBeTruthy();
   });
 
-  it("offers the invite link and adding by ID while there are no friends", () => {
+  it("offers the invite link and adding by ID or email while there are no friends", () => {
     renderPage({ controller: controller({ friends: [] }) });
     expect(screen.getByText("No friends yet")).toBeTruthy();
     expect(boardRows()).toEqual([expect.stringContaining("Ari (you)@ari"), expect.stringContaining("Invite a friend")]);
     fireEvent.click(screen.getByRole("button", { name: "Invite a friend" }));
     const invite = screen.getByRole("dialog", { name: "Invite a friend" });
     expect((within(invite).getByLabelText("Invite link") as HTMLInputElement).value).toBe(INVITE.url);
-    expect(invite.textContent).toContain("Friends already on Drifty add you by your ID @ari");
-    fireEvent.click(within(invite).getByRole("button", { name: "Add by ID" }));
+    expect(invite.textContent).toContain("Friends already on Drifty add you by your ID @ari or email");
+    fireEvent.click(within(invite).getByRole("button", { name: "Add by ID or email" }));
     expect(screen.getByRole("dialog", { name: "Add friend" })).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Invite a friend" })).toBeNull();
   });
 
-  it("sends a request by ID and explains an ID nobody has", async () => {
-    const addByHandle = vi.fn()
-      .mockResolvedValueOnce({ kind: "done", status: "not_found", friendId: null, displayName: null })
-      .mockResolvedValueOnce({ kind: "done", status: "requested", friendId: "r1", displayName: "Hana" });
-    renderPage({ controller: controller({ addByHandle }) });
-    fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
-    const input = screen.getByLabelText("Friend's ID");
-    fireEvent.change(input, { target: { value: "@Nobody" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
-    expect(await screen.findByText("No one has the ID @nobody.")).toBeTruthy();
-    fireEvent.change(input, { target: { value: "hana" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(addByHandle).toHaveBeenLastCalledWith("hana");
-    expect(screen.getByRole("status").textContent).toBe("Request sent to Hana. They join your list once they accept.");
-  });
-
-  it("shows my ID to copy, changes it, and turns requests by ID off", async () => {
-    const changeHandle = vi.fn()
-      .mockResolvedValueOnce({ kind: "done", status: "taken", handle: null })
-      .mockResolvedValueOnce({ kind: "done", status: "ok", handle: "ari.k" });
-    const setAcceptsRequests = vi.fn(async () => true);
-    renderPage({ controller: controller({ changeHandle, setAcceptsRequests }) });
+  it("sends a request by ID or email and names what was typed, not who it reached", async () => {
+    const addFriend = vi.fn()
+      .mockResolvedValueOnce({ kind: "done", status: "not_found", friendId: null, displayName: null, target: { kind: "handle", handle: "nobody" } })
+      .mockResolvedValueOnce({ kind: "done", status: "requested", friendId: "r1", displayName: null, target: { kind: "handle", handle: "hana" } })
+      .mockResolvedValueOnce({ kind: "done", status: "requested", friendId: "r2", displayName: null, target: { kind: "email", email: "jun@example.com" } });
+    renderPage({ controller: controller({ addFriend }) });
     fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
     const dialog = screen.getByRole("dialog", { name: "Add friend" });
-    expect(within(dialog).getByText("@ari")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
-    const field = within(dialog).getByLabelText("New ID");
-    fireEvent.change(field, { target: { value: "minji" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(await within(dialog).findByText("@minji is already taken.")).toBeTruthy();
-    fireEvent.change(field, { target: { value: "Ari.K" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(await within(dialog).findByText("Your ID is now @ari.k.")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Let people send friend requests to my ID/ }));
-    await waitFor(() => expect(setAcceptsRequests).toHaveBeenCalledWith(false));
+    expect(within(dialog).queryByText("Your ID")).toBeNull();
+    const input = within(dialog).getByLabelText("Friend's ID or email");
+    fireEvent.change(input, { target: { value: "@Nobody" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send request" }));
+    expect(await screen.findByText("No one has the ID @nobody.")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "hana" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(addFriend).toHaveBeenLastCalledWith("hana");
+    expect(screen.getByRole("status").textContent).toBe("Friend request sent to @hana");
+    fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
+    fireEvent.change(screen.getByLabelText("Friend's ID or email"), { target: { value: "Jun@Example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Friend request sent to jun@example.com"));
+  });
+
+  it("checks the typed ID or email before sending", async () => {
+    const addFriend = vi.fn(async () => ({ kind: "invalid" as const }));
+    renderPage({ controller: controller({ addFriend }) });
+    fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
+    fireEvent.change(screen.getByLabelText("Friend's ID or email"), { target: { value: "a@b" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    expect(await screen.findByText(/Enter an ID \(3–20 lowercase letters/u)).toBeTruthy();
   });
 
   it("answers an incoming request and lists an outgoing one until it is accepted or cancelled", async () => {
@@ -194,16 +183,18 @@ describe("FriendsPage", () => {
       controller: controller({
         requests: [
           { id: "in1", direction: "incoming", displayName: "Hana", handle: "hana", avatarUrl: null, createdAt: null },
-          { id: "out1", direction: "outgoing", displayName: "Doyun", handle: "doyun", avatarUrl: null, createdAt: null },
+          { id: "out1", direction: "outgoing", displayName: "@doyun", handle: "doyun", avatarUrl: null, createdAt: null, source: "handle" },
+          { id: "out2", direction: "outgoing", displayName: "jun@example.com", handle: null, avatarUrl: null, createdAt: null, source: "email" },
         ],
         respondRequest,
         cancelRequest,
       }),
     });
     expect(screen.getByText("Hana sent you a friend request")).toBeTruthy();
-    expect(boardRows()).toContainEqual(expect.stringContaining("@doyun · Request sent · waiting for them to accept"));
+    expect(boardRows()).toContainEqual(expect.stringContaining("@doyunRequest sent · waiting for them to accept"));
+    expect(boardRows()).toContainEqual(expect.stringContaining("jun@example.comRequest sent · waiting for them to accept"));
     expect(screen.getByText("@hana")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel the request to Doyun" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel the request to @doyun" }));
     await waitFor(() => expect(cancelRequest).toHaveBeenCalledWith("out1"));
     fireEvent.click(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(respondRequest).toHaveBeenCalledWith("in1", true));
@@ -294,18 +285,6 @@ describe("FriendsPage", () => {
   });
 
   describe("add flows under review", () => {
-    it("says an automatic ID came from the sign-in email until it is changed", async () => {
-      const changeHandle = vi.fn(async () => ({ kind: "done" as const, status: "ok" as const, handle: "ari.k" }));
-      renderPage({ controller: controller({ me: { handle: "ari.shin_1", acceptsRequests: true, automatic: true }, changeHandle }) });
-      fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
-      expect(within(screen.getByRole("dialog")).getByText("@ari.shin_1")).toBeTruthy();
-      expect(screen.getByText("Made from your sign-in email before the @. Friends see it, so change it if you like.")).toBeTruthy();
-      cleanup();
-      renderPage({ controller: controller({ me: { handle: "ari.k", acceptsRequests: true, automatic: false } }) });
-      fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
-      expect(screen.queryByText("Made from your sign-in email before the @. Friends see it, so change it if you like.")).toBeNull();
-    });
-
     it("C: a friend link that opened the app becomes a friendship with one press", async () => {
       const acceptPendingLink = vi.fn(async () => ({ kind: "done" as const, status: "added" as const, friendId: "link-ari", displayName: "Ari" }));
       renderPage({
@@ -332,16 +311,9 @@ describe("FriendsPage", () => {
       expect(dismissPendingLink).toHaveBeenCalled();
     });
 
-    it("C: without an ID the add dialog offers to make one, and the invite is the friend link", async () => {
-      const changeHandle = vi.fn(async () => ({ kind: "done" as const, status: "ok" as const, handle: "ari.shin" }));
-      renderPage({ controller: controller({ addFlow: "c", me: null, changeHandle, friendLink: { code: "7K2PQ9", url: "https://drifty.so/f/7K2PQ9" } }) });
-      fireEvent.click(screen.getByRole("button", { name: "Add by ID" }));
-      expect(screen.getByText("No ID yet")).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: "Create ID" }));
-      fireEvent.change(screen.getByLabelText("New ID"), { target: { value: "Ari.Shin" } });
-      fireEvent.submit(screen.getByLabelText("New ID").closest("form") as HTMLFormElement);
-      await waitFor(() => expect(changeHandle).toHaveBeenCalledWith("Ari.Shin"));
-      fireEvent.click(screen.getByRole("button", { name: "Send friend link" }));
+    it("C: the invite is the friend link, with a way to make a new one", () => {
+      renderPage({ controller: controller({ addFlow: "c", friendLink: { code: "7K2PQ9", url: "https://drifty.so/f/7K2PQ9" } }) });
+      fireEvent.click(screen.getByRole("button", { name: "Invite" }));
       expect((screen.getByLabelText("Your friend link") as HTMLInputElement).value).toBe("https://drifty.so/f/7K2PQ9");
       expect(screen.getByRole("button", { name: "Make a new link" })).toBeTruthy();
     });
@@ -360,31 +332,13 @@ describe("FriendsPage", () => {
       expect(screen.getAllByText("No mutual friends. Make sure you know them before accepting.")).toHaveLength(1);
     });
 
-    it("B: asks for an ID the first time Friends opens without one", () => {
-      renderPage({ controller: controller({ addFlow: "b", me: null, friends: [] }) });
-      expect(screen.getByRole("dialog", { name: "Choose the ID friends will see" })).toBeTruthy();
-    });
-
-    it("D and E: IDs read as name#tag, and E never shows an address for friends", () => {
+    it("shows that a request came by email", () => {
       renderPage({
         controller: controller({
-          addFlow: "d",
-          me: { handle: "Ari#2048", acceptsRequests: true },
-          requests: [{ id: "r1", direction: "incoming", displayName: "Hana", handle: "Hana#7310", avatarUrl: null, createdAt: null, source: "tag" }],
+          requests: [{ id: "r1", direction: "incoming", displayName: "Mina", handle: "mina", avatarUrl: null, createdAt: null, source: "email" }],
         }),
       });
-      expect(screen.getByText("Hana#7310 · Sent to your name#tag")).toBeTruthy();
-      expect(screen.getByText("Ari#2048")).toBeTruthy();
-      cleanup();
-      renderPage({
-        controller: controller({
-          addFlow: "e",
-          me: { handle: "ari@example.com", acceptsRequests: true },
-          requests: [{ id: "r1", direction: "incoming", displayName: "Hana", handle: null, avatarUrl: null, createdAt: null, source: "email" }],
-        }),
-      });
-      expect(screen.getByText("Sent to your email")).toBeTruthy();
-      expect(screen.queryByText("ari@example.com")).toBeNull();
+      expect(screen.getByText("@mina · Sent to your email")).toBeTruthy();
     });
   });
 });

@@ -285,3 +285,31 @@ export function normalizeFriendHandle(input: string): string | null {
   return /^[a-z0-9][a-z0-9._]{1,18}[a-z0-9]$/u.test(handle) && !handle.includes("..") ? handle : null;
 }
 
+const FRIEND_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+
+/** An email as the server matches it: trimmed and lower case; null when it cannot be one. */
+export function normalizeFriendEmail(input: string): string | null {
+  const email = input.trim().replace(/\uFF20/gu, "@").toLowerCase();
+  return email.length <= 320 && FRIEND_EMAIL_PATTERN.test(email) ? email : null;
+}
+
+/**
+ * What Add friend was given: an ID (with or without a leading @) or an
+ * email. An @ after the first character makes it an email.
+ */
+export type FriendTarget = { readonly kind: "handle"; readonly handle: string } | { readonly kind: "email"; readonly email: string };
+export function parseFriendTarget(input: string): FriendTarget | null {
+  const trimmed = input.trim().replace(/\uFF20/gu, "@");
+  if (trimmed.slice(1).includes("@")) {
+    const email = normalizeFriendEmail(trimmed);
+    return email ? { kind: "email", email } : null;
+  }
+  const handle = normalizeFriendHandle(trimmed);
+  return handle ? { kind: "handle", handle } : null;
+}
+
+/** How a sent request names its target: "@minji.k" or the email typed. */
+export function friendTargetLabel(target: FriendTarget): string {
+  return target.kind === "handle" ? "@" + target.handle : target.email;
+}
+

@@ -154,6 +154,7 @@ import { accessibilityClient } from "./lib/api/accessibilityClient";
 import type { HostPlatform } from "./lib/api/accessibilityClient";
 import { shouldUsePreviewData } from "./lib/api/previewData";
 import { readFriendsPreviewScenario } from "./features/friends/friendsPreview";
+import { readFriendsAddFlow } from "./features/friends/friendsAddFlow";
 import { useFriendsBackgroundSync } from "./features/friends/useFriendsBackgroundSync";
 import { FRIENDS_BETA_STORAGE_KEY, resolveInitialFriendsBetaEnabled } from "./features/settings/settingsStorage";
 import { setMainWindowThemeAppearance, setOnboardingWindowPresentation } from "./lib/api/windowChromeClient";
@@ -685,6 +686,9 @@ const LazyTeamsBetaSurface = lazy(async () => ({
 const LazyFriendsSurface = lazy(async () => ({
   default: (await import("./features/friends/FriendsSurface")).FriendsSurface,
 }));
+const LazyFriendIdSettings = lazy(async () => ({
+  default: (await import("./features/settings/FriendIdSettings")).FriendIdSettings,
+}));
 const LazyFeedbackModal = lazy(async () => ({
   default: (await import("./features/feedback/FeedbackModal")).FeedbackModal,
 }));
@@ -1034,6 +1038,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [friendsBetaEnabled, setFriendsBetaEnabled] = useState(resolveInitialFriendsBetaEnabled);
   // Browser-preview review data for Friends (?driftyPreview=1&friends=review); null in the app.
   const [friendsPreviewScenario] = useState(readFriendsPreviewScenario);
+  const [friendsAddFlow] = useState(readFriendsAddFlow);
   // Dev-mode team preview scenario; null shows live team data.
   const [teamPreviewScenario, setTeamPreviewScenario] = useState<TeamPreviewScenario | null>(resolveInitialTeamPreviewScenario);
   const [profileBetaEnabled, setProfileBetaEnabled] = useState(resolveInitialProfileBetaEnabled);
@@ -13154,6 +13159,16 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     loadFriendInvite={fetchFriendInvite}
                     authUserId={user?.id ?? null}
                     userEmail={user?.email ?? null}
+                    friendsSettings={canOpenFriendsBeta ? (
+                      <Suspense fallback={null}>
+                        <LazyFriendIdSettings
+                          isEnabled={canOpenFriendsBeta && isSupabaseConfigured && isCloudOnline}
+                          isSignedIn={isPolicySignedIn && hasRequiredAccountAuth}
+                          previewScenario={friendsPreviewScenario}
+                          addFlow={friendsAddFlow}
+                        />
+                      </Suspense>
+                    ) : null}
                     onDeleteAccount={() => setAccountDeletionModalOpen(true)}
                     onManageCloudBilling={handleManageCloudBilling}
                     onOpenAiSetup={openAiSetupSettings}

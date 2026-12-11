@@ -87,7 +87,7 @@ describe("friendsService requests, news and reactions", () => {
   });
 
   it("reads requests and news, keeping only the five reactions and who reacted on one's own news", () => {
-    expect(readRequestRow({ request_id: "r", direction: "incoming", display_name: "Hana" })).toEqual({ id: "r", direction: "incoming", displayName: "Hana", handle: null, avatarUrl: null, createdAt: null });
+    expect(readRequestRow({ request_id: "r", direction: "incoming", display_name: "Hana" })).toEqual({ id: "r", direction: "incoming", displayName: "Hana", handle: null, avatarUrl: null, createdAt: null, source: null });
     expect(readRequestRow({ request_id: "r", direction: "sideways", display_name: "Hana" })).toBeNull();
     const mine = readNewsRow({
       news_id: "n", friend_id: "ignored", is_mine: true, display_name: "Ari", kind: "focus_run", value: 96, detail: 7,

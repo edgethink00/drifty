@@ -1,5 +1,4 @@
 import { isSupabaseEnabled, supabase } from "../../lib/supabase/client";
-import type { FriendRequestSource } from "./friendsAddFlow";
 import type { FriendEntry, FriendNewsItem, FriendNewsKind, FriendReaction, FriendReactionCount, FriendReactor, FriendWeekDay } from "./friendsModel";
 import { FRIEND_NEWS_KINDS, FRIEND_WEEK_DAYS, friendWeekDays, isFriendReaction } from "./friendsModel";
 
@@ -23,27 +22,34 @@ export type FriendSuggestion = {
   readonly via?: "gift" | "link" | "email";
 };
 
+/** How a request reached the person: by ID, an invite code, an invite, or email. */
+export type FriendRequestSource = "handle" | "code" | "invite" | "email";
+
 export type FriendRequest = {
   /** The friendship id the request becomes once accepted. */
   readonly id: string;
   readonly direction: "incoming" | "outgoing";
+  /**
+   * The other person's name. An outgoing request by ID or email carries no
+   * name until it is accepted; it reads as the ID ("@minji.k") or the email.
+   */
   readonly displayName: string;
   /** The other person's ID, so a request from a familiar name can be checked. */
   readonly handle: string | null;
   readonly avatarUrl: string | null;
   readonly createdAt: string | null;
-  /** Review flows: how the request reached the person. */
   readonly source?: FriendRequestSource | null;
   /** Review flow B: names of friends both people share; [] warns about an unfamiliar request. */
   readonly mutualFriends?: readonly string[] | null;
 };
 
 /**
- * requested: waiting for the other person. added: a request the other way was
- * waiting, so you are friends now. not_found also covers an ID whose owner
- * turned off requests. rate_limited: 20 new requests a day.
+ * requested: waiting for the other person (for an email, also when no one
+ * uses Drifty with it). added: a request the other way was waiting, so you
+ * are friends now. not_found (IDs only) also covers an ID whose owner turned
+ * off requests. rate_limited: 20 new requests a day.
  */
-export type AddFriendStatus = "requested" | "already_requested" | "added" | "already_friends" | "own_handle" | "not_found" | "rate_limited";
+export type AddFriendStatus = "requested" | "already_requested" | "added" | "already_friends" | "own_handle" | "own_email" | "not_found" | "rate_limited";
 export type AddFriendResult =
   | { readonly kind: "done"; readonly status: AddFriendStatus; readonly friendId: string | null; readonly displayName: string | null }
   | { readonly kind: "failed"; readonly reason: "unavailable" | "sign_in_required" | "error" };
@@ -96,6 +102,7 @@ type RequestRow = {
   readonly handle?: unknown;
   readonly avatar_url?: unknown;
   readonly created_at?: unknown;
+  readonly source?: unknown;
 };
 
 type NewsRow = {
@@ -114,7 +121,8 @@ type NewsRow = {
   readonly reactors?: unknown;
 };
 
-const ADD_STATUSES: readonly AddFriendStatus[] = ["requested", "already_requested", "added", "already_friends", "own_handle", "not_found", "rate_limited"];
+const ADD_STATUSES: readonly AddFriendStatus[] = ["requested", "already_requested", "added", "already_friends", "own_handle", "own_email", "not_found", "rate_limited"];
+const REQUEST_SOURCES: readonly FriendRequestSource[] = ["handle", "code", "invite", "email"];
 const HANDLE_STATUSES: readonly SetFriendHandleStatus[] = ["ok", "taken", "invalid", "reserved"];
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/u;
 /** The physical limit the leaderboard also enforces: 24 hours plus a daylight-saving hour. */
@@ -194,10 +202,12 @@ export function readRequestRow(value: unknown): FriendRequest | null {
   if (!value || typeof value !== "object") return null;
   const row = value as RequestRow;
   const id = text(row.request_id);
-  const displayName = text(row.display_name);
+  const handle = text(row.handle);
+  const displayName = text(row.display_name) ?? (handle ? "@" + handle : null);
   const direction = row.direction === "incoming" || row.direction === "outgoing" ? row.direction : null;
   if (!id || !displayName || !direction) return null;
-  return { id, direction, displayName, handle: text(row.handle), avatarUrl: text(row.avatar_url), createdAt: text(row.created_at) };
+  const source = REQUEST_SOURCES.find((entry) => entry === row.source) ?? null;
+  return { id, direction, displayName, handle, avatarUrl: text(row.avatar_url), createdAt: text(row.created_at), source };
 }
 
 function readReactionCounts(value: unknown): FriendReactionCount[] {
@@ -332,7 +342,15 @@ export function addFriendByHandle(handle: string, client?: FriendsClient | null)
   return runAddRpc("add_friend_by_handle", { friend_handle: handle }, client);
 }
 
-/** The person's own ID, made from the name they show friends the first time. */
+/**
+ * Ask whoever signs in with an email (already normalized). The answer is
+ * "requested" whether or not anyone uses Drifty with it.
+ */
+export function addFriendByEmail(email: string, client?: FriendsClient | null): Promise<AddFriendResult> {
+  return runAddRpc("add_friend_by_email", { friend_email: email }, client);
+}
+
+/** The person's own ID, made from their sign-in email before "@" the first time. */
 export async function ensureFriendHandle(client?: FriendsClient | null): Promise<FriendsResult<FriendHandle>> {
   const resolved = resolveClient(client);
   if (!resolved) return { ok: false, reason: "unavailable" };

@@ -1,32 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DisplayLanguage } from "../localization/languageCatalog";
-import type { FriendRequestScope, FriendsAddFlow } from "./friendsAddFlow";
-import { buildFriendLinkUrl, FRIEND_HANDLE_CHANGE_DAYS, normalizeFriendEmail, parseFriendTag, sameFriendTag } from "./friendsAddFlow";
-import type { FriendEntry, FriendNewsItem, FriendReaction, FriendWeekDay } from "./friendsModel";
-import { applyFriendReaction, normalizeFriendHandle } from "./friendsModel";
+import type { FriendsAddFlow } from "./friendsAddFlow";
+import { buildFriendLinkUrl } from "./friendsAddFlow";
+import type { FriendEntry, FriendNewsItem, FriendReaction, FriendTarget, FriendWeekDay } from "./friendsModel";
+import { applyFriendReaction, parseFriendTarget } from "./friendsModel";
 import type { FriendsPreviewScenario } from "./friendsPreview";
 import {
   PREVIEW_NEXT_LINK_CODES,
-  PREVIEW_TAKEN_HANDLES,
+  PREVIEW_SELF_EMAIL,
   previewAriId,
   previewFriendLinkOwner,
   previewFriendsBoard,
+  previewHandleExists,
   previewNewFriend,
   previewSentRequest,
-  previewTagExists,
 } from "./friendsPreview";
 import type {
   AddFriendResult,
+  AddFriendStatus,
   FriendHandle,
   FriendPreferences,
   FriendRequest,
   FriendSuggestion,
   FriendsClient,
   RespondFriendResult,
-  SetFriendHandleResult,
 } from "./friendsService";
 import {
   acceptFriendSuggestion,
+  addFriendByEmail,
   addFriendByHandle,
   dismissFriendSuggestion,
   ensureFriendHandle,
@@ -38,9 +39,7 @@ import {
   reactToFriendNews,
   removeFriend,
   respondFriendRequest,
-  setFriendHandle,
   setFriendPreferences,
-  setFriendRequestsAllowed,
 } from "./friendsService";
 import { friendsLocalTimezone } from "./useFriendsBackgroundSync";
 
@@ -62,16 +61,8 @@ export type FriendsController = {
   readonly suggestions: readonly FriendSuggestion[];
   readonly requests: readonly FriendRequest[];
   readonly news: readonly FriendNewsItem[];
-  /**
-   * The person's own ID; null until it loads, when it could not be made, or
-   * (flows B and C) before the person chooses one. In flow E the account
-   * address stands in for it and is never shown to anyone else.
-   */
+  /** The person's own ID (changed in Settings › Account); null until it loads. */
   readonly me: FriendHandle | null;
-  /** B and C: when the ID may change again; null when it may change now. */
-  readonly handleChangeAvailableAt: string | null;
-  /** B: who may send requests to the ID. */
-  readonly requestScope: FriendRequestScope;
   /** C: the person's friend link. */
   readonly friendLink: { readonly code: string; readonly url: string } | null;
   /** C: the link the app was opened by, until it is accepted or set aside. */
@@ -79,12 +70,8 @@ export type FriendsController = {
   /** In the preview, the invented week that stands in for local records. */
   readonly previewSelf: { readonly displayName: string; readonly days: readonly FriendWeekDay[] } | null;
   readonly reload: () => void;
-  readonly addByHandle: (input: string) => Promise<AddFriendResult | { readonly kind: "invalid" }>;
-  readonly changeHandle: (input: string) => Promise<SetFriendHandleResult>;
-  /** B: whether an ID could be saved, without saving it. */
-  readonly checkHandle: (input: string) => Promise<SetFriendHandleResult>;
-  readonly setAcceptsRequests: (allowed: boolean) => Promise<boolean>;
-  readonly setRequestScope: (scope: FriendRequestScope) => Promise<boolean>;
+  /** Ask by ID or email; the result names what was typed. */
+  readonly addFriend: (input: string) => Promise<(AddFriendResult & { readonly target: FriendTarget }) | { readonly kind: "invalid" }>;
   readonly regenerateFriendLink: () => Promise<boolean>;
   readonly acceptPendingLink: () => Promise<AddFriendResult>;
   readonly dismissPendingLink: () => void;
@@ -133,8 +120,6 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
   const [requests, setRequests] = useState<readonly FriendRequest[]>(previewBoard?.requests ?? []);
   const [news, setNews] = useState<readonly FriendNewsItem[]>(previewBoard?.news ?? []);
   const [me, setMe] = useState<FriendHandle | null>(previewBoard?.me ?? null);
-  const [handleChangeAvailableAt, setHandleChangeAvailableAt] = useState<string | null>(null);
-  const [requestScope, setRequestScopeState] = useState<FriendRequestScope>("everyone");
   const [friendLinkCode, setFriendLinkCode] = useState<string | null>(previewBoard?.friendLinkCode ?? null);
   const linkTurn = useRef(0);
   const pendingLinkCode = options.pendingLinkCode ?? previewBoard?.pendingLinkCode ?? null;
@@ -150,7 +135,6 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     setNews(previewBoard.news);
     setMe(previewBoard.me);
     setFriendLinkCode(previewBoard.friendLinkCode);
-    setHandleChangeAvailableAt(null);
     setStatus("ready");
   }, [previewBoard]);
 
@@ -209,101 +193,36 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
-  const addByHandle = useCallback(async (input: string): Promise<AddFriendResult | { readonly kind: "invalid" }> => {
-    if (preview && addFlow === "d") {
-      const typed = parseFriendTag(input);
-      if (!typed) return { kind: "invalid" };
-      if (me && sameFriendTag(me.handle, input)) return { kind: "done", status: "own_handle", friendId: null, displayName: null };
-      const friend = friends.find((entry) => entry.handle && sameFriendTag(entry.handle, input));
-      if (friend) return { kind: "done", status: "already_friends", friendId: friend.id, displayName: friend.displayName };
-      if (!previewTagExists(input, language)) return { kind: "done", status: "not_found", friendId: null, displayName: null };
-      const sent = previewSentRequest(input, language, new Date(), "d");
-      const incoming = requests.find((entry) => entry.direction === "incoming" && entry.handle && sameFriendTag(entry.handle, input));
-      if (incoming) {
-        setRequests((current) => current.filter((entry) => entry.id !== incoming.id));
-        const added = previewNewFriend(incoming.id, incoming.displayName, incoming.handle, windowEndDay);
-        setFriends((current) => [...current, added]);
-        return { kind: "done", status: "added", friendId: added.id, displayName: added.displayName };
-      }
-      const already = requests.some((entry) => entry.id === sent.id);
-      if (!already) setRequests((current) => [sent, ...current]);
-      return { kind: "done", status: already ? "already_requested" : "requested", friendId: sent.id, displayName: sent.displayName };
-    }
-    if (preview && addFlow === "e") {
-      // Whether the address belongs to someone on Drifty stays private, so
-      // every valid address reads the same: sent.
-      const email = normalizeFriendEmail(input);
-      if (!email) return { kind: "invalid" };
-      if (me && me.handle === email) return { kind: "done", status: "own_handle", friendId: null, displayName: null };
-      const sent = previewSentRequest(email, language, new Date(), "e");
-      const already = requests.some((entry) => entry.id === sent.id);
-      if (!already) setRequests((current) => [sent, ...current]);
-      return { kind: "done", status: already ? "already_requested" : "requested", friendId: sent.id, displayName: email };
-    }
-    const handle = normalizeFriendHandle(input);
-    if (!handle) return { kind: "invalid" };
+  const addFriend = useCallback(async (input: string): Promise<(AddFriendResult & { readonly target: FriendTarget }) | { readonly kind: "invalid" }> => {
+    const target = parseFriendTarget(input);
+    if (!target) return { kind: "invalid" };
     if (preview) {
-      if (handle === me?.handle) return { kind: "done", status: "own_handle", friendId: null, displayName: null };
-      if (handle.startsWith("nobody")) return { kind: "done", status: "not_found", friendId: null, displayName: null };
-      const sent = previewSentRequest(handle, language, new Date(), addFlow);
-      const friend = friends.find((entry) => entry.handle === handle);
-      if (friend) return { kind: "done", status: "already_friends", friendId: friend.id, displayName: friend.displayName };
-      const incoming = requests.find((entry) => entry.handle === handle && entry.direction === "incoming");
-      if (incoming) {
-        setRequests((current) => current.filter((entry) => entry.id !== incoming.id));
-        const added = previewNewFriend(incoming.id, incoming.displayName, incoming.handle, windowEndDay);
-        setFriends((current) => [...current, added]);
-        return { kind: "done", status: "added", friendId: added.id, displayName: added.displayName };
+      const done = (status: AddFriendStatus, friendId: string | null = null, displayName: string | null = null) => ({ kind: "done" as const, status, friendId, displayName, target });
+      if (target.kind === "handle") {
+        if (target.handle === me?.handle) return done("own_handle");
+        if (!previewHandleExists(target.handle)) return done("not_found");
+        const friend = friends.find((entry) => entry.handle === target.handle);
+        if (friend) return done("already_friends", friend.id, friend.displayName);
+        const incoming = requests.find((entry) => entry.handle === target.handle && entry.direction === "incoming");
+        if (incoming) {
+          setRequests((current) => current.filter((entry) => entry.id !== incoming.id));
+          const added = previewNewFriend(incoming.id, incoming.displayName, incoming.handle, windowEndDay);
+          setFriends((current) => [...current, added]);
+          return done("added", added.id, added.displayName);
+        }
+      } else if (target.email === PREVIEW_SELF_EMAIL) {
+        return done("own_email");
       }
+      // Like the server: what was typed, and no name until it is accepted.
+      const sent = previewSentRequest(target);
       const already = requests.some((entry) => entry.id === sent.id);
       if (!already) setRequests((current) => [sent, ...current]);
-      return { kind: "done", status: already ? "already_requested" : "requested", friendId: sent.id, displayName: sent.displayName };
+      return done(already ? "already_requested" : "requested", sent.id);
     }
-    const result = await addFriendByHandle(handle, client);
+    const result = target.kind === "handle" ? await addFriendByHandle(target.handle, client) : await addFriendByEmail(target.email, client);
     if (result.kind === "done" && (result.status === "requested" || result.status === "added")) reload();
-    return result;
-  }, [addFlow, client, friends, language, me, preview, reload, requests, windowEndDay]);
-
-  const changeHandle = useCallback(async (input: string): Promise<SetFriendHandleResult> => {
-    const handle = normalizeFriendHandle(input);
-    if (!handle) return { kind: "done", status: "invalid", handle: null };
-    let result: SetFriendHandleResult;
-    if (preview) {
-      result = previewHandleCheck(handle);
-    } else {
-      result = await setFriendHandle(handle, client);
-    }
-    if (result.kind === "done" && result.status === "ok" && result.handle) {
-      const saved = result.handle;
-      // B and C: making the first ID is free; a change starts the 30 days.
-      if ((addFlow === "b" || addFlow === "c") && me) {
-        setHandleChangeAvailableAt(new Date(Date.now() + FRIEND_HANDLE_CHANGE_DAYS * 24 * 60 * 60 * 1000).toISOString());
-      }
-      setMe((current) => ({ handle: saved, acceptsRequests: current?.acceptsRequests ?? true, automatic: false }));
-    }
-    return result;
-  }, [addFlow, client, me, preview]);
-
-  const checkHandle = useCallback(async (input: string): Promise<SetFriendHandleResult> => {
-    const handle = normalizeFriendHandle(input);
-    if (!handle) return { kind: "done", status: "invalid", handle: null };
-    // The server reports a taken ID only on save; the preview answers at once.
-    return preview ? previewHandleCheck(handle) : { kind: "done", status: "ok", handle };
-  }, [preview]);
-
-  const setAcceptsRequests = useCallback(async (allowed: boolean): Promise<boolean> => {
-    const ok = preview ? true : await setFriendRequestsAllowed(allowed, client);
-    if (ok) setMe((current) => (current ? { ...current, acceptsRequests: allowed } : current));
-    return ok;
-  }, [client, preview]);
-
-  const setRequestScope = useCallback(async (scope: FriendRequestScope): Promise<boolean> => {
-    // B's three scopes exist only in the preview; the server knows on and off.
-    if (!preview) return setAcceptsRequests(scope !== "nobody");
-    setRequestScopeState(scope);
-    setMe((current) => (current ? { ...current, acceptsRequests: scope !== "nobody" } : current));
-    return true;
-  }, [preview, setAcceptsRequests]);
+    return { ...result, target };
+  }, [client, friends, me, preview, reload, requests, windowEndDay]);
 
   const regenerateFriendLink = useCallback(async (): Promise<boolean> => {
     if (!preview) return false;
@@ -317,11 +236,11 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     if (!pendingLinkCode || pendingLinkSetAside === pendingLinkCode) return null;
     if (!preview) return { code: pendingLinkCode, status: "unsupported", owner: null };
     if (pendingLinkCode === friendLinkCode) return { code: pendingLinkCode, status: "own", owner: null };
-    const owner = previewFriendLinkOwner(pendingLinkCode, addFlow);
+    const owner = previewFriendLinkOwner(pendingLinkCode);
     if (!owner) return { code: pendingLinkCode, status: "invalid", owner: null };
     const known = friends.some((entry) => entry.id === "preview-link-" + pendingLinkCode);
     return { code: pendingLinkCode, status: known ? "already_friends" : "ready", owner };
-  }, [addFlow, friendLinkCode, friends, pendingLinkCode, pendingLinkSetAside, preview]);
+  }, [friendLinkCode, friends, pendingLinkCode, pendingLinkSetAside, preview]);
 
   const dismissPendingLink = useCallback(() => {
     if (pendingLinkCode) setPendingLinkSetAside(pendingLinkCode);
@@ -344,7 +263,7 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
       const suggestion = suggestions.find((entry) => entry.id === id);
       setSuggestions((current) => current.filter((entry) => entry.id !== id));
       if (!suggestion) return { kind: "done", status: "not_found", friendId: null, displayName: null };
-      const added = previewNewFriend("preview-" + suggestion.id, suggestion.displayName, previewAriId(addFlow), windowEndDay);
+      const added = previewNewFriend("preview-" + suggestion.id, suggestion.displayName, previewAriId(), windowEndDay);
       setFriends((current) => [...current, added]);
       return { kind: "done", status: "added", friendId: added.id, displayName: added.displayName };
     }
@@ -354,7 +273,7 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
       if (result.status === "added") reload();
     }
     return result;
-  }, [addFlow, client, preview, reload, suggestions, windowEndDay]);
+  }, [client, preview, reload, suggestions, windowEndDay]);
 
   const dismissSuggestion = useCallback(async (id: string): Promise<boolean> => {
     const ok = preview ? true : await dismissFriendSuggestion(id, client);
@@ -431,17 +350,11 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     requests,
     news,
     me,
-    handleChangeAvailableAt,
-    requestScope,
     friendLink: friendLinkCode ? { code: friendLinkCode, url: buildFriendLinkUrl(friendLinkCode) } : null,
     pendingLink,
     previewSelf: previewBoard ? { displayName: previewBoard.selfName, days: previewBoard.selfDays } : null,
     reload,
-    addByHandle,
-    changeHandle,
-    checkHandle,
-    setAcceptsRequests,
-    setRequestScope,
+    addFriend,
     regenerateFriendLink,
     acceptPendingLink,
     dismissPendingLink,
@@ -453,9 +366,4 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     setPreferences,
     react,
   };
-}
-
-function previewHandleCheck(handle: string): SetFriendHandleResult {
-  if (handle.startsWith("drifty") || handle === "admin") return { kind: "done", status: "reserved", handle: null };
-  return PREVIEW_TAKEN_HANDLES.includes(handle) ? { kind: "done", status: "taken", handle: null } : { kind: "done", status: "ok", handle };
 }

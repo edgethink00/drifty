@@ -95,24 +95,21 @@ describe("useFriendsController", () => {
     expect(view.result.current.friends[0]?.mutesNews).toBe(true);
   });
 
-  it("loads the person's ID, asks by a typed ID, and keeps a changed ID", async () => {
+  it("loads the person's ID and asks by a typed ID or email", async () => {
     const { client, rpc } = fakeClient([minjiRow], {
       ensure_friend_handle: [{ handle: "ari", accepts_requests: true }],
-      add_friend_by_handle: [{ status: "requested", friend_id: "r1", display_name: "Hana" }],
-      set_friend_handle: [{ status: "ok", handle: "ari.k" }],
+      add_friend_by_handle: [{ status: "requested", friend_id: "r1", display_name: null }],
+      add_friend_by_email: [{ status: "requested", friend_id: "r2", display_name: null }],
     });
     const view = renderHook(() => useFriendsController(options(client)));
     await waitFor(() => expect(view.result.current.me).toEqual({ handle: "ari", acceptsRequests: true, automatic: false }));
     await act(async () => {
-      expect(await view.result.current.addByHandle("x")).toEqual({ kind: "invalid" });
-      expect(await view.result.current.addByHandle("  @Hana ")).toMatchObject({ kind: "done", status: "requested" });
+      expect(await view.result.current.addFriend("x")).toEqual({ kind: "invalid" });
+      expect(await view.result.current.addFriend("  @Hana ")).toMatchObject({ kind: "done", status: "requested", target: { kind: "handle", handle: "hana" } });
+      expect(await view.result.current.addFriend("Jun@Example.com")).toMatchObject({ kind: "done", status: "requested", target: { kind: "email", email: "jun@example.com" } });
     });
     expect(rpc).toHaveBeenCalledWith("add_friend_by_handle", { friend_handle: "hana" });
-    await act(async () => {
-      await view.result.current.changeHandle("@Ari.K");
-    });
-    expect(rpc).toHaveBeenCalledWith("set_friend_handle", { new_handle: "ari.k" });
-    expect(view.result.current.me?.handle).toBe("ari.k");
+    expect(rpc).toHaveBeenCalledWith("add_friend_by_email", { friend_email: "jun@example.com" });
   });
 
 

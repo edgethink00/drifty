@@ -12,19 +12,8 @@ import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import type { CommunityFocusPercentileModel } from "../companion/communityFocusPercentile";
 import { estimateCommunityFocusPercentile } from "../companion/communityFocusPercentile";
 import { useLocalization } from "../localization/LocalizationContext";
-import {
-  AvailabilityLine,
-  CreateIdField,
-  HandleChangeNote,
-  MutualLine,
-  PendingLinkCard,
-  RequestScopeField,
-  sourceLine,
-  useHandleAvailability,
-} from "./FriendsAddFlowParts";
+import { MutualLine, PendingLinkCard, sourceLine } from "./FriendsAddFlowParts";
 import type { FriendsAddFlow } from "./friendsAddFlow";
-import { friendIdLabel } from "./friendsAddFlow";
-import type { FriendsFlowCopy } from "./friendsAddFlowCopy";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
 import {
   BellIcon,
@@ -36,7 +25,6 @@ import {
   EyeOffIcon,
   FlameIcon,
   GiftIcon,
-  HashIcon,
   LinkIcon,
   MailIcon,
   PlusIcon,
@@ -56,8 +44,8 @@ import {
   friendTodaySeconds,
   friendWeekDays,
   friendWeekTotal,
+  friendTargetLabel,
   isFriendWeekStale,
-  normalizeFriendHandle,
   rankFriends,
 } from "./friendsModel";
 import type { FriendHandle, FriendRequest } from "./friendsService";
@@ -106,18 +94,18 @@ export function FriendsPage(props: FriendsPageProps) {
   const self = useMemo(() => ({
     id: "self",
     displayName: props.self.displayName,
-    handle: friendIdLabel(flow, controller.me?.handle),
+    handle: controller.me ? "@" + controller.me.handle : null,
     avatarUrl: props.self.avatarUrl,
     days: props.self.days,
     isSelf: true,
     updatedAt: null,
-  }), [controller.me?.handle, flow, props.self]);
+  }), [controller.me, props.self]);
   const standings = useMemo(
     () => rankFriends(self, controller.friends, windowEndDay, locale, period),
     [controller.friends, locale, period, self, windowEndDay],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"add" | "invite" | "setup" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "invite" | null>(null);
   const [removeTarget, setRemoveTarget] = useState<FriendStanding | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [digestClosed, setDigestClosed] = useState(false);
@@ -131,13 +119,6 @@ export function FriendsPage(props: FriendsPageProps) {
   const outgoing = controller.requests.filter((request) => request.direction === "outgoing");
   const muted = useMemo(() => new Set(controller.friends.filter((entry) => entry.mutesNews).map((entry) => entry.id)), [controller.friends]);
   const digest = useMemo(() => friendReactionDigest(controller.news, props.reactionsSeenAt, muted), [controller.news, muted, props.reactionsSeenAt]);
-  // B asks for an ID the first time Friends opens without one.
-  const askedForId = useRef(false);
-  useEffect(() => {
-    if (flow !== "b" || !ready || controller.me || askedForId.current) return;
-    askedForId.current = true;
-    setDialog("setup");
-  }, [controller.me, flow, ready]);
 
   useEffect(() => {
     if (!notice) return;
@@ -168,7 +149,7 @@ export function FriendsPage(props: FriendsPageProps) {
               <>
                 <button type="button" className="app-btn app-btn--secondary app-btn--header-action fr-add" onClick={() => setDialog("add")}>
                   <UserPlusIcon />
-                  {copy("c.headerAddById")}
+                  {t("friends.invite.addById")}
                 </button>
                 <button type="button" className="app-btn app-btn--primary app-btn--header-action fr-add" onClick={() => setDialog("invite")}>
                   <LinkIcon />
@@ -221,9 +202,7 @@ export function FriendsPage(props: FriendsPageProps) {
       {ready ? controller.suggestions.map((suggestion) => (
         <SuggestionCard
           key={suggestion.id}
-          title={suggestion.via === "link" ? copy("c.suggestTitle", { name: suggestion.displayName })
-            : suggestion.via === "email" ? copy("e.suggestTitle", { name: suggestion.displayName })
-              : t("friends.suggestion.title", { name: suggestion.displayName })}
+          title={suggestion.via === "link" ? copy("c.suggestTitle", { name: suggestion.displayName }) : t("friends.suggestion.title", { name: suggestion.displayName })}
           name={suggestion.displayName}
           avatarUrl={suggestion.avatarUrl}
           onAccept={async () => {
@@ -256,7 +235,6 @@ export function FriendsPage(props: FriendsPageProps) {
                   <FriendRow
                     key={entry.id}
                     entry={entry}
-                    flow={flow}
                     period={period}
                     scaleSeconds={maxDaySeconds(standings)}
                     selected={!entry.isSelf && entry.id === comparison?.id}
@@ -267,7 +245,7 @@ export function FriendsPage(props: FriendsPageProps) {
                   />
                 ))}
                 {outgoing.map((request) => (
-                  <PendingRow key={request.id} request={request} flow={flow} onCancel={() => controller.cancelRequest(request.id)} />
+                  <PendingRow key={request.id} request={request} onCancel={() => controller.cancelRequest(request.id)} />
                 ))}
                 <InviteRow flow={flow} durationDays={props.invite.durationDays} showGift={props.invite.state !== "unavailable"} onInvite={() => setDialog("invite")} />
               </ol>
@@ -300,20 +278,13 @@ export function FriendsPage(props: FriendsPageProps) {
         {dialog === "add" ? (
           <AddFriendDialog
             flow={flow}
-            me={controller.me}
-            handleChangeAvailableAt={controller.handleChangeAvailableAt}
-            requestScope={controller.requestScope}
-            onAdd={controller.addByHandle}
-            onChangeHandle={controller.changeHandle}
-            onSetAcceptsRequests={controller.setAcceptsRequests}
-            onSetRequestScope={controller.setRequestScope}
+            onAdd={controller.addFriend}
             onDone={(message, friendId) => {
               setDialog(null);
               setNotice(message);
               if (friendId) setSelectedId(friendId);
             }}
             onInvite={() => setDialog("invite")}
-            onSetUp={() => setDialog("setup")}
             onClose={() => setDialog(null)}
           />
         ) : null}
@@ -330,24 +301,9 @@ export function FriendsPage(props: FriendsPageProps) {
           />
         ) : dialog === "invite" ? (
           <InviteDialog
-            flow={flow}
             invite={props.invite}
             me={controller.me}
             onAddById={() => setDialog("add")}
-            onClose={() => setDialog(null)}
-          />
-        ) : null}
-      </ModalPresence>
-      <ModalPresence>
-        {dialog === "setup" ? (
-          <HandleSetupDialog
-            suggestion={suggestHandle(props.self.displayName)}
-            onCheck={controller.checkHandle}
-            onSave={controller.changeHandle}
-            onDone={(handle) => {
-              setDialog(null);
-              setNotice(t("friends.dialog.idSaved", { handle }));
-            }}
             onClose={() => setDialog(null)}
           />
         ) : null}
@@ -423,9 +379,8 @@ function Avatar({ name, src, size = 28, self = false }: { readonly name: string;
   return <span className={"fr-avatar" + (self ? " is-self" : "")} style={style} aria-hidden="true">{Array.from(name.trim())[0]?.toUpperCase() ?? "?"}</span>;
 }
 
-function FriendRow({ entry, flow, period, scaleSeconds, selected, onSelect, onHide, onMute, onRemove }: {
+function FriendRow({ entry, period, scaleSeconds, selected, onSelect, onHide, onMute, onRemove }: {
   readonly entry: FriendStanding;
-  readonly flow: FriendsAddFlow;
   readonly period: FriendsPeriod;
   readonly scaleSeconds: number;
   readonly selected: boolean;
@@ -478,27 +433,31 @@ function FriendRow({ entry, flow, period, scaleSeconds, selected, onSelect, onHi
         <button type="button" className="fr-row__main" aria-pressed={selected} onClick={onSelect}>{cells}</button>
       )}
       {entry.isSelf ? <span className="fr-row__menu-slot" /> : (
-        <RowMenu name={entry.displayName} idLabel={friendIdLabel(flow, entry.handle)} hidden={entry.hidesMyFocus === true} muted={entry.mutesNews === true} onHide={onHide} onMute={onMute} onRemove={onRemove} />
+        <RowMenu name={entry.displayName} idLabel={entry.handle ? "@" + entry.handle : null} hidden={entry.hidesMyFocus === true} muted={entry.mutesNews === true} onHide={onHide} onMute={onMute} onRemove={onRemove} />
       )}
     </li>
   );
 }
 
-function PendingRow({ request, flow, onCancel }: { readonly request: FriendRequest; readonly flow: FriendsAddFlow; readonly onCancel: () => Promise<boolean> }) {
+/**
+ * A request the person sent, named by what they typed (the ID or the email)
+ * until it is accepted; a request from an invite code keeps the owner's name.
+ */
+function PendingRow({ request, onCancel }: { readonly request: FriendRequest; readonly onCancel: () => Promise<boolean> }) {
   const { t } = useLocalization();
-  const copy = useFriendsFlowCopy();
   const [busy, setBusy] = useState(false);
-  const idLabel = friendIdLabel(flow, request.handle);
-  const status = flow === "e" ? copy("e.pending") : t("friends.pending.sent");
+  const byEmail = request.source === "email";
+  const label = byEmail ? request.displayName : request.handle && request.source === "handle" ? "@" + request.handle : request.displayName;
+  const idNote = !byEmail && request.source !== "handle" && request.handle ? "@" + request.handle + " · " : "";
   return (
     <li className="fr-row is-pending">
       <div className="fr-row__main">
         <span className="fr-row__rank" />
         <span className="fr-row__who">
-          {flow === "e" && !request.handle ? <span className="fr-avatar fr-avatar--add" aria-hidden="true"><MailIcon /></span> : <Avatar name={request.displayName} src={request.avatarUrl} />}
+          {byEmail ? <span className="fr-avatar fr-avatar--add" aria-hidden="true"><MailIcon /></span> : <Avatar name={request.handle ?? request.displayName} src={request.avatarUrl} />}
           <span className="fr-row__name">
-            <strong>{request.displayName}</strong>
-            <small>{(idLabel ? idLabel + " · " : "") + status}</small>
+            <strong>{label}</strong>
+            <small>{idNote + t("friends.pending.sent")}</small>
           </span>
         </span>
         <span className="fr-row__pending-action">
@@ -506,7 +465,7 @@ function PendingRow({ request, flow, onCancel }: { readonly request: FriendReque
             type="button"
             className="fr-linkbtn"
             disabled={busy}
-            aria-label={t("friends.pending.cancelAria", { name: request.displayName })}
+            aria-label={t("friends.pending.cancelAria", { name: label })}
             onClick={() => {
               setBusy(true);
               void onCancel().finally(() => setBusy(false));
@@ -852,20 +811,16 @@ function DigestCard({ counts, names, onClose }: { readonly counts: readonly Frie
 function EmptyCard({ flow, durationDays, onInvite, onAddById }: { readonly flow: FriendsAddFlow; readonly durationDays: number; readonly onInvite: () => void; readonly onAddById: () => void }) {
   const { t } = useLocalization();
   const copy = useFriendsFlowCopy();
-  // A and C lead with the link; B, D and E lead with what the friend is known by.
-  const linkFirst = flow === "a" || flow === "c";
-  const body = flow === "a" ? t("friends.empty.body", { days: durationDays }) : copy((flow + ".emptyBody") as "c.emptyBody", { days: durationDays });
-  const linkLabel = flow === "c" ? copy("c.emptyPrimary") : flow === "a" ? t("friends.invite.row") : copy("emptySecondaryLink");
-  const addLabel = flow === "d" ? copy("d.emptyPrimary") : flow === "e" ? copy("e.emptyPrimary") : t("friends.invite.addById");
-  const link = <button type="button" className={linkFirst ? "app-btn app-btn--primary" : "app-btn app-btn--secondary"} onClick={onInvite}>{linkLabel}</button>;
-  const add = <button type="button" className={linkFirst ? "app-btn app-btn--secondary" : "app-btn app-btn--primary"} onClick={onAddById}>{addLabel}</button>;
+  const body = flow === "c" ? copy("c.emptyBody", { days: durationDays }) : t("friends.empty.body", { days: durationDays });
+  const linkLabel = flow === "c" ? copy("c.emptyPrimary") : t("friends.invite.row");
   return (
     <section className="fr-card fr-empty">
       <span className="fr-empty__icon" aria-hidden="true"><UserPlusIcon /></span>
       <strong>{t("friends.empty.title")}</strong>
       <p>{body}</p>
       <div className="fr-empty__actions">
-        {linkFirst ? <>{link}{add}</> : <>{add}{link}</>}
+        <button type="button" className="app-btn app-btn--primary" onClick={onInvite}>{linkLabel}</button>
+        <button type="button" className="app-btn app-btn--secondary" onClick={onAddById}>{t("friends.invite.addById")}</button>
       </div>
     </section>
   );
@@ -883,8 +838,8 @@ function RequestCard({ request, flow, onRespond }: { readonly request: FriendReq
     setBusy(null);
     if (!ok) setFailed(true);
   };
-  const idLabel = friendIdLabel(flow, request.handle);
-  const source = sourceLine(copy, flow, request.source);
+  const idLabel = request.handle ? "@" + request.handle : null;
+  const source = sourceLine(t, copy, flow, request.source);
   const meta = [idLabel, source].filter(Boolean).join(" · ");
   const unfamiliar = flow === "b" && request.mutualFriends !== null && request.mutualFriends !== undefined && request.mutualFriends.length === 0;
   return (
@@ -937,18 +892,11 @@ function Bold({ text }: { readonly text: string }): ReactNode {
   return <>{parts.map((part, index) => (index % 2 === 1 ? <strong key={index}>{part}</strong> : <Fragment key={index}>{part}</Fragment>))}</>;
 }
 
-function AddFriendDialog({ flow, me, handleChangeAvailableAt, requestScope, onAdd, onChangeHandle, onSetAcceptsRequests, onSetRequestScope, onDone, onInvite, onSetUp, onClose }: {
+function AddFriendDialog({ flow, onAdd, onDone, onInvite, onClose }: {
   readonly flow: FriendsAddFlow;
-  readonly me: FriendHandle | null;
-  readonly handleChangeAvailableAt: string | null;
-  readonly requestScope: FriendsController["requestScope"];
-  readonly onAdd: FriendsController["addByHandle"];
-  readonly onChangeHandle: FriendsController["changeHandle"];
-  readonly onSetAcceptsRequests: FriendsController["setAcceptsRequests"];
-  readonly onSetRequestScope: FriendsController["setRequestScope"];
+  readonly onAdd: FriendsController["addFriend"];
   readonly onDone: (message: string, friendId: string | null) => void;
   readonly onInvite: () => void;
-  readonly onSetUp: () => void;
   readonly onClose: () => void;
 }) {
   const { t } = useLocalization();
@@ -957,67 +905,43 @@ function AddFriendDialog({ flow, me, handleChangeAvailableAt, requestScope, onAd
   const [value, setValue] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [allowBusy, setAllowBusy] = useState(false);
   const inputId = useId();
-  const allowId = useId();
   useModalDismiss(onClose, { disabled: adding });
   const overlayDismiss = useOverlayDismiss(onClose, { disabled: adding });
   useAnchoredDialog(panelRef);
-  const field = addFieldCopy(flow, t, copy);
-  // B: without an ID of your own, adding by ID waits until you choose one.
-  const blocked = flow === "b" && !me;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (adding || blocked) return;
+    if (adding) return;
     setAdding(true);
     setError(null);
     const result = await onAdd(value);
     setAdding(false);
-    if (result.kind === "invalid") return setError(field.invalid);
+    if (result.kind === "invalid") return setError(t("friends.dialog.invalidTarget"));
     if (result.kind === "failed") return setError(t("friends.dialog.failed"));
-    const name = result.displayName ?? "";
+    // A sent request names what was typed; the name comes with the friendship.
+    const target = friendTargetLabel(result.target);
     switch (result.status) {
       case "requested":
-        onDone(flow === "e" ? copy("e.sent", { email: name }) : t("friends.dialog.requested", { name }), null);
+        onDone(t("friends.dialog.requestedTo", { target }), null);
         return;
       case "added":
-        onDone(t("friends.dialog.added", { name }), result.friendId);
+        onDone(t("friends.dialog.added", { name: result.displayName ?? target }), result.friendId);
         return;
       case "already_requested":
-        return setError(flow === "e" ? copy("e.sent", { email: name }) : t("friends.dialog.alreadyRequested", { name }));
+        return setError(t("friends.dialog.alreadyRequestedTo", { target }));
       case "already_friends":
-        return setError(t("friends.dialog.already", { name }));
+        return setError(t("friends.dialog.already", { name: result.displayName ?? target }));
       case "own_handle":
         return setError(t("friends.dialog.ownId"));
+      case "own_email":
+        return setError(t("friends.dialog.ownEmail"));
       case "rate_limited":
         return setError(t("friends.dialog.rateLimited"));
       case "not_found":
-        return setError(flow === "d"
-          ? copy("d.notFound", { tag: value.trim() })
-          : t("friends.dialog.notFound", { handle: normalizeFriendHandle(value) ?? value.trim() }));
+        return setError(t("friends.dialog.notFound", { handle: result.target.kind === "handle" ? result.target.handle : target }));
     }
   };
-
-  const allowToggle = me ? (
-    <label className="fr-check" htmlFor={allowId}>
-      <input
-        id={allowId}
-        type="checkbox"
-        checked={me.acceptsRequests}
-        disabled={allowBusy}
-        onChange={(event) => {
-          const next = event.currentTarget.checked;
-          setAllowBusy(true);
-          void onSetAcceptsRequests(next).finally(() => setAllowBusy(false));
-        }}
-      />
-      <span>
-        <strong>{flow === "e" ? copy("e.allow") : flow === "d" ? copy("d.allow") : t("friends.dialog.allowRequests")}</strong>
-        <small>{flow === "e" ? copy("e.allowHint") : flow === "d" ? copy("d.allowHint") : t("friends.dialog.allowRequestsHint")}</small>
-      </span>
-    </label>
-  ) : null;
 
   return (
     <div className="auth-modal__overlay" {...overlayDismiss}>
@@ -1036,79 +960,29 @@ function AddFriendDialog({ flow, me, handleChangeAvailableAt, requestScope, onAd
           <button type="button" className="fr-iconbtn" aria-label={t("friends.dialog.close")} onClick={onClose}><CloseIcon /></button>
         </div>
         <form className="fr-dialog__block" onSubmit={(event) => void submit(event)}>
-          <label className="fr-label" htmlFor={inputId}>{field.label}</label>
+          <label className="fr-label" htmlFor={inputId}>{t("friends.dialog.targetLabel")}</label>
           <div className="fr-linkrow">
-            <span className={"fr-field fr-field--input fr-handle-field" + (blocked ? " is-disabled" : "")}>
-              {field.prefix ? <span aria-hidden="true">{field.prefix}</span> : null}
-              <input
-                id={inputId}
-                data-fr-friend-id
-                value={value}
-                type={flow === "e" ? "email" : "text"}
-                inputMode={flow === "e" ? "email" : undefined}
-                placeholder={field.placeholder}
-                disabled={blocked}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? inputId + "-error" : field.hint ? inputId + "-hint" : undefined}
-                onChange={(event) => { setValue(event.currentTarget.value); setError(null); }}
-              />
-            </span>
-            <button type="submit" className="app-btn app-btn--primary" disabled={adding || blocked || value.trim() === ""} aria-busy={adding}>
-              <ActionLabel busy={adding} busyLabel={t("friends.dialog.adding")}>{flow === "e" ? copy("e.submit") : t("friends.dialog.codeSubmit")}</ActionLabel>
+            <input
+              id={inputId}
+              className="fr-field fr-field--input"
+              data-fr-friend-id
+              value={value}
+              placeholder={t("friends.dialog.targetPlaceholder")}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={inputId + (error ? "-error" : "-hint")}
+              onChange={(event) => { setValue(event.currentTarget.value); setError(null); }}
+            />
+            <button type="submit" className="app-btn app-btn--primary" disabled={adding || value.trim() === ""} aria-busy={adding}>
+              <ActionLabel busy={adding} busyLabel={t("friends.dialog.adding")}>{t("friends.dialog.codeSubmit")}</ActionLabel>
             </button>
           </div>
-          {error ? <p id={inputId + "-error"} className="fr-error" role="alert">{error}</p>
-            : blocked ? (
-              <p className="fr-hint fr-hint--action">
-                <span>{copy("b.needsId")}</span>
-                <button type="button" className="fr-linkbtn fr-linkbtn--accent" onClick={onSetUp}>{copy("b.setupSubmit")}</button>
-              </p>
-            ) : field.hint ? <p id={inputId + "-hint"} className="fr-hint">{field.hint}</p> : null}
+          {error
+            ? <p id={inputId + "-error"} className="fr-error" role="alert">{error}</p>
+            : <p id={inputId + "-hint"} className="fr-hint">{t("friends.dialog.targetHint")}</p>}
         </form>
-        <div className="fr-dialog__block fr-dialog__mine">
-          {flow === "d" ? (
-            <>
-              <span className="fr-label">{copy("d.mine")}</span>
-              <CopyField value={me?.handle ?? ""} />
-              <p className="fr-hint">{copy("d.mineHint")}</p>
-              {allowToggle}
-            </>
-          ) : flow === "e" ? (
-            <>
-              <span className="fr-label">{copy("e.mine")}</span>
-              {me ? <span className="fr-field fr-handle-field is-mine is-plain">{me.handle}</span> : null}
-              {allowToggle}
-            </>
-          ) : flow === "c" && !me ? (
-            <>
-              <span className="fr-label">{t("friends.dialog.myId")}</span>
-              <CreateIdField onCreate={onChangeHandle} />
-            </>
-          ) : flow === "b" && !me ? (
-            <>
-              <span className="fr-label">{t("friends.dialog.myId")}</span>
-              <div className="fr-noid">
-                <span className="fr-noid__text"><strong>{copy("c.noId")}</strong><small>{copy("b.setupBody")}</small></span>
-                <button type="button" className="app-btn app-btn--secondary" onClick={onSetUp}>{copy("b.setupSubmit")}</button>
-              </div>
-            </>
-          ) : (
-            <>
-              <span className="fr-label">{t("friends.dialog.myId")}</span>
-              <MyIdField
-                me={me}
-                canChange={!handleChangeAvailableAt}
-                note={flow === "a" && me?.automatic ? t("friends.dialog.idAutomatic") : null}
-                onChange={onChangeHandle}
-              />
-              {flow === "b" || flow === "c" ? <HandleChangeNote availableAt={handleChangeAvailableAt} /> : null}
-              {flow === "b" ? <RequestScopeField scope={requestScope} onChange={onSetRequestScope} /> : allowToggle}
-            </>
-          )}
-        </div>
         <p className="fr-dialog__switch">
           <span>{flow === "c" ? copy("c.addSwitch") : t("friends.dialog.inviteInstead")}</span>
           <button type="button" className="fr-linkbtn fr-linkbtn--accent" onClick={onInvite}>
@@ -1120,227 +994,13 @@ function AddFriendDialog({ flow, me, handleChangeAvailableAt, requestScope, onAd
   );
 }
 
-function addFieldCopy(flow: FriendsAddFlow, t: T, copy: FriendsFlowCopy): { readonly label: string; readonly placeholder: string; readonly prefix: string | null; readonly hint: string | null; readonly invalid: string } {
-  switch (flow) {
-    case "d":
-      return { label: copy("d.label"), placeholder: copy("d.placeholder"), prefix: null, hint: null, invalid: copy("d.invalid") };
-    case "e":
-      return { label: copy("e.label"), placeholder: copy("e.placeholder"), prefix: null, hint: copy("e.hint"), invalid: copy("e.invalid") };
-    case "b":
-      return { label: t("friends.dialog.idLabel"), placeholder: t("friends.dialog.idPlaceholder"), prefix: "@", hint: copy("b.idHint"), invalid: t("friends.dialog.invalid") };
-    default:
-      return { label: t("friends.dialog.idLabel"), placeholder: t("friends.dialog.idPlaceholder"), prefix: "@", hint: null, invalid: t("friends.dialog.invalid") };
-  }
-}
-
-/** D: the person's own name#tag, to copy and send. */
-function CopyField({ value }: { readonly value: string }) {
-  const { t } = useLocalization();
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="fr-linkrow">
-      <span className="fr-field fr-handle-field is-mine"><HashIcon />{value}</span>
-      <button
-        type="button"
-        className="app-btn app-btn--secondary"
-        disabled={!value}
-        onClick={() => {
-          if (!navigator.clipboard) return;
-          void navigator.clipboard.writeText(value).then(() => setCopied(true), () => undefined);
-        }}
-      >
-        <CopyIcon />{copied ? t("friends.dialog.copied") : t("friends.dialog.copy")}
-      </button>
-    </div>
-  );
-}
-
-/** B: chosen on first open, the way Discord asks for a username. */
-function HandleSetupDialog({ suggestion, onCheck, onSave, onDone, onClose }: {
-  readonly suggestion: string;
-  readonly onCheck: FriendsController["checkHandle"];
-  readonly onSave: FriendsController["changeHandle"];
-  readonly onDone: (handle: string) => void;
-  readonly onClose: () => void;
-}) {
-  const { t } = useLocalization();
-  const copy = useFriendsFlowCopy();
-  const panelRef = useRef<HTMLElement>(null);
-  const [draft, setDraft] = useState(suggestion);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const availability = useHandleAvailability(draft, onCheck);
-  const inputId = useId();
-  useModalDismiss(onClose, { disabled: saving });
-  const overlayDismiss = useOverlayDismiss(onClose, { disabled: saving });
-  useAnchoredDialog(panelRef);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    setError(null);
-    const result = await onSave(draft);
-    setSaving(false);
-    if (result.kind === "failed") return setError(t("friends.dialog.idFailed"));
-    if (result.status === "ok") return onDone(result.handle ?? draft);
-    setError(result.status === "taken" ? t("friends.dialog.idTaken", { handle: normalizeFriendHandle(draft) ?? draft })
-      : result.status === "reserved" ? t("friends.dialog.idReserved") : t("friends.dialog.invalid"));
-  };
-
-  return (
-    <div className="auth-modal__overlay" {...overlayDismiss}>
-      <section
-        ref={panelRef}
-        className="auth-modal modal-shell fr-dialog fr-setup"
-        data-modal-variant="compact"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="fr-setup-title"
-        aria-describedby="fr-setup-body"
-        data-modal-initial-selector="[data-fr-setup-id]"
-      >
-        <div className="fr-dialog__head">
-          <h2 id="fr-setup-title">{copy("b.setupTitle")}</h2>
-          <button type="button" className="fr-iconbtn" aria-label={t("friends.dialog.close")} onClick={onClose}><CloseIcon /></button>
-        </div>
-        <p id="fr-setup-body" className="fr-soft">{copy("b.setupBody")}</p>
-        <form className="fr-dialog__block" onSubmit={(event) => void submit(event)}>
-          <label className="fr-label" htmlFor={inputId}>{copy("b.setupLabel")}</label>
-          <span className="fr-field fr-field--input fr-handle-field fr-setup__field">
-            <span aria-hidden="true">@</span>
-            <input
-              id={inputId}
-              data-fr-setup-id
-              value={draft}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              aria-invalid={error || availability.state === "taken" || availability.state === "invalid" ? true : undefined}
-              onChange={(event) => { setDraft(event.currentTarget.value); setError(null); }}
-            />
-          </span>
-          {error ? <p className="fr-error" role="alert">{error}</p> : <AvailabilityLine availability={availability} />}
-          <p className="fr-hint">{copy("b.setupNote")}</p>
-          <div className="fr-setup__actions">
-            <button type="button" className="app-btn app-btn--secondary" disabled={saving} onClick={onClose}>{copy("b.setupLater")}</button>
-            <button type="submit" className="app-btn app-btn--primary" disabled={saving || availability.state !== "ok"} aria-busy={saving}>
-              <ActionLabel busy={saving} busyLabel={t("friends.dialog.adding")}>{copy("b.setupSubmit")}</ActionLabel>
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
-  );
-}
-
-/** B: a first suggestion from the display name; Hangul and other scripts fall back to the user's choice. */
-function suggestHandle(displayName: string): string {
-  const latin = displayName.normalize("NFKD").toLowerCase().replace(/[^a-z0-9._]/gu, "");
-  return latin.length >= 3 ? latin.slice(0, 20) : "";
-}
-
-/** The person's own ID: copy it to share, or change it in place. */
-function MyIdField({ me, canChange = true, note = null, onChange }: {
-  readonly me: FriendHandle | null;
-  readonly canChange?: boolean;
-  /** Shown under the ID until a change message replaces it. */
-  readonly note?: string | null;
-  readonly onChange: FriendsController["changeHandle"];
-}) {
-  const { t } = useLocalization();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ readonly text: string; readonly error: boolean } | null>(null);
-  const [copied, setCopied] = useState(false);
-  const inputId = useId();
-  const editRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (editing) editRef.current?.focus();
-  }, [editing]);
-  if (!me) return <p className="fr-soft">{t("friends.dialog.idUnavailable")}</p>;
-
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    if (saving) return;
-    const typed = normalizeFriendHandle(draft);
-    if (!typed) return setMessage({ text: t("friends.dialog.invalid"), error: true });
-    setSaving(true);
-    const result = await onChange(draft);
-    setSaving(false);
-    if (result.kind === "failed") return setMessage({ text: t("friends.dialog.idFailed"), error: true });
-    switch (result.status) {
-      case "ok":
-        setEditing(false);
-        setMessage({ text: t("friends.dialog.idSaved", { handle: result.handle ?? typed }), error: false });
-        return;
-      case "taken":
-        return setMessage({ text: t("friends.dialog.idTaken", { handle: typed }), error: true });
-      case "reserved":
-        return setMessage({ text: t("friends.dialog.idReserved"), error: true });
-      case "invalid":
-        return setMessage({ text: t("friends.dialog.invalid"), error: true });
-    }
-  };
-
-  if (editing) {
-    return (
-      <form className="fr-dialog__block" onSubmit={(event) => void save(event)}>
-        <label className="sr-only" htmlFor={inputId}>{t("friends.dialog.newIdLabel")}</label>
-        <div className="fr-linkrow">
-          <span className="fr-field fr-field--input fr-handle-field">
-            <span aria-hidden="true">@</span>
-            <input
-              id={inputId}
-              ref={editRef}
-              value={draft}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              aria-invalid={message?.error ? true : undefined}
-              aria-describedby={inputId + "-hint"}
-              onChange={(event) => { setDraft(event.currentTarget.value); setMessage(null); }}
-            />
-          </span>
-          <button type="submit" className="app-btn app-btn--primary" disabled={saving || draft.trim() === ""} aria-busy={saving}>{t("friends.dialog.saveId")}</button>
-          <button type="button" className="app-btn app-btn--secondary" disabled={saving} onClick={() => { setEditing(false); setMessage(null); }}>{t("friends.dialog.cancelEdit")}</button>
-        </div>
-        <p id={inputId + "-hint"} className={message?.error ? "fr-error" : "fr-hint"} role={message?.error ? "alert" : undefined}>{message?.text ?? t("friends.dialog.idRules")}</p>
-      </form>
-    );
-  }
-
-  return (
-    <>
-      <div className="fr-linkrow">
-        <span className="fr-field fr-handle-field is-mine">@{me.handle}</span>
-        <button
-          type="button"
-          className="app-btn app-btn--secondary"
-          onClick={() => {
-            if (!navigator.clipboard) return;
-            void navigator.clipboard.writeText("@" + me.handle).then(() => setCopied(true), () => undefined);
-          }}
-        >
-          <CopyIcon />{copied ? t("friends.dialog.copied") : t("friends.dialog.copy")}
-        </button>
-        {canChange ? <button type="button" className="fr-linkbtn" onClick={() => { setDraft(me.handle); setEditing(true); setMessage(null); }}>{t("friends.dialog.editId")}</button> : null}
-      </div>
-      {message ? <p className="fr-hint" role="status">{message.text}</p> : note ? <p className="fr-hint">{note}</p> : null}
-    </>
-  );
-}
-
-function InviteDialog({ flow, invite, me, onAddById, onClose }: {
-  readonly flow: FriendsAddFlow;
+function InviteDialog({ invite, me, onAddById, onClose }: {
   readonly invite: FriendsInviteLink;
   readonly me: FriendHandle | null;
   readonly onAddById: () => void;
   readonly onClose: () => void;
 }) {
   const { t } = useLocalization();
-  const copy = useFriendsFlowCopy();
   const panelRef = useRef<HTMLElement>(null);
   const [copyState, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   const [creating, setCreating] = useState<"idle" | "creating" | "failed">("idle");
@@ -1352,10 +1012,7 @@ function InviteDialog({ flow, invite, me, onAddById, onClose }: {
     if (!invite.url || !navigator.clipboard) return setCopy("failed");
     navigator.clipboard.writeText(invite.url).then(() => setCopy("copied"), () => setCopy("failed"));
   };
-  const existing = flow === "d" && me ? copy("d.invitePointExisting", { tag: me.handle })
-    : flow === "e" ? copy("e.invitePointExisting")
-      : me ? t("friends.invite.pointExisting", { handle: me.handle }) : t("friends.invite.pointExistingNoId");
-  const switchLabel = flow === "d" ? copy("d.emptyPrimary") : flow === "e" ? copy("e.emptyPrimary") : t("friends.invite.addById");
+  const existing = me ? t("friends.invite.pointExisting", { handle: me.handle }) : t("friends.invite.pointExistingNoId");
 
   return (
     <div className="auth-modal__overlay" {...overlayDismiss}>
@@ -1407,7 +1064,7 @@ function InviteDialog({ flow, invite, me, onAddById, onClose }: {
           <li><EyeIcon /><span><Bold text={t("friends.dialog.pointPrivacy")} /></span></li>
         </ul>
         <p className="fr-dialog__switch">
-          <button type="button" className="fr-linkbtn fr-linkbtn--accent" data-fr-add-by-id onClick={onAddById}>{flow === "e" ? <MailIcon /> : <UserPlusIcon />}{switchLabel}</button>
+          <button type="button" className="fr-linkbtn fr-linkbtn--accent" data-fr-add-by-id onClick={onAddById}><UserPlusIcon />{t("friends.invite.addById")}</button>
         </p>
       </section>
     </div>

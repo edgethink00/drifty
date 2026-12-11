@@ -7,6 +7,8 @@ import {
   describeFriendGap,
   describeFriendStreak,
   friendReactionDigest,
+  friendTargetLabel,
+  parseFriendTarget,
   friendWeekDays,
   isFriendWeekStale,
   normalizeFriendHandle,
@@ -140,5 +142,18 @@ describe("friend streaks, reactions and the reaction digest", () => {
     });
     expect(friendReactionDigest([mine], Date.parse("2026-12-09T00:00:00Z"))).toBeNull();
     expect(friendReactionDigest([item([], null)], null)).toBeNull();
+  });
+});
+
+describe("parseFriendTarget", () => {
+  it("reads an ID with or without @, and anything with a later @ as an email", () => {
+    expect(parseFriendTarget(" @Minji.K ")).toEqual({ kind: "handle", handle: "minji.k" });
+    expect(parseFriendTarget("＠minji")).toEqual({ kind: "handle", handle: "minji" });
+    expect(parseFriendTarget(" Minji@Example.com ")).toEqual({ kind: "email", email: "minji@example.com" });
+    expect(parseFriendTarget("minji＠example.com")).toEqual({ kind: "email", email: "minji@example.com" });
+    expect(parseFriendTarget("minji@example")).toBeNull();
+    expect(parseFriendTarget("ab")).toBeNull();
+    expect(friendTargetLabel({ kind: "handle", handle: "minji.k" })).toBe("@minji.k");
+    expect(friendTargetLabel({ kind: "email", email: "minji@example.com" })).toBe("minji@example.com");
   });
 });
