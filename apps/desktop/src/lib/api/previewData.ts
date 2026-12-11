@@ -388,7 +388,8 @@ function previewSegments(today = todayIsoDate()) {
  */
 function applyPreviewRules(segment: PreviewActivitySegment): PreviewActivitySegment {
   if (previewClassificationRules.length === 0 || segment.classification?.reason !== PREVIEW_FIXTURE_REASON) return segment;
-  const rule = findMatchingClassificationRule(segment, previewClassificationRules);
+  // The match is one of the saved rules, so it carries the id that marks a user rule.
+  const rule = findMatchingClassificationRule(segment, previewClassificationRules) as ClassificationRule | null;
   if (!rule) return segment;
   return {
     ...segment,
@@ -399,6 +400,7 @@ function applyPreviewRules(segment: PreviewActivitySegment): PreviewActivitySegm
       category: rule.category,
       productivity: rule.productivity,
       source: "rule",
+      classificationRuleId: rule.id,
       confidence: rule.confidence ?? 1,
       reason: `Matched local ${rule.targetKind} rule: ${rule.targetValue}`,
     },

@@ -95,8 +95,7 @@ function actions(overrides: Partial<ClassificationSourceActions> = {}): Classifi
   return {
     ruleInput: () => null,
     deleteScope: (sourceKey) => buildClassificationSourceDeleteScope(SEGMENTS.filter((item) => classifySegmentSourceKey(item) === sourceKey)),
-    move: vi.fn(async () => undefined),
-    edit: vi.fn(),
+    reclassify: vi.fn(async () => undefined),
     remove: vi.fn(async () => ({ deleted: 2 })),
     ...overrides,
   };
@@ -111,13 +110,12 @@ afterEach(() => {
 });
 
 describe("classification source row menu", () => {
-  it("opens on right-click with move, edit and delete", () => {
+  it("opens on right-click with one classification list and delete", () => {
     renderPage(actions());
     fireEvent.contextMenu(sourceRow("example.org"), { clientX: 320, clientY: 240 });
     const menu = screen.getByRole("menu", { name: "example.org options" });
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Move to category",
-      "Edit classification…",
+      "Classify as",
       "Delete records…",
     ]);
   });
@@ -126,20 +124,24 @@ describe("classification source row menu", () => {
     const sourceActions = actions();
     renderPage(sourceActions);
     fireEvent.contextMenu(sourceRow("example.org"), { clientX: 320, clientY: 240 });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Move to category" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Classify as" }));
     const current = screen.getByRole("menuitemradio", { name: "Entertainment" });
     expect(current).toHaveProperty("disabled", true);
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Learning" }));
-    expect(sourceActions.move).toHaveBeenCalledWith(SITE_KEY, "learning");
+    expect(sourceActions.reclassify).toHaveBeenCalledWith(SITE_KEY, { kind: "category", category: "learning" });
     expect(await screen.findByText("Moved example.org to Learning")).toBeTruthy();
   });
 
-  it("opens the full editor from the menu", () => {
+  it("sets the productivity from the same list, below the categories", async () => {
     const sourceActions = actions();
     renderPage(sourceActions);
-    fireEvent.click(screen.getByRole("button", { name: "Options for Notes" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit classification…" }));
-    expect(sourceActions.edit).toHaveBeenCalledWith("app:Notes");
+    fireEvent.click(screen.getByRole("button", { name: "Options for example.org" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Classify as" }));
+    const productivity = screen.getByRole("group", { name: "Productivity" });
+    expect(within(productivity).getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(["Focus", "Neutral", "Drift"]);
+    fireEvent.click(within(productivity).getByRole("menuitemradio", { name: "Focus" }));
+    expect(sourceActions.reclassify).toHaveBeenCalledWith(SITE_KEY, { kind: "productivity", productivity: "focus" });
+    expect(await screen.findByText("example.org now counts as Focus")).toBeTruthy();
   });
 
   it("deletes the records on screen by default, and further only when asked", async () => {

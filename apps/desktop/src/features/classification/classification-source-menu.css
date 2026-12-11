@@ -160,10 +160,11 @@
   position: relative;
 }
 
-/* The category list sits beside the menu, its first option level with "Move to category". */
+/* The classification list sits beside the menu, its top level with "Classify as";
+   in a short window it lifts just enough to keep its end on screen. */
 .classification-source-menu__submenu {
   position: absolute;
-  top: calc(-1 * var(--menu-pad) - 1px);
+  top: calc(-1 * var(--menu-pad) - 1px - var(--submenu-lift, 0px));
   left: calc(100% + var(--menu-pad) + 5px);
   display: grid;
   gap: 2px;
@@ -190,6 +191,20 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
+}
+
+.classification-source-menu__group {
+  display: grid;
+  gap: 2px;
+}
+
+/* Category above, productivity below: the same pair the pencil editor offers. */
+.classification-source-menu__group-label {
+  padding: 4px 0.6rem 2px;
+  color: var(--text-soft);
+  font-family: var(--font-ui);
+  font-size: var(--type-caption-size);
+  font-weight: 600;
 }
 
 .classification-source-menu .classification-source-menu__check {

@@ -31,7 +31,7 @@ import {
 } from "./classificationFocusRate";
 import type { ClassificationPanelStyle } from "./ClassificationBreakdownCards";
 import { ClassificationCorrectionPopover } from "./ClassificationCorrectionPopover";
-import { ClassificationSourceMenu } from "./ClassificationSourceMenu";
+import { ClassificationSourceMenu, type ClassificationSourceChange } from "./ClassificationSourceMenu";
 import { ClassificationSourceDeleteDialog, type ClassificationSourceDeleteChoice } from "./ClassificationSourceDeleteDialog";
 import type { ClassificationSourceDeleteScope, SourceMenuAnchor } from "./classificationSourceActions";
 import { useClassificationRulePreview } from "./useClassificationRulePreview";
@@ -118,9 +118,8 @@ export type ClassificationSourceActions = {
   readonly ruleInput: (sourceKey: string) => ClassificationRuleInput | null;
   /** Which of the records on screen can be deleted here, and what deleting can reach beyond them. */
   readonly deleteScope: (sourceKey: string) => ClassificationSourceDeleteScope;
-  readonly move: (sourceKey: string, category: ActivityCategory) => Promise<void>;
-  /** Opens the full classification editor for the source. */
-  readonly edit: (sourceKey: string) => void;
+  /** Saves the source's new category or productivity as a rule for its past and future records. */
+  readonly reclassify: (sourceKey: string, change: ClassificationSourceChange) => Promise<void>;
   readonly remove: (sourceKey: string, choice: ClassificationSourceDeleteChoice) => Promise<{ readonly deleted: number }>;
 };
 
@@ -359,7 +358,7 @@ export function ClassificationPage({
     setSourceMenu({ sourceKey, anchor: { kind: "point", x: event.clientX, y: event.clientY }, focusFirst: false });
   };
 
-  const menuMoveScope = (() => {
+  const menuScope = (() => {
     if (!menuSource) return null;
     const target = menuSource.label;
     if (!menuRulePreview) return t("classification.correction.surfaceScope", { target });
@@ -372,25 +371,29 @@ export function ClassificationPage({
     return t(count === 0 ? "classification.correction.surfaceScopeNone" : count === 1 ? "classification.correction.surfaceScopeOne" : "classification.correction.surfaceScopeCount", values);
   })();
 
-  const moveSource = (source: ClassificationSourceSummary, category: ActivityCategory) => {
+  const reclassifySource = (source: ClassificationSourceSummary, change: ClassificationSourceChange) => {
     if (!sourceActions) return;
     setSourceMenu(null);
-    const categoryLabel = localizedCategoryLabel(category, t);
-    sourceActions.move(classifySourceKey(source), category).then(
-      () => setSourceNotice({
-        key: Date.now(),
-        tone: "ok",
-        icon: "check",
-        title: t("classification.sourceMenu.moved", { name: source.label, category: categoryLabel }),
-        detail: t("classification.sourceMenu.movedDetail", { name: source.label, category: categoryLabel }),
-      }),
-      () => setSourceNotice({ key: Date.now(), tone: "warn", icon: "warn", title: t("classification.sourceMenu.moveError", { name: source.label }) }),
+    const name = source.label;
+    const notice = change.kind === "category"
+      ? (() => {
+        const category = localizedCategoryLabel(change.category, t);
+        return {
+          title: t("classification.sourceMenu.moved", { name, category }),
+          detail: t("classification.sourceMenu.movedDetail", { category }),
+        };
+      })()
+      : (() => {
+        const productivity = localizedProductivityLabel(change.productivity, t);
+        return {
+          title: t("classification.sourceMenu.productivitySet", { name, productivity }),
+          detail: t("classification.sourceMenu.productivitySetDetail", { productivity }),
+        };
+      })();
+    sourceActions.reclassify(classifySourceKey(source), change).then(
+      () => setSourceNotice({ key: Date.now(), tone: "ok", icon: "check", ...notice }),
+      () => setSourceNotice({ key: Date.now(), tone: "warn", icon: "warn", title: t("classification.sourceMenu.changeError", { name }) }),
     );
-  };
-
-  const editSource = (source: ClassificationSourceSummary) => {
-    setSourceMenu(null);
-    sourceActions?.edit(classifySourceKey(source));
   };
 
   const openSourceDelete = (source: ClassificationSourceSummary) => {
@@ -952,9 +955,9 @@ export function ClassificationPage({
             anchor={sourceMenu.anchor}
             focusFirst={sourceMenu.focusFirst}
             currentCategory={selectedClassificationBreakdown?.category ?? "unknown"}
-            moveScope={menuMoveScope}
-            onMove={(category) => moveSource(menuSource, category)}
-            onEdit={() => editSource(menuSource)}
+            currentProductivity={menuSource.productivityMix.length === 1 ? menuSource.productivityMix[0]!.productivity : null}
+            scope={menuScope}
+            onChange={(change) => reclassifySource(menuSource, change)}
             onDelete={() => openSourceDelete(menuSource)}
             onClose={closeSourceMenu}
           />

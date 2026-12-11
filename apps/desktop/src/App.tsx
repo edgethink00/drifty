@@ -641,6 +641,7 @@ import { useDeferredTabBodyReady } from "./app/useDeferredTabBodyReady";
 import { buildClassificationCorrectionDraft, buildClassificationCorrectionRecord, classificationCorrectionScopeForRow, persistClassificationCorrection, persistUnidentifiedRecordsCorrection, type ClassificationCorrectionDraft, type ClassificationCorrectionNotice, type ClassificationCorrectionScope } from "./features/classification/classificationCorrection";
 import { buildClassificationSourceDeleteScope, movedSourceProductivity, type ClassificationSourceDeleteScope } from "./features/classification/classificationSourceActions";
 import type { ClassificationSourceDeleteChoice } from "./features/classification/ClassificationSourceDeleteDialog";
+import type { ClassificationSourceChange } from "./features/classification/ClassificationSourceMenu";
 import { classificationRulePreviewInput } from "./features/classification/classificationRulePreview";
 import { captureCorrectionEvidence } from "./features/classification/correctionEvidence";
 import { learnLivingSoulFromFeedback, type SoulLearningProvider } from "./features/classification/soulLearning";
@@ -933,8 +934,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [weeklyChartMode, setWeeklyChartMode] = useState<WeeklyChartMode>("category");
   const [classifySelectedCategoryId, setClassifySelectedCategoryId] = useState<ActivityCategory | null>(null);
   const [classifySelectedSourceId, setClassifySelectedSourceId] = useState<string | null>(null);
-  // A source menu's "Edit classification…" on another row opens the editor once that row is selected.
-  const pendingClassificationSourceEditRef = useRef<string | null>(null);
   const [expandedClassificationActivityRows, setExpandedClassificationActivityRows] = useState<Set<string>>(() => new Set());
   const [classificationCorrectionDraft, setClassificationCorrectionDraft] = useState<ClassificationCorrectionDraft | null>(null);
   const [classificationCorrectionNotice, setClassificationCorrectionNotice] = useState<ClassificationCorrectionNotice | null>(null);
@@ -4862,12 +4861,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       }
     }
   }
-  function startClassificationCorrection(scope: ClassificationCorrectionScope, rowId: string | null = null, { toggle = true }: { readonly toggle?: boolean } = {}) {
+  function startClassificationCorrection(scope: ClassificationCorrectionScope, rowId: string | null = null) {
     const sourceRow = rowId ? classificationActivityRows.find((row) => row.id === rowId) ?? null : null;
     // A row we could not name has no title or URL to write a rule about, so its
     // pencil edits the captured records instead of promising a future rule.
     const effectiveScope = classificationCorrectionScopeForRow(scope, sourceRow);
-    if (toggle && classificationCorrectionDraft?.scope === effectiveScope && classificationCorrectionDraft.rowId === rowId) {
+    if (classificationCorrectionDraft?.scope === effectiveScope && classificationCorrectionDraft.rowId === rowId) {
       setClassificationCorrectionDraft(null);
       setClassificationCorrectionNotice(null);
       return;
@@ -4963,27 +4962,21 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     });
   }
 
-  async function moveClassificationSource(sourceKey: string, category: ActivityCategory): Promise<void> {
+  /** A source menu pick: a new category keeps a fitting productivity, a new productivity keeps the category. */
+  async function reclassifyClassificationSource(sourceKey: string, change: ClassificationSourceChange): Promise<void> {
     const draft = classificationSourceMoveDraft(sourceKey);
-    if (!draft) throw new Error("No records to move.");
+    if (!draft) throw new Error("No records to classify.");
     const summary = classificationSourceSummaries.find((item) => classifySourceKey(item) === sourceKey) ?? null;
-    const productivity = movedSourceProductivity(category, summary, classificationOptions, draft.productivity);
+    const category = change.kind === "category" ? change.category : draft.category;
+    const productivity = change.kind === "productivity"
+      ? change.productivity
+      : movedSourceProductivity(change.category, summary, classificationOptions, draft.productivity);
     setClassificationCorrectionDraft(null);
     setClassificationCorrectionNotice(null);
     const saved = await saveClassificationRuleCorrection({ ...draft, category, productivity });
     if (!saved) throw new Error("The classification rule was not saved.");
     clearLocalActivityCaches();
     await refresh(selectedDayRef.current);
-  }
-
-  function editClassificationSource(sourceKey: string) {
-    if (sourceKey === effectiveClassifySourceId) {
-      if (classificationCorrectionDraft?.scope !== "surface") startClassificationCorrection("surface");
-      return;
-    }
-    // Selecting the row clears any open editor; the surface editor opens once it has.
-    pendingClassificationSourceEditRef.current = sourceKey;
-    setClassifySelectedSourceId(sourceKey);
   }
 
   function classificationSourceDeleteScope(sourceKey: string): ClassificationSourceDeleteScope {
@@ -10142,16 +10135,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setClassificationCorrectionDraft(null);
     setClassificationCorrectionNotice(null);
   }, [activeTab, effectiveClassifyCategoryId, effectiveClassifySourceId]);
-  // Runs after the reset above, so the editor a source menu asked for survives the selection.
-  useEffect(() => {
-    const pending = pendingClassificationSourceEditRef.current;
-    if (!pending || pending !== effectiveClassifySourceId) return;
-    pendingClassificationSourceEditRef.current = null;
-    // The draft read here may still be the previous source's, cleared in this same commit.
-    startClassificationCorrection("surface", null, { toggle: false });
-    // startClassificationCorrection reads this render's selection; the source id is the trigger.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveClassifySourceId]);
   // A browser holds every site at once, so "top app" named the browser while a
   // single site took most of the day. Count sites on their own, as the panel
   // below does, and the tile names where the time actually went.
@@ -12962,8 +12945,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 return draft ? classificationRulePreviewInput(draft) : null;
               },
               deleteScope: classificationSourceDeleteScope,
-              move: moveClassificationSource,
-              edit: editClassificationSource,
+              reclassify: reclassifyClassificationSource,
               remove: deleteClassificationSource,
             }}
           />

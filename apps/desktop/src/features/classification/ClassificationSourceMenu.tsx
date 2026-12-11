@@ -1,15 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import type { ActivityCategory } from "@drifty/domain";
-import { CATEGORY_COLORS } from "../../lib/activityLabels";
+import type { ActivityCategory, ProductivityLabel } from "@drifty/domain";
+import { CATEGORY_COLORS, PRODUCTIVITY_COLORS } from "../../lib/activityLabels";
 import { useLocalization } from "../localization/LocalizationContext";
-import { localizedCategoryLabel } from "../localization/activityTranslations";
-import { useCategoryChoices, useDeletedCategories } from "../settings/categoryCustomizationStore";
-import { sourceMenuPlacement, type SourceMenuAnchor, type SourceMenuPlacement } from "./classificationSourceActions";
+import { localizedCategoryLabel, localizedProductivityLabel } from "../localization/activityTranslations";
+import { useCategoryChoices, useDeletedCategories, useProductivityChoices } from "../settings/categoryCustomizationStore";
+import { SOURCE_MENU_MARGIN, sourceMenuPlacement, type SourceMenuAnchor, type SourceMenuPlacement } from "./classificationSourceActions";
 
 /** Wide enough for the longest built-in category name and the scope note. */
 export const SOURCE_MENU_SUBMENU_WIDTH = 216;
-/** How long the category list stays while the pointer crosses a sibling on its way there. */
+/** How long the classification list stays while the pointer crosses a sibling on its way there. */
 const SUBMENU_CLOSE_DELAY_MS = 260;
+
+/** One pick from the classification list: a category, or a productivity. */
+export type ClassificationSourceChange =
+  | { readonly kind: "category"; readonly category: ActivityCategory }
+  | { readonly kind: "productivity"; readonly productivity: ProductivityLabel };
 
 type ClassificationSourceMenuProps = {
   readonly sourceLabel: string;
@@ -17,10 +22,11 @@ type ClassificationSourceMenuProps = {
   /** A key opened the menu, so focus starts on its first item. */
   readonly focusFirst: boolean;
   readonly currentCategory: ActivityCategory;
-  /** How far a move reaches ("Applies to 14 past … records and future ones"), once known. */
-  readonly moveScope: string | null;
-  readonly onMove: (category: ActivityCategory) => void;
-  readonly onEdit: () => void;
+  /** Null when the source's time is split across productivities. */
+  readonly currentProductivity: ProductivityLabel | null;
+  /** How far a change reaches ("Applies to 14 past … records and future ones"), once known. */
+  readonly scope: string | null;
+  readonly onChange: (change: ClassificationSourceChange) => void;
   readonly onDelete: () => void;
   /** restoreFocus is true when the menu closes from the keyboard. */
   readonly onClose: (restoreFocus: boolean) => void;
@@ -43,19 +49,23 @@ function items(container: HTMLElement | null, level: "top" | "sub"): HTMLElement
   return Array.from(container?.querySelectorAll<HTMLElement>(selector) ?? []);
 }
 
+function CheckGlyph() {
+  return <svg className="classification-source-menu__check" {...iconProps}><path d="m3.5 8.4 2.9 2.9 6.1-6.6" /></svg>;
+}
+
 /**
- * The menu a source row opens on right-click or from its "…" button: move the
- * whole site or app to another category, open the full classification editor,
- * or delete its records. Moving saves the same rule the editor saves.
+ * The menu a source row opens on right-click or from its "…" button: classify
+ * the whole site or app (its category, or its productivity), or delete its
+ * records. A pick saves the same rule the pencil editor saves.
  */
 export function ClassificationSourceMenu({
   sourceLabel,
   anchor,
   focusFirst,
   currentCategory,
-  moveScope,
-  onMove,
-  onEdit,
+  currentProductivity,
+  scope,
+  onChange,
   onDelete,
   onClose,
 }: ClassificationSourceMenuProps) {
@@ -67,8 +77,11 @@ export function ClassificationSourceMenu({
   const focusSubmenuOnOpen = useRef(false);
   const [placement, setPlacement] = useState<SourceMenuPlacement | null>(null);
   const [submenuOpen, setSubmenuOpen] = useState(false);
+  // How far the list moves up so its end stays inside a short window.
+  const [submenuLift, setSubmenuLift] = useState(0);
   const categoryChoices = useCategoryChoices();
   const deletedCategories = useDeletedCategories();
+  const productivityChoices = useProductivityChoices();
   const categories = categoryChoices.filter((category) => category !== "unknown" && !deletedCategories.has(category));
 
   useLayoutEffect(() => {
@@ -82,6 +95,17 @@ export function ClassificationSourceMenu({
       { width: window.innerWidth, height: window.innerHeight },
     ));
   }, [anchor]);
+
+  useLayoutEffect(() => {
+    const submenu = submenuRef.current;
+    if (!submenuOpen || !submenu || !moveRef.current) {
+      setSubmenuLift(0);
+      return;
+    }
+    const top = moveRef.current.getBoundingClientRect().top;
+    const overflow = top + submenu.offsetHeight - (window.innerHeight - SOURCE_MENU_MARGIN);
+    setSubmenuLift(Math.max(0, Math.min(overflow, top - SOURCE_MENU_MARGIN)));
+  }, [submenuOpen, placement, scope]);
 
   useEffect(() => {
     if (!placement || !focusFirst) return;
@@ -238,7 +262,7 @@ export function ClassificationSourceMenu({
           }}
         >
           <svg {...iconProps}><path d="M2.5 5.5v-1a1 1 0 0 1 1-1h3l1.4 1.5h4.6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V10" /><path d="M1.8 8h6.4M6.4 6.1 8.3 8l-1.9 1.9" /></svg>
-          <span className="classification-source-menu__label">{t("classification.sourceMenu.move")}</span>
+          <span className="classification-source-menu__label">{t("classification.sourceMenu.reclassify")}</span>
           <svg className="classification-source-menu__chevron" {...iconProps}><path d="m6.5 4 4 4-4 4" /></svg>
         </button>
         {submenuOpen ? (
@@ -246,43 +270,58 @@ export function ClassificationSourceMenu({
             ref={submenuRef}
             className="classification-source-menu__submenu"
             role="menu"
-            aria-label={t("classification.sourceMenu.move")}
-            style={{ width: SOURCE_MENU_SUBMENU_WIDTH }}
+            aria-label={t("classification.sourceMenu.reclassify")}
+            style={{ width: SOURCE_MENU_SUBMENU_WIDTH, "--submenu-lift": `${submenuLift}px` } as CSSProperties}
           >
-            {categories.map((category) => {
-              const current = category === currentCategory;
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  role="menuitemradio"
-                  tabIndex={-1}
-                  aria-checked={current}
-                  disabled={current}
-                  onPointerMove={followPointer}
-                  onClick={() => onMove(category)}
-                >
-                  <i className="classification-source-menu__dot" style={{ background: CATEGORY_COLORS[category] }} aria-hidden="true" />
-                  <span className="classification-source-menu__label">{localizedCategoryLabel(category, t)}</span>
-                  {current ? <svg className="classification-source-menu__check" {...iconProps}><path d="m3.5 8.4 2.9 2.9 6.1-6.6" /></svg> : null}
-                </button>
-              );
-            })}
-            {moveScope ? <p className="classification-source-menu__scope">{moveScope}</p> : null}
+            <div className="classification-source-menu__group" role="group" aria-label={t("common.category")}>
+              <span className="classification-source-menu__group-label" aria-hidden="true">{t("common.category")}</span>
+              {categories.map((category) => {
+                const current = category === currentCategory;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    role="menuitemradio"
+                    tabIndex={-1}
+                    aria-checked={current}
+                    disabled={current}
+                    onPointerMove={followPointer}
+                    onClick={() => onChange({ kind: "category", category })}
+                  >
+                    <i className="classification-source-menu__dot" style={{ background: CATEGORY_COLORS[category] }} aria-hidden="true" />
+                    <span className="classification-source-menu__label">{localizedCategoryLabel(category, t)}</span>
+                    {current ? <CheckGlyph /> : null}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="classification-source-menu__separator" role="separator" />
+            <div className="classification-source-menu__group" role="group" aria-label={t("common.productivity")}>
+              <span className="classification-source-menu__group-label" aria-hidden="true">{t("common.productivity")}</span>
+              {productivityChoices.map((productivity) => {
+                const current = productivity === currentProductivity;
+                return (
+                  <button
+                    key={productivity}
+                    type="button"
+                    role="menuitemradio"
+                    tabIndex={-1}
+                    aria-checked={current}
+                    disabled={current}
+                    onPointerMove={followPointer}
+                    onClick={() => onChange({ kind: "productivity", productivity })}
+                  >
+                    <i className="classification-source-menu__dot" style={{ background: PRODUCTIVITY_COLORS[productivity] }} aria-hidden="true" />
+                    <span className="classification-source-menu__label">{localizedProductivityLabel(productivity, t)}</span>
+                    {current ? <CheckGlyph /> : null}
+                  </button>
+                );
+              })}
+            </div>
+            {scope ? <p className="classification-source-menu__scope">{scope}</p> : null}
           </div>
         ) : null}
       </div>
-      <button
-        type="button"
-        role="menuitem"
-        tabIndex={-1}
-        onPointerEnter={scheduleSubmenuClose}
-        onPointerMove={followPointer}
-        onClick={onEdit}
-      >
-        <svg {...iconProps}><path d="M3 13l.6-2.6 7.1-7.1a1.2 1.2 0 0 1 1.7 0l.3.3a1.2 1.2 0 0 1 0 1.7l-7.1 7.1L3 13Z" /><path d="m9.6 4.4 2 2" /></svg>
-        <span className="classification-source-menu__label">{t("classification.sourceMenu.edit")}</span>
-      </button>
       <div className="classification-source-menu__separator" role="separator" />
       <button
         type="button"
