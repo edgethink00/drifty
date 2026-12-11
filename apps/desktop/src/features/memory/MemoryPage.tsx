@@ -16,6 +16,7 @@ import { changedToday, pageEntries, pageMatches, WIKI_KIND_ORDER, wikiLinks } fr
 import { Highlight, Icon, TodayLabel, TodayMark, useTimeFormat, type IconName, type MemoryViewShared, type PageActions } from "./MemoryParts";
 import { PageDetail } from "./MemoryPageDetail";
 import { SearchRecords } from "./MemoryRecordLinks";
+import { MemoryIdentityReviewPanel } from "./MemoryIdentityReviewPanel";
 import { matchingRecords } from "./memoryRelatedRecords";
 import { SessionBody, SessionHead, sessionRange } from "./MemorySessionDetail";
 import { NOW_ID, NowDetail, nowLead } from "./MemoryNowDetail";
@@ -258,7 +259,7 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
   const [failed, setFailed] = useState(false);
   const [recordingStopped, setRecordingStopped] = useState(false);
   const [view, setView] = useState<View>(() => graphPreview ? "graph" : readView());
-  const [managing, setManaging] = useState(false);
+  const [utilityView, setUtilityView] = useState<"manage" | "review" | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   // Pages opened from a session, in place of it: back returns to the session. It belongs to the session it started from.
   const [trail, setTrail] = useState<{ readonly session: string | null; readonly ids: readonly string[]; readonly at: number; readonly lineId: string | null }>(
@@ -338,13 +339,17 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
 
   const shownWiki = wiki && client.canDisplay(wiki.generation) ? wiki.value : null;
   const visiblePages = held ?? shownWiki?.pages ?? null;
+  const identityReview = held ? null : shownWiki?.identityReview ?? null;
+  const managing = utilityView === "manage";
+  const reviewing = utilityView === "review" && identityReview !== null;
+  const utilityOpen = managing || reviewing;
   const notes = useMemo(() => shownWiki?.notes ?? [], [shownWiki]);
   const currentStatus = status && client.canDisplay(status.generation) ? status.value : null;
   const ordered = useMemo(() => orderPages(visiblePages ?? []), [visiblePages]);
   const legacyGraph = graphPreview === "before";
   const links = useMemo(() => wikiLinks(ordered, legacyGraph ? "all" : "unique"), [ordered, legacyGraph]);
   const filtered = useMemo(() => ordered.filter((page) => pageMatches(page, query)), [ordered, query]);
-  const matches = useMemo(() => view !== "graph" && !managing ? matchingRecords(ordered, query) : [], [ordered, query, view, managing]);
+  const matches = useMemo(() => view !== "graph" && !utilityOpen ? matchingRecords(ordered, query) : [], [ordered, query, view, utilityOpen]);
   const days = useMemo(() => flowDays(ordered, notes), [ordered, notes]);
   const shownDays = useMemo(() => filterFlow(days, query), [days, query]);
   const sessions = useMemo(() => shownDays.flatMap((day) => day.sessions), [shownDays]);
@@ -366,7 +371,7 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
   const graphPage = ordered.find((item) => item.id === selectedId) ?? null;
 
   const chooseView = (next: View) => {
-    setView(next); setManaging(false);
+    setView(next); setUtilityView(null);
     try { window.localStorage.setItem(VIEW_KEY, next); } catch { /* The choice is a convenience only. */ }
   };
   const selectPage = useCallback((pageId: string | null) => { setSelectedId(pageId); setOpenLineId(null); }, []);
@@ -493,6 +498,10 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
       : <div className="work-memory-state" role="status"><p>{copy.loading}</p></div>;
   } else if (managing) {
     body = <MemoryListView pages={ordered} filter={listFilter} onFilter={setListFilter} busy={busy} shared={shared} />;
+  } else if (reviewing && identityReview) {
+    body = <article className="work-memory-main__scroll" aria-labelledby={headingId}>
+      <MemoryIdentityReviewPanel review={identityReview} me={meDoc} pages={ordered} shared={shared} headingId={headingId} />
+    </article>;
   } else if (showingMatches) {
     body = <article className="work-memory-main__scroll" aria-labelledby={headingId}>
       <div className="work-memory-doc">
@@ -545,7 +554,7 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
   // Nothing to switch between or search until memory holds a page; while it loads the controls stay as they are.
   const idle = visiblePages !== null && !hasPages;
   // The graph is the list of pages there: the rail gives it the room and leaves its controls where they are.
-  const graphing = view === "graph" && !managing && hasPages;
+  const graphing = view === "graph" && !utilityOpen && hasPages;
   return (
     <div ref={pageElement} className="page work-memory-page ph-no-capture" style={railWidthStyle(railWidth)} data-sentry-block data-clock={ko ? "24h" : "12h"}>
       {/* Like Chat, the page title is for screen readers; the rail is the page's head. */}
@@ -553,20 +562,21 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
       <div className={"work-memory-layout" + (graphing ? " is-graph" : "")}>
       <aside ref={railPanel} id={railId} className="work-memory-rail">
         <div ref={railTop} className="work-memory-rail__top">
-          <ViewSwitch view={view} active={!managing} onChange={chooseView} disabled={idle} copy={copy} />
+          <ViewSwitch view={view} active={!utilityOpen} onChange={chooseView} disabled={idle} copy={copy} />
           <label className="work-memory-search">
             <Icon name="search" size={15} />
-            <input type="search" value={query} placeholder={copy.search} aria-label={copy.search} disabled={idle} onChange={(event) => setQuery(event.target.value)} />
+            <input type="search" value={query} placeholder={copy.search} aria-label={copy.search} disabled={idle}
+              onChange={(event) => { if (reviewing) setUtilityView(null); setQuery(event.target.value); }} />
           </label>
         </div>
         {graphing ? null : (
           <nav ref={rail} className="work-memory-rail__list" aria-label={view === "flow" ? copy.sessionList : copy.pageList}>
             {!hasPages ? null : view === "flow"
-              ? <SessionList days={shownDays} nowEntry={nowShown && nowDoc ? nowLead(nowDoc) : null} selectedId={managing || showingMatches ? null : flowKey} copy={copy} now={now} query={query}
-                onSelect={(id) => { setSessionId(id); setManaging(false); if (showingMatches) setQuery(""); if (id === flowKey) setTrail((current) => ({ ...current, at: -1, lineId: null })); }} />
+              ? <SessionList days={shownDays} nowEntry={nowShown && nowDoc ? nowLead(nowDoc) : null} selectedId={utilityOpen || showingMatches ? null : flowKey} copy={copy} now={now} query={query}
+                onSelect={(id) => { setSessionId(id); setUtilityView(null); if (showingMatches) setQuery(""); if (id === flowKey) setTrail((current) => ({ ...current, at: -1, lineId: null })); }} />
               : <PageList pages={filtered} meEntry={view === "pages" && meShown}
-                selectedId={managing || showingMatches ? null : view === "pages" ? (meSelected ? ME_ID : page?.id ?? null) : graphPage?.id ?? null}
-                onSelect={(id) => { if (showingMatches) openPage(id); else selectPage(id); setManaging(false); }} copy={copy} now={now} query={query} />}
+                selectedId={utilityOpen || showingMatches ? null : view === "pages" ? (meSelected ? ME_ID : page?.id ?? null) : graphPage?.id ?? null}
+                onSelect={(id) => { if (showingMatches) openPage(id); else selectPage(id); setUtilityView(null); }} copy={copy} now={now} query={query} />}
           </nav>
         )}
         <div ref={railFoot} className="work-memory-rail__foot">
@@ -577,7 +587,9 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
             </p>
           ) : null}
           {/* Manage is a place like the views: choosing a view or an entry leaves it, pressing it again stays. */}
-          <button type="button" className="work-memory-rail__foot-item" aria-current={managing ? "page" : undefined} disabled={idle} onClick={() => setManaging(true)}><Icon name="manage" size={16} />{copy.manage}</button>
+          {identityReview && hasPages ? <button type="button" className="work-memory-rail__foot-item" aria-current={reviewing ? "page" : undefined}
+            onClick={() => { setQuery(""); setUtilityView("review"); }}><Icon name="search" size={16} />{copy.identityReview.title}</button> : null}
+          <button type="button" className="work-memory-rail__foot-item" aria-current={managing ? "page" : undefined} disabled={idle} onClick={() => setUtilityView("manage")}><Icon name="manage" size={16} />{copy.manage}</button>
           <button type="button" className="work-memory-rail__foot-item" onClick={onOpenSettings}><Icon name="sliders" size={16} />{copy.settings}</button>
         </div>
       </aside>
@@ -591,7 +603,8 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
           mode={{ kind: "resize", minRem: RAIL_MIN_REM, maxRem: RAIL_MAX_REM, reserveRem: MAIN_MIN_REM, onPreview: previewRail, onCommit: setRailWidth }}
         />
       )}
-      <main id="memory-view-panel" className="work-memory-main" role="tabpanel" aria-labelledby={managing ? undefined : "memory-view-tab-" + view} aria-label={managing ? copy.manage : undefined}>{body}</main>
+      <main id="memory-view-panel" className="work-memory-main" role="tabpanel" aria-labelledby={utilityOpen ? undefined : "memory-view-tab-" + view}
+        aria-label={reviewing ? copy.identityReview.title : managing ? copy.manage : undefined}>{body}</main>
       </div>
       <p className="work-memory-page__notice" role="status" aria-live="polite">{notice}</p>
       {original ? (

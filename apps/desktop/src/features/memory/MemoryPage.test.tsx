@@ -44,14 +44,15 @@ const ME_PAGE = {
   owns: [], people: [{ text: "[[Mira]] signs off releases.", lines: ["ccccccccccc1"] }],
   line_ids: ["bbbbbbbbbbb1", "bbbbbbbbbbb3", "ccccccccccc1"], compiled_at_ms: at(8, 0), compiled_at_utc: "x",
 };
-function setup(enabled = true, notes: unknown[] = [], now: unknown = undefined, me: unknown = undefined, initialPages = pages()) {
+function setup(enabled = true, notes: unknown[] = [], now: unknown = undefined, me: unknown = undefined, initialPages = pages(), identityReview?: unknown) {
   let current = initialPages;
   const invoke = vi.fn(async (command: string, args?: Record<string, unknown>) => {
     let value: unknown;
     if (command === "screen_context_revoke_account") return;
     if (command === "screen_context_bind_account") value = { mode: "local", expiresAtMs: Date.now() + 900000 };
     else if (command === "memory_get_status") value = { supported: true, preferences: { enabled, retentionHours: 24 }, status: enabled ? { active: true, wiki: { pages: current.length } } : null };
-    else if (command === "memory_wiki_pages") value = { pages: current, notes, ...(now === undefined ? {} : { now }), ...(me === undefined ? {} : { me }) };
+    else if (command === "memory_wiki_pages") value = { pages: current, notes, ...(now === undefined ? {} : { now }), ...(me === undefined ? {} : { me }),
+      ...(identityReview === undefined ? {} : { identity_review: identityReview }) };
     else if (command === "memory_wiki_note") {
       const text = String(args?.text ?? "");
       current = current.map((page) => page.id !== args?.pageId ? page : { ...page, my_note: text ? { text, updated_at_ms: at(11, 58), updated_at_utc: "x" } : undefined });
@@ -78,6 +79,51 @@ beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
 describe("work memory page", () => {
+  it("reviews both sides of a person candidate and the chosen name without writing to memory", async () => {
+    const initialPages = [...pages(), wire("aaaaaaaaaaa3", "Mi-ra", "person", [
+      { id: "ddddddddddd1", text: "Mi-ra checked the download.", status: "current", observed_at_ms: at(10, 40) },
+    ])];
+    const me = { ...ME_PAGE, people: [{ text: "[[Mira]] signs off releases.", lines: ["bbbbbbbbbbb1"] }] };
+    const mira = { page_id: "aaaaaaaaaaa2", line_id: "ccccccccccc1" };
+    const audit = {
+      scanned_pages: 3,
+      duplicates: [{ reason: "same_name", left: mira, right: { page_id: "aaaaaaaaaaa3", line_id: "ddddddddddd1" } }],
+      about_me: [{ point: 0, person: mira, cited: { page_id: "aaaaaaaaaaa1", line_id: "bbbbbbbbbbb1" } }],
+    };
+    const { invoke } = setup(true, [], undefined, me, initialPages, audit);
+    const openReview = await screen.findByRole("button", { name: "Review wiki" });
+    fireEvent.click(openReview);
+    expect(screen.getByRole("heading", { name: "Review wiki" })).toBeTruthy();
+    expect(screen.getByText(/These titles share a name/)).toBeTruthy();
+    const reviewPanel = () => within(screen.getByRole("tabpanel", { name: "Review wiki" }));
+    expect(reviewPanel().getByRole("button", { name: /Mi-ra checked the download/ })).toBeTruthy();
+    expect(screen.queryByText(/identifies this person as you/)).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "My name to check" }), { target: { value: "  MIRA " } });
+    expect(screen.getByText(/identifies this person as you/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Evidence from About me/ }));
+    expect(await screen.findByRole("heading", { name: "Juniper release" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Target date is Monday/i, expanded: true })).toBeTruthy();
+    fireEvent.click(openReview);
+    expect((screen.getByRole("searchbox", { name: "My name to check" }) as HTMLInputElement).value).toBe("");
+    fireEvent.click(reviewPanel().getByRole("button", { name: /Mi-ra checked the download/ }));
+    expect(await screen.findByRole("heading", { name: "Mi-ra" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Mi-ra checked the download/, expanded: true })).toBeTruthy();
+    expect(invoke.mock.calls.some(([command]) => /memory_wiki_(?:delete|note)/.test(command))).toBe(false);
+  });
+
+  it("drops identity references to a missing or past line without hiding the wiki", () => {
+    const initialPages = pages();
+    const stale = { page_id: "aaaaaaaaaaa1", line_id: "fffffffffff1" };
+    const result = decodeWiki({ pages: initialPages, me: ME_PAGE, identity_review: {
+      scanned_pages: initialPages.length,
+      duplicates: [],
+      about_me: [{ point: 0, person: { page_id: "aaaaaaaaaaa2", line_id: "ccccccccccc1" }, cited: stale }],
+    } });
+    expect(result.pages).toHaveLength(2);
+    expect(result.identityReview?.aboutMe).toEqual([]);
+    expect(decodeWiki({ pages: initialPages }).identityReview).toBeNull();
+  });
+
   it("opens a matching record from a grouped result even without a person page", async () => {
     setup(true, [], undefined, undefined, [
       wire("aaaaaaaaaaa1", "Juniper restart", "project", [

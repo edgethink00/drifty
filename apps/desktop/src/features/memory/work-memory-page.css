@@ -821,6 +821,39 @@
 .work-memory-record-link .work-memory-row__text,
 .work-memory-record-link .work-memory-row__meta { overflow-wrap: anywhere; }
 
+.work-memory-review,
+.work-memory-review__section,
+.work-memory-review__results,
+.work-memory-review__list { display: grid; gap: var(--space-3); }
+.work-memory-review { gap: var(--space-5); }
+.work-memory-review__results:empty { display: none; }
+.work-memory-review :is(h3, h4) { margin: 0; }
+.work-memory-review__list { padding: 0; margin: 0; list-style: none; }
+.work-memory-review input {
+  width: min(100%, 18rem);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+}
+.work-memory-review__item {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.work-memory-review__statement { margin: 0; overflow-wrap: anywhere; }
+.work-memory-review__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-2);
+}
+.work-memory-review__evidence { min-width: 0; background: var(--memory-selected); }
+
 /* A page of a line or two has no document: its memories are its text, set like a document's summary. */
 .work-memory-block.is-bare:has(> .work-memory-rows.is-body) { margin-top: var(--space-4); }
 .work-memory-rows.is-body .work-memory-row__text { font-size: var(--text-xl); letter-spacing: -0.006em; line-height: 1.7; }

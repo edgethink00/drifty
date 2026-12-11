@@ -281,10 +281,56 @@ export function decodeWikiMe(raw: unknown): MemoryMe | null {
 }
 export type MemoryWiki = {
   readonly pages: MemoryWikiPage[]; readonly notes: MemorySessionNote[]; readonly now: MemoryNow | null; readonly me: MemoryMe | null;
+  readonly identityReview: MemoryIdentityReview | null;
 };
+export type MemoryIdentityEvidence = { readonly pageId: string; readonly lineId: string };
+export type MemoryIdentityReview = {
+  readonly scannedPages: number;
+  readonly duplicates: readonly { readonly left: MemoryIdentityEvidence; readonly right: MemoryIdentityEvidence;
+    readonly reason: "same_name" | "similar_name" }[];
+  readonly aboutMe: readonly { readonly point: number; readonly person: MemoryIdentityEvidence; readonly cited: MemoryIdentityEvidence }[];
+};
+
+function decodeIdentityReview(raw: unknown, pages: readonly MemoryWikiPage[], me: MemoryMe | null): MemoryIdentityReview | null {
+  if (raw === undefined || raw === null) return null;
+  try {
+    const value = object(raw);
+    if (value.scanned_pages !== pages.length || !Array.isArray(value.duplicates) || value.duplicates.length > 24
+      || !Array.isArray(value.about_me) || value.about_me.length > 24) return null;
+    const byId = new Map(pages.map((page) => [page.id, page]));
+    const evidence = (rawEvidence: unknown, person = false): MemoryIdentityEvidence | null => {
+      const fields = object(rawEvidence);
+      const pageId = wikiId(fields.page_id);
+      const lineId = wikiId(fields.line_id);
+      const page = byId.get(pageId);
+      if (!page || (person && page.kind !== "person") || !page.lines.some((line) => line.id === lineId && line.status === "current")) return null;
+      return { pageId, lineId };
+    };
+    const duplicates = value.duplicates.flatMap<MemoryIdentityReview["duplicates"][number]>((row) => {
+      const { left, right, reason } = object(row);
+      const a = evidence(left, true);
+      const b = evidence(right, true);
+      return a && b && a.pageId !== b.pageId && (reason === "same_name" || reason === "similar_name")
+        ? [{ left: a, right: b, reason }] : [];
+    });
+    const aboutMe = value.about_me.flatMap((row) => {
+      const fields = object(row);
+      const point = count(fields.point);
+      const person = evidence(fields.person, true);
+      const cited = evidence(fields.cited);
+      return person && cited && me?.people[point]?.lines.includes(cited.lineId) ? [{ point, person, cited }] : [];
+    });
+    return { scannedPages: pages.length, duplicates, aboutMe };
+  } catch {
+    // Optional review data cannot prevent reading the rest of a wiki.
+    return null;
+  }
+}
 /** The wiki as the Memory page reads it: its pages, the flow's notes, the "now" page and the "about me" page. */
 export function decodeWiki(raw: unknown): MemoryWiki {
-  return { pages: decodeWikiPages(raw), notes: decodeWikiNotes(raw), now: decodeWikiNow(raw), me: decodeWikiMe(raw) };
+  const pages = decodeWikiPages(raw);
+  const me = decodeWikiMe(raw);
+  return { pages, notes: decodeWikiNotes(raw), now: decodeWikiNow(raw), me, identityReview: decodeIdentityReview(object(raw).identity_review, pages, me) };
 }
 export function decodeNoteSaved(raw: unknown): boolean {
   const saved = object(raw).saved;

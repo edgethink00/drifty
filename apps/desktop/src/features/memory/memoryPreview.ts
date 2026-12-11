@@ -21,7 +21,7 @@ import type { InstallProgress, MemoryInstaller } from "./memoryInstaller";
  * "engine-update" is memory on after an app update that pins a newer engine
  * than the one installed: the engine downloads again before memory can load.
  */
-export type MemoryPreviewState = "on" | "off" | "empty" | "many" | "setup" | "start" | "paused" | "tracking-paused" | "many-paused" | "engine-update" | "related";
+export type MemoryPreviewState = "on" | "off" | "empty" | "many" | "setup" | "start" | "paused" | "tracking-paused" | "many-paused" | "engine-update" | "related" | "identity-review";
 
 const LEASE = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const MINUTE = 60_000;
@@ -352,7 +352,7 @@ function frame(source: PreviewSource): string | null {
 
 export function memoryPreviewState(search = typeof window === "undefined" ? "" : window.location.search): MemoryPreviewState {
   const value = new URLSearchParams(search).get("memoryPreview");
-  return value === "off" || value === "empty" || value === "many" || value === "setup" || value === "start" || value === "paused" || value === "tracking-paused" || value === "many-paused" || value === "engine-update" || value === "related" ? value : "on";
+  return value === "off" || value === "empty" || value === "many" || value === "setup" || value === "start" || value === "paused" || value === "tracking-paused" || value === "many-paused" || value === "engine-update" || value === "related" || value === "identity-review" ? value : "on";
 }
 
 /** What "start" has done so far, kept for the tab so the reload after allowing recording keeps it. */
@@ -426,6 +426,28 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
     data.sources = []; data.notes = []; data.now = null; data.me = null;
   }
   if (reviewPages) { data.pages = reviewPages; data.sources = []; data.notes = []; data.now = null; data.me = null; }
+  if (state === "identity-review") {
+    const sample = (id: string, created: number, text: Text): PreviewLine =>
+      ({ id, status: "current", source: null, app: CHROME, created, text });
+    data.pages = [
+      { id: "a60000000001", kind: "project", title: ["Juniper release", "Juniper 출시"], lines: [
+        sample("b60000000001", started - MINUTE, ["Rin Seo shared the verification checklist.", "서리나가 검증 체크리스트를 공유했어요."]),
+      ] },
+      { id: "a60000000002", kind: "person", title: ["Rin Seo", "서리나"], lines: [
+        sample("b60000000002", started - 2 * MINUTE, ["Rin Seo checked the installer on a clean machine.", "서리나가 깨끗한 기기에서 설치를 확인했어요."]),
+      ] },
+      { id: "a60000000003", kind: "person", title: ["Mina Park", "박미나"], lines: [
+        sample("b60000000003", started - 3 * MINUTE, ["Mina Park updated the onboarding checklist.", "박미나가 온보딩 체크리스트를 업데이트했어요."]),
+      ] },
+      { id: "a60000000004", kind: "person", title: ["Mina-Park", "박 미나"], lines: [
+        sample("b60000000004", started - 4 * MINUTE, ["Mina-Park reviewed the new icon.", "박 미나가 새 아이콘을 확인했어요."]),
+      ] },
+    ];
+    data.sources = []; data.notes = []; data.now = null;
+    data.me = { role: [], owns: [], compiled: started, people: [
+      { text: ["[[Rin Seo]] shares verification notes.", "[[서리나]]와 검증 자료를 공유해요."], lines: ["b60000000001"] },
+    ] };
+  }
   const juniper = data.pages.find((page) => page.id === "a10000000001");
   if (juniper) juniper.note = { updated: started - 2 * HOUR, text: korean
     ? "월요일 출시 전에 지원팀 FAQ 업데이트 확인하기.\nTheo에게 웹훅 모니터링 알림 기준 물어보기."
@@ -584,7 +606,14 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
         if (memoryPrefs.enabled && screenStatus.paused) throw "memory_recording_required";
         // Memory on reads its pages through the engine, so it cannot read them without one.
         if (memoryPrefs.enabled && !engineInstalled()) throw "memory_unavailable";
-        value = { pages: data.pages.map(pageView), notes: notesView(), now: nowView(), me: meView() };
+        value = { pages: data.pages.map(pageView), notes: notesView(), now: nowView(), me: meView(),
+          ...(state === "identity-review" ? { identity_review: {
+            scanned_pages: data.pages.length,
+            duplicates: [{ reason: "same_name", left: { page_id: "a60000000003", line_id: "b60000000003" },
+              right: { page_id: "a60000000004", line_id: "b60000000004" } }],
+            about_me: [{ point: 0, person: { page_id: "a60000000002", line_id: "b60000000002" },
+              cited: { page_id: "a60000000001", line_id: "b60000000001" } }],
+          } } : {}) };
         break;
       case "memory_wiki_note": {
         const page = data.pages.find((item) => item.id === args?.pageId);
