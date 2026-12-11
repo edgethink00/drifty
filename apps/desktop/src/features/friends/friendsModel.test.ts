@@ -9,7 +9,7 @@ import {
   friendReactionDigest,
   friendWeekDays,
   isFriendWeekStale,
-  normalizeFriendCode,
+  normalizeFriendHandle,
   rankFriends,
   usualWeekSeconds,
 } from "./friendsModel";
@@ -79,13 +79,13 @@ describe("friendsModel", () => {
     expect(isFriendWeekStale(null, now)).toBe(false);
   });
 
-  it("accepts a pasted invite link or a bare code", () => {
-    expect(normalizeFriendCode("https://drifty.so/ko/gift/#pass=DRIFTY-3F9A2C7B1D")).toBe("DRIFTY-3F9A2C7B1D");
-    expect(normalizeFriendCode("  drifty-3f9a 2c7b1d ")).toBe("DRIFTY-3F9A2C7B1D");
-    expect(normalizeFriendCode("drifty.so/gift/?pass=DRIFTY%2D3F9A2C7B1D")).toBe("DRIFTY-3F9A2C7B1D");
-    expect(normalizeFriendCode("")).toBeNull();
-    expect(normalizeFriendCode("hi")).toBeNull();
-    expect(normalizeFriendCode("<script>")).toBeNull();
+  it("reads an ID as typed, with or without @, in any case", () => {
+    expect(normalizeFriendHandle("  @Minji.K ")).toBe("minji.k");
+    expect(normalizeFriendHandle("\uFF20junho_92")).toBe("junho_92");
+    expect(normalizeFriendHandle("ari")).toBe("ari");
+    for (const bad of ["", "ab", "a..b", ".ari", "ari.", "민지", "a b c", "x".repeat(21), "<script>"]) {
+      expect(normalizeFriendHandle(bad)).toBeNull();
+    }
   });
 });
 

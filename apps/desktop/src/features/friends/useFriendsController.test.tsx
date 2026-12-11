@@ -95,6 +95,27 @@ describe("useFriendsController", () => {
     expect(view.result.current.friends[0]?.mutesNews).toBe(true);
   });
 
+  it("loads the person's ID, asks by a typed ID, and keeps a changed ID", async () => {
+    const { client, rpc } = fakeClient([minjiRow], {
+      ensure_friend_handle: [{ handle: "ari", accepts_requests: true }],
+      add_friend_by_handle: [{ status: "requested", friend_id: "r1", display_name: "Hana" }],
+      set_friend_handle: [{ status: "ok", handle: "ari.k" }],
+    });
+    const view = renderHook(() => useFriendsController(options(client)));
+    await waitFor(() => expect(view.result.current.me).toEqual({ handle: "ari", acceptsRequests: true }));
+    await act(async () => {
+      expect(await view.result.current.addByHandle("x")).toEqual({ kind: "invalid" });
+      expect(await view.result.current.addByHandle("  @Hana ")).toMatchObject({ kind: "done", status: "requested" });
+    });
+    expect(rpc).toHaveBeenCalledWith("add_friend_by_handle", { friend_handle: "hana" });
+    await act(async () => {
+      await view.result.current.changeHandle("@Ari.K");
+    });
+    expect(rpc).toHaveBeenCalledWith("set_friend_handle", { new_handle: "ari.k" });
+    expect(view.result.current.me?.handle).toBe("ari.k");
+  });
+
+
   it("reads a refused session as signed out", async () => {
     const rpc = vi.fn(async () => ({ data: null, error: { code: "28000", message: "Sign in with a full Drifty account to use friends." } }));
     const refused = { rpc } as unknown as FriendsClient;

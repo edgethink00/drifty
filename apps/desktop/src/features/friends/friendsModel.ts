@@ -15,6 +15,8 @@ export type FriendEntry = {
   /** Opaque public id for friends; "self" for the signed-in person. */
   readonly id: string;
   readonly displayName: string;
+  /** The ID friends add each other by (without @); null until it is known. */
+  readonly handle?: string | null;
   readonly avatarUrl: string | null;
   readonly days: readonly FriendWeekDay[];
   readonly isSelf: boolean;
@@ -274,22 +276,12 @@ export function friendReactionDigest(news: readonly FriendNewsItem[], sinceMs: n
 }
 
 /**
- * Accept a pasted invite link (drifty.so/gift/#pass=CODE) or a bare code and
- * return the code in its canonical form, or null when nothing code-like is there.
+ * A friend's ID as typed (`@Ari`, ` ari `, `＠ari`) in its stored form, or null
+ * when it cannot be an ID: 3 to 20 lower-case letters, digits, periods or
+ * underscores, starting and ending with a letter or digit, without "..".
  */
-export function normalizeFriendCode(input: string): string | null {
-  const trimmed = input.trim();
-  if (!trimmed) return null;
-  const fromLink = /[#?&]pass=([^&#\s]+)/u.exec(trimmed)?.[1];
-  let candidate = trimmed;
-  if (fromLink) {
-    try {
-      candidate = decodeURIComponent(fromLink);
-    } catch {
-      candidate = fromLink;
-    }
-  }
-  const code = candidate.replace(/\s+/gu, "").toUpperCase();
-  return /^[A-Z0-9][A-Z0-9-]{3,63}$/u.test(code) ? code : null;
+export function normalizeFriendHandle(input: string): string | null {
+  const handle = input.trim().replace(/^[@\uFF20]+/u, "").toLowerCase();
+  return /^[a-z0-9][a-z0-9._]{1,18}[a-z0-9]$/u.test(handle) && !handle.includes("..") ? handle : null;
 }
 

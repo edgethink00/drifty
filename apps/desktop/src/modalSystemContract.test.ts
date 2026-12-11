@@ -92,6 +92,7 @@ const sharedModalSurfaces = [
   ["Profile embed", "./features/profile/ProfileEmbedsModal.tsx", /className="auth-modal modal-shell profile-modal profile-embeds-modal"\s+data-modal-variant="workspace"/],
   ["Leave leaderboard", "./features/leaderboard/LeaderboardScreen.tsx", /className="auth-modal modal-shell lb7-leave"\s+data-modal-variant="compact"/],
   ["Add friend", "./features/friends/FriendsPage.tsx", /className="auth-modal modal-shell fr-dialog"\s+data-modal-variant="compact"/],
+  ["Invite a friend", "./features/friends/FriendsPage.tsx", /className="auth-modal modal-shell fr-dialog fr-invite"\s+data-modal-variant="compact"/],
   ["Remove friend", "./features/friends/FriendsPage.tsx", /className="auth-modal modal-shell fr-remove"\s+data-modal-variant="compact"/],
   ["Rank embed", "./features/leaderboard/RankEmbedsModal.tsx", /className="auth-modal modal-shell profile-modal rank-embeds-modal"\s+data-modal-variant="workspace"/],
   ["Delete project", "./features/projects/ProjectDeleteConfirmation.tsx", /className="auth-modal modal-shell project-delete-modal"\s+data-modal-variant="compact"/],
@@ -222,7 +223,7 @@ describe("modal system v2 contract", () => {
   });
 
   it("classifies every shared production modal surface under one explicit variant", () => {
-    expect(sharedModalSurfaces).toHaveLength(50);
+    expect(sharedModalSurfaces).toHaveLength(51);
 
     for (const [name, path, pattern] of sharedModalSurfaces) {
       expect(read(path), `${name} should use its modal-shell variant`).toMatch(pattern);

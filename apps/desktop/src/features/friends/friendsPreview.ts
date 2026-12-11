@@ -3,7 +3,7 @@ import { shouldUsePreviewData } from "../../lib/api/previewData";
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import type { FriendEntry, FriendNewsItem, FriendReactor, FriendWeekDay } from "./friendsModel";
 import { friendWeekDays } from "./friendsModel";
-import type { FriendRequest, FriendSuggestion } from "./friendsService";
+import type { FriendHandle, FriendRequest, FriendSuggestion } from "./friendsService";
 
 /**
  * Browser-preview review data for the Friends beta (`?driftyPreview=1&friends=review`).
@@ -24,6 +24,7 @@ export function readFriendsPreviewScenario(search: string = typeof window === "u
 
 export type FriendsPreviewBoard = {
   readonly selfName: string;
+  readonly me: FriendHandle;
   readonly selfDays: FriendWeekDay[];
   readonly friends: FriendEntry[];
   readonly suggestions: FriendSuggestion[];
@@ -46,6 +47,9 @@ const NAMES: Record<"ko" | "en", Record<PreviewName, string>> = {
   ko: { minji: "민지", seoyeon: "서연", junho: "준호", doyun: "도윤", hana: "하나", jiwoo: "지우" },
   en: { minji: "Minji", seoyeon: "Seoyeon", junho: "Junho", doyun: "Doyun", hana: "Hana", jiwoo: "Jiwoo" },
 };
+const HANDLES: Record<PreviewName, string> = { minji: "minji.k", seoyeon: "seoyeon", junho: "junho_92", doyun: "doyun", hana: "hana", jiwoo: "jiwoo" };
+/** IDs the preview treats as someone else's, so changing to one reads as taken. */
+export const PREVIEW_TAKEN_HANDLES: readonly string[] = Object.values(HANDLES);
 
 function namesFor(language: DisplayLanguage): Record<PreviewName, string> {
   return NAMES[language === "ko" ? "ko" : "en"];
@@ -55,8 +59,8 @@ function week(hours: readonly number[], windowEndDay: string): FriendWeekDay[] {
   return friendWeekDays(windowEndDay).map((day, index) => ({ day, focusSeconds: Math.round((hours[index] ?? 0) * 3600) }));
 }
 
-function friend(id: string, name: string, hours: readonly number[], windowEndDay: string, updatedAt: string, streak: { days: number; today: boolean } = { days: 0, today: false }): FriendEntry {
-  return { id, displayName: name, avatarUrl: null, days: week(hours, windowEndDay), isSelf: false, updatedAt, hidesMyFocus: false, mutesNews: false, streakDays: streak.days, streakToday: streak.today };
+function friend(id: string, name: string, handle: string, hours: readonly number[], windowEndDay: string, updatedAt: string, streak: { days: number; today: boolean } = { days: 0, today: false }): FriendEntry {
+  return { id, displayName: name, handle: handle || null, avatarUrl: null, days: week(hours, windowEndDay), isSelf: false, updatedAt, hidesMyFocus: false, mutesNews: false, streakDays: streak.days, streakToday: streak.today };
 }
 
 function ago(now: Date, minutes: number): string {
@@ -87,10 +91,11 @@ export function previewFriendsBoard(scenario: FriendsPreviewScenario, windowEndD
   const names = namesFor(language);
   const fresh = ago(now, 20);
   const stale = ago(now, 2 * 24 * 60);
-  const minji = friend("preview-minji", names.minji, HOURS.minji, windowEndDay, fresh, { days: 12, today: false });
-  const seoyeon = friend("preview-seoyeon", names.seoyeon, HOURS.seoyeon, windowEndDay, fresh, { days: 7, today: true });
-  const junho = friend("preview-junho", names.junho, HOURS.junho, windowEndDay, stale);
-  const empty = { suggestions: [], requests: [], news: [] };
+  const minji = friend("preview-minji", names.minji, HANDLES.minji, HOURS.minji, windowEndDay, fresh, { days: 12, today: false });
+  const seoyeon = friend("preview-seoyeon", names.seoyeon, HANDLES.seoyeon, HOURS.seoyeon, windowEndDay, fresh, { days: 7, today: true });
+  const junho = friend("preview-junho", names.junho, HANDLES.junho, HOURS.junho, windowEndDay, stale);
+  const ari: FriendHandle = { handle: "ari", acceptsRequests: true };
+  const empty = { suggestions: [], requests: [], news: [], me: ari };
   switch (scenario) {
     case "one":
       return { ...empty, selfName: "Ari", selfDays: week(HOURS.self, windowEndDay), friends: [minji], news: reviewNews(windowEndDay, "Ari", names, now).filter((item) => item.friendId === "preview-minji") };
@@ -102,6 +107,7 @@ export function previewFriendsBoard(scenario: FriendsPreviewScenario, windowEndD
       return {
         ...empty,
         selfName: names.doyun,
+        me: { handle: HANDLES.doyun, acceptsRequests: true },
         selfDays: week(HOURS.selfNew, windowEndDay),
         friends: [],
         suggestions: [{ id: "preview-suggestion-ari", displayName: "Ari", avatarUrl: null, createdAt: fresh }],
@@ -110,24 +116,29 @@ export function previewFriendsBoard(scenario: FriendsPreviewScenario, windowEndD
     default:
       return {
         selfName: "Ari",
+        me: ari,
         selfDays: week(HOURS.self, windowEndDay),
         friends: [minji, seoyeon, junho],
         suggestions: [],
         requests: [
-          { id: "preview-request-hana", direction: "incoming", displayName: names.hana, avatarUrl: null, createdAt: ago(now, 180) },
-          { id: "preview-request-doyun", direction: "outgoing", displayName: names.doyun, avatarUrl: null, createdAt: ago(now, 26 * 60) },
+          { id: "preview-request-hana", direction: "incoming", displayName: names.hana, handle: HANDLES.hana, avatarUrl: null, createdAt: ago(now, 180) },
+          { id: "preview-request-doyun", direction: "outgoing", displayName: names.doyun, handle: HANDLES.doyun, avatarUrl: null, createdAt: ago(now, 26 * 60) },
         ],
         news: reviewNews(windowEndDay, "Ari", names, now),
       };
   }
 }
 
-/** The request a preview code sends, so the add flow can be clicked through. */
-export function previewSentRequest(language: DisplayLanguage, now: Date = new Date()): FriendRequest {
-  return { id: "preview-request-jiwoo", direction: "outgoing", displayName: namesFor(language).jiwoo, avatarUrl: null, createdAt: now.toISOString() };
+/**
+ * The request a preview ID sends, so the add flow can be clicked through. A
+ * preview person's ID shows their name; any other valid ID stands for itself.
+ */
+export function previewSentRequest(handle: string, language: DisplayLanguage, now: Date = new Date()): FriendRequest {
+  const known = (Object.keys(HANDLES) as PreviewName[]).find((name) => HANDLES[name] === handle);
+  return { id: "preview-request-" + handle, direction: "outgoing", displayName: known ? namesFor(language)[known] : handle, handle, avatarUrl: null, createdAt: now.toISOString() };
 }
 
 /** The friend an accepted preview request or suggestion becomes. */
-export function previewNewFriend(id: string, displayName: string, windowEndDay: string, now: Date = new Date()): FriendEntry {
-  return friend(id, displayName, HOURS.hana, windowEndDay, now.toISOString());
+export function previewNewFriend(id: string, displayName: string, handle: string | null, windowEndDay: string, now: Date = new Date()): FriendEntry {
+  return friend(id, displayName, handle ?? "", HOURS.hana, windowEndDay, now.toISOString());
 }

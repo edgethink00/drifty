@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import type { FriendEntry, FriendNewsItem, FriendReaction, FriendWeekDay } from "./friendsModel";
-import { applyFriendReaction, normalizeFriendCode } from "./friendsModel";
+import { applyFriendReaction, normalizeFriendHandle } from "./friendsModel";
 import type { FriendsPreviewScenario } from "./friendsPreview";
-import { previewFriendsBoard, previewNewFriend, previewSentRequest } from "./friendsPreview";
-import type { AddFriendResult, FriendPreferences, FriendRequest, FriendSuggestion, FriendsClient, RespondFriendResult } from "./friendsService";
+import { PREVIEW_TAKEN_HANDLES, previewFriendsBoard, previewNewFriend, previewSentRequest } from "./friendsPreview";
+import type {
+  AddFriendResult,
+  FriendHandle,
+  FriendPreferences,
+  FriendRequest,
+  FriendSuggestion,
+  FriendsClient,
+  RespondFriendResult,
+  SetFriendHandleResult,
+} from "./friendsService";
 import {
   acceptFriendSuggestion,
-  addFriendByCode,
+  addFriendByHandle,
   dismissFriendSuggestion,
+  ensureFriendHandle,
   fetchFriendNews,
   fetchFriendRequests,
   fetchFriendSuggestions,
@@ -17,7 +27,9 @@ import {
   reactToFriendNews,
   removeFriend,
   respondFriendRequest,
+  setFriendHandle,
   setFriendPreferences,
+  setFriendRequestsAllowed,
 } from "./friendsService";
 import { friendsLocalTimezone } from "./useFriendsBackgroundSync";
 
@@ -29,10 +41,14 @@ export type FriendsController = {
   readonly suggestions: readonly FriendSuggestion[];
   readonly requests: readonly FriendRequest[];
   readonly news: readonly FriendNewsItem[];
+  /** The person's own ID; null until it loads or when it could not be made. */
+  readonly me: FriendHandle | null;
   /** In the preview, the invented week that stands in for local records. */
   readonly previewSelf: { readonly displayName: string; readonly days: readonly FriendWeekDay[] } | null;
   readonly reload: () => void;
-  readonly addByCode: (input: string) => Promise<AddFriendResult | { readonly kind: "invalid" }>;
+  readonly addByHandle: (input: string) => Promise<AddFriendResult | { readonly kind: "invalid" }>;
+  readonly changeHandle: (input: string) => Promise<SetFriendHandleResult>;
+  readonly setAcceptsRequests: (allowed: boolean) => Promise<boolean>;
   readonly acceptSuggestion: (id: string) => Promise<AddFriendResult>;
   readonly dismissSuggestion: (id: string) => Promise<boolean>;
   readonly respondRequest: (id: string, accept: boolean) => Promise<RespondFriendResult>;
@@ -70,6 +86,7 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
   const [suggestions, setSuggestions] = useState<readonly FriendSuggestion[]>(previewBoard?.suggestions ?? []);
   const [requests, setRequests] = useState<readonly FriendRequest[]>(previewBoard?.requests ?? []);
   const [news, setNews] = useState<readonly FriendNewsItem[]>(previewBoard?.news ?? []);
+  const [me, setMe] = useState<FriendHandle | null>(previewBoard?.me ?? null);
   const [reloadKey, setReloadKey] = useState(0);
   const lastPublish = useRef<{ readonly signature: string; readonly at: number; readonly friendCount: number } | null>(null);
 
@@ -79,6 +96,7 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     setSuggestions(previewBoard.suggestions);
     setRequests(previewBoard.requests);
     setNews(previewBoard.news);
+    setMe(previewBoard.me);
     setStatus("ready");
   }, [previewBoard]);
 
@@ -90,11 +108,18 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
       setSuggestions([]);
       setRequests([]);
       setNews([]);
+      setMe(null);
       return;
     }
     let cancelled = false;
     setStatus((current) => (current === "ready" ? current : "loading"));
-    void Promise.all([fetchFriendsWeek(client), fetchFriendSuggestions(client), fetchFriendRequests(client), fetchFriendNews(client)]).then(([week, pending, asked, latest]) => {
+    void Promise.all([
+      fetchFriendsWeek(client),
+      fetchFriendSuggestions(client),
+      fetchFriendRequests(client),
+      fetchFriendNews(client),
+      ensureFriendHandle(client),
+    ]).then(([week, pending, asked, latest, handle]) => {
       if (cancelled) return;
       if (!week.ok) {
         setStatus(week.reason === "unavailable" ? "unavailable" : week.reason === "sign_in_required" ? "signed-out" : "error");
@@ -104,6 +129,7 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
       setSuggestions(pending.ok ? pending.data : []);
       setRequests(asked.ok ? asked.data : []);
       setNews(latest.ok ? latest.data : []);
+      setMe(handle.ok ? handle.data : null);
       setStatus("ready");
     });
     return () => {
@@ -129,27 +155,61 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
-  const addByCode = useCallback(async (input: string): Promise<AddFriendResult | { readonly kind: "invalid" }> => {
-    const code = normalizeFriendCode(input);
-    if (!code) return { kind: "invalid" };
+  const addByHandle = useCallback(async (input: string): Promise<AddFriendResult | { readonly kind: "invalid" }> => {
+    const handle = normalizeFriendHandle(input);
+    if (!handle) return { kind: "invalid" };
     if (preview) {
-      if (code.includes("MISSING")) return { kind: "done", status: "not_found", friendId: null, displayName: null };
-      const sent = previewSentRequest(language);
+      if (handle === me?.handle) return { kind: "done", status: "own_handle", friendId: null, displayName: null };
+      if (handle.startsWith("nobody")) return { kind: "done", status: "not_found", friendId: null, displayName: null };
+      const sent = previewSentRequest(handle, language);
+      const friend = friends.find((entry) => entry.handle === handle);
+      if (friend) return { kind: "done", status: "already_friends", friendId: friend.id, displayName: friend.displayName };
+      const incoming = requests.find((entry) => entry.handle === handle && entry.direction === "incoming");
+      if (incoming) {
+        setRequests((current) => current.filter((entry) => entry.id !== incoming.id));
+        const added = previewNewFriend(incoming.id, incoming.displayName, incoming.handle, windowEndDay);
+        setFriends((current) => [...current, added]);
+        return { kind: "done", status: "added", friendId: added.id, displayName: added.displayName };
+      }
       const already = requests.some((entry) => entry.id === sent.id);
       if (!already) setRequests((current) => [sent, ...current]);
       return { kind: "done", status: already ? "already_requested" : "requested", friendId: sent.id, displayName: sent.displayName };
     }
-    const result = await addFriendByCode(code, client);
+    const result = await addFriendByHandle(handle, client);
     if (result.kind === "done" && (result.status === "requested" || result.status === "added")) reload();
     return result;
-  }, [client, language, preview, reload, requests]);
+  }, [client, friends, language, me, preview, reload, requests, windowEndDay]);
+
+  const changeHandle = useCallback(async (input: string): Promise<SetFriendHandleResult> => {
+    const handle = normalizeFriendHandle(input);
+    if (!handle) return { kind: "done", status: "invalid", handle: null };
+    let result: SetFriendHandleResult;
+    if (preview) {
+      result = handle.startsWith("drifty") || handle === "admin"
+        ? { kind: "done", status: "reserved", handle: null }
+        : PREVIEW_TAKEN_HANDLES.includes(handle) ? { kind: "done", status: "taken", handle: null } : { kind: "done", status: "ok", handle };
+    } else {
+      result = await setFriendHandle(handle, client);
+    }
+    if (result.kind === "done" && result.status === "ok" && result.handle) {
+      const saved = result.handle;
+      setMe((current) => ({ handle: saved, acceptsRequests: current?.acceptsRequests ?? true }));
+    }
+    return result;
+  }, [client, preview]);
+
+  const setAcceptsRequests = useCallback(async (allowed: boolean): Promise<boolean> => {
+    const ok = preview ? true : await setFriendRequestsAllowed(allowed, client);
+    if (ok) setMe((current) => (current ? { ...current, acceptsRequests: allowed } : current));
+    return ok;
+  }, [client, preview]);
 
   const acceptSuggestion = useCallback(async (id: string): Promise<AddFriendResult> => {
     if (preview) {
       const suggestion = suggestions.find((entry) => entry.id === id);
       setSuggestions((current) => current.filter((entry) => entry.id !== id));
       if (!suggestion) return { kind: "done", status: "not_found", friendId: null, displayName: null };
-      const added = previewNewFriend("preview-" + suggestion.id, suggestion.displayName, windowEndDay);
+      const added = previewNewFriend("preview-" + suggestion.id, suggestion.displayName, "ari", windowEndDay);
       setFriends((current) => [...current, added]);
       return { kind: "done", status: "added", friendId: added.id, displayName: added.displayName };
     }
@@ -173,7 +233,7 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
       setRequests((current) => current.filter((entry) => entry.id !== id));
       if (!request) return { kind: "done", status: "not_found", friendId: null, displayName: null };
       if (!accept) return { kind: "done", status: "declined", friendId: null, displayName: request.displayName };
-      const added = previewNewFriend(request.id, request.displayName, windowEndDay);
+      const added = previewNewFriend(request.id, request.displayName, request.handle, windowEndDay);
       setFriends((current) => [...current, added]);
       return { kind: "done", status: "added", friendId: added.id, displayName: added.displayName };
     }
@@ -234,9 +294,12 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     suggestions,
     requests,
     news,
+    me,
     previewSelf: previewBoard ? { displayName: previewBoard.selfName, days: previewBoard.selfDays } : null,
     reload,
-    addByCode,
+    addByHandle,
+    changeHandle,
+    setAcceptsRequests,
     acceptSuggestion,
     dismissSuggestion,
     respondRequest,

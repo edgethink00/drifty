@@ -25,14 +25,27 @@ export type FriendRequest = {
   readonly id: string;
   readonly direction: "incoming" | "outgoing";
   readonly displayName: string;
+  /** The other person's ID, so a request from a familiar name can be checked. */
+  readonly handle: string | null;
   readonly avatarUrl: string | null;
   readonly createdAt: string | null;
 };
 
-/** requested: waiting for the code's owner. added: a request the other way was waiting, so you are friends now. */
-export type AddFriendStatus = "requested" | "already_requested" | "added" | "already_friends" | "own_code" | "not_found";
+/**
+ * requested: waiting for the other person. added: a request the other way was
+ * waiting, so you are friends now. not_found also covers an ID whose owner
+ * turned off requests. rate_limited: 20 new requests a day.
+ */
+export type AddFriendStatus = "requested" | "already_requested" | "added" | "already_friends" | "own_handle" | "not_found" | "rate_limited";
 export type AddFriendResult =
   | { readonly kind: "done"; readonly status: AddFriendStatus; readonly friendId: string | null; readonly displayName: string | null }
+  | { readonly kind: "failed"; readonly reason: "unavailable" | "sign_in_required" | "error" };
+
+/** The signed-in person's own ID and whether others may send requests to it. */
+export type FriendHandle = { readonly handle: string; readonly acceptsRequests: boolean };
+export type SetFriendHandleStatus = "ok" | "taken" | "invalid" | "reserved";
+export type SetFriendHandleResult =
+  | { readonly kind: "done"; readonly status: SetFriendHandleStatus; readonly handle: string | null }
   | { readonly kind: "failed"; readonly reason: "unavailable" | "sign_in_required" | "error" };
 
 export type FriendsResult<T> =
@@ -42,6 +55,7 @@ export type FriendsResult<T> =
 type FriendWeekRow = {
   readonly friend_id?: unknown;
   readonly display_name?: unknown;
+  readonly handle?: unknown;
   readonly avatar_url?: unknown;
   readonly window_end_date?: unknown;
   readonly day_focus_seconds?: unknown;
@@ -69,6 +83,7 @@ type RequestRow = {
   readonly request_id?: unknown;
   readonly direction?: unknown;
   readonly display_name?: unknown;
+  readonly handle?: unknown;
   readonly avatar_url?: unknown;
   readonly created_at?: unknown;
 };
@@ -89,7 +104,8 @@ type NewsRow = {
   readonly reactors?: unknown;
 };
 
-const ADD_STATUSES: readonly AddFriendStatus[] = ["requested", "already_requested", "added", "already_friends", "own_code", "not_found"];
+const ADD_STATUSES: readonly AddFriendStatus[] = ["requested", "already_requested", "added", "already_friends", "own_handle", "not_found", "rate_limited"];
+const HANDLE_STATUSES: readonly SetFriendHandleStatus[] = ["ok", "taken", "invalid", "reserved"];
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/u;
 /** The physical limit the leaderboard also enforces: 24 hours plus a daylight-saving hour. */
 export const MAX_DAY_FOCUS_SECONDS = 25 * 60 * 60;
@@ -136,6 +152,7 @@ export function readFriendWeekRow(value: unknown): FriendEntry | null {
   return {
     id,
     displayName,
+    handle: text(row.handle),
     avatarUrl: text(row.avatar_url),
     days,
     isSelf: false,
@@ -170,7 +187,7 @@ export function readRequestRow(value: unknown): FriendRequest | null {
   const displayName = text(row.display_name);
   const direction = row.direction === "incoming" || row.direction === "outgoing" ? row.direction : null;
   if (!id || !displayName || !direction) return null;
-  return { id, direction, displayName, avatarUrl: text(row.avatar_url), createdAt: text(row.created_at) };
+  return { id, direction, displayName, handle: text(row.handle), avatarUrl: text(row.avatar_url), createdAt: text(row.created_at) };
 }
 
 function readReactionCounts(value: unknown): FriendReactionCount[] {
@@ -300,8 +317,40 @@ async function runAddRpc(name: string, args: Record<string, unknown>, client?: F
   }
 }
 
-export function addFriendByCode(code: string, client?: FriendsClient | null): Promise<AddFriendResult> {
-  return runAddRpc("add_friend_by_code", { friend_code: code }, client);
+/** Ask the owner of an ID (already normalized) to be friends. */
+export function addFriendByHandle(handle: string, client?: FriendsClient | null): Promise<AddFriendResult> {
+  return runAddRpc("add_friend_by_handle", { friend_handle: handle }, client);
+}
+
+/** The person's own ID, made from the name they show friends the first time. */
+export async function ensureFriendHandle(client?: FriendsClient | null): Promise<FriendsResult<FriendHandle>> {
+  const resolved = resolveClient(client);
+  if (!resolved) return { ok: false, reason: "unavailable" };
+  try {
+    const { data, error } = await resolved.rpc("ensure_friend_handle");
+    if (error) return { ok: false, reason: failureReason(error) };
+    const row = (rows(data)[0] ?? null) as { handle?: unknown; accepts_requests?: unknown } | null;
+    const handle = text(row?.handle);
+    if (!handle) return { ok: false, reason: "error" };
+    return { ok: true, data: { handle, acceptsRequests: row?.accepts_requests !== false } };
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+}
+
+export async function setFriendHandle(handle: string, client?: FriendsClient | null): Promise<SetFriendHandleResult> {
+  const resolved = resolveClient(client);
+  if (!resolved) return { kind: "failed", reason: "unavailable" };
+  try {
+    const { data, error } = await resolved.rpc("set_friend_handle", { new_handle: handle });
+    if (error) return { kind: "failed", reason: failureReason(error) };
+    const row = (rows(data)[0] ?? null) as { status?: unknown; handle?: unknown } | null;
+    const status = row?.status;
+    if (typeof status !== "string" || !HANDLE_STATUSES.includes(status as SetFriendHandleStatus)) return { kind: "failed", reason: "error" };
+    return { kind: "done", status: status as SetFriendHandleStatus, handle: text(row?.handle) };
+  } catch {
+    return { kind: "failed", reason: "error" };
+  }
 }
 
 export function acceptFriendSuggestion(suggestionId: string, client?: FriendsClient | null): Promise<AddFriendResult> {
@@ -343,6 +392,10 @@ export function dismissFriendSuggestion(suggestionId: string, client?: FriendsCl
 
 export function removeFriend(friendId: string, client?: FriendsClient | null): Promise<boolean> {
   return runBooleanRpc("remove_friend", { friend_id: friendId }, client);
+}
+
+export function setFriendRequestsAllowed(allowed: boolean, client?: FriendsClient | null): Promise<boolean> {
+  return runBooleanRpc("set_friend_requests_allowed", { allowed }, client);
 }
 
 export type FriendPreferences = { readonly hideMyFocus?: boolean; readonly muteNews?: boolean };

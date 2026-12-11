@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FriendsClient } from "./friendsService";
 import {
-  addFriendByCode,
+  addFriendByHandle,
+  ensureFriendHandle,
   fetchFriendsWeek,
   MAX_DAY_FOCUS_SECONDS,
   postFriendFocusRun,
@@ -59,12 +60,14 @@ describe("friendsService", () => {
   });
 
   it("maps add results and failures", async () => {
-    expect(await addFriendByCode("DRIFTY-1", client({ data: [{ status: "added", friend_id: "f", display_name: "Minji" }], error: null }).client))
+    expect(await addFriendByHandle("minji", client({ data: [{ status: "added", friend_id: "f", display_name: "Minji" }], error: null }).client))
       .toEqual({ kind: "done", status: "added", friendId: "f", displayName: "Minji" });
-    expect(await addFriendByCode("DRIFTY-1", client({ data: { status: "own_code" }, error: null }).client))
-      .toEqual({ kind: "done", status: "own_code", friendId: null, displayName: null });
-    expect(await addFriendByCode("DRIFTY-1", client({ data: { status: "surprise" }, error: null }).client)).toEqual({ kind: "failed", reason: "error" });
-    expect(await addFriendByCode("DRIFTY-1", client({ data: null, error: { code: "42501", message: "permission denied" } }).client)).toEqual({ kind: "failed", reason: "sign_in_required" });
+    expect(await addFriendByHandle("ari", client({ data: { status: "own_handle" }, error: null }).client))
+      .toEqual({ kind: "done", status: "own_handle", friendId: null, displayName: null });
+    expect(await addFriendByHandle("ari", client({ data: { status: "rate_limited" }, error: null }).client))
+      .toEqual({ kind: "done", status: "rate_limited", friendId: null, displayName: null });
+    expect(await addFriendByHandle("minji", client({ data: { status: "surprise" }, error: null }).client)).toEqual({ kind: "failed", reason: "error" });
+    expect(await addFriendByHandle("minji", client({ data: null, error: { code: "42501", message: "permission denied" } }).client)).toEqual({ kind: "failed", reason: "sign_in_required" });
   });
 
   it("reports a failed load and a refused removal", async () => {
@@ -84,7 +87,7 @@ describe("friendsService requests, news and reactions", () => {
   });
 
   it("reads requests and news, keeping only the five reactions and who reacted on one's own news", () => {
-    expect(readRequestRow({ request_id: "r", direction: "incoming", display_name: "Hana" })).toEqual({ id: "r", direction: "incoming", displayName: "Hana", avatarUrl: null, createdAt: null });
+    expect(readRequestRow({ request_id: "r", direction: "incoming", display_name: "Hana" })).toEqual({ id: "r", direction: "incoming", displayName: "Hana", handle: null, avatarUrl: null, createdAt: null });
     expect(readRequestRow({ request_id: "r", direction: "sideways", display_name: "Hana" })).toBeNull();
     const mine = readNewsRow({
       news_id: "n", friend_id: "ignored", is_mine: true, display_name: "Ari", kind: "focus_run", value: 96, detail: 7,
@@ -97,6 +100,14 @@ describe("friendsService requests, news and reactions", () => {
     const theirs = readNewsRow({ news_id: "n", friend_id: "f", is_mine: false, display_name: "Minji", kind: "weekly_top", value: 4, event_date: "2026-12-07", updated_at: "2026-12-08T09:00:00Z", my_reaction: "heart", reactors: [{ name: "x", reaction: "clap" }] });
     expect(theirs).toMatchObject({ friendId: "f", myReaction: "heart", reactors: null, detail: null });
     expect(readNewsRow({ news_id: "n", display_name: "x", kind: "apps", value: 1, event_date: "2026-12-08", updated_at: "x" })).toBeNull();
+  });
+
+  it("asks by ID and reads the person's own ID", async () => {
+    const { client: rpcClient, rpc } = client({ data: [{ status: "requested", friend_id: "r", display_name: "Hana" }], error: null });
+    await addFriendByHandle("hana", rpcClient);
+    expect(rpc).toHaveBeenCalledWith("add_friend_by_handle", { friend_handle: "hana" });
+    expect(await ensureFriendHandle(client({ data: [{ handle: "ari", accepts_requests: false }], error: null }).client)).toEqual({ ok: true, data: { handle: "ari", acceptsRequests: false } });
+    expect(await ensureFriendHandle(client({ data: [], error: null }).client)).toEqual({ ok: false, reason: "error" });
   });
 
   it("sends preferences, reactions and record runs as the server expects", async () => {
@@ -113,7 +124,7 @@ describe("friendsService requests, news and reactions", () => {
   });
 
   it("maps a sent request and an accepted one waiting the other way", async () => {
-    expect(await addFriendByCode("DRIFTY-1", client({ data: [{ status: "requested", friend_id: "r", display_name: "Hana" }], error: null }).client))
+    expect(await addFriendByHandle("minji", client({ data: [{ status: "requested", friend_id: "r", display_name: "Hana" }], error: null }).client))
       .toEqual({ kind: "done", status: "requested", friendId: "r", displayName: "Hana" });
     expect(await respondFriendRequest("r", true, client({ data: [{ status: "added", friend_id: "r", display_name: "Hana" }], error: null }).client))
       .toEqual({ kind: "done", status: "added", friendId: "r", displayName: "Hana" });
