@@ -59,6 +59,7 @@ export function ProfileDialogs({
           isLoading={selectedProfileLoading}
           error={selectedProfileError}
           leaderboardRows={leaderboardRows}
+          isOwn={Boolean(publicId) && selectedLeaderboardRow.public_id === publicId}
           onClose={onCloseSelectedProfile}
         />
         ) : null}
