@@ -82,13 +82,7 @@ function compareName(a: string, b: string): number {
  * (example.com or a pasted address) is added as that site; any other text as
  * an app name.
  */
-export function ExclusionSettingsRows({
-  deviceSyncEnabled = false,
-  automaticMemoryAvailable = false,
-}: {
-  readonly deviceSyncEnabled?: boolean;
-  readonly automaticMemoryAvailable?: boolean;
-} = {}) {
+export function ExclusionSettingsRows({ deviceSyncEnabled = false }: { readonly deviceSyncEnabled?: boolean } = {}) {
   const { t } = useLocalization();
   const pickerId = useId();
   const searchWrapRef = useRef<HTMLDivElement>(null);
@@ -427,7 +421,6 @@ export function ExclusionSettingsRows({
         <div>
           <div className="lbl">{t("settings.privacy.excludedItemsTitle")}</div>
           <div className="desc">{t("settings.privacy.excludedItemsDesc")}</div>
-          {automaticMemoryAvailable ? <div className="desc">{t("settings.privacy.excludedItemsMemory")}</div> : null}
           {deviceSyncEnabled ? <div className="desc">{t("settings.privacy.excludedAppsSyncOn")}</div> : null}
         </div>
         {!loading ? (

@@ -40,7 +40,6 @@ export const JAPANESE_PART_15 = {
   "settings.proLooks.accentPutAway": "Proの利用が終了したため、アクセントカラーがモスグリーンに戻りました。Proを始めると「{{name}}」に戻ります。",
   "settings.privacy.excludedItemsTitle": "記録しないアプリとサイト",
   "settings.privacy.excludedItemsDesc": "利用時間のみを集計し、名前・タイトル・アドレスは保存しません。",
-  "settings.privacy.excludedItemsMemory": "このリストは自動メモリにも適用されます。",
   "settings.privacy.excludedItemsSearch": "アプリ名またはサイトのアドレス",
   "settings.privacy.excludedItemsPickerAria": "非表示にできるアプリとサイト",
   "settings.privacy.excludedItemsGroupApps": "最近使ったアプリ",

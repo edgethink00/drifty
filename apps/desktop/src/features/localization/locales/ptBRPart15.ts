@@ -40,7 +40,6 @@ export const BRAZILIAN_PORTUGUESE_PART_15 = {
   "settings.proLooks.accentPutAway": "O Pro terminou, então a cor de destaque voltou para Musgo. Ative o Pro para ter ‘{{name}}’ de volta.",
   "settings.privacy.excludedItemsTitle": "Apps e sites que não devem ser registrados",
   "settings.privacy.excludedItemsDesc": "Só o tempo de uso é contado; nomes, títulos e endereços não são salvos.",
-  "settings.privacy.excludedItemsMemory": "Esta lista também se aplica à memória automática.",
   "settings.privacy.excludedItemsSearch": "Nome do app ou endereço do site",
   "settings.privacy.excludedItemsPickerAria": "Apps e sites que você pode ocultar",
   "settings.privacy.excludedItemsGroupApps": "Apps recentes",

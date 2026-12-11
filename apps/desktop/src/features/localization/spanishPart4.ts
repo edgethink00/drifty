@@ -403,7 +403,6 @@ export const SPANISH_PART_4 = {
   "settings.privacy.excludedAppsError.count": "Excluido. El número de registros no está disponible.",
   "settings.privacy.excludedItemsTitle": "Apps y sitios que no se registran",
   "settings.privacy.excludedItemsDesc": "Solo se cuenta su tiempo; no se guardan nombres, títulos ni direcciones.",
-  "settings.privacy.excludedItemsMemory": "Esta lista también se aplica a la memoria automática.",
   "settings.privacy.excludedItemsSearch": "Nombre de la app o dirección del sitio",
   "settings.privacy.excludedItemsPickerAria": "Apps y sitios que puedes ocultar",
   "settings.privacy.excludedItemsGroupApps": "Apps recientes",

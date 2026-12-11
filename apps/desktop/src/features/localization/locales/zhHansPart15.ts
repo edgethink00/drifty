@@ -40,7 +40,6 @@ export const SIMPLIFIED_CHINESE_PART_15 = {
   "settings.proLooks.accentPutAway": "Pro 已结束，强调色已恢复为苔绿。开始使用 Pro 后，会恢复为“{{name}}”。",
   "settings.privacy.excludedItemsTitle": "不记录的应用与网站",
   "settings.privacy.excludedItemsDesc": "只统计使用时长，不保存名称、标题和地址。",
-  "settings.privacy.excludedItemsMemory": "此列表也适用于自动记忆。",
   "settings.privacy.excludedItemsSearch": "应用名称或网站地址",
   "settings.privacy.excludedItemsPickerAria": "可隐藏的应用与网站",
   "settings.privacy.excludedItemsGroupApps": "最近使用的应用",

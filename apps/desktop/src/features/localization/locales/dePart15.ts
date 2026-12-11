@@ -40,7 +40,6 @@ export const GERMAN_PART_15 = {
   "settings.proLooks.accentPutAway": "Pro ist abgelaufen, deshalb ist die Akzentfarbe wieder Moos. Mit Pro kehrt „{{name}}“ zurück.",
   "settings.privacy.excludedItemsTitle": "Nicht zu erfassende Apps und Websites",
   "settings.privacy.excludedItemsDesc": "Nur die Nutzungsdauer wird gezählt; Namen, Titel und Adressen werden nicht gespeichert.",
-  "settings.privacy.excludedItemsMemory": "Diese Liste gilt auch für das automatische Gedächtnis.",
   "settings.privacy.excludedItemsSearch": "App-Name oder Website-Adresse",
   "settings.privacy.excludedItemsPickerAria": "Apps und Websites, die du ausblenden kannst",
   "settings.privacy.excludedItemsGroupApps": "Zuletzt genutzte Apps",
