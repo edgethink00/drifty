@@ -341,4 +341,45 @@ describe("FriendsPage", () => {
       expect(screen.getByText("@mina · Sent to your email")).toBeTruthy();
     });
   });
+
+  describe("where a sent request is confirmed, under review", () => {
+    const sendHana = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
+      fireEvent.change(screen.getByLabelText("Friend's ID or email"), { target: { value: "hana" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    };
+
+    it("notice: the app notice at the bottom right, like a sent team invite", async () => {
+      renderPage({ sentFeedback: "notice" });
+      await sendHana();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      const notice = await screen.findByRole("status", { name: "Friend request sent to @hana" });
+      expect(notice.textContent).toContain("Friend request sent");
+      expect(notice.textContent).toContain("@hana · you'll be friends once they accept");
+      expect(document.querySelector(".fr-notice")).toBeNull();
+    });
+
+    it("dialog: Add friend stays open with an empty field and the line under it", async () => {
+      renderPage({ sentFeedback: "dialog" });
+      await sendHana();
+      const dialog = screen.getByRole("dialog", { name: "Add friend" });
+      expect((await within(dialog).findByRole("status")).textContent).toBe("Friend request sent to @hana");
+      expect((within(dialog).getByLabelText("Friend's ID or email") as HTMLInputElement).value).toBe("");
+      expect(document.querySelector(".fr-notice")).toBeNull();
+    });
+
+    it("row: no message; the request's row in the list lights up", async () => {
+      renderPage({
+        sentFeedback: "row",
+        controller: controller({
+          requests: [{ id: "r1", direction: "outgoing", displayName: "@hana", handle: "hana", avatarUrl: null, createdAt: null, source: "handle" }],
+        }),
+      });
+      await sendHana();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(document.querySelector(".fr-notice")).toBeNull();
+      const row = document.querySelector(".fr-row.is-fresh");
+      expect(row?.textContent).toContain("@hanaJust sent · waiting for them to accept");
+    });
+  });
 });

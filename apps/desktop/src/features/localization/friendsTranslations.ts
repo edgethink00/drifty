@@ -181,6 +181,8 @@ export const FRIENDS_EN = {
   "friends.settings.loading": "Loading…",
   "friends.settings.id": "ID",
   "friends.settings.saved": "Saved",
+  "friends.settings.limited": "You can change your ID 3 times in 30 days. You can change it again on {{date}}.",
+  "friends.settings.limitedNoDate": "You can change your ID 3 times in 30 days.",
 } as const;
 
 type FriendsKey = keyof typeof FRIENDS_EN;
@@ -359,6 +361,8 @@ export const FRIENDS_KO: Record<FriendsKey, string> = {
   "friends.settings.loading": "불러오는 중…",
   "friends.settings.id": "아이디",
   "friends.settings.saved": "저장했어요",
+  "friends.settings.limited": "아이디는 30일에 3번까지 바꿀 수 있어요. {{date}}부터 다시 바꿀 수 있어요.",
+  "friends.settings.limitedNoDate": "아이디는 30일에 3번까지 바꿀 수 있어요.",
 };
 
 export const FRIENDS_ES: Record<FriendsKey, string> = {
@@ -535,6 +539,8 @@ export const FRIENDS_ES: Record<FriendsKey, string> = {
   "friends.settings.loading": "Cargando…",
   "friends.settings.id": "ID",
   "friends.settings.saved": "Guardado",
+  "friends.settings.limited": "Puedes cambiar tu ID 3 veces cada 30 días. Podrás volver a cambiarlo el {{date}}.",
+  "friends.settings.limitedNoDate": "Puedes cambiar tu ID 3 veces cada 30 días.",
 };
 
 export const FRIENDS_DE: Record<FriendsKey, string> = {
@@ -711,6 +717,8 @@ export const FRIENDS_DE: Record<FriendsKey, string> = {
   "friends.settings.loading": "Wird geladen…",
   "friends.settings.id": "ID",
   "friends.settings.saved": "Gespeichert",
+  "friends.settings.limited": "Du kannst deine ID 3-mal in 30 Tagen ändern. Ab dem {{date}} geht es wieder.",
+  "friends.settings.limitedNoDate": "Du kannst deine ID 3-mal in 30 Tagen ändern.",
 };
 
 export const FRIENDS_FR: Record<FriendsKey, string> = {
@@ -887,6 +895,8 @@ export const FRIENDS_FR: Record<FriendsKey, string> = {
   "friends.settings.loading": "Chargement…",
   "friends.settings.id": "ID",
   "friends.settings.saved": "Enregistré",
+  "friends.settings.limited": "Vous pouvez changer d'ID 3 fois tous les 30 jours. Vous pourrez le refaire le {{date}}.",
+  "friends.settings.limitedNoDate": "Vous pouvez changer d'ID 3 fois tous les 30 jours.",
 };
 
 export const FRIENDS_JA: Record<FriendsKey, string> = {
@@ -1063,6 +1073,8 @@ export const FRIENDS_JA: Record<FriendsKey, string> = {
   "friends.settings.loading": "読み込み中…",
   "friends.settings.id": "ID",
   "friends.settings.saved": "保存しました",
+  "friends.settings.limited": "IDは30日間に3回まで変更できます。{{date}}から再び変更できます。",
+  "friends.settings.limitedNoDate": "IDは30日間に3回まで変更できます。",
 };
 
 export const FRIENDS_PTBR: Record<FriendsKey, string> = {
@@ -1239,6 +1251,8 @@ export const FRIENDS_PTBR: Record<FriendsKey, string> = {
   "friends.settings.loading": "Carregando…",
   "friends.settings.id": "ID",
   "friends.settings.saved": "Salvo",
+  "friends.settings.limited": "Você pode mudar seu ID 3 vezes a cada 30 dias. Poderá mudar de novo em {{date}}.",
+  "friends.settings.limitedNoDate": "Você pode mudar seu ID 3 vezes a cada 30 dias.",
 };
 
 export const FRIENDS_ZHHANS: Record<FriendsKey, string> = {
@@ -1415,6 +1429,8 @@ export const FRIENDS_ZHHANS: Record<FriendsKey, string> = {
   "friends.settings.loading": "正在加载…",
   "friends.settings.id": "ID",
   "friends.settings.saved": "已保存",
+  "friends.settings.limited": "ID 每 30 天最多可修改 3 次。{{date}} 起可以再次修改。",
+  "friends.settings.limitedNoDate": "ID 每 30 天最多可修改 3 次。",
 };
 
 export const FRIENDS_KEYS = Object.keys(FRIENDS_EN) as TranslationKey[];

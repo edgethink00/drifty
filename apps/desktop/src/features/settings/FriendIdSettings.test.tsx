@@ -61,4 +61,14 @@ describe("FriendIdSettings", () => {
     fireEvent.click(await screen.findByRole("switch", { name: "Let people send friend requests to my ID or email" }));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("set_friend_requests_allowed", { allowed: false }));
   });
+
+  it("says when the ID can change again after three changes in 30 days", async () => {
+    const { client } = fakeClient({ handle: "ari", accepts_requests: true }, { status: "limited", handle: null, available_at: "2027-01-09T12:00:00Z" });
+    renderSettings(client);
+    const field = await screen.findByLabelText("ID");
+    fireEvent.change(field, { target: { value: "ari.k" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent?.replace(/\u00A0/gu, " ")).toBe("You can change your ID 3 times in 30 days. You can change it again on January 9.");
+  });
 });

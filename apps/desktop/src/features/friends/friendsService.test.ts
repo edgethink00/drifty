@@ -14,6 +14,7 @@ import {
   removeFriend,
   respondFriendRequest,
   setFriendPreferences,
+  setFriendHandle,
 } from "./friendsService";
 
 function client(result: { data: unknown; error: { message?: string; code?: string } | null }) {
@@ -108,6 +109,14 @@ describe("friendsService requests, news and reactions", () => {
     expect(rpc).toHaveBeenCalledWith("add_friend_by_handle", { friend_handle: "hana" });
     expect(await ensureFriendHandle(client({ data: [{ handle: "ari", accepts_requests: false }], error: null }).client)).toEqual({ ok: true, data: { handle: "ari", acceptsRequests: false } });
     expect(await ensureFriendHandle(client({ data: [], error: null }).client)).toEqual({ ok: false, reason: "error" });
+  });
+
+  it("reads when a limited ID can change again", async () => {
+    const limited = client({ data: [{ status: "limited", handle: null, available_at: "2027-01-09T12:00:00Z" }], error: null });
+    expect(await setFriendHandle("ari.k", limited.client)).toEqual({ kind: "done", status: "limited", handle: null, availableAt: "2027-01-09T12:00:00Z" });
+    expect(limited.rpc).toHaveBeenCalledWith("set_friend_handle", { new_handle: "ari.k" });
+    const odd = client({ data: [{ status: "limited", handle: null, available_at: "soon" }], error: null });
+    expect(await setFriendHandle("ari.k", odd.client)).toEqual({ kind: "done", status: "limited", handle: null, availableAt: null });
   });
 
   it("sends preferences, reactions and record runs as the server expects", async () => {

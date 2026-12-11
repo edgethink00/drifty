@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Toggle } from "../../components/Toggle";
+import { localeForDisplayLanguage } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
 import { RequestScopeField } from "../friends/FriendsAddFlowParts";
 import type { FriendRequestScope, FriendsAddFlow } from "../friends/friendsAddFlow";
@@ -22,6 +23,10 @@ export type FriendIdSettingsProps = {
 
 type Load = { readonly status: "loading" | "ready" | "failed"; readonly me: FriendHandle | null };
 
+/** The preview counts its own changes, the way the server allows three in 30 days. */
+const PREVIEW_CHANGES_ALLOWED = 3;
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
 /**
  * Settings › Account › Friends: the person's ID, edited in place and copied
  * with one press, and whether others may send requests by ID or email.
@@ -35,6 +40,7 @@ export function FriendIdSettings({ isEnabled, isSignedIn, previewScenario, addFl
   const [scope, setScope] = useState<FriendRequestScope>("everyone");
   const [allowBusy, setAllowBusy] = useState(false);
   const idInput = useId();
+  const previewChanges = useRef<number[]>([]);
 
   useEffect(() => {
     if (preview || !isEnabled || !isSignedIn) return;
@@ -50,10 +56,19 @@ export function FriendIdSettings({ isEnabled, isSignedIn, previewScenario, addFl
   const changeHandle = useCallback(async (input: string): Promise<SetFriendHandleResult> => {
     const handle = normalizeFriendHandle(input);
     if (!handle) return { kind: "done", status: "invalid", handle: null };
-    const result: SetFriendHandleResult = preview
-      ? handle.startsWith("drifty") || handle === "admin" ? { kind: "done", status: "reserved", handle: null }
-        : PREVIEW_TAKEN_HANDLES.includes(handle) ? { kind: "done", status: "taken", handle: null } : { kind: "done", status: "ok", handle }
-      : await setFriendHandle(handle, client);
+    let result: SetFriendHandleResult;
+    if (preview) {
+      const changes = previewChanges.current;
+      if (handle.startsWith("drifty") || handle === "admin") result = { kind: "done", status: "reserved", handle: null };
+      else if (PREVIEW_TAKEN_HANDLES.includes(handle)) result = { kind: "done", status: "taken", handle: null };
+      else if (changes.length >= PREVIEW_CHANGES_ALLOWED) result = { kind: "done", status: "limited", handle: null, availableAt: new Date((changes[0] ?? Date.now()) + THIRTY_DAYS_MS).toISOString() };
+      else {
+        changes.push(Date.now());
+        result = { kind: "done", status: "ok", handle };
+      }
+    } else {
+      result = await setFriendHandle(handle, client);
+    }
     if (result.kind === "done" && result.status === "ok" && result.handle) {
       const saved = result.handle;
       setLoad((current) => ({ status: "ready", me: { handle: saved, acceptsRequests: current.me?.acceptsRequests ?? true } }));
@@ -121,7 +136,7 @@ function FriendIdField({ inputId, handle, onSave }: {
   readonly handle: string;
   readonly onSave: (input: string) => Promise<SetFriendHandleResult>;
 }) {
-  const { t } = useLocalization();
+  const { t, effectiveLanguage } = useLocalization();
   const [draft, setDraft] = useState(handle);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ readonly text: string; readonly error: boolean } | null>(null);
@@ -157,6 +172,14 @@ function FriendIdField({ inputId, handle, onSave }: {
         return setMessage({ text: t("friends.dialog.idReserved"), error: true });
       case "invalid":
         return setMessage({ text: t("friends.dialog.invalid"), error: true });
+      case "limited": {
+        if (!result.availableAt) return setMessage({ text: t("friends.settings.limitedNoDate"), error: true });
+        // The date stays on one line ("1월 10일"), so a wrap falls between the two sentences.
+        const date = new Intl.DateTimeFormat(localeForDisplayLanguage(effectiveLanguage), { month: "long", day: "numeric" })
+          .format(new Date(result.availableAt))
+          .replace(/ /gu, "\u00A0");
+        return setMessage({ text: t("friends.settings.limited", { date }), error: true });
+      }
     }
   };
 

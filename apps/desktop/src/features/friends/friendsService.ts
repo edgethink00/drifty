@@ -56,9 +56,10 @@ export type AddFriendResult =
 
 /** The signed-in person's own ID and whether others may send requests to it. */
 export type FriendHandle = { readonly handle: string; readonly acceptsRequests: boolean };
-export type SetFriendHandleStatus = "ok" | "taken" | "invalid" | "reserved";
+/** limited: three changes in 30 days; availableAt says when the next one opens. */
+export type SetFriendHandleStatus = "ok" | "taken" | "invalid" | "reserved" | "limited";
 export type SetFriendHandleResult =
-  | { readonly kind: "done"; readonly status: SetFriendHandleStatus; readonly handle: string | null }
+  | { readonly kind: "done"; readonly status: SetFriendHandleStatus; readonly handle: string | null; readonly availableAt?: string | null }
   | { readonly kind: "failed"; readonly reason: "unavailable" | "sign_in_required" | "error" };
 
 export type FriendsResult<T> =
@@ -120,7 +121,7 @@ type NewsRow = {
 
 const ADD_STATUSES: readonly AddFriendStatus[] = ["requested", "already_requested", "added", "already_friends", "own_handle", "own_email", "not_found", "rate_limited"];
 const REQUEST_SOURCES: readonly FriendRequestSource[] = ["handle", "code", "invite", "email"];
-const HANDLE_STATUSES: readonly SetFriendHandleStatus[] = ["ok", "taken", "invalid", "reserved"];
+const HANDLE_STATUSES: readonly SetFriendHandleStatus[] = ["ok", "taken", "invalid", "reserved", "limited"];
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/u;
 /** The physical limit the leaderboard also enforces: 24 hours plus a daylight-saving hour. */
 export const MAX_DAY_FOCUS_SECONDS = 25 * 60 * 60;
@@ -369,10 +370,11 @@ export async function setFriendHandle(handle: string, client?: FriendsClient | n
   try {
     const { data, error } = await resolved.rpc("set_friend_handle", { new_handle: handle });
     if (error) return { kind: "failed", reason: failureReason(error) };
-    const row = (rows(data)[0] ?? null) as { status?: unknown; handle?: unknown } | null;
+    const row = (rows(data)[0] ?? null) as { status?: unknown; handle?: unknown; available_at?: unknown } | null;
     const status = row?.status;
     if (typeof status !== "string" || !HANDLE_STATUSES.includes(status as SetFriendHandleStatus)) return { kind: "failed", reason: "error" };
-    return { kind: "done", status: status as SetFriendHandleStatus, handle: text(row?.handle) };
+    const availableAt = text(row?.available_at);
+    return { kind: "done", status: status as SetFriendHandleStatus, handle: text(row?.handle), availableAt: availableAt && Number.isFinite(Date.parse(availableAt)) ? availableAt : null };
   } catch {
     return { kind: "failed", reason: "error" };
   }

@@ -42,6 +42,9 @@ const EN = {
   "b.noMutual": "No mutual friends. Make sure you know them before accepting.",
   "source.handle": "Sent to your ID",
   "source.link": "Through your friend link",
+  "sent.noticeTitle": "Friend request sent",
+  "sent.noticeDetail": "{{target}} · you'll be friends once they accept",
+  "sent.justNow": "Just sent · waiting for them to accept",
 } as const;
 
 export type FriendsFlowCopyKey = keyof typeof EN;
@@ -81,6 +84,9 @@ const KO: Record<FriendsFlowCopyKey, string> = {
   "b.noMutual": "공통 친구가 없어요. 아는 사람인지 확인하고 수락하세요.",
   "source.handle": "아이디로 보낸 요청",
   "source.link": "친구 링크로 보낸 요청",
+  "sent.noticeTitle": "친구 요청을 보냈어요",
+  "sent.noticeDetail": "{{target}} · 수락하면 친구가 돼요",
+  "sent.justNow": "방금 보냄 · 수락을 기다려요",
 };
 
 export type FriendsFlowCopy = (key: FriendsFlowCopyKey, values?: Readonly<Record<string, string | number>>) => string;
