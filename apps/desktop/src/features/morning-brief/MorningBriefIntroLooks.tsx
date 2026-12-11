@@ -5,6 +5,9 @@ import driftyMark from "../../assets/drifty-mark.svg";
 import driftyIcon from "../../assets/drifty-icon.png";
 import codexIcon from "../../assets/agent-tools/codex_light.svg";
 import claudeIcon from "../../assets/agent-tools/claude-ai-icon.svg";
+import meadowGreen from "../../assets/morning-brief/meadow-green.webp";
+import meadowDawn from "../../assets/morning-brief/meadow-dawn.webp";
+import meadowDark from "../../assets/morning-brief/meadow-dark.webp";
 import { useLocalization } from "../localization/LocalizationContext";
 import { GuidePhrases } from "../onboarding/guideLineBreaks";
 import { previewAppIcons, previewBriefDay } from "./briefFixture";
@@ -385,6 +388,8 @@ function GuideIntro({ look, on, available, route, providerName, icons, onEnable,
   // Design review: a whole scene for both cards, designed from scratch (?briefScene=).
   const sceneValue = useBriefReviewValue("briefScene");
   const scene: IntroScene | null = big ? INTRO_SCENES.find((candidate) => candidate === sceneValue) ?? null : null;
+  const darkTheme = useDarkTheme();
+  const photo = photoFor(scene, darkTheme);
   const [step, setStep] = useState<0 | 1>(0);
   const [direction, setDirection] = useState<"initial" | "forward" | "backward">("initial");
   // Like the guide, the first button's focus ring shows only once the person uses the keyboard.
@@ -460,7 +465,7 @@ function GuideIntro({ look, on, available, route, providerName, icons, onEnable,
           ) : null}
         </div>
       </div>
-      <div className="post-onboarding-sidebar-guide__visual mbg-visual" data-stage={stage || look === "guideReal" || undefined} data-tone={big && !scene ? look : undefined} data-scene={scene ?? undefined}>
+      <div className="post-onboarding-sidebar-guide__visual mbg-visual" data-stage={stage || look === "guideReal" || undefined} data-tone={big && !scene ? look : undefined} data-scene={scene ?? undefined} data-photo={photo ? true : undefined} style={photo ? { backgroundImage: "url(" + photo + ")" } : undefined}>
         <div className="mbg-page mbg-page--visual" key={step}>
           {scene ? <SceneVisual scene={scene} step={step} route={route} providerName={providerName} />
             : !big
@@ -784,9 +789,15 @@ function TripVisual({ style, route, providerName }: { readonly style: TripStyle;
    finished work pinned on it; orbit: the sources in one even arc joining at today's card; sheet: the
    briefing as one sheet of paper with the cat beside it. Both cards keep the same composition; the second
    adds who made it and what is never sent. */
-export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3", "dawn", "yarn", "nap", "dawn2", "yarn2", "window"] as const;
+export const INTRO_SCENES = ["stack", "ribbon", "orbit", "sheet", "ribbon2", "sheet2", "ribbon3", "sheet3", "dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass"] as const;
 /** Scenes felt rather than read: no words on the stage, and one short line beside it. */
-const MOOD_SCENES: readonly IntroScene[] = ["dawn", "yarn", "nap", "dawn2", "yarn2", "window"];
+const MOOD_SCENES: readonly IntroScene[] = ["dawn", "yarn", "nap", "dawn2", "yarn2", "window", "photoCard", "photoRibbon", "photoDawn", "photoGlass"];
+/** Dayflow's grammar in Drifty's things: a soft photograph, one piece of the product on it, the cat on one card only. */
+const PHOTO_SCENES: readonly IntroScene[] = ["photoCard", "photoRibbon", "photoDawn", "photoGlass"];
+function photoFor(scene: IntroScene | null, dark: boolean): string | null {
+  if (!scene || !PHOTO_SCENES.includes(scene)) return null;
+  return dark ? meadowDark : scene === "photoDawn" || scene === "photoGlass" ? meadowDawn : meadowGreen;
+}
 export type IntroScene = (typeof INTRO_SCENES)[number];
 type Words = ReturnType<typeof useWords>;
 
@@ -882,6 +893,8 @@ function SceneVisual({ scene, step, route, providerName }: { readonly scene: Int
   const never = made ? <NeverLine route={route} /> : null;
   if (scene === "dawn" || scene === "yarn" || scene === "nap") return <MoodScene scene={scene} step={step} />;
   if (scene === "dawn2" || scene === "yarn2" || scene === "window") return <MoodScene2 scene={scene} step={step} />;
+  if (scene === "photoGlass") return <HourglassScene step={step} route={route} providerName={providerName} />;
+  if (scene === "photoCard" || scene === "photoRibbon" || scene === "photoDawn") return <PhotoScene scene={scene} step={step} route={route} providerName={providerName} />;
   if (scene === "stack") {
     return (
       <div className="mbs mbs--stack" aria-hidden="true">
@@ -1169,6 +1182,170 @@ function MoodScene2({ scene, step }: { readonly scene: "dawn2" | "yarn2" | "wind
         <rect className="mbm-sill__shade" x="104" y="320" width="272" height="8" rx="4" />
       </svg>
       <span className="mbm__cat mbm__cat--sill"><MoodCat steps={later ? SIT_TAIL : SIT_UP} facing="right" scale={0.92} /></span>
+    </div>
+  );
+}
+
+
+/* ---- Photo scenes (owner review 2026-12-11: the cat alone says nothing; Dayflow's grammar, our things) ----
+   photoCard: today's first piece of work as one frosted card; card two, the cat sits on it.
+   photoRibbon: yesterday's day strip drawn along the grass into that card; card two, a sealed note
+   with Drifty's mark and the maker beside it, the cat next to it. photoDawn: warm light; a sealed note
+   arrives; card two, it opens and today's card slides out, the cat beside it. */
+function GlassToday({ className = "" }: { readonly className?: string }) {
+  const first = useSampleBrief().items[0];
+  return (
+    <div className={"mbp-card " + className}>
+      <span className="mbp-card__arrow" aria-hidden="true">
+        <svg viewBox="0 0 16 16"><path d="M3.5 8h8.5M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </span>
+      <strong>{first?.title}</strong>
+    </div>
+  );
+}
+
+function makerIcon(route: IntroRoute, providerName: string): { readonly src: string; readonly agent: string } {
+  return route === "cloud" || providerName === "Claude Code" ? { src: claudeIcon, agent: "claude" } : { src: codexIcon, agent: "codex" };
+}
+
+/** A sealed note: paper, a fold, Drifty's mark on a green seal; open, today's card rises out of it. */
+function SealedNote({ open = false, route, providerName }: { readonly open?: boolean; readonly route: IntroRoute; readonly providerName: string }) {
+  const maker = makerIcon(route, providerName);
+  return (
+    <div className="mbp-note" data-open={open || undefined}>
+      {open ? <GlassToday className="mbp-note__out" /> : null}
+      <svg className="mbp-note__paper" viewBox="0 0 220 150" aria-hidden="true">
+        <rect className="mbp-note__body" x="1" y="1" width="218" height="148" rx="12" />
+        {open
+          ? <path className="mbp-note__flap mbp-note__flap--open" d="M6 6 L110 -64 L214 6" />
+          : <path className="mbp-note__flap" d="M6 6 L110 86 L214 6" />}
+      </svg>
+      {open ? null : <span className="mbp-note__seal"><img src={driftyMark} alt="" /></span>}
+      <span className="mbp-note__maker"><img src={maker.src} alt="" data-agent={maker.agent} /></span>
+    </div>
+  );
+}
+
+function PhotoScene({ scene, step, route, providerName }: { readonly scene: "photoCard" | "photoRibbon" | "photoDawn"; readonly step: 0 | 1; readonly route: IntroRoute; readonly providerName: string }) {
+  const later = step === 1;
+  const maker = makerIcon(route, providerName);
+  if (scene === "photoCard") {
+    return (
+      <div className="mbp mbp--card" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <div className="mbp__float">
+            <GlassToday />
+            {later ? (
+              <>
+                <span className="mbp__perch"><MoodCat steps={SETTLE} facing="left" scale={0.56} /></span>
+                <span className="mbp__badge"><img src={maker.src} alt="" data-agent={maker.agent} /></span>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (scene === "photoRibbon") {
+    return (
+      <div className="mbp mbp--ribbon" data-later={later || undefined} aria-hidden="true">
+        <div className="mbp__box">
+          <svg className="mbp-ribbon" viewBox="0 0 480 440" aria-hidden="true">
+            <defs><DayStops id={"mbp-ribbon-day-" + step} gap="glass" /></defs>
+            <path className="mbp-ribbon__tube" pathLength={1} d="M-20 430 C 40 390 60 330 120 300 S 200 262 238 236" />
+            <path className="mbp-ribbon__day" pathLength={1} d="M-20 430 C 40 390 60 330 120 300 S 200 262 238 236" stroke={"url(#mbp-ribbon-day-" + step + ")"} />
+          </svg>
+          <div className="mbp__center mbp__center--after">
+            <div className="mbp__float-card">
+              <GlassToday />
+              {later ? (
+                <>
+                  <span className="mbp__perch"><MoodCat steps={SETTLE} facing="left" scale={0.56} /></span>
+                  <span className="mbp__badge"><img src={maker.src} alt="" data-agent={maker.agent} /></span>
+                </>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="mbp mbp--dawn" data-later={later || undefined} aria-hidden="true">
+      <div className="mbp__box">
+        <div className="mbp__center">
+          {later ? <span className="mbp__beside"><MoodCat steps={SETTLE} facing="right" scale={0.56} /></span> : null}
+          <SealedNote open={later} route={route} providerName={providerName} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+/**
+ * Drifty's own mark as the picture: an hourglass whose sand is yesterday, layer on layer in the day's
+ * category colours. It turns over and today starts to run, in the brand green. Card two is the same
+ * glass a moment later, with today's first piece of work beside it and the maker's mark.
+ */
+const GLASS_PATH = "M168 92 C168 152 230 178 230 200 C230 222 168 248 168 308 H312 C312 248 250 222 250 200 C250 178 312 152 312 92 Z";
+
+function SandBands({ top, bottom }: { readonly top: number; readonly bottom: number }) {
+  const brief = useSampleBrief();
+  const runs = brief.dayRuns ?? [];
+  const total = runs.reduce((sum, run) => sum + (run.to - run.from), 0) || 1;
+  const height = bottom - top;
+  let y = bottom;
+  return (
+    <>
+      {runs.map((run) => {
+        const h = ((run.to - run.from) / total) * height;
+        y -= h;
+        return <rect key={run.from} x="150" y={y} width="180" height={h + 0.6} className={"mbh-sand mbh-sand--" + run.category.replace(/_/g, "-")} />;
+      })}
+    </>
+  );
+}
+
+function Hourglass({ turned, clipId }: { readonly turned: boolean; readonly clipId: string }) {
+  return (
+    <svg className="mbh-glass" viewBox="140 60 200 280" aria-hidden="true" data-turned={turned || undefined}>
+      <defs><clipPath id={clipId}><path d={GLASS_PATH} /></clipPath></defs>
+      <g className="mbh-glass__turn">
+        <path className="mbh-glass__bulb" d={GLASS_PATH} />
+        <g clipPath={"url(#" + clipId + ")"}>
+          {/* Yesterday settled at the foot. */}
+          <g className="mbh-glass__pile"><SandBands top={236} bottom={308} /></g>
+          {/* After the turn, the same sand rests against the neck, upside down in this frame. */}
+          <g className="mbh-glass__funnel"><SandBands top={200} bottom={262} /></g>
+          {/* Today, running into the other bulb. */}
+          <path className="mbh-glass__stream" d="M240 202 V 100" />
+          <path className="mbh-glass__today" d="M196 92 H 284 V 101 C 268 112 252 116 240 116 C 228 116 212 112 196 101 Z" />
+        </g>
+        <path className="mbh-glass__shine" d="M184 104 C 186 140 206 166 222 182" />
+        <rect className="mbh-glass__cap" x="152" y="78" width="176" height="14" rx="5" />
+        <rect className="mbh-glass__cap" x="152" y="308" width="176" height="14" rx="5" />
+      </g>
+    </svg>
+  );
+}
+
+function HourglassScene({ step, route, providerName }: { readonly step: 0 | 1; readonly route: IntroRoute; readonly providerName: string }) {
+  const later = step === 1;
+  const maker = makerIcon(route, providerName);
+  return (
+    <div className="mbp mbp--glass" data-later={later || undefined} aria-hidden="true">
+      <div className="mbp__box">
+        <span className="mbp-glass__stand"><Hourglass turned={later} clipId={"mbh-clip-" + step} /></span>
+        {later ? (
+          <div className="mbp-glass__card">
+            <GlassToday />
+            <span className="mbp__badge mbp__badge--glass"><img src={maker.src} alt="" data-agent={maker.agent} /></span>
+          </div>
+        ) : (
+          <span className="mbp-glass__cat"><MoodCat steps={[["idle", 2600], ["sit", 0]]} facing="right" scale={0.56} /></span>
+        )}
+      </div>
     </div>
   );
 }
