@@ -325,6 +325,9 @@ describe("LeaderboardView", () => {
     );
 
     const dialog = screen.getByRole("dialog", { name: /alex/i });
+    // The placeholder holds a bio line and a link row, the shape a loaded card usually has.
+    expect(dialog.querySelector(".profile-modal__about .profile-modal__bio-placeholder")).toBeTruthy();
+    expect(dialog.querySelector(".profile-modal__about .profile-modal__link-placeholder")).toBeTruthy();
     expect(dialog.getAttribute("aria-busy")).toBe("true");
     expect(dialog.getAttribute("data-profile-state")).toBe("loading");
     expect(within(dialog).getByRole("status").textContent).toMatch(/loading public profile/i);

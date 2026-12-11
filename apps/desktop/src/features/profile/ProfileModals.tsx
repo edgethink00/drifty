@@ -12,7 +12,7 @@ import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useModalFocusTrap } from "../../lib/useModalFocusTrap";
 import { useAnchoredDialog } from "../../lib/useAnchoredDialog";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
-import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
 import { ActionLabel } from "../../components/ActionLabel";
 
@@ -78,10 +78,14 @@ export function ProfileModal({
   const profileState = isLoading ? "loading" : error ? "error" : profile ? "ready" : "unavailable";
   useModalDismiss(onClose);
   const overlayDismiss = useOverlayDismiss(onClose);
+  // The card keeps the top edge it opened at: if the profile that arrives is a
+  // different size, only the bottom edge moves, never the name and rank above.
+  const dialogRef = useRef<HTMLElement | null>(null);
+  useAnchoredDialog(dialogRef);
 
   return (
     <div className="auth-modal__overlay" {...overlayDismiss}>
-      <section className="auth-modal modal-shell profile-modal" data-modal-variant="standard" data-profile-state={profileState} role="dialog" aria-modal="true" aria-busy={isLoading || undefined} aria-labelledby="public-profile-title">
+      <section ref={dialogRef} className="auth-modal modal-shell profile-modal" data-modal-variant="standard" data-profile-state={profileState} role="dialog" aria-modal="true" aria-busy={isLoading || undefined} aria-labelledby="public-profile-title">
         <ModalCloseButton label={t("profile.close")} onClick={onClose} />
         <div className="profile-modal__header">
           <span className="profile-modal__crest" data-rank-tier={rankTier ?? undefined}>
@@ -93,23 +97,30 @@ export function ProfileModal({
             <p className="profile-modal__standing">{standing}</p>
           </div>
         </div>
-        {isLoading ? (
-          <>
-            <p className="sr-only" role="status" aria-live="polite">{t("profile.loading")}</p>
-            <p className="profile-modal__bio profile-modal__bio--empty profile-modal__bio--loading" aria-hidden="true">
-              <span className="profile-modal__bio-placeholder" />
-            </p>
-          </>
-        ) : error ? (
-          <p className="profile-modal__bio profile-modal__bio--error" role="alert">{error}</p>
-        ) : profile ? (
-          <>
-            <p className={`profile-modal__bio ${bio ? "" : "profile-modal__bio--empty"}`.trim()}>{bio || t("profile.noBio")}</p>
-            <ProfileSocialLinks profile={profile} hideWhenEmpty />
-          </>
-        ) : (
-          <p className="profile-modal__bio profile-modal__bio--empty">{t("profile.unavailable")}</p>
-        )}
+        <ProfileAbout>
+          {isLoading ? (
+            <>
+              <p className="sr-only" role="status" aria-live="polite">{t("profile.loading")}</p>
+              {/* Holds the shape a loaded card usually has, a bio line and a row of
+                  links, so the card opens at its final size instead of growing. */}
+              <p className="profile-modal__bio profile-modal__bio--empty profile-modal__bio--loading" aria-hidden="true">
+                <span className="profile-modal__bio-placeholder" />
+              </p>
+              <div className="profile-socials profile-socials--loading" aria-hidden="true">
+                <span className="profile-modal__link-placeholder">{"\u00a0"}</span>
+              </div>
+            </>
+          ) : error ? (
+            <p className="profile-modal__bio profile-modal__bio--error" role="alert">{error}</p>
+          ) : profile ? (
+            <>
+              <p className={`profile-modal__bio ${bio ? "" : "profile-modal__bio--empty"}`.trim()}>{bio || t("profile.noBio")}</p>
+              <ProfileSocialLinks profile={profile} hideWhenEmpty />
+            </>
+          ) : (
+            <p className="profile-modal__bio profile-modal__bio--empty">{t("profile.unavailable")}</p>
+          )}
+        </ProfileAbout>
         <div className="profile-modal__hero" data-rank-tier={rankTier ?? undefined}>
           <span className="eyebrow">{periodFocusLabel}</span>
           <strong className="profile-modal__hero-value">{formatLocalizedCompactDurationFromSeconds(focusSeconds, effectiveLanguage)}</strong>
@@ -146,6 +157,45 @@ export function ProfileModal({
         ) : null}
         <p className="profile-modal__updated">{t("profile.updatedAt", { time: formatRelativeTime(row.updated_at, locale) })}</p>
       </section>
+    </div>
+  );
+}
+
+/**
+ * The bio and links under the name. When the profile that arrives is taller or
+ * shorter than the placeholder, the region eases to its new height instead of
+ * snapping, so the stats below slide rather than jump.
+ */
+function ProfileAbout({ children }: { readonly children: ReactNode }) {
+  const outerRef = useRef<HTMLDivElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const outer = outerRef.current;
+    const inner = innerRef.current;
+    if (!outer || !inner) return undefined;
+    let first = true;
+    const fit = () => {
+      const height = inner.offsetHeight;
+      if (first) {
+        // The opening height is set without easing.
+        outer.style.transition = "none";
+        outer.style.height = height + "px";
+        void outer.offsetHeight;
+        outer.style.transition = "";
+        first = false;
+        return;
+      }
+      outer.style.height = height + "px";
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(fit);
+    observer.observe(inner);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={outerRef} className="profile-modal__about">
+      <div ref={innerRef} className="profile-modal__about-inner">{children}</div>
     </div>
   );
 }
