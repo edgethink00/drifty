@@ -75,26 +75,7 @@ button.frx-row__main:focus-visible { outline: 2px solid var(--focus-ring); outli
 .frx-duelcard--md .frx-vs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 10px; }
 .frx-duelcard--md .frx-vs__gap { grid-column: 1 / -1; grid-row: 2; color: var(--text); font-weight: 500; }
 
-.frx-pairs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.frx-pairs--md { height: 176px; }
-.frx-pair { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; gap: 6px; height: 100%; min-width: 0; }
-.frx-pair__bars { display: flex; align-items: flex-end; gap: 3px; height: 100%; min-height: 0; }
-.frx-pair__bars i { display: block; width: 10px; border-radius: 3px 3px 2px 2px; /* token-exempt: chart mark corner */ background: color-mix(in srgb, var(--text) 14%, transparent); }
-.frx-pair__bars i.is-self { background: color-mix(in srgb, var(--productivity-focus) 80%, var(--surface)); }
-.frx-pair__day { color: var(--text-soft); font-size: var(--text-xs); line-height: 1; }
-.frx-pair.is-today .frx-pair__day { color: var(--text); font-weight: 600; }
-.frx-pairs.is-day .frx-pair:not(.is-today) .frx-pair__bars { opacity: 0.35; }
-.frx-pair__mark { display: grid; place-items: center; width: 14px; height: 14px; color: color-mix(in srgb, var(--productivity-focus) 85%, var(--text)); }
-.frx-pair__mark:not(.is-on)::before { display: block; width: 4px; height: 4px; border-radius: 50%; background: color-mix(in srgb, var(--text) 18%, transparent); content: ""; }
-.frx-pair__mark svg { width: 13px; height: 13px; }
 
-.frx-duelcard__foot { display: flex; justify-content: center; }
-.frx-legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-soft); font-size: var(--text-xs); }
-.frx-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; /* token-exempt: chart mark corner */ background: color-mix(in srgb, var(--text) 14%, transparent); }
-.frx-legend i:not(:first-child) { margin-left: 10px; }
-.frx-legend i.is-self { background: color-mix(in srgb, var(--productivity-focus) 80%, var(--surface)); }
-.frx-legend i.is-mark { display: inline-grid; place-items: center; width: auto; height: auto; background: none; color: color-mix(in srgb, var(--productivity-focus) 85%, var(--text)); }
-.frx-legend i.is-mark svg { width: 12px; height: 12px; }
 
 .frx-streakline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--text-sm); }
 .frx-streakline svg { flex: none; color: color-mix(in srgb, var(--productivity-focus) 85%, var(--text)); }
@@ -125,17 +106,10 @@ button.frx-row__main:focus-visible { outline: 2px solid var(--focus-ring); outli
 .frx-people { display: grid; margin: 4px -8px 0; padding: 0; list-style: none; }
 .frx-person { border-radius: var(--radius-sm); }
 .frx-person + .frx-person { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
-.frx-person.is-open + .frx-person,
-.frx-person + .frx-person.is-open { border-top-color: transparent; }
 .frx-person__line { display: grid; grid-template-columns: minmax(0, 1fr) 2rem; align-items: center; }
-.frx-person__main { display: grid; grid-template-columns: 2ch minmax(9rem, 1fr) minmax(5rem, 1fr) 6.25rem 5.5rem 1rem; align-items: center; column-gap: var(--space-3); width: 100%; min-height: 52px; padding: 0 4px 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; text-align: left; }
-.frx-people--bar .frx-person__main { grid-template-columns: 2ch minmax(0, 1.2fr) minmax(3rem, 1fr) 6.25rem 5.5rem 1rem; }
-button.frx-person__main { cursor: pointer; transition: background var(--transition-fast); }
-button.frx-person__main:hover { background: color-mix(in srgb, var(--bg-2) 60%, transparent); }
-button.frx-person__main:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.frx-person__main { display: grid; grid-template-columns: 2ch minmax(11rem, 1.5fr) minmax(3rem, 1fr) 6.25rem 5.5rem; align-items: center; column-gap: var(--space-3); width: 100%; min-height: 52px; padding: 0 4px 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; text-align: left; }
 .frx-person.is-self { background: color-mix(in srgb, var(--accent-soft) 50%, transparent); }
 .frx-person.is-self .frx-row__bar > span { background: var(--productivity-focus); }
-.frx-person.is-open { background: color-mix(in srgb, var(--bg-2) 70%, transparent); }
 .frx-person__who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .frx-person__name { display: grid; min-width: 0; }
 .frx-person__name > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -144,28 +118,19 @@ button.frx-person__main:focus-visible { outline: 2px solid var(--focus-ring); ou
 .frx-person__name small svg { flex: none; width: 11px; height: 11px; color: color-mix(in srgb, var(--productivity-focus) 85%, var(--text)); }
 .frx-person__time { font-size: var(--text-sm); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .frx-person__diff { color: var(--text-soft); font-size: var(--text-xs); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.frx-person__chev { display: grid; place-items: center; color: var(--text-faint); transition: transform var(--transition-fast); }
-.frx-person.is-open .frx-person__chev { color: var(--text-soft); transform: rotate(180deg); }
 .frx-person .frx-row__menu { opacity: 0; transition: opacity var(--transition-fast); }
 .frx-person:hover .frx-row__menu,
-.frx-person:focus-within .frx-row__menu,
-.frx-person.is-open .frx-row__menu { opacity: 1; }
-
-.frx-spark { display: flex; align-items: flex-end; justify-content: center; gap: 4px; height: 28px; }
-.frx-spark i { display: block; width: 6px; border-radius: 1px; /* token-exempt: chart mark corner */ background: color-mix(in srgb, var(--text) 22%, transparent); }
-.frx-spark.is-self i { background: color-mix(in srgb, var(--productivity-focus) 80%, var(--surface)); }
-.frx-spark.is-day i:not(.is-today) { opacity: 0.3; }
-
-.frx-detail { display: grid; gap: 12px; margin: 0 8px 0 42px; padding: 4px 4px 14px; }
-.frx-detail__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
-.frx-detail__head strong { font-size: var(--text-sm); font-weight: 500; }
-.frx-pairs--row { height: 132px; }
-.frx-detail .frx-streakline { padding-top: 10px; }
+.frx-person:focus-within .frx-row__menu { opacity: 1; }
+.frx-person__name small .frx-risk { color: var(--text); font-weight: 500; }
+.frx-person__name small .frx-risk::before { display: inline-block; width: 5px; height: 5px; margin: 0 5px 0 4px; border-radius: 50%; background: var(--warn); vertical-align: 0.15em; content: ""; }
 
 /* ---------- Desk ---------- */
 .frx-desk { display: grid; gap: var(--space-3); min-width: 0; }
 .frx-desk__toolbar { margin-top: calc(var(--space-1) * -1); }
 .frx-desk__body { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 1fr); align-items: start; gap: var(--space-3); }
+/* Beside the rail the list keeps the name, the total and the gap; the bar would crowd the streak note. */
+.frx-desk .frx-person__main { grid-template-columns: 2ch minmax(0, 1fr) 6.25rem 5.5rem; }
+.frx-desk .frx-person .frx-row__bar { display: none; }
 .frx-news.is-rail .frx-newsrow { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "avatar text" ". react"; row-gap: 4px; }
 .frx-news.is-rail .frx-newsrow > :first-child { grid-area: avatar; align-self: start; margin-top: 2px; }
 .frx-news.is-rail .frx-newsrow__text { grid-area: text; }
@@ -192,12 +157,9 @@ button.frx-person__main:focus-visible { outline: 2px solid var(--focus-ring); ou
   .frx-desk__body { grid-template-columns: minmax(0, 1fr); }
   .frx-vs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .frx-vs__gap { grid-column: 1 / -1; grid-row: 2; }
-  .frx-person__main,
-  .frx-people--bar .frx-person__main { grid-template-columns: 2ch minmax(0, 1fr) 6rem 1rem; }
-  .frx-spark,
-  .frx-people--bar .frx-row__bar,
+  .frx-person__main { grid-template-columns: 2ch minmax(0, 1fr) 6rem; }
+  .frx-person .frx-row__bar,
   .frx-person__diff { display: none; }
-  .frx-detail { margin-left: 8px; }
   .frx-request { grid-template-columns: auto minmax(0, 1fr); }
   .frx-request__actions { grid-column: 2; }
 }
@@ -205,8 +167,6 @@ button.frx-person__main:focus-visible { outline: 2px solid var(--focus-ring); ou
 @media (prefers-reduced-motion: reduce) {
   .frx-row__menu,
   button.frx-row__main,
-  button.frx-person__main,
-  .frx-person__chev,
   .frx-inviteline { transition: none; }
 }
 

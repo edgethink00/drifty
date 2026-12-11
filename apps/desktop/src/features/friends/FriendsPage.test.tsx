@@ -350,14 +350,14 @@ describe("FriendsPage", () => {
       { id: "out1", direction: "outgoing" as const, displayName: "@doyun", handle: "doyun", avatarUrl: null, createdAt: null, source: "handle" as const },
     ];
 
-    it("rows: the friend compared opens under their row, another row moves it and the same row closes it", () => {
+    it("rows: one number per person for the chosen period, without the seven days", () => {
       renderPage({ layout: "rows" });
-      expect(screen.getByRole("button", { name: /^\d.*Minji/u, expanded: true })).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: /^\d.*Seoyeon/u, expanded: false }));
-      expect(screen.getByRole("button", { name: /^\d.*Seoyeon/u, expanded: true })).toBeTruthy();
-      expect(screen.getByRole("button", { name: /^\d.*Minji/u, expanded: false })).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: /^\d.*Seoyeon/u, expanded: true }));
-      expect(screen.queryByRole("button", { name: /^\d/u, expanded: true })).toBeNull();
+      const list = document.querySelector(".frx-people");
+      if (!(list instanceof HTMLElement)) throw new Error("no list");
+      expect(within(list).getAllByRole("listitem")).toHaveLength(4);
+      expect(screen.queryByRole("img")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Today" }));
+      expect(screen.getByText("Focus today")).toBeTruthy();
     });
 
     it("desk: requests wait under the Pending tab", () => {
