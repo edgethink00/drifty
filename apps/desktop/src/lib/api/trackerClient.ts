@@ -82,6 +82,10 @@ import {
   previewAppIcons,
   previewCorrectProjectAssignment,
   previewClassificationRule,
+  previewDeleteExcludedAppHistory,
+  previewExcludedAppHistoryCount,
+  previewGetClassificationRules,
+  previewSaveClassificationRule,
   previewDeleteActivityBlockUserLabel,
   previewGetActivityBlockLabels,
   previewGetActivityTimelineCards,
@@ -371,10 +375,12 @@ export const trackerClient: TrackerApi = {
     return result ?? {};
   },
   async getClassificationRules() {
+    if (shouldUsePreviewData()) return previewGetClassificationRules();
     const result = await safeInvoke("tracker_get_classification_rules");
     return result ?? [];
   },
   async saveClassificationRule(input: ClassificationRuleInput) {
+    if (shouldUsePreviewData()) return previewSaveClassificationRule(input);
     const result = await safeInvoke("tracker_save_classification_rule", { query: { input } });
     return result ?? {
       id: "",
@@ -411,12 +417,12 @@ export const trackerClient: TrackerApi = {
     return result ?? { deleted: false };
   },
   async getExcludedAppHistoryCount(query: { name: string; bundleId?: string | null; siteDomain?: string | null }) {
-    if (shouldUsePreviewData()) return { count: 0 };
+    if (shouldUsePreviewData()) return previewExcludedAppHistoryCount(query);
     const result = await safeInvoke("tracker_get_excluded_app_history_count", { query });
     return result ?? { count: 0 };
   },
   async deleteExcludedAppHistory(query: { name: string; bundleId?: string | null; siteDomain?: string | null }) {
-    if (shouldUsePreviewData()) return { deleted: 0 };
+    if (shouldUsePreviewData()) return previewDeleteExcludedAppHistory(query);
     screenContextPolicyChanging();
     const result = await safeInvoke("tracker_delete_excluded_app_history", { query });
     return result ?? { deleted: 0 };

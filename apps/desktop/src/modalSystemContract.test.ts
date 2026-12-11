@@ -19,6 +19,7 @@ const animatedModalPanelFiles = [
   "./features/billing/PromoHandoffAccountDialog.tsx",
   "./features/billing/ProDecisionSheet.tsx",
   "./features/categories/CategoryEditorSheet.tsx",
+  "./features/classification/ClassificationSourceDeleteDialog.tsx",
   "./features/cloud-devices/CloudDeviceManagementPanel.tsx",
   "./features/command-bar/CommandBar.tsx",
   "./features/companion/DriftAlarmCopySettings.tsx",
@@ -113,6 +114,7 @@ const sharedModalSurfaces = [
   ["Enable device sync", "./features/device-sync/DeviceSyncSetupModal.tsx", /className="auth-modal modal-shell device-sync-setup-modal" data-modal-variant="compact"/],
   ["Delete synced cloud data", "./features/device-sync/DeviceSyncPurgeConfirmation.tsx", /className="history-confirm__panel modal-shell" data-modal-variant="compact"/],
   ["Stop recording a site or app", "./features/history/HistoryExcludeConfirmation.tsx", /className="auth-modal modal-shell history-exclude-modal"\s+data-modal-variant="compact"/],
+  ["Delete a source's records", "./features/classification/ClassificationSourceDeleteDialog.tsx", /className="auth-modal modal-shell classification-source-delete"\s+data-modal-variant="compact"/],
   ["Delete selected records", "./features/history/HistoryView.tsx", /className="history-confirm__panel modal-shell" data-modal-variant="compact"/],
   ["Automatic close consent", "./features/onboarding/AutomaticCloseConfirmDialog.tsx", /className="guide-close-confirm__panel modal-shell" data-modal-variant="compact"/],
   ["Command palette", "./features/command-bar/CommandBar.tsx", /className="cmd-box modal-shell"\s+data-modal-variant="utility"/],
@@ -219,7 +221,7 @@ describe("modal system v2 contract", () => {
   });
 
   it("classifies every shared production modal surface under one explicit variant", () => {
-    expect(sharedModalSurfaces).toHaveLength(48);
+    expect(sharedModalSurfaces).toHaveLength(49);
 
     for (const [name, path, pattern] of sharedModalSurfaces) {
       expect(read(path), `${name} should use its modal-shell variant`).toMatch(pattern);
@@ -340,6 +342,7 @@ describe("dialog key hints", () => {
   type Shortcut = "escape" | "enter" | "modEnter";
   const agreedHints: readonly (readonly [string, readonly Shortcut[]])[] = [
     ["./features/categories/CategoryEditorSheet.tsx", ["escape", "modEnter"]],
+    ["./features/classification/ClassificationSourceDeleteDialog.tsx", ["escape"]],
     ["./features/projects/NewProjectDialog.tsx", ["escape", "modEnter"]],
     ["./features/team/TeamProjectsView.tsx", ["escape", "modEnter"]],
     ["./features/profile/ProfileModals.tsx", ["escape", "modEnter"]],

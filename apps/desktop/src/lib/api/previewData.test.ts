@@ -4,10 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   previewAppIcons,
   previewDeleteActivitySegments,
+  previewDeleteExcludedAppHistory,
   previewDeleteProject,
   previewCorrectProjectAssignment,
+  previewExcludedAppHistoryCount,
+  previewGetClassificationRules,
   previewProjectAssignments,
   previewProjects,
+  previewSaveClassificationRule,
   previewSaveClassifications,
   previewSaveProject,
   previewSaveProjectAssignments,
@@ -125,6 +129,35 @@ describe("previewData", () => {
     expect(previewProjectAssignments(query).find((assignment) => assignment.segmentId === segment.id)).toMatchObject({
       source: "ai",
     });
+  });
+
+  it("restamps fixture records with a rule saved in the preview, as the tracker's apply step does", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-08T20:30:00"));
+    const query = { day: "2026-05-08" } as const;
+    const linear = () => previewTimeline(query).filter((item) => item.appName === "Linear");
+    expect(linear().length).toBeGreaterThan(0);
+    expect(linear().every((item) => item.classification?.category === "workspace")).toBe(true);
+
+    previewSaveClassificationRule({ targetKind: "app", targetValue: "com.linear", matchScope: "surface", category: "learning", productivity: "focus", enabled: true, confidence: 1 });
+    previewSaveClassificationRule({ targetKind: "app", targetValue: "com.linear", matchScope: "surface", category: "learning", productivity: "neutral", enabled: true, confidence: 1 });
+    expect(previewGetClassificationRules()).toHaveLength(1);
+    expect(linear().every((item) => item.classification?.category === "learning" && item.classification.source === "rule")).toBe(true);
+
+    resetPreviewMutations();
+    expect(previewGetClassificationRules()).toEqual([]);
+    expect(linear().every((item) => item.classification?.category === "workspace")).toBe(true);
+  });
+
+  it("counts and deletes a site's records on every day, the way a don't-record rule reaches them", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-08T20:30:00"));
+    const query = { siteDomain: "youtube.com", name: "youtube.com", bundleId: null };
+    const { count } = previewExcludedAppHistoryCount(query);
+    const today = previewTimeline({ day: "2026-05-08" }).filter((item) => item.siteDomain === "youtube.com").length;
+    expect(count).toBeGreaterThan(today);
+    expect(previewDeleteExcludedAppHistory(query)).toEqual({ deleted: count });
+    expect(previewExcludedAppHistoryCount(query)).toEqual({ count: 0 });
   });
 
   it("starts with no projects when the preview asks for none", () => {
