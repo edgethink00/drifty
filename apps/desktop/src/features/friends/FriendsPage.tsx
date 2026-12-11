@@ -1,5 +1,4 @@
 import { Fragment, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { shiftIsoDate } from "@drifty/domain";
 import { ActionLabel } from "../../components/ActionLabel";
 import { DayWeekToggle } from "../../components/DayWeekToggle";
 import { KeyHint } from "../../components/KeyHint";
@@ -9,23 +8,19 @@ import { NoticeCard } from "../../components/NoticeCard";
 import { useFloatingNotice } from "../../components/useFloatingNotice";
 import { formatLocalizedDateRangeLabel, formatLocalizedDuration, localeForDisplayLanguage } from "../../lib/formatting";
 import { useAnchoredDialog } from "../../lib/useAnchoredDialog";
-import { useDismissOnOutsidePress } from "../../lib/useDismissOnOutsidePress";
 import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import type { CommunityFocusPercentileModel } from "../companion/communityFocusPercentile";
-import { estimateCommunityFocusPercentile } from "../companion/communityFocusPercentile";
 import { useLocalization } from "../localization/LocalizationContext";
 import { MutualLine, PendingLinkCard, sourceLine } from "./FriendsAddFlowParts";
-import type { FriendsAddFlow } from "./friendsAddFlow";
+import { FriendsLayoutBody, FriendsPrivacyFoot, FriendsSubline, RequestStrip } from "./FriendsLayouts";
+import { Avatar, formatSignedDuration, gapText, newsDetail, newsTitle, newsWhen, pendingRowLabel, ReactionControl, ReactionTotals, RowMenu, StandardLine } from "./FriendsShared";
+import type { FriendsAddFlow, FriendsLayout } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
 import {
-  BellIcon,
-  BellOffIcon,
   CloseIcon,
   CopyIcon,
-  DotsIcon,
   EyeIcon,
-  EyeOffIcon,
   FlameIcon,
   GiftIcon,
   LinkIcon,
@@ -33,15 +28,13 @@ import {
   PlusIcon,
   RefreshIcon,
   UserPlusIcon,
-  UserRemoveIcon,
 } from "./friendsIcons";
-import type { FriendGap, FriendNewsItem, FriendReaction, FriendReactionCount, FriendsPeriod, FriendStanding, FriendWeekDay } from "./friendsModel";
+import type { FriendNewsItem, FriendReactionCount, FriendsPeriod, FriendStanding, FriendWeekDay } from "./friendsModel";
 import {
   defaultComparisonFriendId,
   describeFriendGap,
   describeFriendStreak,
   FRIEND_REACTION_EMOJI,
-  FRIEND_REACTIONS,
   FRIEND_STREAK_DAY_SECONDS,
   friendReactionDigest,
   friendTodaySeconds,
@@ -78,11 +71,10 @@ export type FriendsPageProps = {
   readonly invite: FriendsInviteLink;
   /** Reactions after this moment are new; null shows every reaction from the last week. */
   readonly reactionsSeenAt: number | null;
+  /** The whole-tab layout under review; only the browser preview picks another than the current page. */
+  readonly layout?: FriendsLayout;
   readonly onSignIn: () => void;
 };
-
-type T = ReturnType<typeof useLocalization>["t"];
-type Language = Parameters<typeof formatLocalizedDuration>[1];
 
 /**
  * A short notice in the app's bottom-right stack, like a sent team invite
@@ -109,6 +101,7 @@ export function FriendsPage(props: FriendsPageProps) {
   const locale = localeForDisplayLanguage(effectiveLanguage);
   const { controller, windowEndDay } = props;
   const flow = controller.addFlow;
+  const layout = props.layout ?? "current";
   const [period, setPeriod] = useState<FriendsPeriod>("week");
   const days = friendWeekDays(windowEndDay);
   const range = formatLocalizedDateRangeLabel(days[0] ?? windowEndDay, windowEndDay, effectiveLanguage);
@@ -146,6 +139,22 @@ export function FriendsPage(props: FriendsPageProps) {
   const outgoing = controller.requests.filter((request) => request.direction === "outgoing");
   const muted = useMemo(() => new Set(controller.friends.filter((entry) => entry.mutesNews).map((entry) => entry.id)), [controller.friends]);
   const digest = useMemo(() => friendReactionDigest(controller.news, props.reactionsSeenAt, muted), [controller.news, muted, props.reactionsSeenAt]);
+  const standard = {
+    period,
+    selfSeconds: selfStanding?.totalSeconds ?? 0,
+    usualWeekSeconds: props.usualWeekSeconds,
+    communityModel: period === "day" ? props.communityModels.daily : props.communityModels.weekly,
+  };
+
+  const respond = (request: FriendRequest) => async (accept: boolean) => {
+    const result = await controller.respondRequest(request.id, accept);
+    if (result.kind !== "done") return false;
+    if (result.status === "added") {
+      setNotice(t("friends.dialog.added", { name: result.displayName ?? request.displayName }));
+      if (result.friendId) setSelectedId(result.friendId);
+    }
+    return true;
+  };
 
   const changePreference = async (entry: FriendStanding, change: "hide" | "mute") => {
     const next = change === "hide" ? !entry.hidesMyFocus : !entry.mutesNews;
@@ -201,6 +210,8 @@ export function FriendsPage(props: FriendsPageProps) {
         ) : null}
       </header>
 
+      {ready && layout !== "current" ? <FriendsSubline standings={standings} standard={standard} /> : null}
+
       {notice ? <FriendsNoticeCard key={notice.id} notice={notice} onDismiss={() => setNoticeState(null)} /> : null}
 
       {ready && controller.pendingLink ? (
@@ -217,22 +228,9 @@ export function FriendsPage(props: FriendsPageProps) {
         />
       ) : null}
 
-      {ready ? incoming.map((request) => (
-        <RequestCard
-          key={request.id}
-          request={request}
-          flow={flow}
-          onRespond={async (accept) => {
-            const result = await controller.respondRequest(request.id, accept);
-            if (result.kind !== "done") return false;
-            if (result.status === "added") {
-              setNotice(t("friends.dialog.added", { name: result.displayName ?? request.displayName }));
-              if (result.friendId) setSelectedId(result.friendId);
-            }
-            return true;
-          }}
-        />
-      )) : null}
+      {ready ? incoming.map((request) => (layout === "current"
+        ? <RequestCard key={request.id} request={request} flow={flow} onRespond={respond(request)} />
+        : <RequestStrip key={request.id} request={request} flow={flow} onRespond={respond(request)} />)) : null}
 
       {ready ? controller.suggestions.map((suggestion) => (
         <SuggestionCard
@@ -253,11 +251,40 @@ export function FriendsPage(props: FriendsPageProps) {
         />
       )) : null}
 
-      {ready && digest && !digestClosed ? <DigestCard counts={digest.counts} names={digest.names} onClose={() => setDigestClosed(true)} /> : null}
+      {ready && layout === "current" && digest && !digestClosed ? <DigestCard counts={digest.counts} names={digest.names} onClose={() => setDigestClosed(true)} /> : null}
 
       <StatusBody status={controller.status} onRetry={controller.reload} onSignIn={props.onSignIn} />
 
-      {ready ? (
+      {ready && layout !== "current" && selfStanding ? (
+        <>
+          <FriendsLayoutBody
+            layout={layout}
+            flow={flow}
+            period={period}
+            windowEndDay={windowEndDay}
+            standings={standings}
+            self={selfStanding}
+            comparison={comparison}
+            onSelect={setSelectedId}
+            news={controller.news}
+            digest={digestClosed ? null : digest}
+            onCloseDigest={() => setDigestClosed(true)}
+            onReact={controller.react}
+            outgoing={outgoing}
+            onCancelRequest={controller.cancelRequest}
+            inviteDays={props.invite.durationDays}
+            showGift={props.invite.state !== "unavailable"}
+            onInvite={() => setDialog("invite")}
+            onAdd={() => setDialog("add")}
+            onHide={(entry) => void changePreference(entry, "hide")}
+            onMute={(entry) => void changePreference(entry, "mute")}
+            onRemove={setRemoveTarget}
+          />
+          <FriendsPrivacyFoot />
+        </>
+      ) : null}
+
+      {ready && layout === "current" ? (
         <div className={"fr-body" + (hasFriends ? "" : " fr-body--empty")}>
           <div className="fr-col">
             <section className="fr-card fr-list" aria-labelledby="fr-list-title">
@@ -404,12 +431,6 @@ function StatusBody({ status, onRetry, onSignIn }: { readonly status: FriendsCon
   return null;
 }
 
-function Avatar({ name, src, size = 28, self = false }: { readonly name: string; readonly src: string | null; readonly size?: number; readonly self?: boolean }) {
-  const style = { width: size, height: size, fontSize: Math.round(size * 0.42) };
-  if (src) return <img className="fr-avatar" src={src} alt="" style={style} />;
-  return <span className={"fr-avatar" + (self ? " is-self" : "")} style={style} aria-hidden="true">{Array.from(name.trim())[0]?.toUpperCase() ?? "?"}</span>;
-}
-
 function FriendRow({ entry, period, scaleSeconds, selected, onSelect, onHide, onMute, onRemove }: {
   readonly entry: FriendStanding;
   readonly period: FriendsPeriod;
@@ -470,10 +491,6 @@ function FriendRow({ entry, period, scaleSeconds, selected, onSelect, onHide, on
   );
 }
 
-/**
- * A request the person sent, named by what they typed (the ID or the email)
- * until it is accepted; a request from an invite code keeps the owner's name.
- */
 function FriendsNoticeCard({ notice, onDismiss }: { readonly notice: PageNotice; readonly onDismiss: () => void }) {
   const { t } = useLocalization();
   const floating = useFloatingNotice(onDismiss);
@@ -490,12 +507,10 @@ function FriendsNoticeCard({ notice, onDismiss }: { readonly notice: PageNotice;
   );
 }
 
-/** A sent request reads as what was typed: the ID or the email. */
-function pendingRowLabel(request: FriendRequest): string {
-  if (request.source === "email") return request.displayName;
-  return request.handle && request.source === "handle" ? "@" + request.handle : request.displayName;
-}
-
+/**
+ * A request the person sent, named by what they typed (the ID or the email)
+ * until it is accepted; a request from an invite code keeps the owner's name.
+ */
 function PendingRow({ request, onCancel }: { readonly request: FriendRequest; readonly onCancel: () => Promise<boolean> }) {
   const { t } = useLocalization();
   const [busy, setBusy] = useState(false);
@@ -554,76 +569,6 @@ function InviteRow({ flow, durationDays, showGift, onInvite }: { readonly flow: 
       <span className="fr-row__menu-slot" />
     </li>
   );
-}
-
-function formatSignedDuration(seconds: number, language: Language): string {
-  if (Math.abs(seconds) < 60) return "±0";
-  return (seconds > 0 ? "+" : "−") + formatLocalizedDuration(Math.abs(seconds), language);
-}
-
-function RowMenu({ name, idLabel, hidden, muted, onHide, onMute, onRemove }: {
-  readonly name: string;
-  readonly idLabel: string | null;
-  readonly hidden: boolean;
-  readonly muted: boolean;
-  readonly onHide: () => void;
-  readonly onMute: () => void;
-  readonly onRemove: () => void;
-}) {
-  const { t } = useLocalization();
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  useDismissOnOutsidePress(open, () => setOpen(false), [root]);
-  const pick = (action: () => void) => () => {
-    setOpen(false);
-    action();
-  };
-  return (
-    <div className="fr-row__menu" ref={root}>
-      <button type="button" className="fr-iconbtn" aria-label={t("friends.rowMenu", { name })} title={t("friends.rowMenu", { name })} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><DotsIcon /></button>
-      {open ? (
-        <div className="fr-menu" role="menu">
-          {idLabel ? <span className="fr-menu__label" aria-hidden="true">{idLabel}</span> : null}
-          <button type="button" role="menuitem" onClick={pick(onHide)}>{hidden ? <EyeIcon /> : <EyeOffIcon />}{t(hidden ? "friends.menu.show" : "friends.menu.hide", { name })}</button>
-          <button type="button" role="menuitem" onClick={pick(onMute)}>{muted ? <BellIcon /> : <BellOffIcon />}{t(muted ? "friends.menu.unmute" : "friends.menu.mute", { name })}</button>
-          <button type="button" role="menuitem" className="is-danger" onClick={pick(onRemove)}><UserRemoveIcon />{t("friends.remove")}</button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function StandardLine({ period, selfSeconds, usualWeekSeconds, communityModel }: {
-  readonly period: FriendsPeriod;
-  readonly selfSeconds: number;
-  readonly usualWeekSeconds: number | null;
-  readonly communityModel: CommunityFocusPercentileModel | null;
-}) {
-  const { t, effectiveLanguage } = useLocalization();
-  const parts: string[] = [];
-  const usual = usualWeekSeconds === null ? null : period === "day" ? Math.round(usualWeekSeconds / 7) : usualWeekSeconds;
-  if (usual !== null && usual > 0) {
-    const difference = selfSeconds - usual;
-    const suffix = period === "day" ? "Day" : "";
-    parts.push(Math.abs(difference) < 60
-      ? t(("friends.standard.usual" + suffix) as "friends.standard.usual", { duration: formatLocalizedDuration(usual, effectiveLanguage) })
-      : t((difference > 0 ? "friends.standard.more" + suffix : "friends.standard.less" + suffix) as "friends.standard.more", { duration: formatLocalizedDuration(Math.abs(difference), effectiveLanguage) }));
-  }
-  const estimate = selfSeconds > 0 ? estimateCommunityFocusPercentile(selfSeconds, communityModel) : null;
-  if (estimate) parts.push(t(period === "day" ? "friends.standard.topDay" : "friends.standard.top", { percent: formatTopPercent(estimate.topPercent) }));
-  if (parts.length === 0) return null;
-  return <p className="fr-standard">{parts.map((part, index) => <Fragment key={index}>{index > 0 ? <span aria-hidden="true"> · </span> : null}<span>{part}</span></Fragment>)}</p>;
-}
-
-function formatTopPercent(value: number): string {
-  if (value >= 10) return String(Math.round(value));
-  return value.toFixed(1).replace(/\.0$/u, "");
-}
-
-function gapText(t: T, gap: FriendGap, name: string, language: Language): string {
-  if (gap.kind === "tied") return t("friends.compare.tied", { name });
-  const duration = formatLocalizedDuration(gap.seconds, language);
-  return t(gap.kind === "friendAhead" ? "friends.compare.friendAhead" : "friends.compare.selfAhead", { name, duration });
 }
 
 function ComparisonCard({ self, friend, period }: { readonly self: FriendStanding; readonly friend: FriendStanding; readonly period: FriendsPeriod }) {
@@ -721,40 +666,6 @@ function StreakCard({ self, friend }: { readonly self: FriendStanding; readonly 
   );
 }
 
-function newsWhen(t: T, item: FriendNewsItem, windowEndDay: string, locale: string): string {
-  if (item.kind === "weekly_top") return t("friends.news.thisWeek");
-  if (item.eventDate === windowEndDay) return t("friends.news.today");
-  if (item.eventDate === shiftIsoDate(windowEndDay, -1)) return t("friends.news.yesterday");
-  return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(item.eventDate + "T12:00:00"));
-}
-
-function newsTitle(t: T, item: FriendNewsItem): string {
-  const name = item.displayName;
-  switch (item.kind) {
-    case "daily_focus":
-      return item.isMine ? t("friends.news.dailyFocusMine", { hours: item.value }) : t("friends.news.dailyFocus", { name, hours: item.value });
-    case "focus_run":
-      return item.isMine ? t("friends.news.focusRunMine", { days: item.detail ?? 7 }) : t("friends.news.focusRun", { name, days: item.detail ?? 7 });
-    case "friend_streak":
-      return t("friends.news.streak", { name, count: item.value });
-    case "weekly_top":
-      return item.isMine ? t("friends.news.weeklyTopMine") : t("friends.news.weeklyTop", { name });
-  }
-}
-
-function newsDetail(t: T, item: FriendNewsItem, language: Language): string | null {
-  switch (item.kind) {
-    case "focus_run":
-      return t("friends.news.focusRunDetail", { duration: formatLocalizedDuration(item.value * 60, language) });
-    case "friend_streak":
-      return t("friends.news.streakDetail");
-    case "weekly_top":
-      return t("friends.news.weeklyTopDetail", { count: item.value });
-    default:
-      return null;
-  }
-}
-
 function NewsCard({ news, windowEndDay, onReact }: { readonly news: readonly FriendNewsItem[]; readonly windowEndDay: string; readonly onReact: FriendsController["react"] }) {
   const { t, effectiveLanguage } = useLocalization();
   const locale = localeForDisplayLanguage(effectiveLanguage);
@@ -789,60 +700,6 @@ function NewsCard({ news, windowEndDay, onReact }: { readonly news: readonly Fri
         </ul>
       )}
     </section>
-  );
-}
-
-function ReactionTotals({ counts }: { readonly counts: readonly FriendReactionCount[] }) {
-  const { t } = useLocalization();
-  if (counts.length === 0) return <span className="fr-news__none">{t("friends.news.noReactions")}</span>;
-  return (
-    <span className="fr-kudos">
-      {counts.map((entry) => (
-        <span key={entry.reaction} className="fr-kudo is-on" title={t(("friends.reaction." + entry.reaction) as "friends.reaction.clap")}>
-          <span aria-hidden="true">{FRIEND_REACTION_EMOJI[entry.reaction]}</span><b>{entry.count}</b>
-          <span className="sr-only">{t(("friends.reaction." + entry.reaction) as "friends.reaction.clap")}</span>
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/**
- * A plain press sends a clap or takes one's reaction back; hovering or tabbing
- * in opens the five reactions to pick from.
- */
-function ReactionControl({ item, onReact }: { readonly item: FriendNewsItem; readonly onReact: FriendsController["react"] }) {
-  const { t } = useLocalization();
-  const total = item.reactions.reduce((sum, entry) => sum + entry.count, 0);
-  const shown: FriendReaction = item.myReaction ?? item.reactions[0]?.reaction ?? "clap";
-  const label = (reaction: FriendReaction) => t(("friends.reaction." + reaction) as "friends.reaction.clap");
-  return (
-    <span className="fr-react">
-      <span className="fr-react__picker" role="group" aria-label={t("friends.react.pick")}>
-        {FRIEND_REACTIONS.map((reaction) => (
-          <button
-            key={reaction}
-            type="button"
-            aria-pressed={item.myReaction === reaction}
-            aria-label={label(reaction)}
-            title={label(reaction)}
-            onClick={() => void onReact(item.id, item.myReaction === reaction ? null : reaction)}
-          >
-            {FRIEND_REACTION_EMOJI[reaction]}
-          </button>
-        ))}
-      </span>
-      <button
-        type="button"
-        className={"fr-kudo fr-react__main" + (item.myReaction ? " is-on" : "")}
-        aria-pressed={item.myReaction !== null}
-        aria-label={item.myReaction ? t("friends.react.remove", { reaction: label(item.myReaction) }) : t("friends.react.send", { reaction: label("clap") })}
-        onClick={() => void onReact(item.id, item.myReaction ? null : "clap")}
-      >
-        <span aria-hidden="true">{FRIEND_REACTION_EMOJI[shown]}</span>
-        {total > 0 ? <b>{total}</b> : null}
-      </button>
-    </span>
   );
 }
 

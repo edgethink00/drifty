@@ -42,6 +42,18 @@ const EN = {
   "b.noMutual": "No mutual friends. Make sure you know them before accepting.",
   "source.handle": "Sent to your ID",
   "source.link": "Through your friend link",
+  "layout.vsAhead": "{{duration}} more than you",
+  "layout.vsBehind": "{{duration}} less than you",
+  "layout.vsTied": "Same as you",
+  "layout.myRank": "#{{rank}} of {{count}} this week",
+  "layout.myRankDay": "#{{rank}} of {{count}} today",
+  "layout.pending": "Waiting for them to accept",
+  "layout.requestBody": "Accept to see each other's daily focus totals",
+  "layout.noNews": "No news this week",
+  "layout.streakShort": "{{count}}-day streak",
+  "layout.streakNone": "No streak yet",
+  "layout.bothDay": "Both focused an hour",
+  "layout.friend": "Friend",
 } as const;
 
 export type FriendsFlowCopyKey = keyof typeof EN;
@@ -81,6 +93,18 @@ const KO: Record<FriendsFlowCopyKey, string> = {
   "b.noMutual": "공통 친구가 없어요. 아는 사람인지 확인하고 수락하세요.",
   "source.handle": "아이디로 보낸 요청",
   "source.link": "친구 링크로 보낸 요청",
+  "layout.vsAhead": "나보다 {{duration}} 많아요",
+  "layout.vsBehind": "나보다 {{duration}} 적어요",
+  "layout.vsTied": "나와 같아요",
+  "layout.myRank": "이번 주 {{count}}명 중 {{rank}}위",
+  "layout.myRankDay": "오늘 {{count}}명 중 {{rank}}위",
+  "layout.pending": "수락을 기다리는 요청",
+  "layout.requestBody": "수락하면 하루 집중 합계를 서로 봐요",
+  "layout.noNews": "이번 주 소식은 아직 없어요",
+  "layout.streakShort": "{{count}}일 연속",
+  "layout.streakNone": "연속 기록 없음",
+  "layout.bothDay": "둘 다 1시간 이상",
+  "layout.friend": "친구",
 };
 
 export type FriendsFlowCopy = (key: FriendsFlowCopyKey, values?: Readonly<Record<string, string | number>>) => string;

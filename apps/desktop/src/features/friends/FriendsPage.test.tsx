@@ -343,4 +343,35 @@ describe("FriendsPage", () => {
       expect(screen.getByText("@mina · Sent to your email")).toBeTruthy();
     });
   });
+
+  describe("whole-tab layouts under review", () => {
+    const requests = [
+      { id: "in1", direction: "incoming" as const, displayName: "Hana", handle: "hana", avatarUrl: null, createdAt: null },
+      { id: "out1", direction: "outgoing" as const, displayName: "@doyun", handle: "doyun", avatarUrl: null, createdAt: null, source: "handle" as const },
+    ];
+
+    it("cards: one card per friend against me, the invite tile and the requests waiting", () => {
+      renderPage({ layout: "cards", controller: controller({ requests }) });
+      expect(screen.getAllByRole("article")).toHaveLength(3);
+      expect(screen.getByRole("article", { name: "Minji" }).textContent).toContain("more than you");
+      expect(screen.getByRole("button", { name: "Cancel the request to @doyun" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
+    });
+
+    it("duel: the chips pick the friend compared", () => {
+      renderPage({ layout: "duel" });
+      expect(screen.getByRole("heading", { name: "You and Minji" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /Seoyeon/u }));
+      expect(screen.getByRole("heading", { name: "You and Seoyeon" })).toBeTruthy();
+    });
+
+    it("board: a row picks the friend compared, and no friends shows one empty state", () => {
+      renderPage({ layout: "board" });
+      fireEvent.click(screen.getByRole("button", { name: /Junho/u, pressed: false }));
+      expect(screen.getByRole("heading", { name: "You and Junho" })).toBeTruthy();
+      cleanup();
+      renderPage({ layout: "board", controller: controller({ friends: [] }) });
+      expect(screen.getByText("No friends yet")).toBeTruthy();
+    });
+  });
 });
