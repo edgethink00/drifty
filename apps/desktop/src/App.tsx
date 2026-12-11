@@ -3425,6 +3425,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const compactHistoryCacheRef = useRef<Map<string, CompactHistoryLoad>>(new Map());
   const compactHistoryInFlightRef = useRef<Map<string, { readonly range: CompactHistoryRange; readonly promise: Promise<CompactHistoryLoad> }>>(new Map());
   const compactHistoryCacheGenerationRef = useRef(0);
+  // The Calendar Week's range while the Calendar is on Week; its load is never
+  // pruned to make room for other reads.
+  const compactHistoryShownRangesRef = useRef<readonly CompactHistoryRange[]>([]);
   const autoSelectedLatestDayRef = useRef(false);
   const userSelectedDayRef = useRef(false);
   // The logical today when the current day was picked automatically (the first-day gate's prepared day).
@@ -3539,7 +3542,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       };
       if (compactHistoryCacheGenerationRef.current === generation) {
         compactHistoryCacheRef.current.set(key, nextLoad);
-        pruneCompactHistoryLoads(compactHistoryCacheRef.current);
+        pruneCompactHistoryLoads(compactHistoryCacheRef.current, compactHistoryShownRangesRef.current);
         setCompactHistoryCacheRevision((revision) => revision + 1);
       }
       return nextLoad;
@@ -8118,6 +8121,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const dashboardWeekCompactHistoryLoad = dashPeriod === "Week"
     ? findDisplayableCompactHistoryLoad(compactHistoryCacheRef.current, dashboardWeekHistoryRange)
     : null;
+  useEffect(() => {
+    compactHistoryShownRangesRef.current = dashPeriod === "Week" ? [dashboardWeekHistoryRange] : [];
+  }, [dashPeriod, dashboardWeekHistoryRange]);
   const dashboardWeekCompactSource = useMemo<DashboardSegmentSource | null>(() => (
     dashboardWeekCompactHistoryLoad
       ? {
@@ -8956,7 +8962,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const selectedDayContext = describeRelativeDay(selectedDay, startOfDayMinutes);
   const classificationWeekRange = useMemo(() => getDashboardPeriodRange(selectedDay, "Week", startOfDayMinutes, startOfWeek), [selectedDay, startOfDayMinutes, startOfWeek]);
   const shouldBuildClassificationModels = activeTab === "classification";
-  const classificationSegments = useMemo(() => aggregateDeviceElapsedTime((
+  const freshClassificationSegments = useMemo(() => aggregateDeviceElapsedTime((
     shouldBuildClassificationModels && classificationRange === "Week"
       ? filterSegmentsForRange(historySegments, classificationWeekRange.start, classificationWeekRange.end, {
           start: Date.parse(classificationWeekRange.start),
@@ -8968,6 +8974,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       ? { start: Date.parse(classificationWeekRange.start), end: logicalDayEndExclusiveMs(classificationWeekRange.endDay, startOfDayMinutes) }
       : { start: logicalDayStartMs(selectedDay, startOfDayMinutes), end: logicalDayEndExclusiveMs(selectedDay, startOfDayMinutes) })),
   [classificationRange, classificationWeekRange.end, classificationWeekRange.endDay, classificationWeekRange.start, historySegments, segments, selectedDay, startOfDayMinutes, shouldBuildClassificationModels]);
+  // Moving to another day or week reads its records first. Until they arrive,
+  // keep the page that is on screen (its date included), as the Calendar does,
+  // instead of flashing "No category data yet" and then growing to the new day.
+  const isClassificationRangeLoading = shouldBuildClassificationModels && hasLoadedOnce && (classificationRange === "Week"
+    ? historySegmentsLoadedRange === null || !compactHistoryRangeContains(historySegmentsLoadedRange, classificationWeekRange)
+    : segmentsLoadedDay !== selectedDay);
+  const classificationSegments = useStickyDuringLoad(freshClassificationSegments, isClassificationRangeLoading);
   const classificationRuleSegments = useMemo(() => {
     if (classificationSegments.length === 0) return recordedDaySegments;
     if (recordedDaySegments.length === 0) return classificationSegments;
@@ -9189,9 +9202,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const canShiftClassificationForward = classificationRange === "Week"
     ? getDashboardPeriodRange(rawNextClassificationDay, "Week", startOfDayMinutes, startOfWeek).startDay <= todayDay
     : rawNextClassificationDay <= todayDay;
-  const classificationDateLabel = classificationRange === "Week"
+  const classificationDateLabel = useStickyDuringLoad(classificationRange === "Week"
     ? formatLocalizedDateRangeLabel(classificationWeekRange.startDay, classificationWeekRange.endDay, localization.effectiveLanguage)
-    : selectedDayLabel;
+    : selectedDayLabel, isClassificationRangeLoading);
   const isCurrentDashboardPeriod = dashPeriod === "Week"
     ? dashboardRange.startDay <= todayDay && todayDay <= dashboardRange.endDay
     : isTodaySelected;
@@ -9590,8 +9603,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Preserve the fixed 3-minute decisions as virtual activity slices. Legacy
   // segment rows remain as fallback for days that have not been re-analyzed yet,
   // and manual segment assignments override every overlapping AI slice.
-  const insightProjectProjection = useMemo(
+  // The insight window moved but its project assignments are still being read.
+  const insightAssignmentsPending = projectClassification.insightAssignmentsRangeKey !== insightRange.start + ":" + insightRange.end;
+  const freshInsightProjectProjection = useMemo(
     () => {
+      if (insightAssignmentsPending) return null;
       // The Project chart is unavailable without an assignment. Skip building
       // unassigned slices until a range has a saved project decision.
       if (!projectClassification.insightAssignments.length && !projectClassification.insightWindowAssignments.length) return null;
@@ -9601,8 +9617,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         projectClassification.insightAssignments,
       );
     },
-    [activeInsightSegments, projectClassification.insightAssignments, projectClassification.insightWindowAssignments],
+    [activeInsightSegments, insightAssignmentsPending, projectClassification.insightAssignments, projectClassification.insightWindowAssignments],
   );
+  // While the new window's assignments are read, the Project lens keeps the
+  // window it last drew (like the Day view keeps its last day) and swaps once
+  // they land. Dropping it instead removed the Project tab for a moment, which
+  // shifted the control row and flipped the chart to Category and back.
+  const insightProjectProjection = useStickyDuringLoad(freshInsightProjectProjection, insightAssignmentsPending);
   const insightProjectBySegmentId = insightProjectProjection?.projectBySegmentId;
   const insightProjectSegments = insightProjectProjection?.segments ?? EMPTY_ACTIVITY_SEGMENTS;
   const weeklyProjectChart = useMemo(() => {
@@ -11696,6 +11717,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Keep the date, chart, activity lane and summary as one committed picture.
   // The request date still drives fetching and the live navigation controls.
   const hoursDownDayPending = yourDayRowsEnabled && isDayBreakdownLoading;
+  // Week does the same: moving to a week whose records are not read yet keeps
+  // the week on screen instead of drawing an empty one ("0m focused", "No
+  // recorded activity") until they arrive. A failed read lets it go, so the
+  // error shows on the week the user asked for. A week read earlier whose
+  // records have since left the cache counts as not read: its status still
+  // says done until the reload starts, which drew "0m" for that moment.
+  const weekNavigationPending = dashPeriod === "Week" && hasLoadedOnce && weekRefreshStatus !== "error"
+    && dashboardWeekCompactHistoryLoad === null
+    && !(historySegmentsLoadedRange !== null && compactHistoryRangeContains(historySegmentsLoadedRange, dashboardWeekHistoryRange));
+  const dashboardPresentationPending = hoursDownDayPending || weekNavigationPending;
+  // Nothing is committed during the first load either: the picture from before
+  // the records arrive is empty, and holding it drew "No focus recorded".
   const dayPresentation = useDayNavigationSnapshot({
     label: dashboardDateLabel,
     props: {
@@ -11721,14 +11754,20 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       selectedDayLabel,
       totalSeconds: stickyTotalSeconds,
       phoneTimeBlocks,
+      weekRows,
+      weekCalendarEvents,
+      weekProjectAssignments: dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.assignments : undefined,
+      weekProjectWindowAssignments: dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.windowAssignments : undefined,
     },
-  }, hoursDownDayPending, JSON.stringify([user?.id, deviceTimelineFilter, startOfDayMinutes, dashPeriod, yourDayRowsEnabled, Boolean(dashboardReplay)]));
+  }, dashboardInitialDataLoading || dashboardPresentationPending, JSON.stringify([user?.id, deviceTimelineFilter, startOfDayMinutes, dashPeriod, yourDayRowsEnabled, Boolean(dashboardReplay)]));
 
+  // The held picture keeps its own block names; the new range's labels are not read yet.
+  const presentedActivityBlockLabels = useStickyDuringLoad(activityBlockLabels, dayPresentation.holding);
   const dashboardDateNavigator = (
     <DateNavigator
       ariaLabel={dashPeriod === "Today" ? localization.t("dashboard.today.dateSelector") : localization.t("dashboard.week.dateSelector")}
       label={dayPresentation.value.label}
-      pendingLabel={hoursDownDayPending && !error ? `${localization.t("dashboard.loadingAria")} · ${dashboardDateLabel}` : undefined}
+      pendingLabel={dayPresentation.holding && !error ? `${localization.t("dashboard.loadingAria")} · ${dashboardDateLabel}` : undefined}
       todayLabel={localization.t("common.today")}
       todayActionLabel={localization.effectiveLanguage !== "en"
         ? localization.t(dashPeriod === "Today" ? "dashboard.today.goToday" : "dashboard.week.goCurrent")
@@ -12685,7 +12724,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
         {/* Dashboard */}
         {activeTab === "dashboard" ? (
-          <ActivityLabelsContext.Provider value={activityBlockLabels}>
+          <ActivityLabelsContext.Provider value={presentedActivityBlockLabels}>
           <TeamBlockExclusionContext.Provider value={teamHoursEnabled && Boolean(user) && teamExclusionOffered}>
           <ActivityDeleteStyleContext.Provider value={activityDeleteStyle}>
           <ScreenEvidenceContext.Provider value={screenContextClient.isDesktop() ? screenContextClient : null}>
@@ -12705,13 +12744,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             deviceLabelById={remoteDeviceLabelById}
             deviceTimelineFilter={deviceTimelineFilter}
             onDeviceTimelineFilterChange={setDeviceTimelineFilter}
-            weekProjectAssignments={dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.assignments : undefined}
-            weekProjectWindowAssignments={dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.windowAssignments : undefined}
             focusDriftSection={focusDriftSection}
             yourDayRows={yourDayRowsEnabled}
             historyClassificationOptions={historyClassificationOptions}
             historySegments={historySegments}
-            initialDataLoading={dashboardInitialDataLoading || (hoursDownDayPending && !dayPresentation.holding)}
+            initialDataLoading={dashboardInitialDataLoading || (dashboardPresentationPending && !dayPresentation.holding)}
             dayNavigationState={hoursDownDayPending ? error ? "error" : "loading" : undefined}
             dayScrollPositionRequest={dayScrollPositionRequest}
             startOfDayMinutes={startOfDayMinutes}
@@ -12720,11 +12757,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             onRecordingRecovery={handleRecordingRecovery}
             onOpenStorageSettings={chromeRecordingHealth.kind === "storageFull"
               ? openTrackerStorageSettings : () => { setSettingsSection("privacy"); navigateToTab("settings"); }}
-            weekCalendarEvents={weekCalendarEvents}
             googleCalendarWeekEvents={googleCalendarWeek.events}
             googleCalendarWeekStatus={googleCalendarWeek.status}
             weekRefreshStatus={weekRefreshStatus}
-            weekRows={weekRows}
             weekCurrentCalendarDay={isDashboardDemoReplayActive && dashPeriod === "Week" ? effectiveTodayDayForWeekModel : null}
             weekCurrentMinuteOfDay={isDashboardDemoReplayActive && dashPeriod === "Week" ? effectiveCurrentMinuteOfDay : null}
             onDismissDashboardAiRecovery={handleDismissDashboardAiRecovery}

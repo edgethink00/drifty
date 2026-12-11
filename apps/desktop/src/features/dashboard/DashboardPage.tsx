@@ -431,6 +431,8 @@ export function DashboardPage({
           onColorModeChange={setFlowColorMode}
           projectAssignments={weekProjectAssignments}
           projectWindowAssignments={weekProjectWindowAssignments}
+          projectAssignmentsPending={weekProjectAssignments === undefined}
+          projectModeHint={projectModeAvailable}
           funnelResultRef={resultRef}
           classifiedResultIds={classifiedResultIds}
           header={headInsideBlock ? pageHead : null}

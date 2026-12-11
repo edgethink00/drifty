@@ -147,6 +147,7 @@ type WeekDashboardRenderOverrides = {
   readonly sideOpen?: boolean;
   readonly totalSeconds?: number;
   readonly projectOptions?: readonly ActivityInspectorProjectOption[];
+  readonly projectAssignmentsPending?: boolean;
   readonly projectBySegmentId?: ReadonlyMap<string, string | null>;
   readonly refreshStatus?: "idle" | "loading" | "error";
   readonly startDay?: string;
@@ -2292,6 +2293,17 @@ describe("WeekDashboard Project mode", () => {
     rerender(weekDashboardElement({ projectOptions: projects }));
     expect(screen.queryByRole("button", { name: "Project" })).toBeNull();
     expect(screen.getByRole("button", { name: "Category" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps the Project option while another week's assignments are read", () => {
+    const { rerender } = renderWeekDashboard({ projectOptions: projects, projectAssignments: assignments });
+    fireEvent.click(screen.getByRole("button", { name: "Project" }));
+    // Another week opens; its assignments are not read yet.
+    rerender(weekDashboardElement({ projectOptions: projects, projectAssignmentsPending: true }));
+    expect(screen.getByRole("button", { name: "Project" }).getAttribute("aria-pressed")).toBe("true");
+    // That week turns out to have none: the option goes, as before.
+    rerender(weekDashboardElement({ projectOptions: projects }));
+    expect(screen.queryByRole("button", { name: "Project" })).toBeNull();
   });
 
   it("keeps the original block through project mode and round trips while edits retain full-record scope", async () => {
