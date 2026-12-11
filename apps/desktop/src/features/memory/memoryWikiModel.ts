@@ -45,7 +45,7 @@ export function findEntry(pages: readonly MemoryWikiPage[], lineId: string): Pag
   return null;
 }
 
-function normalize(value: string): string {
+export function normalize(value: string): string {
   return value.normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, " ").trim();
 }
 

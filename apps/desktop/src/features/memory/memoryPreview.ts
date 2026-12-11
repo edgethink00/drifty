@@ -21,7 +21,7 @@ import type { InstallProgress, MemoryInstaller } from "./memoryInstaller";
  * "engine-update" is memory on after an app update that pins a newer engine
  * than the one installed: the engine downloads again before memory can load.
  */
-export type MemoryPreviewState = "on" | "off" | "empty" | "many" | "setup" | "start" | "paused" | "tracking-paused" | "many-paused" | "engine-update";
+export type MemoryPreviewState = "on" | "off" | "empty" | "many" | "setup" | "start" | "paused" | "tracking-paused" | "many-paused" | "engine-update" | "related";
 
 const LEASE = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const MINUTE = 60_000;
@@ -352,7 +352,7 @@ function frame(source: PreviewSource): string | null {
 
 export function memoryPreviewState(search = typeof window === "undefined" ? "" : window.location.search): MemoryPreviewState {
   const value = new URLSearchParams(search).get("memoryPreview");
-  return value === "off" || value === "empty" || value === "many" || value === "setup" || value === "start" || value === "paused" || value === "tracking-paused" || value === "many-paused" || value === "engine-update" ? value : "on";
+  return value === "off" || value === "empty" || value === "many" || value === "setup" || value === "start" || value === "paused" || value === "tracking-paused" || value === "many-paused" || value === "engine-update" || value === "related" ? value : "on";
 }
 
 /** What "start" has done so far, kept for the tab so the reload after allowing recording keeps it. */
@@ -409,6 +409,22 @@ export function createMemoryPreviewClient(korean: boolean, state: MemoryPreviewS
   }
   const started = clock();
   const data = state === "empty" || state === "start" ? { pages: [] as PreviewPage[], sources: [] as PreviewSource[], notes: [] as PreviewNote[], now: null as PreviewNow | null, me: null as PreviewMe | null } : scenario(started);
+  if (state === "related") {
+    const seen = started - 25 * MINUTE;
+    data.pages = [
+      { id: "ac0000000001", kind: "project", title: ["Juniper restart plan", "Juniper 재시작 개선안"], lines: [
+        { id: "bc0000000001", status: "current", app: CHROME, source: null, created: seen,
+          text: ["Dara proposed fixing the repeated permission prompt in juniper/desktop#42.", "Dara가 확인창 재등장을 줄이는 개선안을 juniper/desktop#42에 남겼어요."] },
+        { id: "bc0000000002", status: "current", app: CHROME, source: null, created: seen,
+          text: ["Dara asked to check the prompt after restarting.", "Dara가 재시작 뒤 확인창을 다시 확인해 달라고 했어요."] },
+      ] },
+      { id: "ac0000000002", kind: "project", title: ["Permission prompt measurements", "권한 확인창 실측"], lines: [
+        { id: "bc0000000003", status: "current", app: TEXTEDIT, source: null, created: seen - MINUTE,
+          text: ["The prompt in juniper/desktop#42 reappeared after a restart.", "juniper/desktop#42에서 재시작 뒤 확인창이 다시 나타났어요."] },
+      ] },
+    ];
+    data.sources = []; data.notes = []; data.now = null; data.me = null;
+  }
   if (reviewPages) { data.pages = reviewPages; data.sources = []; data.notes = []; data.now = null; data.me = null; }
   const juniper = data.pages.find((page) => page.id === "a10000000001");
   if (juniper) juniper.note = { updated: started - 2 * HOUR, text: korean

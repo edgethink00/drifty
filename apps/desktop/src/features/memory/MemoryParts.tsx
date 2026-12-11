@@ -12,7 +12,7 @@ export type PageActions = {
   /** Sets the person's own note on a page; blank text removes it. */
   readonly onSaveNote?: (page: MemoryWikiPage, text: string) => void;
   readonly onAsk?: (page: MemoryWikiPage) => void;
-  readonly onSelectPage: (pageId: string) => void;
+  readonly onSelectPage: (pageId: string, lineId?: string) => void;
   /** A short message in the page's notice, such as a finished copy. */
   readonly announce: (message: string) => void;
 };
@@ -144,7 +144,7 @@ export function LineItem({ item, open, onToggle, shared, number, source = null }
   const today = lineState(entry, now).today;
   const original = line.originalIds[0];
   return (
-    <li className={"work-memory-item" + (open ? " is-open" : "")}>
+    <li className={"work-memory-item" + (open ? " is-open" : "")} data-memory-line={line.id}>
       <button type="button" className="work-memory-row" aria-expanded={open} aria-controls={open ? detailId : undefined} onClick={onToggle}>
         {number ? <span className="work-memory-row__num" aria-hidden="true">{number}</span> : <TodayMark today={today} copy={copy} />}
         <span className="work-memory-row__body">
