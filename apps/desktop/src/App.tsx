@@ -3425,6 +3425,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const compactHistoryCacheRef = useRef<Map<string, CompactHistoryLoad>>(new Map());
   const compactHistoryInFlightRef = useRef<Map<string, { readonly range: CompactHistoryRange; readonly promise: Promise<CompactHistoryLoad> }>>(new Map());
   const compactHistoryCacheGenerationRef = useRef(0);
+  // The Calendar Week's range while the Calendar is on Week; its load is never
+  // pruned to make room for other reads.
+  const compactHistoryShownRangesRef = useRef<readonly CompactHistoryRange[]>([]);
   const autoSelectedLatestDayRef = useRef(false);
   const userSelectedDayRef = useRef(false);
   // The logical today when the current day was picked automatically (the first-day gate's prepared day).
@@ -3539,7 +3542,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       };
       if (compactHistoryCacheGenerationRef.current === generation) {
         compactHistoryCacheRef.current.set(key, nextLoad);
-        pruneCompactHistoryLoads(compactHistoryCacheRef.current);
+        pruneCompactHistoryLoads(compactHistoryCacheRef.current, compactHistoryShownRangesRef.current);
         setCompactHistoryCacheRevision((revision) => revision + 1);
       }
       return nextLoad;
@@ -8118,6 +8121,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const dashboardWeekCompactHistoryLoad = dashPeriod === "Week"
     ? findDisplayableCompactHistoryLoad(compactHistoryCacheRef.current, dashboardWeekHistoryRange)
     : null;
+  useEffect(() => {
+    compactHistoryShownRangesRef.current = dashPeriod === "Week" ? [dashboardWeekHistoryRange] : [];
+  }, [dashPeriod, dashboardWeekHistoryRange]);
   const dashboardWeekCompactSource = useMemo<DashboardSegmentSource | null>(() => (
     dashboardWeekCompactHistoryLoad
       ? {
@@ -11714,11 +11720,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Week does the same: moving to a week whose records are not read yet keeps
   // the week on screen instead of drawing an empty one ("0m focused", "No
   // recorded activity") until they arrive. A failed read lets it go, so the
-  // error shows on the week the user asked for.
-  const weekNavigationPending = dashPeriod === "Week" && hasLoadedOnce && weekRefreshStatus === "loading"
+  // error shows on the week the user asked for. A week read earlier whose
+  // records have since left the cache counts as not read: its status still
+  // says done until the reload starts, which drew "0m" for that moment.
+  const weekNavigationPending = dashPeriod === "Week" && hasLoadedOnce && weekRefreshStatus !== "error"
     && dashboardWeekCompactHistoryLoad === null
     && !(historySegmentsLoadedRange !== null && compactHistoryRangeContains(historySegmentsLoadedRange, dashboardWeekHistoryRange));
   const dashboardPresentationPending = hoursDownDayPending || weekNavigationPending;
+  // Nothing is committed during the first load either: the picture from before
+  // the records arrive is empty, and holding it drew "No focus recorded".
   const dayPresentation = useDayNavigationSnapshot({
     label: dashboardDateLabel,
     props: {
@@ -11749,7 +11759,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       weekProjectAssignments: dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.assignments : undefined,
       weekProjectWindowAssignments: dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.windowAssignments : undefined,
     },
-  }, dashboardPresentationPending, JSON.stringify([user?.id, deviceTimelineFilter, startOfDayMinutes, dashPeriod, yourDayRowsEnabled, Boolean(dashboardReplay)]));
+  }, dashboardInitialDataLoading || dashboardPresentationPending, JSON.stringify([user?.id, deviceTimelineFilter, startOfDayMinutes, dashPeriod, yourDayRowsEnabled, Boolean(dashboardReplay)]));
 
   // The held picture keeps its own block names; the new range's labels are not read yet.
   const presentedActivityBlockLabels = useStickyDuringLoad(activityBlockLabels, dayPresentation.holding);
@@ -12738,7 +12748,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             yourDayRows={yourDayRowsEnabled}
             historyClassificationOptions={historyClassificationOptions}
             historySegments={historySegments}
-            initialDataLoading={dashboardInitialDataLoading || (hoursDownDayPending && !dayPresentation.holding)}
+            initialDataLoading={dashboardInitialDataLoading || (dashboardPresentationPending && !dayPresentation.holding)}
             dayNavigationState={hoursDownDayPending ? error ? "error" : "loading" : undefined}
             dayScrollPositionRequest={dayScrollPositionRequest}
             startOfDayMinutes={startOfDayMinutes}
