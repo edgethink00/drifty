@@ -121,7 +121,9 @@
   .classification-range-controls .settings-mode-switch,
   .wt-toggle
 ) > :is(button:not(.on), .settings-mode-option:not(.is-active), .wt-toggle-btn:not(.is-active)):hover {
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  /* Hover deepens the track instead of lightening it, so a hovered option
+     never reads like the white selected thumb. */
+  background: color-mix(in srgb, var(--text) 4%, transparent);
   color: var(--text);
 }
 
