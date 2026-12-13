@@ -576,6 +576,7 @@ import { useNavigationScroll } from "./app/useNavigationScroll";
 import { resolveSidebarTeamReviewVariant, SidebarNavigation } from "./app/SidebarNavigation";
 import { CollapsedRailTooltip } from "./app/CollapsedRailTooltip";
 import { useRailMotion } from "./app/useRailMotion";
+import { useScrolledMark } from "./app/useScrolledMark";
 import { useFeatureNewBadges } from "./features/discovery/useFeatureNewBadges";
 import { usePetAccessoryAnalytics } from "./features/pet-mode/petAccessoryAnalytics";
 import { resetPetAccessoryChoice, usePetAccessory } from "./features/pet-mode/petAccessories";
@@ -3276,6 +3277,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     collapsed: isSidebarVisuallyCollapsed,
     enabled: sidebarOnlyLayout,
   });
+  const sidebarScrollRef = useScrolledMark<HTMLDivElement>();
   const toggleSidebarCollapsed = useCallback(() => {
     captureRailSlide();
     setSidebarCollapsed((collapsed) => !collapsed);
@@ -12535,7 +12537,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             <img key={brandCaptureMotionKey} className="brand__logo" src={logoUrl} alt="" aria-hidden="true" />
           </div>
 
-        <div className="sidebar-scroll">
+        <div ref={sidebarScrollRef} className="sidebar-scroll">
           <SidebarNavigation
             activeTab={dayNotePageOpen || dayRecordVisible || chatVisible || memoryVisible ? "settings" : activeTab}
             canOpenAgentsBeta={canOpenAgentsBeta}
