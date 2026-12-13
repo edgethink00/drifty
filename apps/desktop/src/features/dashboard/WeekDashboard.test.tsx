@@ -361,6 +361,10 @@ describe("WeekDashboard delayed refresh indicator", () => {
     const calendarKey = screen.getByText(label);
     expect(slot?.childElementCount).toBe(0);
     expect(slot?.getAttribute("aria-live")).toBe("polite");
+    // The idle slot must not take width from the legend row, or the row wraps
+    // at widths where Day's identical row still fits on one line.
+    expect(slot?.closest(".flow-chart-head__actions")).toBeNull();
+    expect(slot?.closest(".week-v2-calendar__day-head")).toBeTruthy();
     rerender(weekDashboardElement({ refreshStatus: "loading", googleCalendarStatus }));
     advance(2000);
     expect(slot?.contains(screen.getByText("Updating"))).toBe(true);
@@ -414,10 +418,14 @@ describe("WeekDashboard virtual current marker", () => {
 });
 
 describe("WeekDashboard day navigation", () => {
-  it("keeps the legacy noninteractive day header out of the accessibility tree", () => {
+  it("keeps the legacy noninteractive day labels out of the accessibility tree but not the refresh status", () => {
     const { container } = renderWeekDashboard();
+    const dayHead = container.querySelector(".week-v2-calendar__day-head");
+    const dayLabels = dayHead?.querySelectorAll(":scope > span:not(.week-v2-calendar__day-head-corner)");
 
-    expect(container.querySelector(".week-v2-calendar__day-head")?.getAttribute("aria-hidden")).toBe("true");
+    expect(dayLabels).toHaveLength(7);
+    dayLabels?.forEach(label => expect(label.getAttribute("aria-hidden")).toBe("true"));
+    expect(container.querySelector(".week-v2-calendar__refresh-slot")?.closest("[aria-hidden]")).toBeNull();
   });
 
   it("opens past day headers and disables future dates", () => {

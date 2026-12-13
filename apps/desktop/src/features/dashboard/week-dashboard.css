@@ -2142,9 +2142,17 @@
   color: var(--warn);
 }
 
-/* Keep one icon-sized slot at every width, including while idle. An invisible
-   full status label consumed enough space to wrap an otherwise fitting legend.
-   Calendar keeps its own flex item; neither status is overlaid on controls. */
+/* The refresh status sits in the calendar's empty top-left corner (above the
+   hour labels). Keeping it out of the legend row lets that row fit at the
+   same width as Day's; the fixed slot still keeps refreshes from moving
+   anything. Calendar keeps its own flex item in the legend row. */
+.week-v2-calendar__day-head > .week-v2-calendar__day-head-corner,
+.week-v2-calendar--flat .week-v2-calendar__day-head > .week-v2-calendar__day-head-corner {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
 .week-v2-calendar__refresh-slot {
   display: grid;
   flex: 0 0 auto;

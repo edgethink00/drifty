@@ -480,8 +480,9 @@ export function WeekDashboard({
   zoomPercentRef.current = timeZoom?.percent;
   const showRefreshIndicator = useWeekRefreshIndicator(refreshStatus, `${startDay}:${endDay}:${startOfDayMinutes}`);
   const refreshStatusLabel = refreshStatus === "error" ? t("dashboard.week.updateFailed") : showRefreshIndicator ? t("dashboard.week.updating") : null;
-  // A fixed icon slot keeps refreshes from moving the controls or calendar.
-  // Reserving an invisible full label would wrap an otherwise fitting legend.
+  // The icon slot lives in the calendar's empty top-left corner, so the
+  // toolbar row (legend + controls) carries no idle reserved space and fits
+  // as wide as Day's, and refreshes never move the controls or calendar.
   const refreshStatusChip = (
     <span className="week-v2-calendar__refresh-slot" aria-live="polite" aria-atomic="true">
       {refreshStatusLabel ? (
@@ -971,7 +972,6 @@ export function WeekDashboard({
                   ))}
                 </div>
               </ChartHeadControls>
-              {refreshStatusChip}
               {initialDataLoading ? <FlowLegendLoading /> : (
                 <FlowChartLegend
                   ariaLabel={t(colorMode === "category" ? "dashboard.week.categoryTones" : "dashboard.week.productivityTones")}
@@ -994,8 +994,8 @@ export function WeekDashboard({
             </div>
           </div>
           <WeekCalendarBoard scrollerRef={calendarScrollerRef}>
-            <div className="week-v2-calendar__day-head" aria-hidden={onSelectDay ? undefined : true}>
-              <span aria-hidden="true" />
+            <div className="week-v2-calendar__day-head">
+              <span className="week-v2-calendar__day-head-corner">{refreshStatusChip}</span>
               {calendarRows.map((row) => {
                 const weekday = new Date(`${row.day}T12:00:00`).getDay();
                 const isWeekend = weekday === 0 || weekday === 6;
@@ -1013,7 +1013,7 @@ export function WeekDashboard({
                     <small>{row.dayNumber}</small>
                   </button>
                 ) : (
-                  <span className={`${isWeekend ? "is-weekend" : ""}${row.day === markerCalendarDay ? " is-today" : ""}`.trim()} key={row.day}>
+                  <span className={`${isWeekend ? "is-weekend" : ""}${row.day === markerCalendarDay ? " is-today" : ""}`.trim()} key={row.day} aria-hidden="true">
                     <strong>{new Intl.DateTimeFormat(localeForDisplayLanguage(effectiveLanguage), { weekday: "short" }).format(new Date(`${row.day}T12:00:00`))}</strong>
                     <small>{row.dayNumber}</small>
                   </span>
