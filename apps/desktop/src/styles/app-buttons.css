@@ -165,6 +165,15 @@
   stroke-width: var(--day-nav-chevron-stroke);
 }
 
+/* Where the date navigator ends a page header row (Calendar, Classification,
+   Insights), its last chevron box leaves about 11px of air beside the mark,
+   so the visible arrow stopped short of the edge the row below ends on (the
+   timeline zoom, the summary card). Let that air hang past the edge so the
+   mark itself lines up; the 28px hit area is unchanged. */
+:is(.dashboard-page-head__side, .classification-range-controls) > .day-nav:last-child {
+  margin-inline-end: -11px;
+}
+
 /* Page-header actions. A `.pg-head` action is a primary target in its row, so it
    keeps the default 2rem height rather than shrinking to the 1.75rem date-nav
    size and keeps its standalone pill silhouette. Declaring it here keeps every

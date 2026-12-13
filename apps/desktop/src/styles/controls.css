@@ -1,13 +1,19 @@
 /* Controls and nested surfaces (2026-11-06 component pass).
 
    Segmented controls share one 24px recipe: a quiet tinted track, 12px medium
-   labels, and a white thumb for the selected option, rounded 8px outside and
-   6px inside. Page-level choices (the Classification Day/Week, the Calendar
-   Day/Week, Insights Week/Month/90 days, Leaderboard Daily/Weekly/Monthly) were
-   28px until 2026-12-13; beside the text-only date navigator that filled track
-   read as the heaviest object in the header, so they now match the choices
-   inside a block or chart head (Productivity/Category/Project, timeline zoom,
-   the Insights chart toggle).
+   labels 8px from the thumb's edge, and a white thumb for the selected option,
+   rounded 8px outside and 6px inside. Page-level choices (the Classification
+   Day/Week, the Calendar Day/Week, Insights Week/Month/90 days, Leaderboard
+   Daily/Weekly/Monthly) were 28px with 10px label padding and a 6% track
+   until 2026-12-13; beside the text-only date navigator that read as the
+   heaviest object in the header, so they now match the choices inside a
+   block or chart head (Productivity/Category/Project, timeline zoom, the
+   Insights chart toggle) on a lighter track and a softer thumb shadow.
+
+   The track stays: it is the control's fixed outline, so its edges line up
+   with the row and do not move when the selection changes. A trackless
+   variant was tried and dropped because its visible edge jumped by the label
+   padding between states and fell short of the row edge.
 
    A block inside a block no longer draws its own border: chart plots and the
    Breakdown rail's KPI card read as one surface with their block, separated
@@ -16,9 +22,9 @@
 .app-shell .content {
   --control-h: 24px;
   --control-h-compact: 24px;
-  --control-track: color-mix(in srgb, var(--text) 6%, transparent);
+  --control-track: color-mix(in srgb, var(--text) 4.5%, transparent);
   --control-thumb: var(--seg-thumb-bg, var(--surface));
-  --control-thumb-shadow: 0 1px 2px color-mix(in srgb, black 10%, transparent);
+  --control-thumb-shadow: 0 0.5px 1.5px color-mix(in srgb, black 9%, transparent);
 }
 
 /* Dark theme: the surface thumb matches the panel behind the control, so the
@@ -71,11 +77,13 @@
   min-width: 0;
   height: auto;
   min-height: 0;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   box-shadow: none;
+  /* The global button hover lift would raise the thumb 1px out of its track. */
+  transform: none;
   color: var(--text-soft);
   font-family: var(--font-ui);
   font-size: var(--text-xs);
