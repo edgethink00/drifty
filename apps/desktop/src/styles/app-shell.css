@@ -1314,10 +1314,22 @@
   gap: 8px;
   padding: 10px var(--sidebar-brand-inline-padding);
   margin-bottom: 4px;
-  border-bottom: 1px solid var(--line);
+  /* The mark stands on its own above the menu; whitespace separates them, as
+     it does every other group in the sidebar. The transparent 1px border holds
+     every row where it was when the rule was drawn. */
+  border-bottom: 1px solid transparent;
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* Once the menu scrolls under the mark, the cut row fades out instead of
+   ending on a hard edge, like the app's other scrolled panels. */
+.sidebar-scroll[data-scrolled] {
+  /* token-exempt: mask opacity stops, not a painted colour */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1rem);
+  /* token-exempt: mask opacity stops, not a painted colour */
+  mask-image: linear-gradient(to bottom, transparent 0, #000 1rem);
 }
 
 .brand:focus-visible {
