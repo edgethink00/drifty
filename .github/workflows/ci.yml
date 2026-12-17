@@ -35,8 +35,18 @@ jobs:
       - run: npm run test:web
 
   python:
-    name: Tracker tests
-    runs-on: macos-latest
+    name: Tracker tests${{ matrix.suffix }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The Apple silicon entry keeps the original check name.
+          - runner: macos-latest
+            suffix: ""
+          # Intel Macs run the x86_64 build; keep the tracker working there.
+          - runner: macos-15-intel
+            suffix: " (Intel)"
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -47,8 +57,19 @@ jobs:
       - run: npm run test:python
 
   rust:
-    name: Rust tests
-    runs-on: macos-latest
+    name: Rust tests${{ matrix.suffix }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The Apple silicon entry keeps the original check name.
+          - runner: macos-latest
+            suffix: ""
+          # Compiles and tests the app for x86_64-apple-darwin, so code gated
+          # on target_arch = "aarch64" keeps building on Intel Macs.
+          - runner: macos-15-intel
+            suffix: " (Intel)"
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
