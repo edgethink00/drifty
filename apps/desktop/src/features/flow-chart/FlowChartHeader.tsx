@@ -1,7 +1,7 @@
 import type { ActivityCategory, FlowBlock } from "@drifty/domain";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { FlowChartLegend } from "./FlowChartLegend";
-import type { FlowLegendHoverState } from "./FlowChartHoverCards";
+import type { FlowLegendInteraction } from "./FlowChartLegend";
 import type { FlowColorMode } from "./FlowChartTypes";
 import type { ProjectLegendEntry } from "./projectFlowView";
 import { useLocalization } from "../localization/LocalizationContext";
@@ -15,7 +15,7 @@ type FlowChartHeaderProps = {
   readonly colorMode: FlowColorMode;
   readonly hoveredLegendCardRef: RefObject<HTMLDivElement | null>;
   readonly onColorModeChange: (mode: FlowColorMode) => void;
-  readonly setHoveredLegend: Dispatch<SetStateAction<FlowLegendHoverState | null>>;
+  readonly setHoveredLegend: Dispatch<SetStateAction<FlowLegendInteraction | null>>;
   readonly projectModeAvailable?: boolean;
   readonly projectLegend?: readonly ProjectLegendEntry[];
   /** Opens the category editor on the group the chart is colored by. */

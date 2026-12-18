@@ -19,7 +19,7 @@ type FlowCategoryGroup = {
 type FlowChartLegendBaseProps = {
   readonly colorMode: FlowColorMode;
   readonly hoveredLegendCardRef: RefObject<HTMLDivElement | null>;
-  readonly setHoveredLegend: Dispatch<SetStateAction<FlowLegendHoverState | null>>;
+  readonly setHoveredLegend: Dispatch<SetStateAction<FlowLegendInteraction | null>>;
   readonly projectLegend?: readonly ProjectLegendEntry[];
   readonly ariaLabel?: string;
   /** Opens the category editor on whatever the legend is showing. */
@@ -50,6 +50,14 @@ export type FlowLegendBreakdownRequest =
   | { readonly kind: "productivity"; readonly productivity: ProductivityLabel }
   | { readonly kind: "level"; readonly level: CustomProductivityLevel };
 
+export type FlowLegendInteraction = {
+  readonly mode: FlowColorMode;
+  readonly request: FlowLegendBreakdownRequest | { readonly kind: "project"; readonly projectId: string | null };
+  readonly card?: FlowLegendHoverState;
+};
+
+type LegendBlock = Pick<FlowBlock, "category" | "productivity" | "projectId">;
+
 type FlowLegendToneStyle = CSSProperties & Record<"--flow-legend-tone", string>;
 
 const FLOW_CATEGORY_GROUPS = [
@@ -58,17 +66,18 @@ const FLOW_CATEGORY_GROUPS = [
   { productivity: "drift", categories: ["entertainment", "social_media", "shopping", "game"] },
 ] as const satisfies readonly FlowCategoryGroup[];
 
-function blockMatchesCategories(categories: readonly ActivityCategory[]): (block: FlowBlock) => boolean {
-  return (block) => categories.some((category) => category === block.category);
-}
-
-function blockMatchesRequest(request: FlowLegendBreakdownRequest, levels: readonly ProductivityLevel[]): (block: FlowBlock) => boolean {
+function blockMatchesRequest(request: FlowLegendInteraction["request"], levels: readonly ProductivityLevel[]): (block: LegendBlock) => boolean {
   switch (request.kind) {
     case "category": return (block) => block.category === request.category;
-    case "category-group": return blockMatchesCategories(request.categories);
+    case "category-group": return (block) => request.categories.includes(block.category);
     case "productivity": return (block) => productivityKeyFor(block.category, block.productivity, levels) === request.productivity;
     case "level": return (block) => productivityKeyFor(block.category, block.productivity, levels) === request.level;
+    case "project": return (block) => (block.projectId ?? null) === request.projectId;
   }
+}
+
+export function legendBlockMatcher(hover: FlowLegendInteraction | null, mode: FlowColorMode, levels: readonly ProductivityLevel[]) {
+  return hover?.mode === mode ? blockMatchesRequest(hover.request, levels) : undefined;
 }
 
 export function FlowChartLegend({
@@ -127,7 +136,12 @@ export function FlowChartLegend({
           const toneStyle: FlowLegendToneStyle = { "--flow-legend-tone": entry.color };
           return (
             <span className="flow-chart-legend__group flow-chart-legend__group--project" key={entry.projectId ?? "__none__"}>
-              <span className="flow-chart-legend__parent flow-chart-legend__parent--tone" title={entry.name}>
+              <span
+                className="flow-chart-legend__parent flow-chart-legend__parent--tone"
+                title={entry.name}
+                onMouseEnter={() => setHoveredLegend({ mode: colorMode, request: { kind: "project", projectId: entry.projectId } })}
+                onMouseLeave={() => setHoveredLegend(null)}
+              >
                 <span className="flow-chart-legend__tone-dot" style={toneStyle} />
                 {entry.name}
               </span>
@@ -146,12 +160,16 @@ export function FlowChartLegend({
     request: FlowLegendBreakdownRequest,
     swatch?: string,
   ) => setHoveredLegend({
-    label,
-    detailLabel,
-    swatch,
-    appBreakdown: getAppBreakdown?.(request) ?? buildLegendActivityBreakdown(blocks, blockMatchesRequest(request, levels)),
-    x: event.clientX,
-    y: event.clientY,
+    mode: colorMode,
+    request,
+    card: {
+      label,
+      detailLabel,
+      swatch,
+      appBreakdown: getAppBreakdown?.(request) ?? buildLegendActivityBreakdown(blocks, blockMatchesRequest(request, levels)),
+      x: event.clientX,
+      y: event.clientY,
+    },
   });
   const unclassifiedToneStyle: FlowLegendToneStyle = { "--flow-legend-tone": CATEGORY_COLORS.unknown };
   // A group chip names the categories the period used, with their colours and
@@ -167,13 +185,17 @@ export function FlowChartLegend({
       .sort((left, right) => right.totalSeconds - left.totalSeconds);
     const groupSeconds = categoryBreakdown.reduce((sum, item) => sum + item.totalSeconds, 0);
     setHoveredLegend({
-      label,
-      detailLabel: groupSeconds > 0 ? formatLocalizedCompactDurationFromSeconds(groupSeconds, effectiveLanguage) : categoryGroupLabel(categories),
-      swatch: color,
-      appBreakdown: [],
-      categoryBreakdown,
-      x: event.clientX,
-      y: event.clientY,
+      mode: colorMode,
+      request: { kind: "category-group", categories },
+      card: {
+        label,
+        detailLabel: groupSeconds > 0 ? formatLocalizedCompactDurationFromSeconds(groupSeconds, effectiveLanguage) : categoryGroupLabel(categories),
+        swatch: color,
+        appBreakdown: [],
+        categoryBreakdown,
+        x: event.clientX,
+        y: event.clientY,
+      },
     });
   };
   // A dot's card names its group and the period's time beside the category,

@@ -130,7 +130,7 @@
   text-align: left;
   cursor: pointer;
   pointer-events: auto;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 160ms ease-out;
 }
 
 .your-day-entry:focus-visible {

@@ -63,6 +63,27 @@ describe("FlowChartView color mode", () => {
     expect(cell.classList.contains("flow-cell--workspace")).toBe(true);
   });
 
+  it("marks only the Day cells that match the hovered group or category and clears them on leave", () => {
+    const { container } = render(<FlowChartView blocks={[
+      makeFlowBlock(),
+      makeFlowBlock({ id: "learn", minuteOfDay: 843, category: "learning" }),
+      makeFlowBlock({ id: "social", minuteOfDay: 846, category: "social_media", productivity: "drift" }),
+    ]} appIcons={{}} intervalMinutes={3} orientation="hoursDown" />);
+    const matches = () => [...container.querySelectorAll("[data-legend-match]")].map(cell => cell.getAttribute("data-legend-match"));
+    const legend = within(screen.getByLabelText("Flow chart tones"));
+
+    fireEvent.mouseEnter(legend.getByText("Focus"));
+    expect(matches()).toEqual(["true", "true", "false"]);
+    expect(container.querySelector(".category-hover-card--group")).not.toBeNull();
+    fireEvent.mouseLeave(legend.getByText("Focus"));
+    expect(matches()).toEqual([]);
+
+    fireEvent.mouseEnter(legend.getByLabelText("Workspace"));
+    expect(matches()).toEqual(["true", "false", "false"]);
+    fireEvent.mouseLeave(legend.getByLabelText("Workspace"));
+    expect(matches()).toEqual([]);
+  });
+
   it("keeps unknown-category blocks as stable unclassified gray in both color modes", async () => {
     const unclassifiedBlock = makeFlowBlock({
       category: "unknown",
@@ -146,6 +167,11 @@ describe("FlowChartView color mode", () => {
       expect(Array.from(legend().querySelectorAll(".flow-chart-legend__parent")).map((chip) => chip.textContent)).toEqual(["Focus", "Neutral", "Rest", "Drift"]);
       const cell = screen.getByRole("button", { name: /^entertainment.*rest/i });
       expect(cell.classList.contains("flow-cell--level-rest0001")).toBe(true);
+      fireEvent.mouseEnter(within(legend()).getByText("Rest"));
+      expect(cell.getAttribute("data-legend-match")).toBe("true");
+      expect(screen.getByRole("button", { name: /^workspace.*focus/i }).getAttribute("data-legend-match")).toBe("false");
+      fireEvent.mouseLeave(within(legend()).getByText("Rest"));
+      expect(cell.hasAttribute("data-legend-match")).toBe(false);
     } finally {
       window.localStorage.removeItem("drifty.productivityCustomizations.v1");
       window.localStorage.removeItem("drifty.categoryCustomizations.v1");

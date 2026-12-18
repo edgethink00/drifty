@@ -6,6 +6,7 @@ import { formatLocalizedCalendarMinuteLabel, formatLocalizedCompactDurationFromS
 import { useActivityLabels } from "../activity-labels/ActivityLabelsContext";
 import { noteMergedBlockTitleRequests } from "../activity-labels/mergedBlockTitleStore";
 import type { FlowColorMode } from "../flow-chart/FlowChartTypes";
+import { legendBlockMatcher, type FlowLegendInteraction } from "../flow-chart/FlowChartLegend";
 import { NO_PROJECT_COLOR, type ProjectLegendEntry } from "../flow-chart/projectFlowView";
 import type { DisplayLanguage } from "../localization/languagePreference";
 import { localizedExcludedIdentityLabel } from "../localization/activityTranslations";
@@ -49,6 +50,7 @@ export type YourDayLaneSource = {
 type YourDayCardLaneProps = YourDayLaneSource & {
   readonly appIcons: AppIconMap;
   readonly highlightedGroup?: FlowBlockHoverGroup | null;
+  readonly legendHover?: FlowLegendInteraction | null;
   readonly phoneCellsByMinute?: LaneNotesProps["phoneCellsByMinute"];
   /** Opens the activity card for the cell at this minute of day, when the chart has one. */
   readonly onOpenMinute: (minuteOfDay: number, target: HTMLElement) => void;
@@ -95,16 +97,16 @@ function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes,
   }, [day, events]);
   return useMemo(() => {
     const projectColorById = new Map((projectLegend ?? []).flatMap((entry) => (entry.projectId ? [[entry.projectId, entry.color] as const] : [])));
-    const tone = (event: WeekCalendarEvent): string => {
-      if (colorMode === "project") {
-        const byProject = new Map<string | null, number>();
-        for (const id of event.segmentIds) {
-          const projectId = projectBySegmentId.get(id) ?? null;
-          byProject.set(projectId, (byProject.get(projectId) ?? 0) + 1);
-        }
-        const [projectId] = [...byProject.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null];
-        return (projectId && projectColorById.get(projectId)) || NO_PROJECT_COLOR;
+    const dominantProject = (event: WeekCalendarEvent): string | null => {
+      const byProject = new Map<string | null, number>();
+      for (const id of event.segmentIds) {
+        const projectId = projectBySegmentId.get(id) ?? null;
+        byProject.set(projectId, (byProject.get(projectId) ?? 0) + 1);
       }
+      return [...byProject.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    };
+    const tone = (event: WeekCalendarEvent, projectId: string | null): string => {
+      if (colorMode === "project") return (projectId && projectColorById.get(projectId)) || NO_PROJECT_COLOR;
       if (colorMode === "productivity") return levelFor(event.category, event.productivity, productivityLevels)?.color ?? PRODUCTIVITY_COLORS[event.productivity];
       return CATEGORY_COLORS[event.category];
     };
@@ -131,6 +133,7 @@ function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes,
       const timeLabel = clock(top) + "–" + clock(bottom);
       const openMinute = name?.block.card ? Math.max(top, Math.floor((name.block.card.startMs - dayStartMs) / 60_000)) : top;
       const pending = !workLabel && openWindows.some((window) => window.startMs < dayStartMs + drawnBottom * 60_000 && window.endMs > dayStartMs + drawnTop * 60_000);
+      const projectId = colorMode === "project" ? dominantProject(event) : null;
       const item: LaneItem = {
         event,
         top,
@@ -141,7 +144,8 @@ function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes,
         description: workLabel?.description?.trim() || null,
         named: Boolean(workLabel),
         origin: workLabel?.origin,
-        tone: tone(event),
+        tone: tone(event, projectId),
+        projectId,
         timeLabel,
         clockRange: compactClockRange(clock(drawnTop), clock(drawnBottom)),
         hoverTitle: [timeLabel, title, ...event.identities.slice(0, 3).map((identity) => localizedExcludedIdentityLabel(identity, t))].join("\n"),
@@ -156,10 +160,12 @@ function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes,
   }, [activityLabels, colorMode, day, effectiveLanguage, events, productivityLevels, projectBySegmentId, projectLegend, startOfDayMinutes, t]);
 }
 
-export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, phoneCellsByMinute, ...source }: YourDayCardLaneProps) {
+export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, legendHover = null, phoneCellsByMinute, ...source }: YourDayCardLaneProps) {
   const { effectiveLanguage, t } = useLocalization();
   const inspection = useActivityInspection();
   const items = useLaneItems(source);
+  const productivityLevels = useProductivityLevels();
+  const matchesLegend = legendBlockMatcher(legendHover, source.colorMode, productivityLevels);
   const { day, startOfDayMinutes } = source;
   // The entry under the pointer lights its cells, the way the cells' own
   // hover lights a run; the highlight is the chart's. A piece of
@@ -241,6 +247,7 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
   const notes: LaneNotesProps = {
     items,
     interact,
+    matchesLegend: matchesLegend && (item => matchesLegend({ ...item.event, projectId: item.projectId })),
     duration: (minutes) => formatLocalizedCompactDurationFromSeconds(minutes * 60, effectiveLanguage),
     icon,
     height: laneHeight,

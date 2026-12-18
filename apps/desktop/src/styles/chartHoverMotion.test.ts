@@ -31,7 +31,7 @@ describe("chart hover motion", () => {
     // Hover feedback is owned entirely by the group highlight overlay, so grid cells carry
     // no hover-driven per-cell styling — the grid never reacts to pointer movement. There is
     // no longer a per-cell hover-group class (the overlay replaced it).
-    expect(flowCellRule).toContain("transition: box-shadow 160ms var(--ease-out-quart), filter 160ms var(--ease-out-quart);");
+    expect(flowCellRule).toContain("transition: box-shadow 160ms var(--ease-out-quart), filter 160ms var(--ease-out-quart), opacity 160ms ease-out;");
     expect(motionStyles).not.toContain("flow-cell--hover-group");
     expect(motionStyles).not.toContain("button.flow-cell:hover");
     expect(flowHoverGroupHighlightRule).toContain("position: absolute;");
@@ -105,7 +105,7 @@ describe("chart hover motion", () => {
     expect(summaryBarHoverRule).toContain("transform: scaleY(1.2);");
     expect(categoryBarHoverRule).toContain("filter: brightness(1.08) saturate(1.04);");
     expect(categoryBarHoverRule).toContain("transform: scaleX(1.015);");
-    expect(eventRule).toContain("transition: background-color 160ms var(--ease-out-quart), box-shadow 160ms var(--ease-out-quart);");
+    expect(eventRule).toContain("transition: background-color 160ms var(--ease-out-quart), box-shadow 160ms var(--ease-out-quart), opacity 160ms ease-out;");
     expect(eventHoverRule).toContain("var(--week-event-surface-tint-hover)");
     expect(eventHoverRule).not.toContain("filter:");
     expect(motionStyles).not.toContain(".week-v2:hover .week-v2-calendar__event");

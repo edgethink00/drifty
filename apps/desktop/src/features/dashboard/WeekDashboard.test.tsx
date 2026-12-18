@@ -2171,6 +2171,24 @@ describe("WeekDashboard legend", () => {
     expect(within(legend).getByLabelText("Unclassified")).toBeTruthy();
   });
 
+  it("matches the calendar's displayed category, not every category in a mixed block", () => {
+    const { container } = renderWeekDashboard({ calendarEvents: new Map([["2024-01-03", [
+      makeWeekCalendarEvent({ id: "mixed", category: "workspace", productivity: "focus", segmentIds: weekSegments.map(segment => segment.id) }),
+      makeWeekCalendarEvent({ id: "drift", category: "social_media", productivity: "drift", topMinutes: 11 * 60 }),
+    ]]]) });
+    const legend = within(screen.getByLabelText("Week category tones"));
+    const mixed = container.querySelector('[data-event-id="mixed"]')!;
+    const drift = container.querySelector('[data-event-id="drift"]')!;
+    fireEvent.mouseEnter(legend.getByText("Focus"));
+    expect(mixed.getAttribute("data-legend-match")).toBe("true");
+    expect(drift.getAttribute("data-legend-match")).toBe("false");
+    fireEvent.mouseLeave(legend.getByText("Focus"));
+    expect(mixed.hasAttribute("data-legend-match")).toBe(false);
+    fireEvent.mouseEnter(legend.getByLabelText("Social media"));
+    expect(mixed.getAttribute("data-legend-match")).toBe("false");
+    expect(drift.getAttribute("data-legend-match")).toBe("true");
+  });
+
   it("shows weekly category time on group chips and app detail on Unclassified and productivity entries", () => {
     const unclassifiedSegment: ActivitySegment = {
       ...weekSegments[0],
@@ -2265,6 +2283,11 @@ describe("WeekDashboard Project mode", () => {
     expect(legend.textContent).toContain("No project");
     const events = container.querySelectorAll<HTMLElement>('.week-v2-calendar__event');
     expect([...events].map(event => event.style.getPropertyValue('--event-tone'))).toEqual(["#123456", "#9ca3af"]);
+    fireEvent.mouseEnter(within(legend as HTMLElement).getByText("No project"));
+    expect([...events].map(event => event.getAttribute("data-legend-match"))).toEqual(["false", "true"]);
+    expect(container.querySelector(".category-hover-card")).toBeNull();
+    fireEvent.mouseLeave(within(legend as HTMLElement).getByText("No project"));
+    expect(container.querySelector("[data-legend-match]")).toBeNull();
     expect(screen.getByLabelText("Projects compact classification")).toBeTruthy();
     const bars = container.querySelectorAll<HTMLElement>('.wt-seg');
     expect([...bars].map(bar => bar.title)).toEqual(["Build · 1h", "No project · 15m"]);
