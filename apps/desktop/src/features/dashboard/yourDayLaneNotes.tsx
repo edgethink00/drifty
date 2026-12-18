@@ -57,7 +57,7 @@ export type LaneInteract = (ranges: readonly LaneRange[], openAt: number) => {
 export type LaneNotesProps = {
   readonly items: readonly LaneItem[];
   readonly interact: LaneInteract;
-  readonly matchesLegend?: (item: LaneItem) => boolean;
+  readonly matchesLegend?: (item: LaneItem) => boolean | "near";
   readonly duration: (minutes: number) => string;
   readonly icon: (item: LaneItem, className: string) => ReactNode;
   /** The lane's height in pixels (0 before it is measured). */

@@ -1,4 +1,4 @@
-import type { CSSProperties, Dispatch, MouseEvent, RefObject, SetStateAction } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type MouseEvent, type RefObject, type SetStateAction } from "react";
 import { customCategoryIds, orderCategories, orderById, type ActivityCategory, type CustomProductivityLevel, type FlowBlock, type ProductivityLabel, type ProductivityLevel } from "@drifty/domain";
 import { CATEGORY_COLORS, PRODUCTIVITY_COLORS } from "../../lib/activityLabels";
 import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
@@ -10,6 +10,8 @@ import { localizedCategoryLabel, localizedProductivityLabel } from "../localizat
 import { CategoryEditorPencil } from "../categories/CategoryEditorPencil";
 import { useCategoryCustomizations, useCategoryOrder, useProductivityOrder, useProjectOrder, useProductivityLevels } from "../settings/categoryCustomizationStore";
 import { productivityKeyFor } from "../productivity-levels/productivityLevelView";
+import { useLegendHoverReview } from "./legendHoverReview";
+import { LegendHoverReviewBar } from "./LegendHoverReviewBar";
 
 type FlowCategoryGroup = {
   readonly productivity: ProductivityLabel;
@@ -54,7 +56,12 @@ export type FlowLegendInteraction = {
   readonly mode: FlowColorMode;
   readonly request: FlowLegendBreakdownRequest | { readonly kind: "project"; readonly projectId: string | null };
   readonly card?: FlowLegendHoverState;
+  /** REVIEW (two-step variant): the hovered category's siblings, dimmed less. */
+  readonly near?: readonly ActivityCategory[];
 };
+
+/** How long a legend hover outlives the pointer, so crossing to the next chip does not flash the chart. */
+const LEGEND_LEAVE_GRACE_MS = 120;
 
 type LegendBlock = Pick<FlowBlock, "category" | "productivity" | "projectId">;
 
@@ -76,8 +83,11 @@ function blockMatchesRequest(request: FlowLegendInteraction["request"], levels: 
   }
 }
 
-export function legendBlockMatcher(hover: FlowLegendInteraction | null, mode: FlowColorMode, levels: readonly ProductivityLevel[]) {
-  return hover?.mode === mode ? blockMatchesRequest(hover.request, levels) : undefined;
+export function legendBlockMatcher(hover: FlowLegendInteraction | null, mode: FlowColorMode, levels: readonly ProductivityLevel[]): ((block: LegendBlock) => boolean | "near") | undefined {
+  if (hover?.mode !== mode) return undefined;
+  const matches = blockMatchesRequest(hover.request, levels);
+  const near = hover.near;
+  return near ? (block) => matches(block) || (near.includes(block.category) ? "near" : false) : matches;
 }
 
 export function FlowChartLegend({
@@ -94,6 +104,24 @@ export function FlowChartLegend({
   categorySeconds,
 }: FlowChartLegendProps) {
   const { effectiveLanguage, t } = useLocalization();
+  // REVIEW: the behaviour under comparison, the entry the legend marks as
+  // hovered, and the short grace before a hover is dropped.
+  const review = useLegendHoverReview();
+  const [activeMark, setActiveMark] = useState<string | null>(null);
+  const leaveTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+  const enterLegend = (next: FlowLegendInteraction, mark: string) => {
+    window.clearTimeout(leaveTimer.current);
+    setActiveMark(mark);
+    setHoveredLegend(next);
+  };
+  const leaveLegend = () => {
+    window.clearTimeout(leaveTimer.current);
+    const clear = () => { setActiveMark(null); setHoveredLegend(null); };
+    if (review.variant === "reset") clear();
+    else leaveTimer.current = window.setTimeout(clear, LEGEND_LEAVE_GRACE_MS);
+  };
+  const markOn = (...marks: readonly string[]) => activeMark !== null && marks.includes(activeMark);
   // Each category sits where it counts: the productivity or added level it
   // is fixed to, else where Drifty usually puts it. An added category Drifty
   // judges per activity gets its own named chip. Added levels follow neutral.
@@ -131,16 +159,16 @@ export function FlowChartLegend({
   ) : null;
   if (colorMode === "project") {
     return (
-      <div className="flow-chart-legend flow-chart-legend--project" aria-label={t("dashboard.today.flowProjectLegend")}>
+      <div className="flow-chart-legend flow-chart-legend--project" data-legend-active={activeMark !== null || undefined} aria-label={t("dashboard.today.flowProjectLegend")}>
         {orderById(projectLegend ?? [], projectOrder, (entry) => entry.projectId ?? "").map((entry) => {
           const toneStyle: FlowLegendToneStyle = { "--flow-legend-tone": entry.color };
           return (
-            <span className="flow-chart-legend__group flow-chart-legend__group--project" key={entry.projectId ?? "__none__"}>
+            <span className="flow-chart-legend__group flow-chart-legend__group--project" data-legend-on={markOn(`project:${entry.projectId ?? ""}`)} key={entry.projectId ?? "__none__"}>
               <span
                 className="flow-chart-legend__parent flow-chart-legend__parent--tone"
                 title={entry.name}
-                onMouseEnter={() => setHoveredLegend({ mode: colorMode, request: { kind: "project", projectId: entry.projectId } })}
-                onMouseLeave={() => setHoveredLegend(null)}
+                onMouseEnter={() => enterLegend({ mode: colorMode, request: { kind: "project", projectId: entry.projectId } }, `project:${entry.projectId ?? ""}`)}
+                onMouseLeave={leaveLegend}
               >
                 <span className="flow-chart-legend__tone-dot" style={toneStyle} />
                 {entry.name}
@@ -150,6 +178,7 @@ export function FlowChartLegend({
         })}
         {phoneLegend}
         {editPencil}
+        <LegendHoverReviewBar review={review} />
       </div>
     );
   }
@@ -158,10 +187,13 @@ export function FlowChartLegend({
     label: string,
     detailLabel: string,
     request: FlowLegendBreakdownRequest,
-    swatch?: string,
-  ) => setHoveredLegend({
+    swatch: string | undefined,
+    mark: string,
+    near?: readonly ActivityCategory[],
+  ) => enterLegend({
     mode: colorMode,
     request,
+    near,
     card: {
       label,
       detailLabel,
@@ -170,7 +202,7 @@ export function FlowChartLegend({
       x: event.clientX,
       y: event.clientY,
     },
-  });
+  }, mark);
   const unclassifiedToneStyle: FlowLegendToneStyle = { "--flow-legend-tone": CATEGORY_COLORS.unknown };
   // A group chip names the categories the period used, with their colours and
   // time, so the dots can be read with one hover per group (2026-11-09, V3).
@@ -178,13 +210,13 @@ export function FlowChartLegend({
     totals[block.category] = (totals[block.category] ?? 0) + block.durationSeconds;
     return totals;
   }, {});
-  const showGroupHover = (event: MouseEvent<HTMLElement>, label: string, color: string, categories: readonly ActivityCategory[]) => {
+  const showGroupHover = (event: MouseEvent<HTMLElement>, label: string, color: string, categories: readonly ActivityCategory[], mark: string) => {
     const categoryBreakdown = categories
       .map((category) => ({ key: category, label: categoryText(category), color: CATEGORY_COLORS[category], totalSeconds: secondsByCategory[category] ?? 0 }))
       .filter((item) => item.totalSeconds > 0)
       .sort((left, right) => right.totalSeconds - left.totalSeconds);
     const groupSeconds = categoryBreakdown.reduce((sum, item) => sum + item.totalSeconds, 0);
-    setHoveredLegend({
+    enterLegend({
       mode: colorMode,
       request: { kind: "category-group", categories },
       card: {
@@ -196,14 +228,66 @@ export function FlowChartLegend({
         x: event.clientX,
         y: event.clientY,
       },
-    });
+    }, mark);
+  };
+  // REVIEW: one handler per category chip decides what the pointer means
+  // there, so the space between and around the dots can be given a meaning.
+  type LegendCategoryGroup = (typeof categoryGroups)[number];
+  const nearestDot = (chip: HTMLElement, x: number): ActivityCategory | null => {
+    let nearest: ActivityCategory | null = null;
+    let distance = Infinity;
+    for (const dot of chip.querySelectorAll<HTMLElement>("[data-legend-category]")) {
+      const bounds = dot.getBoundingClientRect();
+      const gap = Math.abs(bounds.left + bounds.width / 2 - x);
+      if (gap < distance) { distance = gap; nearest = dot.dataset.legendCategory as ActivityCategory; }
+    }
+    return nearest;
+  };
+  const legendTargetAt = (event: MouseEvent<HTMLElement>, group: LegendCategoryGroup): ActivityCategory | "group" | null => {
+    const target = event.target as HTMLElement;
+    const dot = target.closest<HTMLElement>("[data-legend-category]")?.dataset.legendCategory as ActivityCategory | undefined;
+    const onLabel = target.closest(".flow-chart-legend__parent") !== null;
+    switch (review.variant) {
+      // As merged so far: only a dot or the label counts; anywhere else lets go.
+      case "reset": return dot ?? (onLabel ? "group" : null);
+      // The last dot stays until the pointer reaches another dot, the label or leaves the chip.
+      case "sticky": return dot ?? (onLabel ? "group" : group.categories.find((category) => activeMark === `category:${category}`) ?? "group");
+      // The chip is the group; a dot narrows it and the space between widens it back.
+      case "group": return dot ?? "group";
+      // The dot side of the chip always means its nearest dot; the label side means the group.
+      case "nearest":
+      case "tiers": {
+        if (dot) return dot;
+        if (onLabel) return "group";
+        const strip = event.currentTarget.querySelector(".flow-chart-legend__categories")?.getBoundingClientRect();
+        const label = event.currentTarget.querySelector(".flow-chart-legend__parent")?.getBoundingClientRect();
+        const away = (bounds: DOMRect | undefined) => bounds ? Math.max(bounds.left - event.clientX, event.clientX - bounds.right, 0) : Infinity;
+        return away(strip) <= away(label) ? nearestDot(event.currentTarget, event.clientX) ?? "group" : "group";
+      }
+    }
+  };
+  const followCategoryChip = (event: MouseEvent<HTMLElement>, group: LegendCategoryGroup) => {
+    const target = legendTargetAt(event, group);
+    if (target === null) {
+      if (activeMark !== null) leaveLegend();
+      return;
+    }
+    const mark = target === "group" ? `lane:${group.key}` : `category:${target}`;
+    if (mark === activeMark) {
+      window.clearTimeout(leaveTimer.current);
+      moveFlowHoverCardToPointer(hoveredLegendCardRef.current, event.clientX, event.clientY);
+    } else if (target === "group") {
+      showGroupHover(event, group.label, group.color, group.categories, mark);
+    } else {
+      showLegendHover(event, categoryText(target), categoryDetail(target, group.label), { kind: "category", category: target }, CATEGORY_COLORS[target], mark, review.variant === "tiers" ? group.categories : undefined);
+    }
   };
   // A dot's card names its group and the period's time beside the category,
   // in the same shape as the group card.
-  const categoryDetail = (category: ActivityCategory, groupLabel: string) => {
+  function categoryDetail(category: ActivityCategory, groupLabel: string) {
     const seconds = secondsByCategory[category] ?? 0;
     return seconds > 0 ? `${groupLabel} · ${formatLocalizedCompactDurationFromSeconds(seconds, effectiveLanguage)}` : groupLabel;
-  };
+  }
   /* The Unclassified chip is the widest entry in the row, so keeping it on for
      days that have no unclassified time pushed the head into a second line at
      normal window sizes (the head is only meant to stack under the narrow
@@ -211,13 +295,13 @@ export function FlowChartLegend({
      actually see, so it rides along with the gray cells it describes. */
   const hasUnclassifiedBlocks = hasUnclassified ?? blocks.some((block) => block.category === "unknown");
   const unclassifiedLegend = hasUnclassifiedBlocks ? (
-    <span className="flow-chart-legend__group flow-chart-legend__group--unclassified">
+    <span className="flow-chart-legend__group flow-chart-legend__group--unclassified" data-legend-on={markOn("category:unknown")}>
       <span
         className="flow-chart-legend__parent flow-chart-legend__parent--tone"
         aria-label={categoryText("unknown")}
-        onMouseEnter={(event) => showLegendHover(event, categoryText("unknown"), t("dashboard.today.flowUnclassifiedDetail"), { kind: "category", category: "unknown" }, CATEGORY_COLORS.unknown)}
+        onMouseEnter={(event) => showLegendHover(event, categoryText("unknown"), t("dashboard.today.flowUnclassifiedDetail"), { kind: "category", category: "unknown" }, CATEGORY_COLORS.unknown, "category:unknown")}
         onMouseMove={(event) => moveFlowHoverCardToPointer(hoveredLegendCardRef.current, event.clientX, event.clientY)}
-        onMouseLeave={() => setHoveredLegend(null)}
+        onMouseLeave={leaveLegend}
         title={t("dashboard.today.flowUnclassifiedBlocks")}
       >
         <span className="flow-chart-legend__tone-dot" style={unclassifiedToneStyle} />
@@ -227,15 +311,19 @@ export function FlowChartLegend({
   ) : null;
 
   return (
-    <div className="flow-chart-legend" aria-label={resolvedAriaLabel}>
+    <div className="flow-chart-legend" data-legend-active={activeMark !== null || undefined} aria-label={resolvedAriaLabel}>
       {colorMode === "category" ? (
         categoryGroups.map((group) => (
-          <span className="flow-chart-legend__group flow-chart-legend__group--categories" key={group.key}>
+          <span
+            className="flow-chart-legend__group flow-chart-legend__group--categories"
+            key={group.key}
+            onMouseEnter={(event) => followCategoryChip(event, group)}
+            onMouseMove={(event) => followCategoryChip(event, group)}
+            onMouseLeave={leaveLegend}
+          >
             <span
               className="flow-chart-legend__parent"
-              onMouseEnter={(event) => showGroupHover(event, group.label, group.color, group.categories)}
-              onMouseMove={(event) => moveFlowHoverCardToPointer(hoveredLegendCardRef.current, event.clientX, event.clientY)}
-              onMouseLeave={() => setHoveredLegend(null)}
+              data-legend-on={markOn(`lane:${group.key}`, ...group.categories.map((category) => `category:${category}`))}
               title={t("dashboard.today.flowCategoryGroup", { label: group.label })}
             >
               {group.label}
@@ -246,9 +334,9 @@ export function FlowChartLegend({
                   aria-label={categoryText(category)}
                   className={`flow-chart-legend__dot flow-chart-legend__dot--${category}`}
                   key={category}
-                  onMouseEnter={(event) => showLegendHover(event, categoryText(category), categoryDetail(category, group.label), { kind: "category", category }, CATEGORY_COLORS[category])}
-                  onMouseMove={(event) => moveFlowHoverCardToPointer(hoveredLegendCardRef.current, event.clientX, event.clientY)}
-                  onMouseLeave={() => setHoveredLegend(null)}
+                  data-legend-category={category}
+                  data-legend-on={markOn(`lane:${group.key}`, `category:${category}`)}
+                  data-legend-solo={markOn(`category:${category}`) || undefined}
                   title={categoryText(category)}
                 />
               ))}
@@ -260,12 +348,12 @@ export function FlowChartLegend({
           const toneStyle: FlowLegendToneStyle = { "--flow-legend-tone": lane.color };
           const request: FlowLegendBreakdownRequest = lane.level ? { kind: "level", level: lane.level.id } : { kind: "productivity", productivity: lane.key as ProductivityLabel };
           return (
-            <span className="flow-chart-legend__group flow-chart-legend__group--productivity" key={lane.key}>
+            <span className="flow-chart-legend__group flow-chart-legend__group--productivity" data-legend-on={markOn(`lane:${lane.key}`)} key={lane.key}>
               <span
                 className="flow-chart-legend__parent flow-chart-legend__parent--tone"
-                onMouseEnter={(event) => showLegendHover(event, lane.label, t("dashboard.today.flowProductivityColor"), request, lane.color)}
+                onMouseEnter={(event) => showLegendHover(event, lane.label, t("dashboard.today.flowProductivityColor"), request, lane.color, `lane:${lane.key}`)}
                 onMouseMove={(event) => moveFlowHoverCardToPointer(hoveredLegendCardRef.current, event.clientX, event.clientY)}
-                onMouseLeave={() => setHoveredLegend(null)}
+                onMouseLeave={leaveLegend}
                 title={t("dashboard.today.flowBlocks", { label: lane.label })}
               >
                 <span className="flow-chart-legend__tone-dot" style={toneStyle} />
@@ -278,12 +366,12 @@ export function FlowChartLegend({
       {colorMode === "category" ? unpinnedAddedCategories.map((category) => {
         const toneStyle: FlowLegendToneStyle = { "--flow-legend-tone": CATEGORY_COLORS[category] };
         return (
-          <span className="flow-chart-legend__group flow-chart-legend__group--added" key={category}>
+          <span className="flow-chart-legend__group flow-chart-legend__group--added" data-legend-on={markOn(`category:${category}`)} key={category}>
             <span
               className="flow-chart-legend__parent flow-chart-legend__parent--tone"
-              onMouseEnter={(event) => showLegendHover(event, categoryText(category), t("dashboard.today.flowCategoryColor"), { kind: "category", category }, CATEGORY_COLORS[category])}
+              onMouseEnter={(event) => showLegendHover(event, categoryText(category), t("dashboard.today.flowCategoryColor"), { kind: "category", category }, CATEGORY_COLORS[category], `category:${category}`)}
               onMouseMove={(event) => moveFlowHoverCardToPointer(hoveredLegendCardRef.current, event.clientX, event.clientY)}
-              onMouseLeave={() => setHoveredLegend(null)}
+              onMouseLeave={leaveLegend}
               title={categoryText(category)}
             >
               <span className="flow-chart-legend__tone-dot" style={toneStyle} />
@@ -295,6 +383,7 @@ export function FlowChartLegend({
       {unclassifiedLegend}
       {phoneLegend}
       {editPencil}
+      <LegendHoverReviewBar review={review} />
     </div>
   );
 }
