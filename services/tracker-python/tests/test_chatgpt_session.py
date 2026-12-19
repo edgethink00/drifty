@@ -82,6 +82,16 @@ class ChatGPTSessionTests(unittest.TestCase):
         self.assertEqual(title, 'ChatGPT')
         run_command.assert_not_called()
 
+    def test_packaged_helper_is_discovered_in_the_app_holding_the_tracker_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            contents = Path(temp_dir) / 'Drifty.app' / 'Contents'
+            executable = contents / 'Resources' / 'drifty-tracker' / 'drifty-tracker'
+            helper = contents / 'MacOS' / 'chatgpt-session-ax'
+            helper.parent.mkdir(parents=True)
+            helper.write_bytes(b'packaged helper')
+            with patch('app.tracker.chatgpt_session.sys.executable', str(executable)):
+                self.assertEqual(packaged_helper_path(), helper.resolve())
+
     def test_packaged_helper_is_discovered_beside_the_frozen_tracker(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             executable = Path(temp_dir) / 'drifty-tracker'

@@ -274,6 +274,20 @@ export function distributedWindowsReleaseArguments(argv, environment = process.e
   return { config: result["--windows-builder-config"], sha256: result["--windows-builder-config-sha256"] };
 }
 
+export function macosTrackerConfig(args, arch = process.arch, root = repoRoot, fileExists = existsSync) {
+  const index = args.findIndex((arg) => arg === "--target" || arg === "-t" || arg.startsWith("--target="));
+  const requested = index < 0 ? null : args[index].startsWith("--target=") ? args[index].slice("--target=".length) : args[index + 1];
+  const target = requested ?? (arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin");
+  if (!["aarch64-apple-darwin", "x86_64-apple-darwin"].includes(target)) {
+    throw new Error(`No bundled tracker layout for macOS target: ${target}`);
+  }
+  const directory = `binaries/drifty-tracker-${target}`;
+  if (!fileExists(resolve(root, "src-tauri", directory, "drifty-tracker"))) {
+    throw new Error(`Tracker runtime missing at src-tauri/${directory}. Run npm run build:tracker-sidecar first.`);
+  }
+  return { bundle: { resources: { [`${directory}/`]: "drifty-tracker/" } } };
+}
+
 async function main(argv = process.argv.slice(2)) {
   screenContextBuildEnvironment(process.env);
   const distributed = distributedWindowsReleaseArguments(argv);
@@ -381,6 +395,12 @@ async function main(argv = process.argv.slice(2)) {
       releaseEnvironment,
       "signing-preflight",
     );
+  }
+
+  // externalBin picks its file by target, resources do not. Name the matching
+  // runtime here so an app never ships the other architecture's tracker.
+  if (process.platform === "darwin") {
+    args.push("--config", JSON.stringify(macosTrackerConfig(args)));
   }
 
   // The Windows bundle requires a PyInstaller onedir resource that is ignored by

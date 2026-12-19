@@ -1,4 +1,4 @@
-import { accessSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync } from "node:fs";
 import { access, constants } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -15,21 +15,23 @@ const chatgptHelperSource = resolve(trackerPythonRoot, "app/tracker/chatgpt_sess
 const remoteExporterSourceDirectory = resolve(trackerPythonRoot, "app/tracker/dev_signals");
 const remoteExporterDataDestination = "app/tracker/dev_signals/remote_exporter_support";
 const remoteExporterSources = ["git_commits.py", "agent_sessions.py", "adapters.py"];
+const macosEntitlements = resolve(repoRoot, "src-tauri/entitlements.plist");
 // Tauri resolves a macOS externalBin as `<name>-<triple><exeSuffix>`, so the
 // suffix has to match the host or the build succeeds and then fails at bundle
 // time with a missing resource.
 const exeSuffix = process.platform === "win32" ? ".exe" : "";
 
-// Windows builds a directory bundle (--onedir), not a single file. A onefile
+// Both platforms ship a directory bundle (--onedir), not a single file. A onefile
 // executable self-extracts to a fresh temp directory on every launch, and the
 // Windows tracker spawns itself repeatedly (request process, daemon, status
 // polls), so every spawn paid a full re-extract plus a Defender scan of the
 // new files: measured 1.6s for one get_status and 17.7s for start_tracking on
 // the test host, against a 3s recovery budget in the app. onedir keeps the
 // runtime as stable on-disk files, so a spawn pays only a normal process
-// start. macOS keeps --onefile: its single extraction is fast enough there
-// and the externalBin flow expects one file.
-const useOneDir = process.platform === "win32";
+// start. macOS has the same cost: XProtect scans the freshly extracted runtime
+// on every launch, which took about 15s per spawn on an Intel Mac against 2s
+// for the same code in a directory macOS has already scanned.
+const useOneDir = process.platform === "win32" || process.platform === "darwin";
 const WINDOWS_RELEASE_PYTHON = Object.freeze({ major: 3, minor: 14, patch: 0 });
 const WINDOWS_RELEASE_PACKAGES = Object.freeze({
   "altgraph": "0.17.5",
@@ -57,7 +59,7 @@ export function extraPyInstallerArgs(platform = process.platform) {
   // setuptools ships in the build venv, so PyInstaller would bundle
   // pkg_resources and add a runtime hook that imports it on every launch. Only
   // sentry_sdk's pre-3.8 fallback references it, and that path never runs here;
-  // on the macOS onefile sidecar the hook alone added about 0.7 s per launch.
+  // on the macOS sidecar the hook alone added about 0.7 s per launch.
   const shared = ["--exclude-module", "pkg_resources"];
   return platform === "win32"
     ? ["--collect-data", "tzdata", "--hidden-import", "tzdata", ...shared]
@@ -332,6 +334,52 @@ function signWindowsReleaseArtifact(artifactPath) {
   }
 }
 
+/**
+ * Tauri signs externalBin files but not Mach-O files inside resources, and
+ * notarization rejects any that lack a Developer ID signature. Without an
+ * identity the ad-hoc signatures PyInstaller applied are kept.
+ */
+function signMacosRuntime(runtimeRoot) {
+  const identity = (process.env.APPLE_SIGNING_IDENTITY ?? "").trim();
+  if (!identity) return;
+  const files = readdirSync(runtimeRoot, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => resolve(entry.parentPath, entry.name))
+    .filter(isMachO);
+  const executable = resolve(runtimeRoot, artifactBaseName);
+  // Sign the libraries first and the executable that loads them last.
+  for (const file of [...files.filter((path) => path !== executable), executable]) {
+    const result = run(
+      "codesign",
+      [
+        "--force",
+        "--options",
+        "runtime",
+        ...(identity === "-" ? [] : ["--timestamp"]),
+        ...(file === executable ? ["--entitlements", macosEntitlements] : []),
+        "--sign",
+        identity,
+        file,
+      ],
+      { capture: true },
+    );
+    if (result.status !== 0) fail(`tracker runtime signing failed: ${file}\n${result.stderr.trim()}`);
+  }
+  console.log(`signed_macos_files=${files.length}`);
+}
+
+const MACH_O_MAGICS = new Set([0xfeedfacf, 0xcffaedfe, 0xcafebabe]);
+
+function isMachO(path) {
+  const header = Buffer.alloc(4);
+  const descriptor = openSync(path, "r");
+  try {
+    return readSync(descriptor, header, 0, 4, 0) === 4 && MACH_O_MAGICS.has(header.readUInt32BE(0));
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 async function assertExecutable(path) {
   const stats = statSync(path);
   if (!stats.isFile()) {
@@ -345,6 +393,32 @@ async function assertExecutable(path) {
   await access(path, constants.X_OK).catch(() => {
     fail(`sidecar output is not executable: ${path}`);
   });
+}
+
+/**
+ * Tauri copies resources by following symlinks, which would ship the framework
+ * layout PyInstaller emits as three separate Python libraries. The bootloader
+ * only loads `_internal/Python`, so keep that one real file.
+ */
+export function flattenMacosPythonFramework(runtimeRoot) {
+  const internal = resolve(runtimeRoot, "_internal");
+  const library = resolve(internal, "Python");
+  const framework = resolve(internal, "Python.framework");
+  if (existsSync(framework)) {
+    const realLibrary = realpathSync(library);
+    if (lstatSync(library).isSymbolicLink()) {
+      rmSync(library);
+      copyFileSync(realLibrary, library);
+      chmodSync(library, 0o755);
+    }
+    rmSync(framework, { recursive: true, force: true });
+  }
+  const links = readdirSync(runtimeRoot, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isSymbolicLink())
+    .map((entry) => entry.name);
+  if (links.length > 0) {
+    throw new Error(`tracker runtime still contains symbolic links: ${links.join(", ")}`);
+  }
 }
 
 function buildChatgptHelper(target, outputPath) {
@@ -561,12 +635,17 @@ async function main() {
     if (useOneDir) {
       // The exe is useless without its `_internal` runtime, so ship the whole
       // directory PyInstaller produced.
+      if (process.platform === "darwin") flattenMacosPythonFramework(dirname(builtBinary));
       cpSync(dirname(builtBinary), outputPath, { recursive: true });
     } else {
       copyFileSync(builtBinary, outputPath);
       chmodSync(outputPath, 0o755);
     }
     await assertExecutable(outputExecutable);
+    if (process.platform === "darwin") {
+      assertMacosBinaryArchitecture(outputExecutable, target);
+      signMacosRuntime(outputPath);
+    }
     assertSmokeTest(outputExecutable);
     signWindowsReleaseArtifact(outputExecutable);
     if (process.env.DRIFTY_WINDOWS_SIGN_RELEASE === "1") assertSmokeTest(outputExecutable);

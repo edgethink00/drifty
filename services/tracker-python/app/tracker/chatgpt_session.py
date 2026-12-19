@@ -162,7 +162,12 @@ def packaged_helper_candidates() -> tuple[Path, ...]:
         meipass_path = Path(meipass)
         roots.extend((meipass_path, meipass_path / "app" / "tracker"))
     if getattr(sys, "executable", None):
-        roots.append(Path(sys.executable).resolve().parent)
+        executable_dir = Path(sys.executable).resolve().parent
+        roots.append(executable_dir)
+        # The Mac app keeps this helper in Contents/MacOS, where Tauri signs it,
+        # while the tracker runs from Contents/Resources/drifty-tracker.
+        if executable_dir.parent.name == "Resources":
+            roots.append(executable_dir.parent.parent / "MacOS")
     roots.append(Path(__file__).resolve().parent)
     return tuple(root / name for root in roots for name in names)
 

@@ -332,10 +332,31 @@ fn main() {
         );
         attributes = attributes.capabilities_path_pattern(pattern);
     }
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        remove_stale_onefile_tracker();
+    }
     tauri_build::try_build(
         attributes.app_manifest(tauri_build::AppManifest::new().commands(commands)),
     )
     .unwrap_or_else(|error| panic!("failed to build tauri app manifest: {error:#?}"));
+}
+
+/// Earlier macOS builds left a single-file tracker beside the compiled app.
+/// Tauri now copies the tracker directory to that same name and cannot create
+/// it over a file, so an existing target directory would stop building.
+fn remove_stale_onefile_tracker() {
+    let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo OUT_DIR"));
+    let Some(profile_dir) = out_dir
+        .ancestors()
+        .find(|path| path.file_name() == Some(std::ffi::OsStr::new("build")))
+        .and_then(std::path::Path::parent)
+    else {
+        return;
+    };
+    let tracker = profile_dir.join("drifty-tracker");
+    if tracker.is_file() {
+        std::fs::remove_file(&tracker).expect("remove the previous single-file tracker");
+    }
 }
 
 fn resolve_build_commit() -> String {

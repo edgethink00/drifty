@@ -22,7 +22,6 @@ if (process.platform === "win32") {
   ensureDummyTrackerResource("src-tauri/binaries/drifty-tracker-x86_64-pc-windows-msvc");
 } else if (process.platform === "darwin") {
   const triple = process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
-  ensureDummyTrackerResource(`src-tauri/binaries/drifty-tracker-${triple}`);
   // Tauri 2.12 also validates the generated native helper while compiling the
   // test manifest. Tests do not execute/package it. Remove this placeholder
   // afterward and preserve a real helper when the worktree already has one.

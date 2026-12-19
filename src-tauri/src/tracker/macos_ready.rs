@@ -204,7 +204,15 @@ fn verified(
     {
         return false;
     }
-    if native_identity(ready.pid).ok() != Some((ready.birth, ready.parent_pid))
+    // A onedir worker has no bootloader parent and records itself instead. Its
+    // launcher may exit at any time, so only its own birth identifies it.
+    let supervised = ready.parent_pid != ready.pid;
+    let same_worker = |identity: Option<(u64, u32)>| {
+        identity.is_some_and(|(birth, parent)| {
+            birth == ready.birth && (!supervised || parent == ready.parent_pid)
+        })
+    };
+    if !same_worker(native_identity(ready.pid).ok())
         || native_identity(ready.parent_pid)
             .ok()
             .map(|(birth, _)| birth)
@@ -237,11 +245,11 @@ fn verified(
     }
     // Only this worker's verified, same-command parent can be a onefile supervisor.
     matching.retain(|(pid, command)| {
-        *pid != ready.parent_pid || Some(command.as_str()) != child_command
+        !supervised || *pid != ready.parent_pid || Some(command.as_str()) != child_command
     });
     matching.len() == 1
         && matching[0].0 == ready.pid
-        && native_identity(ready.pid).ok() == Some((ready.birth, ready.parent_pid))
+        && same_worker(native_identity(ready.pid).ok())
 }
 
 fn poll<F: FnMut() -> bool>(
@@ -541,6 +549,37 @@ mod tests {
             command("/App/drifty-tracker", "/other/tracker.sqlite3"),
         ));
         assert!(check(&value, &pair));
+    }
+
+    #[test]
+    fn onedir_worker_stays_ready_after_its_launcher_exits() {
+        let cmd = command("/App/drifty-tracker", "/task/tracker.sqlite3");
+        let mut value = snapshot();
+        value.ready.parent_pid = value.ready.pid;
+        value.ready.parent_birth = value.ready.birth;
+        let check_with = |value: &Snapshot, processes: &[(u32, String)], birth: u64| {
+            verified(
+                value,
+                Path::new("/App/drifty-tracker"),
+                Path::new("/task/tracker.sqlite3"),
+                Path::new("/task/tracker.sqlite3"),
+                &"a".repeat(64),
+                processes,
+                // launchd adopted the worker: its native parent is now 1.
+                |pid| match pid {
+                    2002 => Ok((birth, 1)),
+                    _ => Err(failure("not live")),
+                },
+            )
+        };
+        assert!(check_with(&value, &[(2002, cmd.clone())], 222));
+        // A reused PID and a second daemon are still rejected.
+        assert!(!check_with(&value, &[(2002, cmd.clone())], 999));
+        assert!(!check_with(
+            &value,
+            &[(2002, cmd.clone()), (3002, cmd)],
+            222
+        ));
     }
 
     #[test]

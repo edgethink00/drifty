@@ -16,7 +16,9 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
         self.original_db = tracker.DB_PATH
         self.addCleanup(setattr, tracker, "DB_PATH", self.original_db)
         for name, value in (("platform", "darwin"), ("frozen", True),
-                            ("executable", "/Applications/drifty.app/Contents/MacOS/drifty-tracker")):
+                            ("executable", "/Applications/drifty.app/Contents/MacOS/drifty-tracker"),
+                            # A onefile runtime; the onedir cases override this.
+                            ("_MEIPASS", "/var/folders/T/_MEIabc123")):
             p = patch.object(sys, name, value, create=True)
             p.start()
             self.addCleanup(p.stop)
@@ -71,6 +73,40 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
                     self.assertTrue(tracker.start_tracking()["ok"])
                 stop.assert_not_called()
                 spawn.assert_not_called()
+
+    def test_onedir_worker_stays_ready_after_its_launcher_exits(self):
+        with temp_dir_closing_databases() as tmp:
+            tracker.DB_PATH = Path(tmp) / "tracker.sqlite3"
+            tracker.DB_PATH.touch()
+            command = self.commands()
+            live = {2001: (111, 50), 2002: (222, 2001)}
+            with patch.object(sys, "_MEIPASS", "/Applications/drifty.app/Contents/Resources/drifty-tracker/_internal",
+                              create=True), \
+                    patch.object(tracker, "_macos_process_identity", side_effect=lambda pid: live[pid]):
+                tracker._write_tracker_pid(2002)
+                tracker._publish_tracker_ready(2002, "a" * 64)
+                del live[2001]
+                live[2002] = (222, 1)
+                ready = tracker._ready_mac_worker(2002, fingerprint="a" * 64)
+                self.assertIsNotNone(ready)
+                self.assertEqual((ready["parentPid"], ready["parentBirth"]), (2002, 222))
+                self.assertEqual(tracker._logical_tracker_daemon_pids({2002: command}), [2002])
+                live[2002] = (999, 1)
+                self.assertIsNone(tracker._ready_mac_worker(2002))
+
+    def test_onefile_worker_still_requires_its_supervisor(self):
+        with temp_dir_closing_databases() as tmp:
+            tracker.DB_PATH = Path(tmp) / "tracker.sqlite3"
+            tracker.DB_PATH.touch()
+            live = {2001: (111, 50), 2002: (222, 2001)}
+            with patch.object(sys, "_MEIPASS", "/var/folders/T/_MEIabc123", create=True), \
+                    patch.object(tracker, "_macos_process_identity", side_effect=lambda pid: live[pid]):
+                tracker._write_tracker_pid(2002)
+                tracker._publish_tracker_ready(2002, "a" * 64)
+                self.assertEqual(tracker._ready_mac_worker(2002)["parentPid"], 2001)
+                live[2002] = (222, 1)
+                live[1] = (1, 0)
+                self.assertIsNone(tracker._ready_mac_worker(2002))
 
     def test_unpacking_supervisor_with_stale_fingerprint_is_not_ready(self):
         with temp_dir_closing_databases() as tmp:

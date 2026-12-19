@@ -243,6 +243,16 @@ def _frozen_macos() -> bool:
     return sys.platform == "darwin" and bool(getattr(sys, "frozen", False))
 
 
+def _has_onefile_supervisor() -> bool:
+    """Whether the PyInstaller bootloader stays alive as this worker's parent.
+
+    Only a onefile build forks: the parent waits to delete the directory it
+    extracted. A onedir worker's parent is just whichever request launched it,
+    and that process may exit at any time.
+    """
+    return Path(getattr(sys, "_MEIPASS", "")).name.startswith("_MEI")
+
+
 def _macos_process_identity(pid: int) -> tuple[int, int]:
     from app.macos_process_liveness import macos_process_identity
     return macos_process_identity(pid)
@@ -307,7 +317,11 @@ def _read_tracker_ready() -> dict | None:
 
 def _publish_tracker_ready(pid: int, fingerprint: str) -> None:
     birth, parent = _macos_process_identity(pid)
-    parent_birth, _ = _macos_process_identity(parent)
+    if _has_onefile_supervisor():
+        parent_birth, _ = _macos_process_identity(parent)
+    else:
+        # Naming itself records that this worker has no supervisor to verify.
+        parent, parent_birth = pid, birth
     token = os.environ.get(_START_TOKEN_ENV)
     if token is not None and not re.fullmatch(r"[0-9a-f]{32}", token):
         token = None
@@ -336,7 +350,10 @@ def _ready_mac_worker(pid: int, *, fingerprint: str | None = None,
         if start_token is not None and record.get("startToken") != start_token:
             return None
         birth, parent = _macos_process_identity(pid)
-        parent_birth, _ = _macos_process_identity(parent)
+        if record["parentPid"] == pid:
+            parent, parent_birth = pid, birth
+        else:
+            parent_birth, _ = _macos_process_identity(parent)
         if (birth, parent, parent_birth) != (record["birth"], record["parentPid"], record["parentBirth"]):
             return None
         if parent_birth > birth:
@@ -964,7 +981,7 @@ def _detached_spawn_kwargs() -> dict:
     if _frozen_macos():
         # Both one-shot requests and the persistent serve process can exit
         # before the app-owned daemon (EOF, timeout, or bridge replacement).
-        # Give the daemon its own onefile supervisor and unpacked runtime;
+        # A onefile daemon needs its own supervisor and unpacked runtime;
         # otherwise it loses its parent identity and imports when serve exits.
         kwargs["env"] = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
     return kwargs
@@ -1110,10 +1127,10 @@ def _resolve_command_path(raw_path: str) -> Path | None:
         return None
 
 
-# The packaged executable is named drifty-tracker[-<triple>][.exe]: a macOS
-# externalBin carries the target triple in the file name, the Windows onedir
-# exe is drifty-tracker.exe inside a triple-named directory, and the plain
-# name is the fallback on both platforms. A name that misses here makes the
+# The packaged executable is named drifty-tracker[-<triple>][.exe]: older macOS
+# installs carry the target triple in the file name, the onedir executable uses
+# the plain name inside its own directory, and the plain name is the fallback on
+# both platforms. A name that misses here makes the
 # parent blind to its own frozen daemon: get_status reports stopped, every
 # start attempt spawns a replacement that instantly exits on the daemon
 # lock, and the reconciliation pass deletes the healthy daemon's pid record.
@@ -1196,7 +1213,7 @@ def _logical_tracker_daemon_pids(processes: dict[int, str]) -> list[int]:
     if recorded not in pids:
         return pids
     ready = _ready_mac_worker(recorded)
-    if ready is None or ready["parentPid"] not in pids:
+    if ready is None or ready["parentPid"] == recorded or ready["parentPid"] not in pids:
         return pids
     parent = ready["parentPid"]
     # Only the ready worker's current same-generation, exact-exe/DB parent

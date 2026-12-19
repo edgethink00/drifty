@@ -192,6 +192,7 @@ fn resolve_cli_source(app: &AppHandle) -> Option<PathBuf> {
                 candidates.push(contents.join("MacOS").join("drifty-tracker"));
             }
         }
+        candidates.push(resource_dir.join("drifty-tracker").join("drifty-tracker"));
         candidates.push(resource_dir.join("drifty-tracker"));
         candidates.push(resource_dir.join("binaries").join("drifty-tracker"));
     }
@@ -294,7 +295,7 @@ fn artifact_status(
             message: None,
         };
     }
-    let owned = target == source;
+    let owned = owns_link_target(kind, source, &target);
     DeveloperArtifactStatus {
         state: DeveloperArtifactState::NeedsRepair,
         installed_path,
@@ -329,7 +330,7 @@ fn install_owned_link(kind: ArtifactKind, source: &Path, destination: &Path) -> 
         if target == source && source_available(kind, &target) {
             return Ok(());
         }
-        if target != source {
+        if !owns_link_target(kind, source, &target) {
             return Err(
                 "The existing symbolic link belongs to another target. Drifty left it unchanged."
                     .to_owned(),
@@ -357,7 +358,7 @@ fn install_owned_link(
 }
 
 fn uninstall_owned_link(
-    _kind: ArtifactKind,
+    kind: ArtifactKind,
     source: &Path,
     destination: &Path,
 ) -> Result<(), String> {
@@ -374,13 +375,27 @@ fn uninstall_owned_link(
     let raw_target = fs::read_link(destination)
         .map_err(|_| "Drifty could not read the existing symbolic link.".to_owned())?;
     let target = absolute_link_target(destination, &raw_target);
-    if target != source {
+    if !owns_link_target(kind, source, &target) {
         return Err(
             "The symbolic link belongs to another target. Drifty left it unchanged.".to_owned(),
         );
     }
     fs::remove_file(destination)
         .map_err(|error| format!("Unable to remove the Drifty symbolic link: {error}"))
+}
+
+/// A link is Drifty's when it names this app's current artifact, or the place
+/// this same app kept its CLI before the tracker moved into Resources.
+fn owns_link_target(kind: ArtifactKind, source: &Path, target: &Path) -> bool {
+    target == source
+        || (kind == ArtifactKind::Cli
+            && previous_cli_source(source).is_some_and(|previous| target == previous))
+}
+
+fn previous_cli_source(source: &Path) -> Option<PathBuf> {
+    let resources = source.parent()?.parent()?;
+    (source.ends_with("Contents/Resources/drifty-tracker/drifty-tracker"))
+        .then(|| resources.with_file_name("MacOS").join("drifty-tracker"))
 }
 
 fn absolute_link_target(destination: &Path, target: &Path) -> PathBuf {
@@ -500,6 +515,32 @@ mod tests {
         assert!(install_owned_link(ArtifactKind::Cli, &source, &destination).is_err());
         assert!(uninstall_owned_link(ArtifactKind::Cli, &source, &destination).is_err());
         assert_eq!(fs::read_link(destination).expect("unchanged target"), old);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_this_apps_previous_cli_path_can_be_repaired_or_removed() {
+        let root = TempDir::new().expect("temp dir");
+        let contents = root.path().join("Drifty.app/Contents");
+        let source = contents.join("Resources/drifty-tracker/drifty-tracker");
+        fs::create_dir_all(source.parent().expect("source parent")).expect("source parent");
+        fs::write(&source, "binary").expect("source");
+        let previous = contents.join("MacOS/drifty-tracker");
+        let destination = root.path().join("home/.local/bin/drifty");
+        fs::create_dir_all(destination.parent().expect("destination parent"))
+            .expect("destination parent");
+        symlink(&previous, &destination).expect("link from the previous version");
+
+        let before = artifact_status(ArtifactKind::Cli, &source, &destination);
+        assert_eq!(before.state, DeveloperArtifactState::NeedsRepair);
+        assert!(before.can_repair);
+        install_owned_link(ArtifactKind::Cli, &source, &destination).expect("repair");
+        assert_eq!(fs::read_link(&destination).expect("repaired target"), source);
+
+        fs::remove_file(&destination).expect("reset link");
+        symlink(&previous, &destination).expect("link from the previous version");
+        uninstall_owned_link(ArtifactKind::Cli, &source, &destination).expect("uninstall");
+        assert!(fs::symlink_metadata(&destination).is_err());
     }
 
     #[cfg(unix)]
