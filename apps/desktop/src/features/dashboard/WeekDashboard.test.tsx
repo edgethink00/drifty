@@ -2171,7 +2171,7 @@ describe("WeekDashboard legend", () => {
     expect(within(legend).getByLabelText("Unclassified")).toBeTruthy();
   });
 
-  it("matches the calendar's displayed category, not every category in a mixed block", () => {
+  it("matches the calendar's displayed category, not every category in a mixed block", async () => {
     const { container } = renderWeekDashboard({ calendarEvents: new Map([["2024-01-03", [
       makeWeekCalendarEvent({ id: "mixed", category: "workspace", productivity: "focus", segmentIds: weekSegments.map(segment => segment.id) }),
       makeWeekCalendarEvent({ id: "drift", category: "social_media", productivity: "drift", topMinutes: 11 * 60 }),
@@ -2183,7 +2183,7 @@ describe("WeekDashboard legend", () => {
     expect(mixed.getAttribute("data-legend-match")).toBe("true");
     expect(drift.getAttribute("data-legend-match")).toBe("false");
     fireEvent.mouseLeave(legend.getByText("Focus"));
-    expect(mixed.hasAttribute("data-legend-match")).toBe(false);
+    await waitFor(() => expect(mixed.hasAttribute("data-legend-match")).toBe(false));
     fireEvent.mouseEnter(legend.getByLabelText("Social media"));
     expect(mixed.getAttribute("data-legend-match")).toBe("false");
     expect(drift.getAttribute("data-legend-match")).toBe("true");
@@ -2228,6 +2228,8 @@ describe("WeekDashboard legend", () => {
     expect(document.querySelector(".category-hover-card")).toBeNull();
 
     const productivityLegend = screen.getByLabelText("Week productivity tones");
+    // A mark from the mode just left does not dim the new mode's legend.
+    expect(productivityLegend.hasAttribute("data-legend-active")).toBe(false);
     fireEvent.mouseEnter(within(productivityLegend).getByText("Drift"), { clientX: 120, clientY: 80 });
     expect(within(document.querySelector<HTMLElement>(".category-hover-card")!).getByText("news.example")).toBeTruthy();
   });
@@ -2274,7 +2276,7 @@ describe("WeekDashboard Project mode", () => {
   const projects = [{ id: "build", name: "Build", color: "#123456" }, { id: "research", name: "Research", color: "#abcdef" }];
   const assignments: ProjectAssignmentRecord[] = [{ segmentId: "week-focus-code", projectId: "build", source: "manual" }];
 
-  it("switches calendar colors, legend, donut and weekly bars together, retaining No project", () => {
+  it("switches calendar colors, legend, donut and weekly bars together, retaining No project", async () => {
     const { container } = renderWeekDashboard({ projectOptions: projects, projectAssignments: assignments, calendarEvents: buildWeekCalendarEvents(weekSegments, "2024-01-01", "2024-01-07", 0, 24) });
     fireEvent.click(screen.getByRole("button", { name: "Project" }));
     expect(screen.getByRole("button", { name: "Project" }).getAttribute("aria-pressed")).toBe("true");
@@ -2287,7 +2289,7 @@ describe("WeekDashboard Project mode", () => {
     expect([...events].map(event => event.getAttribute("data-legend-match"))).toEqual(["false", "true"]);
     expect(container.querySelector(".category-hover-card")).toBeNull();
     fireEvent.mouseLeave(within(legend as HTMLElement).getByText("No project"));
-    expect(container.querySelector("[data-legend-match]")).toBeNull();
+    await waitFor(() => expect(container.querySelector("[data-legend-match]")).toBeNull());
     expect(screen.getByLabelText("Projects compact classification")).toBeTruthy();
     const bars = container.querySelectorAll<HTMLElement>('.wt-seg');
     expect([...bars].map(bar => bar.title)).toEqual(["Build · 1h", "No project · 15m"]);

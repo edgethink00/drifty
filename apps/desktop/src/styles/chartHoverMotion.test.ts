@@ -122,6 +122,13 @@ describe("chart hover motion", () => {
     expect(keyframesRule).toContain("transform: translate3d(0, 0.18rem, 0) scale(0.985);");
   });
 
+  it("steps the rest of the legend back and grows the dot the chart is following", () => {
+    expect(cssRule(motionStyles, ".flow-chart-legend[data-legend-active] [data-legend-on=\"false\"]")).toContain("opacity: 0.35;");
+    expect(cssRule(motionStyles, ".flow-chart-legend__dot[data-legend-solo]")).toContain("transform: scale(1.34);");
+    const reducedMotion = motionStyles.slice(motionStyles.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(reducedMotion).toMatch(/\.flow-chart-legend \[data-legend-on\] \{\s*transition-duration: 0\.01ms !important;/);
+  });
+
   it("reduces all chart-hover motion when reduced-motion is requested", () => {
     const reducedMotionBlock = motionStyles.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.bar-fill,[\s\S]*?\.focus-drift-hover-card\s*\{[\s\S]*?\}/)?.[0] ?? "";
 

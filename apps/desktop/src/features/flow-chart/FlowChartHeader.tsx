@@ -27,6 +27,8 @@ type FlowChartHeaderProps = {
   readonly loading?: boolean;
   /** The period's seconds per category, for the group chips' cards. */
   readonly categorySeconds?: Partial<Record<ActivityCategory, number>>;
+  /** The chart is not following the legend, so the legend marks nothing. */
+  readonly legendHoverSuppressed?: boolean;
 };
 
 /** The editor group a flow color mode shows. */
@@ -47,6 +49,7 @@ export function FlowChartHeader({
   timeZoom,
   loading = false,
   categorySeconds,
+  legendHoverSuppressed = false,
 }: FlowChartHeaderProps) {
   const { t } = useLocalization();
   // Productivity, categories, projects: the category editor's tab order.
@@ -86,6 +89,7 @@ export function FlowChartHeader({
             onEdit={onEditCategories ? () => onEditCategories(categoryEditorGroupFor(colorMode)) : undefined}
             hasPhoneTime={hasPhoneTime}
             categorySeconds={categorySeconds}
+            hoverSuppressed={legendHoverSuppressed}
           />
         )}
       </div>

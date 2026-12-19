@@ -462,6 +462,7 @@ export function FlowChartView({
         timeZoom={timeZoom}
         loading={loading}
         categorySeconds={categorySeconds}
+        legendHoverSuppressed={Boolean(activityInspector)}
       />
 
       {grid}

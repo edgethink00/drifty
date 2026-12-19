@@ -987,6 +987,7 @@ export function WeekDashboard({
                   categorySeconds={legendCategorySeconds}
                   hoveredLegendCardRef={legendHoverCardRef}
                   setHoveredLegend={setLegendHover}
+                  hoverSuppressed={Boolean(activityInspector)}
                   onEdit={onEditCategories ? () => onEditCategories({ group: colorMode }) : undefined}
                 />
               )}
