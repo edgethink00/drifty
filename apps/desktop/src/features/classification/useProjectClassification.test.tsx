@@ -225,16 +225,57 @@ describe("useProjectClassification request ownership", () => {
     }
   });
 
-  it.each(["scope", "permission", "unmount"] as const)("drops queued project reads on %s change", async change => {
+  it.each(["permission", "unmount"] as const)("drops queued project reads on %s change", async change => {
     const getProjects = vi.fn().mockRejectedValue(unavailable);
     const reads = databaseReads();
     const { hook, initialProps } = renderClassification({ getProjects } as unknown as TrackerApi, reads);
     await act(async () => {});
     if (change === "unmount") hook.unmount();
-    else if (change === "scope") hook.rerender({ ...initialProps, requestScopeKey: "new-scope" });
     else hook.rerender({ ...initialProps, subscribeToDatabaseRead: undefined });
     await act(async () => reads.confirm());
     expect(getProjects).toHaveBeenCalledTimes(1);
+  });
+
+  // At launch the saved sign-in and the AI connection arrive after the first
+  // project read has started, and nothing else reads the list again.
+  it.each([
+    ["AI connection", { requestScopeKey: "settled-scope" }],
+    ["account", { analysisOwnerId: "account-a" }],
+  ] as const)("reads the project list again when the %s settles during the first read", async (_name, settled) => {
+    const requests: Deferred<Project[]>[] = [];
+    const getProjects = vi.fn(() => {
+      const request = deferred<Project[]>();
+      requests.push(request);
+      return request.promise;
+    });
+    const reads = databaseReads();
+    const { hook, initialProps } = renderClassification({ getProjects } as unknown as TrackerApi, {
+      ...reads, requestScopeKey: "launch-scope", analysisOwnerId: null,
+    });
+    await act(async () => {});
+    hook.rerender({ ...initialProps, ...settled });
+    await act(async () => requests[0]!.resolve([{ ...storedProject, id: "read-before-settling" }]));
+    expect(getProjects).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.projects).toEqual([]);
+    expect(hook.result.current.projectsLoading).toBe(true);
+    await act(async () => requests[1]!.resolve([storedProject]));
+    expect(hook.result.current.projects).toEqual([storedProject]);
+    expect(hook.result.current.projectsLoading).toBe(false);
+    expect(getProjects).toHaveBeenCalledTimes(2);
+  });
+
+  it("still recovers the project list when the scope settles after a database readiness failure", async () => {
+    const getProjects = vi.fn().mockRejectedValueOnce(unavailable).mockResolvedValue([storedProject]);
+    const reads = databaseReads();
+    const { hook, initialProps } = renderClassification({ getProjects } as unknown as TrackerApi, {
+      ...reads, requestScopeKey: "launch-scope",
+    });
+    await act(async () => {});
+    hook.rerender({ ...initialProps, requestScopeKey: "settled-scope" });
+    expect(getProjects).toHaveBeenCalledTimes(1);
+    await act(async () => reads.confirm());
+    expect(getProjects).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.projects).toEqual([storedProject]);
   });
 
   it("keeps the latest selected-day assignments and review events when range A resolves after range B", async () => {
