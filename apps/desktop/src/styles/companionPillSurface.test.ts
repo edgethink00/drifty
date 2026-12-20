@@ -279,4 +279,17 @@ describe("companion pill surface", () => {
       'background: color-mix(in srgb, var(--p-focus) 5%, rgba(var(--pill-rgb), var(--pill-alpha, .82))); }',
     );
   });
+
+  /* The tier-3 halo gold (#c9a24f) read at about 2:1 as title text on the
+     light pill. The words take a darker gold on light (about 4.9:1) and keep
+     the halo gold on dark, where it already reads at about 6.4:1. */
+  it("keeps tier-3 milestone words readable on the light pill", () => {
+    const lightRoot = pillStyles.match(/\n\.companion-pill-surface \{[^}]*--trophy-halo[^}]*\}/u)?.[0].match(/--trophy-tier-text:[^;]*;/u)?.[0];
+    const darkRoot = pillStyles.match(/:root\[data-theme="dark"\] \.companion-pill-surface \{[^}]*--trophy-card-bg[^}]*\}/u)?.[0] ?? "";
+
+    expect(pillStyles).toContain('.companion-pill-surface .pill[data-tier="3"] .mile__title { color: var(--trophy-tier-text); }');
+    expect(pillStyles).toContain('.companion-pill-surface .pill[data-tier="3"] .mile__stat { color: var(--trophy-tier-text); }');
+    expect(lightRoot).toBe("--trophy-tier-text: #7a5d1c;");
+    expect(darkRoot).toContain("--trophy-tier-text: #c9a24f;");
+  });
 });

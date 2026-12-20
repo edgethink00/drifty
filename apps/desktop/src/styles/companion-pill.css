@@ -785,7 +785,7 @@ html[data-surface="companion"] #root {
   font-variant-numeric: tabular-nums;
   color: var(--accent-strong);
 }
-.companion-pill-surface .pill[data-tier="3"] .mile__stat { color: #c9a24f; }
+.companion-pill-surface .pill[data-tier="3"] .mile__stat { color: var(--trophy-tier-text); }
 .companion-pill-surface .mile__sub { min-width: 0; font-size: 10.5px; color: var(--text-soft); transition: color .16s ease; }
 .companion-pill-surface .mile__subtext {
   display: block;
@@ -1508,7 +1508,7 @@ html[data-surface="companion"] #root {
 
 /* ---------- graduated: gold tier-3 celebration ---------- */
 .companion-pill-surface .pill[data-tier="3"] .mile__trophy { background: color-mix(in srgb, #c9a24f 22%, transparent); color: #c9a24f; }
-.companion-pill-surface .pill[data-tier="3"] .mile__title { color: #c9a24f; }
+.companion-pill-surface .pill[data-tier="3"] .mile__title { color: var(--trophy-tier-text); }
 .companion-pill-surface .pill[data-state="milestone"][data-tier="3"] { box-shadow: var(--pill-shadow), 0 0 44px color-mix(in srgb, #c9a24f 42%, transparent); }
 .companion-pill-surface .pill[data-state="milestone"][data-tier="3"] .pill__clip::after {
   background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, #c9a24f 30%, transparent) 50%, transparent 65%);
@@ -1532,6 +1532,11 @@ html[data-surface="companion"] #root {
   --trophy-paper: #f7f4ec; --trophy-ink: #33402a; --trophy-gold: #ecc96e; --trophy-number: #33402a;
   /* token-exempt: the tier-3 celebration gold and the cup's highlight */
   --trophy-halo: #c9a24f; --trophy-glint: #fff;
+  /* The halo gold is for light and glow; as tier-3 title text on the light pill
+     it read at about 2:1. The pill is a shade deeper than the trophy card, so
+     its words take a gold one step darker than the card title (about 4.9:1).
+     token-exempt: tier-3 celebration gold, sized to the light pill */
+  --trophy-tier-text: #7a5d1c;
   --trophy-glint-opacity: .75;
   /* The drawing's block is the lighter surface in both themes: on light a
      near-white paper on the half-step deeper card, which keeps it distinct
@@ -1543,6 +1548,8 @@ html[data-surface="companion"] #root {
 :root[data-theme="dark"] .companion-pill-surface {
   /* token-exempt: trophy card palette, chosen in the celebration lab review */
   --trophy-card-bg: #24261f; --trophy-card-title: #e3c46f; --trophy-card-text: #b9b4a2;
+  /* The halo gold already reads at about 6.5:1 on the dark pill. */
+  --trophy-tier-text: #c9a24f;
   /* token-exempt: trophy illustration palette, chosen in the celebration lab review */
   --trophy-paper: #2b2d25; --trophy-ink: #e6dfc6; --trophy-gold: #dcb65a; --trophy-number: #2b2d25;
   --trophy-glint-opacity: .38;
