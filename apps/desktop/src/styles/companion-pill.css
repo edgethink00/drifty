@@ -1507,7 +1507,7 @@ html[data-surface="companion"] #root {
 .companion-pill-surface .pill__escalate { display: none; }
 
 /* ---------- graduated: gold tier-3 celebration ---------- */
-.companion-pill-surface .pill[data-tier="3"] .mile__trophy { background: color-mix(in srgb, #c9a24f 22%, transparent); color: #c9a24f; }
+.companion-pill-surface .pill[data-tier="3"] .mile__trophy { background: color-mix(in srgb, #c9a24f 22%, transparent); color: var(--trophy-tier-text); }
 .companion-pill-surface .pill[data-tier="3"] .mile__title { color: var(--trophy-tier-text); }
 .companion-pill-surface .pill[data-state="milestone"][data-tier="3"] { box-shadow: var(--pill-shadow), 0 0 44px color-mix(in srgb, #c9a24f 42%, transparent); }
 .companion-pill-surface .pill[data-state="milestone"][data-tier="3"] .pill__clip::after {
@@ -1532,9 +1532,10 @@ html[data-surface="companion"] #root {
   --trophy-paper: #f7f4ec; --trophy-ink: #33402a; --trophy-gold: #ecc96e; --trophy-number: #33402a;
   /* token-exempt: the tier-3 celebration gold and the cup's highlight */
   --trophy-halo: #c9a24f; --trophy-glint: #fff;
-  /* The halo gold is for light and glow; as tier-3 title text on the light pill
-     it read at about 2:1. The pill is a shade deeper than the trophy card, so
-     its words take a gold one step darker than the card title (about 4.9:1).
+  /* The halo gold is for light and glow; as tier-3 title text and the trophy
+     or star beside it on the light pill it read at about 2:1. The pill is a
+     shade deeper than the trophy card, so these take a gold one step darker
+     than the card title (about 5.6:1 on the pill, 4.9:1 on its deepest edge).
      token-exempt: tier-3 celebration gold, sized to the light pill */
   --trophy-tier-text: #7a5d1c;
   --trophy-glint-opacity: .75;
@@ -1717,7 +1718,7 @@ html[data-surface="companion"] #root {
 .companion-pill-surface .pill[data-mile-kind="record"] .mile__kind { display: none; }
 .companion-pill-surface .pill[data-mile-kind="record"] .mile__trophy { opacity: 1; animation: trophyIn .55s var(--ease-spring) both; }
 .companion-pill-surface .pill[data-mile-kind="rank"] .mile__trophy { opacity: 0; animation: none; }
-.companion-pill-surface .pill[data-tier="3"] .mile__kind { background: color-mix(in srgb, #c9a24f 20%, transparent); color: #c9a24f; }
+.companion-pill-surface .pill[data-tier="3"] .mile__kind { background: color-mix(in srgb, #c9a24f 20%, transparent); color: var(--trophy-tier-text); }
 /* the shipped .eodr-metric__delta is sans/bold, same family as the label */
 .companion-pill-surface .eod__delta { font-style: normal; flex: none; margin-left: 2px; font-size: 10.5px; font-weight: 700; }
 .companion-pill-surface .eod__delta[data-delta="good"] { color: var(--accent-strong); }
