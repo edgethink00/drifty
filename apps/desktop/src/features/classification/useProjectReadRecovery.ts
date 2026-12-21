@@ -15,15 +15,28 @@ export function useProjectReadRecovery(
 ) {
   const requests = useRef(new Map<ProjectReadKey, PendingRead>());
   const recoveryEnabled = useRef(false);
+  const scope = useRef(0);
 
+  // Another tracker, or no hook: nothing still pending may be applied.
   useLayoutEffect(() => {
     const current = requests.current;
+    return () => current.clear();
+  }, [tracker]);
+
+  // The account and AI connection settle after the first reads start. Those
+  // reads are read again for the scope that replaced theirs instead of being
+  // dropped, which left the project list empty until the next reload.
+  useLayoutEffect(() => {
     recoveryEnabled.current = subscribe !== undefined;
+    if (!subscribe) {
+      // Without the signal nothing can confirm recovery for a waiting read.
+      for (const [key, request] of requests.current) if (request.resume) requests.current.delete(key);
+    }
     return () => {
       recoveryEnabled.current = false;
-      current.clear();
+      scope.current += 1;
     };
-  }, [tracker, scopeKey, ownerId, subscribe]);
+  }, [scopeKey, ownerId, subscribe]);
 
   useEffect(() => subscribe?.((startedAt) => {
     for (const request of requests.current.values()) request.resume?.(startedAt);
@@ -39,9 +52,22 @@ export function useProjectReadRecovery(
     const request: PendingRead = {};
     requests.current.set(key, request);
     const isCurrent = () => requests.current.get(key) === request && ownsRange();
-    const startedAt = performance.now();
+    let startedAt = 0;
+    // A value or failure from an earlier scope is neither applied nor reported.
+    const readInScope = async (): Promise<T> => {
+      for (;;) {
+        const readScope = scope.current;
+        startedAt = performance.now();
+        try {
+          const value = await read();
+          if (readScope === scope.current || !isCurrent()) return value;
+        } catch (error) {
+          if (readScope === scope.current || !isCurrent()) throw error;
+        }
+      }
+    };
     try {
-      const value = await read();
+      const value = await readInScope();
       if (isCurrent()) apply(value);
     } catch (error) {
       if (!isCurrent()) return;
@@ -60,7 +86,7 @@ export function useProjectReadRecovery(
         // readiness could have changed again since the confirming read.
         void (async () => {
           try {
-            const value = await read();
+            const value = await readInScope();
             if (isCurrent()) apply(value);
           } catch {
             // The initial failure already set the fallback.
