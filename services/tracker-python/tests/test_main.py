@@ -4227,6 +4227,28 @@ class TrackerMainTests(unittest.TestCase):
         self.assertEqual(encoded.count("\n"), 1)
         self.assertLess(len(encoded), len(json.dumps(expected) + "\n"))
 
+    def test_timeline_envelope_does_not_allocate_a_second_full_response(self) -> None:
+        # Trace in a fresh process so unrelated allocations and an externally
+        # enabled tracer cannot affect the response's temporary space budget.
+        result = subprocess.run([sys.executable, "-c", r"""
+import json
+import tracemalloc
+from app.main import EncodedTimeline, _encode_response
+
+rows = [{"title": "Synthetic 한글 📅\u005cn" + "x" * (4 * 1024 * 1024)}]
+body = json.dumps(rows)
+header = {"ok": True, "error": None, "id": 7}
+envelope = {**header, "data": EncodedTimeline(body, len(rows))}
+tracemalloc.stop()
+tracemalloc.start()
+wire = _encode_response(envelope)
+_, peak = tracemalloc.get_traced_memory()
+tracemalloc.stop()
+assert peak < len(wire) + 128 * 1024, (peak, len(wire))
+assert wire == json.dumps({**header, "data": rows})
+"""], cwd=SERVICE_ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_serve_reads_utf8_requests_when_the_platform_code_page_is_not_utf8(self) -> None:
         import io
         import json

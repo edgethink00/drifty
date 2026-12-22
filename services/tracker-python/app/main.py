@@ -3316,7 +3316,9 @@ def _encode_response(envelope: dict, *, command: str | None = None) -> str:
     data = envelope.get("data")
     if isinstance(data, EncodedTimeline):
         header = {key: value for key, value in envelope.items() if key != "data"}
-        return json.dumps(header)[:-1] + ', "data": ' + data.json + '}'
+        # Allocate the final envelope once; chained concatenation can keep a
+        # second full-size temporary alive while appending the closing brace.
+        return "".join((json.dumps(header)[:-1], ', "data": ', data.json, '}'))
     if command == "get_dashboard_week_timeline":
         # These responses can cross the native pipe and webview with tens of
         # thousands of rows. Keep the same JSON values with fewer bytes.
