@@ -3316,7 +3316,9 @@ def _encode_response(envelope: dict, *, command: str | None = None) -> str:
     data = envelope.get("data")
     if isinstance(data, EncodedTimeline):
         header = {key: value for key, value in envelope.items() if key != "data"}
-        return json.dumps(header)[:-1] + ', "data": ' + data.json + '}'
+        # Allocate the final envelope once; chained concatenation can keep a
+        # second full-size temporary alive while appending the closing brace.
+        return "".join((json.dumps(header)[:-1], ', "data": ', data.json, '}'))
     if command == "get_dashboard_week_timeline":
         # These responses can cross the native pipe and webview with tens of
         # thousands of rows. Keep the same JSON values with fewer bytes.
@@ -3368,6 +3370,12 @@ def serve():
     reconfigure = getattr(sys.stdin, "reconfigure", None)
     if callable(reconfigure):
         reconfigure(encoding="utf-8", errors="replace")
+    # Responses are already ASCII-escaped JSON. UTF-8 preserves their wire
+    # bytes and lets Python reuse the ASCII buffer instead of allocating a
+    # full-size copy to encode it in the Windows ANSI code page.
+    reconfigure_output = getattr(sys.stdout, "reconfigure", None)
+    if callable(reconfigure_output):
+        reconfigure_output(encoding="utf-8")
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
