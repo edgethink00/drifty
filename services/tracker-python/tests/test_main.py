@@ -4249,24 +4249,20 @@ assert wire == json.dumps({**header, "data": rows})
 """], cwd=SERVICE_ROOT, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_serve_reads_utf8_requests_when_the_platform_code_page_is_not_utf8(self) -> None:
-        import io
-        import json
-
-        payload = {"name": "카카오톡", "reason": "회의록 정리 — 업무"}
+    def test_serve_uses_utf8_pipes_when_the_platform_code_page_is_not_utf8(self) -> None:
+        payload = {"name": "Synthetic 한글", "reason": "Synthetic example — 업무"}
         request = json.dumps({"id": 1, "command": "echo", "payload": payload}, ensure_ascii=False)
-        # Windows opens a piped stdin with the ANSI code page: cp949 on Korean Windows.
+        # A Korean Windows process may open both pipes with the ANSI code page.
         stdin = io.TextIOWrapper(io.BytesIO(f"{request}\n".encode("utf-8")), encoding="cp949")
         stub_commands = {"echo": lambda received: tracker_main.response(True, received)}
-        out = io.StringIO()
-        with patch.object(tracker_main, "COMMANDS", stub_commands), patch.object(
-            tracker_main.sys, "stdin", stdin
-        ), patch.object(tracker_main.sys, "stdout", out):
+        sink = io.BytesIO()
+        with io.TextIOWrapper(sink, encoding="cp949", newline="\n") as out, patch.object(
+            tracker_main, "COMMANDS", stub_commands
+        ), patch.object(tracker_main.sys, "stdin", stdin), patch.object(tracker_main.sys, "stdout", out):
             tracker_main.serve()
-
-        envelope = json.loads(out.getvalue())
-        self.assertTrue(envelope["ok"])
-        self.assertEqual(envelope["data"], payload)
+            self.assertEqual(out.encoding, "utf-8")
+            expected = {**tracker_main.response(True, payload), "id": 1}
+            self.assertEqual(sink.getvalue(), (json.dumps(expected) + "\n").encode("ascii"))
 
     def test_serve_answers_an_unserializable_response_and_keeps_serving(self) -> None:
         import io

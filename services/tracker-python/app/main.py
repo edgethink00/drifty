@@ -3370,6 +3370,12 @@ def serve():
     reconfigure = getattr(sys.stdin, "reconfigure", None)
     if callable(reconfigure):
         reconfigure(encoding="utf-8", errors="replace")
+    # Responses are already ASCII-escaped JSON. UTF-8 preserves their wire
+    # bytes and lets Python reuse the ASCII buffer instead of allocating a
+    # full-size copy to encode it in the Windows ANSI code page.
+    reconfigure_output = getattr(sys.stdout, "reconfigure", None)
+    if callable(reconfigure_output):
+        reconfigure_output(encoding="utf-8")
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
