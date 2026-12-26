@@ -119,6 +119,7 @@
     "allow-tracker-delete-activity-segments",
     "allow-tracker-delete-history-range",
     "allow-recent-history-selection",
+    "allow-recent-history-alert",
     "allow-dismiss-recent-history-selection",
     "allow-confirm-recent-history-selection",
     "allow-receive-recent-history-cuts",

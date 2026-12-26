@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recent-history-alert"
+description = "Enables the recent_history_alert command without any pre-configured scope."
+commands.allow = ["recent_history_alert"]
+
+[[permission]]
+identifier = "deny-recent-history-alert"
+description = "Denies the recent_history_alert command without any pre-configured scope."
+commands.deny = ["recent_history_alert"]

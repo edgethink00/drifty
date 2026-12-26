@@ -215,7 +215,10 @@ describe("App settings sidebar", () => {
   it("reads the frozen tray selection even when the native event preceded mounting", async () => {
     Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
     const selection = { id: "selection", start: "2026-05-20T13:05:00Z", end: "2026-05-20T13:15:00Z" };
-    tauriInvoke.mockImplementation(async (name) => name === "recent_history_selection" ? selection : null);
+    tauriInvoke.mockImplementation(async (name) => {
+      if (name === "recent_history_alert") throw "recent_history_unavailable";
+      return name === "recent_history_selection" ? selection : null;
+    });
     try {
       render(<App />);
       const dialog = await screen.findByRole("dialog", { name: "Delete Recent History" });
@@ -233,7 +236,10 @@ describe("App settings sidebar", () => {
   it("never offers a local-only deletion on a computer that has synced before", async () => {
     Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
     const selection = { id: "selection", start: "2026-05-20T13:05:00Z", end: "2026-05-20T13:15:00Z" };
-    tauriInvoke.mockImplementation(async (name) => name === "recent_history_selection" ? selection : null);
+    tauriInvoke.mockImplementation(async (name) => {
+      if (name === "recent_history_alert") throw "recent_history_unavailable";
+      return name === "recent_history_selection" ? selection : null;
+    });
     trackerClient.getSyncState.mockResolvedValueOnce({ state: {}, counterSeq: 0, pendingDeletions: 0, everSynced: true });
     try {
       render(<App />);
@@ -254,6 +260,7 @@ describe("App settings sidebar", () => {
     let pending: typeof ten | null = ten;
     let finishDelete = () => {};
     tauriInvoke.mockImplementation(async (name) => {
+      if (name === "recent_history_alert") throw "recent_history_unavailable";
       if (name === "recent_history_selection") return pending;
       if (name === "confirm_recent_history_selection") return new Promise<string>((resolve) => { finishDelete = () => resolve("deleted"); });
       return null;
@@ -285,6 +292,29 @@ describe("App settings sidebar", () => {
       expect(screen.queryByRole("dialog", { name: "Delete history" })).toBeNull();
       expect(screen.getByRole("dialog", { name: "Delete Recent History" })).toBeTruthy();
       await act(async () => finishDelete());
+    } finally {
+      tauriInvoke.mockResolvedValue(null);
+      Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+    }
+  });
+
+  it("asks in a system alert on a Mac and keeps the app window as it was", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    const selection = { id: "selection", start: "2026-05-20T13:05:00Z", end: "2026-05-20T13:15:00Z" };
+    let pending: typeof selection | null = selection;
+    tauriInvoke.mockImplementation(async (name) => {
+      if (name === "recent_history_selection") return pending;
+      if (name === "recent_history_alert") return true;
+      if (name === "confirm_recent_history_selection") { pending = null; return "deleted"; }
+      return null;
+    });
+    try {
+      render(<App />);
+      await waitFor(() => expect(tauriInvoke).toHaveBeenCalledWith("dismiss_recent_history_selection", { id: "selection" }));
+      expect(tauriInvoke.mock.calls.filter(([name]) => name === "recent_history_alert")).toHaveLength(1);
+      expect(tauriInvoke.mock.calls.filter(([name]) => name === "confirm_recent_history_selection")).toEqual([["confirm_recent_history_selection", { id: "selection" }]]);
+      expect(tauriInvoke).not.toHaveBeenCalledWith("app_reveal_main_window");
+      expect(screen.queryByRole("dialog", { name: "Delete Recent History" })).toBeNull();
     } finally {
       tauriInvoke.mockResolvedValue(null);
       Reflect.deleteProperty(window, "__TAURI_INTERNALS__");

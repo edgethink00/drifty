@@ -1360,6 +1360,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             recent_history::recent_history_selection,
+            recent_history::alert::recent_history_alert,
             recent_history::dismiss_recent_history_selection,
             recent_history::confirm_recent_history_selection,
             recent_history::receive_recent_history_cuts,
