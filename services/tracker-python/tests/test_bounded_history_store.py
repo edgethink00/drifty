@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from app.capture_platform import CAPTURE_PLATFORM
-from app.storage import screen_activity_binding, screen_activity_fence
+from app.storage import bounded_history_store, bounded_sync_inbox, screen_activity_binding, screen_activity_fence
 from app.storage.database_maintenance import create_rotating_backup, database_backup_dir, prepare_database
 from app.storage.db import ImportedActivitySegment, TrackerDatabase
 from app.tracker.capture_contract import Snapshot
@@ -91,6 +91,7 @@ class BoundedHistoryStorageTests(unittest.TestCase):
         self.assertEqual(set(result.replacements), {parent, expired, sliver})
         self.assertEqual(result.replacements[expired], ())
         ids = [row.segment_id for row in result.replacements[parent]]
+        self.assertEqual(ids[0], parent)
         self.assertEqual(self.query('SELECT id, started_at, ended_at, duration_seconds FROM activity_segments '
                                     "WHERE youtube_video_id='shared' ORDER BY id"), [
             (ids[0], self.stamp(-20), self.stamp(0), 10), (ids[1], self.stamp(600), self.stamp(630), 15),
@@ -105,10 +106,11 @@ class BoundedHistoryStorageTests(unittest.TestCase):
         self.assertEqual(self.query('SELECT window_id FROM project_window_assignments'), [])
         self.assertEqual(self.query('SELECT id FROM activity_segments WHERE segment_uid IN (\'after\', \'before\') ORDER BY id'),
                          [(before,), (after,)])
-        self.assertEqual(self.query('SELECT kind FROM sync_deletions'), [])
+        # Only the row with no surviving original id is announced as deleted.
+        self.assertEqual(self.query('SELECT kind, segment_uids_json FROM sync_deletions'), [('uids', '["inside"]')])
         self.assertEqual(self.cut().replacements, {})
 
-    def test_immutable_segment_ids_and_fence_reject_late_capture_and_idle_cleanup(self):
+    def test_shortened_row_and_fence_reject_late_capture_and_idle_cleanup(self):
         parent = self.row(-4, 2, 6)
         with self.db.connect() as conn:
             current = CaptureTiming.from_row(conn.execute('SELECT * FROM activity_segments WHERE id=?', (parent,)).fetchone())
@@ -117,8 +119,6 @@ class BoundedHistoryStorageTests(unittest.TestCase):
         self.cut()
         self.db.trim_captured_segments([old_cleanup], require_capture_journal=True)
         self.assertFalse(self.query('SELECT * FROM pending_capture_cleanup'))
-        self.assertFalse(self.db.save_classifications([{'segmentId': str(parent), 'category': 'learning',
-                                                        'productivity': 'focus', 'source': 'llm'}]))
 
         def sample(at):
             return self.db.record_snapshot(Snapshot(observed_at=self.stamp(at), app_name='Synthetic',
@@ -182,50 +182,127 @@ class BoundedHistoryStorageTests(unittest.TestCase):
         self.assertEqual(self.query('SELECT id, started_at, ended_at FROM activity_segments'),
                          [(parent, self.stamp(-10), self.stamp(610))])
         self.assertFalse(self.query('SELECT * FROM bounded_history_windows'))
-        self.assertFalse(self.query('SELECT * FROM bounded_activity_lineage'))
+        self.assertFalse(self.query('SELECT * FROM sync_deletions'))
 
-    def test_overlapping_windows_in_either_order_produce_same_fragments(self):
-        self.row(-2, 905, 326)
+    def test_overlapping_windows_in_either_order_leave_the_same_time(self):
+        select = 'SELECT started_at, ended_at, duration_seconds FROM activity_segments ORDER BY started_at'
+        self.row(-2, 905, 907)
         self.cut(0)
         self.cut(300)
-        select = 'SELECT segment_uid, started_at, ended_at, duration_seconds FROM activity_segments ORDER BY started_at'
         forward = self.query(select)
+        self.assertEqual(forward, [(self.stamp(-2), self.stamp(0), 2), (self.stamp(900), self.stamp(905), 5)])
         with self.db.connect() as conn:
             conn.execute('DELETE FROM activity_segments')
             conn.execute('DELETE FROM bounded_history_windows')
-            conn.execute('DELETE FROM bounded_activity_retired')
-        self.row(-2, 905, 326)
+        self.row(-2, 905, 907)
         self.cut(300)
         self.cut(0)
         self.assertEqual(self.query(select), forward)
 
-    def test_two_trackers_reject_stale_pull_after_applying_cut_before_cursor_advance(self):
+    def test_remainder_id_matches_the_server(self):
+        # The same vector is asserted against bounded_history_remainder_uid in
+        # the server's scripts/qa/bounded-history-pglite.test.mjs.
+        self.assertEqual(bounded_history_store.remainder_uid(
+            '64000000-0000-4000-8000-000000000001', datetime(2026, 12, 26, 10, 20, tzinfo=timezone.utc),
+        ), '241229ca-5363-5f4a-82a4-92fd4ce4857b')
+
+    ACCOUNT = '64111111-1111-4111-8111-111111111111'
+
+    def synced_cut(self, db, device, start, tick):
+        scope = bounded_sync_inbox.Scope(self.ACCOUNT, device, 1)
+        db.set_sync_state({'sync_account_id': self.ACCOUNT, 'sync_device_id': device, 'sync_generation': '1'})
+        uid = f'644{tick:05d}-1111-4111-8111-111111111111'
+        bounds = [(self.base + timedelta(seconds=at)).isoformat() for at in (start, start + 600)]
+        delivery = bounded_sync_inbox.Delivery(uid, *bounds, f'2026-12-26T15:00:{tick:02d}Z|{uid}')
+        with db.connect() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            bounded_sync_inbox.stage(conn, scope, bounded_sync_inbox.load(conn, scope)[0], delivery)
+        receipt = bounded_sync_inbox.receipt_uid(scope, uid)
+        db._cut_bounded_history_local(*bounds, request_uid=receipt, delivery_scope=scope)
+        db._ack_bounded_history_screens(receipt)
+        with db.connect() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            bounded_sync_inbox.finish(conn, scope, uid)
+
+    def geometry(self, db):
+        with db.connect() as conn:
+            return [tuple(row) for row in conn.execute(
+                'SELECT segment_uid, started_at, ended_at, duration_seconds FROM activity_segments ORDER BY started_at')]
+
+    def test_two_trackers_converge_without_exchanging_fragments(self):
+        origin, other = 'f26d8c10-cb09-4c98-a3e3-3744216aab1e', 'f26d8c10-cb09-4c98-a3e3-3744216aab1f'
+        root = '64000000-0000-4000-8000-000000000001'
         peer = TrackerDatabase(self.path.with_name('peer.sqlite3'), perform_maintenance=False)
         self.addCleanup(peer.close)
-        self.db.set_meta('sync_device_id', 'qa-author')
-        peer.set_meta('sync_device_id', 'qa-peer')
-        self.row(-20, 630, 325, uid='source-row')
-        old_page = {'segmentUid': 'source-row', 'originDeviceId': 'qa-author',
-                    'startedAt': self.stamp(-20), 'endedAt': self.stamp(630), 'durationSeconds': 325}
+        # The origin kept recording after the version its peer received.
+        self.row(-20, 1290, 1310, uid=root)
+        old_page = {'segmentUid': root, 'originDeviceId': origin, 'appName': 'Synthetic',
+                    'startedAt': self.stamp(-20), 'endedAt': self.stamp(630), 'durationSeconds': 650}
         self.assertEqual(peer.apply_synced_segments([old_page])['inserted'], 1)
+        for db, device in ((self.db, origin), (peer, other)):
+            self.synced_cut(db, device, 0, 1)
+        second = bounded_history_store.remainder_uid(root, self.base + timedelta(seconds=600))
+        self.assertEqual(self.geometry(peer), [
+            (root, self.stamp(-20), self.stamp(0), 20), (second, self.stamp(600), self.stamp(630), 30)])
+        # A page read before the server applied the cut cannot refill it, and
+        # does not hold back unrelated rows on the same page.
+        fresh = {**old_page, 'segmentUid': 'fresh', 'startedAt': self.stamp(2000), 'endedAt': self.stamp(2010),
+                 'durationSeconds': 10}
+        self.assertEqual(peer.apply_synced_segments([old_page, fresh])['skipped'], 1)
+        # The origin's own rows, longer time included, now land on the same ids.
+        pages = [{**old_page, 'segmentUid': uid, 'startedAt': start, 'endedAt': end, 'durationSeconds': seconds}
+                 for uid, start, end, seconds in self.geometry(self.db)]
+        for _ in range(2):
+            self.assertEqual(peer.apply_synced_segments(pages)['updated'], 2)
+        self.assertEqual(self.geometry(peer)[:2], self.geometry(self.db))
+        # Several cuts on one activity keep converging.
+        for db, device in ((self.db, origin), (peer, other)):
+            self.synced_cut(db, device, 610, 2)
+        self.assertEqual(self.geometry(peer)[:3], self.geometry(self.db))
+        third = bounded_history_store.remainder_uid(second, self.base + timedelta(seconds=1210))
+        self.assertEqual([row[0] for row in self.geometry(self.db)], [root, second, third])
+
+    def test_server_fragment_arriving_before_the_cut_is_not_duplicated(self):
+        device, other = 'f26d8c10-cb09-4c98-a3e3-3744216aab1e', 'f26d8c10-cb09-4c98-a3e3-3744216aab1f'
+        root = '64000000-0000-4000-8000-000000000001'
+        after = bounded_history_store.remainder_uid(root, self.base + timedelta(seconds=600))
+        page = {'segmentUid': root, 'originDeviceId': other, 'appName': 'Synthetic',
+                'startedAt': self.stamp(-20), 'endedAt': self.stamp(630), 'durationSeconds': 650}
+        self.db.apply_synced_segments([page, {**page, 'segmentUid': after, 'startedAt': self.stamp(600), 'durationSeconds': 30}])
+        self.synced_cut(self.db, device, 0, 1)
+        self.assertEqual([row[0] for row in self.geometry(self.db)], [root, after])
+        self.assertEqual(self.query('SELECT * FROM sync_deletions'), [])
+
+    def test_cut_made_before_joining_sync_does_not_hide_other_computers(self):
         self.cut()
-        peer._cut_bounded_history_local(self.stamp(0), self.stamp(600))  # staged receiver, no IPC
-        sql = 'SELECT segment_uid, started_at, ended_at, duration_seconds FROM activity_segments ORDER BY started_at'
-        source_fragments = self.query(sql)
-        for stale in (old_page, {**old_page, 'startedAt': self.stamp(700), 'endedAt': self.stamp(1025)},
-                      {**old_page, 'segmentUid': 'unseen-stale'}):
-            unrelated = {**old_page, 'segmentUid': 'fresh', 'startedAt': self.stamp(800), 'endedAt': self.stamp(1125)}
-            with self.assertRaisesRegex(ValueError, 'bounded_history_reconciliation_required'):
-                peer.apply_synced_segments([unrelated, stale])
-            with peer.connect() as conn:
-                self.assertEqual([tuple(row) for row in conn.execute(sql)], source_fragments)
-        canonical_page = [{**old_page, 'segmentUid': uid, 'startedAt': start, 'endedAt': end, 'durationSeconds': seconds}
-                          for uid, start, end, seconds in source_fragments]
-        self.assertEqual(peer.apply_synced_segments(canonical_page)['updated'], 2)
-        with self.assertRaisesRegex(ValueError, 'bounded_history_reconciliation_required'):
-            peer.apply_synced_segments([{**canonical_page[0], 'durationSeconds': 0}])
-        with peer.connect() as conn:
-            self.assertEqual([tuple(row) for row in conn.execute(sql)], source_fragments)
+        self.db.set_sync_state({'sync_account_id': self.ACCOUNT, 'sync_device_id': 'here', 'sync_generation': '1'})
+        page = {'segmentUid': 'elsewhere', 'originDeviceId': 'there', 'appName': 'Synthetic',
+                'startedAt': self.stamp(10), 'endedAt': self.stamp(20), 'durationSeconds': 10}
+        self.assertEqual(self.db.apply_synced_segments([page])['inserted'], 1)
+
+    def test_shortened_row_drops_ai_text_and_keeps_user_text(self):
+        parent = self.row(-10, 610, 620)
+        with self.db.connect() as conn:
+            for source in ('ai', 'user'):
+                label = conn.execute("""INSERT INTO activity_block_labels
+                    (block_key, source, status, logical_day, block_started_at, block_ended_at, title, created_at, updated_at)
+                    VALUES ('block', ?, 'ready', '2026-12-26', ?, ?, 'Synthetic', ?, ?)""",
+                    (source, self.stamp(-10), self.stamp(610), self.stamp(0), self.stamp(0))).lastrowid
+                conn.execute('INSERT INTO activity_block_label_segments VALUES (?, ?)', (label, parent))
+            columns = [row[1] for row in conn.execute('PRAGMA table_info(activity_timeline_windows)') if row[3] and not row[5]]
+            window = conn.execute(f"INSERT INTO activity_timeline_windows({','.join(columns)}) "
+                                  f"VALUES ({','.join('?' for _ in columns)})", [self.stamp(0)] * len(columns)).lastrowid
+            conn.execute('INSERT INTO activity_timeline_window_segments VALUES (?, ?)', (window, parent))
+        result = self.cut()
+        self.assertEqual(self.query('SELECT source FROM activity_block_labels'), [('user',)])
+        self.assertEqual(self.query('SELECT segment_id FROM activity_block_label_segments ORDER BY 1'),
+                         [(part.segment_id,) for part in result.replacements[parent]])
+        self.assertEqual(self.query('SELECT * FROM activity_timeline_windows'), [])
+
+    def test_backwards_legacy_row_does_not_block_a_cut(self):
+        self.row(30, 20, 5)
+        self.cut()
+        self.assertEqual(self.query('SELECT * FROM activity_segments'), [])
 
     def test_screen_receipt_survives_reopen_and_binds_retry_to_first_target(self):
         parent = self.row(-10, 610, 620)
@@ -264,6 +341,11 @@ class BoundedHistoryStorageTests(unittest.TestCase):
         self.assertEqual(old['recordId'], str(parent))
         self.assertEqual([f['recordId'] for f in fragments], [str(f.segment_id) for f in result.replacements[parent]])
         self.assertEqual(fragments[0]['endedAtMs'], fragments[1]['startedAtMs'] - 600_000)
+        # The part before the cut stays provable by its existing link, minus
+        # exactly the time that was cut.
+        self.assertEqual({key: fragments[0][key] for key in ('recordId', 'segmentUid', 'identityDigest')},
+                         {key: old[key] for key in ('recordId', 'segmentUid', 'identityDigest')})
+        self.assertEqual(fragments[0]['revokedRanges'], [[fragments[0]['endedAtMs'], old['endedAtMs']]])
         [payload] = self.query('SELECT pending_replacements FROM bounded_history_screen_receipts')
         for private in ('Synthetic', 'Window', 'qa.synthetic'):
             self.assertNotIn(private, payload[0])

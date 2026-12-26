@@ -5,10 +5,11 @@ before exposing this operation. Never feed these bounds to a legacy tombstone.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from app.storage.bounded_activity_delete import subtract_activity_window
@@ -17,11 +18,17 @@ from app.storage.screen_activity_reader import _record_wire
 from app.storage.timestamps import parse_iso_datetime
 
 
+_UNIX_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
 def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.execute("""CREATE TABLE IF NOT EXISTS bounded_history_windows (
         start_utc TEXT NOT NULL,
         end_utc TEXT NOT NULL,
-        PRIMARY KEY (start_utc, end_utc)
+        -- '' for a cut made only on this computer. Every window fences local
+        -- capture; only an account's own cuts fence that account's pulled rows.
+        account TEXT NOT NULL,
+        PRIMARY KEY (start_utc, end_utc, account)
     ) WITHOUT ROWID""")
     conn.execute("""CREATE TABLE IF NOT EXISTS bounded_history_screen_receipts (
         request_uid TEXT PRIMARY KEY NOT NULL,
@@ -41,22 +48,6 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
     ) WITHOUT ROWID""")
     conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS one_pending_bounded_history_screen_receipt
         ON bounded_history_screen_receipts ((1)) WHERE pending_replacements IS NOT NULL""")
-    conn.execute("""CREATE TABLE IF NOT EXISTS bounded_activity_retired (
-        segment_uid TEXT PRIMARY KEY NOT NULL
-    ) WITHOUT ROWID""")
-    conn.execute("""CREATE TABLE IF NOT EXISTS bounded_local_origin_geometry (
-        account TEXT NOT NULL, device TEXT NOT NULL, generation TEXT NOT NULL,
-        root_uid TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision > 0),
-        start_utc TEXT NOT NULL, span_us INTEGER NOT NULL CHECK(span_us > 0),
-        samples INTEGER NOT NULL CHECK(samples >= 0),
-        PRIMARY KEY (account,device,generation,root_uid)
-    ) WITHOUT ROWID""")
-    conn.execute("""CREATE TABLE IF NOT EXISTS bounded_activity_lineage (
-        segment_id INTEGER PRIMARY KEY REFERENCES activity_segments(id) ON DELETE CASCADE,
-        root_uid TEXT NOT NULL,
-        span_us INTEGER NOT NULL CHECK(span_us > 0),
-        sample_seconds INTEGER NOT NULL CHECK(sample_seconds >= 0)
-    )""")
 
 
 def native_intent_state(conn: sqlite3.Connection, uid: str, lower: datetime, upper: datetime) -> str:
@@ -94,33 +85,32 @@ def validate_window(start: str, end: str) -> tuple[datetime, datetime]:
     return lower.astimezone(timezone.utc), upper.astimezone(timezone.utc)
 
 
-def crosses_cut(conn: sqlite3.Connection, started_at: str, ended_at: str, duration_seconds: int) -> bool:
-    if not conn.execute("SELECT 1 FROM bounded_history_windows LIMIT 1").fetchone():
+def crosses_cut(conn: sqlite3.Connection, started_at: str, ended_at: str, duration_seconds: int,
+                *, account: str | None = None) -> bool:
+    """With an account, consider only the cuts that account agreed on."""
+    scope, args = ("", ()) if account is None else (" AND account = ?", (account,))
+    if not conn.execute("SELECT 1 FROM bounded_history_windows WHERE 1" + scope + " LIMIT 1", args).fetchone():
         return False
     first = _stored_timestamp(started_at)
     last = max(_stored_timestamp(ended_at), first + timedelta(seconds=duration_seconds))
-    if first == last:
-        return conn.execute("SELECT 1 FROM bounded_history_windows WHERE start_utc <= ? AND end_utc > ? LIMIT 1",
-                            (_timestamp(first), _timestamp(first))).fetchone() is not None
-    return conn.execute("SELECT 1 FROM bounded_history_windows WHERE start_utc < ? AND end_utc > ? LIMIT 1",
-                        (_timestamp(last), _timestamp(first))).fetchone() is not None
+    # A point is inside when start <= point < end; an interval when it overlaps.
+    before = "start_utc <= ?" if first == last else "start_utc < ?"
+    return conn.execute(f"SELECT 1 FROM bounded_history_windows WHERE {before} AND end_utc > ?{scope} LIMIT 1",
+                        (_timestamp(last), _timestamp(first), *args)).fetchone() is not None
 
 
-def reject_stale_synced_row(conn: sqlite3.Connection, item: dict) -> None:
-    samples = int(item.get("durationSeconds") or 0)
-    fragment = conn.execute("""SELECT s.started_at, s.ended_at, s.duration_seconds, s.origin_device_id
-        FROM bounded_activity_lineage l JOIN activity_segments s ON s.id = l.segment_id
-        WHERE s.segment_uid = ?""", (item["segmentUid"],)).fetchone()
-    if (conn.execute("SELECT 1 FROM bounded_activity_retired WHERE segment_uid = ?", (item["segmentUid"],)).fetchone()
-        or crosses_cut(conn, item["startedAt"], item["endedAt"], samples)
-        or (fragment is not None and fragment["origin_device_id"] is not None and (
-            fragment["origin_device_id"] != item["originDeviceId"]
-            or _stored_timestamp(fragment["started_at"]) != _stored_timestamp(item["startedAt"])
-            or _stored_timestamp(fragment["ended_at"]) != _stored_timestamp(item["endedAt"])
-            or fragment["duration_seconds"] != samples))):
-        # Reject the whole page; a caller must refetch instead of committing a
-        # cursor past an unresolved row that may carry surviving activity.
-        raise ValueError("bounded_history_reconciliation_required")
+def remainder_uid(segment_uid: str, cut_end: datetime) -> str:
+    """Id of the part of a row after a cut; the part before keeps the row's id.
+
+    It depends only on the row and where the cut ends, so every computer and
+    the server name it identically without exchanging anything. Mirrors
+    bounded_history_remainder_uid in the server's schema.sql; changing either
+    side splits one activity into two. The version digit is 5 so identifier
+    redaction recognizes it.
+    """
+    seconds = _microseconds(cut_end - _UNIX_EPOCH) // 1_000_000
+    h = hashlib.sha256(f"drifty:bounded-activity:v1:{segment_uid}:{seconds}".encode()).hexdigest()
+    return str(uuid.UUID(h[:12] + "5" + h[13:16] + "8" + h[17:32]))
 
 
 def capture_plan(conn: sqlite3.Connection, observed_at: str, sample_seconds: int,
@@ -135,11 +125,10 @@ def capture_plan(conn: sqlite3.Connection, observed_at: str, sample_seconds: int
         return None, True
     next_cut = conn.execute("SELECT min(start_utc) FROM bounded_history_windows WHERE start_utc > ?",
                             (stamp,)).fetchone()[0]
-    boundary = last is not None and (
-        conn.execute("SELECT 1 FROM bounded_activity_lineage WHERE segment_id = ?", (last["id"],)).fetchone()
-        or conn.execute("SELECT 1 FROM bounded_history_windows WHERE start_utc < ? AND end_utc > ? LIMIT 1",
-                        (stamp, _timestamp(_stored_timestamp(last["started_at"])))).fetchone()
-    )
+    boundary = last is not None and conn.execute(
+        "SELECT 1 FROM bounded_history_windows WHERE start_utc < ? AND end_utc > ? LIMIT 1",
+        (stamp, _timestamp(_stored_timestamp(last["started_at"]))),
+    ).fetchone()
     if next_cut is not None:
         cutoff = _stored_timestamp(next_cut)
         # A merge may extend the preceding row's effective end beyond this sample.
@@ -168,6 +157,9 @@ class BoundedDeletionResult:
     # Opaque native proofs only, never raw capture fields. The old proof
     # carries the pre-cut observed range and any already-revoked points.
     screen_links: tuple[tuple[dict, tuple[dict, ...]], ...] = ()
+    # Local rows whose original id no longer exists. A server that holds their
+    # individual records needs an ordinary id deletion for these.
+    removed_uids: tuple[str, ...] = field(default=(), compare=False)
 
 
 def _screen_reference(conn: sqlite3.Connection, row: sqlite3.Row) -> dict | None:
@@ -234,7 +226,7 @@ def acknowledge_screen_receipt(conn: sqlite3.Connection, request_uid: str) -> bo
 
 
 # Deliberately enumerate copyable columns rather than inheriting future derived
-# fields. New rows get fresh ids and sync sequence numbers from the DB.
+# fields. The part after a cut is a new row; new rows get fresh ids and sync sequence numbers from the DB.
 _ACTIVITY_COLUMNS = """
     app_name, bundle_id, window_title, site_domain, site_title, site_url,
     youtube_video_id, youtube_playlist_id, youtube_is_shorts, browser_name,
@@ -251,88 +243,58 @@ _RETAINED_STATE = (
 )
 
 
-def _origin_scope(conn: sqlite3.Connection) -> tuple[str, str, str] | None:
-    meta = dict(conn.execute("SELECT key,value FROM tracker_meta WHERE key IN "
-                             "('sync_account_id','sync_device_id','sync_generation')"))
-    try:
-        account, device, generation = (meta[key] for key in ('sync_account_id','sync_device_id','sync_generation'))
-        if int(generation) <= 0:
-            return None
-        return canonical_request_uid(account), canonical_request_uid(device), generation
-    except (KeyError, ValueError, TypeError):
-        return None
-
-
-def origin_geometry(conn: sqlite3.Connection, root: str) -> dict | None:
-    root = canonical_request_uid(root)
-    scope = _origin_scope(conn)
-    if scope is None:
-        return None
-    found = conn.execute('''SELECT revision,start_utc,span_us,samples FROM bounded_local_origin_geometry
-        WHERE account=? AND device=? AND generation=? AND root_uid=?''', (*scope, root)).fetchone()
-    if found is None or not conn.execute('''SELECT 1 FROM bounded_activity_lineage l
-        JOIN activity_segments s ON s.id=l.segment_id WHERE l.root_uid=? AND s.origin_device_id IS NULL
-          AND s.started_at=?''', (root, found[1])).fetchone():
-        return None
-    revision, first, span, samples = found
-    return {'rootUid': root, 'revision': revision, 'startedAt': first,
-            'effectiveEnd': _timestamp(_stored_timestamp(first)+timedelta(microseconds=span)), 'samples': samples}
-
-
 def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: datetime, end: datetime,
-             *, collect_screen_links: bool = False) -> BoundedDeletionResult:
+             *, account: str = "", collect_screen_links: bool = False) -> BoundedDeletionResult:
     """Caller owns BEGIN IMMEDIATE and recovery invalidation, even for no rows."""
     bounds = (_timestamp(start), _timestamp(end))
-    conn.execute("INSERT OR IGNORE INTO bounded_history_windows VALUES (?, ?)", bounds)
+    conn.execute("INSERT OR IGNORE INTO bounded_history_windows VALUES (?, ?, ?)", (*bounds, account))
     replacements = {}
     old_screen_refs = {}
     collect_screen_links = collect_screen_links and bool(screen_activity_fence._objects(conn))
     video_ids = set()
+    removed_uids = []
     changes = []
     for row in candidates:
-        first, last = _stored_timestamp(row["started_at"]), _stored_timestamp(row["ended_at"])
+        # One backwards legacy row must not block every later cut; the server
+        # clamps it the same way.
+        first = _stored_timestamp(row["started_at"])
+        last = max(first, _stored_timestamp(row["ended_at"]))
         fragments = subtract_activity_window(first, last, row["duration_seconds"], start, end)
         if fragments is None:
             continue
-        changes.append((row, first, last, fragments))
+        changes.append((row, first, fragments))
         if fragments and collect_screen_links and row['origin_device_id'] is None:
             # Take every old proof before the first write can rotate the epoch.
             old = _screen_reference(conn, row)
             if old is not None:
                 old_screen_refs[row['id']] = old
-    origin_scope = _origin_scope(conn) if changes else None
-    roots_touched = set()
-    for row, first, last, fragments in changes:
+    for row, first, fragments in changes:
         parent = row['id']
         if row["youtube_video_id"] is not None:
             video_ids.add(row["youtube_video_id"])
-        lineage = conn.execute("SELECT * FROM bounded_activity_lineage WHERE segment_id = ?", (parent,)).fetchone()
-        root_uid = lineage["root_uid"] if lineage else row["segment_uid"]
-        samples = lineage["sample_seconds"] if lineage else row["duration_seconds"]
-        span = lineage["span_us"] if lineage else _microseconds(max(last - first, timedelta(seconds=samples)))
-        roots_touched.add(root_uid)
-        # Keep only numeric source geometry for proven local writers. Anchor
-        # it at a surviving start, not an observation inside the deleted gap.
-        if (origin_scope is not None and row['origin_device_id'] is None and lineage is None
-            and fragments and fragments[0].started_at == first and row['sync_seq'] > 0):
-            conn.execute('''INSERT INTO bounded_local_origin_geometry VALUES (?,?,?,?,?,?,?,?)
-                ON CONFLICT(account,device,generation,root_uid) DO UPDATE SET revision=excluded.revision,
-                start_utc=excluded.start_utc,span_us=excluded.span_us,samples=excluded.samples
-                WHERE excluded.revision>revision''', (*origin_scope,root_uid,row['sync_seq'],_timestamp(first),span,samples))
         retained = []
+        kept_front = False
         for fragment in fragments:
             left, right = _timestamp(fragment.started_at), _timestamp(fragment.ended_at)
-            uid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"drifty:bounded-activity:v1:{root_uid}:{left}:{right}"))
-            # A later authenticated cut can restore a deterministic earlier
-            # geometry, just like the locked cloud cut. A pull never does this.
-            conn.execute('DELETE FROM bounded_activity_retired WHERE segment_uid=?', (uid,))
-            duration = _microseconds(fragment.ended_at - fragment.started_at) * samples // span
+            if fragment.started_at == first:
+                # Shortened in place: links, labels and direct decisions stay.
+                kept_front = True
+                conn.execute("UPDATE activity_segments SET ended_at = ?, duration_seconds = ? WHERE id = ?",
+                             (right, fragment.duration_seconds, parent))
+                retained.append(FragmentBinding(parent, row["started_at"], right))
+                continue
+            uid = remainder_uid(row["segment_uid"], end)
+            existing = conn.execute("SELECT id, started_at, ended_at FROM activity_segments WHERE segment_uid = ?",
+                                    (uid,)).fetchone()
+            if existing is not None:
+                # The server already cut this row and its part arrived first.
+                retained.append(FragmentBinding(*existing))
+                continue
             new_id = conn.execute(
                 f"INSERT INTO activity_segments (segment_uid, started_at, ended_at, duration_seconds, {_ACTIVITY_COLUMNS}) "
                 f"SELECT ?, ?, ?, ?, {_ACTIVITY_COLUMNS} FROM activity_segments WHERE id = ?",
-                (uid, left, right, duration, parent),
+                (uid, left, right, fragment.duration_seconds, parent),
             ).lastrowid
-            conn.execute("INSERT INTO bounded_activity_lineage VALUES (?, ?, ?, ?)", (new_id, root_uid, span, samples))
             for table, columns in _RETAINED_STATE:
                 conn.execute(f"INSERT INTO {table}(segment_id, {columns}) SELECT ?, {columns} FROM {table} "
                              "WHERE segment_id = ?", (new_id, parent))
@@ -342,16 +304,18 @@ def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: dat
                 WHERE s.segment_id = ?""", (new_id, parent))
             retained.append(FragmentBinding(new_id, left, right))
         replacements[parent] = tuple(retained)
-        conn.execute("INSERT INTO bounded_activity_retired VALUES (?)", (row["segment_uid"],))
-        # The browser's import key remains (ON DELETE SET NULL) as a dedupe guard.
-        conn.execute("DELETE FROM activity_segments WHERE id = ?", (parent,))
-    for root in roots_touched:
-        # Drop the provenance if no surviving local fragment is still anchored
-        # at this start (including when a later cut covers the original start).
-        conn.execute('''DELETE FROM bounded_local_origin_geometry WHERE root_uid=? AND NOT EXISTS (
-            SELECT 1 FROM bounded_activity_lineage l JOIN activity_segments s ON s.id=l.segment_id
-            WHERE l.root_uid=? AND s.origin_device_id IS NULL AND s.started_at=bounded_local_origin_geometry.start_utc)''',
-            (root,root))
+        if kept_front:
+            # AI text written for the uncut row may describe the deleted time.
+            # Deleting a row clears these through triggers; shortening does not.
+            conn.execute("DELETE FROM activity_timeline_windows WHERE id IN "
+                         "(SELECT window_id FROM activity_timeline_window_segments WHERE segment_id = ?)", (parent,))
+            conn.execute("DELETE FROM activity_block_labels WHERE source = 'ai' AND id IN "
+                         "(SELECT label_id FROM activity_block_label_segments WHERE segment_id = ?)", (parent,))
+        else:
+            if row["origin_device_id"] is None and row["segment_uid"]:
+                removed_uids.append(row["segment_uid"])
+            # The browser's import key remains (ON DELETE SET NULL) as a dedupe guard.
+            conn.execute("DELETE FROM activity_segments WHERE id = ?", (parent,))
     for video_id in video_ids:
         conn.execute("DELETE FROM youtube_video_metadata WHERE video_id = ? AND NOT EXISTS "
                      "(SELECT 1 FROM activity_segments WHERE youtube_video_id = ?)", (video_id, video_id))
@@ -368,4 +332,4 @@ def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: dat
                 fragments.append(current)
         if fragments:
             screen_links.append((old, tuple(fragments)))
-    return BoundedDeletionResult(*bounds, replacements, tuple(screen_links))
+    return BoundedDeletionResult(*bounds, replacements, tuple(screen_links), tuple(removed_uids))

@@ -3320,26 +3320,17 @@ def _bounded_screen_recovery(payload: dict):
 
 def _bounded_sync_checkpoint(payload: dict):
     """Private tracker messages from the trusted native sync coordinator."""
-    from app.storage import bounded_repair_apply, bounded_repair_inbox, bounded_sync_inbox
+    from app.storage import bounded_sync_inbox
 
     operation = payload['operation']
     scope = bounded_sync_inbox.Scope(**payload['scope'])
     db = database()
     db.require_named_request_file()
-    if operation in ('stage-repair', 'commit-repair'):
-        delivery, rows = bounded_repair_apply.decode_event(payload['event'], payload['cutHead'])
-        if operation == 'stage-repair':
-            db._stage_bounded_repair(scope, payload['expected'], delivery)
-            return response(True, data={})
-        return response(True, data={'cursor': db._commit_bounded_repair(scope, delivery, rows)})
-    if operation == 'read-origin':
-        return response(True, data={'origin': db._read_bounded_origin(scope, payload['rootUid'])})
     with db.connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         if operation == 'load':
             cut_cursor, _ = bounded_sync_inbox.load(conn, scope)
-            repair_cursor, _ = bounded_repair_inbox.load(conn, scope)
-            result = {'cutCursor': cut_cursor, 'repairCursor': repair_cursor}
+            result = {'cutCursor': cut_cursor}
         elif operation == 'stage-cut':
             cut = bounded_sync_inbox.Delivery(**payload['delivery'])
             bounded_sync_inbox.stage(conn, scope, payload['expected'], cut)

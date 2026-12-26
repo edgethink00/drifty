@@ -67,7 +67,7 @@ class BoundedSyncInboxTest(unittest.TestCase):
         checkpoint, screen = 'bounded_sync_checkpoint', 'bounded_screen_recovery'
         scope = self.scope.__dict__
         with patch.object(main, 'database', return_value=self.db):
-            self.assertEqual(send(checkpoint, operation='load', scope=scope), {'cutCursor': None, 'repairCursor': None})
+            self.assertEqual(send(checkpoint, operation='load', scope=scope), {'cutCursor': None})
             receipt = send(checkpoint, operation='stage-cut', scope=scope, expected=None, delivery=self.delivery.__dict__)['receiptUid']
             intent = {'requestUid': receipt, 'start': self.delivery.start, 'end': self.delivery.end}
             self.assertEqual(send(screen, operation='prepare', deliveryScope=scope, **intent)['state'], 'prepared')

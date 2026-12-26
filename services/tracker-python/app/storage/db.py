@@ -27,7 +27,7 @@ from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
     EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge,
 )
-from app.storage import activity_block_labels, activity_timeline_cards, bounded_history_store, bounded_repair_apply, bounded_repair_inbox, bounded_sync_inbox, capture_cleanup, external_history
+from app.storage import activity_block_labels, activity_timeline_cards, bounded_history_store, bounded_sync_inbox, capture_cleanup, external_history
 from app.storage.ai_review_schema import ensure_ai_review_schema
 from app.storage.sync_deletion_barrier import (
     SyncDeletionBarrier, ensure_received_deletion_schema, sync_account_scope,
@@ -846,7 +846,6 @@ class TrackerDatabase:
             capture_cleanup.ensure_schema(conn)
             bounded_history_store.ensure_schema(conn)
             bounded_sync_inbox.ensure_schema(conn)
-            bounded_repair_inbox.ensure_schema(conn)
             conn.executescript(external_history.SCHEMA)
 
     def _ensure_columns(self, conn: sqlite3.Connection) -> None:
@@ -2873,7 +2872,13 @@ class TrackerDatabase:
                 ).fetchall()
                 invalidate_recovery_copies()
                 result = bounded_history_store.cut_rows(conn, rows, lower, upper,
+                                                        account=delivery_scope.account if delivery_scope else "",
                                                         collect_screen_links=request_uid is not None)
+                if result.removed_uids:
+                    # Activity records are sent even while device sync is off
+                    # and know rows only by id. Shortened rows re-upload under
+                    # the same id, so they must never be named here.
+                    self._record_sync_deletion(conn, "uids", segment_uids=list(result.removed_uids))
                 # Derived windows/cache reference the old row ids and durations.
                 # Keep direct per-activity decisions on the surviving fragments.
                 self._delete_project_windows_for_segment_ids(conn, {str(key) for key in result.replacements})
@@ -2883,36 +2888,6 @@ class TrackerDatabase:
                     conn.execute("UPDATE bounded_native_cut_intents SET state='committed' WHERE request_uid=?", (request_uid,))
                     self.require_named_request_file()
                 return result
-
-    def _read_bounded_origin(self, scope: bounded_sync_inbox.Scope, root: str) -> dict | None:
-        with self.connect() as conn:
-            if not conn.in_transaction:
-                conn.execute('BEGIN')
-            bounded_sync_inbox._check(conn, scope)
-            return bounded_history_store.origin_geometry(conn, root)
-
-    def _stage_bounded_repair(self, scope: bounded_sync_inbox.Scope, expected: str | None,
-                              delivery: bounded_repair_inbox.RepairDelivery) -> None:
-        with self.connect() as conn:
-            if not conn.in_transaction:
-                conn.execute('BEGIN IMMEDIATE')
-            bounded_repair_inbox.stage(conn, scope, expected, delivery)
-
-    def _commit_bounded_repair(self, scope: bounded_sync_inbox.Scope, delivery: bounded_repair_inbox.RepairDelivery,
-                               rows: bounded_repair_apply.RepairRows) -> str:
-        with permanent_deletion_guard(
-            self.db_path, self.connect(), on_backup_error=self._record_post_delete_backup_error,
-        ) as invalidate_recovery_copies:
-            with self.connect() as conn:
-                if not conn.in_transaction:
-                    conn.execute('BEGIN IMMEDIATE')
-
-                def replace(writer, intent):
-                    invalidate_recovery_copies()
-                    affected = bounded_repair_apply.apply(writer, intent, rows)
-                    self._delete_project_windows_for_segment_ids(writer, affected)
-
-                return bounded_repair_inbox.commit(conn, scope, delivery, replace)
 
     @contextmanager
     def _durable_native_cut(self):
@@ -3564,12 +3539,6 @@ class TrackerDatabase:
                         (key, str(value)),
                     )
                 written += 1
-            if scope_change:
-                scope = bounded_history_store._origin_scope(conn)
-                if scope is None:
-                    conn.execute('DELETE FROM bounded_local_origin_geometry')
-                else:
-                    conn.execute('DELETE FROM bounded_local_origin_geometry WHERE (account,device,generation)<>(?,?,?)', scope)
         return written
 
     @staticmethod
@@ -3751,7 +3720,7 @@ class TrackerDatabase:
             # Snapshot the account's tombstones and apply the page under one
             # write lock, so a concurrent deletion cannot slip between them.
             deletion_barrier = SyncDeletionBarrier(conn, segments)
-            has_bounded_cuts = conn.execute("SELECT 1 FROM bounded_history_windows LIMIT 1").fetchone()
+            account_row = conn.execute("SELECT value FROM tracker_meta WHERE key = 'sync_account_id'").fetchone()
             for item in segments:
                 segment_uid = item.get("segmentUid")
                 origin_device_id = item.get("originDeviceId")
@@ -3767,8 +3736,14 @@ class TrackerDatabase:
                 if deletion_barrier.blocks(conn, item):
                     skipped += 1
                     continue
-                if has_bounded_cuts:
-                    bounded_history_store.reject_stale_synced_row(conn, item)
+                if account_row is not None and account_row["value"] and bounded_history_store.crosses_cut(
+                    conn, item["startedAt"], item["endedAt"], int(item.get("durationSeconds") or 0),
+                    account=account_row["value"],
+                ):
+                    # Read before the server applied this cut. Its shortened
+                    # row has a later timestamp and arrives on a later page.
+                    skipped += 1
+                    continue
 
                 # Strict receive allow-list: engagement_evidence and raw_context_json
                 # are local sensor/context fields and are intentionally ignored even
