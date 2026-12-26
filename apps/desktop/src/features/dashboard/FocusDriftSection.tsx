@@ -59,7 +59,7 @@ export function FocusDriftSummaryTiles({ activeHourCount, chart, totalSeconds, s
   return (
     <div className="kpi-row kpi-row--insights insight-summary" aria-label={t("dashboard.today.insightSummary")}>
       <MetricTile className="insight-summary__tile insight-summary__tile--tracked" label={t("dashboard.today.tracked")} value={effectiveLanguage !== "en" ? formatLocalizedDuration(totalSeconds, effectiveLanguage) : formatDuration(totalSeconds)} detail={t("dashboard.today.activeHours", { duration: formatLocalizedDuration(activeHourCount * 3600, effectiveLanguage) })} />
-      <MetricTile className="insight-summary__tile insight-summary__tile--peak" label={t("dashboard.today.longestStreak")} value={longestFocus ? formatLocalizedQuarterHourLabel(longestFocus.startMinute, effectiveLanguage) : "—"} detail={longestFocus ? compact(longestFocus.seconds) : t("dashboard.today.noFocus")} />
+      <MetricTile className="insight-summary__tile insight-summary__tile--peak" label={t("dashboard.today.longestStreak")} value={longestFocus ? compact(longestFocus.seconds) : "—"} detail={longestFocus ? t("dashboard.today.longestStreakStart", { time: formatLocalizedQuarterHourLabel(longestFocus.startMinute, effectiveLanguage) }) : t("dashboard.today.noFocus")} />
       <MetricTile className="insight-summary__tile insight-summary__tile--sessions" label={t("dashboard.today.activityCount")} value={String(activityCount)} detail={activityCount > 0 ? t("dashboard.today.averageValue", { duration: compact(activityAverageMinutes * 60) }) : "—"} />
       <MetricTile className="insight-summary__tile insight-summary__tile--focus" label={t("dashboard.today.focusScore")} value={chart.focusConsistency + "%"} detail={t("dashboard.today.score")} />
     </div>

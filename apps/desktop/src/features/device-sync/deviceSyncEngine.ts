@@ -1,5 +1,6 @@
 import type { SyncOutboxPage, SyncDeletionRecord, SyncedSegmentInput, SyncOutboxSegment, TrackerApi } from "@drifty/domain";
 import type { DeviceSyncCycleReason, DeviceSyncStatus, SyncPushResponse } from "./deviceSyncTypes";
+import type { BoundedScope } from "./deviceSyncApi";
 
 // Durable cursors live in tracker_meta so they survive reinstalls of the web
 // layer and stay next to the data they index.
@@ -68,6 +69,11 @@ export type DeviceSyncEngineDeps = {
   readonly syncCategoryDefinitions?: (accountId: string) => Promise<void>;
   /** Projects and app & site rules for the account, best effort like the category definitions. */
   readonly syncProjectRuleDefinitions?: (accountId: string) => Promise<void>;
+  /**
+   * Exact recent-history cuts, applied before the outbox is read. Must not
+   * reject: the server skips activity inside a cut, so ordinary sync goes on.
+   */
+  readonly receiveBoundedHistory?: (scope: BoundedScope) => Promise<void>;
 };
 
 function defaultSleep(ms: number): Promise<void> {
@@ -407,6 +413,16 @@ export async function runSyncCycle(
       console.warn("project and rule sync skipped", error);
     }
     assertSyncAccount(await deps.tracker.getSyncState(), deps);
+  }
+  if (deps.syncAccountId && deps.receiveBoundedHistory) {
+    const snapshot = await deps.tracker.getSyncState();
+    assertSyncAccount(snapshot, deps);
+    const device = snapshot.state[SYNC_DEVICE_ID_KEY];
+    const generation = parseSyncGeneration(snapshot.state[SYNC_GENERATION_KEY]);
+    if (device && generation !== null) {
+      await deps.receiveBoundedHistory({ account: deps.syncAccountId, device, generation });
+      assertSyncAccount(await deps.tracker.getSyncState(), deps);
+    }
   }
   const pushStatus = await runSyncPushCycle(deps, reason);
   const pull = options.skipPull ? await skippedPull(deps) : await runSyncPullCycle(deps);

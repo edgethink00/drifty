@@ -3021,6 +3021,11 @@ def _daemon_tick(
             interactive_merge_gap = min(interactive_merge_gap, 2 * SAMPLE_SECONDS)
         mutation = db.record_snapshot(snapshot, sample_seconds, max_merge_gap_seconds=interactive_merge_gap,
                                       **capture_options)
+    if mutation is None and isinstance(db, TrackerDatabase):
+        # A delayed sample inside a permanent cut is not a recorded activity.
+        if timeline is not None:
+            timeline.pending_capture_boundary = True
+        return capture_tick
     health = _capture_health(db)
     if health is not None:
         health.recorded(snapshot.observed_at)
@@ -3299,9 +3304,76 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
                     _release_tracker_daemon_lock(lock_file)
 
 
+def _bounded_screen_recovery(payload: dict):
+    """Internal pipe only. No renderer command and no arbitrary DB path."""
+    from app.storage.bounded_history_store import canonical_request_uid, validate_window
+
+    fields = {'operation', 'requestUid', 'start', 'end'}
+    if not isinstance(payload, dict) or set(payload) not in (fields, fields | {'deliveryScope'}):
+        raise ValueError('invalid_bounded_screen_recovery_request')
+    uid = canonical_request_uid(payload['requestUid'])
+    lower, upper = validate_window(payload['start'], payload['end'])
+    operation = payload['operation']
+    if operation not in ('prepare', 'inspect', 'cancel', 'commit', 'acknowledge'):
+        raise ValueError('invalid_bounded_screen_recovery_request')
+    from app.storage.bounded_sync_inbox import Scope
+    scope = Scope(**payload['deliveryScope']) if 'deliveryScope' in payload else None
+    if scope is not None and operation == 'cancel':
+        raise ValueError('cannot_cancel_accepted_bounded_sync_cut')
+    db = database()
+    if operation in ('prepare', 'cancel'):
+        db._transition_native_cut(uid, lower, upper, operation, delivery_scope=scope)
+    elif operation == 'commit':
+        with db._durable_native_cut():
+            db._cut_bounded_history_local(lower.isoformat(), upper.isoformat(), request_uid=uid,
+                                         require_prepared=True, delivery_scope=scope)
+    elif operation == 'acknowledge':
+        with db._durable_native_cut():
+            result = db._inspect_bounded_history_screens(uid, lower, upper, delivery_scope=scope)
+            if result['state'] in ('committed', 'acknowledged') and not db._ack_bounded_history_screens(
+                uid, delivery_scope=scope, bounds=(lower, upper),
+            ):
+                raise ValueError('bounded_screen_recovery_receipt_changed')
+    result = db._inspect_bounded_history_screens(uid, lower, upper, delivery_scope=scope)
+    return response(True, data=result)
+
+
+def _bounded_sync_checkpoint(payload: dict):
+    """Private tracker messages from the trusted native sync coordinator."""
+    from app.storage import bounded_sync_inbox
+
+    operation = payload['operation']
+    scope = bounded_sync_inbox.Scope(**payload['scope'])
+    db = database()
+    db.require_named_request_file()
+    with db.connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if operation == 'load':
+            cut_cursor, _ = bounded_sync_inbox.load(conn, scope)
+            result = {'cutCursor': cut_cursor}
+        elif operation == 'stage-cut':
+            cut = bounded_sync_inbox.Delivery(**payload['delivery'])
+            bounded_sync_inbox.stage(conn, scope, payload['expected'], cut)
+            result = {'receiptUid': bounded_sync_inbox.receipt_uid(scope, cut.uid)}
+        elif operation == 'finish-cut':
+            result = {'cursor': bounded_sync_inbox.finish(conn, scope, payload['uid'])}
+        else:
+            raise ValueError('invalid_bounded_sync_checkpoint_request')
+        db.require_named_request_file()
+    return response(True, data=result)
+
+
 def _dispatch(request: dict):
     command = request["command"]
     payload = request.get("payload", {})
+    if command == 'bounded_sync_checkpoint':
+        if request.get('screenContextDeletionEffects') is not True:
+            raise ValueError('invalid_bounded_sync_checkpoint_request')
+        return _bounded_sync_checkpoint(payload)
+    if command == 'bounded_screen_recovery':
+        if request.get('screenContextDeletionEffects') is not True:
+            raise ValueError('invalid_bounded_screen_recovery_request')
+        return _bounded_screen_recovery(payload)
     handler = COMMANDS[command]
     if "screenContextDeletionEffects" in request:
         if (request["screenContextDeletionEffects"] is not True
