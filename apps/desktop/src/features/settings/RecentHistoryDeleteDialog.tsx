@@ -96,9 +96,9 @@ export function RecentHistoryDeleteDialog({ window, scope, onConfirm, onRefresh,
           "La eliminación exacta no está disponible con esta configuración de sincronización.",
         )}</p>}
         {phase === "deviceUnsupported" && <p className="auth-modal__error" role="alert">{copy(
-          "Nothing was deleted. Update Drifty on your other computers and let them sync, then try again.",
-          "아무것도 삭제하지 않았습니다. 다른 컴퓨터의 Drifty를 업데이트하고 동기화한 뒤 다시 시도하세요.",
-          "No se eliminó nada. Actualiza Drifty en tus otros ordenadores, deja que se sincronicen y vuelve a intentarlo.",
+          "Nothing was deleted. Update drifty on your other computers and let them sync, then try again.",
+          "아무것도 삭제하지 않았습니다. 다른 컴퓨터의 drifty를 업데이트하고 동기화한 뒤 다시 시도하세요.",
+          "No se eliminó nada. Actualiza drifty en tus otros ordenadores, deja que se sincronicen y vuelve a intentarlo.",
         )}</p>}
         {deleteUnconfirmed && <p className="auth-modal__error" role="alert">{copy(
           "Deletion could not be confirmed. Check your history before trying again.",
