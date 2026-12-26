@@ -4,11 +4,11 @@ Two backends, chosen from the session environment:
 
 1. Hyprland (Wayland): ``hyprctl -j activewindow`` while
    ``HYPRLAND_INSTANCE_SIGNATURE`` is set.
-2. X11: the EWMH ``_NET_ACTIVE_WINDOW`` window read through libX11 (ctypes),
+2. X11: the EWMH ``_NET_ACTIVE_WINDOW`` window read through libxcb (ctypes),
    while ``DISPLAY`` is set.
 
 Anything else reports ``frontmost_capture_source="unavailable"`` with a typed
-error instead of borrowing the macOS capture. LibX11 and hyprctl are the only
+error instead of borrowing the macOS capture. libxcb and hyprctl are the only
 boundaries: identity parsing, title decoding and snapshot assembly stay pure so
 they are covered on any platform.
 """
@@ -16,14 +16,15 @@ they are covered on any platform.
 from __future__ import annotations
 
 import ctypes
-import ctypes.util
 import json
 import os
 import subprocess
+import sys
 from dataclasses import dataclass
 from typing import Callable, Literal, Mapping
 
 from app.text_safety import replace_lone_surrogates
+from app.tracker.browser_automation import private_window_from_title
 from app.tracker.capture_contract import Snapshot, utc_now_iso
 
 HYPRCTL_TIMEOUT_SECONDS = 1.0
@@ -152,101 +153,108 @@ def parse_x11_text(raw: bytes | None) -> str | None:
     return text or None
 
 
+class _XcbCookie(ctypes.Structure):
+    _fields_ = [("sequence", ctypes.c_uint)]
+
+
+class _XcbScreenIterator(ctypes.Structure):
+    _fields_ = [("data", ctypes.POINTER(ctypes.c_uint32)), ("rem", ctypes.c_int), ("index", ctypes.c_int)]
+
+
+class _XcbAtomReply(ctypes.Structure):
+    _fields_ = [("response_type", ctypes.c_uint8), ("pad", ctypes.c_uint8),
+                ("sequence", ctypes.c_uint16), ("length", ctypes.c_uint32), ("atom", ctypes.c_uint32)]
+
+
+class _XcbPropertyReply(ctypes.Structure):
+    _fields_ = [("response_type", ctypes.c_uint8), ("format", ctypes.c_uint8),
+                ("sequence", ctypes.c_uint16), ("length", ctypes.c_uint32)]
+
+
 class _X11Display:
-    """The three libX11 calls X11 capture needs, with their real signatures."""
+    """Read checked X11 replies so a disappearing window cannot kill the tracker."""
 
     def __init__(self) -> None:
-        library = ctypes.util.find_library("X11") or "libX11.so.6"
-        self.lib = ctypes.CDLL(library)
-        self.lib.XOpenDisplay.argtypes = [ctypes.c_char_p]
-        self.lib.XOpenDisplay.restype = ctypes.c_void_p
-        self.lib.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
-        self.lib.XDefaultRootWindow.restype = ctypes.c_ulong
-        self.lib.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
-        self.lib.XInternAtom.restype = ctypes.c_ulong
-        self.lib.XGetWindowProperty.argtypes = [
-            ctypes.c_void_p,
-            ctypes.c_ulong,
-            ctypes.c_ulong,
-            ctypes.c_long,
-            ctypes.c_long,
-            ctypes.c_int,
-            ctypes.c_ulong,
-            ctypes.POINTER(ctypes.c_ulong),
-            ctypes.POINTER(ctypes.c_int),
-            ctypes.POINTER(ctypes.c_ulong),
-            ctypes.POINTER(ctypes.c_ulong),
-            ctypes.POINTER(ctypes.c_void_p),
-        ]
-        self.lib.XGetWindowProperty.restype = ctypes.c_int
-        self.lib.XFree.argtypes = [ctypes.c_void_p]
-        self.lib.XCloseDisplay.argtypes = [ctypes.c_void_p]
-        self.display = self.lib.XOpenDisplay(None)
-        if not self.display:
-            raise OSError("XOpenDisplay failed")
-        self.root = self.lib.XDefaultRootWindow(self.display)
+        xcb = ctypes.CDLL("libxcb.so.1")
 
-    def _property(self, window: int, name: str, words: int) -> tuple[int, ctypes.c_void_p, int, int]:
-        atom = self.lib.XInternAtom(self.display, name.encode("ascii"), 0)
-        actual_type = ctypes.c_ulong()
-        actual_format = ctypes.c_int()
-        nitems = ctypes.c_ulong()
-        bytes_after = ctypes.c_ulong()
-        prop = ctypes.c_void_p()
+        def bind(name, result, *args):
+            function = getattr(xcb, f"xcb_{name}")
+            function.argtypes = args
+            function.restype = result
+            return function
+
+        ptr, u32 = ctypes.c_void_p, ctypes.c_uint32
+        self._disconnect = bind("disconnect", None, ptr)
+        connect = bind("connect", ptr, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int))
+        has_error = bind("connection_has_error", ctypes.c_int, ptr)
+        get_setup = bind("get_setup", ptr, ptr)
+        screens = bind("setup_roots_iterator", _XcbScreenIterator, ptr)
+        next_screen = bind("screen_next", None, ctypes.POINTER(_XcbScreenIterator))
+        error_ptr = ctypes.POINTER(ptr)
+        self._intern = bind("intern_atom", _XcbCookie, ptr, ctypes.c_uint8, ctypes.c_uint16, ctypes.c_char_p)
+        self._intern_reply = bind("intern_atom_reply", ctypes.POINTER(_XcbAtomReply), ptr, _XcbCookie, error_ptr)
+        self._get = bind("get_property", _XcbCookie, ptr, ctypes.c_uint8, u32, u32, u32, u32, u32)
+        self._get_reply = bind("get_property_reply", ctypes.POINTER(_XcbPropertyReply), ptr, _XcbCookie, error_ptr)
+        self._value = bind("get_property_value", ptr, ctypes.POINTER(_XcbPropertyReply))
+        self._value_length = bind("get_property_value_length", ctypes.c_int, ctypes.POINTER(_XcbPropertyReply))
+        self._free = ctypes.CDLL(None).free
+        self._free.argtypes = (ptr,)
+        self._free.restype = None
+
+        screen_number = ctypes.c_int()
+        self.display = connect(None, ctypes.byref(screen_number))
+        try:
+            if not self.display or has_error(self.display):
+                raise OSError("xcb_connect failed")
+            screen = screens(get_setup(self.display))
+            for _ in range(screen_number.value):
+                if screen.rem < 2:
+                    raise OSError("X11 screen is unavailable")
+                next_screen(ctypes.byref(screen))
+            if not screen.rem or not screen.data:
+                raise OSError("X11 screen is unavailable")
+            self.root = screen.data[0]  # xcb_screen_t starts with its root window ID.
+        except OSError:
+            self.close()
+            raise
+
+    def _atom(self, name: str) -> int:
+        encoded = name.encode("ascii")
+        error = ctypes.c_void_p()
+        cookie = self._intern(self.display, 1, len(encoded), encoded)  # only_if_exists
+        reply = self._intern_reply(self.display, cookie, ctypes.byref(error))
+        try:
+            return reply.contents.atom if reply and not error.value else 0
+        finally:
+            self._free(reply)
+            self._free(error)
+
+    def _property(self, window: int, name: str, words: int, expected_format: int) -> bytes:
+        atom = self._atom(name)
         if not atom:
-            return 0, prop, 0, 0
-        status = self.lib.XGetWindowProperty(
-            self.display,
-            window,
-            atom,
-            0,
-            words,
-            0,
-            0,
-            ctypes.byref(actual_type),
-            ctypes.byref(actual_format),
-            ctypes.byref(nitems),
-            ctypes.byref(bytes_after),
-            ctypes.byref(prop),
-        )
-        if status != 0 or not prop.value:
-            if prop.value:
-                self.lib.XFree(prop)
-            return 0, prop, 0, 0
-        return status, prop, actual_format.value, nitems.value
+            return b""
+        error = ctypes.c_void_p()
+        cookie = self._get(self.display, 0, window, atom, 0, 0, words)
+        reply = self._get_reply(self.display, cookie, ctypes.byref(error))
+        try:
+            if not reply or error.value or reply.contents.format != expected_format:
+                return b""
+            size = self._value_length(reply)
+            return ctypes.string_at(self._value(reply), min(size, words * 4)) if size > 0 else b""
+        finally:
+            self._free(reply)
+            self._free(error)
 
     def text(self, window: int, name: str) -> bytes | None:
-        """A format-8 property, such as WM_CLASS or _NET_WM_NAME."""
-        status, prop, actual_format, nitems = self._property(window, name, _X11_MAX_PROPERTY_WORDS)
-        if not status or not prop.value:
-            return None
-        try:
-            if actual_format != 8:
-                return None
-            return ctypes.string_at(prop, nitems)
-        finally:
-            self.lib.XFree(prop)
+        return self._property(window, name, _X11_MAX_PROPERTY_WORDS, 8) or None
 
     def cardinals(self, window: int, name: str, count: int = 1) -> list[int]:
-        """A format-32 property, such as _NET_ACTIVE_WINDOW or _NET_WM_PID.
-
-        Xlib returns format-32 data as an array of C ``long``, so each item is
-        read through ``c_ulong`` rather than assumed to be 4 bytes wide.
-        """
-        status, prop, actual_format, nitems = self._property(window, name, count)
-        if not status or not prop.value:
-            return []
-        try:
-            if actual_format != 32:
-                return []
-            values = ctypes.cast(prop, ctypes.POINTER(ctypes.c_ulong))
-            return [int(values[index]) for index in range(min(nitems, count))]
-        finally:
-            self.lib.XFree(prop)
+        data = self._property(window, name, count, 32)
+        return [int.from_bytes(data[i:i+4], sys.byteorder) for i in range(0, len(data) - 3, 4)]
 
     def close(self) -> None:
         if self.display:
-            self.lib.XCloseDisplay(self.display)
+            self._disconnect(self.display)
             self.display = None
 
 
@@ -303,6 +311,7 @@ def build_snapshot(
         source=window.source,
         frontmost_capture_source=window.source,
         browser_name=browser,
+        private_window=private_window_from_title(browser, window.window_title),
         browser_automation_status="unavailable" if browser else "not_applicable",
         browser_automation_error="Browser page context is not captured on Linux yet." if browser else None,
     )

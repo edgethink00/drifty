@@ -72,3 +72,15 @@ jobs:
         env:
           RUST_TEST_THREADS: "1"
         run: npm run test:rust
+
+  python-linux:
+    name: Tracker tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: python3 --version
+      - run: xvfb-run -a env DRIFTY_TEST_X11=1 npm run test:python

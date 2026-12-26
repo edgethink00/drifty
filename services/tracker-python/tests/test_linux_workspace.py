@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,6 +13,7 @@ if str(SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(SERVICE_ROOT))
 
 from app.tracker import linux_workspace, platform_workspace
+from app.tracker.capture_policy import CapturePolicy, capture_decision
 from app.tracker.linux_workspace import (
     LinuxWindow,
     browser_display_name,
@@ -178,6 +180,7 @@ class X11ReadTests(unittest.TestCase):
 
 
 class ProcessNameTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/self/comm").is_file(), "Linux procfs")
     def test_reads_the_current_process(self) -> None:
         self.assertTrue(process_name(os.getpid()))
 
@@ -203,6 +206,24 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(snapshot.frontmost_capture_source, "hyprland")
         self.assertIsNone(snapshot.browser_name)
         self.assertEqual(snapshot.browser_automation_status, "not_applicable")
+
+    def test_detected_private_windows_follow_the_existing_capture_policy(self) -> None:
+        moment = datetime(2026, 12, 26, tzinfo=timezone.utc)
+        for source in ("hyprland", "x11-ewmh"):
+            for title, marker, decision in (
+                ("Example — Mozilla Firefox Private Browsing", True, "skip"),
+                ("Private Browsing", True, "skip"),
+                ("Help: Private Browsing — Mozilla Firefox", None, "record"),
+            ):
+                with self.subTest(source=source, title=title):
+                    snapshot = build_snapshot(LinuxWindow("firefox", title, 1, source))
+                    self.assertIs(snapshot.private_window, marker)
+                    self.assertEqual(capture_decision(snapshot, CapturePolicy(), moment), decision)
+                    self.assertEqual(capture_decision(snapshot, CapturePolicy(private_windows="record"), moment), "record")
+
+    def test_chromium_title_alone_is_not_a_private_mode_signal(self) -> None:
+        snapshot = build_snapshot(LinuxWindow("chromium", "Example — Chromium", 1, "x11-ewmh"))
+        self.assertIsNone(snapshot.private_window)
 
     def test_a_browser_window_is_named_but_has_no_page_context_yet(self) -> None:
         snapshot = build_snapshot(LinuxWindow("firefox", "Docs", 1, "x11-ewmh"))
