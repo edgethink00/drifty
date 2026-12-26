@@ -248,6 +248,7 @@ export const SIMPLIFIED_CHINESE_PART_4 = {
   "dashboard.today.score": "活跃时段平均分",
   "dashboard.today.peakDetail": "峰值",
   "dashboard.today.longestStreak": "最长连续专注",
+  "dashboard.today.longestStreakStart": "{{time}} 开始",
   "dashboard.today.activityCount": "活动",
   "dashboard.today.laneNaming": "生成中",
   "dashboard.today.laneNamingNote": "这段时间结束后很快会加上 AI 名称",

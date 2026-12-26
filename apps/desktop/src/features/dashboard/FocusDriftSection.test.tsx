@@ -98,8 +98,8 @@ describe("FocusDriftSection", () => {
 
     expect(labels).toEqual(["Tracked", "Longest streak", "Activities", "Focus"]);
     expect(tiles[0].textContent).toContain("13h");
-    expect(within(tiles[1]).getByText("10:00 AM")).toBeTruthy();
-    expect(within(tiles[1]).getByText("1h 33m")).toBeTruthy();
+    expect(tiles[1].querySelector("strong")?.textContent).toBe("1h 33m");
+    expect(within(tiles[1]).getByText("from 10:00 AM")).toBeTruthy();
     expect(within(tiles[2]).getByText("13")).toBeTruthy();
     expect(within(tiles[2]).getByText("36m avg")).toBeTruthy();
   });
@@ -109,6 +109,8 @@ describe("FocusDriftSection", () => {
 
     expect(labels).toEqual(["기록 시간", "최장 집중", "활동", "집중"]);
     expect(within(tiles[0]).getByText("활동 구간 13시간")).toBeTruthy();
+    expect(tiles[1].querySelector("strong")?.textContent).toBe("1시간 33분");
+    expect(within(tiles[1]).getByText("오전 10:00 시작")).toBeTruthy();
     expect(within(tiles[2]).getByText("평균 36분")).toBeTruthy();
   });
 

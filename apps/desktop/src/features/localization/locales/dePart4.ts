@@ -248,6 +248,7 @@ export const GERMAN_PART_4 = {
   "dashboard.today.score": "Ø aktive Phasen",
   "dashboard.today.peakDetail": "Spitze",
   "dashboard.today.longestStreak": "Längste Fokusphase",
+  "dashboard.today.longestStreakStart": "ab {{time}}",
   "dashboard.today.activityCount": "Aktivitäten",
   "dashboard.today.laneNaming": "Wird benannt",
   "dashboard.today.laneNamingNote": "Ein KI-Name folgt, sobald dieser Abschnitt endet",
