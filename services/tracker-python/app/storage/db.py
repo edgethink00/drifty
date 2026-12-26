@@ -27,7 +27,7 @@ from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
     EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge,
 )
-from app.storage import activity_block_labels, activity_timeline_cards, bounded_history_store, bounded_sync_inbox, capture_cleanup, external_history
+from app.storage import activity_block_labels, activity_timeline_cards, bounded_history_store, bounded_repair_apply, bounded_repair_inbox, bounded_sync_inbox, capture_cleanup, external_history
 from app.storage.ai_review_schema import ensure_ai_review_schema
 from app.storage.sync_deletion_barrier import (
     SyncDeletionBarrier, ensure_received_deletion_schema, sync_account_scope,
@@ -846,6 +846,7 @@ class TrackerDatabase:
             capture_cleanup.ensure_schema(conn)
             bounded_history_store.ensure_schema(conn)
             bounded_sync_inbox.ensure_schema(conn)
+            bounded_repair_inbox.ensure_schema(conn)
             conn.executescript(external_history.SCHEMA)
 
     def _ensure_columns(self, conn: sqlite3.Connection) -> None:
@@ -2871,6 +2872,29 @@ class TrackerDatabase:
                 if request_uid is not None:
                     bounded_history_store.stage_screen_receipt(conn, request_uid, result)
                 return result
+
+    def _stage_bounded_repair(self, scope: bounded_sync_inbox.Scope, expected: str | None,
+                              delivery: bounded_repair_inbox.RepairDelivery) -> None:
+        with self.connect() as conn:
+            if not conn.in_transaction:
+                conn.execute('BEGIN IMMEDIATE')
+            bounded_repair_inbox.stage(conn, scope, expected, delivery)
+
+    def _commit_bounded_repair(self, scope: bounded_sync_inbox.Scope, delivery: bounded_repair_inbox.RepairDelivery,
+                               rows: bounded_repair_apply.RepairRows) -> str:
+        with permanent_deletion_guard(
+            self.db_path, self.connect(), on_backup_error=self._record_post_delete_backup_error,
+        ) as invalidate_recovery_copies:
+            with self.connect() as conn:
+                if not conn.in_transaction:
+                    conn.execute('BEGIN IMMEDIATE')
+
+                def replace(writer, intent):
+                    invalidate_recovery_copies()
+                    affected = bounded_repair_apply.apply(writer, intent, rows)
+                    self._delete_project_windows_for_segment_ids(writer, affected)
+
+                return bounded_repair_inbox.commit(conn, scope, delivery, replace)
 
     def _inspect_bounded_history_screens(self, request_uid: str, lower: datetime, upper: datetime) -> dict:
         """A reply lost after commit can be resolved without running the cut again."""
