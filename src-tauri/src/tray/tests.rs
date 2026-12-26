@@ -64,6 +64,7 @@ fn running_tray_groups_pause_choices_and_preserves_static_actions() {
             ("Start Focus Session", true),
             ("---", false),
             ("Pause Tracking", true),
+            ("Delete Recent History", true),
             ("---", false),
             ("Drift alerts on", false),
             ("---", false),
@@ -107,6 +108,25 @@ fn pause_submenu_keeps_localized_choices_and_existing_handlers() {
             assert!(child.enabled && child.visible);
             assert_eq!(ShellAction::from_tray_menu_id(child.id), Some(action));
             assert!(!rows.iter().any(|row| row.id == child.id));
+        }
+    }
+}
+
+#[test]
+fn history_submenu_opens_the_existing_dialog_without_a_delete_action() {
+    for tag in ["en", "ko", "es", "ja", "pt-BR", "zh-Hans", "fr", "de"] {
+        let language = TrayLanguage::parse(tag).unwrap();
+        let rows = tray_menu_rows(&sample_tray_menu_plan(language, TrackingPauseSnapshot::Inactive, None));
+        let pause = rows.iter().position(|row| row.id == tray_menu_id::PAUSE_HEADER).unwrap();
+        let submenu = rows.iter().find(|row| row.id == tray_menu_id::DELETE_HISTORY_SUBMENU).unwrap();
+        assert!(submenu.visible);
+        assert_eq!(rows[pause + 1..].iter().find(|row| row.visible).unwrap().id, submenu.id);
+        assert_eq!(submenu.children.len(), 1);
+        let child = &submenu.children[0];
+        assert_eq!(ShellAction::from_tray_menu_id(child.id), Some(ShellAction::OpenDeleteHistory));
+        if tag != "en" {
+            assert_ne!(submenu.text.as_deref(), Some("Delete Recent History"), "{tag}");
+            assert_ne!(child.text.as_deref(), Some("Other Date Range…"), "{tag}");
         }
     }
 }

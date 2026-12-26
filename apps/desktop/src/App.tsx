@@ -10480,6 +10480,29 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
   const [historyDeletionResult, setHistoryDeletionResult] = useState<DeleteHistoryRangeResult | null>(null);
   const [deleteHistoryModalOpen, setDeleteHistoryModalOpen] = useState(false);
+  const openDeleteHistory = useCallback(() => {
+    setHistoryDeletionResult(null);
+    setDeleteHistoryModalOpen(true);
+  }, []);
+  const openDeleteHistoryFromTrayRef = useRef(() => {});
+  openDeleteHistoryFromTrayRef.current = () => {
+    if (shouldBlockLocalTrackerAccess || onboardingOpen || preparingFirstDay || deleteHistoryModalOpen) return;
+    navigateToTab("history");
+    openDeleteHistory();
+  };
+  useEffect(() => {
+    if (!isTauriRuntime()) return undefined;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listen("tray-open-delete-history", () => openDeleteHistoryFromTrayRef.current()).then((nextUnlisten) => {
+      if (disposed) cleanupTauriEventListener(nextUnlisten);
+      else unlisten = nextUnlisten;
+    });
+    return () => {
+      disposed = true;
+      cleanupTauriEventListener(unlisten);
+    };
+  }, []);
 
   const handleHistoryRangeDeleted = useCallback(async () => {
     clearLocalActivityCaches();
@@ -12981,7 +13004,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 startOfDayMinutes={startOfDayMinutes}
                 onDeleteSelected={handleDeleteHistorySegments}
                 onRefreshAfterDelete={refreshAfterHistoryDeletion}
-                onOpenDeleteHistory={() => { setHistoryDeletionResult(null); setDeleteHistoryModalOpen(true); }}
+                onOpenDeleteHistory={openDeleteHistory}
                 onLoadMore={displayedHistoryLoadMore}
                 onSearchQueryChange={handleHistorySearchQueryChange}
                 locateSegmentId={historyLocateSegmentId}

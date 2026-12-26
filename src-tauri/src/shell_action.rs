@@ -33,6 +33,8 @@ pub(crate) mod tray_menu_id {
     pub(crate) const PAUSE_FOR_60: &str = "menu-pause-for-60";
     pub(crate) const PAUSE_FOREVER: &str = "menu-pause-forever";
     pub(crate) const PAUSE_STATUS: &str = "menu-pause-status";
+    pub(crate) const DELETE_HISTORY_SUBMENU: &str = "menu-delete-history";
+    pub(crate) const OPEN_DELETE_HISTORY: &str = "menu-open-delete-history";
     pub(crate) const DRIFT_ALERTS_STATUS: &str = "menu-drift-alerts-status";
     pub(crate) const DRIFT_SUMMARY: &str = "menu-drift-summary";
     pub(crate) const SETTINGS: &str = "menu-settings";
@@ -59,6 +61,7 @@ pub(crate) enum ShellAction {
     ToggleTracking,
     PauseTrackingFor(u64),
     PauseTrackingForever,
+    OpenDeleteHistory,
     Settings,
     WhatsNew,
     CheckForUpdates,
@@ -116,6 +119,7 @@ impl ShellAction {
             tray_menu_id::PAUSE_FOR_30 => Some(Self::PauseTrackingFor(30)),
             tray_menu_id::PAUSE_FOR_60 => Some(Self::PauseTrackingFor(60)),
             tray_menu_id::PAUSE_FOREVER => Some(Self::PauseTrackingForever),
+            tray_menu_id::OPEN_DELETE_HISTORY => Some(Self::OpenDeleteHistory),
             tray_menu_id::SETTINGS => Some(Self::Settings),
             tray_menu_id::UPDATE_STATUS => Some(Self::CheckForUpdates),
             tray_menu_id::QUIT => Some(Self::Quit),
@@ -135,6 +139,7 @@ impl ShellAction {
 }
 
 const EVENT_OPEN_SETTINGS: &str = "tray-open-settings";
+const EVENT_OPEN_DELETE_HISTORY: &str = "tray-open-delete-history";
 const EVENT_CHECK_FOR_UPDATES: &str = "tray-check-for-updates";
 const EVENT_TOGGLE_DEV_MODE: &str = "app-menu-toggle-dev-mode";
 const EVENT_CHECK_LATEST_BUILD: &str = "app-menu-check-latest-build";
@@ -176,6 +181,10 @@ impl ShellAction {
             Self::PauseTrackingFor(60) => &[ShellActionEffect::PauseTrackingFor(60)],
             Self::PauseTrackingFor(_) => &[],
             Self::PauseTrackingForever => &[ShellActionEffect::PauseTrackingForever],
+            Self::OpenDeleteHistory => &[
+                ShellActionEffect::RevealMainWindow,
+                ShellActionEffect::EmitMainWindowEvent(EVENT_OPEN_DELETE_HISTORY),
+            ],
             Self::Settings => &[
                 ShellActionEffect::RevealMainWindow,
                 ShellActionEffect::EmitMainWindowEvent(EVENT_OPEN_SETTINGS),
@@ -310,6 +319,19 @@ impl ShellActionTarget for TauriShellActionTarget<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_delete_history_only_reveals_the_window_and_opens_confirmation() {
+        let mut target = FakeTarget::default();
+        let id = tray_menu_id::OPEN_DELETE_HISTORY;
+        assert!(ShellAction::from_app_menu_id(id).is_none());
+        assert!(ShellAction::from_tray_menu_id(tray_menu_id::DELETE_HISTORY_SUBMENU).is_none());
+        dispatch_to_target(ShellAction::from_tray_menu_id(id).unwrap(), &mut target);
+        assert_eq!(target.effects, [
+            ShellActionEffect::RevealMainWindow,
+            ShellActionEffect::EmitMainWindowEvent(EVENT_OPEN_DELETE_HISTORY),
+        ]);
+    }
 
     #[test]
     fn only_a_windowless_update_check_falls_back_to_window_recovery() {

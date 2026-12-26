@@ -64,8 +64,10 @@ const { accessibilityClient, accountStatsPublisherMock, authState, billingMocks,
       getTopSites: vi.fn(),
       getAppIcons: vi.fn(),
       getClassificationRules: vi.fn(),
+      getExcludedApps: vi.fn().mockResolvedValue([]),
       saveClassificationRule: vi.fn(),
       deleteClassificationRule: vi.fn(),
+      deleteHistoryRange: vi.fn(),
       searchClassificationRuleCandidates: vi.fn(),
       applyClassificationRules: vi.fn(),
       start: vi.fn(),
@@ -188,6 +190,25 @@ describe("App settings sidebar", () => {
     leaderboardMocks.fetchGlobalLeaderboard.mockResolvedValue({ success: true, error: null, data: [] });
     leaderboardMocks.fetchOwnLeaderboardEntry.mockResolvedValue({ success: true, error: null, data: null });
     leaderboardMocks.optOutLeaderboard.mockResolvedValue({ success: true, error: null });
+  });
+
+  it("opens the existing deletion dialog from the native menu without deleting history", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    try {
+      const { unmount } = render(<App />);
+      await waitFor(() => expect(tauriEventHandlers.get("tray-open-delete-history")).toHaveLength(1));
+      act(() => tauriEventHandlers.get("tray-open-delete-history")?.forEach((handler) => handler({ payload: null })));
+      const dialog = await screen.findByRole("dialog", { name: "Delete history" });
+      expect(screen.getByRole("button", { name: /^History$/i }).getAttribute("aria-current")).toBe("page");
+      expect(trackerClient.deleteHistoryRange).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByText("Cancel"));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete history" })).toBeNull());
+      expect(trackerClient.deleteHistoryRange).not.toHaveBeenCalled();
+      unmount();
+      await waitFor(() => expect(tauriEventHandlers.get("tray-open-delete-history")).toHaveLength(0));
+    } finally {
+      Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+    }
   });
 
   it("shows Calendar and the Activity group by default", async () => {

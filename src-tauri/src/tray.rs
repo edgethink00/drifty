@@ -595,6 +595,17 @@ fn tray_menu_rows(plan: &TrayMenuPlan) -> Vec<MenuRow> {
             false,
             plan.pause_status.is_some(),
         ),
+        MenuRow::submenu(
+            tray_menu_id::DELETE_HISTORY_SUBMENU,
+            lang.pick("Delete Recent History", "최근 기록 삭제", "Eliminar historial reciente"),
+            true,
+            vec![MenuRow::item(
+                tray_menu_id::OPEN_DELETE_HISTORY,
+                lang.pick("Other Date Range…", "다른 기간…", "Otro período…"),
+                true,
+                true,
+            )],
+        ),
         MenuRow::separator("tracking-separator"),
         MenuRow::item(
             tray_menu_id::DRIFT_ALERTS_STATUS,
