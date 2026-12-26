@@ -2,8 +2,9 @@
 
 This is private composition with bounded_repair_inbox.commit. It accepts only
 one-to-one extensions of live fragments, preserving local project, labels and
-classification by updating the stable SQLite row ID. Absence, ambiguous
-splits, local-origin writes and unknown provenance require separate recovery.
+classification by updating the stable SQLite row ID. Own-origin delivery
+can acknowledge an exact match but never edits local rows. Missing fragments
+require proof that already-acknowledged cuts cover the entire interval.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from dataclasses import dataclass
 from app.storage import bounded_history_store as store
 from app.storage.bounded_repair_inbox import MAX_IDS, RepairDelivery
 from app.storage.bounded_sync_inbox import _cursor
-from app.storage.bounded_sync_reconciliation import Fragment, _uid
+from app.storage.bounded_sync_reconciliation import Fragment, _subtract, _uid, _windows
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,8 @@ class RepairRows:
     fragments: tuple[Fragment, ...]
     span_us: int
     samples: int
+    removed: tuple[Fragment, ...] = ()
+    projections: tuple[tuple[Fragment, Fragment], ...] = ()
 
 
 def decode_event(event: dict, cut_head: dict) -> tuple[RepairDelivery, RepairRows]:
@@ -35,34 +38,54 @@ def decode_event(event: dict, cut_head: dict) -> tuple[RepairDelivery, RepairRow
                              event['originDeviceId'], event['rootUid'], event['originRevision'],
                              tuple(event['retiredIds']), tuple(event['replacementIds'])).validated()
     if (_cursor(delivery.cut_head)[1] != cut_head['uid']
-        or not 0 < len(event['replacements']) <= MAX_IDS):
+        or len(event['replacements']) > MAX_IDS
+        or not isinstance(event.get('removedByCuts', []), list)
+        or len(event.get('removedByCuts', [])) > MAX_IDS
+        or not isinstance(event.get('projectedByCuts', []), list)
+        or len(event.get('projectedByCuts', [])) > MAX_IDS):
         raise ValueError(error)
     fragments = []
     density = None
-    for row in event['replacements']:
+    def decode_row(row):
+        nonlocal density
         common = (row['span_us'], row['sample_seconds'])
         if row['device_id'] != delivery.origin or (density is not None and common != density):
             raise ValueError(error)
         density = common
-        fragments.append(Fragment(row['segment_uid'], store.parse_iso_datetime(row['started_at']),
-                                  store.parse_iso_datetime(row['ended_at']), row['duration_seconds']))
-    return delivery, RepairRows(tuple(fragments), *density)
+        return Fragment(row['segment_uid'], store.parse_iso_datetime(row['started_at']),
+                        store.parse_iso_datetime(row['ended_at']), row['duration_seconds'])
+
+    def decode_missing(row):
+        return Fragment(row['uid'], store.parse_iso_datetime(row['start']), store.parse_iso_datetime(row['end']), 0)
+
+    fragments = tuple(decode_row(r) for r in event['replacements'])
+    removed = tuple(decode_missing(r) for r in event.get('removedByCuts', []))
+    projections = tuple((decode_missing(r), decode_row(r['row'])) for r in event.get('projectedByCuts', []))
+    span, samples = density or (1, 0)
+    return delivery, RepairRows(fragments, span, samples, removed, projections)
 
 
 def apply(conn: sqlite3.Connection, delivery: RepairDelivery, rows: RepairRows) -> set[str]:
     error = 'bounded_history_reconciliation_required'
     if not conn.in_transaction:
         raise ValueError(error)
+    original_refs = (*rows.fragments, *rows.removed, *(old for old, _ in rows.projections))
     if (type(rows.span_us) is not int or type(rows.samples) is not int or rows.span_us <= 0
         or not 0 <= rows.samples <= rows.span_us // 1_000_000
-        or set(delivery.replacements) != {row.uid for row in rows.fragments}
-        or len(rows.fragments) != len(delivery.replacements)):
-        # Omitted live refs may have been superseded by later cuts. Do not
-        # infer removals or move the repair cursor for that case here.
+        or set(delivery.replacements) != {row.uid for row in original_refs}
+        or len(original_refs) != len(delivery.replacements)):
         raise ValueError(error)
-    ordered = sorted(rows.fragments, key=lambda row: row.start)
-    if not ordered:
-        raise ValueError(error)
+    omitted = [(r, []) for r in rows.removed] + [(old, [(r.start,r.end)]) for old, r in rows.projections]
+    if omitted:
+        cuts = _windows((store._stored_timestamp(a), store._stored_timestamp(b)) for a,b in
+                        conn.execute('SELECT start_utc,end_utc FROM bounded_history_windows'))
+        for row, surviving in omitted:
+            if (row.start.utcoffset() is None or row.end.utcoffset() is None or row.end <= row.start
+                or row.uid != _uid(delivery.root, row.start, row.end)
+                or _subtract(row.start, row.end, cuts) != surviving or surviving == [(row.start,row.end)]
+                or conn.execute('SELECT 1 FROM activity_segments WHERE segment_uid=?', (row.uid,)).fetchone()):
+                raise ValueError(error)
+    ordered = sorted((*rows.fragments, *(current for _, current in rows.projections)), key=lambda row: row.start)
     for i, row in enumerate(ordered):
         if (row.start.utcoffset() is None or row.end.utcoffset() is None or row.end <= row.start
             or i > 0 and ordered[i - 1].end > row.start
@@ -76,6 +99,7 @@ def apply(conn: sqlite3.Connection, delivery: RepairDelivery, rows: RepairRows) 
                            (delivery.root,)).fetchall()
     if len(matches) != len(ordered):
         raise ValueError(error)
+    own_origin = conn.execute("SELECT value FROM tracker_meta WHERE key='sync_device_id'").fetchone()[0] == delivery.origin
     changes = []
     consumed = set()
     for replacement in ordered:
@@ -87,15 +111,22 @@ def apply(conn: sqlite3.Connection, delivery: RepairDelivery, rows: RepairRows) 
             raise ValueError(error)
         old = eligible[0]
         uid = old['segment_uid']
-        if (old['id'] in consumed or old['origin_device_id'] != delivery.origin
-            or (uid != replacement.uid and uid not in delivery.retired)):
+        if old['id'] in consumed:
+            raise ValueError(error)
+        if own_origin:
+            if (old['origin_device_id'] is not None or uid != replacement.uid or
+                (store._stored_timestamp(old['started_at']), store._stored_timestamp(old['ended_at']), old['duration_seconds'])
+                != (replacement.start, replacement.end, replacement.samples)):
+                raise ValueError(error)
+        elif old['origin_device_id'] != delivery.origin or (uid != replacement.uid and uid not in delivery.retired):
             raise ValueError(error)
         if (uid != replacement.uid and conn.execute('SELECT 1 FROM activity_segments WHERE segment_uid=?',
                                                    (replacement.uid,)).fetchone()
             or conn.execute('SELECT 1 FROM bounded_activity_retired WHERE segment_uid=?', (replacement.uid,)).fetchone()):
             raise ValueError(error)
         consumed.add(old['id'])
-        changes.append((old, replacement))
+        if not own_origin:
+            changes.append((old, replacement))
     # Reject retirements of an unrelated or local row even if they are no
     # longer part of this lineage (e.g. an independently changed local cache).
     for uid in delivery.retired:
@@ -109,4 +140,4 @@ def apply(conn: sqlite3.Connection, delivery: RepairDelivery, rows: RepairRows) 
         conn.execute('UPDATE bounded_activity_lineage SET span_us=?,sample_seconds=? WHERE segment_id=?',
                      (rows.span_us, rows.samples, old['id']))
     conn.executemany('INSERT OR IGNORE INTO bounded_activity_retired VALUES (?)', [(uid,) for uid in delivery.retired])
-    return {str(segment_id) for segment_id in consumed}
+    return {str(old['id']) for old, _ in changes}

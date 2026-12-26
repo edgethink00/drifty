@@ -2880,6 +2880,13 @@ class TrackerDatabase:
                     self.require_named_request_file()
                 return result
 
+    def _read_bounded_origin(self, scope: bounded_sync_inbox.Scope, root: str) -> dict | None:
+        with self.connect() as conn:
+            if not conn.in_transaction:
+                conn.execute('BEGIN')
+            bounded_sync_inbox._check(conn, scope)
+            return bounded_history_store.origin_geometry(conn, root)
+
     def _stage_bounded_repair(self, scope: bounded_sync_inbox.Scope, expected: str | None,
                               delivery: bounded_repair_inbox.RepairDelivery) -> None:
         with self.connect() as conn:
@@ -3486,7 +3493,8 @@ class TrackerDatabase:
     def set_sync_state(self, entries: dict[str, Any], *, _conn: sqlite3.Connection | None = None) -> int:
         written = 0
         with self._definition_connection(_conn) as conn:
-            if any(key in entries for key in ("sync_account_id", "sync_device_id", "sync_generation")):
+            scope_change = any(key in entries for key in ("sync_account_id", "sync_device_id", "sync_generation"))
+            if scope_change:
                 if not conn.in_transaction:
                     conn.execute("BEGIN IMMEDIATE")
                 sync_push_recovery.clear_on_scope_change(conn, entries)
@@ -3504,6 +3512,12 @@ class TrackerDatabase:
                         (key, str(value)),
                     )
                 written += 1
+            if scope_change:
+                scope = bounded_history_store._origin_scope(conn)
+                if scope is None:
+                    conn.execute('DELETE FROM bounded_local_origin_geometry')
+                else:
+                    conn.execute('DELETE FROM bounded_local_origin_geometry WHERE (account,device,generation)<>(?,?,?)', scope)
         return written
 
     @staticmethod

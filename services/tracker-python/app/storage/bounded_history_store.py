@@ -40,6 +40,13 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.execute("""CREATE TABLE IF NOT EXISTS bounded_activity_retired (
         segment_uid TEXT PRIMARY KEY NOT NULL
     ) WITHOUT ROWID""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS bounded_local_origin_geometry (
+        account TEXT NOT NULL, device TEXT NOT NULL, generation TEXT NOT NULL,
+        root_uid TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision > 0),
+        start_utc TEXT NOT NULL, span_us INTEGER NOT NULL CHECK(span_us > 0),
+        samples INTEGER NOT NULL CHECK(samples >= 0),
+        PRIMARY KEY (account,device,generation,root_uid)
+    ) WITHOUT ROWID""")
     conn.execute("""CREATE TABLE IF NOT EXISTS bounded_activity_lineage (
         segment_id INTEGER PRIMARY KEY REFERENCES activity_segments(id) ON DELETE CASCADE,
         root_uid TEXT NOT NULL,
@@ -240,6 +247,34 @@ _RETAINED_STATE = (
 )
 
 
+def _origin_scope(conn: sqlite3.Connection) -> tuple[str, str, str] | None:
+    meta = dict(conn.execute("SELECT key,value FROM tracker_meta WHERE key IN "
+                             "('sync_account_id','sync_device_id','sync_generation')"))
+    try:
+        account, device, generation = (meta[key] for key in ('sync_account_id','sync_device_id','sync_generation'))
+        if int(generation) <= 0:
+            return None
+        return canonical_request_uid(account), canonical_request_uid(device), generation
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
+def origin_geometry(conn: sqlite3.Connection, root: str) -> dict | None:
+    root = canonical_request_uid(root)
+    scope = _origin_scope(conn)
+    if scope is None:
+        return None
+    found = conn.execute('''SELECT revision,start_utc,span_us,samples FROM bounded_local_origin_geometry
+        WHERE account=? AND device=? AND generation=? AND root_uid=?''', (*scope, root)).fetchone()
+    if found is None or not conn.execute('''SELECT 1 FROM bounded_activity_lineage l
+        JOIN activity_segments s ON s.id=l.segment_id WHERE l.root_uid=? AND s.origin_device_id IS NULL
+          AND s.started_at=?''', (root, found[1])).fetchone():
+        return None
+    revision, first, span, samples = found
+    return {'rootUid': root, 'revision': revision, 'startedAt': first,
+            'effectiveEnd': _timestamp(_stored_timestamp(first)+timedelta(microseconds=span)), 'samples': samples}
+
+
 def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: datetime, end: datetime,
              *, collect_screen_links: bool = False) -> BoundedDeletionResult:
     """Caller owns BEGIN IMMEDIATE and recovery invalidation, even for no rows."""
@@ -261,6 +296,8 @@ def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: dat
             old = _screen_reference(conn, row)
             if old is not None:
                 old_screen_refs[row['id']] = old
+    origin_scope = _origin_scope(conn) if changes else None
+    roots_touched = set()
     for row, first, last, fragments in changes:
         parent = row['id']
         if row["youtube_video_id"] is not None:
@@ -269,10 +306,22 @@ def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: dat
         root_uid = lineage["root_uid"] if lineage else row["segment_uid"]
         samples = lineage["sample_seconds"] if lineage else row["duration_seconds"]
         span = lineage["span_us"] if lineage else _microseconds(max(last - first, timedelta(seconds=samples)))
+        roots_touched.add(root_uid)
+        # Keep only numeric source geometry for proven local writers. Anchor
+        # it at a surviving start, not an observation inside the deleted gap.
+        if (origin_scope is not None and row['origin_device_id'] is None and lineage is None
+            and fragments and fragments[0].started_at == first and row['sync_seq'] > 0):
+            conn.execute('''INSERT INTO bounded_local_origin_geometry VALUES (?,?,?,?,?,?,?,?)
+                ON CONFLICT(account,device,generation,root_uid) DO UPDATE SET revision=excluded.revision,
+                start_utc=excluded.start_utc,span_us=excluded.span_us,samples=excluded.samples
+                WHERE excluded.revision>revision''', (*origin_scope,root_uid,row['sync_seq'],_timestamp(first),span,samples))
         retained = []
         for fragment in fragments:
             left, right = _timestamp(fragment.started_at), _timestamp(fragment.ended_at)
             uid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"drifty:bounded-activity:v1:{root_uid}:{left}:{right}"))
+            # A later authenticated cut can restore a deterministic earlier
+            # geometry, just like the locked cloud cut. A pull never does this.
+            conn.execute('DELETE FROM bounded_activity_retired WHERE segment_uid=?', (uid,))
             duration = _microseconds(fragment.ended_at - fragment.started_at) * samples // span
             new_id = conn.execute(
                 f"INSERT INTO activity_segments (segment_uid, started_at, ended_at, duration_seconds, {_ACTIVITY_COLUMNS}) "
@@ -292,6 +341,13 @@ def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: dat
         conn.execute("INSERT INTO bounded_activity_retired VALUES (?)", (row["segment_uid"],))
         # The browser's import key remains (ON DELETE SET NULL) as a dedupe guard.
         conn.execute("DELETE FROM activity_segments WHERE id = ?", (parent,))
+    for root in roots_touched:
+        # Drop the provenance if no surviving local fragment is still anchored
+        # at this start (including when a later cut covers the original start).
+        conn.execute('''DELETE FROM bounded_local_origin_geometry WHERE root_uid=? AND NOT EXISTS (
+            SELECT 1 FROM bounded_activity_lineage l JOIN activity_segments s ON s.id=l.segment_id
+            WHERE l.root_uid=? AND s.origin_device_id IS NULL AND s.started_at=bounded_local_origin_geometry.start_utc)''',
+            (root,root))
     for video_id in video_ids:
         conn.execute("DELETE FROM youtube_video_metadata WHERE video_id = ? AND NOT EXISTS "
                      "(SELECT 1 FROM activity_segments WHERE youtube_video_id = ?)", (video_id, video_id))
