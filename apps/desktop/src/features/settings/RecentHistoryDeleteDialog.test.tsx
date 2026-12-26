@@ -58,6 +58,7 @@ describe("recent history confirmation", () => {
     render(<RecentHistoryDeleteDialog {...model} scope="synced" />);
     fireEvent.click(screen.getByRole("button", { name: /delete permanently/i }));
     expect(await screen.findByText(message, { exact: false })).toBeTruthy();
+    expect(screen.queryByText("This can't be undone.", { exact: false })).toBeNull();
     expect(screen.queryByRole("button", { name: /delete permanently/i })).toBeNull();
     expect(model.onRefresh).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByRole("button", { name: "Close" }).slice(-1)[0]);

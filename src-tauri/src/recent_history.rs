@@ -17,6 +17,7 @@ mod sync;
 /// What a confirmed deletion did. An error means the result is unknown.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(drifty_screen_context_excluded, allow(dead_code))]
 pub(crate) enum Outcome {
     Deleted,
     /// Nothing changed: exact deletion is not available here.
@@ -27,6 +28,7 @@ pub(crate) enum Outcome {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(drifty_screen_context_excluded, allow(dead_code))]
 pub(crate) enum Received {
     Changed,
     Unchanged,

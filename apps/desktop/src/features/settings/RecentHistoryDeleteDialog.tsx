@@ -31,6 +31,8 @@ export function RecentHistoryDeleteDialog({ window, scope, onConfirm, onRefresh,
   const deleteUnconfirmed = phase === "deleteUnconfirmed";
   const unavailable = phase === "unsupported" || (scope === "unavailable" && phase === "confirm");
   const canDelete = scope !== "unavailable" && (phase === "confirm" || phase === "deleting");
+  // Nothing was or will be deleted, so do not describe a deletion.
+  const refused = unavailable || phase === "deviceUnsupported";
   useModalDismiss(onClose, { disabled: busy });
   const overlay = useOverlayDismiss(onClose, { disabled: busy });
   useAnchoredDialog(dialog);
@@ -70,7 +72,7 @@ export function RecentHistoryDeleteDialog({ window, scope, onConfirm, onRefresh,
 
   return (
     <div className="auth-modal__overlay" {...overlay}>
-      <section ref={dialog} aria-labelledby="recent-history-title" aria-describedby="recent-history-range recent-history-effect"
+      <section ref={dialog} aria-labelledby="recent-history-title" aria-describedby={refused ? "recent-history-range" : "recent-history-range recent-history-effect"}
         aria-modal="true" aria-busy={busy} className="auth-modal modal-shell delete-history-modal" data-modal-variant="compact"
         role="dialog" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
         <ModalCloseButton label={t("settings.deleteHistory.close")} disabled={busy} onClick={onClose} />
@@ -78,14 +80,14 @@ export function RecentHistoryDeleteDialog({ window, scope, onConfirm, onRefresh,
           <div className="modal-head__copy">
             <h2 id="recent-history-title">{copy("Delete Recent History", "최근 기록 삭제", "Eliminar historial reciente")}</h2>
             <p id="recent-history-range">{formatRecentHistoryWindow(window, language)}</p>
-            <p id="recent-history-effect">
+            {!refused && <p id="recent-history-effect">
               {scope === "synced" && `${copy(
                 "This removes the selected time from this device and the cloud. Other devices apply it after syncing.",
                 "이 기기와 클라우드에서 선택한 시간대가 삭제됩니다. 다른 기기는 동기화한 뒤 적용됩니다.",
                 "Se elimina el intervalo de este dispositivo y de la nube. Los demás dispositivos lo aplicarán al sincronizarse.",
               )} `}
               {t("settings.deleteHistory.note")}
-            </p>
+            </p>}
           </div>
         </div>
         {unavailable && <p className="auth-modal__error" role="status">{copy(
