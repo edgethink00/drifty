@@ -10490,11 +10490,25 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setHistoryDeletionResult(null);
     setDeleteHistoryModalOpen(true);
   }, []);
+  const recentHistoryBusyRef = useRef(false);
+  const whileRecentHistoryBusy = async (work: () => Promise<void>) => {
+    recentHistoryBusyRef.current = true;
+    try { await work(); } finally { recentHistoryBusyRef.current = false; }
+  };
+  const dismissRecentHistorySelection = async (id: string) => {
+    await invoke("dismiss_recent_history_selection", { id });
+    setRecentHistorySelection((selection) => selection?.id === id ? null : selection);
+  };
   const openDeleteHistoryFromTrayRef = useRef(() => {});
   openDeleteHistoryFromTrayRef.current = () => {
-    if (shouldBlockLocalTrackerAccess || onboardingOpen || preparingFirstDay || deleteHistoryModalOpen || recentHistorySelection) return;
-    navigateToTab("history");
-    openDeleteHistory();
+    if (shouldBlockLocalTrackerAccess || onboardingOpen || preparingFirstDay || deleteHistoryModalOpen || recentHistoryBusyRef.current) return;
+    const open = () => {
+      navigateToTab("history");
+      openDeleteHistory();
+    };
+    // An unanswered confirmation left in a hidden window must not swallow this click.
+    if (recentHistorySelection) void dismissRecentHistorySelection(recentHistorySelection.id).then(open).catch(() => undefined);
+    else open();
   };
   useEffect(() => {
     if (!isTauriRuntime()) return undefined;
@@ -10538,14 +10552,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     if (!isTauriRuntime() || !canReadTrayHistorySelection) return;
     let disposed = false;
     let unlisten: (() => void) | null = null;
+    let latestRead = 0;
     const readSelection = () => {
+      const read = ++latestRead;
       void invoke<TraySelection | null>("recent_history_selection").then(async (selection) => {
         if (!selection || disposed) return;
         // Freeze the account/device/generation when the dialog opens. A stale
         // selection must not be retargeted when another account signs in.
         const account = recentHistoryQaAccountRef.current;
         const syncScope = account ? await readRecentHistoryQaScope(account).catch(() => null) : null;
-        if (!disposed) setRecentHistorySelection((current) => current ?? { ...selection, syncScope });
+        if (!disposed && read === latestRead) {
+          setRecentHistorySelection((current) => current?.id === selection.id ? current : { ...selection, syncScope });
+        }
       }).catch(() => undefined);
     };
     // Subscribe first, then read the pending selection: a newly created
@@ -13883,13 +13901,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           scope={!canReadTrayHistorySelection || deviceSyncAccountResetPending ? "unavailable"
             : recentHistorySelection.syncScope ? (recentHistoryQaAccount === recentHistorySelection.syncScope.account ? "synced" : "unavailable")
             : deviceSyncEnabled ? "unavailable" : "local"}
-          onConfirm={() => confirmRecentHistorySelection(recentHistorySelection)}
-          onRefresh={handleHistoryRangeDeleted}
-          onClose={() => {
-            void invoke("dismiss_recent_history_selection", { id: recentHistorySelection.id })
-              .then(() => setRecentHistorySelection((selection) => selection?.id === recentHistorySelection.id ? null : selection))
-              .catch(() => undefined);
-          }}
+          onConfirm={() => whileRecentHistoryBusy(() => confirmRecentHistorySelection(recentHistorySelection))}
+          onRefresh={() => whileRecentHistoryBusy(handleHistoryRangeDeleted)}
+          onClose={() => { void dismissRecentHistorySelection(recentHistorySelection.id).catch(() => undefined); }}
         />
       ) : null}</ModalPresence>
 

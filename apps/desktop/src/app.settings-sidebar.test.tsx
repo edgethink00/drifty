@@ -229,6 +229,51 @@ describe("App settings sidebar", () => {
     }
   });
 
+  it("lets the latest tray click replace an unanswered confirmation, but not a running delete", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    const emit = (name: string) => act(async () => { tauriEventHandlers.get(name)?.forEach((handler) => handler({ payload: null })); });
+    const ten = { id: "ten", start: "2026-05-20T13:05:00Z", end: "2026-05-20T13:15:00Z" };
+    const hour = { id: "hour", start: "2026-05-20T12:16:00Z", end: "2026-05-20T13:16:00Z" };
+    let pending: typeof ten | null = ten;
+    let finishDelete = () => {};
+    tauriInvoke.mockImplementation(async (name) => {
+      if (name === "recent_history_selection") return pending;
+      if (name === "confirm_recent_history_selection") return new Promise<null>((resolve) => { finishDelete = () => resolve(null); });
+      return null;
+    });
+    try {
+      render(<App />);
+      const range = async () => (await screen.findByRole("dialog", { name: "Delete Recent History" })).querySelector("#recent-history-range")?.textContent;
+      const tenRange = await range();
+      pending = hour;
+      await emit("tray-open-recent-history");
+      await waitFor(async () => expect(await range()).not.toBe(tenRange));
+
+      await emit("tray-open-delete-history");
+      const legacy = await screen.findByRole("dialog", { name: "Delete history" });
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete Recent History" })).toBeNull());
+      expect(tauriInvoke).toHaveBeenCalledWith("dismiss_recent_history_selection", { id: "hour" });
+      expect(tauriInvoke).not.toHaveBeenCalledWith("confirm_recent_history_selection", expect.anything());
+      pending = null;
+      fireEvent.click(within(legacy).getByText("Cancel"));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete history" })).toBeNull());
+
+      pending = ten;
+      await emit("tray-open-recent-history");
+      const running = await screen.findByRole("dialog", { name: "Delete Recent History" });
+      pending = null;
+      fireEvent.click(within(running).getByRole("button", { name: /delete permanently/i }));
+      await waitFor(() => expect(tauriInvoke).toHaveBeenCalledWith("confirm_recent_history_selection", { id: "ten" }));
+      await emit("tray-open-delete-history");
+      expect(screen.queryByRole("dialog", { name: "Delete history" })).toBeNull();
+      expect(screen.getByRole("dialog", { name: "Delete Recent History" })).toBeTruthy();
+      await act(async () => finishDelete());
+    } finally {
+      tauriInvoke.mockResolvedValue(null);
+      Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+    }
+  });
+
   it("shows Calendar and the Activity group by default", async () => {
     render(<App />);
 

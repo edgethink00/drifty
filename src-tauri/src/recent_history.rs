@@ -58,16 +58,23 @@ struct StateData {
     applying: bool,
 }
 
+impl StateData {
+    /// The latest tray click wins. An unanswered confirmation can sit in a
+    /// hidden window, and keeping it would show a range the user did not pick.
+    fn select(&mut self, selection: Selection) {
+        if !self.applying {
+            self.pending = Some(selection);
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct RecentHistory(Mutex<StateData>);
 
 pub(crate) fn open(app: &AppHandle, preset: Preset) {
     if let Some(state) = app.try_state::<RecentHistory>() {
         if let Ok(mut data) = state.0.lock() {
-            if !data.applying {
-                data.pending
-                    .get_or_insert_with(|| Selection::new(preset, Utc::now()));
-            }
+            data.select(Selection::new(preset, Utc::now()));
         }
     }
     crate::request_main_window(app);
@@ -203,5 +210,24 @@ mod tests {
         assert_eq!(hour.start.to_rfc3339(), "2026-12-25T23:03:14+00:00");
         assert_eq!(ten.end, hour.end);
         assert_ne!(ten.id, hour.id);
+    }
+
+    #[test]
+    fn latest_tray_click_replaces_an_unanswered_selection_but_not_a_running_delete() {
+        let click = "2026-12-26T00:03:14Z".parse::<DateTime<Utc>>().unwrap();
+        let mut data = StateData::default();
+        data.select(Selection::new(Preset::LastTenMinutes, click));
+        let hour = Selection::new(Preset::LastHour, click);
+        let hour_id = hour.id;
+        data.select(hour);
+        assert_eq!(
+            data.pending.as_ref().map(|pending| pending.id),
+            Some(hour_id)
+        );
+
+        data.applying = true;
+        data.pending = None;
+        data.select(Selection::new(Preset::LastTenMinutes, click));
+        assert!(data.pending.is_none());
     }
 }
