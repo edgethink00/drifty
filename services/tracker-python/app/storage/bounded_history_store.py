@@ -5,9 +5,10 @@ before exposing this operation. Never feed these bounds to a legacy tombstone.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 
 from app.storage.bounded_activity_delete import subtract_activity_window
@@ -20,6 +21,14 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         end_utc TEXT NOT NULL,
         PRIMARY KEY (start_utc, end_utc)
     ) WITHOUT ROWID""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS bounded_history_screen_receipts (
+        request_uid TEXT PRIMARY KEY NOT NULL,
+        start_utc TEXT NOT NULL,
+        end_utc TEXT NOT NULL,
+        pending_replacements TEXT
+    ) WITHOUT ROWID""")
+    conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS one_pending_bounded_history_screen_receipt
+        ON bounded_history_screen_receipts ((1)) WHERE pending_replacements IS NOT NULL""")
     conn.execute("""CREATE TABLE IF NOT EXISTS bounded_activity_retired (
         segment_uid TEXT PRIMARY KEY NOT NULL
     ) WITHOUT ROWID""")
@@ -127,6 +136,51 @@ class BoundedDeletionResult:
     # Screen evidence must be selected by timestamp, not these parent ids.
     # The mapping only supplies replacement bindings for surviving evidence.
     replacements: dict[int, tuple[FragmentBinding, ...]]
+
+
+def canonical_request_uid(value: str) -> str:
+    if not isinstance(value, str) or len(value) != 36:
+        raise ValueError("Invalid bounded history request UID")
+    parsed = uuid.UUID(value)
+    if not parsed.int or str(parsed) != value:
+        raise ValueError("Invalid bounded history request UID")
+    return value
+
+
+def committed_screen_receipt(conn: sqlite3.Connection, request_uid: str) -> BoundedDeletionResult | None:
+    row = conn.execute("SELECT * FROM bounded_history_screen_receipts WHERE request_uid = ?", (request_uid,)).fetchone()
+    if row is None:
+        return None
+    data = json.loads(row['pending_replacements']) if row['pending_replacements'] is not None else {}
+    return BoundedDeletionResult(row['start_utc'], row['end_utc'], {
+        int(parent): tuple(FragmentBinding(**fragment) for fragment in fragments)
+        for parent, fragments in data.items()
+    })
+
+
+def validate_screen_receipt_slot(conn: sqlite3.Connection, request_uid: str | None,
+                                 start: datetime, end: datetime) -> BoundedDeletionResult | None:
+    committed = committed_screen_receipt(conn, request_uid) if request_uid is not None else None
+    if committed is not None:
+        if (committed.start_utc, committed.end_utc) != (_timestamp(start), _timestamp(end)):
+            raise ValueError("Bounded history request changed its window")
+        return committed
+    if conn.execute("SELECT 1 FROM bounded_history_screen_receipts WHERE pending_replacements IS NOT NULL").fetchone():
+        raise ValueError("Bounded history screen recovery is pending")
+    return None
+
+
+def stage_screen_receipt(conn: sqlite3.Connection, request_uid: str, result: BoundedDeletionResult) -> None:
+    payload = json.dumps({parent: [asdict(fragment) for fragment in fragments]
+                          for parent, fragments in result.replacements.items()}, separators=(',', ':'))
+    conn.execute("INSERT INTO bounded_history_screen_receipts VALUES (?, ?, ?, ?)",
+                 (request_uid, result.start_utc, result.end_utc, payload))
+
+
+def acknowledge_screen_receipt(conn: sqlite3.Connection, request_uid: str) -> bool:
+    # Keep the immutable UUID/range, but no longer keep obsolete binding IDs.
+    return conn.execute("UPDATE bounded_history_screen_receipts SET pending_replacements = NULL "
+                        "WHERE request_uid = ?", (request_uid,)).rowcount == 1
 
 
 # Deliberately enumerate copyable columns rather than inheriting future derived

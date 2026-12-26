@@ -201,6 +201,25 @@ class BoundedHistoryStorageTests(unittest.TestCase):
         with peer.connect() as conn:
             self.assertEqual([tuple(row) for row in conn.execute(sql)], source_fragments)
 
+    def test_screen_receipt_survives_reopen_and_binds_retry_to_first_target(self):
+        parent = self.row(-10, 610, 620)
+        uid = 'f26d8c10-cb09-4c98-a3e3-3744216aab1e'
+        other = 'f26d8c10-cb09-4c98-a3e3-3744216aab1f'
+        result = self.db._cut_bounded_history_local(self.stamp(0), self.stamp(600), request_uid=uid)
+        self.assertEqual(len(result.replacements[parent]), 2)
+        self.db.close()
+        reopened = TrackerDatabase(self.path, perform_maintenance=False)
+        self.addCleanup(reopened.close)
+        self.assertEqual(reopened._cut_bounded_history_local(self.stamp(0), self.stamp(600), request_uid=uid), result)
+        with self.assertRaisesRegex(ValueError, 'changed its window'):
+            reopened._cut_bounded_history_local(self.stamp(1), self.stamp(601), request_uid=uid)
+        with self.assertRaisesRegex(ValueError, 'recovery is pending'):
+            reopened._cut_bounded_history_local(self.stamp(1), self.stamp(601), request_uid=other)
+        self.assertFalse(reopened._ack_bounded_history_screens(other))
+        self.assertTrue(reopened._ack_bounded_history_screens(uid))
+        reopened._cut_bounded_history_local(self.stamp(1), self.stamp(601), request_uid=other)
+        self.assertEqual(reopened._cut_bounded_history_local(self.stamp(0), self.stamp(600), request_uid=uid).replacements, {})
+
     def test_invalid_window_has_no_effect(self):
         self.row(30, 45, 15)
         for start, end in ((self.stamp(.5), self.stamp(600.5)), (self.stamp(0)[:-6], self.stamp(600)),

@@ -2831,15 +2831,21 @@ class TrackerDatabase:
                 batch,
             )
 
-    def _cut_bounded_history_local(self, start: str, end: str) -> bounded_history_store.BoundedDeletionResult:
+    def _cut_bounded_history_local(self, start: str, end: str, *, request_uid: str | None = None
+                                   ) -> bounded_history_store.BoundedDeletionResult:
         """Storage transaction only; never call from a legacy command or sync path."""
         lower, upper = bounded_history_store.validate_window(start, end)
+        if request_uid is not None:
+            request_uid = bounded_history_store.canonical_request_uid(request_uid)
         with permanent_deletion_guard(
             self.db_path, self.connect(), on_backup_error=self._record_post_delete_backup_error,
         ) as invalidate_recovery_copies:
             with self.connect() as conn:
                 if not conn.in_transaction:
                     conn.execute("BEGIN IMMEDIATE")
+                committed = bounded_history_store.validate_screen_receipt_slot(conn, request_uid, lower, upper)
+                if committed is not None:
+                    return committed
                 # SQLite rounds fractions to milliseconds and uses floating-point
                 # Julian days. Pad the index probe, then select exactly in Python.
                 # The day-level external totals live in their own table.
@@ -2854,7 +2860,26 @@ class TrackerDatabase:
                 # Derived windows/cache reference the old row ids and durations.
                 # Keep direct per-activity decisions on the surviving fragments.
                 self._delete_project_windows_for_segment_ids(conn, {str(key) for key in result.replacements})
+                if request_uid is not None:
+                    bounded_history_store.stage_screen_receipt(conn, request_uid, result)
                 return result
+
+    def _ack_bounded_history_screens(self, request_uid: str) -> bool:
+        """Native-only completion after all screen profiles have committed."""
+        request_uid = bounded_history_store.canonical_request_uid(request_uid)
+        with permanent_deletion_guard(
+            self.db_path, self.connect(), on_backup_error=self._record_post_delete_backup_error,
+        ) as invalidate_recovery_copies:
+            with self.connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute("SELECT pending_replacements FROM bounded_history_screen_receipts "
+                                   "WHERE request_uid = ?", (request_uid,)).fetchone()
+                if row is None:
+                    return False
+                if row[0] is None:
+                    return True
+                invalidate_recovery_copies()
+                return bounded_history_store.acknowledge_screen_receipt(conn, request_uid)
 
     def delete_activity_segments(
         self,
