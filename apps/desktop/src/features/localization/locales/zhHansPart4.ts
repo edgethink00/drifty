@@ -178,6 +178,7 @@ export const SIMPLIFIED_CHINESE_PART_4 = {
   "dashboard.today.noActivityDetail": "记录当天活动后，此处将显示明细。",
   "dashboard.today.category": "类别",
   "dashboard.today.categories": "类别",
+  "dashboard.today.legendOthers": "其他 {{count}} 项",
   "dashboard.today.productivity": "生产力",
   "dashboard.today.projects": "项目",
   "dashboard.today.project": "项目",

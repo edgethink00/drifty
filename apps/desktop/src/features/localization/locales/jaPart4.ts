@@ -178,6 +178,7 @@ export const JAPANESE_PART_4 = {
   "dashboard.today.noActivityDetail": "この日のアクティビティが記録されると、内訳が表示されます。",
   "dashboard.today.category": "カテゴリ",
   "dashboard.today.categories": "カテゴリ",
+  "dashboard.today.legendOthers": "その他{{count}}件",
   "dashboard.today.productivity": "生産性",
   "dashboard.today.projects": "プロジェクト",
   "dashboard.today.project": "プロジェクト",

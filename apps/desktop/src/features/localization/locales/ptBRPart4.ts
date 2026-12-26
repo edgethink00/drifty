@@ -178,6 +178,7 @@ export const BRAZILIAN_PORTUGUESE_PART_4 = {
   "dashboard.today.noActivityDetail": "Este detalhamento será preenchido quando houver atividades registradas neste dia.",
   "dashboard.today.category": "Categoria",
   "dashboard.today.categories": "Categorias",
+  "dashboard.today.legendOthers": "Outros {{count}}",
   "dashboard.today.productivity": "Produtividade",
   "dashboard.today.projects": "Projetos",
   "dashboard.today.project": "Projeto",
