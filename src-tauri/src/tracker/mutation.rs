@@ -7,6 +7,15 @@ use drifty_screen_context_core::store::ActivityDeletionEffects;
 use serde_json::{json, Value};
 
 #[cfg(not(drifty_screen_context_excluded))]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BoundedDeliveryScope {
+    pub(crate) account: uuid::Uuid,
+    pub(crate) device: uuid::Uuid,
+    pub(crate) generation: u64,
+}
+
+#[cfg(not(drifty_screen_context_excluded))]
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct BoundedScreenReceipt {
@@ -82,12 +91,12 @@ impl TrackerController {
     #[allow(dead_code)]
     pub(crate) fn bounded_screen_recovery(
         &self, app: &AppHandle, operation: BoundedScreenOperation,
-        request_uid: uuid::Uuid, start_ms: i64, end_ms: i64,
+        request_uid: uuid::Uuid, start_ms: i64, end_ms: i64, delivery_scope: Option<&BoundedDeliveryScope>,
     ) -> Result<BoundedScreenReceipt, TrackerError> {
         let invalid = || TrackerError::CommandFailed("invalid_bounded_screen_recovery_request".into());
         let start = chrono::DateTime::from_timestamp_millis(start_ms).ok_or_else(invalid)?;
         let end = chrono::DateTime::from_timestamp_millis(end_ms).ok_or_else(invalid)?;
-        let raw = self.invoke_raw_with_deletion_effects(app, "bounded_screen_recovery", json!({
+        let mut payload = json!({
             "operation": match operation {
                 BoundedScreenOperation::Prepare => "prepare",
                 BoundedScreenOperation::Inspect => "inspect",
@@ -98,8 +107,21 @@ impl TrackerController {
             "requestUid": request_uid,
             "start": start.to_rfc3339(),
             "end": end.to_rfc3339(),
-        }), true)?;
+        });
+        if let Some(scope) = delivery_scope {
+            payload["deliveryScope"] = json!(scope);
+        }
+        let raw = self.invoke_raw_with_deletion_effects(app, "bounded_screen_recovery", payload, true)?;
         parse_bounded_screen_receipt(&raw)
+    }
+
+    // Private native transport; never route renderer-supplied arbitrary
+    // fragments through an ordinary tracker invoke.
+    #[allow(dead_code)]
+    pub(crate) fn bounded_sync_checkpoint(&self, app: &AppHandle, payload: Value) -> Result<Value, TrackerError> {
+        let raw = self.invoke_raw_with_deletion_effects(app, "bounded_sync_checkpoint", payload, true)?;
+        super::parse_envelope(&raw)
+            .map_err(|_| TrackerError::CommandFailed("bounded_sync_checkpoint_unavailable".into()))
     }
 
     fn invoke_activity_deletion(

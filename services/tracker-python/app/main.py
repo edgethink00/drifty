@@ -3288,31 +3288,77 @@ def _bounded_screen_recovery(payload: dict):
     """Internal pipe only. No renderer command and no arbitrary DB path."""
     from app.storage.bounded_history_store import canonical_request_uid, validate_window
 
-    if not isinstance(payload, dict) or set(payload) != {'operation', 'requestUid', 'start', 'end'}:
+    fields = {'operation', 'requestUid', 'start', 'end'}
+    if not isinstance(payload, dict) or set(payload) not in (fields, fields | {'deliveryScope'}):
         raise ValueError('invalid_bounded_screen_recovery_request')
     uid = canonical_request_uid(payload['requestUid'])
     lower, upper = validate_window(payload['start'], payload['end'])
     operation = payload['operation']
     if operation not in ('prepare', 'inspect', 'cancel', 'commit', 'acknowledge'):
         raise ValueError('invalid_bounded_screen_recovery_request')
+    from app.storage.bounded_sync_inbox import Scope
+    scope = Scope(**payload['deliveryScope']) if 'deliveryScope' in payload else None
+    if scope is not None and operation == 'cancel':
+        raise ValueError('cannot_cancel_accepted_bounded_sync_cut')
     db = database()
     if operation in ('prepare', 'cancel'):
-        db._transition_native_cut(uid, lower, upper, operation)
+        db._transition_native_cut(uid, lower, upper, operation, delivery_scope=scope)
     elif operation == 'commit':
         with db._durable_native_cut():
-            db._cut_bounded_history_local(payload['start'], payload['end'], request_uid=uid, require_prepared=True)
+            db._cut_bounded_history_local(lower.isoformat(), upper.isoformat(), request_uid=uid,
+                                         require_prepared=True, delivery_scope=scope)
     elif operation == 'acknowledge':
         with db._durable_native_cut():
-            result = db._inspect_bounded_history_screens(uid, lower, upper)
-            if result['state'] in ('committed', 'acknowledged') and not db._ack_bounded_history_screens(uid):
+            result = db._inspect_bounded_history_screens(uid, lower, upper, delivery_scope=scope)
+            if result['state'] in ('committed', 'acknowledged') and not db._ack_bounded_history_screens(
+                uid, delivery_scope=scope, bounds=(lower, upper),
+            ):
                 raise ValueError('bounded_screen_recovery_receipt_changed')
-    result = db._inspect_bounded_history_screens(uid, lower, upper)
+    result = db._inspect_bounded_history_screens(uid, lower, upper, delivery_scope=scope)
+    return response(True, data=result)
+
+
+def _bounded_sync_checkpoint(payload: dict):
+    """Private tracker messages from the trusted native sync coordinator."""
+    from app.storage import bounded_repair_apply, bounded_repair_inbox, bounded_sync_inbox
+
+    operation = payload['operation']
+    scope = bounded_sync_inbox.Scope(**payload['scope'])
+    db = database()
+    db.require_named_request_file()
+    if operation in ('stage-repair', 'commit-repair'):
+        delivery, rows = bounded_repair_apply.decode_event(payload['event'], payload['cutHead'])
+        if operation == 'stage-repair':
+            db._stage_bounded_repair(scope, payload['expected'], delivery)
+            return response(True, data={})
+        return response(True, data={'cursor': db._commit_bounded_repair(scope, delivery, rows)})
+    if operation == 'read-origin':
+        return response(True, data={'origin': db._read_bounded_origin(scope, payload['rootUid'])})
+    with db.connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if operation == 'load':
+            cut_cursor, _ = bounded_sync_inbox.load(conn, scope)
+            repair_cursor, _ = bounded_repair_inbox.load(conn, scope)
+            result = {'cutCursor': cut_cursor, 'repairCursor': repair_cursor}
+        elif operation == 'stage-cut':
+            cut = bounded_sync_inbox.Delivery(**payload['delivery'])
+            bounded_sync_inbox.stage(conn, scope, payload['expected'], cut)
+            result = {'receiptUid': bounded_sync_inbox.receipt_uid(scope, cut.uid)}
+        elif operation == 'finish-cut':
+            result = {'cursor': bounded_sync_inbox.finish(conn, scope, payload['uid'])}
+        else:
+            raise ValueError('invalid_bounded_sync_checkpoint_request')
+        db.require_named_request_file()
     return response(True, data=result)
 
 
 def _dispatch(request: dict):
     command = request["command"]
     payload = request.get("payload", {})
+    if command == 'bounded_sync_checkpoint':
+        if request.get('screenContextDeletionEffects') is not True:
+            raise ValueError('invalid_bounded_sync_checkpoint_request')
+        return _bounded_sync_checkpoint(payload)
     if command == 'bounded_screen_recovery':
         if request.get('screenContextDeletionEffects') is not True:
             raise ValueError('invalid_bounded_screen_recovery_request')

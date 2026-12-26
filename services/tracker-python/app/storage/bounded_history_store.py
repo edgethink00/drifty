@@ -35,6 +35,10 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         end_utc TEXT NOT NULL,
         state TEXT NOT NULL CHECK(state IN ('prepared', 'cancelled', 'committed'))
     ) WITHOUT ROWID""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS bounded_native_sync_intents (
+        request_uid TEXT PRIMARY KEY NOT NULL REFERENCES bounded_native_cut_intents ON DELETE CASCADE,
+        account TEXT NOT NULL, device TEXT NOT NULL, generation INTEGER NOT NULL
+    ) WITHOUT ROWID""")
     conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS one_pending_bounded_history_screen_receipt
         ON bounded_history_screen_receipts ((1)) WHERE pending_replacements IS NOT NULL""")
     conn.execute("""CREATE TABLE IF NOT EXISTS bounded_activity_retired (

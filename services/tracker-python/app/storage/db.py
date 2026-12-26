@@ -2851,8 +2851,10 @@ class TrackerDatabase:
                     if (pending is None or (start, end) != (pending.start, pending.end)
                         or request_uid != bounded_sync_inbox.receipt_uid(delivery_scope, pending.uid)):
                         raise ValueError("Bounded sync delivery changed before local commit")
-                if require_prepared and bounded_history_store.native_intent_state(conn, request_uid, lower, upper) != 'prepared':
-                    raise ValueError('Bounded history request is not prepared')
+                if require_prepared:
+                    self._require_cut_delivery(conn, request_uid, lower, upper, delivery_scope)
+                    if bounded_history_store.native_intent_state(conn, request_uid, lower, upper) != 'prepared':
+                        raise ValueError('Bounded history request is not prepared')
                 committed = bounded_history_store.validate_screen_receipt_slot(conn, request_uid, lower, upper)
                 if committed is not None:
                     if require_prepared:
@@ -2925,25 +2927,48 @@ class TrackerDatabase:
                 conn.rollback()
             conn.execute(f'PRAGMA synchronous = {old_sync}')
 
-    def _transition_native_cut(self, uid: str, lower: datetime, upper: datetime, operation: str) -> None:
+    @staticmethod
+    def _require_cut_delivery(conn, uid, lower, upper, scope, *, creating=False):
+        link = conn.execute('SELECT account,device,generation FROM bounded_native_sync_intents WHERE request_uid=?',
+                            (uid,)).fetchone()
+        if scope is None:
+            if link is not None:
+                raise ValueError('Bounded sync delivery requires its original scope')
+            return
+        _, pending = bounded_sync_inbox.load(conn, scope)
+        if (pending is None or uid != bounded_sync_inbox.receipt_uid(scope, pending.uid)
+            or (lower.isoformat(), upper.isoformat()) != (pending.start, pending.end)
+            or (link is None and not creating)
+            or (link is not None and tuple(link) != (scope.account, scope.device, scope.generation))):
+            raise ValueError('Bounded sync delivery changed')
+
+    def _transition_native_cut(self, uid: str, lower: datetime, upper: datetime, operation: str, *,
+                               delivery_scope: bounded_sync_inbox.Scope | None = None) -> None:
         with self._durable_native_cut() as conn, conn:
             conn.execute('BEGIN IMMEDIATE')
             state = bounded_history_store.native_intent_state(conn, uid, lower, upper)
-            if operation == 'prepare' and state == 'absent':
+            creating = operation == 'prepare' and state == 'absent'
+            self._require_cut_delivery(conn, uid, lower, upper, delivery_scope, creating=creating)
+            if creating:
                 conn.execute("INSERT INTO bounded_native_cut_intents VALUES (?,?,?,'prepared')",
                              (uid, bounded_history_store._timestamp(lower), bounded_history_store._timestamp(upper)))
+                if delivery_scope is not None:
+                    conn.execute('INSERT INTO bounded_native_sync_intents VALUES (?,?,?,?)',
+                                 (uid, delivery_scope.account, delivery_scope.device, delivery_scope.generation))
             elif operation == 'cancel' and state == 'prepared':
                 # Serialize with the actual cut. If the old process committed,
                 # a racing cancellation cannot change its receipt or authority.
                 conn.execute("UPDATE bounded_native_cut_intents SET state='cancelled' WHERE request_uid=?", (uid,))
             self.require_named_request_file()
 
-    def _inspect_bounded_history_screens(self, request_uid: str, lower: datetime, upper: datetime) -> dict:
+    def _inspect_bounded_history_screens(self, request_uid: str, lower: datetime, upper: datetime, *,
+                                         delivery_scope: bounded_sync_inbox.Scope | None = None) -> dict:
         """A reply lost after commit can be resolved without running the cut again."""
         self.require_named_request_file()
         with self.connect() as conn:
             if not conn.in_transaction:
                 conn.execute("BEGIN")
+            self._require_cut_delivery(conn, request_uid, lower, upper, delivery_scope)
             row = conn.execute("SELECT pending_replacements FROM bounded_history_screen_receipts "
                                "WHERE request_uid = ?", (request_uid,)).fetchone()
             state = bounded_history_store.native_intent_state(conn, request_uid, lower, upper)
@@ -2958,7 +2983,8 @@ class TrackerDatabase:
                 return {"state": "acknowledged", "links": []}
             return {"state": "committed", "links": receipt.screen_links}
 
-    def _ack_bounded_history_screens(self, request_uid: str) -> bool:
+    def _ack_bounded_history_screens(self, request_uid: str, *, delivery_scope: bounded_sync_inbox.Scope | None = None,
+                                     bounds: tuple[datetime, datetime] | None = None) -> bool:
         """Native-only completion after all screen profiles have committed."""
         request_uid = bounded_history_store.canonical_request_uid(request_uid)
         with permanent_deletion_guard(
@@ -2966,6 +2992,9 @@ class TrackerDatabase:
         ) as invalidate_recovery_copies:
             with self.connect() as conn:
                 conn.execute("BEGIN IMMEDIATE")
+                if delivery_scope is not None and bounds is None:
+                    raise ValueError('Missing bounded sync delivery bounds')
+                self._require_cut_delivery(conn, request_uid, *(bounds or (None, None)), delivery_scope)
                 row = conn.execute("SELECT pending_replacements FROM bounded_history_screen_receipts "
                                    "WHERE request_uid = ?", (request_uid,)).fetchone()
                 if row is None:

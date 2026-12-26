@@ -12,6 +12,19 @@ import {
   type DeviceSyncEngineDeps,
 } from "./deviceSyncEngine";
 
+describe("runSyncCycle isolated bounded checkpoint", () => {
+  it("never reads the ordinary outbox if the exact deletion receiver is unresolved", async () => {
+    const { tracker } = makeTracker({ snapshot: emptySnapshot({ [SYNC_ACCOUNT_ID_KEY]: "owner",
+      [SYNC_DEVICE_ID_KEY]: "registered", [SYNC_GENERATION_KEY]: "2" }), outboxPages: [] });
+    const readOutbox = vi.spyOn(tracker, "getSyncOutbox");
+    const receiveBoundedHistoryQa = vi.fn(async () => false);
+    await expect(runSyncCycle({ tracker, pushBatch: vi.fn(), syncAccountId: "owner", receiveBoundedHistoryQa }, "manual"))
+      .rejects.toThrow("pending changes");
+    expect(receiveBoundedHistoryQa).toHaveBeenCalledWith({ account: "owner", device: "registered", generation: 2 });
+    expect(readOutbox).not.toHaveBeenCalled();
+  });
+});
+
 describe("runSyncCycle exclusion account boundary", () => {
   it("rejects a stale account before touching exclusions", async () => {
     const { tracker } = makeTracker({

@@ -4,6 +4,7 @@ import { supabase } from "../../lib/supabase/client";
 import { readCloudDevicePayload } from "../cloud-devices/cloudDeviceIdentity";
 import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import type { SyncDevicesResponse, SyncPurgeResponse, SyncPushResponse, SyncResumeResponse } from "./deviceSyncTypes";
+import type { BoundedPageRequest, BoundedScope } from "./boundedHistoryQaReceive";
 
 const SYNC_EDGE_FUNCTION = "sync-activity";
 // Initial-backfill batches can be a few hundred KB; native HTTP (not WebView
@@ -40,7 +41,7 @@ export class DeviceSyncHttpError extends Error {
 
 async function postSyncAction<TResponse>(
   action: "push" | "pull" | "purge" | "devices" | "resume" | "phone-range" | "remote-status" | "remote-poll" | "remote-consume" | "remote-dismiss"
-    | "focus-get" | "focus-put" | "focus-ack",
+    | "focus-get" | "focus-put" | "focus-ack" | BoundedPageRequest,
   expectedAccountId: string,
   extra: Record<string, unknown> = {},
 ): Promise<TResponse> {
@@ -99,6 +100,17 @@ async function postSyncAction<TResponse>(
     throw new DeviceSyncHttpError(response.status, message, lockedReason, code, syncGeneration);
   }
   return parsed as TResponse;
+}
+
+export async function fetchBoundedHistoryQaPage(action: BoundedPageRequest, scope: BoundedScope, cursor: string | null): Promise<unknown> {
+  if (!import.meta.env.DEV || import.meta.env.VITE_DRIFTY_BOUNDED_HISTORY_QA_V1 !== "isolated") {
+    throw new Error("Bounded history QA is not enabled");
+  }
+  const url = new URL(String(import.meta.env.VITE_SUPABASE_URL ?? ""));
+  if (!["localhost", "127.0.0.1"].includes(url.hostname) || url.username || url.password) {
+    throw new Error("Bounded history QA requires an isolated local origin");
+  }
+  return postSyncAction(action, scope.account, { cursor, limit: 1, syncGeneration: scope.generation });
 }
 
 export async function pushSyncBatch(

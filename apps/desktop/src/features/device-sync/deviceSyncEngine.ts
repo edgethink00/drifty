@@ -1,5 +1,6 @@
 import type { SyncOutboxPage, SyncDeletionRecord, SyncedSegmentInput, SyncOutboxSegment, TrackerApi } from "@drifty/domain";
 import type { DeviceSyncCycleReason, DeviceSyncStatus, SyncPushResponse } from "./deviceSyncTypes";
+import type { BoundedScope } from "./boundedHistoryQaReceive";
 
 // Durable cursors live in tracker_meta so they survive reinstalls of the web
 // layer and stay next to the data they index.
@@ -68,6 +69,8 @@ export type DeviceSyncEngineDeps = {
   readonly syncCategoryDefinitions?: (accountId: string) => Promise<void>;
   /** Projects and app & site rules for the account, best effort like the category definitions. */
   readonly syncProjectRuleDefinitions?: (accountId: string) => Promise<void>;
+  /** Unset in shipping sync. An isolated host can install a native QA receiver. */
+  readonly receiveBoundedHistoryQa?: (scope: BoundedScope) => Promise<boolean>;
 };
 
 function defaultSleep(ms: number): Promise<void> {
@@ -407,6 +410,18 @@ export async function runSyncCycle(
       console.warn("project and rule sync skipped", error);
     }
     assertSyncAccount(await deps.tracker.getSyncState(), deps);
+  }
+  if (deps.receiveBoundedHistoryQa) {
+    const before = await deps.tracker.getSyncState();
+    assertSyncAccount(before, deps);
+    const account = deps.syncAccountId;
+    const device = before.state[SYNC_DEVICE_ID_KEY];
+    const generation = parseSyncGeneration(before.state[SYNC_GENERATION_KEY]);
+    if (!account || !device || generation === null) throw new Error("Bounded sync requires a registered current scope");
+    if (!await deps.receiveBoundedHistoryQa({ account, device, generation })) throw new Error("Bounded sync still has pending changes");
+    const after = await deps.tracker.getSyncState();
+    assertSyncAccount(after, deps, generation);
+    if (after.state[SYNC_DEVICE_ID_KEY] !== device) throw new Error("Bounded sync device changed");
   }
   const pushStatus = await runSyncPushCycle(deps, reason);
   const pull = options.skipPull ? await skippedPull(deps) : await runSyncPullCycle(deps);

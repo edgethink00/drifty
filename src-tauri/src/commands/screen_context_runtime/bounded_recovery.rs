@@ -4,7 +4,9 @@
 use super::NativeProfileKeys;
 use super::{RuntimeState, ScreenContextRuntime, UNAVAILABLE};
 use crate::tracker::{
-    mutation::{BoundedScreenOperation, BoundedScreenReceipt, BoundedScreenState},
+    mutation::{
+        BoundedDeliveryScope, BoundedScreenOperation, BoundedScreenReceipt, BoundedScreenState,
+    },
     TrackerController,
 };
 use drifty_screen_context_core::store::InactiveProfileMaintenance;
@@ -28,11 +30,18 @@ pub(super) struct Intent {
     request_uid: Uuid,
     start_ms: i64,
     end_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    delivery_scope: Option<BoundedDeliveryScope>,
 }
 
 impl Intent {
     fn valid(&self) -> bool {
         !self.request_uid.is_nil()
+            && self.delivery_scope.as_ref().is_none_or(|s| {
+                !s.account.is_nil()
+                    && !s.device.is_nil()
+                    && (1..=i64::MAX as u64).contains(&s.generation)
+            })
             && self.start_ms >= 0
             && self.end_ms <= MAX_UNIX_MS
             && self.start_ms % 1000 == 0
@@ -173,6 +182,31 @@ impl ScreenContextRuntime {
                 request_uid: uid,
                 start_ms,
                 end_ms,
+                delivery_scope: None,
+            }),
+        )
+    }
+
+    /// Same native cleanup, but with a durable account/device/generation
+    /// scoped cloud receipt. Only called after a trusted page is staged.
+    #[allow(dead_code)]
+    pub(crate) fn apply_bounded_sync_cut(
+        &self,
+        app: &AppHandle,
+        scope: BoundedDeliveryScope,
+        receipt_uid: Uuid,
+        start_ms: i64,
+        end_ms: i64,
+    ) -> Result<(), String> {
+        let mut state = self.state.lock().map_err(|_| UNAVAILABLE.to_owned())?;
+        self.run_bounded_history(
+            app,
+            &mut state,
+            Some(Intent {
+                request_uid: receipt_uid,
+                start_ms,
+                end_ms,
+                delivery_scope: Some(scope),
             }),
         )
     }
@@ -188,14 +222,19 @@ impl ScreenContextRuntime {
         if !was_pending && new.is_none() {
             return Ok(());
         }
-        if was_pending && new.is_some() {
-            return Err(PENDING.to_owned());
-        }
-        let starting = new.is_some();
-        let intent = match new {
-            Some(intent) if intent.valid() => intent,
-            Some(_) => return Err(UNAVAILABLE.to_owned()),
-            None => Intent::read(&path).map_err(|_| PENDING.to_owned())?,
+        let starting = new.is_some() && !was_pending;
+        let intent = if was_pending {
+            let pending = Intent::read(&path).map_err(|_| PENDING.to_owned())?;
+            if new
+                .as_ref()
+                .is_some_and(|intent| intent != &pending || intent.delivery_scope.is_none())
+            {
+                return Err(PENDING.to_owned());
+            }
+            pending
+        } else {
+            new.filter(|intent| intent.valid())
+                .ok_or_else(|| UNAVAILABLE.to_owned())?
         };
         self.forget_visibility_now();
         self.invalidate_now();
@@ -214,10 +253,19 @@ impl ScreenContextRuntime {
                     intent.request_uid,
                     intent.start_ms,
                     intent.end_ms,
+                    intent.delivery_scope.as_ref(),
                 )
                 .map_err(|_| PENDING.to_owned())
         };
         let receipt = if starting {
+            let prepared = request(BoundedScreenOperation::Prepare)?;
+            if intent.delivery_scope.is_some() && prepared.state == BoundedScreenState::Acknowledged
+            {
+                return Ok(());
+            }
+            if prepared.state != BoundedScreenState::Prepared {
+                return Err(PENDING.to_owned());
+            }
             super::memory::deletions::preflight_bounded(app)?;
             super::memory::bounded_memory_cleanup(
                 self,
@@ -225,9 +273,6 @@ impl ScreenContextRuntime {
                 (intent.start_ms, intent.end_ms),
                 false,
             )?;
-            if request(BoundedScreenOperation::Prepare)?.state != BoundedScreenState::Prepared {
-                return Err(PENDING.to_owned());
-            }
             intent.persist(&path).map_err(|_| PENDING.to_owned())?;
             let committed = request(BoundedScreenOperation::Commit)?;
             if committed.state != BoundedScreenState::Committed {
@@ -237,7 +282,13 @@ impl ScreenContextRuntime {
         } else {
             let inspected = request(BoundedScreenOperation::Inspect)?;
             if inspected.state == BoundedScreenState::Prepared {
-                request(BoundedScreenOperation::Cancel)?
+                // A synced cut has already committed in the cloud. Unlike a
+                // local-only intent it is not safe to cancel this replay.
+                request(if intent.delivery_scope.is_some() {
+                    BoundedScreenOperation::Commit
+                } else {
+                    BoundedScreenOperation::Cancel
+                })?
             } else {
                 inspected
             }
@@ -341,6 +392,7 @@ mod tests {
             request_uid: Uuid::new_v4(),
             start_ms: 1_000,
             end_ms: 601_000,
+            delivery_scope: None,
         };
         assert!(admit(&path).is_ok());
         intent.persist(&path).unwrap();
@@ -359,6 +411,30 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_sync_marker_cannot_be_cleared_as_a_local_intent() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE);
+        let intent = Intent {
+            request_uid: Uuid::new_v4(),
+            start_ms: 1_000,
+            end_ms: 601_000,
+            delivery_scope: Some(BoundedDeliveryScope {
+                account: Uuid::new_v4(),
+                device: Uuid::new_v4(),
+                generation: 9,
+            }),
+        };
+        intent.persist(&path).unwrap();
+        assert_eq!(Intent::read(&path).unwrap(), intent);
+        let local = Intent {
+            delivery_scope: None,
+            ..intent
+        };
+        assert!(local.clear_if_current(&path).is_err());
+        assert_eq!(admit(&path).unwrap_err(), PENDING);
+    }
+
+    #[test]
     fn interrupted_or_invalid_marker_never_grants_access_or_purge_authority() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join(FILE);
@@ -369,6 +445,7 @@ mod tests {
             request_uid: Uuid::new_v4(),
             start_ms: 1_000,
             end_ms: 11_000,
+            delivery_scope: None,
         };
         assert!(invalid.clear_if_current(&path).is_err());
         assert!(path.exists());

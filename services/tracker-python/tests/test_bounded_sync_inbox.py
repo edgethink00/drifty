@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from app import main
 from app.storage import bounded_sync_inbox as inbox
 from app.storage.db import TrackerDatabase
 
@@ -58,6 +59,33 @@ class BoundedSyncInboxTest(unittest.TestCase):
         self.assertEqual(self.call(inbox.load), (self.delivery.cursor, None))
         with self.assertRaisesRegex(ValueError, 'did not advance'):
             self.call(inbox.stage, self.delivery.cursor, self.delivery)
+
+    def test_wire_cut_rejects_unscoped_and_old_generation_before_allowing_retry(self):
+        def send(command, **payload):
+            return main._dispatch({'command': command, 'screenContextDeletionEffects': True, 'payload': payload})['data']
+
+        checkpoint, screen = 'bounded_sync_checkpoint', 'bounded_screen_recovery'
+        scope = self.scope.__dict__
+        with patch.object(main, 'database', return_value=self.db):
+            self.assertEqual(send(checkpoint, operation='load', scope=scope), {'cutCursor': None, 'repairCursor': None})
+            receipt = send(checkpoint, operation='stage-cut', scope=scope, expected=None, delivery=self.delivery.__dict__)['receiptUid']
+            intent = {'requestUid': receipt, 'start': self.delivery.start, 'end': self.delivery.end}
+            self.assertEqual(send(screen, operation='prepare', deliveryScope=scope, **intent)['state'], 'prepared')
+            with self.assertRaisesRegex(ValueError, 'original scope'):
+                send(screen, operation='commit', **intent)
+            with self.assertRaisesRegex(ValueError, 'cannot_cancel'):
+                send(screen, operation='cancel', deliveryScope=scope, **intent)
+            self.db.close()
+            with self.assertRaisesRegex(ValueError, 'scope changed'):
+                send(screen, operation='commit', deliveryScope={**scope, 'generation': 2}, **intent)
+            self.assertEqual(send(screen, operation='inspect', deliveryScope=scope, **intent)['state'], 'prepared')
+            self.assertEqual(send(screen, operation='commit', deliveryScope=scope, **intent)['state'], 'committed')
+            with self.assertRaisesRegex(ValueError, 'commit not acknowledged'):
+                send(checkpoint, operation='finish-cut', scope=scope, uid=self.delivery.uid)
+            self.assertEqual(send(screen, operation='acknowledge', deliveryScope=scope, **intent)['state'], 'acknowledged')
+            self.assertEqual(send(screen, operation='prepare', deliveryScope=scope, **intent)['state'], 'acknowledged')
+            self.assertEqual(send(checkpoint, operation='finish-cut', scope=scope, uid=self.delivery.uid)['cursor'], self.delivery.cursor)
+            self.assertEqual(send(checkpoint, operation='load', scope=scope)['cutCursor'], self.delivery.cursor)
 
     def test_other_device_account_and_generation_cannot_claim_pending_delivery_or_receipt(self):
         self.call(inbox.stage, None, self.delivery)
