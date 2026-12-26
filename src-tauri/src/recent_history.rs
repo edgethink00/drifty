@@ -11,8 +11,27 @@ use uuid::Uuid;
 pub(crate) const EVENT: &str = "tray-open-recent-history";
 const UNAVAILABLE: &str = "recent_history_unavailable";
 
-#[cfg(all(feature = "bounded-history-qa", not(drifty_screen_context_excluded)))]
-mod qa;
+#[cfg(not(drifty_screen_context_excluded))]
+mod sync;
+
+/// What a confirmed deletion did. An error means the result is unknown.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Outcome {
+    Deleted,
+    /// Nothing changed: exact deletion is not available here.
+    Unsupported,
+    /// Nothing changed: another synced computer needs a newer app first.
+    DeviceUnsupported,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Received {
+    Changed,
+    Unchanged,
+    Unsupported,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Preset {
@@ -30,11 +49,15 @@ pub(crate) struct Selection {
     end: DateTime<Utc>,
 }
 
+fn wire(value: &DateTime<Utc>) -> String {
+    value.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
 fn wire_timestamp<S: serde::Serializer>(
     value: &DateTime<Utc>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(&value.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+    serializer.serialize_str(&wire(value))
 }
 
 impl Selection {
@@ -118,13 +141,14 @@ pub(crate) fn dismiss_recent_history_selection(
 pub(crate) async fn confirm_recent_history_selection(
     window: WebviewWindow,
     id: Uuid,
-    qa_transport: Option<serde_json::Value>,
-) -> Result<(), &'static str> {
+    sync: Option<serde_json::Value>,
+) -> Result<Outcome, &'static str> {
     main_window(&window)?;
     #[cfg(drifty_screen_context_excluded)]
     {
-        let _ = (id, qa_transport);
-        Err(UNAVAILABLE)
+        // Screen history from another build cannot be cut here, so refuse.
+        let _ = (id, sync);
+        Ok(Outcome::Unsupported)
     }
     #[cfg(not(drifty_screen_context_excluded))]
     {
@@ -145,8 +169,8 @@ pub(crate) async fn confirm_recent_history_selection(
                 // Consume even a failed attempt. Durability belongs to the receipt.
                 data.pending.take().ok_or(UNAVAILABLE)?
             };
-            let result = match qa_transport {
-                Some(request) => run_qa_transport(&app, request, Some(selection)).map(|_| ()),
+            let result = match sync {
+                Some(request) => sync::delete(&app, request, selection),
                 None => {
                     let account = app.state::<crate::commands::ScreenContextAccount>();
                     account
@@ -157,6 +181,7 @@ pub(crate) async fn confirm_recent_history_selection(
                             selection.start.timestamp_millis(),
                             selection.end.timestamp_millis(),
                         )
+                        .map(|_| Outcome::Deleted)
                         .map_err(|_| UNAVAILABLE)
                 }
             };
@@ -168,32 +193,26 @@ pub(crate) async fn confirm_recent_history_selection(
     }
 }
 
-fn run_qa_transport(
-    app: &AppHandle,
-    request: serde_json::Value,
-    selection: Option<Selection>,
-) -> Result<bool, &'static str> {
-    #[cfg(all(feature = "bounded-history-qa", not(drifty_screen_context_excluded)))]
-    {
-        qa::run(app, request, selection)
-    }
-    #[cfg(not(all(feature = "bounded-history-qa", not(drifty_screen_context_excluded))))]
-    {
-        let _ = (app, request, selection);
-        Err(UNAVAILABLE)
-    }
-}
-
+/// Called by each sync cycle. A build that cannot cut screen history never
+/// asks, so the server does not count this computer as able to apply cuts.
 #[tauri::command]
-pub(crate) async fn replay_recent_history_qa(
+pub(crate) async fn receive_recent_history_cuts(
     window: WebviewWindow,
-    request: serde_json::Value,
-) -> Result<bool, &'static str> {
+    sync: serde_json::Value,
+) -> Result<Received, &'static str> {
     main_window(&window)?;
-    let app = window.app_handle().clone();
-    tauri::async_runtime::spawn_blocking(move || run_qa_transport(&app, request, None))
-        .await
-        .map_err(|_| UNAVAILABLE)?
+    #[cfg(drifty_screen_context_excluded)]
+    {
+        let _ = sync;
+        Ok(Received::Unsupported)
+    }
+    #[cfg(not(drifty_screen_context_excluded))]
+    {
+        let app = window.app_handle().clone();
+        tauri::async_runtime::spawn_blocking(move || sync::receive(&app, sync))
+            .await
+            .map_err(|_| UNAVAILABLE)?
+    }
 }
 
 #[cfg(test)]

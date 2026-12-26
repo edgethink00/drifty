@@ -121,7 +121,7 @@
     "allow-recent-history-selection",
     "allow-dismiss-recent-history-selection",
     "allow-confirm-recent-history-selection",
-    "allow-replay-recent-history-qa",
+    "allow-receive-recent-history-cuts",
     "allow-tracker-search-classification-rule-candidates",
     "allow-tracker-preview-classification-rule",
     "allow-tracker-apply-classification-rules",

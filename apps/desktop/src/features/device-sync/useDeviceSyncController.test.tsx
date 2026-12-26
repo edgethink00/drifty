@@ -2,6 +2,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { trackerClient } from "../../lib/api/trackerClient";
+import { receiveBoundedHistoryCuts } from "./boundedHistorySync";
 import { fetchSyncDevices } from "./deviceSyncApi";
 import { IDLE_DEVICE_SYNC_STATUS } from "./deviceSyncTypes";
 import { DEVICE_SYNC_CYCLE_INTERVAL_MS, useDeviceSyncController } from "./useDeviceSyncController";
@@ -24,7 +25,6 @@ vi.mock("../../lib/api/trackerClient", () => ({
   },
 }));
 vi.mock("./deviceSyncApi", () => ({
-  boundedHistoryQaTrayEnabled: () => false,
   DeviceSyncHttpError: class DeviceSyncHttpError extends Error {
     readonly code: string | null = null;
     readonly syncGeneration: number | null = null;
@@ -34,6 +34,7 @@ vi.mock("./deviceSyncApi", () => ({
   fetchSyncedSegmentsPage: vi.fn(),
   pushSyncBatch: vi.fn(),
 }));
+vi.mock("./boundedHistorySync", () => ({ receiveBoundedHistoryCuts: vi.fn(async () => false) }));
 vi.mock("./deviceSyncAccountScope", () => ({
   prepareDeviceSyncAccountScope: vi.fn(async () => {}),
   suspendDeviceSyncAccountScope: vi.fn(),
@@ -155,6 +156,24 @@ describe("useDeviceSyncController", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("finishes ordinary sync but reports a deletion that is still waiting here", async () => {
+    const scope = { account: "account-1", device: "device-1", generation: 1 };
+    vi.mocked(receiveBoundedHistoryCuts).mockRejectedValueOnce(new Error("cut waiting")).mockResolvedValueOnce(true);
+    engineMocks.runSyncCycle.mockImplementation(async (deps: { receiveBoundedHistory: (value: typeof scope) => Promise<void> }) => {
+      await deps.receiveBoundedHistory(scope);
+      return { status: { ...IDLE_DEVICE_SYNC_STATUS, enabled: true }, pulledCount: 2, pullCaughtUp: true };
+    });
+    const applied = vi.fn();
+    const { result } = renderHook(() => useDeviceSyncController({
+      syncActive: true, syncAccountId: "account-1", userScopeKey: "user-1", onRemoteSegmentsApplied: applied,
+    }));
+    await waitFor(() => expect(result.current.status.lastError).toBe("cut waiting"));
+    expect(applied.mock.calls).toEqual([[2]]);
+    await act(async () => { await result.current.syncNow(); });
+    expect(result.current.status.lastError).toBeNull();
+    expect(applied.mock.calls).toEqual([[2], [0], [2]]);
   });
 
   it("quiesces new work and waits for an in-flight cycle before resolving", async () => {

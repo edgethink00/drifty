@@ -68,6 +68,7 @@ const { accessibilityClient, accountStatsPublisherMock, authState, billingMocks,
       saveClassificationRule: vi.fn(),
       deleteClassificationRule: vi.fn(),
       deleteHistoryRange: vi.fn(),
+      getSyncState: vi.fn().mockResolvedValue({ state: {}, counterSeq: 0, pendingDeletions: 0 }),
       searchClassificationRuleCandidates: vi.fn(),
       applyClassificationRules: vi.fn(),
       start: vi.fn(),
@@ -229,6 +230,22 @@ describe("App settings sidebar", () => {
     }
   });
 
+  it("never offers a local-only deletion on a computer that has synced before", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    const selection = { id: "selection", start: "2026-05-20T13:05:00Z", end: "2026-05-20T13:15:00Z" };
+    tauriInvoke.mockImplementation(async (name) => name === "recent_history_selection" ? selection : null);
+    trackerClient.getSyncState.mockResolvedValueOnce({ state: {}, counterSeq: 0, pendingDeletions: 0, everSynced: true });
+    try {
+      render(<App />);
+      const dialog = await screen.findByRole("dialog", { name: "Delete Recent History" });
+      expect(within(dialog).getByText("Exact deletion is unavailable for this sync setup.")).toBeTruthy();
+      expect(within(dialog).queryByRole("button", { name: /delete permanently/i })).toBeNull();
+    } finally {
+      tauriInvoke.mockResolvedValue(null);
+      Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+    }
+  });
+
   it("lets the latest tray click replace an unanswered confirmation, but not a running delete", async () => {
     Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
     const emit = (name: string) => act(async () => { tauriEventHandlers.get(name)?.forEach((handler) => handler({ payload: null })); });
@@ -238,7 +255,7 @@ describe("App settings sidebar", () => {
     let finishDelete = () => {};
     tauriInvoke.mockImplementation(async (name) => {
       if (name === "recent_history_selection") return pending;
-      if (name === "confirm_recent_history_selection") return new Promise<null>((resolve) => { finishDelete = () => resolve(null); });
+      if (name === "confirm_recent_history_selection") return new Promise<string>((resolve) => { finishDelete = () => resolve("deleted"); });
       return null;
     });
     try {

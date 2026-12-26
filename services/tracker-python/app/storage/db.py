@@ -3494,6 +3494,7 @@ class TrackerDatabase:
             ).fetchall()
             state = dict(rows)
             recovery = sync_push_recovery.read_state(conn, state.get("sync_push_seq"))
+            ever_synced = self._has_bounded_cut_sync_scope(conn)
             counter_seq = int(conn.execute("SELECT seq FROM sync_counter WHERE id = 1").fetchone()["seq"])
             pending_deletions = int(
                 conn.execute(
@@ -3511,6 +3512,7 @@ class TrackerDatabase:
             "state": state,
             "counterSeq": counter_seq,
             "pendingDeletions": pending_deletions,
+            **({"everSynced": True} if ever_synced else {}),
             **({"pushRecovery": recovery} if recovery is not None else {}),
         }
 

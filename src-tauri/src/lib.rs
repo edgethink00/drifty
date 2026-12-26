@@ -1362,7 +1362,7 @@ pub fn run() {
             recent_history::recent_history_selection,
             recent_history::dismiss_recent_history_selection,
             recent_history::confirm_recent_history_selection,
-            recent_history::replay_recent_history_qa,
+            recent_history::receive_recent_history_cuts,
             accessibility_get_status,
             app_icon_get,
             app_icon_preview,

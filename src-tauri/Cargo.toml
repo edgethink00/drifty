@@ -11,8 +11,6 @@ default-run = "drifty"
 # Private, separately identified signed updater-cycle builds only. Never enable
 # this feature in a distributed production build.
 windows-updater-qa = []
-# Isolated synthetic accounts only; do not enable in a distributed build.
-bounded-history-qa = []
 
 [workspace]
 resolver = "2"

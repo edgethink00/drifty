@@ -7,13 +7,14 @@ import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { useLocalization } from "../localization/LocalizationContext";
 import { supplementalText } from "../localization/supplementalCopy";
+import type { RecentHistoryOutcome } from "../device-sync/boundedHistorySync";
 import { formatRecentHistoryWindow, type RecentHistoryWindow } from "./recentHistoryWindow";
 import "./DeleteHistoryModal.css";
 
 type Props = {
   window: RecentHistoryWindow;
   scope: "local" | "synced" | "unavailable";
-  onConfirm: () => Promise<void>;
+  onConfirm: () => Promise<RecentHistoryOutcome>;
   onRefresh: () => Promise<void>;
   onClose: () => void;
 };
@@ -21,13 +22,15 @@ type Props = {
 export function RecentHistoryDeleteDialog({ window, scope, onConfirm, onRefresh, onClose }: Props) {
   const { effectiveLanguage: language, t } = useLocalization();
   const copy = (en: string, ko: string, es: string) => language === "ko" ? ko : language === "es" ? es : supplementalText(language, en);
-  const [phase, setPhase] = useState<"confirm" | "deleting" | "refreshing" | "deleteUnconfirmed" | "refreshFailed">("confirm");
+  const [phase, setPhase] = useState<"confirm" | "deleting" | "refreshing" | "deleteUnconfirmed" | "refreshFailed" | "unsupported" | "deviceUnsupported">("confirm");
   const pending = useRef(false);
   const dialog = useRef<HTMLElement>(null);
   const safeAction = useRef<HTMLButtonElement>(null);
   const busy = phase === "deleting" || phase === "refreshing";
   const refreshFailed = phase === "refreshFailed";
   const deleteUnconfirmed = phase === "deleteUnconfirmed";
+  const unavailable = phase === "unsupported" || (scope === "unavailable" && phase === "confirm");
+  const canDelete = scope !== "unavailable" && (phase === "confirm" || phase === "deleting");
   useModalDismiss(onClose, { disabled: busy });
   const overlay = useOverlayDismiss(onClose, { disabled: busy });
   useAnchoredDialog(dialog);
@@ -40,7 +43,11 @@ export function RecentHistoryDeleteDialog({ window, scope, onConfirm, onRefresh,
       if (write) {
         setPhase("deleting");
         try {
-          await onConfirm();
+          const outcome = await onConfirm();
+          if (outcome !== "deleted") {
+            setPhase(outcome);
+            return;
+          }
         } catch {
           // The write may have committed before losing its reply. Do not
           // present a second Delete action as automatic failure recovery.
@@ -81,10 +88,15 @@ export function RecentHistoryDeleteDialog({ window, scope, onConfirm, onRefresh,
             </p>
           </div>
         </div>
-        {scope === "unavailable" && phase === "confirm" && <p className="auth-modal__error" role="status">{copy(
+        {unavailable && <p className="auth-modal__error" role="status">{copy(
           "Exact deletion is unavailable for this sync setup.",
           "현재 동기화 상태에서는 이 시간대만 삭제할 수 없습니다.",
           "La eliminación exacta no está disponible con esta configuración de sincronización.",
+        )}</p>}
+        {phase === "deviceUnsupported" && <p className="auth-modal__error" role="alert">{copy(
+          "Nothing was deleted. Update Drifty on your other computers and let them sync, then try again.",
+          "아무것도 삭제하지 않았습니다. 다른 컴퓨터의 Drifty를 업데이트하고 동기화한 뒤 다시 시도하세요.",
+          "No se eliminó nada. Actualiza Drifty en tus otros ordenadores, deja que se sincronicen y vuelve a intentarlo.",
         )}</p>}
         {deleteUnconfirmed && <p className="auth-modal__error" role="alert">{copy(
           "Deletion could not be confirmed. Check your history before trying again.",
@@ -94,14 +106,14 @@ export function RecentHistoryDeleteDialog({ window, scope, onConfirm, onRefresh,
         {refreshFailed && <p className="auth-modal__error" role="alert">{t("settings.deleteHistory.refreshFailed")}</p>}
         <div className="modal-foot">
           <button ref={safeAction} className="modal-btn modal-btn--ghost" type="button" disabled={busy} onClick={onClose}>
-            {t(refreshFailed || deleteUnconfirmed ? "settings.deleteHistory.close" : "settings.deleteHistory.cancel")}
+            {t(refreshFailed || !(canDelete || busy) ? "settings.deleteHistory.close" : "settings.deleteHistory.cancel")}
             <KeyHint shortcut="escape" />
           </button>
           {(refreshFailed || phase === "refreshing") ? (
             <button className="modal-btn modal-btn--primary" type="button" disabled={busy} onClick={() => void run(false)}>
               <ActionLabel busy={busy} busyLabel={t("settings.deleteHistory.refreshing")}>{t("history.refreshView")}</ActionLabel>
             </button>
-          ) : !deleteUnconfirmed && scope !== "unavailable" && (
+          ) : canDelete && (
             <button className="modal-btn modal-btn--danger" type="button" disabled={busy} onClick={() => void run(true)}>
               <ActionLabel busy={busy} busyLabel={t("settings.deleteHistory.deleting")}>{t("settings.deleteHistory.deletePermanently")}</ActionLabel>
             </button>

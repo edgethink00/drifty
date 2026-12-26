@@ -361,8 +361,8 @@ import { useDeviceSyncController } from "./features/device-sync/useDeviceSyncCon
 import { useActivityRecords } from "./features/activity-records/useActivityRecords";
 import { usePhoneTimeBlocks } from "./features/phone-time/usePhoneTimeBlocks";
 import { buildRemoteDeviceLabels } from "./features/device-sync/deviceTimelineLabels";
-import { boundedHistoryQaTrayEnabled, buildBoundedHistoryQaTransport, fetchSyncDevices, purgeCloudSyncData, readAnyComputerSyncing, resumeCloudSyncData } from "./features/device-sync/deviceSyncApi";
-import type { BoundedScope } from "./features/device-sync/boundedHistoryQaReceive";
+import { fetchSyncDevices, purgeCloudSyncData, readAnyComputerSyncing, resumeCloudSyncData, type BoundedScope } from "./features/device-sync/deviceSyncApi";
+import { deleteBoundedHistory, isBoundedHistoryUnsupported, type RecentHistoryOutcome } from "./features/device-sync/boundedHistorySync";
 import { runCloudCopyPurge, type CloudCopyPurgeFailure } from "./features/device-sync/runCloudCopyPurge";
 import { resetAccountSyncIdentity } from "./features/device-sync/accountDeletionSyncReset";
 import { useSshAgentSourceSyncController } from "./features/dev-signals/useSshAgentSourceSyncController";
@@ -10485,15 +10485,17 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [historyDeletionResult, setHistoryDeletionResult] = useState<DeleteHistoryRangeResult | null>(null);
   const [deleteHistoryModalOpen, setDeleteHistoryModalOpen] = useState(false);
   type TraySelection = RecentHistoryWindow & { id: string };
-  const [recentHistorySelection, setRecentHistorySelection] = useState<(TraySelection & { syncScope: BoundedScope | null }) | null>(null);
+  // "local" never synced; null cannot be cut exactly here.
+  type RecentHistoryTarget = "local" | BoundedScope | null;
+  const [recentHistorySelection, setRecentHistorySelection] = useState<(TraySelection & { target: RecentHistoryTarget }) | null>(null);
   const openDeleteHistory = useCallback(() => {
     setHistoryDeletionResult(null);
     setDeleteHistoryModalOpen(true);
   }, []);
   const recentHistoryBusyRef = useRef(false);
-  const whileRecentHistoryBusy = async (work: () => Promise<void>) => {
+  const whileRecentHistoryBusy = async <T,>(work: () => Promise<T>): Promise<T> => {
     recentHistoryBusyRef.current = true;
-    try { await work(); } finally { recentHistoryBusyRef.current = false; }
+    try { return await work(); } finally { recentHistoryBusyRef.current = false; }
   };
   const dismissRecentHistorySelection = async (id: string) => {
     await invoke("dismiss_recent_history_selection", { id });
@@ -10525,28 +10527,25 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, []);
 
   const canReadTrayHistorySelection = !shouldBlockLocalTrackerAccess && !onboardingOpen && !preparingFirstDay && !deleteHistoryModalOpen;
-  const recentHistoryQaAccount = deviceSyncActive && !deviceSyncAccountResetPending && boundedHistoryQaTrayEnabled()
-    ? deviceSyncAccountId : null;
-  const recentHistoryQaAccountRef = useRef(recentHistoryQaAccount);
-  recentHistoryQaAccountRef.current = recentHistoryQaAccount;
-  const readRecentHistoryQaScope = useCallback(async (account: string): Promise<BoundedScope | null> => {
-    if (recentHistoryQaAccountRef.current !== account) return null;
-    const { state } = await trackerClient.getSyncState();
+  const recentHistorySyncAccount = deviceSyncActive && !deviceSyncAccountResetPending ? deviceSyncAccountId : null;
+  const recentHistorySyncRef = useRef({ account: recentHistorySyncAccount, enabled: deviceSyncEnabled });
+  recentHistorySyncRef.current = { account: recentHistorySyncAccount, enabled: deviceSyncEnabled };
+  const readRecentHistoryTarget = useCallback(async (): Promise<RecentHistoryTarget> => {
+    const { state, everSynced } = await trackerClient.getSyncState();
+    const { account, enabled } = recentHistorySyncRef.current;
+    if (!account) return enabled || everSynced ? null : "local";
     const device = state[SYNC_DEVICE_ID_KEY];
     const generation = Number(state[SYNC_GENERATION_KEY]);
-    return recentHistoryQaAccountRef.current === account && state[SYNC_ACCOUNT_ID_KEY] === account
-      && device && Number.isSafeInteger(generation) && generation > 0 ? { account, device, generation } : null;
+    return state[SYNC_ACCOUNT_ID_KEY] === account && device && Number.isSafeInteger(generation) && generation > 0
+      && !isBoundedHistoryUnsupported(account) ? { account, device, generation } : null;
   }, []);
-  const confirmRecentHistorySelection = async (selection: TraySelection & { syncScope: BoundedScope | null }) => {
-    if (selection.syncScope) {
-      const locked = selection.syncScope;
-      const current = await readRecentHistoryQaScope(locked.account);
-      if (!current || current.device !== locked.device || current.generation !== locked.generation) throw new Error("Recent history scope changed");
-      const qaTransport = await buildBoundedHistoryQaTransport(locked);
-      if (recentHistoryQaAccountRef.current !== locked.account) throw new Error("Recent history scope changed");
-      return invoke<void>("confirm_recent_history_selection", { id: selection.id, qaTransport });
-    }
-    return invoke<void>("confirm_recent_history_selection", { id: selection.id });
+  const confirmRecentHistorySelection = async ({ id, target }: { id: string; target: RecentHistoryTarget }): Promise<RecentHistoryOutcome> => {
+    if (!target) return "unsupported";
+    if (target === "local") return invoke<RecentHistoryOutcome>("confirm_recent_history_selection", { id });
+    const current = await readRecentHistoryTarget();
+    if (!current || current === "local" || current.account !== target.account
+      || current.device !== target.device || current.generation !== target.generation) throw new Error("Recent history scope changed");
+    return deleteBoundedHistory(id, target, () => recentHistorySyncRef.current.account === target.account);
   };
   useEffect(() => {
     if (!isTauriRuntime() || !canReadTrayHistorySelection) return;
@@ -10559,10 +10558,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         if (!selection || disposed) return;
         // Freeze the account/device/generation when the dialog opens. A stale
         // selection must not be retargeted when another account signs in.
-        const account = recentHistoryQaAccountRef.current;
-        const syncScope = account ? await readRecentHistoryQaScope(account).catch(() => null) : null;
+        const target = await readRecentHistoryTarget().catch(() => null);
         if (!disposed && read === latestRead) {
-          setRecentHistorySelection((current) => current?.id === selection.id ? current : { ...selection, syncScope });
+          setRecentHistorySelection((current) => current?.id === selection.id ? current : { ...selection, target });
         }
       }).catch(() => undefined);
     };
@@ -10573,7 +10571,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       else { unlisten = remove; readSelection(); }
     }).catch(() => undefined);
     return () => { disposed = true; cleanupTauriEventListener(unlisten); };
-  }, [canReadTrayHistorySelection, readRecentHistoryQaScope]);
+  }, [canReadTrayHistorySelection, readRecentHistoryTarget]);
 
   const handleHistoryRangeDeleted = useCallback(async () => {
     clearLocalActivityCaches();
@@ -13898,9 +13896,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         <RecentHistoryDeleteDialog
           key={recentHistorySelection.id}
           window={recentHistorySelection}
-          scope={!canReadTrayHistorySelection || deviceSyncAccountResetPending ? "unavailable"
-            : recentHistorySelection.syncScope ? (recentHistoryQaAccount === recentHistorySelection.syncScope.account ? "synced" : "unavailable")
-            : deviceSyncEnabled ? "unavailable" : "local"}
+          scope={!canReadTrayHistorySelection || deviceSyncAccountResetPending || !recentHistorySelection.target ? "unavailable"
+            : recentHistorySelection.target === "local" ? (deviceSyncEnabled ? "unavailable" : "local")
+            : recentHistorySyncAccount === recentHistorySelection.target.account ? "synced" : "unavailable"}
           onConfirm={() => whileRecentHistoryBusy(() => confirmRecentHistorySelection(recentHistorySelection))}
           onRefresh={() => whileRecentHistoryBusy(handleHistoryRangeDeleted)}
           onClose={() => { void dismissRecentHistorySelection(recentHistorySelection.id).catch(() => undefined); }}

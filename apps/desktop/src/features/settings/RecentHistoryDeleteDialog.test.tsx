@@ -8,7 +8,7 @@ import { formatRecentHistoryWindow, recentHistoryWindow } from "./recentHistoryW
 
 const frozen = recentHistoryWindow(60, Date.parse("2026-11-01T06:30:00.104Z"));
 function props() {
-  return { window: frozen, scope: "local" as const, onConfirm: vi.fn().mockResolvedValue(undefined),
+  return { window: frozen, scope: "local" as const, onConfirm: vi.fn().mockResolvedValue("deleted"),
     onRefresh: vi.fn().mockResolvedValue(undefined), onClose: vi.fn() };
 }
 afterEach(cleanup);
@@ -47,6 +47,21 @@ describe("recent history confirmation", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Deletion could not be confirmed");
     expect(model.onRefresh).not.toHaveBeenCalled();
     expect(model.onClose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["unsupported", "Exact deletion is unavailable for this sync setup."],
+    ["deviceUnsupported", "Nothing was deleted. Update Drifty on your other computers"],
+  ] as const)("explains a %s refusal and offers only Close", async (outcome, message) => {
+    const model = props();
+    model.onConfirm.mockResolvedValueOnce(outcome);
+    render(<RecentHistoryDeleteDialog {...model} scope="synced" />);
+    fireEvent.click(screen.getByRole("button", { name: /delete permanently/i }));
+    expect(await screen.findByText(message, { exact: false })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /delete permanently/i })).toBeNull();
+    expect(model.onRefresh).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).slice(-1)[0]);
+    expect(model.onClose).toHaveBeenCalledTimes(1);
   });
 
   it("waits for other devices to sync and never deletes when scope is unavailable", () => {

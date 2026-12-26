@@ -4,7 +4,6 @@ import { supabase } from "../../lib/supabase/client";
 import { readCloudDevicePayload } from "../cloud-devices/cloudDeviceIdentity";
 import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import type { SyncDevicesResponse, SyncPurgeResponse, SyncPushResponse, SyncResumeResponse } from "./deviceSyncTypes";
-import type { BoundedPageRequest, BoundedScope } from "./boundedHistoryQaReceive";
 
 const SYNC_EDGE_FUNCTION = "sync-activity";
 // Initial-backfill batches can be a few hundred KB; native HTTP (not WebView
@@ -39,12 +38,7 @@ export class DeviceSyncHttpError extends Error {
   }
 }
 
-async function postSyncAction<TResponse>(
-  action: "push" | "pull" | "purge" | "devices" | "resume" | "phone-range" | "remote-status" | "remote-poll" | "remote-consume" | "remote-dismiss"
-    | "focus-get" | "focus-put" | "focus-ack" | BoundedPageRequest,
-  expectedAccountId: string,
-  extra: Record<string, unknown> = {},
-): Promise<TResponse> {
+async function readSyncSession(expectedAccountId: string) {
   if (!supabase) {
     throw new Error("Supabase is not configured.");
   }
@@ -57,6 +51,21 @@ async function postSyncAction<TResponse>(
   if (!sessionAccountId || sessionAccountId !== expectedAccountId) {
     throw new DeviceSyncHttpError(409, "The signed-in account changed during device sync.", null, "sync_account_changed");
   }
+  const supabaseUrl = String(import.meta.env.VITE_SUPABASE_URL ?? "").replace(/\/+$/, "");
+  return {
+    accessToken,
+    url: `${supabaseUrl}/functions/v1/${SYNC_EDGE_FUNCTION}`,
+    anonKey: String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? ""),
+  };
+}
+
+async function postSyncAction<TResponse>(
+  action: "push" | "pull" | "purge" | "devices" | "resume" | "phone-range" | "remote-status" | "remote-poll" | "remote-consume" | "remote-dismiss"
+    | "focus-get" | "focus-put" | "focus-ack",
+  expectedAccountId: string,
+  extra: Record<string, unknown> = {},
+): Promise<TResponse> {
+  const { accessToken, url, anonKey } = await readSyncSession(expectedAccountId);
   // Purging, reading the iPhone's phone time, listing the account's computers
   // and the shared focus session never register this Mac.
   const needsCloudDevice = action !== "purge" && action !== "phone-range" && action !== "remote-status"
@@ -66,11 +75,9 @@ async function postSyncAction<TResponse>(
     throw new Error("Device identity is unavailable.");
   }
 
-  const supabaseUrl = String(import.meta.env.VITE_SUPABASE_URL ?? "").replace(/\/+$/, "");
-  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? "");
   const response = await invoke<CloudSyncHttpResponse>("cloud_sync_http_post", {
     request: {
-      url: `${supabaseUrl}/functions/v1/${SYNC_EDGE_FUNCTION}`,
+      url,
       bearerToken: accessToken,
       apikey: anonKey,
       bodyJson: {
@@ -102,47 +109,14 @@ async function postSyncAction<TResponse>(
   return parsed as TResponse;
 }
 
-function requireIsolatedBoundedHistoryQa(): void {
-  if (!import.meta.env.DEV || import.meta.env.VITE_DRIFTY_BOUNDED_HISTORY_QA_V1 !== "isolated") {
-    throw new Error("Bounded history QA is not enabled");
-  }
-  const url = new URL(String(import.meta.env.VITE_SUPABASE_URL ?? ""));
-  if (!["localhost", "127.0.0.1"].includes(url.hostname) || url.username || url.password) {
-    throw new Error("Bounded history QA requires an isolated local origin");
-  }
-}
+export type BoundedScope = Readonly<{ account: string; device: string; generation: number }>;
 
-export async function fetchBoundedHistoryQaPage(action: BoundedPageRequest, scope: BoundedScope, cursor: string | null): Promise<unknown> {
-  requireIsolatedBoundedHistoryQa();
-  return postSyncAction(action, scope.account, { cursor, limit: 1, syncGeneration: scope.generation });
-}
-
-export function boundedHistoryQaTrayEnabled(): boolean {
-  if (!import.meta.env.DEV || import.meta.env.VITE_DRIFTY_BOUNDED_HISTORY_QA_V1 !== "isolated") return false;
-  try {
-    const url = new URL(String(import.meta.env.VITE_SUPABASE_URL ?? ""));
-    return ["127.0.0.1", "[::1]"].includes(url.hostname) && ["http:", "https:"].includes(url.protocol)
-      && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
-  } catch { return false; }
-}
-
-export async function buildBoundedHistoryQaTransport(scope: BoundedScope) {
-  if (!boundedHistoryQaTrayEnabled() || !supabase) throw new Error("Isolated tray history QA is not enabled");
-  const { data } = await supabase.auth.getSession();
-  if (!data.session?.access_token || data.session.user.id !== scope.account) {
-    throw new Error("Bounded history QA account changed");
-  }
+/** Session and installation identity for the native exact-deletion transport. */
+export async function buildBoundedHistoryRequest(scope: BoundedScope) {
+  const { accessToken, url, anonKey } = await readSyncSession(scope.account);
   const cloudDevice = await readCloudDevicePayload();
-  if (!cloudDevice) throw new Error("Device identity is unavailable");
-  return {
-    scope, cloudDevice, origin: new URL(String(import.meta.env.VITE_SUPABASE_URL)).origin,
-    bearer: data.session.access_token, apikey: String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? ""),
-  };
-}
-
-export async function replayBoundedHistoryQaTray(scope: BoundedScope): Promise<boolean> {
-  const request = await buildBoundedHistoryQaTransport(scope);
-  return invoke<boolean>("replay_recent_history_qa", { request });
+  if (!cloudDevice) throw new Error("Device identity is unavailable.");
+  return { scope, url, bearerToken: accessToken, apikey: anonKey, cloudDevice };
 }
 
 export async function pushSyncBatch(

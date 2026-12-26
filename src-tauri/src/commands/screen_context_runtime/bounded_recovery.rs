@@ -163,9 +163,9 @@ impl ScreenContextRuntime {
         self.run_bounded_history(app, state, None)
     }
 
-    /// Native only; there is no renderer or tray entry point until both local
-    /// and cloud paths can guarantee the same window. The runtime lock also
-    /// serializes this with existing profile replacement and legacy deletion.
+    /// For a database that has never synced; the tracker refuses any other.
+    /// The runtime lock also serializes this with existing profile replacement
+    /// and legacy deletion.
     pub(crate) fn delete_bounded_history_local(
         &self,
         app: &AppHandle,
@@ -188,7 +188,6 @@ impl ScreenContextRuntime {
 
     /// Same native cleanup, but with a durable account/device/generation
     /// scoped cloud receipt. Only called after a trusted page is staged.
-    #[allow(dead_code)]
     pub(crate) fn apply_bounded_sync_cut(
         &self,
         app: &AppHandle,

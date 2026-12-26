@@ -969,6 +969,8 @@ export interface SyncStateSnapshot {
   state: Record<string, string>;
   counterSeq: number;
   pendingDeletions: number;
+  /** This database had a cloud copy, even if sync is off or reset now. */
+  everSynced?: boolean;
   pushRecovery?: SyncPushRecoveryState;
 }
 

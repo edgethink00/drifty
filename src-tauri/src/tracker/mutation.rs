@@ -35,7 +35,6 @@ pub(crate) enum BoundedScreenState {
 }
 
 #[cfg(not(drifty_screen_context_excluded))]
-#[allow(dead_code)]
 pub(crate) enum BoundedScreenOperation {
     Prepare,
     Inspect,
@@ -88,7 +87,6 @@ use tauri::Manager;
 
 impl TrackerController {
     #[cfg(not(drifty_screen_context_excluded))]
-    #[allow(dead_code)]
     pub(crate) fn bounded_screen_recovery(
         &self, app: &AppHandle, operation: BoundedScreenOperation,
         request_uid: uuid::Uuid, start_ms: i64, end_ms: i64, delivery_scope: Option<&BoundedDeliveryScope>,
@@ -117,7 +115,6 @@ impl TrackerController {
 
     // Private native transport; never route renderer-supplied arbitrary
     // fragments through an ordinary tracker invoke.
-    #[allow(dead_code)]
     pub(crate) fn bounded_sync_checkpoint(&self, app: &AppHandle, payload: Value) -> Result<Value, TrackerError> {
         let raw = self.invoke_raw_with_deletion_effects(app, "bounded_sync_checkpoint", payload, true)?;
         super::parse_envelope(&raw)

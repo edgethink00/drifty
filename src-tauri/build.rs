@@ -139,7 +139,7 @@ fn main() {
             "recent_history_selection",
             "dismiss_recent_history_selection",
             "confirm_recent_history_selection",
-            "replay_recent_history_qa",
+            "receive_recent_history_cuts",
             "tracker_search_classification_rule_candidates",
             "tracker_preview_classification_rule",
             "tracker_apply_classification_rules",

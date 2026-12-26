@@ -14,7 +14,7 @@ vi.mock("../../lib/supabase/client", () => ({
   supabase: { auth: { getSession: mocks.getSession } },
 }));
 
-import { fetchPhoneTimeBlocks, fetchSyncedDeletionsPage, fetchSyncedSegmentsPage, purgeCloudSyncData, replayBoundedHistoryQaTray } from "./deviceSyncApi";
+import { buildBoundedHistoryRequest, fetchPhoneTimeBlocks, fetchSyncedDeletionsPage, fetchSyncedSegmentsPage, purgeCloudSyncData } from "./deviceSyncApi";
 
 describe("device sync API purge", () => {
   beforeEach(() => {
@@ -42,26 +42,20 @@ describe("device sync API purge", () => {
     });
   });
 
-  it("only passes authenticated isolated transport identity to native replay", async () => {
+  it("builds the native exact-deletion request only for the signed-in account", async () => {
     const scope = { account: "user-1", device: "device-1", generation: 3 };
     try {
-      vi.stubEnv("DEV", true);
-      vi.stubEnv("VITE_DRIFTY_BOUNDED_HISTORY_QA_V1", "isolated");
-      vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co");
-      await expect(replayBoundedHistoryQaTray(scope)).rejects.toThrow("not enabled");
-      vi.stubEnv("VITE_SUPABASE_URL", "http://127.0.0.1:61000");
+      vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co/");
       vi.stubEnv("VITE_SUPABASE_ANON_KEY", "fixture-anon");
-      await expect(replayBoundedHistoryQaTray({ ...scope, account: "user-2" })).rejects.toThrow("account changed");
-      expect(mocks.invoke).not.toHaveBeenCalled();
       mocks.readCloudDevicePayload.mockResolvedValue({ installId: "install-1" });
-      mocks.invoke.mockResolvedValueOnce(true);
-      await expect(replayBoundedHistoryQaTray(scope)).resolves.toBe(true);
-      expect(mocks.invoke).toHaveBeenLastCalledWith("replay_recent_history_qa", { request: {
-        scope, origin: "http://127.0.0.1:61000", bearer: "access-token", apikey: "fixture-anon", cloudDevice: { installId: "install-1" },
-      } });
-      vi.stubEnv("DEV", false);
-      await expect(replayBoundedHistoryQaTray(scope)).rejects.toThrow("not enabled");
-      expect(mocks.invoke).toHaveBeenCalledTimes(1);
+      await expect(buildBoundedHistoryRequest({ ...scope, account: "user-2" })).rejects.toMatchObject({ code: "sync_account_changed" });
+      await expect(buildBoundedHistoryRequest(scope)).resolves.toEqual({
+        scope, url: "https://example.supabase.co/functions/v1/sync-activity",
+        bearerToken: "access-token", apikey: "fixture-anon", cloudDevice: { installId: "install-1" },
+      });
+      mocks.readCloudDevicePayload.mockResolvedValue(null);
+      await expect(buildBoundedHistoryRequest(scope)).rejects.toThrow("Device identity");
+      expect(mocks.invoke).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
     }
