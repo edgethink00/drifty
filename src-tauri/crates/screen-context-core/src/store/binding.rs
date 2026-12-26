@@ -128,6 +128,97 @@ impl EvidenceStore {
         Ok(Some(binding))
     }
 
+    /// Migrate existing proven links after a trusted native bounded activity
+    /// transaction. This is not capture admission: unbound evidence is never
+    /// associated by timestamp, and the old proof must match in full. Only
+    /// references witnessed on either side of the same tracker mutation belong
+    /// here. The caller must hold the device maintenance fence until complete.
+    pub fn rebind_retained_activity(
+        &mut self,
+        old: &LocalActivityRecordRef,
+        fragments: &[LocalActivityRecordRef],
+        start_ms: i64,
+        end_ms: i64,
+    ) -> Result<usize, Error> {
+        if start_ms < 0 || start_ms >= end_ms || fragments.len() > 2 {
+            return Err(Error::Invalid("bounded activity links"));
+        }
+        if self.poisoned || !self.capture_paused {
+            return Err(Error::Invalidated);
+        }
+        let mut changes = Vec::new();
+        for (&id, row) in &self.index {
+            if (start_ms..end_ms).contains(&row.observed_at_ms)
+                || !row
+                    .activity_binding
+                    .as_ref()
+                    .is_some_and(|proof| proof.matches(old, row.observed_at_ms))
+            {
+                continue;
+            }
+            let mut candidates = fragments.iter().filter_map(|fragment| {
+                (fragment.record_id() != old.record_id())
+                    .then(|| ActivityBinding::for_capture(fragment, row.observed_at_ms))
+                    .flatten()
+            });
+            let Some(replacement) = candidates.next() else {
+                continue;
+            };
+            if candidates.next().is_some() {
+                return Err(Error::Invalid("ambiguous bounded activity link"));
+            }
+            let mut metadata = self.load_metadata(id)?.ok_or(Error::Authentication)?;
+            metadata.activity_binding = Some(replacement.clone());
+            validate_metadata(&metadata)?;
+            let header = self.encode_updated_header(&metadata)?;
+            if header.len() > MAX_HEADER_BYTES {
+                return Err(Error::Invalid("binding metadata size"));
+            }
+            let sealed = self.crypto.seal(&self.aad("metadata", id), &header)?;
+            changes.push((id, replacement, sealed));
+        }
+        if changes.is_empty() {
+            return Ok(0);
+        }
+        let revision = self.revision.checked_add(1).ok_or(Error::Storage)?;
+        // In-place header replacement is still an SQLite page write. Keep the
+        // same per-write reserve used by fresh bindings without evicting evidence.
+        let reserve = changes.iter().fold(0u64, |total, (_, _, sealed)| {
+            total.saturating_add(allocated_estimate(sealed.len() as u64 + 24 * 1024, 4096))
+        });
+        if self.catalog_used_bytes()?.saturating_add(reserve) > self.catalog_budget
+            || self
+                .disk_bytes()?
+                .saturating_add(reserve)
+                .saturating_add(self.journal_reserve)
+                > self.retention.max_bytes
+        {
+            return Err(Error::StorageFull);
+        }
+        {
+            let transaction = self.db.transaction()?;
+            for (id, _, sealed) in &changes {
+                if transaction.execute(
+                    "UPDATE evidence SET header=?1 WHERE id=?2",
+                    params![sealed, id.to_string()],
+                )? != 1
+                {
+                    return Err(Error::Authentication);
+                }
+            }
+            transaction.commit()?;
+        }
+        self.revision = revision;
+        let count = changes.len();
+        for (id, replacement, _) in changes {
+            self.index
+                .get_mut(&id)
+                .ok_or(Error::Authentication)?
+                .activity_binding = Some(replacement);
+        }
+        Ok(count)
+    }
+
     /// A guarded consumer must resolve this row afresh, then apply its native
     /// account/exclusion/deletion fence before and after this read/serialization.
     pub fn read_bound_metadata(

@@ -11,6 +11,7 @@ export type DeviceSyncStatus = {
   readonly lastPushedAt: string | null;
   readonly lastPulledAt: string | null;
   readonly pendingPushCount: number;
+  readonly heldPushCount?: number;
   readonly backfill: DeviceSyncBackfillProgress | null;
   readonly lastError: string | null;
   /** Stable, privacy-safe support code; unlike lastError it carries no server prose. */

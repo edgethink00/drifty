@@ -37,3 +37,8 @@ def without_lone_surrogates(value: T) -> T:
         if isinstance(current, str) and _SURROGATE.search(current) is not None:
             changes[field.name] = replace_lone_surrogates(current)
     return replace(value, **changes) if changes else value
+
+
+def without_nul_window_title(title: str | None) -> str | None:
+    """Keep the admitted title storable by the device-sync database."""
+    return title.replace("\x00", "") if title is not None else None

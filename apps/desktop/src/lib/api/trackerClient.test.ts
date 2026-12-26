@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { compactTimelineMetadataKeys, trackerClientInvokeCommands, type ActivitySegment, type TrackerClientCommand, type CompactTimelineMetadata } from "@drifty/domain";
 import { buildLiveWatcherSnapshot, buildWatcherSnapshot } from "../../features/companion/watcherData";
-import { isTrackerDatabaseUnavailable, retryTrackerDatabaseRead, TrackerInvokeError } from "./trackerErrors";
+import { isTrackerDatabaseUnavailable, retryTrackerDatabaseRead, subscribeToTrackerDatabaseRead, TrackerInvokeError } from "./trackerErrors";
 
 const { invoke } = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -124,22 +124,52 @@ const trackerClientInvokeCommandLiterals: readonly TrackerClientCommand[] = [
 ];
 
 describe("database availability boundary", () => {
-  it("gives a rejected read exactly one retry and leaves unrelated errors alone", async () => {
+  it("gives a database readiness failure at most two retries and leaves unrelated errors alone", async () => {
     vi.useFakeTimers();
     try {
       const unavailable = new TrackerInvokeError("tracker_get_project_window_assignments", "tracker_database_unavailable");
       const unexpected = new TrackerInvokeError("tracker_get_project_window_assignments", "database is locked");
       const read = vi.fn<() => Promise<unknown>>().mockRejectedValue(unavailable);
       const rejection = expect(retryTrackerDatabaseRead(read, () => true)).rejects.toBe(unavailable);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(read).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(45_000);
       await rejection;
-      expect(read).toHaveBeenCalledTimes(2);
+      expect(read).toHaveBeenCalledTimes(3);
 
       read.mockClear().mockRejectedValue(unexpected);
       await expect(retryTrackerDatabaseRead(read, () => true)).rejects.toBe(unexpected);
       expect(read).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("confirms only successful native activity reads, not status, errors or fallback values", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    const { trackerClient } = await import("./trackerClient");
+    const listener = vi.fn();
+    const unsubscribe = subscribeToTrackerDatabaseRead(listener);
+    const range = { start: "2026-07-01T00:00:00Z", end: "2026-07-02T00:00:00Z" };
+    try {
+      invoke.mockResolvedValueOnce({ running: true });
+      await trackerClient.getStatus();
+      invoke.mockResolvedValueOnce(null);
+      await trackerClient.getTimeline(range);
+      invoke.mockRejectedValueOnce("tracker_database_unavailable");
+      await expect(trackerClient.getTimeline(range)).rejects.toBeInstanceOf(TrackerInvokeError);
+      invoke.mockResolvedValueOnce({ segments: [], trackerMode: "unavailable" });
+      await trackerClient.getLiveTail(range);
+      expect(listener).not.toHaveBeenCalled();
+
+      invoke.mockResolvedValueOnce([]);
+      await trackerClient.getTimeline(range);
+      invoke.mockResolvedValueOnce({ segments: [], trackerMode: "stopped" });
+      await trackerClient.getLiveTail(range);
+      expect(listener).toHaveBeenCalledTimes(2);
+    } finally {
+      unsubscribe();
+      Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
     }
   });
 

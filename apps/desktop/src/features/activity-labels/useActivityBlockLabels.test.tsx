@@ -158,7 +158,7 @@ async function advanceGeneration(milliseconds: number) {
 }
 
 describe("useActivityBlockLabels", () => {
-  it("restores a saved label after a database readiness failure without changing the view", async () => {
+  it.each([1, 2])("restores a saved label after %i database readiness failures without changing the view", async (failures) => {
     vi.useFakeTimers();
     const { tracker, store } = fakeTracker();
     const record = SEGMENTS[0];
@@ -167,15 +167,17 @@ describe("useActivityBlockLabels", () => {
       blockKey, logicalDay: DAY, source: "user", status: "user", title: "Saved work", description: "",
       segmentIds: [record.id], blockStartedAt: record.startedAt, blockEndedAt: record.endedAt,
     });
-    tracker.getActivityBlockLabels.mockRejectedValueOnce(
-      new TrackerInvokeError("tracker_get_activity_block_labels", "tracker_database_unavailable"),
-    );
+    for (let attempt = 0; attempt < failures; attempt += 1) {
+      tracker.getActivityBlockLabels.mockRejectedValueOnce(
+        new TrackerInvokeError("tracker_get_activity_block_labels", "tracker_database_unavailable"),
+      );
+    }
     const input = args(tracker, { analysisConnected: false, segments: [record] });
     const hook = renderHook(() => useActivityBlockLabels(input));
     await flushGeneration();
     expect(tracker.getActivityBlockLabels).toHaveBeenCalledTimes(1);
-    await advanceGeneration(15_000);
-    expect(tracker.getActivityBlockLabels).toHaveBeenCalledTimes(2);
+    await advanceGeneration(failures * 15_000);
+    expect(tracker.getActivityBlockLabels).toHaveBeenCalledTimes(failures + 1);
     expect(blockFor(hook.result.current, [record.id])?.display?.title).toBe("Saved work");
   });
 

@@ -7,12 +7,10 @@ import type {
 } from "@drifty/domain";
 import type { LocalizationController } from "../localization/LocalizationContext";
 import { trackerClient } from "../../lib/api/trackerClient";
-import { isTrackerDatabaseUnavailable } from "../../lib/api/trackerErrors";
+import { isTrackerDatabaseUnavailable, TRACKER_DATABASE_READ_RETRY_DELAYS_MS } from "../../lib/api/trackerErrors";
 import { toErrorMessage } from "../../lib/formatting";
 import { normalizeClassificationRuleTarget } from "./classificationViewData";
 import { PROJECT_RULE_DEFINITIONS_SYNCED_EVENT, type ProjectRuleDefinitionsSyncedDetail } from "../device-sync/projectRuleSyncEvent";
-
-const CLASSIFICATION_RULES_RETRY_MS = 15_000;
 
 type UseClassificationRulesControllerInput = {
   readonly managerOpen: boolean;
@@ -60,7 +58,7 @@ export function useClassificationRulesController({
     setClassificationRulesLoading(true);
     setClassificationRulesError(null);
 
-    async function readRules(allowRetry: boolean) {
+    async function readRules(retryIndex: number) {
       if (activeLoad.current !== load) return;
       try {
         const rules = await trackerClient.getClassificationRules();
@@ -70,16 +68,16 @@ export function useClassificationRulesController({
       } catch (error) {
         if (activeLoad.current !== load) return;
         setClassificationRulesError(toErrorMessage(error));
-        if (allowRetry && isTrackerDatabaseUnavailable(error)) {
-          // A cold start can briefly reject reads while the tracker opens the DB.
-          load.retryTimer = window.setTimeout(() => void readRules(false), CLASSIFICATION_RULES_RETRY_MS);
+        const delayMs = TRACKER_DATABASE_READ_RETRY_DELAYS_MS[retryIndex];
+        if (delayMs !== undefined && isTrackerDatabaseUnavailable(error)) {
+          load.retryTimer = window.setTimeout(() => void readRules(retryIndex + 1), delayMs);
         }
       } finally {
         if (activeLoad.current === load) setClassificationRulesLoading(false);
       }
     }
 
-    await readRules(true);
+    await readRules(0);
   }, [cancelLoad]);
 
   const saveClassificationRule = useCallback(async (input: ClassificationRuleInput) => {

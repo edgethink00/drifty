@@ -104,7 +104,6 @@ type DashboardPageProps = {
   readonly browserHistoryBootstrapNotice: BrowserHistoryBootstrapNoticeModel | null;
   readonly initialDataLoading: boolean;
   readonly dayNavigationState?: "loading" | "error";
-  readonly dayScrollPositionRequest?: number;
   readonly selectedDay: string;
   readonly selectedDayLabel: string;
   readonly startOfDayMinutes: number;
@@ -191,7 +190,6 @@ export function DashboardPage({
   browserHistoryBootstrapNotice,
   initialDataLoading,
   dayNavigationState,
-  dayScrollPositionRequest = 0,
   selectedDay,
   selectedDayLabel,
   startOfDayMinutes,
@@ -343,16 +341,17 @@ export function DashboardPage({
     colorMode: flowColorMode === "project" && !projectModeAvailable ? "category" : flowColorMode,
     projectBySegmentId: activityInspectorProjectBySegmentId,
     projectLegend,
-    revealSegmentId,
   };
   const yourDayRowAside: FlowChartRowAside | undefined = yourDayRows ? {
     header: <YourDayLaneTitle />,
-    overlay: (phoneCellsByMinute) => (
+    overlay: (phoneCellsByMinute, historySegmentId, legendHover) => (
       <YourDayCardLane
         {...yourDayLaneSource}
         appIcons={appIcons}
         highlightedGroup={yourDayHoveredGroup}
         phoneCellsByMinute={phoneCellsByMinute}
+        legendHover={legendHover}
+        historySegmentId={historySegmentId}
         onOpenMinute={openYourDayMinute}
       />
     ),
@@ -431,6 +430,8 @@ export function DashboardPage({
           onColorModeChange={setFlowColorMode}
           projectAssignments={weekProjectAssignments}
           projectWindowAssignments={weekProjectWindowAssignments}
+          projectAssignmentsPending={weekProjectAssignments === undefined}
+          projectModeHint={projectModeAvailable}
           funnelResultRef={resultRef}
           classifiedResultIds={classifiedResultIds}
           header={headInsideBlock ? pageHead : null}
@@ -549,7 +550,6 @@ export function DashboardPage({
                       if (memory.size > 32) memory.delete(memory.keys().next().value!);
                     },
                     dayKey: dayScrollKey,
-                    positionRequest: selectedDay === logicalToday && !dayNavigationState ? dayScrollPositionRequest : undefined,
                     initialScrollMinute: rememberedDayMinutes.current.get(dayScrollKey) ?? null,
                     // Every date opens at its first record; today waits for its
                     // records and uses now only when it has none.

@@ -25,7 +25,8 @@ import { FlowChartHeader } from "./FlowChartHeader";
 import type { TimelineZoomState } from "../dashboard/timelineZoom";
 import type { CategoryEditorTarget } from "../categories/categoryEditorModel";
 import type { FlowColorMode } from "./FlowChartTypes";
-import { FlowLegendHoverCard, type FlowLegendHoverState } from "./FlowChartHoverCards";
+import { FlowLegendHoverCard } from "./FlowChartHoverCards";
+import type { FlowLegendInteraction } from "./FlowChartLegend";
 import { buildFlowActivityInspectorEvent, flowGroupActivityLabel, FlowHoverLayer } from "./FlowHoverLayer";
 import { laneCardFlowGroup } from "./laneCardFlowGroup";
 import { buildWeekActivityInspectorEvent } from "../dashboard/weekActivityInspectorEvent";
@@ -137,7 +138,7 @@ export function FlowChartView({
   // Beside the chart, a selected activity no longer covers the cells, so the
   // next block can still be previewed before it is chosen.
   const hoverWhileSelected = hoversWhileSelected(inspection);
-  const [hoveredLegend, setHoveredLegend] = useState<FlowLegendHoverState | null>(null);
+  const [hoveredLegend, setHoveredLegend] = useState<FlowLegendInteraction | null>(null);
   // projectId → legend entry, so the hover card can name a block's project.
   const projectsById = useMemo(() => {
     const next = new Map<string, ProjectLegendEntry>();
@@ -167,6 +168,7 @@ export function FlowChartView({
     readonly anchorElement: HTMLElement;
     readonly restoreFocusTarget: HTMLElement | null;
     readonly initialView: ActivityInspectorView;
+    readonly historySegmentId?: string;
     /** The Day card that opened this cell, when one did (the panel's log describes that card). */
     readonly lane?: ActivityLaneSelection | null;
   } | null>(null);
@@ -233,6 +235,7 @@ export function FlowChartView({
     group: FlowBlockHoverGroup,
     target: HTMLButtonElement,
     initialView: ActivityInspectorView = "overview",
+    historySegmentId?: string,
   ) => {
     activityInspectorSessionIdRef.current += 1;
     const preview = previewAnchorRef.current;
@@ -274,6 +277,7 @@ export function FlowChartView({
       restoreFocusTarget: target,
       initialView,
       lane: fromLane,
+      historySegmentId,
     });
   }, [inspection.laneSelection, blocks, intervalMinutes, projectOptionsById, projectsById, segmentsById, deviceLabelById, boundaryMinutes, t]);
   // Keep a pinned Inspector bound to the exact source records selected when it
@@ -359,10 +363,17 @@ export function FlowChartView({
       ? flowGridElement?.querySelector<HTMLButtonElement>(`button[data-flow-minute="${group.startMinuteOfDay}"]`) ?? null
       : null;
     if (!group || !anchor) return;
-    anchor.scrollIntoView?.({ block: "center", inline: "center" });
-    openActivityInspector(group, anchor);
+    const scroller = anchor.closest<HTMLElement>(".flow-chart-scroll-area");
+    if (scroller) {
+      const cell = anchor.getBoundingClientRect();
+      const viewport = scroller.getBoundingClientRect();
+      scroller.scrollTop += cell.top - viewport.top + (cell.height - viewport.height) / 2;
+    } else if (orientation === "hoursAcross") {
+      anchor.scrollIntoView?.({ block: "center", inline: "center" });
+    }
+    openActivityInspector(group, anchor, "overview", revealSegmentId);
     onRevealSettledRef.current?.();
-  }, [flowGridElement, hoverGroupsByCell, openActivityInspector, revealSegmentId]);
+  }, [flowGridElement, hoverGroupsByCell, openActivityInspector, orientation, revealSegmentId]);
   const activityActionsDisabledReason = useMemo(() => {
     if (!activityInspector) return null;
     return resolveActivityActionsDisabledReason(
@@ -414,7 +425,9 @@ export function FlowChartView({
   };
   if (blocks.length === 0 && !showEmptyGrid) return null;
 
+  const activeLegend = !activityInspector && !loading && hoveredLegend?.mode === effectiveColorMode ? hoveredLegend : null;
   const grid = <FlowChartGrid
+    legendHover={activeLegend}
     classifiedResultIds={classifiedResultIds}
     blockByCell={blockByCell}
     boundaryMinutes={boundaryMinutes}
@@ -427,6 +440,7 @@ export function FlowChartView({
     setFlowGridElement={setFlowGridElement}
     onOpenActivity={openActivityInspector}
     inspectedGroup={activityInspector?.group ?? null}
+    historySegmentId={revealSegmentId ?? activityInspector?.historySegmentId}
     orientation={orientation}
     rowAside={rowAside}
     scrollScale={scrollScale}
@@ -448,6 +462,7 @@ export function FlowChartView({
         timeZoom={timeZoom}
         loading={loading}
         categorySeconds={categorySeconds}
+        legendHoverSuppressed={Boolean(activityInspector)}
       />
 
       {grid}
@@ -477,7 +492,7 @@ export function FlowChartView({
         disabled={activityInspector !== null && !hoverWhileSelected}
         pinnedGroup={activityInspector?.group ?? null}
       />
-      {hoveredLegend && !activityInspector ? <FlowLegendHoverCard hover={hoveredLegend} appIcons={appIcons} cardRef={hoveredLegendCardRef} /> : null}
+      {activeLegend?.card ? <FlowLegendHoverCard hover={activeLegend.card} appIcons={appIcons} cardRef={hoveredLegendCardRef} /> : null}
       {activityInspector ? (
         <WeekActivityInspector
           key={activityInspector.sessionId}

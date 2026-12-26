@@ -14,7 +14,7 @@ vi.mock("../../lib/supabase/client", () => ({
   supabase: { auth: { getSession: mocks.getSession } },
 }));
 
-import { fetchPhoneTimeBlocks, fetchSyncedDeletionsPage, fetchSyncedSegmentsPage, purgeCloudSyncData } from "./deviceSyncApi";
+import { buildBoundedHistoryRequest, fetchPhoneTimeBlocks, fetchSyncedDeletionsPage, fetchSyncedSegmentsPage, purgeCloudSyncData } from "./deviceSyncApi";
 
 describe("device sync API purge", () => {
   beforeEach(() => {
@@ -40,6 +40,25 @@ describe("device sync API purge", () => {
       }),
       latencyMs: 10,
     });
+  });
+
+  it("builds the native exact-deletion request only for the signed-in account", async () => {
+    const scope = { account: "user-1", device: "device-1", generation: 3 };
+    try {
+      vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co/");
+      vi.stubEnv("VITE_SUPABASE_ANON_KEY", "fixture-anon");
+      mocks.readCloudDevicePayload.mockResolvedValue({ installId: "install-1" });
+      await expect(buildBoundedHistoryRequest({ ...scope, account: "user-2" })).rejects.toMatchObject({ code: "sync_account_changed" });
+      await expect(buildBoundedHistoryRequest(scope)).resolves.toEqual({
+        scope, url: "https://example.supabase.co/functions/v1/sync-activity",
+        bearerToken: "access-token", apikey: "fixture-anon", cloudDevice: { installId: "install-1" },
+      });
+      mocks.readCloudDevicePayload.mockResolvedValue(null);
+      await expect(buildBoundedHistoryRequest(scope)).rejects.toThrow("Device identity");
+      expect(mocks.invoke).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("does not require or send a cloud-device identity", async () => {

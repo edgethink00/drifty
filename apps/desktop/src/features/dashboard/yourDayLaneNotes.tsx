@@ -27,6 +27,7 @@ export type LaneItem = {
   readonly named: boolean;
   readonly origin: string | undefined;
   readonly tone: string;
+  readonly projectId?: string | null;
   readonly timeLabel: string;
   /** The drawn time with a shared AM/PM written once: "9:30–11:00 AM". */
   readonly clockRange: string;
@@ -56,17 +57,20 @@ export type LaneInteract = (ranges: readonly LaneRange[], openAt: number) => {
 export type LaneNotesProps = {
   readonly items: readonly LaneItem[];
   readonly interact: LaneInteract;
+  readonly matchesLegend?: (item: LaneItem) => boolean;
   readonly duration: (minutes: number) => string;
   readonly icon: (item: LaneItem, className: string) => ReactNode;
   /** The lane's height in pixels (0 before it is measured). */
   readonly height: number;
   readonly startOfDayMinutes: number;
   readonly phoneCellsByMinute?: ReadonlyMap<number, PhoneFlowCell>;
+  readonly historySegmentId?: string;
   /** The chip and its hover note for cards whose AI name is on its way; without it they show none. */
   readonly naming?: { readonly chip: string; readonly note: string };
 };
 
 type CardStyle = CSSProperties & { "--event-tone": string; "--lane-content-offset"?: string };
+type NameStyle = CSSProperties & { "--lane-name-lines": number; "--lane-name-lines-over-length": number };
 
 const DAY_MINUTES = 24 * 60;
 
@@ -78,6 +82,12 @@ function shortCardClass(height: number) {
   if (height >= 26) return "";
   return " your-day-proportional-card--compact" + (height < LANE_ONE_LINE_PX ? " your-day-proportional-card--thin" : "");
 }
+
+/** Whole 16px name lines a card of this height holds inside its padding. */
+const nameLines = (height: number) => Math.max(1, Math.floor((height - 8) / 16));
+/** In a narrow lane a card of two lines or more keeps its last one for its length (your-day-notes.css). */
+const twoLineClass = (height: number) => (nameLines(height) >= 2 ? " your-day-anchored-card--two-line" : "");
+const nameStyle = (height: number): NameStyle => ({ "--lane-name-lines": nameLines(height), "--lane-name-lines-over-length": Math.max(1, nameLines(height) - 1) });
 
 const rangeOf = (item: LaneItem): LaneRange => ({ start: item.top, end: item.bottom });
 const drawnMinutes = (item: LaneItem) => item.drawnBottom - item.drawnTop;
@@ -214,10 +224,24 @@ function phoneNotePlaces(
 /** Each card sits at its exact time and is as tall as that time on the chart's scale; zoom
  *  changes only the density. Names wrap within that height rather than enlarging the card;
  *  only a card too short for one line is raised to it, where the lane has room (laneCardPlaces). */
-export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, icon, naming }: LaneNotesProps) {
+export function LaneNotes({ items, interact, matchesLegend, duration, height, startOfDayMinutes, phoneCellsByMinute, historySegmentId, icon, naming }: LaneNotesProps) {
   const { effectiveLanguage, t } = useLocalization();
   const sorted = useMemo(() => byTime(items), [items]);
-  const places = useMemo(() => laneCardPlaces(sorted, height), [sorted, height]);
+  const linkedItem = historySegmentId === undefined
+    ? undefined
+    : sorted.find(({ event }) => event.segmentIds.includes(historySegmentId));
+  const places = useMemo(() => {
+    const cards = laneCardPlaces(sorted, height);
+    if (!linkedItem || height < LANE_ONE_LINE_PX) return cards;
+
+    // A directly opened short card gets one readable line, even at the end of the day.
+    const index = cards.findIndex(({ item }) => item === linkedItem);
+    const card = cards[index];
+    if (card && card.height - card.contentOffset < LANE_ONE_LINE_PX) {
+      cards[index] = { ...card, top: Math.min(card.top, height - LANE_ONE_LINE_PX), height: LANE_ONE_LINE_PX, contentOffset: 0 };
+    }
+    return cards;
+  }, [sorted, height, linkedItem]);
   const runs = useMemo(() => laneShortRuns(places), [places]);
   const phoneNotes = useMemo(() => phoneNotePlaces(phoneCellsByMinute,
     [...places, ...runs.map((run) => ({ item: run.lead, top: run.top, height: run.height, contentOffset: 0, borrowing: false }))],
@@ -228,13 +252,15 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
       const textHeight = cardHeight - contentOffset;
       const chip = item.pending ? naming : undefined;
       return <button key={item.event.id} type="button"
-        className={"your-day-entry your-day-anchored-card" + shortCardClass(textHeight)
+        className={"your-day-entry your-day-anchored-card" + shortCardClass(textHeight) + twoLineClass(textHeight)
           + (borrowing ? " your-day-anchored-card--borrowing" : "")
           + (contentOffset > 0 ? " your-day-anchored-card--offset" : "")}
         style={{ "--event-tone": item.tone, top, height: cardHeight, ...(contentOffset > 0 ? { "--lane-content-offset": contentOffset + "px" } : {}) } as CardStyle}
         aria-label={item.hoverTitle + (chip ? "\n" + chip.note : "")}
         title={chip?.note}
         data-event-id={item.event.id}
+        data-legend-match={matchesLegend?.(item)}
+        data-history-record={item === linkedItem || undefined}
         data-start-minute={item.drawnTop}
         data-duration-minutes={drawnMinutes(item)}
         data-work-label-origin={item.origin}
@@ -243,7 +269,7 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
         <span className="your-day-notes__line">
           {icon(item, "your-day-icon")}
           <span className={nameClass(item)}
-            style={{ WebkitLineClamp: Math.max(1, Math.floor((textHeight - 8) / 16)) }}>
+            style={nameStyle(textHeight)}>
             {item.title}
           </span>
           {item.more ? <span className="your-day-more">+{item.more}</span> : null}
@@ -254,10 +280,11 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
     })}
     {runs.map((run) => (
       <button key={"run:" + run.items[0]!.event.id} type="button"
-        className={"your-day-entry your-day-anchored-card your-day-run-card" + shortCardClass(run.height)}
+        className={"your-day-entry your-day-anchored-card your-day-run-card" + shortCardClass(run.height) + twoLineClass(run.height)}
         style={{ "--event-tone": run.lead.tone, top: run.top, height: run.height } as CardStyle}
         aria-label={run.items.map((item) => item.hoverTitle).join("\n")}
         data-event-id={run.lead.event.id}
+        data-legend-match={matchesLegend?.(run.lead)}
         data-start-minute={run.items[0]!.drawnTop}
         data-duration-minutes={run.minutes}
         data-run-count={run.items.length}
@@ -265,7 +292,7 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
         <span className="your-day-notes__line">
           {icon(run.lead, "your-day-icon")}
           <span className={nameClass(run.lead)}
-            style={{ WebkitLineClamp: Math.max(1, Math.floor((run.height - 8) / 16)) }}>
+            style={nameStyle(run.height)}>
             {run.lead.title}
           </span>
           <span className="your-day-more">+{run.more}</span>

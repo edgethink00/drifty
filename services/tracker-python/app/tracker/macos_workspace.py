@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Final, Literal
 
 from app.permissions.accessibility import read_front_window_title
+from app.text_safety import without_nul_window_title
 from app.tracker.browser_content import ADDRESS_BAR_CONTENT_BUNDLES, capture_browser_content
 from app.tracker.browser_content_policy import policy_snapshot
 from app.tracker.macos_accessibility_tree import FIREFOX_FAMILY_BUNDLES, request_accessibility_tree
@@ -475,6 +476,7 @@ def _capture_snapshot(
     check_current()
     # The browser's own report wins; Safari and the Firefox family only label
     # a private window's title. Unknown stays None and is recorded normally.
+    window_title = without_nul_window_title(window_title)
     private_window = browser.private_window
     if private_window is None:
         private_window = private_window_from_title(app_name, window_title)

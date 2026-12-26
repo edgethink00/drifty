@@ -42,7 +42,7 @@ from app.tracker.browser_automation import BrowserMetadata, normalize_domain, yo
 from app.tracker.browser_content import content_excluded_url, normalize_context
 from app.tracker.browser_description import MAX_DESCRIPTION_UTF16, clip_description
 from app.tracker.browser_content_policy import policy_snapshot
-from app.text_safety import replace_lone_surrogates
+from app.text_safety import replace_lone_surrogates, without_nul_window_title
 from app.tracker.capture_contract import WINDOWS_SESSION_LOCKED, Snapshot, utc_now_iso
 from app.tracker.adaptive_context import AdaptiveContextCaptureInput, adaptive_content_context_for_capture
 from app.tracker.windows_app_names import exe_display_name, is_windows_browser_app
@@ -380,11 +380,12 @@ def enrich_browser_snapshot(
     # Keep the URL reader's confirmed private signal for every browser. The
     # title fallback is only Edge's measured trailing mode label, on an Edge
     # process; ordinary page titles in any browser can mention "[InPrivate]".
+    title_for_privacy = without_nul_window_title(snapshot.window_title)
     if live_result.privacy_state == "private" or (
         snapshot.app_name == "Microsoft Edge"
         and exe_display_name(snapshot.bundle_id) == "Microsoft Edge"
-        and snapshot.window_title
-        and snapshot.window_title.endswith(_EDGE_PRIVATE_TITLE_SUFFIXES)
+        and title_for_privacy
+        and title_for_privacy.endswith(_EDGE_PRIVATE_TITLE_SUFFIXES)
     ):
         snapshot.private_window = True
     live = _browser_metadata_from_live_uia(snapshot.app_name, live_result)
@@ -627,6 +628,7 @@ def _read_interactive_snapshot(observed: str) -> Snapshot:
                             )
                         # Derive bounded metadata only after the final HWND/PID/title
                         # freshness check. No body/UIA text or extra browser read.
+                        enriched.window_title = without_nul_window_title(enriched.window_title)
                         enriched.adaptive_content_context = adaptive_content_context_for_capture(
                             AdaptiveContextCaptureInput(
                                 observed_at=enriched.observed_at,

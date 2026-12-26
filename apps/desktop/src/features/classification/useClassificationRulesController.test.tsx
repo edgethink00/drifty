@@ -45,8 +45,25 @@ describe("classification rule read recovery", () => {
     expect(result.current.classificationRulesError).toBeNull();
   });
 
+  it("restores saved rules when readiness returns after the first retry", async () => {
+    const read = vi.spyOn(trackerClient, "getClassificationRules")
+      .mockRejectedValueOnce(unavailable)
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValue([storedRule]);
+    const { result } = renderRules();
+
+    await act(async () => vi.advanceTimersByTimeAsync(17_000));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result.current.classificationRulesError).toBe(unavailable.message);
+
+    await act(async () => vi.advanceTimersByTimeAsync(13_000));
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(result.current.classificationRules).toEqual([storedRule]);
+    expect(result.current.classificationRulesError).toBeNull();
+  });
+
   it.each([
-    { error: unavailable, attempts: 2 },
+    { error: unavailable, attempts: 3 },
     { error: new Error("Permission denied"), attempts: 1 },
   ])("bounds automatic reads to $attempts for $error.message", async ({ error, attempts }) => {
     const read = vi.spyOn(trackerClient, "getClassificationRules").mockRejectedValue(error);

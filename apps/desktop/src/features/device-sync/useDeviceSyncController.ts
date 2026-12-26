@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { trackerClient } from "../../lib/api/trackerClient";
 import { shouldUsePreviewData } from "../../lib/api/previewData";
+import { receiveBoundedHistoryCuts } from "./boundedHistorySync";
 import { DeviceSyncHttpError, fetchSyncDevices, fetchSyncedDeletionsPage, fetchSyncedSegmentsPage, pushSyncBatch } from "./deviceSyncApi";
 import { prepareDeviceSyncAccountScope } from "./deviceSyncAccountScope";
 import { runSyncCycle, SYNC_DEVICE_ID_KEY, SYNC_GENERATION_KEY } from "./deviceSyncEngine";
@@ -159,6 +160,7 @@ export function useDeviceSyncController({
           syncGeneration: accountState.syncGeneration,
           nowMs: Date.now(),
         });
+        let historyCutError: unknown = null;
         const result = await runSyncCycle(
           {
             tracker: trackerClient,
@@ -166,8 +168,21 @@ export function useDeviceSyncController({
             fetchPullPage: (cursor, excludeDeviceId) => fetchSyncedSegmentsPage(cursor, excludeDeviceId, accountId, accountState.syncGeneration),
             fetchDeletionsPullPage: (cursor, excludeDeviceId) => fetchSyncedDeletionsPage(cursor, excludeDeviceId, accountId, accountState.syncGeneration),
             resolveDeviceId: refreshDeviceLabels,
+            verifyPushRecoveryScope: async (deviceId, generation) => {
+              const verified = await loadDeviceAccountState();
+              return verified?.syncStatus === "active" && verified.deviceId === deviceId
+                && verified.syncGeneration === generation;
+            },
             syncAccountId: accountId,
             isSyncAccountCurrent: isScopeCurrent,
+            receiveBoundedHistory: async (scope) => {
+              try {
+                const changed = await receiveBoundedHistoryCuts(scope);
+                if (changed && isScopeCurrent()) onRemoteSegmentsAppliedRef.current?.(0);
+              } catch (error) {
+                historyCutError = error;
+              }
+            },
             syncExcludedApps: (scopeAccountId) => syncExcludedAppsForAccount(scopeAccountId, isScopeCurrent),
             syncCategoryDefinitions: (scopeAccountId) => syncCategoryDefinitionsForAccount(scopeAccountId, isScopeCurrent),
             syncProjectRuleDefinitions: (scopeAccountId) => syncProjectsAndRulesForAccount(scopeAccountId, isScopeCurrent),
@@ -187,6 +202,11 @@ export function useDeviceSyncController({
           await trackerClient.purgeRemoteSegments();
           onRemoteSegmentsAppliedRef.current?.(0);
           return;
+        }
+        if (historyCutError !== null) {
+          // Everything else synced, but a deletion is still waiting here.
+          if (result.pulledCount > 0) onRemoteSegmentsAppliedRef.current?.(result.pulledCount);
+          throw historyCutError;
         }
         setStatus(result.status);
         if (result.pullCaughtUp) {

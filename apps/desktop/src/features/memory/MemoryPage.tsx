@@ -15,6 +15,8 @@ import { filterFlow, flowDays, type FlowDay } from "./memoryFlowModel";
 import { changedToday, pageEntries, pageMatches, WIKI_KIND_ORDER, wikiLinks } from "./memoryWikiModel";
 import { Highlight, Icon, TodayLabel, TodayMark, useTimeFormat, type IconName, type MemoryViewShared, type PageActions } from "./MemoryParts";
 import { PageDetail } from "./MemoryPageDetail";
+import { SearchRecords } from "./MemoryRecordLinks";
+import { matchingRecords } from "./memoryRelatedRecords";
 import { SessionBody, SessionHead, sessionRange } from "./MemorySessionDetail";
 import { NOW_ID, NowDetail, nowLead } from "./MemoryNowDetail";
 import { ME_ID, MeDetail } from "./MemoryMeDetail";
@@ -342,6 +344,7 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
   const legacyGraph = graphPreview === "before";
   const links = useMemo(() => wikiLinks(ordered, legacyGraph ? "all" : "unique"), [ordered, legacyGraph]);
   const filtered = useMemo(() => ordered.filter((page) => pageMatches(page, query)), [ordered, query]);
+  const matches = useMemo(() => view !== "graph" && !managing ? matchingRecords(ordered, query) : [], [ordered, query, view, managing]);
   const days = useMemo(() => flowDays(ordered, notes), [ordered, notes]);
   const shownDays = useMemo(() => filterFlow(days, query), [days, query]);
   const sessions = useMemo(() => shownDays.flatMap((day) => day.sessions), [shownDays]);
@@ -431,7 +434,7 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
     busy,
     announce,
     onOpenOriginal: openOriginal,
-    onSelectPage: (pageId) => openPage(pageId),
+    onSelectPage: (pageId, lineId) => openPage(pageId, lineId),
     onAsk: onAskChat ? (item) => onAskChat(copy.askPrompt(item)) : undefined,
     onDeleteLine: (owner, line) => deleteLines([{ page: owner, line }], copy.lineDeleted),
     onDeleteLines: (items) => deleteLines(items, copy.linesDeleted(items.length)),
@@ -472,6 +475,7 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
   if (visiblePages) startShown.current = hasPages ? null : { status: currentStatus ?? startShown.current?.status ?? null };
   const keepStart = !visiblePages && !failed && startShown.current !== null;
   const engineUpdate = !visiblePages && currentStatus !== null && currentStatus.preferences.enabled && !currentStatus.supported;
+  const showingMatches = matches.length > 0;
   let body;
   if (engineUpdate) {
     body = <MemoryEngineUpdate copy={copy} installer={installer} onReady={load} />;
@@ -489,6 +493,13 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
       : <div className="work-memory-state" role="status"><p>{copy.loading}</p></div>;
   } else if (managing) {
     body = <MemoryListView pages={ordered} filter={listFilter} onFilter={setListFilter} busy={busy} shared={shared} />;
+  } else if (showingMatches) {
+    body = <article className="work-memory-main__scroll" aria-labelledby={headingId}>
+      <div className="work-memory-doc">
+        <h2 id={headingId} className="work-memory-title">{copy.searchRecords}</h2>
+        <SearchRecords key={query} groups={matches} shared={shared} />
+      </div>
+    </article>;
   } else if (view === "graph") {
     body = <MemoryGraphView legacy={legacyGraph} grouped={graphPreview !== "overview"} pages={ordered} links={links} selectedId={graphPage?.id ?? null} onSelect={selectPage} reserve={reserve} headingId={headingId} shared={shared} />;
   } else if (view === "pages" && meSelected && meDoc) {
@@ -551,11 +562,11 @@ export function MemoryPage({ client, installer, onOpenSettings, onOpenAiSettings
         {graphing ? null : (
           <nav ref={rail} className="work-memory-rail__list" aria-label={view === "flow" ? copy.sessionList : copy.pageList}>
             {!hasPages ? null : view === "flow"
-              ? <SessionList days={shownDays} nowEntry={nowShown && nowDoc ? nowLead(nowDoc) : null} selectedId={managing ? null : flowKey} copy={copy} now={now} query={query}
-                onSelect={(id) => { setSessionId(id); setManaging(false); if (id === flowKey) setTrail((current) => ({ ...current, at: -1, lineId: null })); }} />
+              ? <SessionList days={shownDays} nowEntry={nowShown && nowDoc ? nowLead(nowDoc) : null} selectedId={managing || showingMatches ? null : flowKey} copy={copy} now={now} query={query}
+                onSelect={(id) => { setSessionId(id); setManaging(false); if (showingMatches) setQuery(""); if (id === flowKey) setTrail((current) => ({ ...current, at: -1, lineId: null })); }} />
               : <PageList pages={filtered} meEntry={view === "pages" && meShown}
-                selectedId={managing ? null : view === "pages" ? (meSelected ? ME_ID : page?.id ?? null) : graphPage?.id ?? null}
-                onSelect={(id) => { selectPage(id); setManaging(false); }} copy={copy} now={now} query={query} />}
+                selectedId={managing || showingMatches ? null : view === "pages" ? (meSelected ? ME_ID : page?.id ?? null) : graphPage?.id ?? null}
+                onSelect={(id) => { if (showingMatches) openPage(id); else selectPage(id); setManaging(false); }} copy={copy} now={now} query={query} />}
           </nav>
         )}
         <div ref={railFoot} className="work-memory-rail__foot">

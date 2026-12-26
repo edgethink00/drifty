@@ -567,35 +567,21 @@ fn tray_menu_rows(plan: &TrayMenuPlan) -> Vec<MenuRow> {
             !idle,
         ),
         MenuRow::separator("focus-separator"),
-        MenuRow::item(
+        MenuRow::submenu(
             tray_menu_id::PAUSE_HEADER,
             lang.pick("Pause Tracking", "활동 기록 일시 정지", "Pausar el registro"),
-            false,
             pause,
-        ),
-        MenuRow::item(
-            tray_menu_id::PAUSE_FOR_15,
-            lang.pick("15 Minutes", "15분 동안", "15 minutos"),
-            pause,
-            pause,
-        ),
-        MenuRow::item(
-            tray_menu_id::PAUSE_FOR_30,
-            lang.pick("30 Minutes", "30분 동안", "30 minutos"),
-            pause,
-            pause,
-        ),
-        MenuRow::item(
-            tray_menu_id::PAUSE_FOR_60,
-            lang.pick("1 Hour", "1시간 동안", "1 hora"),
-            pause,
-            pause,
-        ),
-        MenuRow::item(
-            tray_menu_id::PAUSE_FOREVER,
-            lang.pick("Forever", "직접 다시 시작할 때까지", "Hasta que lo reanudes"),
-            pause,
-            pause,
+            vec![
+                MenuRow::item(tray_menu_id::PAUSE_FOR_15, lang.pick("15 Minutes", "15분", "15 minutos"), true, true),
+                MenuRow::item(tray_menu_id::PAUSE_FOR_30, lang.pick("30 Minutes", "30분", "30 minutos"), true, true),
+                MenuRow::item(tray_menu_id::PAUSE_FOR_60, lang.pick("1 Hour", "1시간", "1 hora"), true, true),
+                MenuRow::item(
+                    tray_menu_id::PAUSE_FOREVER,
+                    lang.pick("Until You Resume", "직접 다시 시작할 때까지", "Hasta que lo reanudes"),
+                    true,
+                    true,
+                ),
+            ],
         ),
         MenuRow::item(
             tray_menu_id::TRACKING_TOGGLE,
@@ -608,6 +594,16 @@ fn tray_menu_rows(plan: &TrayMenuPlan) -> Vec<MenuRow> {
             plan.pause_status.as_deref().unwrap_or(""),
             false,
             plan.pause_status.is_some(),
+        ),
+        MenuRow::submenu(
+            tray_menu_id::DELETE_HISTORY_SUBMENU,
+            lang.pick("Delete Recent History", "최근 기록 삭제", "Eliminar historial reciente"),
+            true,
+            vec![
+                MenuRow::item(tray_menu_id::DELETE_LAST_TEN_MINUTES, lang.pick("Last 10 Minutes…", "최근 10분…", "Últimos 10 minutos…"), true, true),
+                MenuRow::item(tray_menu_id::DELETE_LAST_HOUR, lang.pick("Last 1 Hour…", "최근 1시간…", "Última hora…"), true, true),
+                MenuRow::item(tray_menu_id::OPEN_DELETE_HISTORY, lang.pick("Other Date Range…", "다른 기간…", "Otro período…"), true, true),
+            ],
         ),
         MenuRow::separator("tracking-separator"),
         MenuRow::item(
@@ -836,14 +832,12 @@ fn pause_status_label(
 }
 
 fn local_clock_label(unix_seconds: i64, lang: TrayLanguage) -> String {
-    let Some(utc) = DateTime::<Utc>::from_timestamp(unix_seconds, 0) else {
-        return "unknown time".to_string();
-    };
-    if lang != TrayLanguage::English && lang != TrayLanguage::Korean {
-        return utc.with_timezone(&Local).format("%H:%M").to_string();
+    let label = focus_clock_label(unix_seconds, lang);
+    if label.is_empty() {
+        "unknown time".to_string()
+    } else {
+        label
     }
-    let label = utc.with_timezone(&Local).format("%I:%M %p").to_string();
-    label.strip_prefix('0').unwrap_or(&label).to_string()
 }
 
 static TRAY_TOGGLE_PENDING: AtomicBool = AtomicBool::new(false);

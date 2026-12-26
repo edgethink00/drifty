@@ -1314,10 +1314,22 @@
   gap: 8px;
   padding: 10px var(--sidebar-brand-inline-padding);
   margin-bottom: 4px;
-  border-bottom: 1px solid var(--line);
+  /* The mark stands on its own above the menu; whitespace separates them, as
+     it does every other group in the sidebar. The transparent 1px border holds
+     every row where it was when the rule was drawn. */
+  border-bottom: 1px solid transparent;
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* Once the menu scrolls under the mark, the cut row fades out instead of
+   ending on a hard edge, like the app's other scrolled panels. */
+.sidebar-scroll[data-scrolled] {
+  /* token-exempt: mask opacity stops, not a painted colour */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1rem);
+  /* token-exempt: mask opacity stops, not a painted colour */
+  mask-image: linear-gradient(to bottom, transparent 0, #000 1rem);
 }
 
 .brand:focus-visible {
@@ -1562,6 +1574,14 @@
     box-shadow var(--transition-base);
 }
 
+/* Keep the scroll lane steady when these views change height. WebKit can
+   ignore a stable gutter for a styled scrollbar until content overflows.
+   Forcing the lane handles that case without taking any width from overlay
+   scrollbars. Keep the rule off Day/Week to avoid an empty dashboard lane. */
+:root[data-platform="macos"] main:is(.content--settings, .content--projects, .content--trends) {
+  overflow-y: scroll;
+}
+
 :root[data-platform="windows"] main.content {
   /* Keep the Windows outer content panel uniformly tight. Scope this to
      the shell's main element so nested content surfaces keep their radii. */
@@ -1576,12 +1596,8 @@
   margin: 0 var(--content-panel-gap) var(--content-panel-gap) 0;
   border: 0;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 9%, transparent);
-  /* Windows draws a classic scrollbar that takes layout width, so content
-     jumped the moment a page started overflowing. Reserving the gutter holds
-     the measure steady there. Keep it off macOS: overlay scrollbars reserve
-     nothing anyway, and with always-visible scrollbars (a mouse attached or
-     "Show scroll bars: Always") WebKit would leave an empty 13px lane beside
-     every page that does not scroll. */
+  /* Windows reserves the gutter across the shell because its scrollbars take
+     layout width by default. */
   scrollbar-gutter: stable;
 }
 

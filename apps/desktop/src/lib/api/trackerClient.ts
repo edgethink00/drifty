@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { feedbackDiagnosticsInvokeCommands } from "./feedbackDiagnosticsClient";
-import { TrackerInvokeError } from "./trackerErrors";
+import { confirmTrackerDatabaseRead, TrackerInvokeError } from "./trackerErrors";
 import { screenContextPolicyChanging } from "./screenContextPolicyEvents";
 import { DEFAULT_EXCLUDED_APPS, restoreCompactTimeline } from "@drifty/domain";
 import type {
@@ -60,6 +60,7 @@ import type {
   SyncedSegmentInput,
   SyncOutboxPage,
   SyncOutboxQuery,
+  SyncPushRecoveryCommit,
   SyncStateSnapshot,
   TimelinePage,
   TimelinePageQuery,
@@ -81,6 +82,10 @@ import {
   previewAppIcons,
   previewCorrectProjectAssignment,
   previewClassificationRule,
+  previewDeleteExcludedAppHistory,
+  previewExcludedAppHistoryCount,
+  previewGetClassificationRules,
+  previewSaveClassificationRule,
   previewDeleteActivityBlockUserLabel,
   previewGetActivityBlockLabels,
   previewGetActivityTimelineCards,
@@ -227,7 +232,9 @@ export const trackerClient: TrackerApi = {
   },
   async getTimeline(query: TimelineQuery) {
     if (shouldUsePreviewData()) return previewTimeline(query);
+    const startedAt = performance.now();
     const result = await safeInvoke("tracker_get_timeline", { query });
+    if (Array.isArray(result)) confirmTrackerDatabaseRead(startedAt);
     return result ?? [];
   },
   async getCompactTimeline(query) {
@@ -287,7 +294,11 @@ export const trackerClient: TrackerApi = {
         segments,
       };
     }
+    const startedAt = performance.now();
     const result = await safeInvoke("tracker_get_live_tail", { query });
+    if (result && Array.isArray(result.segments) && result.trackerMode !== "unavailable") {
+      confirmTrackerDatabaseRead(startedAt);
+    }
     return result ?? {
       running: false,
       trackerMode: "unavailable",
@@ -370,10 +381,12 @@ export const trackerClient: TrackerApi = {
     return result ?? {};
   },
   async getClassificationRules() {
+    if (shouldUsePreviewData()) return previewGetClassificationRules();
     const result = await safeInvoke("tracker_get_classification_rules");
     return result ?? [];
   },
   async saveClassificationRule(input: ClassificationRuleInput) {
+    if (shouldUsePreviewData()) return previewSaveClassificationRule(input);
     const result = await safeInvoke("tracker_save_classification_rule", { query: { input } });
     return result ?? {
       id: "",
@@ -410,12 +423,12 @@ export const trackerClient: TrackerApi = {
     return result ?? { deleted: false };
   },
   async getExcludedAppHistoryCount(query: { name: string; bundleId?: string | null; siteDomain?: string | null }) {
-    if (shouldUsePreviewData()) return { count: 0 };
+    if (shouldUsePreviewData()) return previewExcludedAppHistoryCount(query);
     const result = await safeInvoke("tracker_get_excluded_app_history_count", { query });
     return result ?? { count: 0 };
   },
   async deleteExcludedAppHistory(query: { name: string; bundleId?: string | null; siteDomain?: string | null }) {
-    if (shouldUsePreviewData()) return { deleted: 0 };
+    if (shouldUsePreviewData()) return previewDeleteExcludedAppHistory(query);
     screenContextPolicyChanging();
     const result = await safeInvoke("tracker_delete_excluded_app_history", { query });
     return result ?? { deleted: 0 };
@@ -681,9 +694,9 @@ export const trackerClient: TrackerApi = {
     const result = await safeInvoke("tracker_get_sync_state");
     return result ?? fallback;
   },
-  async setSyncState(entries: Record<string, string | null>) {
+  async setSyncState(entries: Record<string, string | null>, recovery?: SyncPushRecoveryCommit) {
     if (shouldUsePreviewData()) return { written: 0 };
-    const result = await safeInvoke("tracker_set_sync_state", { query: { entries } });
+    const result = await safeInvoke("tracker_set_sync_state", { query: { entries, recovery } });
     return result ?? { written: 0 };
   },
   async setTeamPauseLock(spans) {

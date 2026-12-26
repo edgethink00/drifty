@@ -54,6 +54,7 @@ from app.fs_safety import ensure_directory
 from app.daemon_maintenance import DaemonMaintenance
 from app import tracking_pause_gate
 from app.storage.timeline_response import EncodedTimeline, TimelineTooLarge
+from app.storage import sync_push_recovery
 from app.storage.db import (
     TRACKER_REQUEST_FILE_UNAVAILABLE,
     BrowserHistoryBackfillConfig,
@@ -304,6 +305,18 @@ def _read_tracker_ready() -> dict | None:
         return _read_tracker_ready_unlocked()
 
 
+def _macos_onedir_runtime() -> bool:
+    runtime_home = getattr(sys, "_MEIPASS", None)
+    if not isinstance(runtime_home, str):
+        return False
+    contents = Path(sys.executable).resolve().parent.parent
+    return (
+        contents.name == "Contents"
+        and any((contents / "Frameworks" / name).is_file() for name in ("Python3", "Python"))
+        and Path(runtime_home).resolve().is_relative_to(contents)
+    )
+
+
 def _publish_tracker_ready(pid: int, fingerprint: str) -> None:
     birth, parent = _macos_process_identity(pid)
     parent_birth, _ = _macos_process_identity(parent)
@@ -318,6 +331,8 @@ def _publish_tracker_ready(pid: int, fingerprint: str) -> None:
                   "parentBirth": parent_birth, "fingerprint": fingerprint, "startToken": token,
                   "databasePath": str(DB_PATH.expanduser().resolve()),
                   "databaseDevice": database_stat.st_dev, "databaseInode": database_stat.st_ino}
+        if _macos_onedir_runtime():
+            record["onedir"] = True
         descriptor = os.open(ready_path(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as target:
             os.fchmod(target.fileno(), 0o600)
@@ -335,10 +350,16 @@ def _ready_mac_worker(pid: int, *, fingerprint: str | None = None,
         if start_token is not None and record.get("startToken") != start_token:
             return None
         birth, parent = _macos_process_identity(pid)
-        parent_birth, _ = _macos_process_identity(parent)
-        if (birth, parent, parent_birth) != (record["birth"], record["parentPid"], record["parentBirth"]):
+        if birth != record["birth"] or record["parentBirth"] > birth:
             return None
-        if parent_birth > birth:
+        # An onedir worker carries its own runtime after its request process
+        # exits. launchd adopts it without changing its PID or birth time.
+        if parent == 1 and record["parentPid"] != 1 and record.get("onedir") is True:
+            return record if _macos_onedir_runtime() else None
+        if parent != record["parentPid"]:
+            return None
+        parent_birth, _ = _macos_process_identity(parent)
+        if parent_birth != record["parentBirth"]:
             return None
         return record
     except (OSError, RuntimeError, ValueError):
@@ -1195,7 +1216,7 @@ def _logical_tracker_daemon_pids(processes: dict[int, str]) -> list[int]:
     if recorded not in pids:
         return pids
     ready = _ready_mac_worker(recorded)
-    if ready is None or ready["parentPid"] not in pids:
+    if ready is None or ready.get("onedir") is True or ready["parentPid"] not in pids:
         return pids
     parent = ready["parentPid"]
     # Only the ready worker's current same-generation, exact-exe/DB parent
@@ -2680,6 +2701,11 @@ def set_sync_state(payload: dict):
     entries = payload.get("entries")
     if not isinstance(entries, dict):
         return response(False, error="entries must be an object")
+    if "recovery" in payload:
+        try:
+            return response(True, sync_push_recovery.commit(database(), entries, payload["recovery"]))
+        except ValueError as exc:
+            return response(False, error=str(exc))
     written = database().set_sync_state(entries)
     return response(True, {"written": written})
 
@@ -2995,6 +3021,11 @@ def _daemon_tick(
             interactive_merge_gap = min(interactive_merge_gap, 2 * SAMPLE_SECONDS)
         mutation = db.record_snapshot(snapshot, sample_seconds, max_merge_gap_seconds=interactive_merge_gap,
                                       **capture_options)
+    if mutation is None and isinstance(db, TrackerDatabase):
+        # A delayed sample inside a permanent cut is not a recorded activity.
+        if timeline is not None:
+            timeline.pending_capture_boundary = True
+        return capture_tick
     health = _capture_health(db)
     if health is not None:
         health.recorded(snapshot.observed_at)
@@ -3273,9 +3304,76 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
                     _release_tracker_daemon_lock(lock_file)
 
 
+def _bounded_screen_recovery(payload: dict):
+    """Internal pipe only. No renderer command and no arbitrary DB path."""
+    from app.storage.bounded_history_store import canonical_request_uid, validate_window
+
+    fields = {'operation', 'requestUid', 'start', 'end'}
+    if not isinstance(payload, dict) or set(payload) not in (fields, fields | {'deliveryScope'}):
+        raise ValueError('invalid_bounded_screen_recovery_request')
+    uid = canonical_request_uid(payload['requestUid'])
+    lower, upper = validate_window(payload['start'], payload['end'])
+    operation = payload['operation']
+    if operation not in ('prepare', 'inspect', 'cancel', 'commit', 'acknowledge'):
+        raise ValueError('invalid_bounded_screen_recovery_request')
+    from app.storage.bounded_sync_inbox import Scope
+    scope = Scope(**payload['deliveryScope']) if 'deliveryScope' in payload else None
+    if scope is not None and operation == 'cancel':
+        raise ValueError('cannot_cancel_accepted_bounded_sync_cut')
+    db = database()
+    if operation in ('prepare', 'cancel'):
+        db._transition_native_cut(uid, lower, upper, operation, delivery_scope=scope)
+    elif operation == 'commit':
+        with db._durable_native_cut():
+            db._cut_bounded_history_local(lower.isoformat(), upper.isoformat(), request_uid=uid,
+                                         require_prepared=True, delivery_scope=scope)
+    elif operation == 'acknowledge':
+        with db._durable_native_cut():
+            result = db._inspect_bounded_history_screens(uid, lower, upper, delivery_scope=scope)
+            if result['state'] in ('committed', 'acknowledged') and not db._ack_bounded_history_screens(
+                uid, delivery_scope=scope, bounds=(lower, upper),
+            ):
+                raise ValueError('bounded_screen_recovery_receipt_changed')
+    result = db._inspect_bounded_history_screens(uid, lower, upper, delivery_scope=scope)
+    return response(True, data=result)
+
+
+def _bounded_sync_checkpoint(payload: dict):
+    """Private tracker messages from the trusted native sync coordinator."""
+    from app.storage import bounded_sync_inbox
+
+    operation = payload['operation']
+    scope = bounded_sync_inbox.Scope(**payload['scope'])
+    db = database()
+    db.require_named_request_file()
+    with db.connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if operation == 'load':
+            cut_cursor, _ = bounded_sync_inbox.load(conn, scope)
+            result = {'cutCursor': cut_cursor}
+        elif operation == 'stage-cut':
+            cut = bounded_sync_inbox.Delivery(**payload['delivery'])
+            bounded_sync_inbox.stage(conn, scope, payload['expected'], cut)
+            result = {'receiptUid': bounded_sync_inbox.receipt_uid(scope, cut.uid)}
+        elif operation == 'finish-cut':
+            result = {'cursor': bounded_sync_inbox.finish(conn, scope, payload['uid'])}
+        else:
+            raise ValueError('invalid_bounded_sync_checkpoint_request')
+        db.require_named_request_file()
+    return response(True, data=result)
+
+
 def _dispatch(request: dict):
     command = request["command"]
     payload = request.get("payload", {})
+    if command == 'bounded_sync_checkpoint':
+        if request.get('screenContextDeletionEffects') is not True:
+            raise ValueError('invalid_bounded_sync_checkpoint_request')
+        return _bounded_sync_checkpoint(payload)
+    if command == 'bounded_screen_recovery':
+        if request.get('screenContextDeletionEffects') is not True:
+            raise ValueError('invalid_bounded_screen_recovery_request')
+        return _bounded_screen_recovery(payload)
     handler = COMMANDS[command]
     if "screenContextDeletionEffects" in request:
         if (request["screenContextDeletionEffects"] is not True
@@ -3310,7 +3408,9 @@ def _encode_response(envelope: dict, *, command: str | None = None) -> str:
     data = envelope.get("data")
     if isinstance(data, EncodedTimeline):
         header = {key: value for key, value in envelope.items() if key != "data"}
-        return json.dumps(header)[:-1] + ', "data": ' + data.json + '}'
+        # Allocate the final envelope once; chained concatenation can keep a
+        # second full-size temporary alive while appending the closing brace.
+        return "".join((json.dumps(header)[:-1], ', "data": ', data.json, '}'))
     if command == "get_dashboard_week_timeline":
         # These responses can cross the native pipe and webview with tens of
         # thousands of rows. Keep the same JSON values with fewer bytes.
@@ -3362,6 +3462,12 @@ def serve():
     reconfigure = getattr(sys.stdin, "reconfigure", None)
     if callable(reconfigure):
         reconfigure(encoding="utf-8", errors="replace")
+    # Responses are already ASCII-escaped JSON. UTF-8 preserves their wire
+    # bytes and lets Python reuse the ASCII buffer instead of allocating a
+    # full-size copy to encode it in the Windows ANSI code page.
+    reconfigure_output = getattr(sys.stdout, "reconfigure", None)
+    if callable(reconfigure_output):
+        reconfigure_output(encoding="utf-8")
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
@@ -3405,6 +3511,8 @@ def serve():
             # There is no reader for this response. Stop before dispatching any
             # more requests; a completed mutation must never be replayed here.
             return
+        # Do not keep a flushed response alive while building the next one.
+        del serialized
 
 
 def _write_response_line(serialized: str) -> bool:

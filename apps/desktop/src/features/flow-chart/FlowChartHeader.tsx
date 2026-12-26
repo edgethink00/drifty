@@ -1,7 +1,7 @@
 import type { ActivityCategory, FlowBlock } from "@drifty/domain";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { FlowChartLegend } from "./FlowChartLegend";
-import type { FlowLegendHoverState } from "./FlowChartHoverCards";
+import type { FlowLegendInteraction } from "./FlowChartLegend";
 import type { FlowColorMode } from "./FlowChartTypes";
 import type { ProjectLegendEntry } from "./projectFlowView";
 import { useLocalization } from "../localization/LocalizationContext";
@@ -15,7 +15,7 @@ type FlowChartHeaderProps = {
   readonly colorMode: FlowColorMode;
   readonly hoveredLegendCardRef: RefObject<HTMLDivElement | null>;
   readonly onColorModeChange: (mode: FlowColorMode) => void;
-  readonly setHoveredLegend: Dispatch<SetStateAction<FlowLegendHoverState | null>>;
+  readonly setHoveredLegend: Dispatch<SetStateAction<FlowLegendInteraction | null>>;
   readonly projectModeAvailable?: boolean;
   readonly projectLegend?: readonly ProjectLegendEntry[];
   /** Opens the category editor on the group the chart is colored by. */
@@ -27,6 +27,8 @@ type FlowChartHeaderProps = {
   readonly loading?: boolean;
   /** The period's seconds per category, for the group chips' cards. */
   readonly categorySeconds?: Partial<Record<ActivityCategory, number>>;
+  /** The chart is not following the legend, so the legend marks nothing. */
+  readonly legendHoverSuppressed?: boolean;
 };
 
 /** The editor group a flow color mode shows. */
@@ -47,6 +49,7 @@ export function FlowChartHeader({
   timeZoom,
   loading = false,
   categorySeconds,
+  legendHoverSuppressed = false,
 }: FlowChartHeaderProps) {
   const { t } = useLocalization();
   // Productivity, categories, projects: the category editor's tab order.
@@ -86,6 +89,7 @@ export function FlowChartHeader({
             onEdit={onEditCategories ? () => onEditCategories(categoryEditorGroupFor(colorMode)) : undefined}
             hasPhoneTime={hasPhoneTime}
             categorySeconds={categorySeconds}
+            hoverSuppressed={legendHoverSuppressed}
           />
         )}
       </div>

@@ -1,4 +1,4 @@
-import { buildHourlySummary, findMatchingClassificationRule, topSites as buildTopSites } from "@drifty/domain";
+import { buildHourlySummary, findMatchingClassificationRule, normalizeExcludedSite, topSites as buildTopSites } from "@drifty/domain";
 import type {
   ActivityBlockLabelRecord,
   ActivityTimelineWindowRecord,
@@ -10,6 +10,7 @@ import type {
   ActivitySegment,
   AppIconMap,
   AppIdentity,
+  ClassificationRule,
   ClassificationRuleInput,
   ClassificationRulePreview,
   HourBucket,
@@ -358,7 +359,7 @@ function basePreviewProjectId(segment: ActivitySegment): string | null {
 
 function applyPreviewOverrides(segment: PreviewActivitySegment): PreviewActivitySegment {
   const classification = previewClassificationOverrides.get(segment.id);
-  if (!classification) return segment;
+  if (!classification) return applyPreviewRules(segment);
   return {
     ...segment,
     category: classification.category,
@@ -379,6 +380,31 @@ function previewSegments(today = todayIsoDate()) {
   return [...todaySegments(today), ...weekSegments(today), ...historySegments(today)]
     .filter((segment) => !previewDeletedSegmentIds.has(segment.id))
     .map(applyPreviewOverrides);
+}
+
+/**
+ * A rule saved in the preview restamps the fixture records it matches, as the
+ * tracker's apply step does for stored records. Preview corrections still win.
+ */
+function applyPreviewRules(segment: PreviewActivitySegment): PreviewActivitySegment {
+  if (previewClassificationRules.length === 0 || segment.classification?.reason !== PREVIEW_FIXTURE_REASON) return segment;
+  // The match is one of the saved rules, so it carries the id that marks a user rule.
+  const rule = findMatchingClassificationRule(segment, previewClassificationRules) as ClassificationRule | null;
+  if (!rule) return segment;
+  return {
+    ...segment,
+    category: rule.category,
+    productivity: rule.productivity,
+    classification: {
+      ...segment.classification,
+      category: rule.category,
+      productivity: rule.productivity,
+      source: "rule",
+      classificationRuleId: rule.id,
+      confidence: rule.confidence ?? 1,
+      reason: `Matched local ${rule.targetKind} rule: ${rule.targetValue}`,
+    },
+  };
 }
 
 export function previewProjects(): Project[] {
@@ -578,10 +604,66 @@ export function previewDeleteActivitySegments(ids: readonly string[]): { deleted
   return { deleted };
 }
 
+/** Rules saved during a preview session, so a correction or a source move shows its effect. */
+let previewClassificationRules: ClassificationRule[] = [];
+let previewClassificationRuleSequence = 0;
+
+export function previewGetClassificationRules(): ClassificationRule[] {
+  return [...previewClassificationRules];
+}
+
+export function previewSaveClassificationRule(input: ClassificationRuleInput): ClassificationRule {
+  const matchScope = input.matchScope ?? "surface";
+  const sameTarget = (rule: ClassificationRule) => rule.targetKind === input.targetKind
+    && rule.targetValue.toLowerCase() === input.targetValue.toLowerCase()
+    && rule.matchScope === matchScope
+    && (rule.detailKind ?? null) === (input.detailKind ?? null)
+    && (rule.detailValue ?? null) === (input.detailValue ?? null);
+  const existing = previewClassificationRules.find(sameTarget);
+  const rule: ClassificationRule = {
+    id: existing?.id ?? `preview-rule-${++previewClassificationRuleSequence}`,
+    targetKind: input.targetKind,
+    targetValue: input.targetValue,
+    matchScope,
+    detailKind: input.detailKind ?? null,
+    detailValue: input.detailValue ?? null,
+    category: input.category,
+    productivity: input.productivity,
+    enabled: input.enabled ?? true,
+    confidence: input.confidence ?? null,
+  };
+  previewClassificationRules = [rule, ...previewClassificationRules.filter((candidate) => !sameTarget(candidate))];
+  return rule;
+}
+
+type ExcludedHistoryQuery = { name: string; bundleId?: string | null; siteDomain?: string | null };
+
+/** The tracker's match for a "don't record" rule's past records: a site with its subdomains, or an app. */
+function matchesExcludedHistory(segment: ActivitySegment, query: ExcludedHistoryQuery): boolean {
+  const site = normalizeExcludedSite(query.siteDomain);
+  if (site) {
+    const host = segment.siteDomain?.trim().toLowerCase().replace(/^\.+|\.+$/gu, "") ?? "";
+    return host === site || host.endsWith(`.${site}`);
+  }
+  const name = query.name.toLowerCase();
+  if (query.bundleId && segment.bundleId?.toLowerCase() === query.bundleId.toLowerCase()) return true;
+  return segment.appName.toLowerCase() === name;
+}
+
+export function previewExcludedAppHistoryCount(query: ExcludedHistoryQuery): { count: number } {
+  return { count: previewSegments().filter((segment) => matchesExcludedHistory(segment, query)).length };
+}
+
+export function previewDeleteExcludedAppHistory(query: ExcludedHistoryQuery): { deleted: number } {
+  return previewDeleteActivitySegments(previewSegments().filter((segment) => matchesExcludedHistory(segment, query)).map((segment) => segment.id));
+}
+
 export function resetPreviewMutations(): void {
   previewClassificationOverrides.clear();
   previewProjectOverrides.clear();
   previewDeletedSegmentIds.clear();
+  previewClassificationRules = [];
+  previewClassificationRuleSequence = 0;
   previewProjectStore = initialPreviewProjects();
   previewProjectSequence = 0;
 }

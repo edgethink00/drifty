@@ -19,6 +19,7 @@ const animatedModalPanelFiles = [
   "./features/billing/PromoHandoffAccountDialog.tsx",
   "./features/billing/ProDecisionSheet.tsx",
   "./features/categories/CategoryEditorSheet.tsx",
+  "./features/classification/ClassificationSourceDeleteDialog.tsx",
   "./features/cloud-devices/CloudDeviceManagementPanel.tsx",
   "./features/command-bar/CommandBar.tsx",
   "./features/companion/DriftAlarmCopySettings.tsx",
@@ -53,6 +54,7 @@ const animatedModalPanelFiles = [
   "./features/settings/ImportRecordsModal.tsx",
   "./features/settings/PetAccessoryPicker.tsx",
   "./features/settings/PetSkinDialog.tsx",
+  "./features/settings/RecentHistoryDeleteDialog.tsx",
   "./features/settings/ScreenRecordingDeleteModal.tsx",
   "./features/share/ShareCardModal.tsx",
   "./features/sidebar/PhoneAppQrDialog.tsx",
@@ -84,6 +86,7 @@ const sharedModalSurfaces = [
   ["Send feedback", "./features/feedback/FeedbackModal.tsx", /className="auth-modal modal-shell feedback-modal"\s+data-modal-variant="standard"/],
   ["Delete account", "./features/auth/AccountDeletionModal.tsx", /className="auth-modal modal-shell account-deletion-modal"\s+data-modal-variant="compact"/],
   ["Delete history", "./features/settings/DeleteHistoryModal.tsx", /className="auth-modal modal-shell delete-history-modal"\s+data-modal-variant="compact"/],
+  ["Delete recent history", "./features/settings/RecentHistoryDeleteDialog.tsx", /className="auth-modal modal-shell delete-history-modal"\s+data-modal-variant="compact"/],
   ["Export records", "./features/settings/ExportRecordsModal.tsx", /className="auth-modal modal-shell delete-history-modal export-records-modal"\s+data-modal-variant="compact"/],
   ["Import records", "./features/settings/ImportRecordsModal.tsx", /className="auth-modal modal-shell delete-history-modal import-records-modal"\s+data-modal-variant="compact"/],
   ["Delete excluded app records", "./features/settings/ExcludedAppHistoryConfirmation.tsx", /className="auth-modal modal-shell excluded-app-history-modal"\s+data-modal-variant="compact"/],
@@ -118,6 +121,7 @@ const sharedModalSurfaces = [
   ["Enable device sync", "./features/device-sync/DeviceSyncSetupModal.tsx", /className="auth-modal modal-shell device-sync-setup-modal" data-modal-variant="compact"/],
   ["Delete synced cloud data", "./features/device-sync/DeviceSyncPurgeConfirmation.tsx", /className="history-confirm__panel modal-shell" data-modal-variant="compact"/],
   ["Stop recording a site or app", "./features/history/HistoryExcludeConfirmation.tsx", /className="auth-modal modal-shell history-exclude-modal"\s+data-modal-variant="compact"/],
+  ["Delete a source's records", "./features/classification/ClassificationSourceDeleteDialog.tsx", /className="auth-modal modal-shell classification-source-delete"\s+data-modal-variant="compact"/],
   ["Delete selected records", "./features/history/HistoryView.tsx", /className="history-confirm__panel modal-shell" data-modal-variant="compact"/],
   ["Automatic close consent", "./features/onboarding/AutomaticCloseConfirmDialog.tsx", /className="guide-close-confirm__panel modal-shell" data-modal-variant="compact"/],
   ["Command palette", "./features/command-bar/CommandBar.tsx", /className="cmd-box modal-shell"\s+data-modal-variant="utility"/],
@@ -224,7 +228,7 @@ describe("modal system v2 contract", () => {
   });
 
   it("classifies every shared production modal surface under one explicit variant", () => {
-    expect(sharedModalSurfaces).toHaveLength(52);
+    expect(sharedModalSurfaces).toHaveLength(54);
 
     for (const [name, path, pattern] of sharedModalSurfaces) {
       expect(read(path), `${name} should use its modal-shell variant`).toMatch(pattern);
@@ -345,6 +349,7 @@ describe("dialog key hints", () => {
   type Shortcut = "escape" | "enter" | "modEnter";
   const agreedHints: readonly (readonly [string, readonly Shortcut[]])[] = [
     ["./features/categories/CategoryEditorSheet.tsx", ["escape", "modEnter"]],
+    ["./features/classification/ClassificationSourceDeleteDialog.tsx", ["escape"]],
     ["./features/projects/NewProjectDialog.tsx", ["escape", "modEnter"]],
     ["./features/team/TeamProjectsView.tsx", ["escape", "modEnter"]],
     ["./features/profile/ProfileModals.tsx", ["escape", "modEnter"]],
@@ -370,6 +375,7 @@ describe("dialog key hints", () => {
     ["./features/history/HistoryExcludeConfirmation.tsx", ["escape"]],
     ["./features/history/HistoryView.tsx", ["escape"]],
     ["./features/settings/DeleteHistoryModal.tsx", ["escape", "modEnter"]],
+    ["./features/settings/RecentHistoryDeleteDialog.tsx", ["escape"]],
     ["./features/settings/ScreenRecordingDeleteModal.tsx", ["escape"]],
     ["./features/memory/MemoryOriginalText.tsx", ["escape"]],
     ["./features/settings/ExcludedAppHistoryConfirmation.tsx", ["escape"]],

@@ -76,9 +76,13 @@ fn manifest(release: &Release) -> Option<&Asset> {
         .iter()
         .find(|a| a.name == name && official_asset(&a.browser_download_url, &release.tag_name))
 }
+/// Switching installs the Apple silicon updater archive, so no other computer can use it.
+const fn switching_supported() -> bool {
+    cfg!(all(target_os = "macos", target_arch = "aarch64"))
+}
 fn install_unavailable(app: &AppHandle) -> Option<String> {
-    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Some("Version switching currently supports Apple silicon Macs only.".into());
+    if !switching_supported() {
+        return Some("Not available on this computer. Version switching currently supports Apple silicon Macs only.".into());
     }
     if cfg!(debug_assertions) || app.config().identifier != "so.drifty.mac" {
         return Some("Install a packaged production Drifty app to switch versions. Development and isolated apps cannot replace themselves with a public release.".into());
@@ -109,6 +113,10 @@ async fn fetch_release(tag: &str) -> Result<Release, String> {
 }
 #[tauri::command]
 pub async fn developer_list_releases(app: AppHandle) -> Result<ReleaseList, String> {
+    // Nothing listed here could be installed, so do not ask GitHub for it.
+    if !switching_supported() {
+        return release_list(&app, Vec::new(), false);
+    }
     let all: Vec<Release> = client()?
         .get(format!("{API}?per_page=100"))
         .send()
@@ -147,11 +155,18 @@ pub async fn developer_list_releases(app: AppHandle) -> Result<ReleaseList, Stri
             published_at: r.published_at,
         })
         .collect();
+    release_list(&app, releases, has_more)
+}
+fn release_list(
+    app: &AppHandle,
+    releases: Vec<ListedRelease>,
+    has_more: bool,
+) -> Result<ReleaseList, String> {
     Ok(ReleaseList {
         current_version: app.package_info().version.to_string(),
         releases,
         has_more,
-        install_unavailable_reason: install_unavailable(&app),
+        install_unavailable_reason: install_unavailable(app),
         backup_directory: app
             .path()
             .app_local_data_dir()

@@ -2142,9 +2142,17 @@
   color: var(--warn);
 }
 
-/* Keep one icon-sized slot at every width, including while idle. An invisible
-   full status label consumed enough space to wrap an otherwise fitting legend.
-   Calendar keeps its own flex item; neither status is overlaid on controls. */
+/* The refresh status sits in the calendar's empty top-left corner (above the
+   hour labels). Keeping it out of the legend row lets that row fit at the
+   same width as Day's; the fixed slot still keeps refreshes from moving
+   anything. Calendar keeps its own flex item in the legend row. */
+.week-v2-calendar__day-head > .week-v2-calendar__day-head-corner,
+.week-v2-calendar--flat .week-v2-calendar__day-head > .week-v2-calendar__day-head-corner {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
 .week-v2-calendar__refresh-slot {
   display: grid;
   flex: 0 0 auto;
@@ -2983,6 +2991,44 @@
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--surface) 62%, transparent),
     0 8px 18px color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+/* A linked compact block can keep its true duration while the name sits beside its outline. */
+.week-v2-calendar__event[data-history-label] {
+  overflow: visible;
+}
+
+.week-v2-calendar__event[data-history-label] .week-v2-calendar__event-open {
+  overflow: hidden;
+}
+
+.week-v2-calendar__history-label {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 0;
+  max-width: 11rem;
+  overflow: hidden;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--week-calendar-event-radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 1.2;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.week-v2-calendar__history-label[data-align="end"] {
+  right: 0;
+  left: auto;
+}
+
+.week-v2-calendar__history-label[data-below] {
+  top: calc(100% + 5px);
+  bottom: auto;
 }
 
 .week-v2-calendar__event--short .week-v2-calendar__event-open {

@@ -62,6 +62,7 @@ export const GERMAN_PART_12 = {
   "settings.account.friendInviteEmptyBody": "Wer dein Geschenk einlöst, erscheint hier.",
   "settings.account.friendInviteFootnote": "Dein Link ist bis einschließlich {{date}} gültig.",
   "settings.account.syncWaiting": "Warten auf die erste Synchronisierung.",
+  "settings.account.syncHeldRecords": "Auf diesem Gerät gespeicherte und vom Upload zurückgestellte Einträge: {{count}}",
   "settings.account.dangerZone": "Gefahrenbereich",
   "settings.account.deleteTitle": "Drifty-Konto löschen",
   "settings.account.deleteSettingsDescription": "Entferne dieses Konto und seine Drifty Cloud-Daten dauerhaft. Lokale Aktivitäten und lokal gespeicherte Arbeits- oder Einrichtungsstände bleiben auf diesem Gerät.",

@@ -130,7 +130,7 @@
   text-align: left;
   cursor: pointer;
   pointer-events: auto;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 160ms ease-out;
 }
 
 .your-day-entry:focus-visible {
@@ -224,6 +224,7 @@
   flex: 1 1 auto;
   display: -webkit-box;
   -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lane-name-lines, 1);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -268,15 +269,33 @@
   display: none;
 }
 
-/* At narrow chart shares, keep the work name readable; time is also
-   available in the activity's detail. */
+/* At narrow chart shares a card with room for a second line puts its length
+   under the name, so the name keeps the whole first line. A one-line card
+   keeps both on its line and the name gives way first. */
 .your-day-lane--notes {
   container: your-day-notes / inline-size;
 }
 
 @container your-day-notes (width < 11rem) {
-  .your-day-rows .your-day-notes__line .your-day-length {
-    display: none;
+  .your-day-rows .your-day-notes__line {
+    column-gap: 4px;
+  }
+
+  .your-day-rows .your-day-anchored-card--two-line .your-day-notes__line {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .your-day-rows .your-day-anchored-card--two-line .your-day-notes__line .your-day-name {
+    /* Room for the icon and any count beside the name on the first line. */
+    flex-basis: 50%;
+    -webkit-line-clamp: var(--lane-name-lines-over-length, 1);
+  }
+
+  .your-day-rows .your-day-anchored-card--two-line .your-day-notes__line .your-day-length {
+    flex-basis: 100%;
+    margin-left: 18px;
+    padding-top: 0;
   }
 }
 
@@ -292,6 +311,12 @@
 
 .your-day-rows .your-day-lane .your-day-proportional-card--compact.your-day-anchored-card--offset {
   padding-top: var(--lane-content-offset);
+}
+
+.your-day-rows .your-day-lane .your-day-anchored-card[data-history-record] {
+  z-index: 3;
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 /* A card of a window still open, whose AI name is on its way: a "Naming" chip

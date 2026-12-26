@@ -43,18 +43,35 @@ export function compactHistoryRangeContains(outer: CompactHistoryRange, inner: C
 // Run after inserting a load. Drops a load a newer one fully covers (it can
 // never be chosen again), an expired load of a range that has already ended
 // (a past week, evicted as before), and anything beyond the newest few.
-export function pruneCompactHistoryLoads(cache: Map<string, CompactHistoryLoad>): void {
+// A load covering a range on screen (the Week the Calendar shows) stays: other
+// reads, such as achievements reading a year in quarters, used to push the
+// current week out while it was open, and the Week then drew today alone until
+// the user moved to another week.
+export function pruneCompactHistoryLoads(
+  cache: Map<string, CompactHistoryLoad>,
+  shownRanges: readonly CompactHistoryRange[] = [],
+): void {
   const nowMs = Date.now();
   const newestFirst = [...cache.values()].sort((left, right) => right.loadedAtMs - left.loadedAtMs);
   const kept: CompactHistoryLoad[] = [];
+  let keptOffScreen = 0;
   for (const load of newestFirst) {
     const superseded = kept.some((newer) => compactHistoryRangeContains(newer, load));
+    if (superseded) {
+      cache.delete(load.key);
+      continue;
+    }
+    if (shownRanges.some((range) => compactHistoryRangeContains(load, range))) {
+      kept.push(load);
+      continue;
+    }
     const expiredPastRange = !isFreshCompactHistoryLoad(load) && new Date(load.end).getTime() < nowMs;
-    if (superseded || expiredPastRange || kept.length >= COMPACT_HISTORY_CACHE_MAX_ENTRIES) {
+    if (expiredPastRange || keptOffScreen >= COMPACT_HISTORY_CACHE_MAX_ENTRIES) {
       cache.delete(load.key);
       continue;
     }
     kept.push(load);
+    keptOffScreen += 1;
   }
 }
 

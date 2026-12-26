@@ -6,6 +6,7 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { macosTrackerOnedir } from "./build-tracker-sidecar.mjs";
 import { windowsDebugUploadSettings } from "./upload-windows-debug-files.mjs";
 import { frontendSourceExpectation } from "./windows-builder-rehearsal.mjs";
 import { preparedFrontendTauriConfig, verifyPreparedFrontend } from "./windows-frontend-artifacts.mjs";
@@ -274,6 +275,36 @@ export function distributedWindowsReleaseArguments(argv, environment = process.e
   return { config: result["--windows-builder-config"], sha256: result["--windows-builder-config-sha256"] };
 }
 
+export function macosTrackerConfig(args, arch = process.arch, root = repoRoot, fileExists = existsSync) {
+  const host = arch === "arm64" ? "aarch64-apple-darwin" : arch === "x64" ? "x86_64-apple-darwin" : null;
+  if (!host) throw new Error(`Unsupported macOS build architecture: ${arch}`);
+  const targets = args.slice(0, args.includes("--") ? args.indexOf("--") : args.length)
+    .flatMap((arg, index) => {
+      if (arg === "--target" || arg === "-t") return [args[index + 1]];
+      if (arg.startsWith("--target=")) return [arg.slice("--target=".length)];
+      if (arg.startsWith("-t")) return [arg.slice(2).replace(/^=/u, "")];
+      return [];
+    });
+  if (targets.length > 1) throw new Error("Pass only one macOS build target.");
+  const target = targets.length ? targets[0] : host;
+  if (target !== host) throw new Error("Build the macOS tracker and app on the target architecture.");
+
+  // Keep the launcher in Contents/MacOS (externalBin) and place its runtime
+  // in the standard bundle directories. Release verification still uses the
+  // existing launcher path and the CLI symlink does not have to move.
+  const launcher = `binaries/drifty-tracker-${target}`;
+  const runtime = `${launcher}-runtime`;
+  const files = { Frameworks: `${runtime}/Frameworks`, Resources: `${runtime}/Resources` };
+  // Xcode's Python ships as Python3; Homebrew and python.org builds use Python.
+  const python = ["Python3", "Python"].map((name) => `${files.Frameworks}/${name}`);
+  for (const paths of [[launcher], python, [files.Resources]]) {
+    if (!paths.some((path) => fileExists(resolve(root, "src-tauri", path)))) {
+      throw new Error(`macOS onedir tracker is missing src-tauri/${paths.join(" or ")}. Run npm run build:tracker-sidecar first.`);
+    }
+  }
+  return { bundle: { macOS: { files } } };
+}
+
 async function main(argv = process.argv.slice(2)) {
   screenContextBuildEnvironment(process.env);
   const distributed = distributedWindowsReleaseArguments(argv);
@@ -401,6 +432,12 @@ async function main(argv = process.argv.slice(2)) {
       releaseEnvironment,
       timedWindowsBuild ? "tracker-sidecar" : null,
     );
+  }
+
+  if (macosTrackerOnedir() && command === "build") {
+    const trackerConfig = JSON.stringify(macosTrackerConfig(args));
+    const separator = args.indexOf("--");
+    args.splice(separator < 0 ? args.length : separator, 0, "--config", trackerConfig);
   }
 
   const hostPlatform = process.platform === "win32"

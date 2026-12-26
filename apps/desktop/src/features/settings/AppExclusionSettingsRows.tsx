@@ -423,7 +423,9 @@ export function ExclusionSettingsRows({ deviceSyncEnabled = false }: { readonly 
           <div className="desc">{t("settings.privacy.excludedItemsDesc")}</div>
           {deviceSyncEnabled ? <div className="desc">{t("settings.privacy.excludedAppsSyncOn")}</div> : null}
         </div>
-        {!loading ? (
+        {/* The search keeps its place while the list loads (disabled), so the
+            row does not reflow from a single column to two when it appears. */}
+        {(
           <div ref={searchWrapRef} className="ctrl excluded-apps-search" onKeyDown={handleEscape}>
             <span className="excluded-apps-search__icon" aria-hidden="true">
               <SearchIcon />
@@ -433,7 +435,7 @@ export function ExclusionSettingsRows({ deviceSyncEnabled = false }: { readonly 
               type="search"
               className="settings-input excluded-apps-search__input"
               value={search}
-              disabled={adding}
+              disabled={adding || loading}
               autoComplete="off"
               spellCheck={false}
               placeholder={t("settings.privacy.excludedItemsSearch")}
@@ -483,6 +485,14 @@ export function ExclusionSettingsRows({ deviceSyncEnabled = false }: { readonly 
                 {addErrorKey ? <p className="excluded-apps-note" role="alert">{t("settings.privacy.excludedAppsAddError")}</p> : null}
               </div>
             ) : null}</AnchoredPresence>
+          </div>
+        )}
+        {loading ? (
+          // One chip-height line where the list will be, so the rows below do
+          // not move down when it arrives (a list always holds the defaults).
+          <div className="excluded-apps-chips excluded-apps-chips--loading" aria-hidden="true">
+            <span className="excluded-apps-chip-placeholder" />
+            <span className="excluded-apps-chip-placeholder" />
           </div>
         ) : null}
         {!loading && items.length > 0 ? (

@@ -178,6 +178,7 @@ export const GERMAN_PART_4 = {
   "dashboard.today.noActivityDetail": "Diese Aufteilung füllt sich, sobald Aktivitäten für diesen Tag erfasst wurden.",
   "dashboard.today.category": "Kategorie",
   "dashboard.today.categories": "Kategorien",
+  "dashboard.today.legendOthers": "{{count}} weitere",
   "dashboard.today.productivity": "Produktivität",
   "dashboard.today.projects": "Projekte",
   "dashboard.today.project": "Projekt",

@@ -29,7 +29,9 @@ __all__ = ["windows_process_table", "windows_process_command"]
 
 # CIM is the supported successor to the removed `wmic` utility. Selecting only
 # ProcessId/CommandLine keeps the payload small on a busy desktop.
+# Windows PowerShell otherwise uses its console code page when writing to the pipe.
 _POWERSHELL_QUERY = (
+    "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
     "Get-CimInstance Win32_Process | "
     "Select-Object ProcessId,CommandLine | "
     "ConvertTo-Json -Compress -Depth 2"
@@ -130,15 +132,13 @@ def _script_host_process_table(deadline: float, *, pid: int | None = None) -> di
             result = subprocess.run(
                 [str(host), "//Nologo", "//U", "//B", str(script)]
                 + ([str(pid)] if pid is not None else []),
-                capture_output=True,
-                text=True,
-                encoding="utf-16le",
-                errors="strict",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
                 timeout=remaining,
                 check=False,
                 creationflags=_no_window_flag(),
             )
-            return _parse_process_table(result)
+            return _parse_process_table(result, encoding="utf-16le")
     except Exception:
         return None
 
@@ -161,26 +161,26 @@ def _powershell_process_table(deadline: float, *, pid: int | None = None) -> dic
                     f"Get-CimInstance Win32_Process -Filter 'ProcessId = {pid}'",
                 ),
             ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             timeout=remaining,
             check=False,
             creationflags=_no_window_flag(),
         )
     except Exception:
         return None
-    return _parse_process_table(result)
+    return _parse_process_table(result, encoding="utf-8")
 
 
-def _parse_process_table(result: subprocess.CompletedProcess) -> dict | None:
-    if result.returncode != 0 or not result.stdout.strip():
+def _parse_process_table(result: subprocess.CompletedProcess, *, encoding: str) -> dict | None:
+    if result.returncode != 0:
         return None
 
     try:
-        payload = json.loads(result.stdout.lstrip("\ufeff"))
-    except json.JSONDecodeError:
+        # Decode outside the pipe reader and reject damaged paths rather than
+        # treating them as evidence that an existing daemon belongs to another DB.
+        payload = json.loads(result.stdout.decode(encoding).lstrip("\ufeff"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
         return None
     # A single process serializes as an object rather than a list.
     if isinstance(payload, dict):

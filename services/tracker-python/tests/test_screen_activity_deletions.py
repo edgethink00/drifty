@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import subprocess
+import sys
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -33,6 +36,87 @@ class ScreenActivityDeletionTests(unittest.TestCase):
         if private:
             request["screenContextDeletionEffects"] = True
         return main._dispatch(request)
+
+    def test_bounded_recovery_pipe_inspects_lost_reply_without_repeating_the_write(self):
+        self.capture('2026-12-26T10:01:00+00:00')
+        identity = {'requestUid': '8fce7064-495b-4b1d-8c0f-680a6cb2e3c0',
+                    'start': '2026-12-26T10:00:00Z', 'end': '2026-12-26T10:10:00Z'}
+        command = 'bounded_screen_recovery'
+        with self.assertRaisesRegex(ValueError, 'invalid_bounded'):
+            self.request(command, {**identity, 'operation': 'commit'}, private=False)
+        self.assertNotIn(command, main.COMMANDS)
+        self.assertEqual(self.request(command, {**identity, 'operation': 'inspect'})['data']['state'], 'absent')
+        self.assertEqual(self.request(command, {**identity, 'operation': 'prepare'})['data']['state'], 'prepared')
+        self.request(command, {**identity, 'operation': 'commit'})  # discard reply
+        self.db.close()
+        with patch.object(self.db, '_cut_bounded_history_local', side_effect=AssertionError('must not recut')):
+            self.assertEqual(self.request(command, {**identity, 'operation': 'inspect'})['data']['state'], 'committed')
+            with self.assertRaisesRegex(ValueError, 'changed its window'):
+                self.request(command, {**identity, 'operation': 'acknowledge',
+                    'start': '2026-12-26T10:01:00Z', 'end': '2026-12-26T10:11:00Z'})
+            self.assertEqual(self.request(command, {**identity, 'operation': 'acknowledge'})['data']['state'], 'acknowledged')
+        self.assertEqual(self.db.connect().execute('SELECT COUNT(*) FROM activity_segments').fetchone()[0], 0)
+
+    def test_forced_tracker_exit_after_commit_before_reply_leaves_a_receipt(self):
+        self.assert_forced_tracker_exit('commit', 'committed', 0)
+
+    def test_forced_tracker_exit_before_commit_cancels_and_rejects_a_late_commit(self):
+        self.assert_forced_tracker_exit('prepare', 'prepared', 1)
+
+    def test_forced_tracker_exit_after_sqlite_writes_before_commit_rolls_back(self):
+        self.assert_forced_tracker_exit('commit', 'prepared', 1, interrupt=True)
+
+    def assert_forced_tracker_exit(self, operation, expected, count, *, interrupt=False):
+        self.capture('2026-12-26T10:01:00+00:00')
+        path = self.db.path
+        observed = path.parent / 'transition-observed'
+        identity = {'requestUid': '60ed0e36-7896-44b2-a0e4-3070a1cd2bd6',
+                    'start': '2026-12-26T10:00:00Z', 'end': '2026-12-26T10:10:00Z'}
+        command = 'bounded_screen_recovery'
+        if operation == 'commit':
+            self.request(command, {**identity, 'operation': 'prepare'})
+        self.db.close()
+        request = {'command': command, 'screenContextDeletionEffects': True,
+                   'payload': {**identity, 'operation': operation}}
+        child = subprocess.Popen([sys.executable, '-c', '''
+import json, sys, time
+from pathlib import Path
+from app import main
+from app.storage.db import TrackerDatabase
+from app.storage import bounded_history_store
+main.database = lambda: TrackerDatabase(Path(sys.argv[1]), perform_maintenance=False)
+def hold(*unused):
+    Path(sys.argv[3]).touch()
+    time.sleep(60)
+if sys.argv[4] == 'True':
+    bounded_history_store.stage_screen_receipt = hold
+main._dispatch(json.loads(sys.argv[2]))
+hold()
+''', str(path), json.dumps(request), str(observed), str(interrupt)])
+        try:
+            until = time.monotonic() + 20
+            while not observed.exists() and child.poll() is None and time.monotonic() < until:
+                time.sleep(0.02)
+            self.assertTrue(observed.exists(), 'tracker did not reach commit boundary')
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=5)
+        self.assertEqual(self.request(command, {**identity, 'operation': 'inspect'})['data']['state'], expected)
+        if expected == 'prepared':
+            swapped = TrackerDatabase(path.with_name('other.sqlite3'), perform_maintenance=False)
+            try:
+                with patch('app.main.database', return_value=swapped):
+                    self.assertEqual(self.request(command, {**identity, 'operation': 'cancel'})['data']['state'], 'absent')
+            finally:
+                swapped.close()
+            self.assertEqual(self.request(command, {**identity, 'operation': 'cancel'})['data']['state'], 'cancelled')
+            with self.assertRaisesRegex(ValueError, 'not prepared'):
+                self.request(command, {**identity, 'operation': 'commit'})
+            self.assertEqual(self.request(command, {**identity, 'operation': 'inspect'})['data']['state'], 'cancelled')
+        else:
+            self.assertEqual(self.request(command, {**identity, 'operation': 'cancel'})['data']['state'], 'committed')
+        self.assertEqual(self.db.connect().execute('SELECT COUNT(*) FROM activity_segments').fetchone()[0], count)
 
     def effects(self, response):
         self.assertTrue(response["ok"])

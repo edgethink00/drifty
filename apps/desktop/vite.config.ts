@@ -94,8 +94,8 @@ export default defineConfig(({ command, mode }) => {
       ...(uploadSentrySourcemaps ? { sourcemap: "hidden" as const } : {}),
       rollupOptions: {
         input: {
-          auxiliary: new URL("./auxiliary.html", import.meta.url).pathname,
-          main: new URL("./index.html", import.meta.url).pathname,
+          auxiliary: fileURLToPath(new URL("./auxiliary.html", import.meta.url)),
+          main: fileURLToPath(new URL("./index.html", import.meta.url)),
         },
       },
     },
@@ -103,11 +103,11 @@ export default defineConfig(({ command, mode }) => {
       alias: [
         {
           find: "@drifty/domain",
-          replacement: new URL("../../packages/domain/src/index.ts", import.meta.url).pathname,
+          replacement: fileURLToPath(new URL("../../packages/domain/src/index.ts", import.meta.url)),
         },
         {
           find: "@drifty/charts",
-          replacement: new URL("../../packages/charts/src/index.tsx", import.meta.url).pathname,
+          replacement: fileURLToPath(new URL("../../packages/charts/src/index.tsx", import.meta.url)),
         },
       ],
     },
