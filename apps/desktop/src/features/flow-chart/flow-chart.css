@@ -696,6 +696,11 @@ button.flow-cell:focus-visible {
   row-gap: 0;
 }
 
+/* Korean hours name the half of the day ("오후 12시"). */
+html[lang="ko"] .flow-chart-card--hours-down {
+  --flow-axis-gutter: 3.5rem;
+}
+
 .flow-chart-card--hours-down > .flow-chart-head {
   margin-bottom: 9px;
 }

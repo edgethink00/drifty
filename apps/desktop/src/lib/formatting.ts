@@ -345,6 +345,14 @@ export function formatLocalizedCompactHourLabel(hour: number, language: DisplayL
   return new Intl.DateTimeFormat(localeForDisplayLanguage(language), { hour: "numeric" }).format(new Date(2000, 0, 1, normalizedHour));
 }
 
+/** The Day and Week calendars' hour labels. Korean names the half of the day, as
+ *  the blocks beside them do ("오후 1:02"), so its rail is wider. */
+export function formatLocalizedCalendarHourLabel(hour: number, language: DisplayLanguage): string {
+  if (language !== "ko") return formatLocalizedCompactHourLabel(hour, language);
+  const normalizedHour = ((Math.floor(hour) % 24) + 24) % 24;
+  return `${normalizedHour < 12 ? "오전" : "오후"} ${normalizedHour % 12 || 12}시`;
+}
+
 export function formatHourLabel(hour: number): string {
   if (hour === 0) return "12 AM";
   if (hour === 12) return "12 PM";

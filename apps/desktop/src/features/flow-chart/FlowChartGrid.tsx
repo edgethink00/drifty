@@ -6,7 +6,7 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { logicalMinuteOfDay, type FlowBlock, type FlowIntervalMinutes } from "@drifty/domain";
 import type { FlowColorMode } from "./FlowChartTypes";
 import { legendBlockMatcher, type FlowLegendInteraction } from "./FlowChartLegend";
-import { clockHourForLogicalHour, formatLocalizedCalendarMinuteLabel, formatLocalizedCompactDurationFromSeconds, formatLocalizedCompactHourLabel } from "../../lib/formatting";
+import { clockHourForLogicalHour, formatLocalizedCalendarMinuteLabel, formatLocalizedCalendarHourLabel, formatLocalizedCompactDurationFromSeconds, formatLocalizedCompactHourLabel } from "../../lib/formatting";
 import { buildCellGroupAriaLabels, formatHourLabel, minuteOfDayForCell } from "./flowChartFormat";
 import type { FlowBlockHoverGroup } from "./flowHoverGroups";
 import { NO_PROJECT_COLOR } from "./projectFlowView";
@@ -259,7 +259,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
 
   if (hoursDown) {
     // Week's localized whole hours.
-    const railLabel = (clockHour: number) => formatLocalizedCompactHourLabel(clockHour, effectiveLanguage);
+    const railLabel = (clockHour: number) => formatLocalizedCalendarHourLabel(clockHour, effectiveLanguage);
     // The Week calendar's time marker, across the rows: a line at the current
     // minute, an arrow at its end and the time beside it.
     const nowMarker = currentLogicalMinute !== null ? (() => {

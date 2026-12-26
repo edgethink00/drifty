@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTimeLabelFormatters, formatCompactDurationFromSeconds, formatDateRangeLabel, formatIntlRange, formatLocalizedDateRangeLabel, formatLocalizedDayLabel, formatLocalizedHourLabel, formatLocalizedCompactHourLabel, localeForDisplayLanguage, formatDeviceTimeZone, formatLocalizedCompactTimeRange, formatLocalizedDuration, formatLocalizedShortDurationFromSeconds, formatRelativeTime } from "./formatting";
+import { createTimeLabelFormatters, formatCompactDurationFromSeconds, formatDateRangeLabel, formatIntlRange, formatLocalizedDateRangeLabel, formatLocalizedDayLabel, formatLocalizedHourLabel, formatLocalizedCalendarHourLabel, formatLocalizedCompactHourLabel, localeForDisplayLanguage, formatDeviceTimeZone, formatLocalizedCompactTimeRange, formatLocalizedDuration, formatLocalizedShortDurationFromSeconds, formatRelativeTime } from "./formatting";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -168,5 +168,15 @@ describe("compact chart hours", () => {
     expect(labels).toEqual(language === "de"
       ? ["0", "1", "13", "23", "0", "23"]
       : ["0时", "1时", "13时", "23时", "0时", "23时"]);
+  });
+});
+
+describe("calendar hours", () => {
+  it("names the half of the day in Korean, as the calendar's blocks do", () => {
+    expect([0, 9, 12, 13, 23, 24].map(hour => formatLocalizedCalendarHourLabel(hour, "ko")))
+      .toEqual(["오전 12시", "오전 9시", "오후 12시", "오후 1시", "오후 11시", "오전 12시"]);
+  });
+  it.each(["en", "es", "de", "fr", "zh-Hans"] as const)("keeps %s on the compact chart hours", language => {
+    expect(formatLocalizedCalendarHourLabel(13, language)).toBe(formatLocalizedCompactHourLabel(13, language));
   });
 });

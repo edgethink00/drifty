@@ -7,7 +7,7 @@ import { AppGlyph } from "../../components/AppGlyph";
 import { SiteFavicon } from "../../components/SiteFavicon";
 import type { WeekCalendarEvent, WeekCalendarEventIdentity, WeekCalendarEventStyle, WeekCalendarNowMarkerStyle, WeekDayRow } from "./weekCalendar";
 import { CATEGORY_COLORS, PRODUCTIVITY_COLORS } from "../../lib/activityLabels";
-import { localeForDisplayLanguage, clockHourForLogicalHour, formatLocalizedCalendarMinuteLabel, formatLocalizedCompactDurationFromSeconds, formatLocalizedDayLabel, formatLocalizedDuration, formatLocalizedCompactHourLabel, logicalTodayIsoDate } from "../../lib/formatting";
+import { localeForDisplayLanguage, clockHourForLogicalHour, formatLocalizedCalendarMinuteLabel, formatLocalizedCompactDurationFromSeconds, formatLocalizedDayLabel, formatLocalizedDuration, formatLocalizedCalendarHourLabel, logicalTodayIsoDate } from "../../lib/formatting";
 import { buildAppUsageSummaries, logicalDayStartMs, logicalMinuteOfDay } from "@drifty/domain";
 import type { ActivityCategory, ActivitySegment, AppIconMap, CategoryDuration, ClassificationOptions, ProductivityDuration, ProductivityLabel, ProductivityLevel, ProjectAssignmentRecord, ProjectWindowAssignmentRecord } from "@drifty/domain";
 import { WeekCalendarHoverLayer } from "./WeekCalendarHoverLayer";
@@ -69,6 +69,8 @@ const WEEK_APP_NAME_LINE_REM = 0.75 * 1.05;
 
 /* Width of .week-v2-calendar__time-rail: the calendar body's first grid column. */
 const WEEK_CALENDAR_TIME_RAIL_REM = 2;
+/** Room for "오후 12시"; flow-chart.css gives Your Day's rail the same width. */
+const WEEK_CALENDAR_KOREAN_TIME_RAIL_REM = 3.5;
 /* Longer than one animation frame, well under the 340ms panel transition. */
 const WEEK_CALENDAR_RESIZE_SETTLE_MS = 120;
 /** How long a record sent from History may take to appear before it is dropped. */
@@ -399,6 +401,7 @@ export function WeekDashboard({
 }: WeekDashboardProps) {
   const inspection = useActivityInspection();
   const { effectiveLanguage, t } = useLocalization();
+  const timeRailRem = effectiveLanguage === "ko" ? WEEK_CALENDAR_KOREAN_TIME_RAIL_REM : WEEK_CALENDAR_TIME_RAIL_REM;
   const productivityLevels = useProductivityLevels();
   // Controlled by DashboardPage in the app (shared Day/Week preference);
   // standalone renders fall back to local state so the toggle still works.
@@ -686,7 +689,7 @@ export function WeekDashboard({
 
     const updateDayColumnWidth = () => {
       const bodyWidth = body.getBoundingClientRect().width;
-      const railWidth = WEEK_CALENDAR_TIME_RAIL_REM * readRootFontSizePx();
+      const railWidth = timeRailRem * readRootFontSizePx();
       const nextWidth = bodyWidth > 0 ? Math.round((bodyWidth - railWidth) / 7) : null;
       setDayColumnWidth(nextWidth);
     };
@@ -725,7 +728,7 @@ export function WeekDashboard({
       observer?.disconnect();
       window.clearTimeout(settleTimeout);
     };
-  }, []);
+  }, [timeRailRem]);
 
   const eventsById = useMemo(() => {
     const byId = new Map<string, WeekCalendarEvent>();
@@ -946,7 +949,7 @@ export function WeekDashboard({
       data-week-axis-scale-percent={effectiveAxisScalePercent}
       data-time-zoom-percent={timeZoom?.percent}
       style={{
-        "--week-calendar-time-rail-width": `${WEEK_CALENDAR_TIME_RAIL_REM}rem`,
+        "--week-calendar-time-rail-width": `${timeRailRem}rem`,
         "--week-calendar-time-label-inset": "5px",
         "--week-calendar-event-right-inset": `${WEEK_CALENDAR_EVENT_RIGHT_INSET_PX}px`,
       } as CSSProperties}
@@ -1038,13 +1041,13 @@ export function WeekDashboard({
               <div ref={setCalendarBody} className="week-v2-calendar__body" style={{ height: formatWeekDashboardAxisPixelValue((calendarEndHour - calendarStartHour) * calendarHourHeight) }}>
               <div className="week-v2-calendar__time-rail">
                 {calendarHours.map((hour) => (
-                  <span key={hour} style={{ top: formatWeekDashboardAxisPixelValue((hour - calendarStartHour) * calendarHourHeight) }}>{formatLocalizedCompactHourLabel(clockHourForLogicalHour(hour, startOfDayMinutes), effectiveLanguage)}</span>
+                  <span key={hour} style={{ top: formatWeekDashboardAxisPixelValue((hour - calendarStartHour) * calendarHourHeight) }}>{formatLocalizedCalendarHourLabel(clockHourForLogicalHour(hour, startOfDayMinutes), effectiveLanguage)}</span>
                 ))}
                 <span
                   className="week-v2-calendar__time-rail-endpoint"
                   style={{ top: formatWeekDashboardAxisPixelValue((calendarEndHour - calendarStartHour) * calendarHourHeight) }}
                 >
-                  {formatLocalizedCompactHourLabel(clockHourForLogicalHour(calendarEndHour, startOfDayMinutes), effectiveLanguage)}
+                  {formatLocalizedCalendarHourLabel(clockHourForLogicalHour(calendarEndHour, startOfDayMinutes), effectiveLanguage)}
                 </span>
               </div>
               {!initialDataLoading && currentCalendarMarkerStyle && currentCalendarLabel ? (
