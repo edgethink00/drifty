@@ -832,14 +832,12 @@ fn pause_status_label(
 }
 
 fn local_clock_label(unix_seconds: i64, lang: TrayLanguage) -> String {
-    let Some(utc) = DateTime::<Utc>::from_timestamp(unix_seconds, 0) else {
-        return "unknown time".to_string();
-    };
-    if lang != TrayLanguage::English && lang != TrayLanguage::Korean {
-        return utc.with_timezone(&Local).format("%H:%M").to_string();
+    let label = focus_clock_label(unix_seconds, lang);
+    if label.is_empty() {
+        "unknown time".to_string()
+    } else {
+        label
     }
-    let label = utc.with_timezone(&Local).format("%I:%M %p").to_string();
-    label.strip_prefix('0').unwrap_or(&label).to_string()
 }
 
 static TRAY_TOGGLE_PENDING: AtomicBool = AtomicBool::new(false);
