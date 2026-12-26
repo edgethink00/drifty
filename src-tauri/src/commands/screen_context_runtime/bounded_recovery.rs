@@ -1,13 +1,20 @@
 //! Durable native fence for bounded tracker/screen recovery. A pending or
 //! malformed marker never authorizes a read or capture. No legacy purge marker
 //! is used: that marker tells the screen store to discard an entire profile.
-use crate::commands::screen_context_runtime::UNAVAILABLE;
+use super::NativeProfileKeys;
+use super::{RuntimeState, ScreenContextRuntime, UNAVAILABLE};
+use crate::tracker::{
+    mutation::{BoundedScreenOperation, BoundedScreenReceipt, BoundedScreenState},
+    TrackerController,
+};
+use drifty_screen_context_core::store::InactiveProfileMaintenance;
 use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
     io::Write,
     path::{Path, PathBuf},
 };
+use tauri::Emitter;
 use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
@@ -126,9 +133,185 @@ impl Intent {
     }
 }
 
+fn finish(
+    receipt: BoundedScreenReceipt,
+    cleanup: impl FnOnce(BoundedScreenReceipt) -> Result<(), String>,
+    acknowledge: impl FnOnce() -> Result<BoundedScreenReceipt, String>,
+    clear: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    match receipt.state {
+        BoundedScreenState::Absent => return Err(PENDING.to_owned()),
+        BoundedScreenState::Committed => {
+            cleanup(receipt)?;
+            if acknowledge()?.state != BoundedScreenState::Acknowledged {
+                return Err(PENDING.to_owned());
+            }
+        }
+        // The tracker only accepts this acknowledgement after durable cleanup
+        // was queued and every profile finished. Handles a lost ack response.
+        BoundedScreenState::Acknowledged => {}
+    }
+    clear()
+}
+
+impl ScreenContextRuntime {
+    pub(super) fn recover_bounded_history(
+        &self,
+        app: &AppHandle,
+        state: &mut RuntimeState,
+    ) -> Result<(), String> {
+        self.run_bounded_history(app, state, None)
+    }
+
+    /// Native only; there is no renderer or tray entry point until both local
+    /// and cloud paths can guarantee the same window. The runtime lock also
+    /// serializes this with existing profile replacement and legacy deletion.
+    #[allow(dead_code)]
+    pub(super) fn delete_bounded_history_local(
+        &self,
+        app: &AppHandle,
+        uid: Uuid,
+        start_ms: i64,
+        end_ms: i64,
+    ) -> Result<(), String> {
+        let mut state = self.state.lock().map_err(|_| UNAVAILABLE.to_owned())?;
+        self.run_bounded_history(
+            app,
+            &mut state,
+            Some(Intent {
+                request_uid: uid,
+                start_ms,
+                end_ms,
+            }),
+        )
+    }
+
+    fn run_bounded_history(
+        &self,
+        app: &AppHandle,
+        state: &mut RuntimeState,
+        new: Option<Intent>,
+    ) -> Result<(), String> {
+        let path = marker(app)?;
+        let was_pending = marker_exists(&path).map_err(|_| UNAVAILABLE.to_owned())?;
+        if !was_pending && new.is_none() {
+            return Ok(());
+        }
+        if was_pending && new.is_some() {
+            return Err(PENDING.to_owned());
+        }
+        let starting = new.is_some();
+        let intent = match new {
+            Some(intent) if intent.valid() => intent,
+            Some(_) => return Err(UNAVAILABLE.to_owned()),
+            None => Intent::read(&path).map_err(|_| PENDING.to_owned())?,
+        };
+        self.forget_visibility_now();
+        self.invalidate_now();
+        let _ = app.emit_to("main", "screen-context-invalidated", ());
+        if let Some(service) = self.service.get() {
+            service.replace_store(None).map_err(super::error_code)?;
+        }
+        state.opened = false;
+        state.last_request = None;
+        let root = path.with_file_name("screen-evidence-v1");
+        let owner = match state.retention.take_for_activity_deletion() {
+            Some(owner) => Some(owner),
+            None => InactiveProfileMaintenance::open_existing(&root).map_err(super::error_code)?,
+        };
+        if starting {
+            super::memory::deletions::preflight_bounded(app)?;
+            intent.persist(&path).map_err(|_| PENDING.to_owned())?;
+        }
+        let tracker = app.state::<TrackerController>();
+        let request = |op| {
+            tracker
+                .bounded_screen_recovery(
+                    app,
+                    op,
+                    intent.request_uid,
+                    intent.start_ms,
+                    intent.end_ms,
+                )
+                .map_err(|_| PENDING.to_owned())
+        };
+        let receipt = request(if starting {
+            BoundedScreenOperation::Commit
+        } else {
+            BoundedScreenOperation::Inspect
+        })?;
+        finish(
+            receipt,
+            |receipt| {
+                if let Some(owner) = owner {
+                    let mut keys = NativeProfileKeys::new(&app.config().identifier)
+                        .map_err(super::error_code)?;
+                    let report = owner
+                        .apply_committed_bounded_history(
+                            intent.start_ms,
+                            intent.end_ms,
+                            &receipt.links,
+                            &mut keys,
+                            super::unix_millis().map_err(super::error_code)?,
+                        )
+                        .map_err(super::error_code)?;
+                    if report.unavailable_profiles != 0 || report.pending_files != 0 {
+                        return Err(PENDING.to_owned());
+                    }
+                }
+                super::memory::deletions::record_bounded(app, intent.start_ms, intent.end_ms)
+            },
+            || request(BoundedScreenOperation::Acknowledge),
+            || {
+                intent
+                    .clear_if_current(&path)
+                    .map_err(|_| PENDING.to_owned())
+            },
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recovery_never_acks_failed_cleanup_or_clears_on_an_ambiguous_reply() {
+        fn receipt(state: BoundedScreenState) -> BoundedScreenReceipt {
+            BoundedScreenReceipt {
+                state,
+                links: vec![],
+            }
+        }
+        assert!(finish(
+            receipt(BoundedScreenState::Absent),
+            |_| panic!("no commit"),
+            || panic!("no ack"),
+            || panic!("must stay closed")
+        )
+        .is_err());
+        assert!(finish(
+            receipt(BoundedScreenState::Committed),
+            |_| Err("missing profile key".into()),
+            || panic!("no ack"),
+            || panic!("must stay closed")
+        )
+        .is_err());
+        assert!(finish(
+            receipt(BoundedScreenState::Committed),
+            |_| Ok(()),
+            || Err("lost ack reply".into()),
+            || panic!("must stay closed")
+        )
+        .is_err());
+        assert!(finish(
+            receipt(BoundedScreenState::Acknowledged),
+            |_| panic!("already cleaned"),
+            || panic!("already acked"),
+            || Ok(())
+        )
+        .is_ok());
+    }
 
     #[test]
     fn a_reopened_runtime_cannot_admit_screens_until_the_same_intent_completes() {

@@ -8,6 +8,43 @@ use serde_json::{json, Value};
 
 #[cfg(not(drifty_screen_context_excluded))]
 #[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BoundedScreenReceipt {
+    pub(crate) state: BoundedScreenState,
+    pub(crate) links: Vec<drifty_screen_context_core::store::BoundedActivityLinks>,
+}
+
+#[cfg(not(drifty_screen_context_excluded))]
+#[derive(serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum BoundedScreenState {
+    Absent,
+    Committed,
+    Acknowledged,
+}
+
+#[cfg(not(drifty_screen_context_excluded))]
+#[allow(dead_code)]
+pub(crate) enum BoundedScreenOperation {
+    Inspect,
+    Commit,
+    Acknowledge,
+}
+
+#[cfg(not(drifty_screen_context_excluded))]
+fn parse_bounded_screen_receipt(raw: &[u8]) -> Result<BoundedScreenReceipt, TrackerError> {
+    let unavailable = || TrackerError::CommandFailed("bounded_screen_recovery_unavailable".into());
+    let receipt = super::parse_envelope::<BoundedScreenReceipt>(raw).map_err(|_| unavailable())?;
+    if (receipt.state != BoundedScreenState::Committed && !receipt.links.is_empty())
+        || receipt.links.iter().any(|(_, fragments)| !(1..=2).contains(&fragments.len()))
+    {
+        return Err(unavailable());
+    }
+    Ok(receipt)
+}
+
+#[cfg(not(drifty_screen_context_excluded))]
+#[derive(serde::Deserialize)]
 struct ActivityDeletionEnvelope {
     #[serde(flatten)]
     envelope: super::SidecarEnvelope<Value>,
@@ -37,6 +74,28 @@ use tauri::AppHandle;
 use tauri::Manager;
 
 impl TrackerController {
+    #[cfg(not(drifty_screen_context_excluded))]
+    #[allow(dead_code)]
+    pub(crate) fn bounded_screen_recovery(
+        &self, app: &AppHandle, operation: BoundedScreenOperation,
+        request_uid: uuid::Uuid, start_ms: i64, end_ms: i64,
+    ) -> Result<BoundedScreenReceipt, TrackerError> {
+        let invalid = || TrackerError::CommandFailed("invalid_bounded_screen_recovery_request".into());
+        let start = chrono::DateTime::from_timestamp_millis(start_ms).ok_or_else(invalid)?;
+        let end = chrono::DateTime::from_timestamp_millis(end_ms).ok_or_else(invalid)?;
+        let raw = self.invoke_raw_with_deletion_effects(app, "bounded_screen_recovery", json!({
+            "operation": match operation {
+                BoundedScreenOperation::Inspect => "inspect",
+                BoundedScreenOperation::Commit => "commit",
+                BoundedScreenOperation::Acknowledge => "acknowledge",
+            },
+            "requestUid": request_uid,
+            "start": start.to_rfc3339(),
+            "end": end.to_rfc3339(),
+        }), true)?;
+        parse_bounded_screen_receipt(&raw)
+    }
+
     fn invoke_activity_deletion(
         &self,
         app: &AppHandle,

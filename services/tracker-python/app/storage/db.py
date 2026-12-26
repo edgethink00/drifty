@@ -2872,6 +2872,23 @@ class TrackerDatabase:
                     bounded_history_store.stage_screen_receipt(conn, request_uid, result)
                 return result
 
+    def _inspect_bounded_history_screens(self, request_uid: str, lower: datetime, upper: datetime) -> dict:
+        """A reply lost after commit can be resolved without running the cut again."""
+        self.require_named_request_file()
+        with self.connect() as conn:
+            if not conn.in_transaction:
+                conn.execute("BEGIN")
+            row = conn.execute("SELECT pending_replacements FROM bounded_history_screen_receipts "
+                               "WHERE request_uid = ?", (request_uid,)).fetchone()
+            if row is None:
+                return {"state": "absent", "links": []}
+            receipt = bounded_history_store.committed_screen_receipt(conn, request_uid)
+            if (parse_iso_datetime(receipt.start_utc), parse_iso_datetime(receipt.end_utc)) != (lower, upper):
+                raise ValueError("Bounded history request changed its window")
+            if row[0] is None:
+                return {"state": "acknowledged", "links": []}
+            return {"state": "committed", "links": receipt.screen_links}
+
     def _ack_bounded_history_screens(self, request_uid: str) -> bool:
         """Native-only completion after all screen profiles have committed."""
         request_uid = bounded_history_store.canonical_request_uid(request_uid)

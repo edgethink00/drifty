@@ -83,6 +83,54 @@ pub(crate) fn record(app: &AppHandle, mut entry: Value) -> Result<Option<u64>, S
     Ok(Some(ledger.next))
 }
 
+/// Existing engines use inclusive millisecond endpoints. Persist the exact
+/// window before unblocking any profile. This path never evicts earlier
+/// entries (which would make a lagging engine discard outside originals).
+pub(crate) fn record_bounded(app: &AppHandle, start: i64, end: i64) -> Result<(), String> {
+    let Some(path) = bounded_folder(app)? else { return Ok(()) };
+    append_bounded(&path, start, end)
+}
+
+pub(crate) fn preflight_bounded(app: &AppHandle) -> Result<(), String> {
+    let Some(path) = bounded_folder(app)? else { return Ok(()) };
+    let ledger = read(&path)?;
+    if ledger.entries.len() >= MAX_ENTRIES || ledger.next == u64::MAX {
+        return Err(MEMORY_UNAVAILABLE.into());
+    }
+    Ok(())
+}
+
+fn bounded_folder(app: &AppHandle) -> Result<Option<PathBuf>, String> {
+    let path = app.path().app_local_data_dir().map_err(|_| MEMORY_UNAVAILABLE)?.join("memory-v1");
+    match fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if meta.file_attributes() & 0x400 != 0 { return Err(MEMORY_UNAVAILABLE.into()); }
+            }
+            Ok(Some(path))
+        }
+        _ => Err(MEMORY_UNAVAILABLE.into()),
+    }
+}
+
+fn append_bounded(folder: &Path, start: i64, end: i64) -> Result<(), String> {
+    if start < 0 || end <= start { return Err(MEMORY_UNAVAILABLE.into()); }
+    let mut ledger = read(folder)?;
+    if !ledger.entries.last().is_some_and(|e| e["kind"] == "range" && e.get("scope").is_none()
+        && e["start_ms"] == start && e["end_ms"] == end - 1) {
+        if ledger.entries.len() >= MAX_ENTRIES { return Err(MEMORY_UNAVAILABLE.into()); }
+        ledger.next = ledger.next.checked_add(1).ok_or(MEMORY_UNAVAILABLE)?;
+        ledger.entries.push(json!({"seq": ledger.next, "kind": "range", "start_ms": start, "end_ms": end - 1}));
+        write(folder, &ledger)?;
+    }
+    #[cfg(unix)]
+    fs::File::open(folder).and_then(|f| f.sync_all()).map_err(|_| MEMORY_UNAVAILABLE)?;
+    Ok(())
+}
+
 /// Replace a pending entry with what was actually deleted.
 pub(crate) fn complete(app: &AppHandle, seq: u64, mut entry: Value) -> Result<(), String> {
     let Some(folder) = folder(app) else { return Ok(()) };
@@ -113,6 +161,20 @@ pub(crate) fn since(app: &AppHandle, applied: u64) -> Result<Option<Value>, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounded_memory_delivery_is_retryable_without_widening_or_evicting() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        append_bounded(path, 1000, 601000).unwrap();
+        append_bounded(path, 1000, 601000).unwrap();
+        let saved = read(path).unwrap();
+        assert_eq!(saved.entries, vec![json!({"seq": 1, "kind": "range", "start_ms": 1000, "end_ms": 600999})]);
+        let full = Ledger { next: MAX_ENTRIES as u64, entries: vec![json!({"kind":"all"}); MAX_ENTRIES] };
+        write(path, &full).unwrap();
+        assert!(append_bounded(path, 2000, 602000).is_err());
+        assert_eq!(read(path).unwrap().entries, full.entries);
+    }
 
     #[test]
     fn the_ledger_keeps_order_bounds_and_completes_pending_entries() {

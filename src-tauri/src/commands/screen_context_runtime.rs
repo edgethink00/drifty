@@ -480,6 +480,7 @@ impl ScreenContextRuntime {
             }
         }
         state.lease = Some(lease.clone());
+        self.recover_bounded_history(app, &mut state)?;
         if configured(app) {
             self.ensure_store(app, &mut state, &lease, false)?;
         }
@@ -718,6 +719,7 @@ impl ScreenContextRuntime {
         if !lease.is_current() || state.scope.as_ref() != Some(lease.scope()) {
             return Err(CHANGED.into());
         }
+        self.recover_bounded_history(app, state)?;
         let service = self.service(app, lease)?;
         if state.opened {
             return self.upgrade_general(app, state, lease);

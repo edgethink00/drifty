@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import subprocess
+import sys
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -33,6 +36,56 @@ class ScreenActivityDeletionTests(unittest.TestCase):
         if private:
             request["screenContextDeletionEffects"] = True
         return main._dispatch(request)
+
+    def test_bounded_recovery_pipe_inspects_lost_reply_without_repeating_the_write(self):
+        self.capture('2026-12-26T10:01:00+00:00')
+        identity = {'requestUid': '8fce7064-495b-4b1d-8c0f-680a6cb2e3c0',
+                    'start': '2026-12-26T10:00:00Z', 'end': '2026-12-26T10:10:00Z'}
+        command = 'bounded_screen_recovery'
+        with self.assertRaisesRegex(ValueError, 'invalid_bounded'):
+            self.request(command, {**identity, 'operation': 'commit'}, private=False)
+        self.assertNotIn(command, main.COMMANDS)
+        self.assertEqual(self.request(command, {**identity, 'operation': 'inspect'})['data']['state'], 'absent')
+        self.request(command, {**identity, 'operation': 'commit'})  # discard reply
+        self.db.close()
+        with patch.object(self.db, '_cut_bounded_history_local', side_effect=AssertionError('must not recut')):
+            self.assertEqual(self.request(command, {**identity, 'operation': 'inspect'})['data']['state'], 'committed')
+            with self.assertRaisesRegex(ValueError, 'changed its window'):
+                self.request(command, {**identity, 'operation': 'acknowledge',
+                    'start': '2026-12-26T10:01:00Z', 'end': '2026-12-26T10:11:00Z'})
+            self.assertEqual(self.request(command, {**identity, 'operation': 'acknowledge'})['data']['state'], 'acknowledged')
+        self.assertEqual(self.db.connect().execute('SELECT COUNT(*) FROM activity_segments').fetchone()[0], 0)
+
+    def test_forced_tracker_exit_after_commit_before_reply_leaves_a_receipt(self):
+        self.capture('2026-12-26T10:01:00+00:00')
+        path = self.db.path
+        self.db.close()
+        observed = path.parent / 'commit-observed'
+        identity = {'requestUid': '60ed0e36-7896-44b2-a0e4-3070a1cd2bd6',
+                    'start': '2026-12-26T10:00:00Z', 'end': '2026-12-26T10:10:00Z'}
+        request = {'command': 'bounded_screen_recovery', 'screenContextDeletionEffects': True,
+                   'payload': {**identity, 'operation': 'commit'}}
+        child = subprocess.Popen([sys.executable, '-c', '''
+import json, sys, time
+from pathlib import Path
+from app import main
+from app.storage.db import TrackerDatabase
+main.database = lambda: TrackerDatabase(Path(sys.argv[1]), perform_maintenance=False)
+main._dispatch(json.loads(sys.argv[2]))
+Path(sys.argv[3]).touch()
+time.sleep(60)
+''', str(path), json.dumps(request), str(observed)])
+        try:
+            until = time.monotonic() + 20
+            while not observed.exists() and child.poll() is None and time.monotonic() < until:
+                time.sleep(0.02)
+            self.assertTrue(observed.exists(), 'tracker did not reach commit boundary')
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=5)
+        self.assertEqual(self.request(request['command'], {**identity, 'operation': 'inspect'})['data']['state'], 'committed')
+        self.assertEqual(self.db.connect().execute('SELECT COUNT(*) FROM activity_segments').fetchone()[0], 0)
 
     def effects(self, response):
         self.assertTrue(response["ok"])

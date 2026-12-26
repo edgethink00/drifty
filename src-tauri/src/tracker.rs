@@ -19,7 +19,7 @@ use crate::app_icons::{app_identity_key, resolve_app_icon_data};
 use crate::site_icons::resolve_site_icons_batch;
 use crate::{tracking_activation, tracking_pause};
 mod browser_content_permit;
-mod mutation;
+pub(crate) mod mutation;
 mod query;
 pub(crate) mod storage_health;
 #[cfg(target_os = "macos")]

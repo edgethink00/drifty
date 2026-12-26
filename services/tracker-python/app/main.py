@@ -3284,9 +3284,35 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
                     _release_tracker_daemon_lock(lock_file)
 
 
+def _bounded_screen_recovery(payload: dict):
+    """Internal pipe only. No renderer command and no arbitrary DB path."""
+    from app.storage.bounded_history_store import canonical_request_uid, validate_window
+
+    if not isinstance(payload, dict) or set(payload) != {'operation', 'requestUid', 'start', 'end'}:
+        raise ValueError('invalid_bounded_screen_recovery_request')
+    uid = canonical_request_uid(payload['requestUid'])
+    lower, upper = validate_window(payload['start'], payload['end'])
+    operation = payload['operation']
+    if operation not in ('inspect', 'commit', 'acknowledge'):
+        raise ValueError('invalid_bounded_screen_recovery_request')
+    db = database()
+    if operation == 'commit':
+        db._cut_bounded_history_local(payload['start'], payload['end'], request_uid=uid)
+    result = db._inspect_bounded_history_screens(uid, lower, upper)
+    if operation == 'acknowledge' and result['state'] != 'absent':
+        if not db._ack_bounded_history_screens(uid):
+            raise ValueError('bounded_screen_recovery_receipt_changed')
+        result = db._inspect_bounded_history_screens(uid, lower, upper)
+    return response(True, data=result)
+
+
 def _dispatch(request: dict):
     command = request["command"]
     payload = request.get("payload", {})
+    if command == 'bounded_screen_recovery':
+        if request.get('screenContextDeletionEffects') is not True:
+            raise ValueError('invalid_bounded_screen_recovery_request')
+        return _bounded_screen_recovery(payload)
     handler = COMMANDS[command]
     if "screenContextDeletionEffects" in request:
         if (request["screenContextDeletionEffects"] is not True
