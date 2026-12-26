@@ -536,7 +536,9 @@ class MacosWorkspaceTests(unittest.TestCase):
 
     def test_current_snapshot_replaces_generic_native_chatgpt_title_with_session_header(self) -> None:
         helper = chr(10).join(['ok=1', 'project=drifty_mac', 'thread=앱 버튼 UI 일관성 진단', ''])
+        # The helper's output is faked, so do not depend on compiling it here.
         with patch('app.tracker.macos_workspace._run_osascript') as mock_run, \
+             patch('app.tracker.chatgpt_session.compiled_helper_path', return_value=Path('/synthetic/helper')), \
              patch('app.tracker.macos_workspace._run_command', return_value=helper) as mock_command, \
              patch('app.tracker.macos_workspace._browser_metadata', return_value=BrowserMetadata()):
             mock_run.return_value = chr(10).join(['ChatGPT', 'com.openai.codex', 'ChatGPT', '97939'])
