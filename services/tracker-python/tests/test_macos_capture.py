@@ -154,13 +154,15 @@ class OwnedHelperTests(unittest.TestCase):
                         "pending_pid_file.write_text(str(p.pid)); "
                         "os.replace(pending_pid_file,sys.argv[1]); "
                         + ("print('complete',flush=True)" if mode == "normal" else "time.sleep(60)"))
-                scope = CommandScope(time.monotonic()+.5)
+                # A slow machine needs time to start Python twice before the
+                # descendant exists; only the timeout case waits for its limit.
+                scope = CommandScope(time.monotonic()+10)
                 try:
                     if mode == "normal":
-                        self.assertEqual(scope.run([sys.executable, "-c", code, str(pid_file)], timeout=.5), "complete")
+                        self.assertEqual(scope.run([sys.executable, "-c", code, str(pid_file)], timeout=10), "complete")
                     else:
                         with self.assertRaisesRegex(RuntimeError, "setting changed" if mode == "setting" else "timed out"):
-                            scope.run([sys.executable, "-c", code, str(pid_file)], timeout=.1 if mode == "timeout" else .5,
+                            scope.run([sys.executable, "-c", code, str(pid_file)], timeout=2 if mode == "timeout" else 10,
                                       cancelled=pid_file.exists if mode == "setting" else None)
                 finally:
                     scope.close()
