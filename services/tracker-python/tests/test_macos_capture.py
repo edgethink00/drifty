@@ -175,7 +175,7 @@ class OwnedHelperTests(unittest.TestCase):
                     time.sleep(.01)
                 self.assertTrue(not status or status.startswith("Z"), f"Owned descendant still running: {descendant}")
 
-    @unittest.skipUnless(os.name == 'posix', 'Owned Mac process-group cancellation')
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS reports EPERM for this zombie process group')
     def test_close_accepts_the_group_permission_race_of_an_exited_unreaped_child(self):
         # A worker deadline closes the scope from another thread just after the
         # helper exits. macOS then answers killpg with EPERM for the zombie's
