@@ -4,13 +4,12 @@ import { ModalCloseButton } from "../../components/ModalCloseButton";
 import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
 import { useLocalization } from "../localization/LocalizationContext";
-import { BriefIntro, PROVIDER_NAMES } from "./MorningBriefParts";
 import { BriefDayNavContext, type BriefDayNav } from "./MorningBriefDayNav";
 import { useBriefReviewValue } from "./briefReview";
 import { BriefStandupView, StandupEmptyDay, type AppIconLookup } from "./MorningBriefStandup";
 import type { MorningBriefController } from "./useMorningBrief";
 import { previewAppIcons } from "./briefFixture";
-import { INTRO_LOOKS, IntroLookView, isGuideLook } from "./MorningBriefIntroLooks";
+import { MorningBriefIntro } from "./MorningBriefIntro";
 import "./morningBrief.css";
 
 /**
@@ -59,14 +58,9 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
   const titleId = useId();
   useModalDismiss(onClose);
   const overlayDismiss = useOverlayDismiss(onClose);
-  const { provider, state } = controller;
-  const providerName = provider ? PROVIDER_NAMES[provider] : "Codex";
-  // Design review: an introduction candidate, for someone choosing to turn it on or (?briefIntroFor=on)
-  // whose briefing is already on.
-  const introLookValue = useBriefReviewValue("briefIntro");
-  const introLook = INTRO_LOOKS.find((candidate) => candidate === introLookValue) ?? null;
-  const introOn = useBriefReviewValue("briefIntroFor") === "on";
-  const intro = introLook !== null || (state.consent !== "on" && !controller.defaultOn);
+  const { state } = controller;
+  // Asked before it is turned on; shown once to someone it is already on for.
+  const intro = controller.introducing || (state.consent !== "on" && !controller.defaultOn);
   // It opens on this morning and follows it until the person steps to another.
   const [picked, setPicked] = useState<string | null>(null);
   const day = picked ?? controller.today;
@@ -120,19 +114,18 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
     if (controller.reviewDay) setPicked(controller.reviewDay === controller.today ? null : controller.reviewDay);
   }, [controller.reviewDay, controller.today]);
   // The introduction is a dialog; the standup takes the content panel's place.
-  const covered = !intro || introLook === "cover" || introLook === "cover2" || introLook === "cover3";
-  const frameStyle = useContentPanelRect(covered);
+  const frameStyle = useContentPanelRect(!intro);
 
   return (
-    <div className="auth-modal__overlay" data-brief-frame={covered ? "cover" : undefined} {...overlayDismiss}>
+    <div className="auth-modal__overlay" data-brief-frame={intro ? undefined : "cover"} {...overlayDismiss}>
       <section
         className="auth-modal modal-shell morning-brief"
         data-modal-variant="standard"
         // The briefing opens on itself (its title for a screen reader), with no row looking chosen;
         // Tab reaches the controls. The introduction starts on its button.
         data-modal-initial-selector={intro ? ".morning-brief__initial" : ".morning-brief"}
-        data-layout={intro ? (introLook ? "intro-" + introLook : "intro") : standup ? "standup" : "status"}
-        data-frame={covered ? "cover" : undefined}
+        data-layout={intro ? "intro" : standup ? "standup" : "status"}
+        data-frame={intro ? undefined : "cover"}
         style={frameStyle}
         lang={effectiveLanguage}
         role="dialog"
@@ -142,12 +135,17 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
         ref={sectionRef}
       >
         {/* The onboarding guide's card has no close button: its quiet button and Escape leave it. */}
-        {isGuideLook(introLook) ? null : <ModalCloseButton label={t("brief.close")} onClick={onClose} />}
+        {intro ? null : <ModalCloseButton label={t("brief.close")} onClick={onClose} />}
         <span id={titleId} className="morning-brief__sr-title">{intro ? t("brief.intro.title") : t("brief.title")}</span>
-        {introLook ? (
-          <IntroLookView look={introLook} on={introOn} available={controller.available} provider={provider} providerName={providerName} icons={appIcons} onEnable={controller.enable} onLater={() => { controller.later(); onClose(); }} onSeen={onClose} />
-        ) : intro ? (
-          <BriefIntro available={controller.available} providerName={providerName} cloud={provider === "cloud"} onEnable={controller.enable} onLater={() => { controller.later(); onClose(); }} />
+        {intro ? (
+          <MorningBriefIntro
+            on={controller.defaultOn}
+            provider={controller.provider}
+            today={controller.today}
+            onEnable={controller.enable}
+            onLater={() => { controller.later(); onClose(); }}
+            onShow={controller.showBrief}
+          />
         ) : (
           <BriefDayNavContext.Provider value={nav}>
             {standup

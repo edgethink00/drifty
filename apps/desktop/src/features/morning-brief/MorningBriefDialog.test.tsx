@@ -13,7 +13,7 @@ function controller(state: Partial<BriefState>, overrides: Partial<MorningBriefC
   const full: BriefState = { consent: null, introShownOn: null, days: [], attempts: null, ...state };
   return {
     allowed: true, available: true, provider: "codex", defaultOn: false, state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
-    running: false, error: null, autoOpen: null, firstOpenPending: false,
+    running: false, error: null, autoOpen: null, firstOpenPending: false, introducing: false, showBrief: vi.fn(),
     earliestDay: "2026-11-19", runningDay: null, reviewDay: null,
     briefFor: (day: string) => full.days.find((entry) => entry.day === day) ?? null, recordFor: () => null, readRecord: vi.fn(), progressFor: () => null, errorFor: () => null, make: vi.fn(), reportPastDay: vi.fn(),
     enable: vi.fn(), later: vi.fn(), switchedOn: true, setEnabled: vi.fn(), retry: vi.fn(), markOpened: vi.fn(), setFeedback: vi.fn(), reportCopy: vi.fn(), reportWhy: vi.fn(),
@@ -26,11 +26,12 @@ describe("morning brief dialog", () => {
     const brief = controller({});
     const onClose = vi.fn();
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={onClose} /></LocalizationTestProvider>);
-    expect(screen.getByText(/최근 3일의 Codex·Claude Code 대화/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "어제를 보고, 오늘을 이어서" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "켜기" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "다음" }));
-    expect(screen.getByText("이 컴퓨터에서 내 Codex로 만들어요")).toBeTruthy();
-    expect(screen.getByText("Drifty 서버로는 아무것도 보내지 않아요")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "내 Codex로 만들어요" })).toBeTruthy();
+    // What is sent, and to whom, is on the card before the choice.
+    expect(screen.getByRole("status").textContent).toContain("어제 기록과 최근 대화 일부를 내 Codex 계정으로 보내 만들어요. 브리핑 내용은 Drifty 서버로 보내지 않아요.");
     fireEvent.click(screen.getByRole("button", { name: "켜기" }));
     expect(brief.enable).toHaveBeenCalledTimes(1);
   });
@@ -44,10 +45,30 @@ describe("morning brief dialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("says Drifty Cloud gets yesterday's records only", () => {
+    render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={controller({}, { provider: "cloud" })} onClose={vi.fn()} /></LocalizationTestProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "다음" }));
+    expect(screen.getByRole("status").textContent).toContain("어제 기록만 보내고, 대화는 읽지 않아요. 브리핑을 열 때 크레딧으로 만들어요.");
+    expect(screen.getByRole("button", { name: "켜기" })).toBeTruthy();
+  });
+
+  it("introduces a briefing that is already on once, leading to the briefing", () => {
+    const brief = controller({}, { defaultOn: true, introducing: true });
+    const onClose = vi.fn();
+    render(<MorningBriefDialog controller={brief} onClose={onClose} />);
+    expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show my briefing" }));
+    expect(brief.showBrief).toHaveBeenCalledTimes(1);
+    expect(brief.enable).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("asks for a signed-in CLI instead of offering to turn on without one", () => {
     render(<MorningBriefDialog controller={controller({}, { available: false, provider: null })} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByText("This needs Codex or Claude Code on this computer, or Drifty Cloud with a trial or Pro.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("This needs Codex or Claude Code on this computer, or Drifty Cloud with a trial or Pro.");
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
   });
 

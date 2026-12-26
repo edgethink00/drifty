@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAT_CONNECTION_STORAGE_KEY } from "../chat/ChatPage";
 import type { ChatCloudStatus } from "../chat/chatCloudClient";
-import { CHAT_CONNECTION_KEY, cloudBriefAvailable, countBucket, pickBriefProvider, planMorningBrief } from "./useMorningBrief";
+import { CHAT_CONNECTION_KEY, cloudBriefAvailable, countBucket, introductionPending, pickBriefProvider, planMorningBrief } from "./useMorningBrief";
 
 const status = (codex: { installed: boolean; signedIn?: boolean }, claude: { installed: boolean; signedIn?: boolean }) => ({
   providers: [{ provider: "codex" as const, version: null, ...codex }, { provider: "claude" as const, version: null, ...claude }],
@@ -59,5 +59,12 @@ describe("morning brief provider", () => {
     expect(planMorningBrief("off", both, "codex", null)).toEqual({ provider: "codex", defaultOn: false, enabled: false });
     expect(planMorningBrief("on", both, "cloud", null)).toEqual({ provider: "codex", defaultOn: false, enabled: true });
   });
-});
 
+  it("introduces itself once, before any choice", () => {
+    const fresh = { consent: null, introShownOn: null, days: [], attempts: null };
+    expect(introductionPending(fresh)).toBe(true);
+    expect(introductionPending({ ...fresh, introShownOn: "2026-12-10" })).toBe(false);
+    expect(introductionPending({ ...fresh, firstOpened: true })).toBe(false);
+    expect(introductionPending({ ...fresh, consent: "off" })).toBe(false);
+  });
+});

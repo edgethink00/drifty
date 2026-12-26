@@ -136,6 +136,11 @@ export function briefDayLabel(day: string, language: DisplayLanguage): string {
   return new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", weekday: "long" }).format(new Date(year, month - 1, date));
 }
 
+/** The introduction opens by itself once, before any choice, whether or not the briefing is on by default. */
+export function introductionPending(state: BriefState): boolean {
+  return state.consent === null && state.introShownOn === null && state.firstOpened !== true;
+}
+
 export type MorningBriefAutoOpen = "intro" | "brief" | null;
 
 export type MorningBriefController = {
@@ -181,6 +186,10 @@ export type MorningBriefController = {
   readonly autoOpen: MorningBriefAutoOpen;
   readonly enable: () => void;
   readonly later: () => void;
+  /** Opened on the one-time introduction of a briefing that is already on. */
+  readonly introducing: boolean;
+  /** From that introduction to the briefing. */
+  readonly showBrief: () => void;
   /** The Settings switch: on when chosen, or on by default and not turned off. */
   readonly switchedOn: boolean;
   /** Settings › Notifications turns the list on or off; the list itself has no switch. */
@@ -232,6 +241,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
   // Read only when no CLI can make the briefing: whether the plan includes Drifty Cloud.
   const [cloudStatus, setCloudStatus] = useState<ChatCloudStatus | null>(null);
   // The Drifty Cloud route makes a morning only once the briefing is open on it (or turned on there).
+  const [introducing, setIntroducing] = useState(false);
   const [openedOn, setOpenedOn] = useState<string | null>(null);
   const [runningDay, setRunningDay] = useState<string | null>(() => preview === "running" ? logicalTodayIsoDate(startOfDayMinutes) : null);
   const [errors, setErrors] = useState<Readonly<Record<string, BriefErrorCode>>>(() => preview === "failed" ? { [logicalTodayIsoDate(startOfDayMinutes)]: previewError() } : {});
@@ -406,9 +416,11 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     if (plan.enabled && !brief && !error && !waitsForOpen) make(today, true);
   }, [brief, error, plan.enabled, make, today, waitsForOpen]);
 
+  // Also once for someone it is on for by default (owner decision 2026-12-10).
+  const introPending = introductionPending(state);
   const autoOpen: MorningBriefAutoOpen = !provider
     ? null
-    : !defaultOn && state.consent === null && state.introShownOn === null
+    : introPending
       ? "intro"
       : plan.enabled && brief?.status === "ready" && brief.items.length > 0 && !brief.seenAt
         ? "brief"
@@ -448,7 +460,13 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
       setError(today, null);
       capturePostHogEvent("morning_brief", { action: "intro_enabled", ...(provider ? { provider } : {}) });
     },
+    introducing,
+    showBrief: () => {
+      setIntroducing(false);
+      if (brief) update((current) => ({ ...withSeen(current, today, new Date().toISOString()), firstOpened: true }));
+    },
     later: () => {
+      setIntroducing(false);
       update((current) => ({ ...current, consent: current.consent === "on" ? "on" : null, introShownOn: current.introShownOn ?? today }));
       capturePostHogEvent("morning_brief", { action: "intro_later" });
     },
@@ -475,7 +493,9 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     markOpened: (source) => {
       setOpenedOn(today);
       if (state.consent === null) update((current) => ({ ...current, introShownOn: current.introShownOn ?? today }));
-      if (brief) update((current) => ({ ...withSeen(current, today, new Date().toISOString()), firstOpened: true }));
+      const introduces = defaultOn && introPending;
+      setIntroducing(introduces);
+      if (brief && !introduces) update((current) => ({ ...withSeen(current, today, new Date().toISOString()), firstOpened: true }));
       capturePostHogEvent("morning_brief", { action: "opened", source, ...(brief ? { item_count_bucket: countBucket(brief.items.length) } : {}) });
     },
     setFeedback: (day, position, feedback) => {
