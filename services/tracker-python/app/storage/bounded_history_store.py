@@ -20,6 +20,9 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         end_utc TEXT NOT NULL,
         PRIMARY KEY (start_utc, end_utc)
     ) WITHOUT ROWID""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS bounded_activity_retired (
+        segment_uid TEXT PRIMARY KEY NOT NULL
+    ) WITHOUT ROWID""")
     conn.execute("""CREATE TABLE IF NOT EXISTS bounded_activity_lineage (
         segment_id INTEGER PRIMARY KEY REFERENCES activity_segments(id) ON DELETE CASCADE,
         root_uid TEXT NOT NULL,
@@ -63,6 +66,23 @@ def crosses_cut(conn: sqlite3.Connection, started_at: str, ended_at: str, durati
                             (_timestamp(first), _timestamp(first))).fetchone() is not None
     return conn.execute("SELECT 1 FROM bounded_history_windows WHERE start_utc < ? AND end_utc > ? LIMIT 1",
                         (_timestamp(last), _timestamp(first))).fetchone() is not None
+
+
+def reject_stale_synced_row(conn: sqlite3.Connection, item: dict) -> None:
+    samples = int(item.get("durationSeconds") or 0)
+    fragment = conn.execute("""SELECT s.started_at, s.ended_at, s.duration_seconds, s.origin_device_id
+        FROM bounded_activity_lineage l JOIN activity_segments s ON s.id = l.segment_id
+        WHERE s.segment_uid = ?""", (item["segmentUid"],)).fetchone()
+    if (conn.execute("SELECT 1 FROM bounded_activity_retired WHERE segment_uid = ?", (item["segmentUid"],)).fetchone()
+        or crosses_cut(conn, item["startedAt"], item["endedAt"], samples)
+        or (fragment is not None and fragment["origin_device_id"] is not None and (
+            fragment["origin_device_id"] != item["originDeviceId"]
+            or _stored_timestamp(fragment["started_at"]) != _stored_timestamp(item["startedAt"])
+            or _stored_timestamp(fragment["ended_at"]) != _stored_timestamp(item["endedAt"])
+            or fragment["duration_seconds"] != samples))):
+        # Reject the whole page; a caller must refetch instead of committing a
+        # cursor past an unresolved row that may carry surviving activity.
+        raise ValueError("bounded_history_reconciliation_required")
 
 
 def capture_plan(conn: sqlite3.Connection, observed_at: str, sample_seconds: int,
@@ -166,6 +186,7 @@ def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: dat
                 WHERE s.segment_id = ?""", (new_id, parent))
             retained.append(FragmentBinding(new_id, left, right))
         replacements[parent] = tuple(retained)
+        conn.execute("INSERT INTO bounded_activity_retired VALUES (?)", (row["segment_uid"],))
         # The browser's import key remains (ON DELETE SET NULL) as a dedupe guard.
         conn.execute("DELETE FROM activity_segments WHERE id = ?", (parent,))
     for video_id in video_ids:

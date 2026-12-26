@@ -3573,6 +3573,7 @@ class TrackerDatabase:
             # Snapshot the account's tombstones and apply the page under one
             # write lock, so a concurrent deletion cannot slip between them.
             deletion_barrier = SyncDeletionBarrier(conn, segments)
+            has_bounded_cuts = conn.execute("SELECT 1 FROM bounded_history_windows LIMIT 1").fetchone()
             for item in segments:
                 segment_uid = item.get("segmentUid")
                 origin_device_id = item.get("originDeviceId")
@@ -3588,6 +3589,8 @@ class TrackerDatabase:
                 if deletion_barrier.blocks(conn, item):
                     skipped += 1
                     continue
+                if has_bounded_cuts:
+                    bounded_history_store.reject_stale_synced_row(conn, item)
 
                 # Strict receive allow-list: engagement_evidence and raw_context_json
                 # are local sensor/context fields and are intentionally ignored even

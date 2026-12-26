@@ -167,10 +167,39 @@ class BoundedHistoryStorageTests(unittest.TestCase):
         with self.db.connect() as conn:
             conn.execute('DELETE FROM activity_segments')
             conn.execute('DELETE FROM bounded_history_windows')
+            conn.execute('DELETE FROM bounded_activity_retired')
         self.row(-2, 905, 326)
         self.cut(300)
         self.cut(0)
         self.assertEqual(self.query(select), forward)
+
+    def test_two_trackers_reject_stale_pull_after_applying_cut_before_cursor_advance(self):
+        peer = TrackerDatabase(self.path.with_name('peer.sqlite3'), perform_maintenance=False)
+        self.addCleanup(peer.close)
+        self.db.set_meta('sync_device_id', 'qa-author')
+        peer.set_meta('sync_device_id', 'qa-peer')
+        self.row(-20, 630, 325, uid='source-row')
+        old_page = {'segmentUid': 'source-row', 'originDeviceId': 'qa-author',
+                    'startedAt': self.stamp(-20), 'endedAt': self.stamp(630), 'durationSeconds': 325}
+        self.assertEqual(peer.apply_synced_segments([old_page])['inserted'], 1)
+        self.cut()
+        peer._cut_bounded_history_local(self.stamp(0), self.stamp(600))  # staged receiver, no IPC
+        sql = 'SELECT segment_uid, started_at, ended_at, duration_seconds FROM activity_segments ORDER BY started_at'
+        source_fragments = self.query(sql)
+        for stale in (old_page, {**old_page, 'startedAt': self.stamp(700), 'endedAt': self.stamp(1025)},
+                      {**old_page, 'segmentUid': 'unseen-stale'}):
+            unrelated = {**old_page, 'segmentUid': 'fresh', 'startedAt': self.stamp(800), 'endedAt': self.stamp(1125)}
+            with self.assertRaisesRegex(ValueError, 'bounded_history_reconciliation_required'):
+                peer.apply_synced_segments([unrelated, stale])
+            with peer.connect() as conn:
+                self.assertEqual([tuple(row) for row in conn.execute(sql)], source_fragments)
+        canonical_page = [{**old_page, 'segmentUid': uid, 'startedAt': start, 'endedAt': end, 'durationSeconds': seconds}
+                          for uid, start, end, seconds in source_fragments]
+        self.assertEqual(peer.apply_synced_segments(canonical_page)['updated'], 2)
+        with self.assertRaisesRegex(ValueError, 'bounded_history_reconciliation_required'):
+            peer.apply_synced_segments([{**canonical_page[0], 'durationSeconds': 0}])
+        with peer.connect() as conn:
+            self.assertEqual([tuple(row) for row in conn.execute(sql)], source_fragments)
 
     def test_invalid_window_has_no_effect(self):
         self.row(30, 45, 15)
