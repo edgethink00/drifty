@@ -215,7 +215,11 @@ fn verified(
         && executable
             .parent()
             .and_then(Path::parent)
-            .is_some_and(|contents| contents.join("Frameworks/Python3").is_file());
+            .is_some_and(|contents| {
+                ["Frameworks/Python3", "Frameworks/Python"]
+                    .iter()
+                    .any(|name| contents.join(name).is_file())
+            });
     if birth != ready.birth {
         return false;
     }
@@ -232,7 +236,8 @@ fn verified(
                 && pending.fingerprint == fingerprint
                 && ((pending.pid, pending.birth) == (ready.pid, ready.birth)
                     || (!adopted_onedir
-                        && (pending.pid, pending.birth) == (ready.parent_pid, ready.parent_birth))) => {}
+                        && (pending.pid, pending.birth)
+                            == (ready.parent_pid, ready.parent_birth))) => {}
         (None, None) => {} // A directly launched standalone daemon has no Start token.
         _ => return false,
     }
@@ -562,11 +567,17 @@ mod tests {
 
     #[test]
     fn launchd_adoption_requires_onedir_and_the_same_worker_generation() {
+        for python in ["Python3", "Python"] {
+            check_launchd_adoption(python);
+        }
+    }
+
+    fn check_launchd_adoption(python: &str) {
         let bundle = tempfile::tempdir().unwrap();
         let contents = bundle.path().join("Contents");
         let frameworks = contents.join("Frameworks");
         std::fs::create_dir_all(&frameworks).unwrap();
-        std::fs::write(frameworks.join("Python3"), []).unwrap();
+        std::fs::write(frameworks.join(python), []).unwrap();
         let exe = contents.join("MacOS/drifty-tracker");
         let db = Path::new("/task/tracker.sqlite3");
         let processes = [(2002, command(exe.to_str().unwrap(), db.to_str().unwrap()))];

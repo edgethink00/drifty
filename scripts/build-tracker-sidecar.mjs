@@ -20,9 +20,15 @@ const remoteExporterSources = ["git_commits.py", "agent_sessions.py", "adapters.
 // time with a missing resource.
 const exeSuffix = process.platform === "win32" ? ".exe" : "";
 
-// Keep the frozen runtime on disk on macOS and Windows. Re-extracting and
-// rescanning it on every serve/daemon launch dominates startup on newer macOS.
-const macosBundle = process.platform === "darwin";
+// Keep the frozen runtime on disk on Windows, and on macOS when opted in.
+// Re-extracting and rescanning it on every serve/daemon launch dominates
+// startup on newer macOS. macOS stays onefile by default until installed apps
+// that predate the guarded bundle replacement (#209) have an update path.
+export function macosTrackerOnedir(platform = process.platform, env = process.env) {
+  return platform === "darwin" && env.DRIFTY_MACOS_TRACKER_ONEDIR === "1";
+}
+
+const macosBundle = macosTrackerOnedir();
 const useOneDir = macosBundle || process.platform === "win32";
 const WINDOWS_RELEASE_PYTHON = Object.freeze({ major: 3, minor: 14, patch: 0 });
 const WINDOWS_RELEASE_PACKAGES = Object.freeze({
@@ -508,6 +514,7 @@ async function main() {
   try {
     mkdirSync(binariesDir, { recursive: true });
     rmSync(outputPath, { recursive: true, force: true });
+    rmSync(macosSupportPath, { recursive: true, force: true });
     if (chatgptHelperOutput) {
       rmSync(chatgptHelperOutput, { force: true });
       buildChatgptHelper(target, chatgptHelperOutput);
@@ -547,7 +554,6 @@ bundle = BUNDLE(coll, name='${artifactBaseName}.app')
 
       const contents = resolve(distPath, `${artifactBaseName}.app`, "Contents");
       smokeExecutable = resolve(contents, "MacOS", artifactBaseName);
-      rmSync(macosSupportPath, { recursive: true, force: true });
       for (const directory of ["Frameworks", "Resources"]) {
         cpSync(resolve(contents, directory), resolve(macosSupportPath, directory), {
           recursive: true, verbatimSymlinks: true,

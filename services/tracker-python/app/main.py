@@ -312,7 +312,7 @@ def _macos_onedir_runtime() -> bool:
     contents = Path(sys.executable).resolve().parent.parent
     return (
         contents.name == "Contents"
-        and (contents / "Frameworks" / "Python3").is_file()
+        and any((contents / "Frameworks" / name).is_file() for name in ("Python3", "Python"))
         and Path(runtime_home).resolve().is_relative_to(contents)
     )
 

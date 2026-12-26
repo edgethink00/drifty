@@ -6,6 +6,7 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { macosTrackerOnedir } from "./build-tracker-sidecar.mjs";
 import { windowsDebugUploadSettings } from "./upload-windows-debug-files.mjs";
 import { frontendSourceExpectation } from "./windows-builder-rehearsal.mjs";
 import { preparedFrontendTauriConfig, verifyPreparedFrontend } from "./windows-frontend-artifacts.mjs";
@@ -275,17 +276,33 @@ export function distributedWindowsReleaseArguments(argv, environment = process.e
 }
 
 export function macosTrackerConfig(args, arch = process.arch, root = repoRoot, fileExists = existsSync) {
-  const index = args.findIndex((arg) => arg === "--target" || arg === "-t" || arg.startsWith("--target="));
-  const requested = index < 0 ? null : args[index].startsWith("--target=") ? args[index].slice("--target=".length) : args[index + 1];
-  const target = requested ?? (arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin");
-  if (!["aarch64-apple-darwin", "x86_64-apple-darwin"].includes(target)) {
-    throw new Error(`No bundled tracker layout for macOS target: ${target}`);
+  const host = arch === "arm64" ? "aarch64-apple-darwin" : arch === "x64" ? "x86_64-apple-darwin" : null;
+  if (!host) throw new Error(`Unsupported macOS build architecture: ${arch}`);
+  const targets = args.slice(0, args.includes("--") ? args.indexOf("--") : args.length)
+    .flatMap((arg, index) => {
+      if (arg === "--target" || arg === "-t") return [args[index + 1]];
+      if (arg.startsWith("--target=")) return [arg.slice("--target=".length)];
+      if (arg.startsWith("-t")) return [arg.slice(2).replace(/^=/u, "")];
+      return [];
+    });
+  if (targets.length > 1) throw new Error("Pass only one macOS build target.");
+  const target = targets.length ? targets[0] : host;
+  if (target !== host) throw new Error("Build the macOS tracker and app on the target architecture.");
+
+  // Keep the launcher in Contents/MacOS (externalBin) and place its runtime
+  // in the standard bundle directories. Release verification still uses the
+  // existing launcher path and the CLI symlink does not have to move.
+  const launcher = `binaries/drifty-tracker-${target}`;
+  const runtime = `${launcher}-runtime`;
+  const files = { Frameworks: `${runtime}/Frameworks`, Resources: `${runtime}/Resources` };
+  // Xcode's Python ships as Python3; Homebrew and python.org builds use Python.
+  const python = ["Python3", "Python"].map((name) => `${files.Frameworks}/${name}`);
+  for (const paths of [[launcher], python, [files.Resources]]) {
+    if (!paths.some((path) => fileExists(resolve(root, "src-tauri", path)))) {
+      throw new Error(`macOS onedir tracker is missing src-tauri/${paths.join(" or ")}. Run npm run build:tracker-sidecar first.`);
+    }
   }
-  const directory = `binaries/drifty-tracker-${target}`;
-  if (!fileExists(resolve(root, "src-tauri", directory, "drifty-tracker"))) {
-    throw new Error(`Tracker runtime missing at src-tauri/${directory}. Run npm run build:tracker-sidecar first.`);
-  }
-  return { bundle: { resources: { [`${directory}/`]: "drifty-tracker/" } } };
+  return { bundle: { macOS: { files } } };
 }
 
 async function main(argv = process.argv.slice(2)) {
@@ -397,12 +414,6 @@ async function main(argv = process.argv.slice(2)) {
     );
   }
 
-  // externalBin picks its file by target, resources do not. Name the matching
-  // runtime here so an app never ships the other architecture's tracker.
-  if (process.platform === "darwin") {
-    args.push("--config", JSON.stringify(macosTrackerConfig(args)));
-  }
-
   // The Windows bundle requires a PyInstaller onedir resource that is ignored by
   // Git. Stage and smoke-test it on every native build so a clean checkout cannot
   // accidentally package without the tracker.
@@ -423,23 +434,10 @@ async function main(argv = process.argv.slice(2)) {
     );
   }
 
-  if (process.platform === "darwin" && command === "build") {
-    const host = process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
-    const targetArgument = args.find((argument) => argument.startsWith("--target="));
-    const targetIndex = args.indexOf("--target");
-    const target = targetArgument?.slice("--target=".length)
-      ?? (targetIndex >= 0 ? args[targetIndex + 1] : host);
-    if (target !== host) throw new Error("Build the macOS tracker and app on the target architecture.");
-    const runtime = `binaries/drifty-tracker-${target}-runtime`;
-    if (!existsSync(resolve(repoRoot, "src-tauri", runtime, "Frameworks", "Python3"))) {
-      throw new Error("macOS onedir runtime is missing. Run npm run build:tracker-sidecar first.");
-    }
-    args.push("--config", JSON.stringify({
-      bundle: { macOS: { files: {
-        Frameworks: `${runtime}/Frameworks`,
-        Resources: `${runtime}/Resources`,
-      } } },
-    }));
+  if (macosTrackerOnedir() && command === "build") {
+    const trackerConfig = JSON.stringify(macosTrackerConfig(args));
+    const separator = args.indexOf("--");
+    args.splice(separator < 0 ? args.length : separator, 0, "--config", trackerConfig);
   }
 
   const hostPlatform = process.platform === "win32"

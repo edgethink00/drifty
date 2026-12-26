@@ -126,7 +126,7 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
             self.assertTrue(tracker._remove_pid_record_if_owned(2002))
             self.assertFalse(tracker.ready_path().exists())
 
-    def test_onedir_readiness_survives_adoption_by_launchd(self):
+    def _assert_onedir_readiness_survives_adoption(self, python_name):
         with temp_dir_closing_databases() as tmp:
             root = Path(tmp)
             tracker.DB_PATH = root / "tracker.sqlite3"
@@ -134,7 +134,7 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
             contents = root / "drifty.app" / "Contents"
             frameworks = contents / "Frameworks"
             frameworks.mkdir(parents=True)
-            (frameworks / "Python3").touch()
+            (frameworks / python_name).touch()
             executable = contents / "MacOS" / "drifty-tracker"
             tracker._write_tracker_pid(2002)
             with patch.object(sys, "executable", str(executable)), \
@@ -152,6 +152,11 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
                     self.assertIsNone(tracker._ready_mac_worker(2002))
                 with patch.object(tracker, "_macos_process_identity", return_value=(222, 3070)):
                     self.assertIsNone(tracker._ready_mac_worker(2002))
+
+    def test_onedir_readiness_survives_adoption_by_launchd(self):
+        for python_name in ("Python3", "Python"):
+            with self.subTest(python_name=python_name):
+                self._assert_onedir_readiness_survives_adoption(python_name)
 
     def test_ready_publication_requires_owned_pid_and_rejects_invalid_files(self):
         with temp_dir_closing_databases() as tmp:
