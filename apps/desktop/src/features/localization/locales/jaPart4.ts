@@ -248,6 +248,7 @@ export const JAPANESE_PART_4 = {
   "dashboard.today.score": "活動中の平均",
   "dashboard.today.peakDetail": "ピーク",
   "dashboard.today.longestStreak": "最長の連続集中",
+  "dashboard.today.legendOthers": "その他{{count}}件",
   "dashboard.today.activityCount": "アクティビティ",
   "dashboard.today.laneNaming": "生成中",
   "dashboard.today.laneNamingNote": "この時間が終わるとすぐにAIの名前が付きます",

@@ -248,6 +248,7 @@ export const BRAZILIAN_PORTUGUESE_PART_4 = {
   "dashboard.today.score": "média em atividade",
   "dashboard.today.peakDetail": "pico",
   "dashboard.today.longestStreak": "Maior sequência",
+  "dashboard.today.legendOthers": "Outros {{count}}",
   "dashboard.today.activityCount": "Atividades",
   "dashboard.today.laneNaming": "Nomeando",
   "dashboard.today.laneNamingNote": "Um nome de IA chega assim que este trecho terminar",

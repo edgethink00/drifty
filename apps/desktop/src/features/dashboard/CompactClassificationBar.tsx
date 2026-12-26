@@ -42,11 +42,15 @@ export function CompactClassificationBar<TEntry extends CompactClassificationEnt
   visibleLimit = 3,
   language: languageOverride,
 }: CompactClassificationBarProps<TEntry>) {
-  const { effectiveLanguage } = useLocalization();
+  const { effectiveLanguage, t } = useLocalization();
   const language = languageOverride ?? effectiveLanguage;
   const [hoveredSegment, setHoveredSegment] = useState<CompactClassificationHoverState | null>(null);
   const activeEntries = entries.filter((entry) => entry.totalSeconds > 0);
   const summaryEntries = activeEntries.length > 0 ? activeEntries : entries;
+  // One more than fits is named in place; past that the last row adds up the rest, so the rows total the bar.
+  const listedEntries = summaryEntries.slice(0, summaryEntries.length === visibleLimit + 1 ? visibleLimit + 1 : visibleLimit);
+  const restEntries = summaryEntries.slice(listedEntries.length);
+  const restSeconds = restEntries.reduce((sum, entry) => sum + entry.totalSeconds, 0);
   const barLabel = formatCompactBarLabel(title, entries, getLabel, language);
 
   // Tween each segment's width from the previous period's share (see
@@ -98,13 +102,20 @@ export function CompactClassificationBar<TEntry extends CompactClassificationEnt
         ))}
       </div>
       <div className="flow-compact-split-chart__legend" aria-hidden="true">
-        {summaryEntries.slice(0, visibleLimit).map((entry) => (
+        {listedEntries.map((entry) => (
           <span className="flow-compact-split-chart__legend-item" key={getKey(entry)}>
             <span className="flow-compact-split-chart__swatch" style={{ background: getColor(entry) }} />
             <span className="flow-compact-split-chart__legend-label">{getLabel(entry)}</span>
             <span className="flow-compact-split-chart__legend-value">{formatLocalizedShortDurationFromSeconds(entry.totalSeconds, language)}</span>
           </span>
         ))}
+        {restSeconds > 0 ? (
+          <span className="flow-compact-split-chart__legend-item flow-compact-split-chart__legend-item--others">
+            <span className="flow-compact-split-chart__swatch" />
+            <span className="flow-compact-split-chart__legend-label">{t("dashboard.today.legendOthers", { count: restEntries.length })}</span>
+            <span className="flow-compact-split-chart__legend-value">{formatLocalizedShortDurationFromSeconds(restSeconds, language)}</span>
+          </span>
+        ) : null}
       </div>
       {hoveredSegment ? <CompactClassificationHoverCard hover={hoveredSegment} appIcons={appIcons} language={language} /> : null}
     </div>

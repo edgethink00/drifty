@@ -225,6 +225,13 @@
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 82%, transparent);
 }
 
+/* The rest have several colours in the bar, so their dot is an open ring. */
+.flow-compact-split-chart__legend-item--others .flow-compact-split-chart__swatch {
+  box-sizing: border-box;
+  border: 1.5px solid color-mix(in srgb, var(--text-soft) 70%, transparent);
+  box-shadow: none;
+}
+
 .flow-compact-split-chart__legend-value {
   justify-self: end;
   color: var(--text-muted);

@@ -303,6 +303,7 @@ export const SPANISH_PART_2 = {
   "dashboard.today.score": "media en actividad",
   "dashboard.today.peakDetail": "pico",
   "dashboard.today.longestStreak": "Racha más larga",
+  "dashboard.today.legendOthers": "Otros {{count}}",
   "dashboard.today.activityCount": "Actividades",
   "dashboard.today.laneNaming": "Nombrando",
   "dashboard.today.laneNamingNote": "Un nombre de IA llegará cuando termine este tramo",
