@@ -73,4 +73,24 @@ describe("morning brief on Drifty Cloud", () => {
     await waitFor(() => expect(result.current.state.days.map((entry) => entry.day)).toEqual(["2026-12-08"]), { timeout: 4000 });
     expect(localStorage.getItem(MORNING_BRIEF_STORAGE_KEY)).not.toContain("2026-12-11");
   });
+
+  it("on by default, reads and sends nothing until the introduction has been left", async () => {
+    localStorage.setItem("drifty.chat.connection", "codex");
+    cloud.status.mockResolvedValue({ kind: "sign_in_required", message: null });
+    const client = {
+      ...noCliClient(),
+      getStatus: vi.fn(async () => ({ providers: [{ provider: "codex", installed: true, signedIn: true }], toolsAvailable: true, toolsMessage: null })),
+      send: vi.fn(async () => ({ code: 1, cancelled: false, stderrTail: "" })),
+    } as unknown as ChatClient;
+    const { result } = renderHook(() => useMorningBrief({ startOfDayMinutes: 240, language: "en", allowed: true, client, classificationProvider: "codex_cli" }));
+    await waitFor(() => expect(result.current.defaultOn).toBe(true));
+    expect(result.current.autoOpen).toBe("intro");
+    act(() => result.current.markOpened("automatic"));
+    expect(result.current.introducing).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(trackerClient.getTimeline).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+    act(() => result.current.closed());
+    await waitFor(() => expect(trackerClient.getTimeline).toHaveBeenCalled());
+  });
 });

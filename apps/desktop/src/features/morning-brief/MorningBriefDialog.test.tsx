@@ -13,7 +13,7 @@ function controller(state: Partial<BriefState>, overrides: Partial<MorningBriefC
   const full: BriefState = { consent: null, introShownOn: null, days: [], attempts: null, ...state };
   return {
     allowed: true, available: true, provider: "codex", defaultOn: false, state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
-    running: false, error: null, autoOpen: null, firstOpenPending: false, introducing: false, showBrief: vi.fn(),
+    running: false, error: null, autoOpen: null, firstOpenPending: false, introducing: false, showBrief: vi.fn(), closed: vi.fn(),
     earliestDay: "2026-11-19", runningDay: null, reviewDay: null,
     briefFor: (day: string) => full.days.find((entry) => entry.day === day) ?? null, recordFor: () => null, readRecord: vi.fn(), progressFor: () => null, errorFor: () => null, make: vi.fn(), reportPastDay: vi.fn(),
     enable: vi.fn(), later: vi.fn(), switchedOn: true, setEnabled: vi.fn(), retry: vi.fn(), markOpened: vi.fn(), setFeedback: vi.fn(), reportCopy: vi.fn(), reportWhy: vi.fn(),

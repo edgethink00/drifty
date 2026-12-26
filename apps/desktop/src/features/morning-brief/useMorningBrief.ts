@@ -190,6 +190,8 @@ export type MorningBriefController = {
   readonly later: () => void;
   /** Opened on the one-time introduction of a briefing that is already on. */
   readonly introducing: boolean;
+  /** The dialog is closed, however that happened: an introduction in it has been left. */
+  readonly closed: () => void;
   /** From that introduction to the briefing. */
   readonly showBrief: () => void;
   /** The Settings switch: on when chosen, or on by default and not turned off. */
@@ -433,14 +435,16 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     });
   }, [client, defaultOn, language, preview, provider, reviewDays, setError, startOfDayMinutes, state, today, update]);
 
-  // A CLI makes today's list by itself; Drifty Cloud only once the briefing is open on today.
-  const waitsForOpen = provider === "cloud" && openedOn !== today;
-  useEffect(() => {
-    if (plan.enabled && !brief && !error && !waitsForOpen) make(today, true);
-  }, [brief, error, plan.enabled, make, today, waitsForOpen]);
-
   // Also once for someone it is on for by default (owner decision 2026-12-10).
   const introPending = introductionPending(state);
+  // A CLI makes today's list by itself; Drifty Cloud only once the briefing is open on today.
+  const waitsForOpen = provider === "cloud" && openedOn !== today;
+  // On by default, nothing is read or sent until the introduction has said what goes where and been left.
+  const waitsForIntroduction = defaultOn && (introPending || introducing);
+  useEffect(() => {
+    if (plan.enabled && !brief && !error && !waitsForOpen && !waitsForIntroduction) make(today, true);
+  }, [brief, error, plan.enabled, make, today, waitsForIntroduction, waitsForOpen]);
+
   const autoOpen: MorningBriefAutoOpen = !provider
     ? null
     : introPending
@@ -484,6 +488,7 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
       capturePostHogEvent("morning_brief", { action: "intro_enabled", ...(provider ? { provider } : {}) });
     },
     introducing,
+    closed: () => setIntroducing(false),
     showBrief: () => {
       setIntroducing(false);
       if (brief) update((current) => ({ ...withSeen(current, today, new Date().toISOString()), firstOpened: true }));

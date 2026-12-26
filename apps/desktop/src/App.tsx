@@ -12114,6 +12114,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   useEffect(() => {
     if (activeTab !== "dashboard" && morningBriefOpen !== null) setMorningBriefOpen(null);
   }, [activeTab, morningBriefOpen]);
+  // Escape or leaving Calendar ends the introduction too, so the briefing it held back can be made.
+  useEffect(() => {
+    if (morningBriefOpen === null) morningBrief.closed();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [morningBriefOpen]);
   const openMorningBrief = useCallback(() => {
     setMorningBriefOpen("header");
     morningBrief.markOpened("header");
