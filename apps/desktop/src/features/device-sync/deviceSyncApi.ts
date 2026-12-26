@@ -41,7 +41,7 @@ export class DeviceSyncHttpError extends Error {
 
 async function postSyncAction<TResponse>(
   action: "push" | "pull" | "purge" | "devices" | "resume" | "phone-range" | "remote-status" | "remote-poll" | "remote-consume" | "remote-dismiss"
-    | "focus-get" | "focus-put" | "focus-ack" | BoundedPageRequest,
+    | "focus-get" | "focus-put" | "focus-ack" | "bounded-cut-apply" | BoundedPageRequest,
   expectedAccountId: string,
   extra: Record<string, unknown> = {},
 ): Promise<TResponse> {
@@ -102,7 +102,7 @@ async function postSyncAction<TResponse>(
   return parsed as TResponse;
 }
 
-export async function fetchBoundedHistoryQaPage(action: BoundedPageRequest, scope: BoundedScope, cursor: string | null): Promise<unknown> {
+function requireIsolatedBoundedHistoryQa(): void {
   if (!import.meta.env.DEV || import.meta.env.VITE_DRIFTY_BOUNDED_HISTORY_QA_V1 !== "isolated") {
     throw new Error("Bounded history QA is not enabled");
   }
@@ -110,7 +110,32 @@ export async function fetchBoundedHistoryQaPage(action: BoundedPageRequest, scop
   if (!["localhost", "127.0.0.1"].includes(url.hostname) || url.username || url.password) {
     throw new Error("Bounded history QA requires an isolated local origin");
   }
+}
+
+export async function fetchBoundedHistoryQaPage(action: BoundedPageRequest, scope: BoundedScope, cursor: string | null): Promise<unknown> {
+  requireIsolatedBoundedHistoryQa();
   return postSyncAction(action, scope.account, { cursor, limit: 1, syncGeneration: scope.generation });
+}
+
+export async function submitBoundedHistoryQaCut(
+  scope: BoundedScope,
+  selection: Readonly<{ id: string; start: string; end: string }>,
+): Promise<void> {
+  requireIsolatedBoundedHistoryQa();
+  const { id, start, end } = selection;
+  const response = await postSyncAction<{
+    accountId?: unknown; deviceId?: unknown; syncGeneration?: unknown;
+    result?: { deletion_uid?: unknown; device_id?: unknown; start_at?: unknown; end_at?: unknown };
+  }>("bounded-cut-apply", scope.account, {
+    expectedDeviceId: scope.device, syncGeneration: scope.generation, requestUid: id, start, end,
+  });
+  const result = response?.result;
+  const matchesTime = (value: unknown, expected: string) => typeof value === "string" && Date.parse(value) === Date.parse(expected);
+  if (response?.accountId !== scope.account || response.deviceId !== scope.device || response.syncGeneration !== scope.generation
+    || result?.deletion_uid !== id || result.device_id !== scope.device
+    || !matchesTime(result.start_at, start) || !matchesTime(result.end_at, end)) {
+    throw new Error("Bounded history receipt does not match the confirmed selection");
+  }
 }
 
 export async function pushSyncBatch(

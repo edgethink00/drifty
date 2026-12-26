@@ -14,7 +14,7 @@ vi.mock("../../lib/supabase/client", () => ({
   supabase: { auth: { getSession: mocks.getSession } },
 }));
 
-import { fetchPhoneTimeBlocks, fetchSyncedDeletionsPage, fetchSyncedSegmentsPage, purgeCloudSyncData } from "./deviceSyncApi";
+import { fetchPhoneTimeBlocks, fetchSyncedDeletionsPage, fetchSyncedSegmentsPage, purgeCloudSyncData, submitBoundedHistoryQaCut } from "./deviceSyncApi";
 
 describe("device sync API purge", () => {
   beforeEach(() => {
@@ -40,6 +40,38 @@ describe("device sync API purge", () => {
       }),
       latencyMs: 10,
     });
+  });
+
+  it("sends only the fixed selection and scope to isolated cut ingress and requires a matching receipt", async () => {
+    const scope = { account: "user-1", device: "device-1", generation: 3 };
+    const selection = { id: "request-1", start: "2026-12-26T10:20:00Z", end: "2026-12-26T10:30:00Z" };
+    try {
+      vi.stubEnv("DEV", true);
+      vi.stubEnv("VITE_DRIFTY_BOUNDED_HISTORY_QA_V1", "isolated");
+      vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co");
+      await expect(submitBoundedHistoryQaCut(scope, selection)).rejects.toThrow("isolated local origin");
+      expect(mocks.invoke).not.toHaveBeenCalled();
+      vi.stubEnv("VITE_SUPABASE_URL", "http://127.0.0.1:61000");
+      mocks.readCloudDevicePayload.mockResolvedValue({ installId: "install-1" });
+      const receipt = { deletion_uid: selection.id, device_id: scope.device, start_at: selection.start, end_at: selection.end };
+      const reply = (result = receipt, syncGeneration = scope.generation) => ({ status: 200, body: JSON.stringify({ accountId: scope.account, deviceId: scope.device, syncGeneration, result }) });
+      mocks.invoke.mockResolvedValueOnce(reply());
+      await expect(submitBoundedHistoryQaCut(scope, selection)).resolves.toBeUndefined();
+      expect(mocks.invoke).toHaveBeenLastCalledWith("cloud_sync_http_post", { request: expect.objectContaining({
+        bodyJson: { action: "bounded-cut-apply", accountId: scope.account, trialActivation: "explicit-v1",
+          cloudDevice: { installId: "install-1" }, expectedDeviceId: scope.device, syncGeneration: scope.generation,
+          requestUid: selection.id, start: selection.start, end: selection.end },
+      }) });
+      mocks.invoke.mockResolvedValueOnce(reply({ ...receipt, start_at: "2026-12-26T10:21:00Z" }));
+      await expect(submitBoundedHistoryQaCut(scope, selection)).rejects.toThrow("receipt does not match");
+      mocks.invoke.mockResolvedValueOnce(reply(receipt, 4));
+      await expect(submitBoundedHistoryQaCut(scope, selection)).rejects.toThrow("receipt does not match");
+      vi.stubEnv("DEV", false);
+      await expect(submitBoundedHistoryQaCut(scope, selection)).rejects.toThrow("not enabled");
+      expect(mocks.invoke).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("does not require or send a cloud-device identity", async () => {
