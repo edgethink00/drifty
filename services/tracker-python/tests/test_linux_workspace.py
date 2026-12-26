@@ -221,9 +221,20 @@ class SnapshotTests(unittest.TestCase):
                     self.assertEqual(capture_decision(snapshot, CapturePolicy(), moment), decision)
                     self.assertEqual(capture_decision(snapshot, CapturePolicy(private_windows="record"), moment), "record")
 
-    def test_chromium_title_alone_is_not_a_private_mode_signal(self) -> None:
-        snapshot = build_snapshot(LinuxWindow("chromium", "Example — Chromium", 1, "x11-ewmh"))
-        self.assertIsNone(snapshot.private_window)
+    def test_chromium_windows_keep_app_time_without_a_title(self) -> None:
+        moment = datetime(2026, 12, 26, tzinfo=timezone.utc)
+        for app in (
+            "chromium", "Chromium-browser", "Google-chrome", "Google-chrome-beta", "google-chrome-unstable",
+            "Brave-browser", "Brave-browser-nightly", "microsoft-edge", "Microsoft-edge-dev",
+            "vivaldi-stable", "Vivaldi-snapshot", "opera", "opera-developer",
+        ):
+            for source in ("hyprland", "x11-ewmh"):
+                with self.subTest(app=app, source=source):
+                    snapshot = build_snapshot(LinuxWindow(app, "Example - Browser", 1, source))
+                    self.assertEqual(snapshot.app_name, app)
+                    self.assertIsNone(snapshot.window_title)
+                    self.assertIsNone(snapshot.private_window)
+                    self.assertEqual(capture_decision(snapshot, CapturePolicy(), moment), "record")
 
     def test_a_browser_window_is_named_but_has_no_page_context_yet(self) -> None:
         snapshot = build_snapshot(LinuxWindow("firefox", "Docs", 1, "x11-ewmh"))
@@ -239,6 +250,7 @@ class BrowserNameTests(unittest.TestCase):
 
     def test_leaves_other_apps_alone(self) -> None:
         self.assertIsNone(browser_display_name("org.gnome.Nautilus"))
+        self.assertIsNone(browser_display_name("file-browser"))
         self.assertIsNone(browser_display_name(None))
 
 

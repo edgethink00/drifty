@@ -50,16 +50,30 @@ _LINUX_BROWSER_NAMES = {
     "firefox-esr": "Firefox",
     "librewolf": "LibreWolf",
     "google-chrome": "Google Chrome",
-    "google-chrome-stable": "Google Chrome",
+    "com.google.chrome": "Google Chrome",
     "chromium": "Chromium",
-    "chromium-browser": "Chromium",
-    "brave-browser": "Brave",
+    "org.chromium.chromium": "Chromium",
+    "ungoogled-chromium": "Chromium",
     "brave": "Brave",
-    "vivaldi-stable": "Vivaldi",
+    "brave-browser": "Brave",
+    "com.brave.browser": "Brave",
+    "microsoft-edge": "Microsoft Edge",
+    "com.microsoft.edge": "Microsoft Edge",
+    "vivaldi": "Vivaldi",
+    "com.vivaldi.vivaldi": "Vivaldi",
     "opera": "Opera",
+    "com.opera.opera": "Opera",
     "zen": "Zen",
     "zen-browser": "Zen",
 }
+# Packages add these to the class of the same browser ("google-chrome-beta").
+_BROWSER_CLASS_SUFFIXES = (
+    "-stable", "-beta", "-unstable", "-dev", "-developer", "-canary", "-nightly", "-snapshot", "-browser",
+)
+# Only the Firefox family marks a private window in its Linux title. Chromium
+# browsers title an incognito window like any other, so their titles are not
+# kept until something else can tell the two apart.
+_PRIVATE_LABELED_BROWSERS = frozenset({"Firefox", "LibreWolf", "Zen"})
 
 
 def select_backend(env: Mapping[str, str] | None = None) -> Literal["hyprland", "x11", "unavailable"]:
@@ -76,7 +90,11 @@ def browser_display_name(app_name: str | None) -> str | None:
     """The browser product name for a Linux window class, when it is one."""
     if not app_name:
         return None
-    return _LINUX_BROWSER_NAMES.get(app_name.strip().casefold())
+    name = app_name.strip().casefold()
+    for suffix in _BROWSER_CLASS_SUFFIXES:
+        if name not in _LINUX_BROWSER_NAMES:
+            name = name.removesuffix(suffix)
+    return _LINUX_BROWSER_NAMES.get(name)
 
 
 def process_name(pid: int | None) -> str | None:
@@ -303,11 +321,12 @@ def build_snapshot(
             frontmost_capture_error=capture_error or "No Linux foreground capture is available.",
         )
     browser = browser_display_name(window.app_name)
+    title_kept = browser is None or browser in _PRIVATE_LABELED_BROWSERS
     return Snapshot(
         observed_at=observed,
         app_name=window.app_name,
         bundle_id=None,
-        window_title=window.window_title,
+        window_title=window.window_title if title_kept else None,
         source=window.source,
         frontmost_capture_source=window.source,
         browser_name=browser,
