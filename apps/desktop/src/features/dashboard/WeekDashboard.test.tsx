@@ -147,6 +147,7 @@ type WeekDashboardRenderOverrides = {
   readonly sideOpen?: boolean;
   readonly totalSeconds?: number;
   readonly projectOptions?: readonly ActivityInspectorProjectOption[];
+  readonly projectAssignmentsPending?: boolean;
   readonly projectBySegmentId?: ReadonlyMap<string, string | null>;
   readonly refreshStatus?: "idle" | "loading" | "error";
   readonly startDay?: string;
@@ -360,6 +361,10 @@ describe("WeekDashboard delayed refresh indicator", () => {
     const calendarKey = screen.getByText(label);
     expect(slot?.childElementCount).toBe(0);
     expect(slot?.getAttribute("aria-live")).toBe("polite");
+    // The idle slot must not take width from the legend row, or the row wraps
+    // at widths where Day's identical row still fits on one line.
+    expect(slot?.closest(".flow-chart-head__actions")).toBeNull();
+    expect(slot?.closest(".week-v2-calendar__day-head")).toBeTruthy();
     rerender(weekDashboardElement({ refreshStatus: "loading", googleCalendarStatus }));
     advance(2000);
     expect(slot?.contains(screen.getByText("Updating"))).toBe(true);
@@ -413,10 +418,14 @@ describe("WeekDashboard virtual current marker", () => {
 });
 
 describe("WeekDashboard day navigation", () => {
-  it("keeps the legacy noninteractive day header out of the accessibility tree", () => {
+  it("keeps the legacy noninteractive day labels out of the accessibility tree but not the refresh status", () => {
     const { container } = renderWeekDashboard();
+    const dayHead = container.querySelector(".week-v2-calendar__day-head");
+    const dayLabels = dayHead?.querySelectorAll(":scope > span:not(.week-v2-calendar__day-head-corner)");
 
-    expect(container.querySelector(".week-v2-calendar__day-head")?.getAttribute("aria-hidden")).toBe("true");
+    expect(dayLabels).toHaveLength(7);
+    dayLabels?.forEach(label => expect(label.getAttribute("aria-hidden")).toBe("true"));
+    expect(container.querySelector(".week-v2-calendar__refresh-slot")?.closest("[aria-hidden]")).toBeNull();
   });
 
   it("opens past day headers and disables future dates", () => {
@@ -2162,6 +2171,24 @@ describe("WeekDashboard legend", () => {
     expect(within(legend).getByLabelText("Unclassified")).toBeTruthy();
   });
 
+  it("matches the calendar's displayed category, not every category in a mixed block", async () => {
+    const { container } = renderWeekDashboard({ calendarEvents: new Map([["2024-01-03", [
+      makeWeekCalendarEvent({ id: "mixed", category: "workspace", productivity: "focus", segmentIds: weekSegments.map(segment => segment.id) }),
+      makeWeekCalendarEvent({ id: "drift", category: "social_media", productivity: "drift", topMinutes: 11 * 60 }),
+    ]]]) });
+    const legend = within(screen.getByLabelText("Week category tones"));
+    const mixed = container.querySelector('[data-event-id="mixed"]')!;
+    const drift = container.querySelector('[data-event-id="drift"]')!;
+    fireEvent.mouseEnter(legend.getByText("Focus"));
+    expect(mixed.getAttribute("data-legend-match")).toBe("true");
+    expect(drift.getAttribute("data-legend-match")).toBe("false");
+    fireEvent.mouseLeave(legend.getByText("Focus"));
+    await waitFor(() => expect(mixed.hasAttribute("data-legend-match")).toBe(false));
+    fireEvent.mouseEnter(legend.getByLabelText("Social media"));
+    expect(mixed.getAttribute("data-legend-match")).toBe("false");
+    expect(drift.getAttribute("data-legend-match")).toBe("true");
+  });
+
   it("shows weekly category time on group chips and app detail on Unclassified and productivity entries", () => {
     const unclassifiedSegment: ActivitySegment = {
       ...weekSegments[0],
@@ -2201,6 +2228,8 @@ describe("WeekDashboard legend", () => {
     expect(document.querySelector(".category-hover-card")).toBeNull();
 
     const productivityLegend = screen.getByLabelText("Week productivity tones");
+    // A mark from the mode just left does not dim the new mode's legend.
+    expect(productivityLegend.hasAttribute("data-legend-active")).toBe(false);
     fireEvent.mouseEnter(within(productivityLegend).getByText("Drift"), { clientX: 120, clientY: 80 });
     expect(within(document.querySelector<HTMLElement>(".category-hover-card")!).getByText("news.example")).toBeTruthy();
   });
@@ -2247,7 +2276,7 @@ describe("WeekDashboard Project mode", () => {
   const projects = [{ id: "build", name: "Build", color: "#123456" }, { id: "research", name: "Research", color: "#abcdef" }];
   const assignments: ProjectAssignmentRecord[] = [{ segmentId: "week-focus-code", projectId: "build", source: "manual" }];
 
-  it("switches calendar colors, legend, donut and weekly bars together, retaining No project", () => {
+  it("switches calendar colors, legend, donut and weekly bars together, retaining No project", async () => {
     const { container } = renderWeekDashboard({ projectOptions: projects, projectAssignments: assignments, calendarEvents: buildWeekCalendarEvents(weekSegments, "2024-01-01", "2024-01-07", 0, 24) });
     fireEvent.click(screen.getByRole("button", { name: "Project" }));
     expect(screen.getByRole("button", { name: "Project" }).getAttribute("aria-pressed")).toBe("true");
@@ -2256,6 +2285,11 @@ describe("WeekDashboard Project mode", () => {
     expect(legend.textContent).toContain("No project");
     const events = container.querySelectorAll<HTMLElement>('.week-v2-calendar__event');
     expect([...events].map(event => event.style.getPropertyValue('--event-tone'))).toEqual(["#123456", "#9ca3af"]);
+    fireEvent.mouseEnter(within(legend as HTMLElement).getByText("No project"));
+    expect([...events].map(event => event.getAttribute("data-legend-match"))).toEqual(["false", "true"]);
+    expect(container.querySelector(".category-hover-card")).toBeNull();
+    fireEvent.mouseLeave(within(legend as HTMLElement).getByText("No project"));
+    await waitFor(() => expect(container.querySelector("[data-legend-match]")).toBeNull());
     expect(screen.getByLabelText("Projects compact classification")).toBeTruthy();
     const bars = container.querySelectorAll<HTMLElement>('.wt-seg');
     expect([...bars].map(bar => bar.title)).toEqual(["Build · 1h", "No project · 15m"]);
@@ -2292,6 +2326,17 @@ describe("WeekDashboard Project mode", () => {
     rerender(weekDashboardElement({ projectOptions: projects }));
     expect(screen.queryByRole("button", { name: "Project" })).toBeNull();
     expect(screen.getByRole("button", { name: "Category" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps the Project option while another week's assignments are read", () => {
+    const { rerender } = renderWeekDashboard({ projectOptions: projects, projectAssignments: assignments });
+    fireEvent.click(screen.getByRole("button", { name: "Project" }));
+    // Another week opens; its assignments are not read yet.
+    rerender(weekDashboardElement({ projectOptions: projects, projectAssignmentsPending: true }));
+    expect(screen.getByRole("button", { name: "Project" }).getAttribute("aria-pressed")).toBe("true");
+    // That week turns out to have none: the option goes, as before.
+    rerender(weekDashboardElement({ projectOptions: projects }));
+    expect(screen.queryByRole("button", { name: "Project" })).toBeNull();
   });
 
   it("keeps the original block through project mode and round trips while edits retain full-record scope", async () => {
@@ -2386,13 +2431,16 @@ describe("WeekDashboard block work names", () => {
         })}
       </ActivityLabelsContext.Provider>;
     }
-    const { unmount } = render(<HistoryReveal />);
+    const { container, unmount } = render(<HistoryReveal />);
 
+    expect(container.querySelector<HTMLElement>(".week-v2-calendar__scroller")?.style.paddingBlock).toBe("24px");
+    expect(container.querySelector(".week-v2-calendar__history-label")?.textContent).toBe("One minute record");
     expect(screen.getByRole("dialog", { name: "One minute record" })).toBeTruthy();
     const trigger = screen.getByRole("button", { name: /One minute record.*Open activity details/ });
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(container.querySelector(".week-v2-calendar__history-label")).toBeNull();
     expect(document.querySelectorAll(".week-v2-calendar__event")).toHaveLength(1);
     fireEvent.click(trigger);
     expect(screen.getByRole("dialog", { name: "One minute record" })).toBeTruthy();

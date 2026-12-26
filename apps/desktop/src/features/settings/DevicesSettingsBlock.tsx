@@ -259,7 +259,7 @@ function DeviceSyncStatusLine({
   }
 
   const tone = summary.tone;
-  const announce = tone === "attention" || tone === "error";
+  const announce = tone === "attention" || tone === "error" || Boolean(summary.heldCount);
   let content: ReactNode;
   switch (summary.kind) {
     case "limit":
@@ -313,6 +313,9 @@ function DeviceSyncStatusLine({
         <span className="account-device-sync-status__dot" aria-hidden="true" />
         {content}
       </div>
+      {summary.heldCount ? (
+        <div>{t("settings.account.syncHeldRecords", { count: summary.heldCount })}</div>
+      ) : null}
       {summary.kind === "uploading" ? (
         <div
           className="account-device-sync-status__progress"

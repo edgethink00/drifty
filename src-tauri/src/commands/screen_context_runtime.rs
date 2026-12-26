@@ -30,6 +30,7 @@ use zeroize::Zeroize;
 const UNAVAILABLE: &str = "screen_context_unavailable";
 const CHANGED: &str = "screen_context_account_changed";
 mod activity_deletion;
+mod bounded_recovery;
 mod activity_view;
 mod activity_input;
 pub use activity_input::*;
@@ -479,6 +480,15 @@ impl ScreenContextRuntime {
             }
         }
         state.lease = Some(lease.clone());
+        if let Err(error) = self.recover_bounded_history(app, &mut state) {
+            // Keep the verified account capability so the next status/open
+            // can retry recovery when keys or the tracker return. No store is
+            // admitted while the on-disk fence remains.
+            if bounded_recovery::require_clear(app).is_err() {
+                return Ok(());
+            }
+            return Err(error);
+        }
         if configured(app) {
             self.ensure_store(app, &mut state, &lease, false)?;
         }
@@ -499,6 +509,7 @@ impl ScreenContextRuntime {
         if !lease.is_current() {
             return Err(CHANGED.into());
         }
+        bounded_recovery::require_clear(app)?;
         if let Some(service) = self.service.get() {
             return Ok(service);
         }
@@ -716,6 +727,7 @@ impl ScreenContextRuntime {
         if !lease.is_current() || state.scope.as_ref() != Some(lease.scope()) {
             return Err(CHANGED.into());
         }
+        self.recover_bounded_history(app, state)?;
         let service = self.service(app, lease)?;
         if state.opened {
             return self.upgrade_general(app, state, lease);

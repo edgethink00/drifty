@@ -633,7 +633,7 @@
 }
 
 /* ── Public-profile / edit-preview social links as chips ────────────────── */
-.profile-modal > .profile-socials {
+.profile-modal__about-inner > .profile-socials {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
@@ -642,7 +642,7 @@
   list-style: none;
 }
 
-.profile-modal > .profile-socials a {
+.profile-modal__about-inner > .profile-socials a {
   display: inline-flex;
   align-items: center;
   padding: 0.3rem 0.66rem;
@@ -659,7 +659,7 @@
     color 120ms ease;
 }
 
-.profile-modal > .profile-socials a:hover {
+.profile-modal__about-inner > .profile-socials a:hover {
   color: var(--accent-strong);
   border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
   background: var(--accent-soft);

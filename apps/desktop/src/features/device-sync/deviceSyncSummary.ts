@@ -26,6 +26,7 @@ export type DeviceSyncSummary = {
   readonly percent: number | null;
   /** Most recent completed push or pull, when known. */
   readonly lastSyncedAt: string | null;
+  readonly heldCount?: number;
 };
 
 export type DeviceSyncSummaryInput = {
@@ -57,6 +58,7 @@ export function resolveDeviceSyncSummary(input: DeviceSyncSummaryInput): DeviceS
     tone: TONES[kind],
     percent,
     lastSyncedAt,
+    ...(input.status?.heldPushCount ? { heldCount: input.status.heldPushCount } : {}),
   });
 
   if (!input.enabled) return summary(input.deviceLimitReached ? "limit" : "off");

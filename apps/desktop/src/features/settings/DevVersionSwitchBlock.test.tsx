@@ -81,6 +81,16 @@ it("shows the native install restriction before pausing updates", async () => {
   expect(localStorage.getItem("drifty.updates.nextAutomaticCheckAt.v1")).toBeNull();
 });
 
+it("shows only the reason when this computer has no versions to switch to", async () => {
+  mock.invoke.mockResolvedValue({ ...catalog, releases: [], installUnavailableReason: "Not available on this Mac." });
+  render(<DevVersionSwitchBlock />);
+  fireEvent.click(screen.getByText("Load versions"));
+  expect(await screen.findByText("Not available on this Mac.")).toBeTruthy();
+  expect(screen.queryByLabelText("Target version")).toBeNull();
+  expect(screen.queryByText("Review switch")).toBeNull();
+  expect(screen.queryByText("No compatible signed releases found.")).toBeNull();
+});
+
 it("refuses to replace the app if persisting the update pause fails", async () => {
   mock.invoke.mockResolvedValue(catalog);
   render(<DevVersionSwitchBlock />); await select();

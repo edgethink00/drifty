@@ -92,6 +92,25 @@ describe("pruneCompactHistoryLoads", () => {
     expect(cache.has("day-0")).toBe(true);
     expect(cache.has(`day-${COMPACT_HISTORY_CACHE_MAX_ENTRIES + 1}`)).toBe(false);
   });
+
+  it("keeps the load behind the week on screen when newer reads fill the cache", () => {
+    const shownWeek = createLoad("shown-week", Date.now() - COMPACT_HISTORY_CACHE_TTL_MS * 2, PREVIOUS_WEEK);
+    const cache = new Map<string, CompactHistoryLoad>([[shownWeek.key, shownWeek]]);
+    for (let index = 0; index < COMPACT_HISTORY_CACHE_MAX_ENTRIES; index += 1) {
+      const start = `2026-01-${String(10 + index).padStart(2, "0")}T04:00:00`;
+      const end = `2026-01-${String(10 + index).padStart(2, "0")}T23:59:59`;
+      cache.set(`quarter-${index}`, createLoad(`quarter-${index}`, Date.now() - 1_000 * (index + 1), { start, end }));
+    }
+
+    pruneCompactHistoryLoads(cache, [PREVIOUS_WEEK]);
+
+    expect(cache.has("shown-week")).toBe(true);
+    expect([...cache.keys()].filter((key) => key.startsWith("quarter-"))).toHaveLength(COMPACT_HISTORY_CACHE_MAX_ENTRIES);
+
+    pruneCompactHistoryLoads(cache);
+
+    expect(cache.has("shown-week")).toBe(false);
+  });
 });
 
 describe("findDisplayableCompactHistoryLoad", () => {

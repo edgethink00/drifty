@@ -1165,7 +1165,7 @@ pub async fn tracker_get_projects(
     async_runtime::spawn_blocking(move || {
         controller
             .get_projects(&app)
-            .map_err(|error| error.to_string())
+            .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1503,7 +1503,7 @@ pub async fn tracker_get_team_projects(
     async_runtime::spawn_blocking(move || {
         controller
             .get_team_projects(&app)
-            .map_err(|error| error.to_string())
+            .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1583,7 +1583,7 @@ pub async fn tracker_get_project_pass_runs(
     async_runtime::spawn_blocking(move || {
         controller
             .get_project_pass_runs(&app, query.day, query.start, query.end)
-            .map_err(|error| error.to_string())
+            .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1615,7 +1615,7 @@ pub async fn tracker_get_ai_review_events(
     async_runtime::spawn_blocking(move || {
         controller
             .get_ai_review_events(&app, query.day, query.start, query.end)
-            .map_err(|error| error.to_string())
+            .map_err(crate::tracker::storage_health::activity_read_error)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1787,6 +1787,7 @@ pub struct SyncOutboxQuery {
 #[serde(rename_all = "camelCase")]
 pub struct SyncStateEntriesQuery {
     pub entries: serde_json::Value,
+    pub recovery: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -1863,7 +1864,7 @@ pub async fn tracker_set_sync_state(
     let controller = *controller.inner();
     async_runtime::spawn_blocking(move || {
         controller
-            .set_sync_state(&app, query.entries)
+            .set_sync_state(&app, query.entries, query.recovery)
             .map_err(|error| error.to_string())
     })
     .await

@@ -41,7 +41,7 @@
   --dc-onb-inset: #eceae3;
   --dc-onb-warn: #9e4238;
   --dc-onb-warn-soft: #f0deda;
-  --dc-onb-success: #1f8a5b;
+  --dc-onb-success: #17774d;
 
   align-items: center;
   justify-content: center;
@@ -230,9 +230,9 @@
   padding: 13px 18px;
   font-size: 14px;
   font-weight: 600;
-  color: #1f8a5b;
-  background: rgba(31, 138, 91, 0.08);
-  border: 1px solid rgba(31, 138, 91, 0.22);
+  color: var(--dc-onb-success);
+  background: color-mix(in srgb, var(--dc-onb-success) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dc-onb-success) 22%, transparent);
 }
 
 .dc-onb-account__connected svg {
@@ -1083,14 +1083,14 @@
 }
 
 .dc-onb-status--ready {
-  color: #1f8a5b;
+  color: var(--dc-onb-success);
   font-weight: 600;
 }
 
 .dc-onb-live-note {
   margin: -8px 0 16px;
   font-size: 13px;
-  color: #1f8a5b;
+  color: var(--dc-onb-success);
 }
 
 .dc-onb-live-note strong {
@@ -2026,6 +2026,10 @@ form.onboarding-card.dc-onb-card {
   --dc-onb-line-weak: rgba(232, 230, 223, 0.08);
   --dc-onb-raised: #1f1f1c;
   --dc-onb-inset: #1b1b18;
+  /* The light-theme green, red and pink were never redefined here: status text
+     read at about 3.3–4.2:1 and the failed sign-in note stayed a pink box. */
+  --dc-onb-success: #4cb584;
+  --dc-onb-warn-soft: #2e1a18;
 }
 
 :root[data-theme="dark"] .dc-onb-textarea,
@@ -2054,10 +2058,10 @@ form.onboarding-card.dc-onb-card {
   background: var(--dc-onb-raised);
 }
 
-/* The Ready options card and the connection check rows were hard-coded white, so
-   the dark theme's light text sat on white and all but vanished. */
+/* Keep light text on a dark surface in the final setup steps. */
 :root[data-theme="dark"] .dc-onb-ready-options,
-:root[data-theme="dark"] .dc-onb-check-row {
+:root[data-theme="dark"] .dc-onb-check-row,
+:root[data-theme="dark"] .dc-onb-data-card {
   border-color: color-mix(in srgb, var(--dc-onb-text) 14%, transparent);
   background: var(--dc-onb-raised);
 }
@@ -2098,6 +2102,11 @@ form.onboarding-card.dc-onb-card {
 /* --dc-onb-warn also colours pills and destructive buttons on light fills, so
    only error text is lifted: #9e4238 on the dark surface is about 2.9:1. */
 :root[data-theme="dark"] .dc-onb-card .dc-onb-footer-status:not(.dc-onb-footer-status--guidance),
+:root[data-theme="dark"] .dc-onb-account__callback--failed,
+:root[data-theme="dark"] .dc-onb-account__delete-guest button,
+:root[data-theme="dark"] .dc-onb-ready-line strong[data-tone="warn"],
+:root[data-theme="dark"] .dc-onb-local-card__tier--blocked,
+:root[data-theme="dark"] .dc-onb-setup-card__badge--warn,
 :root[data-theme="dark"] .dc-onb-input-hint--error,
 :root[data-theme="dark"] .dc-onb-devices__error,
 :root[data-theme="dark"] .dc-onb-devices__button--danger {

@@ -33,6 +33,8 @@ impl ScreenContextRuntime {
         self.invalidate_now();
         let _ = app.emit_to("main", "screen-context-invalidated", ());
         let mut state = self.state.lock().map_err(|_| unavailable())?;
+        // Never turn an interrupted exact cut into a legacy profile purge.
+        super::bounded_recovery::require_clear(app).map_err(TrackerError::CommandFailed)?;
         self.invalidate_now();
         // Serialize the missing-root check with configure/profile replacement;
         // a concurrent opt-in must not create evidence during tracker deletion.

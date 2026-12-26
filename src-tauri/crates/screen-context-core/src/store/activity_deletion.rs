@@ -126,7 +126,66 @@ pub struct PendingActivityDeletion {
     scopes: Vec<ScopeId>,
     interrupted: BTreeSet<ScopeId>,
 }
+/// Proof pairs from the same committed tracker transaction. Private native
+/// IPC only; never construct these from renderer-supplied activity references.
+pub type BoundedActivityLinks = (
+    crate::LocalActivityRecordRef,
+    Vec<crate::LocalActivityRecordRef>,
+);
+
 impl InactiveProfileMaintenance {
+    /// Apply an already committed bounded request to every existing profile.
+    /// The caller must persist the intent before the tracker commit and fence
+    /// normal reads/capture until this returns no unavailable profiles. This
+    /// operation is repeatable; unlike legacy pending markers it never purges
+    /// outside the window, even after a crash or missing profile key.
+    pub fn apply_committed_bounded_history(
+        &self,
+        start_ms: i64,
+        end_ms: i64,
+        links: &[BoundedActivityLinks],
+        keys: &mut dyn ProfileKeyProvider,
+        now_ms: i64,
+    ) -> Result<ActivityDeletionReport, Error> {
+        if start_ms < 0 || end_ms <= start_ms || now_ms < 0 || Arc::strong_count(&self.lock) != 1 {
+            return Err(Error::Invalid("bounded activity deletion"));
+        }
+        let scopes = super::inactive::profile_scopes(&self.root, None)?;
+        let mut report = ActivityDeletionReport::default();
+        for scope in scopes {
+            if pending(&self.root, &scope)? {
+                // This transaction cannot discharge a separate legacy intent.
+                report.unavailable_profiles += 1;
+                continue;
+            }
+            let result = (|| -> Result<Removal, Error> {
+                let mut profile = EvidenceStore::open_locked(
+                    &self.root,
+                    scope,
+                    keys,
+                    Retention::default(),
+                    now_ms,
+                    Arc::clone(&self.lock),
+                    OpenPurpose::ActivityDeletion,
+                )?;
+                let removal = profile.delete_range(start_ms, end_ms)?;
+                for (old, fragments) in links {
+                    profile.rebind_retained_activity(old, fragments, start_ms, end_ms)?;
+                }
+                Ok(removal)
+            })();
+            match result {
+                Ok(removal) => {
+                    report.processed_profiles += 1;
+                    report.removed_records += removal.removed.len();
+                    report.pending_files += removal.pending_files;
+                }
+                Err(_) => report.unavailable_profiles += 1,
+            }
+        }
+        Ok(report)
+    }
+
     /// Content-free status only. This never creates a root, profile or key.
     pub fn activity_deletion_pending(root: &Path) -> Result<bool, Error> {
         if !root.is_absolute() {

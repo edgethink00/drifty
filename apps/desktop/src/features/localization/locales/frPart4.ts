@@ -178,6 +178,7 @@ export const FRENCH_PART_4 = {
   "dashboard.today.noActivityDetail": "Cette répartition se remplira dès qu’une activité sera enregistrée pour cette journée.",
   "dashboard.today.category": "Catégorie",
   "dashboard.today.categories": "Catégories",
+  "dashboard.today.legendOthers": "{{count}} autres",
   "dashboard.today.productivity": "Productivité",
   "dashboard.today.projects": "Projets",
   "dashboard.today.project": "Projet",

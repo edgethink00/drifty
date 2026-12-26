@@ -33,6 +33,81 @@ fn append(store: &mut EvidenceStore, at: i64) -> Uuid {
 }
 
 #[test]
+fn bounded_cut_rebinds_only_proven_outside_screens_and_reopens_idempotently() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("bounded-link-store");
+    let mut store = crate::tests::open(&path, 1000);
+    let old = record();
+    let left = changed(
+        &changed(&old, "recordId", "11".into()),
+        "endedAtMs",
+        1100.into(),
+    );
+    let right = changed(
+        &changed(&old, "recordId", "12".into()),
+        "startedAtMs",
+        1300.into(),
+    );
+    let mut ids = Vec::new();
+    for at in [1000, 1100, 1299, 1300] {
+        let id = append(&mut store, at);
+        assert!(store
+            .bind_activity_if_current(store.generation(), id, &old, at, &|| true)
+            .unwrap()
+            .is_some());
+        ids.push(id);
+    }
+    let unbound = append(&mut store, 1350);
+    let fragments = [left.clone(), right.clone()];
+    assert!(matches!(
+        store.rebind_retained_activity(&old, &fragments, 1100, 1300),
+        Err(Error::Invalidated)
+    ));
+    assert_eq!(store.delete_range(1100, 1300).unwrap().removed.len(), 2);
+    let wrong_old = changed(&old, "identityDigest", "b".repeat(64).into());
+    assert_eq!(
+        store
+            .rebind_retained_activity(&wrong_old, &fragments, 1100, 1300)
+            .unwrap(),
+        0
+    );
+    // Simulate a restart between the range deletion and the association step.
+    drop(store);
+    let mut store = crate::tests::open(&path, 1400);
+    assert_eq!(store.delete_range(1100, 1300).unwrap().removed.len(), 0);
+    assert_eq!(
+        store
+            .rebind_retained_activity(&old, &fragments, 1100, 1300)
+            .unwrap(),
+        2
+    );
+    drop(store);
+    let mut store = crate::tests::open(&path, 1500);
+    assert_eq!(
+        store
+            .rebind_retained_activity(&old, &fragments, 1100, 1300)
+            .unwrap(),
+        0
+    );
+    for (id, fragment) in [(ids[0], left), (ids[3], right)] {
+        assert!(store
+            .read_bound_frame(id, &fragment, 1500)
+            .unwrap()
+            .is_some());
+        assert!(store.read_bound_frame(id, &old, 1500).unwrap().is_none());
+    }
+    for id in [ids[1], ids[2]] {
+        assert!(store.read_metadata(id, 1500).unwrap().is_none());
+    }
+    assert!(store
+        .read_metadata(unbound, 1500)
+        .unwrap()
+        .unwrap()
+        .activity_binding
+        .is_none());
+}
+
+#[test]
 fn view_windows_filter_before_pagination_and_keep_half_open_dst_gaps() {
     let temp = tempfile::tempdir().unwrap();
     let mut store = crate::tests::open(&temp.path().join("store"), 1000);

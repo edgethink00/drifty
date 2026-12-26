@@ -27,11 +27,12 @@ from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
     EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge,
 )
-from app.storage import activity_block_labels, activity_timeline_cards, capture_cleanup, external_history
+from app.storage import activity_block_labels, activity_timeline_cards, bounded_history_store, bounded_sync_inbox, capture_cleanup, external_history
 from app.storage.ai_review_schema import ensure_ai_review_schema
 from app.storage.sync_deletion_barrier import (
     SyncDeletionBarrier, ensure_received_deletion_schema, sync_account_scope,
 )
+from app.storage import sync_push_recovery
 from app.text_safety import without_lone_surrogates
 from app.storage.classification_rule_url import canonicalize_classification_rule_site_url
 from app.capture_platform import CAPTURE_PLATFORM
@@ -835,6 +836,7 @@ class TrackerDatabase:
                 conn.execute("INSERT OR IGNORE INTO sync_counter(id, seq) VALUES (1, 0)")
             self._ensure_columns(conn)
             self._ensure_sync_schema(conn)
+            sync_push_recovery.initialize(conn)
             ensure_ai_review_schema(conn)
             activity_block_labels.ensure_activity_block_label_schema(conn)
             activity_timeline_cards.ensure_activity_timeline_card_schema(conn)
@@ -842,6 +844,8 @@ class TrackerDatabase:
 
         with self.connect() as conn:
             capture_cleanup.ensure_schema(conn)
+            bounded_history_store.ensure_schema(conn)
+            bounded_sync_inbox.ensure_schema(conn)
             conn.executescript(external_history.SCHEMA)
 
     def _ensure_columns(self, conn: sqlite3.Connection) -> None:
@@ -1561,7 +1565,7 @@ class TrackerDatabase:
     def record_snapshot(
         self, snapshot: Snapshot, sample_seconds: int, max_merge_gap_seconds: int | None = None,
         *, unmergeable_segment_uids: frozenset[str] = frozenset(), force_new_segment: bool = False,
-    ) -> CaptureMutation:
+    ) -> CaptureMutation | None:
         # SQLite rejects the whole row for one unpaired UTF-16 surrogate, such as
         # an emoji half left by a truncated Windows title (DRIFTY-MAC-NATIVE-16).
         snapshot = without_lone_surrogates(snapshot)
@@ -1589,6 +1593,13 @@ class TrackerDatabase:
                 LIMIT 1
                 """
             ).fetchone()
+
+            sample_seconds, bounded_capture_break = bounded_history_store.capture_plan(
+                conn, snapshot.observed_at, sample_seconds, last,
+            )
+            if sample_seconds is None:
+                return None
+            force_new_segment = force_new_segment or bounded_capture_break
 
             # A matching display name/title does not establish app identity.
             # Do not rewrite an earlier device/platform or unidentified app
@@ -2109,6 +2120,11 @@ class TrackerDatabase:
         # while Drifty was told not to record never enters history this way.
         capture_policy = load_capture_policy(self)
         with self.connect() as conn:
+            if segments and not conn.in_transaction:
+                # A cut cannot commit between checking the deletion fence and
+                # inserting an asynchronously imported browser session.
+                conn.execute("BEGIN IMMEDIATE")
+            has_bounded_cuts = conn.execute("SELECT 1 FROM bounded_history_windows LIMIT 1").fetchone()
             overlap_index = self._browser_history_import_overlap_index(conn, segments)
             excluded_rules = self._get_excluded_app_rules(conn)
             for segment in segments:
@@ -2117,6 +2133,10 @@ class TrackerDatabase:
                 if match_exclusion(segment.app_name, segment.bundle_id, segment.site_domain, segment.site_url, excluded_rules):
                     continue
                 if not _imported_range_allowed(capture_policy, segment.started_at, segment.ended_at):
+                    continue
+                if has_bounded_cuts and bounded_history_store.crosses_cut(
+                    conn, segment.started_at, segment.ended_at, segment.duration_seconds,
+                ):
                     continue
                 # A re-run can regroup visits into a session with a new import key
                 # (e.g. the session gained a visit), and imports can cover time the
@@ -2812,6 +2832,173 @@ class TrackerDatabase:
                 batch,
             )
 
+    def _cut_bounded_history_local(self, start: str, end: str, *, request_uid: str | None = None,
+                                   delivery_scope: bounded_sync_inbox.Scope | None = None,
+                                   require_prepared: bool = False) -> bounded_history_store.BoundedDeletionResult:
+        """Storage transaction only; never call from a legacy command or sync path."""
+        lower, upper = bounded_history_store.validate_window(start, end)
+        if request_uid is not None:
+            request_uid = bounded_history_store.canonical_request_uid(request_uid)
+        with permanent_deletion_guard(
+            self.db_path, self.connect(), on_backup_error=self._record_post_delete_backup_error,
+        ) as invalidate_recovery_copies:
+            with self.connect() as conn:
+                if not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
+                if delivery_scope is not None:
+                    _, pending = bounded_sync_inbox.load(conn, delivery_scope)
+                    if (pending is None or (start, end) != (pending.start, pending.end)
+                        or request_uid != bounded_sync_inbox.receipt_uid(delivery_scope, pending.uid)):
+                        raise ValueError("Bounded sync delivery changed before local commit")
+                if require_prepared:
+                    self._require_cut_delivery(conn, request_uid, lower, upper, delivery_scope)
+                    if delivery_scope is None:
+                        self._require_local_bounded_cut(conn)
+                    if bounded_history_store.native_intent_state(conn, request_uid, lower, upper) != 'prepared':
+                        raise ValueError('Bounded history request is not prepared')
+                committed = bounded_history_store.validate_screen_receipt_slot(conn, request_uid, lower, upper)
+                if committed is not None:
+                    if require_prepared:
+                        raise ValueError('Bounded history request already has a receipt')
+                    return committed
+                # SQLite rounds fractions to milliseconds and uses floating-point
+                # Julian days. Pad the index probe, then select exactly in Python.
+                # The day-level external totals live in their own table.
+                rows = conn.execute(
+                    "SELECT * FROM activity_segments INDEXED BY idx_activity_segments_sampled_end_at "
+                    f"WHERE ({_SAMPLED_END_SQL}) >= julianday(?) "
+                    "AND datetime(started_at) <= datetime(?)",
+                    ((lower - timedelta(milliseconds=2)).isoformat(), upper.isoformat()),
+                ).fetchall()
+                invalidate_recovery_copies()
+                result = bounded_history_store.cut_rows(conn, rows, lower, upper,
+                                                        account=delivery_scope.account if delivery_scope else "",
+                                                        collect_screen_links=request_uid is not None)
+                if result.removed_uids:
+                    # Activity records are sent even while device sync is off
+                    # and know rows only by id. Shortened rows re-upload under
+                    # the same id, so they must never be named here.
+                    self._record_sync_deletion(conn, "uids", segment_uids=list(result.removed_uids))
+                # Derived windows/cache reference the old row ids and durations.
+                # Keep direct per-activity decisions on the surviving fragments.
+                self._delete_project_windows_for_segment_ids(conn, {str(key) for key in result.replacements})
+                if request_uid is not None:
+                    bounded_history_store.stage_screen_receipt(conn, request_uid, result)
+                if require_prepared:
+                    conn.execute("UPDATE bounded_native_cut_intents SET state='committed' WHERE request_uid=?", (request_uid,))
+                    self.require_named_request_file()
+                return result
+
+    @contextmanager
+    def _durable_native_cut(self):
+        conn = self.connect()
+        self.require_named_request_file()
+        if conn.in_transaction:
+            raise ValueError('Bounded history requires a fresh transaction')
+        old_sync = conn.execute('PRAGMA synchronous').fetchone()[0]
+        conn.execute('PRAGMA synchronous = FULL')
+        try:
+            yield conn
+        finally:
+            if conn.in_transaction:
+                conn.rollback()
+            conn.execute(f'PRAGMA synchronous = {old_sync}')
+
+    @staticmethod
+    def _require_cut_delivery(conn, uid, lower, upper, scope, *, creating=False):
+        link = conn.execute('SELECT account,device,generation FROM bounded_native_sync_intents WHERE request_uid=?',
+                            (uid,)).fetchone()
+        if scope is None:
+            if link is not None:
+                raise ValueError('Bounded sync delivery requires its original scope')
+            return
+        _, pending = bounded_sync_inbox.load(conn, scope)
+        if (pending is None or uid != bounded_sync_inbox.receipt_uid(scope, pending.uid)
+            or (lower.isoformat(), upper.isoformat()) != (pending.start, pending.end)
+            or (link is None and not creating)
+            or (link is not None and tuple(link) != (scope.account, scope.device, scope.generation))):
+            raise ValueError('Bounded sync delivery changed')
+
+    @staticmethod
+    def _require_local_bounded_cut(conn):
+        if TrackerDatabase._has_bounded_cut_sync_scope(conn):
+            raise ValueError('Exact deletion on a synced database requires cloud delivery')
+
+    @staticmethod
+    def _has_bounded_cut_sync_scope(conn):
+        # Login alone stores sync_account_id. Admission or a prior sync is
+        # different: turning the switch off or switching accounts is not
+        # proof that a cloud copy of this database was deleted.
+        return conn.execute("""
+            SELECT 1 FROM tracker_meta
+            WHERE key IN ('bounded_history_ever_synced','sync_device_id','sync_generation','sync_last_pushed_at')
+              AND value <> '' LIMIT 1
+        """).fetchone() is not None
+
+    def _transition_native_cut(self, uid: str, lower: datetime, upper: datetime, operation: str, *,
+                               delivery_scope: bounded_sync_inbox.Scope | None = None) -> None:
+        with self._durable_native_cut() as conn, conn:
+            conn.execute('BEGIN IMMEDIATE')
+            state = bounded_history_store.native_intent_state(conn, uid, lower, upper)
+            creating = operation == 'prepare' and state == 'absent'
+            self._require_cut_delivery(conn, uid, lower, upper, delivery_scope, creating=creating)
+            if creating:
+                if delivery_scope is None:
+                    self._require_local_bounded_cut(conn)
+                conn.execute("INSERT INTO bounded_native_cut_intents VALUES (?,?,?,'prepared')",
+                             (uid, bounded_history_store._timestamp(lower), bounded_history_store._timestamp(upper)))
+                if delivery_scope is not None:
+                    conn.execute('INSERT INTO bounded_native_sync_intents VALUES (?,?,?,?)',
+                                 (uid, delivery_scope.account, delivery_scope.device, delivery_scope.generation))
+            elif operation == 'cancel' and state == 'prepared':
+                # Serialize with the actual cut. If the old process committed,
+                # a racing cancellation cannot change its receipt or authority.
+                conn.execute("UPDATE bounded_native_cut_intents SET state='cancelled' WHERE request_uid=?", (uid,))
+            self.require_named_request_file()
+
+    def _inspect_bounded_history_screens(self, request_uid: str, lower: datetime, upper: datetime, *,
+                                         delivery_scope: bounded_sync_inbox.Scope | None = None) -> dict:
+        """A reply lost after commit can be resolved without running the cut again."""
+        self.require_named_request_file()
+        with self.connect() as conn:
+            if not conn.in_transaction:
+                conn.execute("BEGIN")
+            self._require_cut_delivery(conn, request_uid, lower, upper, delivery_scope)
+            row = conn.execute("SELECT pending_replacements FROM bounded_history_screen_receipts "
+                               "WHERE request_uid = ?", (request_uid,)).fetchone()
+            state = bounded_history_store.native_intent_state(conn, request_uid, lower, upper)
+            if row is None:
+                return {"state": state if state != 'committed' else 'absent', "links": []}
+            if state in ('prepared', 'cancelled'):
+                raise ValueError('Bounded history receipt disagrees with intent')
+            receipt = bounded_history_store.committed_screen_receipt(conn, request_uid)
+            if (parse_iso_datetime(receipt.start_utc), parse_iso_datetime(receipt.end_utc)) != (lower, upper):
+                raise ValueError("Bounded history request changed its window")
+            if row[0] is None:
+                return {"state": "acknowledged", "links": []}
+            return {"state": "committed", "links": receipt.screen_links}
+
+    def _ack_bounded_history_screens(self, request_uid: str, *, delivery_scope: bounded_sync_inbox.Scope | None = None,
+                                     bounds: tuple[datetime, datetime] | None = None) -> bool:
+        """Native-only completion after all screen profiles have committed."""
+        request_uid = bounded_history_store.canonical_request_uid(request_uid)
+        with permanent_deletion_guard(
+            self.db_path, self.connect(), on_backup_error=self._record_post_delete_backup_error,
+        ) as invalidate_recovery_copies:
+            with self.connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                if delivery_scope is not None and bounds is None:
+                    raise ValueError('Missing bounded sync delivery bounds')
+                self._require_cut_delivery(conn, request_uid, *(bounds or (None, None)), delivery_scope)
+                row = conn.execute("SELECT pending_replacements FROM bounded_history_screen_receipts "
+                                   "WHERE request_uid = ?", (request_uid,)).fetchone()
+                if row is None:
+                    return False
+                if row[0] is None:
+                    return True
+                invalidate_recovery_copies()
+                return bounded_history_store.acknowledge_screen_receipt(conn, request_uid)
+
     def delete_activity_segments(
         self,
         segment_ids: list[str],
@@ -3305,6 +3492,9 @@ class TrackerDatabase:
                 "SELECT key, value FROM tracker_meta WHERE key LIKE ?",
                 (f"{self.SYNC_META_PREFIX}%",),
             ).fetchall()
+            state = dict(rows)
+            recovery = sync_push_recovery.read_state(conn, state.get("sync_push_seq"))
+            ever_synced = self._has_bounded_cut_sync_scope(conn)
             counter_seq = int(conn.execute("SELECT seq FROM sync_counter WHERE id = 1").fetchone()["seq"])
             pending_deletions = int(
                 conn.execute(
@@ -3319,14 +3509,24 @@ class TrackerDatabase:
                 ).fetchone()["count"]
             )
         return {
-            "state": {row["key"]: row["value"] for row in rows},
+            "state": state,
             "counterSeq": counter_seq,
             "pendingDeletions": pending_deletions,
+            **({"everSynced": True} if ever_synced else {}),
+            **({"pushRecovery": recovery} if recovery is not None else {}),
         }
 
     def set_sync_state(self, entries: dict[str, Any], *, _conn: sqlite3.Connection | None = None) -> int:
         written = 0
         with self._definition_connection(_conn) as conn:
+            scope_change = any(key in entries for key in ("sync_account_id", "sync_device_id", "sync_generation"))
+            if scope_change:
+                if not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
+                sync_push_recovery.clear_on_scope_change(conn, entries)
+                if (self._has_bounded_cut_sync_scope(conn)
+                    or entries.get('sync_device_id') or entries.get('sync_generation')):
+                    conn.execute("INSERT OR IGNORE INTO tracker_meta(key,value) VALUES ('bounded_history_ever_synced','1')")
             for key, value in entries.items():
                 if not isinstance(key, str) or not key.startswith(self.SYNC_META_PREFIX):
                     continue
@@ -3522,6 +3722,7 @@ class TrackerDatabase:
             # Snapshot the account's tombstones and apply the page under one
             # write lock, so a concurrent deletion cannot slip between them.
             deletion_barrier = SyncDeletionBarrier(conn, segments)
+            account_row = conn.execute("SELECT value FROM tracker_meta WHERE key = 'sync_account_id'").fetchone()
             for item in segments:
                 segment_uid = item.get("segmentUid")
                 origin_device_id = item.get("originDeviceId")
@@ -3535,6 +3736,14 @@ class TrackerDatabase:
                     continue
 
                 if deletion_barrier.blocks(conn, item):
+                    skipped += 1
+                    continue
+                if account_row is not None and account_row["value"] and bounded_history_store.crosses_cut(
+                    conn, item["startedAt"], item["endedAt"], int(item.get("durationSeconds") or 0),
+                    account=account_row["value"],
+                ):
+                    # Read before the server applied this cut. Its shortened
+                    # row has a later timestamp and arrives on a later page.
                     skipped += 1
                     continue
 

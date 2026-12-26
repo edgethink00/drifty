@@ -1,4 +1,6 @@
 import { hoversWhileSelected, useActivityInspection } from "./ActivityInspectionContext";
+import { useStickyDuringLoad } from "./useStickyDuringLoad";
+import { CALENDAR_HISTORY_EDGE_PX } from "./calendarHistoryReveal";
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import type { Ref } from "react";
 import { AppGlyph } from "../../components/AppGlyph";
@@ -38,10 +40,8 @@ import type { CompactClassificationHoverState } from "./HoverCards";
 import { buildWeekBreakdownHoverRows } from "./weekBreakdownHover";
 import { buildWeekProjectView, type WeekProjectSlice } from "./weekProjectView";
 import { MetricTile } from "../../components/MetricTile";
-import { FlowChartLegend } from "../flow-chart/FlowChartLegend";
-import type { FlowLegendBreakdownRequest } from "../flow-chart/FlowChartLegend";
+import { FlowChartLegend, legendBlockMatcher, type FlowLegendBreakdownRequest, type FlowLegendInteraction } from "../flow-chart/FlowChartLegend";
 import { FlowLegendHoverCard } from "../flow-chart/FlowChartHoverCards";
-import type { FlowLegendHoverState } from "../flow-chart/FlowChartHoverCards";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { useLocalization, type LocalizationController } from "../localization/LocalizationContext";
@@ -283,6 +283,10 @@ type WeekDashboardProps = {
   readonly deviceLabelById?: ReadonlyMap<string, string>;
   readonly activityActionsEnabled?: boolean;
   readonly projectOptions?: readonly ActivityInspectorProjectOption[];
+  /** The week's project assignments are still being read (another week was just opened). */
+  readonly projectAssignmentsPending?: boolean;
+  /** Whether Project colours are available elsewhere (the Day view); used before this week has read any. */
+  readonly projectModeHint?: boolean;
   readonly projectBySegmentId?: ReadonlyMap<string, string | null>;
   readonly onSaveActivityValues?: ActivityInspectorSaveHandler;
   readonly onAssignProject?: (
@@ -377,6 +381,8 @@ export function WeekDashboard({
   deviceLabelById,
   activityActionsEnabled = false,
   projectOptions = EMPTY_ACTIVITY_INSPECTOR_PROJECT_OPTIONS,
+  projectAssignmentsPending = false,
+  projectModeHint = false,
   projectBySegmentId = EMPTY_PROJECT_BY_SEGMENT_ID,
   colorMode: controlledColorMode,
   onColorModeChange,
@@ -400,8 +406,13 @@ export function WeekDashboard({
   const sideOpen = controlledSideOpen ?? localSideOpen;
   const toggleSide = onToggleSide ?? (() => setLocalSideOpen((open) => !open));
   const [localColorMode, setLocalColorMode] = useState<WeekDashboardColorMode>("category");
-  const projectModeAvailable = projectOptions.some(project => project.id !== null)
+  const projectModeReady = projectOptions.some(project => project.id !== null)
     && (projectAssignments.length > 0 || projectWindowAssignments.length > 0);
+  // While another week's assignments are read, keep the Project option (and a
+  // Project view already chosen) instead of removing it for a moment, which
+  // shifted the whole control row and flipped the colours to Category and back.
+  const heldProjectMode = useStickyDuringLoad<boolean | null>(projectAssignmentsPending ? null : projectModeReady, projectAssignmentsPending);
+  const projectModeAvailable = projectAssignmentsPending ? heldProjectMode ?? projectModeHint : projectModeReady;
   const selectedColorMode = controlledColorMode ?? localColorMode;
   const colorMode = selectedColorMode === "project" && !projectModeAvailable ? "category" : selectedColorMode;
   const setColorMode = onColorModeChange ?? setLocalColorMode;
@@ -414,7 +425,7 @@ export function WeekDashboard({
   const activityLabels = useActivityLabels();
   const renderedCalendarEvents = projectView?.calendarEvents ?? activityLabels?.weekCalendarEvents ?? calendarEvents;
   const historyRevealRange = `${startDay}:${endDay}:${startOfDayMinutes}`;
-  const [retainedHistoryReveal, setRetainedHistoryReveal] = useState<{ segmentId: string; range: string } | null>(null);
+  const [retainedHistoryReveal, setRetainedHistoryReveal] = useState<{ segmentId: string; range: string; fromHistory: boolean } | null>(null);
   const keptHistorySegmentId = revealSegmentId
     ?? (retainedHistoryReveal?.range === historyRevealRange ? retainedHistoryReveal.segmentId : null);
   useEffect(() => setRetainedHistoryReveal(null), [historyRevealRange]);
@@ -429,9 +440,11 @@ export function WeekDashboard({
     () => cardBlocks ? new Map([...cardBlocks.names].map(([id, name]) => [id, name.label])) : undefined,
     [cardBlocks],
   );
-  const [legendHover, setLegendHover] = useState<FlowLegendHoverState | null>(null);
+  const [legendHover, setLegendHover] = useState<FlowLegendInteraction | null>(null);
   const [breakdownHover, setBreakdownHover] = useState<CompactClassificationHoverState | null>(null);
   const [activityInspector, setActivityInspector] = useState<WeekActivityInspectorState | null>(null);
+  const activeLegend = !initialDataLoading && !activityInspector && legendHover?.mode === colorMode ? legendHover : null;
+  const matchesLegend = legendBlockMatcher(activeLegend, colorMode, productivityLevels);
   const activityInspectorSessionIdRef = useRef(0);
   const activityInspectorRef = useRef(activityInspector);
   activityInspectorRef.current = activityInspector;
@@ -468,8 +481,9 @@ export function WeekDashboard({
   zoomPercentRef.current = timeZoom?.percent;
   const showRefreshIndicator = useWeekRefreshIndicator(refreshStatus, `${startDay}:${endDay}:${startOfDayMinutes}`);
   const refreshStatusLabel = refreshStatus === "error" ? t("dashboard.week.updateFailed") : showRefreshIndicator ? t("dashboard.week.updating") : null;
-  // A fixed icon slot keeps refreshes from moving the controls or calendar.
-  // Reserving an invisible full label would wrap an otherwise fitting legend.
+  // The icon slot lives in the calendar's empty top-left corner, so the
+  // toolbar row (legend + controls) carries no idle reserved space and fits
+  // as wide as Day's, and refreshes never move the controls or calendar.
   const refreshStatusChip = (
     <span className="week-v2-calendar__refresh-slot" aria-live="polite" aria-atomic="true">
       {refreshStatusLabel ? (
@@ -593,6 +607,10 @@ export function WeekDashboard({
     }
     return null;
   }, [arrangedCalendarEvents, calendarRows, keptHistorySegmentId]);
+
+  const historyLinked = Boolean(revealTarget && (revealSegmentId
+    ? !selectRevealedProjectRecord
+    : retainedHistoryReveal?.fromHistory));
 
   const autoScrollTargetMinute = useMemo(() => {
     if (revealTarget) return Math.min(maxCalendarMinute, minCalendarMinute + revealTarget.topMinutes);
@@ -840,7 +858,7 @@ export function WeekDashboard({
     if (!event || !element) return;
     // Acknowledging the link clears the request. Keep its short block in this
     // visible week so the inspector retains its anchor and close restores focus.
-    setRetainedHistoryReveal({ segmentId: revealSegmentId, range: historyRevealRange });
+    setRetainedHistoryReveal({ segmentId: revealSegmentId, range: historyRevealRange, fromHistory: !selectRevealedProjectRecord });
     openActivityInspector(
       event,
       element.querySelector<HTMLElement>(".week-v2-calendar__event-open") ?? element,
@@ -959,7 +977,6 @@ export function WeekDashboard({
                   ))}
                 </div>
               </ChartHeadControls>
-              {refreshStatusChip}
               {initialDataLoading ? <FlowLegendLoading /> : (
                 <FlowChartLegend
                   ariaLabel={t(colorMode === "category" ? "dashboard.week.categoryTones" : "dashboard.week.productivityTones")}
@@ -970,6 +987,7 @@ export function WeekDashboard({
                   categorySeconds={legendCategorySeconds}
                   hoveredLegendCardRef={legendHoverCardRef}
                   setHoveredLegend={setLegendHover}
+                  hoverSuppressed={Boolean(activityInspector)}
                   onEdit={onEditCategories ? () => onEditCategories({ group: colorMode }) : undefined}
                 />
               )}
@@ -982,8 +1000,8 @@ export function WeekDashboard({
             </div>
           </div>
           <WeekCalendarBoard scrollerRef={calendarScrollerRef}>
-            <div className="week-v2-calendar__day-head" aria-hidden={onSelectDay ? undefined : true}>
-              <span aria-hidden="true" />
+            <div className="week-v2-calendar__day-head">
+              <span className="week-v2-calendar__day-head-corner">{refreshStatusChip}</span>
               {calendarRows.map((row) => {
                 const weekday = new Date(`${row.day}T12:00:00`).getDay();
                 const isWeekend = weekday === 0 || weekday === 6;
@@ -1001,14 +1019,16 @@ export function WeekDashboard({
                     <small>{row.dayNumber}</small>
                   </button>
                 ) : (
-                  <span className={`${isWeekend ? "is-weekend" : ""}${row.day === markerCalendarDay ? " is-today" : ""}`.trim()} key={row.day}>
+                  <span className={`${isWeekend ? "is-weekend" : ""}${row.day === markerCalendarDay ? " is-today" : ""}`.trim()} key={row.day} aria-hidden="true">
                     <strong>{new Intl.DateTimeFormat(localeForDisplayLanguage(effectiveLanguage), { weekday: "short" }).format(new Date(`${row.day}T12:00:00`))}</strong>
                     <small>{row.dayNumber}</small>
                   </span>
                 );
               })}
             </div>
-            <div ref={calendarScrollerRef} className="week-v2-calendar__scroller" onScroll={event => {
+            <div ref={calendarScrollerRef} className="week-v2-calendar__scroller"
+              style={historyLinked ? { paddingBlock: CALENDAR_HISTORY_EDGE_PX } : undefined}
+              onScroll={event => {
               if (expectedScrollTop.current !== null && Math.abs(event.currentTarget.scrollTop - expectedScrollTop.current) < 1) return;
               expectedScrollTop.current = null;
               if (calendarHourHeight * 24 > event.currentTarget.clientHeight + 1) {
@@ -1037,7 +1057,7 @@ export function WeekDashboard({
                   <span className="week-v2-calendar__now-cap" aria-hidden="true" />
                 </div>
               ) : null}
-              {calendarRows.map((row) => {
+              {calendarRows.map((row, columnIndex) => {
                 const events = initialDataLoading ? [] : displayCalendarEvents.get(row.day) ?? [];
                 const plannedEvents = initialDataLoading ? [] : googleCalendarEvents.get(row.day) ?? [];
                 return (
@@ -1086,7 +1106,11 @@ export function WeekDashboard({
                       // before the next one, so blocks never overlap.
                       const nextTopMinutes = cardBlocks ? weekNextBlockTopMinutes(events, event) : null;
                       const spaceBeforeNext = nextTopMinutes === null ? Infinity : ((nextTopMinutes - event.topMinutes) / 60) * calendarHourHeight - 1;
-                      const drawnHeight = Math.max(3, Math.min(eventLayout.eventHeight, spaceBeforeNext));
+                      const linkedHistoryEvent = historyLinked && revealTarget?.eventId === event.id;
+                      const spaceBeforeDayEnd = linkedHistoryEvent
+                        ? ((maxCalendarMinute - minCalendarMinute - event.topMinutes) / 60) * calendarHourHeight
+                        : Infinity;
+                      const drawnHeight = Math.max(3, Math.min(eventLayout.eventHeight, spaceBeforeNext, spaceBeforeDayEnd));
                       const drawnClipped = drawnHeight < eventLayout.eventHeight;
                       const drawnCompact = eventLayout.isCompactEvent || drawnClipped;
                       const drawnTiny = eventLayout.isTinyEvent || drawnHeight < 12;
@@ -1108,8 +1132,13 @@ export function WeekDashboard({
                         dayColumnWidth === null ? null : dayColumnWidth - (event.laneCount > 1 ? 24 : 0),
                       );
                       const horizontalInset = 1 + WEEK_CALENDAR_EVENT_RIGHT_INSET_PX;
+                      const eventTop = (event.topMinutes / 60) * calendarHourHeight;
+                      const inspected = activityInspector?.event.id === event.id;
+                      const showHistoryLabel = linkedHistoryEvent && inspected
+                        && (drawnCompact || drawnTiny || (workLabel ? !showsWorkName : !showsAppName || event.isGroupedCluster)
+                          || (dayColumnWidth !== null && dayColumnWidth < 96));
                       const eventStyle: WeekCalendarEventStyle = {
-                        top: formatWeekDashboardAxisPixelValue((event.topMinutes / 60) * calendarHourHeight),
+                        top: formatWeekDashboardAxisPixelValue(eventTop),
                         height: formatWeekDashboardAxisPixelValue(drawnHeight),
                         // Blocks hug the left of their day (1px) and leave the free space on
                         // the right (5px), the direction concurrent lanes already cascade in.
@@ -1120,9 +1149,11 @@ export function WeekDashboard({
                       };
                       return (
                         <article
-                          className={`week-v2-calendar__event week-v2-calendar__event--${event.productivity}${event.isShort ? " week-v2-calendar__event--short" : ""}${event.isGroupedCluster ? " week-v2-calendar__event--grouped" : ""}${drawnTiny ? " week-v2-calendar__event--tiny" : ""}${eventLayout.isMicroEvent ? " week-v2-calendar__event--micro" : ""}${event.laneCount > 1 ? " week-v2-calendar__event--stacked" : ""}${event.laneCount > 2 ? " week-v2-calendar__event--dense" : ""}${drawnCompact ? " week-v2-calendar__event--compact" : ""}${namedLayout ? " week-v2-calendar__event--named" : ""}${namedLayout && drawnHeight < WEEK_WORK_ICON_TOP_ROW_MIN_HEIGHT_PX ? " week-v2-calendar__event--named-thin" : ""}${activityInspector?.event.id === event.id ? " is-inspected" : ""}`}
+                          className={`week-v2-calendar__event week-v2-calendar__event--${event.productivity}${event.isShort ? " week-v2-calendar__event--short" : ""}${event.isGroupedCluster ? " week-v2-calendar__event--grouped" : ""}${drawnTiny ? " week-v2-calendar__event--tiny" : ""}${eventLayout.isMicroEvent ? " week-v2-calendar__event--micro" : ""}${event.laneCount > 1 ? " week-v2-calendar__event--stacked" : ""}${event.laneCount > 2 ? " week-v2-calendar__event--dense" : ""}${drawnCompact ? " week-v2-calendar__event--compact" : ""}${namedLayout ? " week-v2-calendar__event--named" : ""}${namedLayout && drawnHeight < WEEK_WORK_ICON_TOP_ROW_MIN_HEIGHT_PX ? " week-v2-calendar__event--named-thin" : ""}${inspected ? " is-inspected" : ""}`}
                           data-funnel-classified-result={event.category !== "unknown" && event.segmentIds.some((id) => classifiedResultIds?.has(id)) ? "true" : undefined}
                           data-event-id={event.id}
+                          data-legend-match={matchesLegend?.(event)}
+                          data-history-label={showHistoryLabel || undefined}
                           key={event.id}
                           onContextMenu={(contextMenuEvent) => {
                             contextMenuEvent.preventDefault();
@@ -1138,7 +1169,7 @@ export function WeekDashboard({
                             className="week-v2-calendar__event-open"
                             aria-label={`${workLabel ? workLabel.title + ", " : ""}${event.detailTitle.replace(/\n/g, ", ")}. ${t("dashboard.week.openActivity")}.`}
                             aria-haspopup={inspection.presentation === "panel" ? undefined : "dialog"}
-                            aria-expanded={activityInspector?.event.id === event.id}
+                            aria-expanded={inspected}
                             data-activity-inspector-trigger="true"
                             title={inspection.hover === "full" ? event.detailTitle : undefined}
                             onClick={(clickEvent) => openActivityInspector(event, clickEvent.currentTarget)}
@@ -1202,6 +1233,14 @@ export function WeekDashboard({
                             ) : null}
                             {eventLayout.showsInlineDetail && !drawnClipped && !awaitingName ? <em className="week-v2-calendar__event-detail"><span>{event.detailSummary}</span></em> : null}
                           </button>
+                          {showHistoryLabel ? (
+                            <span className="week-v2-calendar__history-label"
+                              aria-hidden="true"
+                              data-align={columnIndex > 3 ? "end" : undefined}
+                              data-below={eventTop < 32 || undefined}>
+                              {workLabel?.title ?? event.identities[0]?.label ?? event.appName}
+                            </span>
+                          ) : null}
                         </article>
                       );
                     })}
@@ -1275,7 +1314,7 @@ export function WeekDashboard({
             onEditCategories={onEditCategories}
           />
         ) : null}
-        {!initialDataLoading && legendHover && !activityInspector ? <FlowLegendHoverCard hover={legendHover} appIcons={appIcons} cardRef={legendHoverCardRef} /> : null}
+        {activeLegend?.card ? <FlowLegendHoverCard hover={activeLegend.card} appIcons={appIcons} cardRef={legendHoverCardRef} /> : null}
 
         <BreakdownSidePanel
           open={sideOpen}

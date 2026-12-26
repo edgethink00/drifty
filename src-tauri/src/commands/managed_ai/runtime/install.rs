@@ -74,7 +74,20 @@ const RUNTIME_ARCHIVES: &[RuntimeArchive] = &[
         format: RuntimeArchiveFormat::TarGz,
         payload_dir: Some("llama-b9690"),
         runtime_file_name: "llama-server",
-        required_files: &["llama-server"],
+        // llama-server loads these through @rpath, so a runtime folder that
+        // lost one of them must count as incomplete and be installed again.
+        required_files: &[
+            "llama-server",
+            "libllama-server-impl.dylib",
+            "libllama-common.0.dylib",
+            "libmtmd.0.dylib",
+            "libllama.0.dylib",
+            "libggml.0.dylib",
+            "libggml-cpu.0.dylib",
+            "libggml-blas.0.dylib",
+            "libggml-rpc.0.dylib",
+            "libggml-base.0.dylib",
+        ],
     },
     RuntimeArchive {
         os: "windows",
@@ -372,6 +385,24 @@ mod tests {
             .starts_with("https://github.com/edgethink00/drifty_releases/releases/download/"));
         assert!(!archive.url.contains("/releases/latest/"));
         assert!(archive.required_files.contains(&"DRIFTY_RUNTIME_MACOS13"));
+    }
+
+    #[test]
+    fn macos_intel_runtime_requires_the_libraries_llama_server_loads() {
+        let archive = runtime_archive_for("macos", "x86_64").expect("x86_64 runtime archive");
+
+        for library in [
+            "libllama-server-impl.dylib",
+            "libllama.0.dylib",
+            "libggml.0.dylib",
+            "libggml-cpu.0.dylib",
+            "libggml-base.0.dylib",
+        ] {
+            assert!(
+                archive.required_files.contains(&library),
+                "{library} is not required"
+            );
+        }
     }
 
     #[test]

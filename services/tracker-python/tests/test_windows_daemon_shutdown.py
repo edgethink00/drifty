@@ -262,7 +262,8 @@ class WindowsDaemonShutdownTests(unittest.TestCase):
         def query(*args, **kwargs):
             queries.append(kwargs["timeout"])
             if len(queries) == 1:
-                return subprocess.CompletedProcess(args[0], 0, stdout='[{"ProcessId":501,"CommandLine":"owned"}]')
+                payload = '[{"ProcessId":501,"CommandLine":"owned"}]'.encode("utf-16le")
+                return subprocess.CompletedProcess(args[0], 0, stdout=payload)
             return run([sys.executable, "-c", "import time; time.sleep(2); print('[]')"], **kwargs)
 
         def verify(deadline):

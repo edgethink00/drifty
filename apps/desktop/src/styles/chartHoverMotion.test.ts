@@ -31,7 +31,7 @@ describe("chart hover motion", () => {
     // Hover feedback is owned entirely by the group highlight overlay, so grid cells carry
     // no hover-driven per-cell styling — the grid never reacts to pointer movement. There is
     // no longer a per-cell hover-group class (the overlay replaced it).
-    expect(flowCellRule).toContain("transition: box-shadow 160ms var(--ease-out-quart), filter 160ms var(--ease-out-quart);");
+    expect(flowCellRule).toContain("transition: box-shadow 160ms var(--ease-out-quart), filter 160ms var(--ease-out-quart), opacity 160ms ease-out;");
     expect(motionStyles).not.toContain("flow-cell--hover-group");
     expect(motionStyles).not.toContain("button.flow-cell:hover");
     expect(flowHoverGroupHighlightRule).toContain("position: absolute;");
@@ -105,7 +105,7 @@ describe("chart hover motion", () => {
     expect(summaryBarHoverRule).toContain("transform: scaleY(1.2);");
     expect(categoryBarHoverRule).toContain("filter: brightness(1.08) saturate(1.04);");
     expect(categoryBarHoverRule).toContain("transform: scaleX(1.015);");
-    expect(eventRule).toContain("transition: background-color 160ms var(--ease-out-quart), box-shadow 160ms var(--ease-out-quart);");
+    expect(eventRule).toContain("transition: background-color 160ms var(--ease-out-quart), box-shadow 160ms var(--ease-out-quart), opacity 160ms ease-out;");
     expect(eventHoverRule).toContain("var(--week-event-surface-tint-hover)");
     expect(eventHoverRule).not.toContain("filter:");
     expect(motionStyles).not.toContain(".week-v2:hover .week-v2-calendar__event");
@@ -120,6 +120,13 @@ describe("chart hover motion", () => {
     expect(hoverCardRule).toContain("transform-origin: top left;");
     expect(keyframesRule).toContain("opacity: 0;");
     expect(keyframesRule).toContain("transform: translate3d(0, 0.18rem, 0) scale(0.985);");
+  });
+
+  it("steps the rest of the legend back and grows the dot the chart is following", () => {
+    expect(cssRule(motionStyles, ".flow-chart-legend[data-legend-active] [data-legend-on=\"false\"]")).toContain("opacity: 0.35;");
+    expect(cssRule(motionStyles, ".flow-chart-legend__dot[data-legend-solo]")).toContain("transform: scale(1.34);");
+    const reducedMotion = motionStyles.slice(motionStyles.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(reducedMotion).toMatch(/\.flow-chart-legend \[data-legend-on\] \{\s*transition-duration: 0\.01ms !important;/);
   });
 
   it("reduces all chart-hover motion when reduced-motion is requested", () => {

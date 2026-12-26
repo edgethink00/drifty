@@ -29,4 +29,13 @@ it("offers retry when a download fails and does not mark the engine ready", asyn
   expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
   expect(ready).not.toHaveBeenCalled();
 });
+it("says the engine is not available on this Mac and offers no download", async () => {
+  invoke.mockResolvedValue({ phase: "unsupported", received: 0, total: 0 });
+  const ready = vi.fn(); const unsupported = vi.fn();
+  render(<MemoryRuntimeInstall ko={false} onReady={ready} onUnsupported={unsupported} />);
+  expect(await screen.findByText(/Not available on this Mac/)).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(unsupported).toHaveBeenCalled();
+  expect(ready).not.toHaveBeenCalled();
+});
 

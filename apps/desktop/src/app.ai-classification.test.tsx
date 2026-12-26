@@ -801,7 +801,8 @@ describe("App AI classification controls", () => {
     fireEvent.click(within(primaryNavigation).getByRole("button", { name: /^classification$/i }));
 
     const panel = await screen.findByLabelText("Classification panel view") as HTMLElement;
-    const sourceRow = await screen.findByRole("button", { name: /mail\.google\.com/i });
+    // The row itself; its "…" options button is named after the site as well.
+    const sourceRow = await screen.findByRole("button", { name: /mail\.google\.com/i, pressed: true });
     const mix = sourceRow.querySelector(".classification-panel-view__source-productivity");
     expect(mix?.getAttribute("aria-label")).toBe("Neutral 10m, Drift 5m");
     expect(sourceRow.querySelectorAll(".classification-panel-view__source-productivity-dot")).toHaveLength(2);

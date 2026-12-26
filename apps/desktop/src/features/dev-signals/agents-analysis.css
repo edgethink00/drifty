@@ -576,6 +576,15 @@
   align-items: center;
 }
 
+/* How to read bar height, under the chart so the colour chips share the toggle's row. */
+.agents-view__week-note {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--text-soft);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── Hover card and run rows ──────────────────────────────────────────── */
 
 .agents-view__hovercard {

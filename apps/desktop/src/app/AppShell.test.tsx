@@ -33,10 +33,34 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("MainContentShell", () => {
+  it("uses the visible surface's layout when Chat opens over Leaderboard", () => {
+    const { rerender } = render(
+      <MainContentShell surface="leaderboard" error={null}>
+        <p>Leaderboard</p>
+      </MainContentShell>,
+    );
+    const main = screen.getByRole("main");
+    expect(main.classList.contains("content--leaderboard")).toBe(true);
+
+    rerender(
+      <MainContentShell surface="chat" error={null}>
+        <p>Chat</p>
+      </MainContentShell>,
+    );
+    expect(main.className).toBe("content content--chat");
+
+    rerender(
+      <MainContentShell surface="leaderboard" error={null}>
+        <p>Leaderboard</p>
+      </MainContentShell>,
+    );
+    expect(main.classList.contains("content--leaderboard")).toBe(true);
+  });
+
   it("announces tracker errors when they appear", () => {
     render(
       <MainContentShell
-        activeTab="dashboard"
+        surface="dashboard"
         error="Tracker connection failed"
       >
         <p>Dashboard content</p>
@@ -53,7 +77,7 @@ describe("MainContentShell", () => {
 
   it("names a busy activity database instead of showing the SQLite message", () => {
     render(
-      <MainContentShell activeTab="dashboard" error="database is locked">
+      <MainContentShell surface="dashboard" error="database is locked">
         <p>Dashboard content</p>
       </MainContentShell>,
     );

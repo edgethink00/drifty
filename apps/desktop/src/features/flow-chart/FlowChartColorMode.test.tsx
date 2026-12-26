@@ -63,6 +63,81 @@ describe("FlowChartView color mode", () => {
     expect(cell.classList.contains("flow-cell--workspace")).toBe(true);
   });
 
+  it("marks only the Day cells that match the hovered group or category and clears them on leave", async () => {
+    const { container } = render(<FlowChartView blocks={[
+      makeFlowBlock(),
+      makeFlowBlock({ id: "learn", minuteOfDay: 843, category: "learning" }),
+      makeFlowBlock({ id: "social", minuteOfDay: 846, category: "social_media", productivity: "drift" }),
+    ]} appIcons={{}} intervalMinutes={3} orientation="hoursDown" />);
+    const matches = () => [...container.querySelectorAll("[data-legend-match]")].map(cell => cell.getAttribute("data-legend-match"));
+    const legend = within(screen.getByLabelText("Flow chart tones"));
+
+    fireEvent.mouseEnter(legend.getByText("Focus"));
+    expect(matches()).toEqual(["true", "true", "false"]);
+    expect(container.querySelector(".category-hover-card--group")).not.toBeNull();
+    fireEvent.mouseLeave(legend.getByText("Focus"));
+    // The hover outlives the pointer briefly, then lets go.
+    expect(matches()).toEqual(["true", "true", "false"]);
+    await waitFor(() => expect(matches()).toEqual([]));
+
+    fireEvent.mouseEnter(legend.getByLabelText("Workspace"));
+    expect(matches()).toEqual(["true", "false", "false"]);
+    fireEvent.mouseLeave(legend.getByLabelText("Workspace"));
+    await waitFor(() => expect(matches()).toEqual([]));
+  });
+
+  it("keeps following the nearest dot between a category chip's dots, and marks it in the legend", async () => {
+    const { container } = render(<FlowChartView blocks={[
+      makeFlowBlock(),
+      makeFlowBlock({ id: "learn", minuteOfDay: 843, category: "learning" }),
+      makeFlowBlock({ id: "social", minuteOfDay: 846, category: "social_media", productivity: "drift" }),
+    ]} appIcons={{}} intervalMinutes={3} orientation="hoursDown" />);
+    const matches = () => [...container.querySelectorAll("[data-legend-match]")].map(cell => cell.getAttribute("data-legend-match"));
+    const legendRoot = screen.getByLabelText("Flow chart tones");
+    const legend = within(legendRoot);
+    const chip = legend.getByText("Focus").closest<HTMLElement>(".flow-chart-legend__group--categories")!;
+    const workspace = legend.getByLabelText("Workspace");
+    const learning = legend.getByLabelText("Learning");
+    const label = legend.getByText("Focus");
+    // Dots at x 10-19 and 22-31, the label at 40-80, the chip at 0-90.
+    const place = (element: Element, left: number, right: number) => vi.spyOn(element, "getBoundingClientRect").mockReturnValue({ left, right, top: 0, bottom: 10, width: right - left, height: 10, x: left, y: 0, toJSON: () => ({}) });
+    place(workspace, 10, 19);
+    place(learning, 22, 31);
+    place(learning.parentElement!, 10, 31);
+    place(label, 40, 80);
+
+    fireEvent.mouseMove(workspace, { clientX: 14, clientY: 5 });
+    expect(matches()).toEqual(["true", "false", "false"]);
+    // The 3px between the dots belongs to the nearer dot, on either side.
+    fireEvent.mouseMove(chip, { clientX: 20, clientY: 5 });
+    expect(matches()).toEqual(["true", "false", "false"]);
+    fireEvent.mouseMove(chip, { clientX: 21, clientY: 5 });
+    expect(matches()).toEqual(["false", "true", "false"]);
+    expect(learning.hasAttribute("data-legend-solo")).toBe(true);
+    expect(workspace.getAttribute("data-legend-on")).toBe("false");
+    expect(legendRoot.hasAttribute("data-legend-active")).toBe(true);
+    expect(legend.getByText("Drift").getAttribute("data-legend-on")).toBe("false");
+    // Left of the first dot is still that dot; nearer the label is the group.
+    fireEvent.mouseMove(chip, { clientX: 3, clientY: 5 });
+    expect(matches()).toEqual(["true", "false", "false"]);
+    fireEvent.mouseMove(chip, { clientX: 37, clientY: 5 });
+    expect(matches()).toEqual(["true", "true", "false"]);
+    expect(container.querySelector(".category-hover-card--group")).not.toBeNull();
+    expect(workspace.getAttribute("data-legend-on")).toBe("true");
+    expect(workspace.hasAttribute("data-legend-solo")).toBe(false);
+
+    // Crossing to the next chip within the grace never shows the plain chart.
+    fireEvent.mouseLeave(chip);
+    fireEvent.mouseMove(legend.getByLabelText("Social media"), { clientX: 120, clientY: 5 });
+    expect(matches()).toEqual(["false", "false", "true"]);
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    expect(matches()).toEqual(["false", "false", "true"]);
+
+    fireEvent.mouseLeave(legend.getByText("Drift").closest(".flow-chart-legend__group--categories")!);
+    await waitFor(() => expect(matches()).toEqual([]));
+    expect(legendRoot.hasAttribute("data-legend-active")).toBe(false);
+  });
+
   it("keeps unknown-category blocks as stable unclassified gray in both color modes", async () => {
     const unclassifiedBlock = makeFlowBlock({
       category: "unknown",
@@ -126,7 +201,7 @@ describe("FlowChartView color mode", () => {
     expect(within(legend()).getByText("Unclassified")).toBeTruthy();
   });
 
-  it("shows an added productivity level after neutral, in its own color, wherever productivity is drawn", () => {
+  it("shows an added productivity level after neutral, in its own color, wherever productivity is drawn", async () => {
     window.localStorage.setItem("drifty.productivityCustomizations.v1", JSON.stringify({ "level-rest0001": { name: "Rest", color: "#5b86b5" } }));
     window.localStorage.setItem("drifty.categoryCustomizations.v1", JSON.stringify({ entertainment: { productivity: "neutral", level: "level-rest0001" } }));
     try {
@@ -146,6 +221,11 @@ describe("FlowChartView color mode", () => {
       expect(Array.from(legend().querySelectorAll(".flow-chart-legend__parent")).map((chip) => chip.textContent)).toEqual(["Focus", "Neutral", "Rest", "Drift"]);
       const cell = screen.getByRole("button", { name: /^entertainment.*rest/i });
       expect(cell.classList.contains("flow-cell--level-rest0001")).toBe(true);
+      fireEvent.mouseEnter(within(legend()).getByText("Rest"));
+      expect(cell.getAttribute("data-legend-match")).toBe("true");
+      expect(screen.getByRole("button", { name: /^workspace.*focus/i }).getAttribute("data-legend-match")).toBe("false");
+      fireEvent.mouseLeave(within(legend()).getByText("Rest"));
+      await waitFor(() => expect(cell.hasAttribute("data-legend-match")).toBe(false));
     } finally {
       window.localStorage.removeItem("drifty.productivityCustomizations.v1");
       window.localStorage.removeItem("drifty.categoryCustomizations.v1");

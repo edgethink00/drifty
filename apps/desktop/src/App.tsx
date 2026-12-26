@@ -25,6 +25,7 @@ import {
   buildFlowBlocksForIntervals,
   filterSegmentsByDevice,
   isFailedForegroundCaptureSegment,
+  isRemoteDeviceSegment,
   buildCategoryDurations,
   buildProductivityDurations,
   classifyActivity,
@@ -148,7 +149,7 @@ import { consumePostUpdateRelaunchFocusPending, fallbackUpdatePolicy } from "./f
 import { useDeveloperPreReleaseUpdateController } from "./features/updates/useDeveloperPreReleaseUpdateController";
 import { AppStatusNotice, buildLatestBuildStatusNotice, buildManualUpdateStatusNotice } from "./features/updates/AppUpdateStatusNotice";
 import { trackerClient } from "./lib/api/trackerClient";
-import { isTrackerDatabaseUnavailable, retryTrackerDatabaseRead } from "./lib/api/trackerErrors";
+import { isTrackerDatabaseUnavailable, retryTrackerDatabaseRead, subscribeToTrackerDatabaseRead } from "./lib/api/trackerErrors";
 import { accessibilityClient } from "./lib/api/accessibilityClient";
 import type { HostPlatform } from "./lib/api/accessibilityClient";
 import { shouldUsePreviewData } from "./lib/api/previewData";
@@ -360,7 +361,8 @@ import { useDeviceSyncController } from "./features/device-sync/useDeviceSyncCon
 import { useActivityRecords } from "./features/activity-records/useActivityRecords";
 import { usePhoneTimeBlocks } from "./features/phone-time/usePhoneTimeBlocks";
 import { buildRemoteDeviceLabels } from "./features/device-sync/deviceTimelineLabels";
-import { fetchSyncDevices, purgeCloudSyncData, readAnyComputerSyncing, resumeCloudSyncData } from "./features/device-sync/deviceSyncApi";
+import { fetchSyncDevices, purgeCloudSyncData, readAnyComputerSyncing, resumeCloudSyncData, type BoundedScope } from "./features/device-sync/deviceSyncApi";
+import { deleteBoundedHistory, isBoundedHistoryUnsupported, type RecentHistoryOutcome } from "./features/device-sync/boundedHistorySync";
 import { runCloudCopyPurge, type CloudCopyPurgeFailure } from "./features/device-sync/runCloudCopyPurge";
 import { resetAccountSyncIdentity } from "./features/device-sync/accountDeletionSyncReset";
 import { useSshAgentSourceSyncController } from "./features/dev-signals/useSshAgentSourceSyncController";
@@ -374,6 +376,7 @@ import {
   readPendingDeviceSyncAccountReset,
 } from "./features/device-sync/deviceSyncState";
 import {
+  SYNC_ACCOUNT_ID_KEY,
   SYNC_DELETION_PULL_CURSOR_KEY,
   SYNC_DEVICE_ID_KEY,
   SYNC_GENERATION_KEY,
@@ -398,6 +401,8 @@ import {
 } from "./features/dashboard/activityDeleteStyle";
 import { usePendingActivityDeletion } from "./features/dashboard/pendingActivityDeletion";
 import { DeleteHistoryModal } from "./features/settings/DeleteHistoryModal";
+import { RecentHistoryDeleteDialog } from "./features/settings/RecentHistoryDeleteDialog";
+import type { RecentHistoryWindow } from "./features/settings/recentHistoryWindow";
 import { PrivacySettingsSection } from "./features/settings/PrivacySettingsSection";
 import { ExportRecordsModal } from "./features/settings/ExportRecordsModal";
 import type { ChatGuide } from "./features/chat/chatOutcome";
@@ -575,6 +580,7 @@ import { useNavigationScroll } from "./app/useNavigationScroll";
 import { resolveSidebarTeamReviewVariant, SidebarNavigation } from "./app/SidebarNavigation";
 import { CollapsedRailTooltip } from "./app/CollapsedRailTooltip";
 import { useRailMotion } from "./app/useRailMotion";
+import { useScrolledMark } from "./app/useScrolledMark";
 import { useFeatureNewBadges } from "./features/discovery/useFeatureNewBadges";
 import { usePetAccessoryAnalytics } from "./features/pet-mode/petAccessoryAnalytics";
 import { resetPetAccessoryChoice, usePetAccessory } from "./features/pet-mode/petAccessories";
@@ -639,6 +645,10 @@ import { ProfileDialogs } from "./features/profile/ProfileDialogs";
 import { copyTextToClipboard } from "./features/profile/ProfileModals";
 import { useDeferredTabBodyReady } from "./app/useDeferredTabBodyReady";
 import { buildClassificationCorrectionDraft, buildClassificationCorrectionRecord, classificationCorrectionScopeForRow, persistClassificationCorrection, persistUnidentifiedRecordsCorrection, type ClassificationCorrectionDraft, type ClassificationCorrectionNotice, type ClassificationCorrectionScope } from "./features/classification/classificationCorrection";
+import { buildClassificationSourceDeleteScope, movedSourceProductivity, type ClassificationSourceDeleteScope } from "./features/classification/classificationSourceActions";
+import type { ClassificationSourceDeleteChoice } from "./features/classification/ClassificationSourceDeleteDialog";
+import type { ClassificationSourceChange } from "./features/classification/ClassificationSourceMenu";
+import { classificationRulePreviewInput } from "./features/classification/classificationRulePreview";
 import { captureCorrectionEvidence } from "./features/classification/correctionEvidence";
 import { learnLivingSoulFromFeedback, type SoulLearningProvider } from "./features/classification/soulLearning";
 import type { MemorySuggestionProvider } from "./features/classification/memorySuggestionJob";
@@ -893,7 +903,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [awaitingFirstCurrentSnapshot, setAwaitingFirstCurrentSnapshot] = useState(true);
   const [segments, setSegments] = useState<ActivitySegment[]>([]);
   const [segmentsLoadedDay, setSegmentsLoadedDay] = useState<string | null>(null);
-  const [dayScrollPositionRequest, setDayScrollPositionRequest] = useState(0);
   const [historySegments, setHistorySegments] = useState<ActivitySegment[]>([]);
   const [historySegmentsLoadedRange, setHistorySegmentsLoadedRange] = useState<DashboardHistoryRange | null>(null);
   // Whether History's first page has answered (with records or an error), so
@@ -3279,6 +3288,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     collapsed: isSidebarVisuallyCollapsed,
     enabled: sidebarOnlyLayout,
   });
+  const sidebarScrollRef = useScrolledMark<HTMLDivElement>();
   const toggleSidebarCollapsed = useCallback(() => {
     captureRailSlide();
     setSidebarCollapsed((collapsed) => !collapsed);
@@ -3433,6 +3443,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const compactHistoryCacheRef = useRef<Map<string, CompactHistoryLoad>>(new Map());
   const compactHistoryInFlightRef = useRef<Map<string, { readonly range: CompactHistoryRange; readonly promise: Promise<CompactHistoryLoad> }>>(new Map());
   const compactHistoryCacheGenerationRef = useRef(0);
+  // The Calendar Week's range while the Calendar is on Week; its load is never
+  // pruned to make room for other reads.
+  const compactHistoryShownRangesRef = useRef<readonly CompactHistoryRange[]>([]);
   const autoSelectedLatestDayRef = useRef(false);
   const userSelectedDayRef = useRef(false);
   // The logical today when the current day was picked automatically (the first-day gate's prepared day).
@@ -3547,7 +3560,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       };
       if (compactHistoryCacheGenerationRef.current === generation) {
         compactHistoryCacheRef.current.set(key, nextLoad);
-        pruneCompactHistoryLoads(compactHistoryCacheRef.current);
+        pruneCompactHistoryLoads(compactHistoryCacheRef.current, compactHistoryShownRangesRef.current);
         setCompactHistoryCacheRevision((revision) => revision + 1);
       }
       return nextLoad;
@@ -4894,6 +4907,112 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setClassificationCorrectionDraft((current) => current ? { ...current, ...next } : current);
   }
 
+  /**
+   * Saves a rule correction (the pencil's or a source menu's move) and learns
+   * from it as any manual correction does. The caller refreshes the views.
+   */
+  async function saveClassificationRuleCorrection(draft: ClassificationCorrectionDraft): Promise<boolean> {
+    // Unnamed records save no rule; saveClassificationCorrection handles them.
+    if (draft.scope === "records") return false;
+    let feedbackSegment: ActivitySegment | null = null;
+    if (draft.scope === "detail" && draft.rowId) {
+      const row = classificationActivityRows.find((item) => item.id === draft.rowId) ?? null;
+      if (row && row.segments.length > 0) {
+        feedbackSegment = row.segments[row.segments.length - 1] ?? null;
+      }
+    } else {
+      feedbackSegment = [...segmentsRef.current].reverse().find((segment) => (
+        draft.targetKind === "site"
+          ? segment.siteDomain?.trim().toLocaleLowerCase() === draft.targetValue.trim().toLocaleLowerCase()
+          : (segment.bundleId?.trim() || segment.appName.trim()).toLocaleLowerCase() === draft.targetValue.trim().toLocaleLowerCase()
+      )) ?? null;
+    }
+
+    const saved = await persistClassificationCorrection(draft, {
+      saveRule: saveClassificationRule,
+    });
+    if (!saved) return false;
+
+    if (feedbackSegment) {
+      const feedback = {
+        kind: "manual_correction" as const,
+        segment: feedbackSegment,
+        correctedCategory: draft.category,
+        correctedProductivity: draft.productivity,
+        occurredAt: new Date().toISOString(),
+      };
+      await captureCorrectionEvidence({
+        feedback,
+        correctionScope: draft.scope,
+        contextSegments: segmentsRef.current,
+        classificationOptions,
+      }).catch((error) => console.warn("Unable to capture classification correction evidence.", error));
+      void learnLivingSoulFromFeedback({
+        feedback,
+        contextSegments: segmentsRef.current,
+        provider: currentSoulLearningProvider(selectedLocalAiClassificationOptions, canUseSelectedCloudAiClassification),
+        canSend: () => soulLearningScopeRef.current === soulLearningScope,
+      }).catch((error) => console.warn("Unable to learn from classification correction.", error));
+    }
+    return true;
+  }
+
+  /** The records a Classification source row stands for: this range, this category. */
+  function classificationSourceRecords(sourceKey: string): ActivitySegment[] {
+    return classificationSourceSegments.filter((segment) => classifySegmentSourceKey(segment) === sourceKey);
+  }
+
+  function classificationSourceMoveDraft(sourceKey: string): ClassificationCorrectionDraft | null {
+    const segment = classificationSourceRecords(sourceKey)[0];
+    if (!segment) return null;
+    const summary = classificationSourceSummaries.find((item) => classifySourceKey(item) === sourceKey) ?? null;
+    return buildClassificationCorrectionDraft({
+      rowId: null,
+      scope: "surface",
+      segment,
+      classificationOptions,
+      displayLabel: summary?.label ?? null,
+    });
+  }
+
+  /** A source menu pick: a new category keeps a fitting productivity, a new productivity keeps the category. */
+  async function reclassifyClassificationSource(sourceKey: string, change: ClassificationSourceChange): Promise<void> {
+    const draft = classificationSourceMoveDraft(sourceKey);
+    if (!draft) throw new Error("No records to classify.");
+    const summary = classificationSourceSummaries.find((item) => classifySourceKey(item) === sourceKey) ?? null;
+    const category = change.kind === "category" ? change.category : draft.category;
+    const productivity = change.kind === "productivity"
+      ? change.productivity
+      : movedSourceProductivity(change.category, summary, classificationOptions, draft.productivity);
+    setClassificationCorrectionDraft(null);
+    setClassificationCorrectionNotice(null);
+    const saved = await saveClassificationRuleCorrection({ ...draft, category, productivity });
+    if (!saved) throw new Error("The classification rule was not saved.");
+    clearLocalActivityCaches();
+    await refresh(selectedDayRef.current);
+  }
+
+  function classificationSourceDeleteScope(sourceKey: string): ClassificationSourceDeleteScope {
+    return buildClassificationSourceDeleteScope(classificationSourceRecords(sourceKey));
+  }
+
+  async function deleteClassificationSource(sourceKey: string, choice: ClassificationSourceDeleteChoice): Promise<{ deleted: number }> {
+    const records = classificationSourceRecords(sourceKey);
+    const { exclusion } = buildClassificationSourceDeleteScope(records);
+    if ((choice.allTime || choice.exclude) && exclusion) {
+      if (choice.allTime) {
+        const outcome = await handleHistoryExclusion({ rule: exclusion.rule, save: choice.exclude, deletePast: true });
+        return { deleted: outcome.deleted };
+      }
+      await trackerClient.saveExcludedApp(exclusion.rule);
+    }
+    // Synced records belong to the device that recorded them, as in the week inspector.
+    const ids = records.filter((segment) => !isRemoteDeviceSegment(segment)).map((segment) => segment.id);
+    if (ids.length === 0) return { deleted: 0 };
+    await commitDashboardActivityDeletion(ids);
+    return { deleted: ids.length };
+  }
+
   async function saveClassificationCorrection() {
     const draft = classificationCorrectionDraft;
     if (!draft || classificationCorrectionSaving) return;
@@ -4922,48 +5041,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         return;
       }
 
-      let feedbackSegment: ActivitySegment | null = null;
-      if (draft.scope === "detail" && draft.rowId) {
-        const row = classificationActivityRows.find((item) => item.id === draft.rowId) ?? null;
-        if (row && row.segments.length > 0) {
-          feedbackSegment = row.segments[row.segments.length - 1] ?? null;
-        }
-      } else {
-        feedbackSegment = [...segmentsRef.current].reverse().find((segment) => (
-          draft.targetKind === "site"
-            ? segment.siteDomain?.trim().toLocaleLowerCase() === draft.targetValue.trim().toLocaleLowerCase()
-            : (segment.bundleId?.trim() || segment.appName.trim()).toLocaleLowerCase() === draft.targetValue.trim().toLocaleLowerCase()
-        )) ?? null;
-      }
-
-      const saved = await persistClassificationCorrection(draft, {
-        saveRule: saveClassificationRule,
-      });
+      const saved = await saveClassificationRuleCorrection(draft);
       if (!saved) {
         setClassificationCorrectionNotice({ kind: "error", message: localization.t("classification.correction.saveError") });
         return;
-      }
-
-      if (feedbackSegment) {
-        const feedback = {
-          kind: "manual_correction" as const,
-          segment: feedbackSegment,
-          correctedCategory: draft.category,
-          correctedProductivity: draft.productivity,
-          occurredAt: new Date().toISOString(),
-        };
-        await captureCorrectionEvidence({
-          feedback,
-          correctionScope: draft.scope,
-          contextSegments: segmentsRef.current,
-          classificationOptions,
-        }).catch((error) => console.warn("Unable to capture classification correction evidence.", error));
-        void learnLivingSoulFromFeedback({
-          feedback,
-          contextSegments: segmentsRef.current,
-          provider: currentSoulLearningProvider(selectedLocalAiClassificationOptions, canUseSelectedCloudAiClassification),
-          canSend: () => soulLearningScopeRef.current === soulLearningScope,
-        }).catch((error) => console.warn("Unable to learn from classification correction.", error));
       }
       setClassificationCorrectionDraft(null);
       setClassificationCorrectionNotice({
@@ -8129,6 +8210,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const dashboardWeekCompactHistoryLoad = dashPeriod === "Week"
     ? findDisplayableCompactHistoryLoad(compactHistoryCacheRef.current, dashboardWeekHistoryRange)
     : null;
+  useEffect(() => {
+    compactHistoryShownRangesRef.current = dashPeriod === "Week" ? [dashboardWeekHistoryRange] : [];
+  }, [dashPeriod, dashboardWeekHistoryRange]);
   const dashboardWeekCompactSource = useMemo<DashboardSegmentSource | null>(() => (
     dashboardWeekCompactHistoryLoad
       ? {
@@ -8968,7 +9052,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const selectedDayContext = describeRelativeDay(selectedDay, startOfDayMinutes);
   const classificationWeekRange = useMemo(() => getDashboardPeriodRange(selectedDay, "Week", startOfDayMinutes, startOfWeek), [selectedDay, startOfDayMinutes, startOfWeek]);
   const shouldBuildClassificationModels = activeTab === "classification";
-  const classificationSegments = useMemo(() => aggregateDeviceElapsedTime((
+  const freshClassificationSegments = useMemo(() => aggregateDeviceElapsedTime((
     shouldBuildClassificationModels && classificationRange === "Week"
       ? filterSegmentsForRange(historySegments, classificationWeekRange.start, classificationWeekRange.end, {
           start: Date.parse(classificationWeekRange.start),
@@ -8980,6 +9064,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       ? { start: Date.parse(classificationWeekRange.start), end: logicalDayEndExclusiveMs(classificationWeekRange.endDay, startOfDayMinutes) }
       : { start: logicalDayStartMs(selectedDay, startOfDayMinutes), end: logicalDayEndExclusiveMs(selectedDay, startOfDayMinutes) })),
   [classificationRange, classificationWeekRange.end, classificationWeekRange.endDay, classificationWeekRange.start, historySegments, segments, selectedDay, startOfDayMinutes, shouldBuildClassificationModels]);
+  // Moving to another day or week reads its records first. Until they arrive,
+  // keep the page that is on screen (its date included), as the Calendar does,
+  // instead of flashing "No category data yet" and then growing to the new day.
+  const isClassificationRangeLoading = shouldBuildClassificationModels && hasLoadedOnce && (classificationRange === "Week"
+    ? historySegmentsLoadedRange === null || !compactHistoryRangeContains(historySegmentsLoadedRange, classificationWeekRange)
+    : segmentsLoadedDay !== selectedDay);
+  const classificationSegments = useStickyDuringLoad(freshClassificationSegments, isClassificationRangeLoading);
   const classificationRuleSegments = useMemo(() => {
     if (classificationSegments.length === 0) return recordedDaySegments;
     if (recordedDaySegments.length === 0) return classificationSegments;
@@ -9201,9 +9292,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const canShiftClassificationForward = classificationRange === "Week"
     ? getDashboardPeriodRange(rawNextClassificationDay, "Week", startOfDayMinutes, startOfWeek).startDay <= todayDay
     : rawNextClassificationDay <= todayDay;
-  const classificationDateLabel = classificationRange === "Week"
+  const classificationDateLabel = useStickyDuringLoad(classificationRange === "Week"
     ? formatLocalizedDateRangeLabel(classificationWeekRange.startDay, classificationWeekRange.endDay, localization.effectiveLanguage)
-    : selectedDayLabel;
+    : selectedDayLabel, isClassificationRangeLoading);
   const isCurrentDashboardPeriod = dashPeriod === "Week"
     ? dashboardRange.startDay <= todayDay && todayDay <= dashboardRange.endDay
     : isTodaySelected;
@@ -9509,6 +9600,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // One-shot: "AI setup" on the Projects page lands on the Intelligence tab.
   const projectClassification = useProjectClassification({
     tracker: trackerClient,
+    subscribeToDatabaseRead: shouldBlockLocalTrackerAccess ? undefined : subscribeToTrackerDatabaseRead,
     selectedDayRange,
     startOfDayMinutes,
     insightRange: { start: insightRange.start, end: insightRange.end },
@@ -9602,8 +9694,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Preserve the fixed 3-minute decisions as virtual activity slices. Legacy
   // segment rows remain as fallback for days that have not been re-analyzed yet,
   // and manual segment assignments override every overlapping AI slice.
-  const insightProjectProjection = useMemo(
+  // The insight window moved but its project assignments are still being read.
+  const insightAssignmentsPending = projectClassification.insightAssignmentsRangeKey !== insightRange.start + ":" + insightRange.end;
+  const freshInsightProjectProjection = useMemo(
     () => {
+      if (insightAssignmentsPending) return null;
       // The Project chart is unavailable without an assignment. Skip building
       // unassigned slices until a range has a saved project decision.
       if (!projectClassification.insightAssignments.length && !projectClassification.insightWindowAssignments.length) return null;
@@ -9613,8 +9708,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         projectClassification.insightAssignments,
       );
     },
-    [activeInsightSegments, projectClassification.insightAssignments, projectClassification.insightWindowAssignments],
+    [activeInsightSegments, insightAssignmentsPending, projectClassification.insightAssignments, projectClassification.insightWindowAssignments],
   );
+  // While the new window's assignments are read, the Project lens keeps the
+  // window it last drew (like the Day view keeps its last day) and swaps once
+  // they land. Dropping it instead removed the Project tab for a moment, which
+  // shifted the control row and flipped the chart to Category and back.
+  const insightProjectProjection = useStickyDuringLoad(freshInsightProjectProjection, insightAssignmentsPending);
   const insightProjectBySegmentId = insightProjectProjection?.projectBySegmentId;
   const insightProjectSegments = insightProjectProjection?.segments ?? EMPTY_ACTIVITY_SEGMENTS;
   const weeklyProjectChart = useMemo(() => {
@@ -10396,6 +10496,94 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
   const [historyDeletionResult, setHistoryDeletionResult] = useState<DeleteHistoryRangeResult | null>(null);
   const [deleteHistoryModalOpen, setDeleteHistoryModalOpen] = useState(false);
+  type TraySelection = RecentHistoryWindow & { id: string };
+  // "local" never synced; null cannot be cut exactly here.
+  type RecentHistoryTarget = "local" | BoundedScope | null;
+  const [recentHistorySelection, setRecentHistorySelection] = useState<(TraySelection & { target: RecentHistoryTarget }) | null>(null);
+  const openDeleteHistory = useCallback(() => {
+    setHistoryDeletionResult(null);
+    setDeleteHistoryModalOpen(true);
+  }, []);
+  const recentHistoryBusyRef = useRef(false);
+  const whileRecentHistoryBusy = async <T,>(work: () => Promise<T>): Promise<T> => {
+    recentHistoryBusyRef.current = true;
+    try { return await work(); } finally { recentHistoryBusyRef.current = false; }
+  };
+  const dismissRecentHistorySelection = async (id: string) => {
+    await invoke("dismiss_recent_history_selection", { id });
+    setRecentHistorySelection((selection) => selection?.id === id ? null : selection);
+  };
+  const openDeleteHistoryFromTrayRef = useRef(() => {});
+  openDeleteHistoryFromTrayRef.current = () => {
+    if (shouldBlockLocalTrackerAccess || onboardingOpen || preparingFirstDay || deleteHistoryModalOpen || recentHistoryBusyRef.current) return;
+    const open = () => {
+      navigateToTab("history");
+      openDeleteHistory();
+    };
+    // An unanswered confirmation left in a hidden window must not swallow this click.
+    if (recentHistorySelection) void dismissRecentHistorySelection(recentHistorySelection.id).then(open).catch(() => undefined);
+    else open();
+  };
+  useEffect(() => {
+    if (!isTauriRuntime()) return undefined;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listen("tray-open-delete-history", () => openDeleteHistoryFromTrayRef.current()).then((nextUnlisten) => {
+      if (disposed) cleanupTauriEventListener(nextUnlisten);
+      else unlisten = nextUnlisten;
+    });
+    return () => {
+      disposed = true;
+      cleanupTauriEventListener(unlisten);
+    };
+  }, []);
+
+  const canReadTrayHistorySelection = !shouldBlockLocalTrackerAccess && !onboardingOpen && !preparingFirstDay && !deleteHistoryModalOpen;
+  const recentHistorySyncAccount = deviceSyncActive && !deviceSyncAccountResetPending ? deviceSyncAccountId : null;
+  const recentHistorySyncRef = useRef({ account: recentHistorySyncAccount, enabled: deviceSyncEnabled });
+  recentHistorySyncRef.current = { account: recentHistorySyncAccount, enabled: deviceSyncEnabled };
+  const readRecentHistoryTarget = useCallback(async (): Promise<RecentHistoryTarget> => {
+    const { state, everSynced } = await trackerClient.getSyncState();
+    const { account, enabled } = recentHistorySyncRef.current;
+    if (!account) return enabled || everSynced ? null : "local";
+    const device = state[SYNC_DEVICE_ID_KEY];
+    const generation = Number(state[SYNC_GENERATION_KEY]);
+    return state[SYNC_ACCOUNT_ID_KEY] === account && device && Number.isSafeInteger(generation) && generation > 0
+      && !isBoundedHistoryUnsupported(account) ? { account, device, generation } : null;
+  }, []);
+  const confirmRecentHistorySelection = async ({ id, target }: { id: string; target: RecentHistoryTarget }): Promise<RecentHistoryOutcome> => {
+    if (!target) return "unsupported";
+    if (target === "local") return invoke<RecentHistoryOutcome>("confirm_recent_history_selection", { id });
+    const current = await readRecentHistoryTarget();
+    if (!current || current === "local" || current.account !== target.account
+      || current.device !== target.device || current.generation !== target.generation) throw new Error("Recent history scope changed");
+    return deleteBoundedHistory(id, target, () => recentHistorySyncRef.current.account === target.account);
+  };
+  useEffect(() => {
+    if (!isTauriRuntime() || !canReadTrayHistorySelection) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    let latestRead = 0;
+    const readSelection = () => {
+      const read = ++latestRead;
+      void invoke<TraySelection | null>("recent_history_selection").then(async (selection) => {
+        if (!selection || disposed) return;
+        // Freeze the account/device/generation when the dialog opens. A stale
+        // selection must not be retargeted when another account signs in.
+        const target = await readRecentHistoryTarget().catch(() => null);
+        if (!disposed && read === latestRead) {
+          setRecentHistorySelection((current) => current?.id === selection.id ? current : { ...selection, target });
+        }
+      }).catch(() => undefined);
+    };
+    // Subscribe first, then read the pending selection: a newly created
+    // webview may not have been listening when the native tray was clicked.
+    void listen("tray-open-recent-history", readSelection).then((remove) => {
+      if (disposed) cleanupTauriEventListener(remove);
+      else { unlisten = remove; readSelection(); }
+    }).catch(() => undefined);
+    return () => { disposed = true; cleanupTauriEventListener(unlisten); };
+  }, [canReadTrayHistorySelection, readRecentHistoryTarget]);
 
   const handleHistoryRangeDeleted = useCallback(async () => {
     clearLocalActivityCaches();
@@ -11708,6 +11896,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Keep the date, chart, activity lane and summary as one committed picture.
   // The request date still drives fetching and the live navigation controls.
   const hoursDownDayPending = yourDayRowsEnabled && isDayBreakdownLoading;
+  // Week does the same: moving to a week whose records are not read yet keeps
+  // the week on screen instead of drawing an empty one ("0m focused", "No
+  // recorded activity") until they arrive. A failed read lets it go, so the
+  // error shows on the week the user asked for. A week read earlier whose
+  // records have since left the cache counts as not read: its status still
+  // says done until the reload starts, which drew "0m" for that moment.
+  const weekNavigationPending = dashPeriod === "Week" && hasLoadedOnce && weekRefreshStatus !== "error"
+    && dashboardWeekCompactHistoryLoad === null
+    && !(historySegmentsLoadedRange !== null && compactHistoryRangeContains(historySegmentsLoadedRange, dashboardWeekHistoryRange));
+  const dashboardPresentationPending = hoursDownDayPending || weekNavigationPending;
+  // Nothing is committed during the first load either: the picture from before
+  // the records arrive is empty, and holding it drew "No focus recorded".
   const dayPresentation = useDayNavigationSnapshot({
     label: dashboardDateLabel,
     props: {
@@ -11733,23 +11933,29 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       selectedDayLabel,
       totalSeconds: stickyTotalSeconds,
       phoneTimeBlocks,
+      weekRows,
+      weekCalendarEvents,
+      weekProjectAssignments: dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.assignments : undefined,
+      weekProjectWindowAssignments: dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.windowAssignments : undefined,
     },
-  }, hoursDownDayPending, JSON.stringify([user?.id, deviceTimelineFilter, startOfDayMinutes, dashPeriod, yourDayRowsEnabled, Boolean(dashboardReplay)]));
+  }, dashboardInitialDataLoading || dashboardPresentationPending, JSON.stringify([user?.id, deviceTimelineFilter, startOfDayMinutes, dashPeriod, yourDayRowsEnabled, Boolean(dashboardReplay)]));
 
+  // The held picture keeps its own block names; the new range's labels are not read yet.
+  const presentedActivityBlockLabels = useStickyDuringLoad(activityBlockLabels, dayPresentation.holding);
   const dashboardDateNavigator = (
     <DateNavigator
       ariaLabel={dashPeriod === "Today" ? localization.t("dashboard.today.dateSelector") : localization.t("dashboard.week.dateSelector")}
       label={dayPresentation.value.label}
-      pendingLabel={hoursDownDayPending && !error ? `${localization.t("dashboard.loadingAria")} · ${dashboardDateLabel}` : undefined}
+      pendingLabel={dayPresentation.holding && !error ? `${localization.t("dashboard.loadingAria")} · ${dashboardDateLabel}` : undefined}
       todayLabel={localization.t("common.today")}
       todayActionLabel={localization.effectiveLanguage !== "en"
         ? localization.t(dashPeriod === "Today" ? "dashboard.today.goToday" : "dashboard.week.goCurrent")
         : undefined}
-      isTodayDisabled={isCurrentDashboardPeriod && !(yourDayRowsEnabled && dashPeriod === "Today")}
+      isTodayDisabled={isCurrentDashboardPeriod}
       isNextDisabled={!canShiftDashboardForward}
       onPrevious={() => shiftDashboardPeriod(-1)}
       onNext={() => shiftDashboardPeriod(1)}
-      onToday={() => { setDayScrollPositionRequest(request => request + 1); selectDay(todayDay); }}
+      onToday={() => selectDay(todayDay)}
       previousLabel={dashPeriod === "Today" ? localization.t("dashboard.today.previousDay") : localization.t("dashboard.week.previous")}
       nextLabel={dashPeriod === "Today" ? localization.t("dashboard.today.nextDay") : localization.t("dashboard.week.next")}
       picker={dashPeriod === "Today" || dashPeriod === "Week" ? {
@@ -12470,7 +12676,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             <img key={brandCaptureMotionKey} className="brand__logo" src={logoUrl} alt="" aria-hidden="true" />
           </div>
 
-        <div className="sidebar-scroll">
+        <div ref={sidebarScrollRef} className="sidebar-scroll">
           <SidebarNavigation
             activeTab={dayNotePageOpen || dayRecordVisible || chatVisible || memoryVisible ? "settings" : activeTab}
             canOpenAgentsBeta={canOpenAgentsBeta}
@@ -12689,7 +12895,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       </SiteIconProvider>
 
       {/* ── Main content ── */}
-      <MainContentShell activeTab={activeTab} error={error} contentRef={contentRef}>
+      <MainContentShell surface={chatVisible ? "chat" : activeTab} error={error} contentRef={contentRef}>
         <Suspense fallback={<DeferredPageImportFallback label={activeTab} />}>
         {/* Dev-server review only: the day note's own page covers the tab under it. */}
         {DayNotePagePreview && dayNotePageOpen ? (
@@ -12732,7 +12938,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
         {/* Dashboard */}
         {activeTab === "dashboard" ? (
-          <ActivityLabelsContext.Provider value={activityBlockLabels}>
+          <ActivityLabelsContext.Provider value={presentedActivityBlockLabels}>
           <TeamBlockExclusionContext.Provider value={teamHoursEnabled && Boolean(user) && teamExclusionOffered}>
           <ActivityDeleteStyleContext.Provider value={activityDeleteStyle}>
           <ScreenEvidenceContext.Provider value={screenContextClient.isDesktop() ? screenContextClient : null}>
@@ -12753,26 +12959,21 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             deviceLabelById={remoteDeviceLabelById}
             deviceTimelineFilter={deviceTimelineFilter}
             onDeviceTimelineFilterChange={setDeviceTimelineFilter}
-            weekProjectAssignments={dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.assignments : undefined}
-            weekProjectWindowAssignments={dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.windowAssignments : undefined}
             focusDriftSection={focusDriftSection}
             yourDayRows={yourDayRowsEnabled}
             historyClassificationOptions={historyClassificationOptions}
             historySegments={historySegments}
-            initialDataLoading={dashboardInitialDataLoading || (hoursDownDayPending && !dayPresentation.holding)}
+            initialDataLoading={dashboardInitialDataLoading || (dashboardPresentationPending && !dayPresentation.holding)}
             dayNavigationState={hoursDownDayPending ? error ? "error" : "loading" : undefined}
-            dayScrollPositionRequest={dayScrollPositionRequest}
             startOfDayMinutes={startOfDayMinutes}
             statusRunning={status?.running === true}
             recordingHealth={chromeRecordingHealth}
             onRecordingRecovery={handleRecordingRecovery}
             onOpenStorageSettings={chromeRecordingHealth.kind === "storageFull"
               ? openTrackerStorageSettings : () => { setSettingsSection("privacy"); navigateToTab("settings"); }}
-            weekCalendarEvents={weekCalendarEvents}
             googleCalendarWeekEvents={googleCalendarWeek.events}
             googleCalendarWeekStatus={googleCalendarWeek.status}
             weekRefreshStatus={weekRefreshStatus}
-            weekRows={weekRows}
             weekCurrentCalendarDay={isDashboardDemoReplayActive && dashPeriod === "Week" ? effectiveTodayDayForWeekModel : null}
             weekCurrentMinuteOfDay={isDashboardDemoReplayActive && dashPeriod === "Week" ? effectiveCurrentMinuteOfDay : null}
             onDismissDashboardAiRecovery={handleDismissDashboardAiRecovery}
@@ -12879,6 +13080,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             onStartClassificationSurfaceCorrection={() => startClassificationCorrection("surface")}
             onTodayClassificationRange={() => selectDay(getSafeClassificationNavigationDay(selectedDay, classificationRange, 0, todayDay, startOfDayMinutes, startOfWeek))}
             onEditCategories={setCategoryEditorTarget}
+            sourceActions={{
+              ruleInput: (sourceKey) => {
+                const draft = classificationSourceMoveDraft(sourceKey);
+                return draft ? classificationRulePreviewInput(draft) : null;
+              },
+              deleteScope: classificationSourceDeleteScope,
+              reclassify: reclassifyClassificationSource,
+              remove: deleteClassificationSource,
+            }}
           />
         ) : null}
 
@@ -12911,7 +13121,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 startOfDayMinutes={startOfDayMinutes}
                 onDeleteSelected={handleDeleteHistorySegments}
                 onRefreshAfterDelete={refreshAfterHistoryDeletion}
-                onOpenDeleteHistory={() => { setHistoryDeletionResult(null); setDeleteHistoryModalOpen(true); }}
+                onOpenDeleteHistory={openDeleteHistory}
                 onLoadMore={displayedHistoryLoadMore}
                 onSearchQueryChange={handleHistorySearchQueryChange}
                 locateSegmentId={historyLocateSegmentId}
@@ -13735,6 +13945,19 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           onDeleted={handleHistoryRangeDeleted}
           onCompleted={(result) => { setHistoryDeletionResult(result); setDeleteHistoryModalOpen(false); }}
           deviceSyncEnabled={deviceSyncActive}
+        />
+      ) : null}</ModalPresence>
+
+      <ModalPresence>{recentHistorySelection ? (
+        <RecentHistoryDeleteDialog
+          key={recentHistorySelection.id}
+          window={recentHistorySelection}
+          scope={!canReadTrayHistorySelection || deviceSyncAccountResetPending || !recentHistorySelection.target ? "unavailable"
+            : recentHistorySelection.target === "local" ? (deviceSyncEnabled ? "unavailable" : "local")
+            : recentHistorySyncAccount === recentHistorySelection.target.account ? "synced" : "unavailable"}
+          onConfirm={() => whileRecentHistoryBusy(() => confirmRecentHistorySelection(recentHistorySelection))}
+          onRefresh={() => whileRecentHistoryBusy(handleHistoryRangeDeleted)}
+          onClose={() => { void dismissRecentHistorySelection(recentHistorySelection.id).catch(() => undefined); }}
         />
       ) : null}</ModalPresence>
 

@@ -62,6 +62,7 @@ export const JAPANESE_PART_12 = {
   "settings.account.friendInviteEmptyBody": "ギフトを受け取った友達がここに表示されます。",
   "settings.account.friendInviteFootnote": "招待リンクは{{date}}まで有効です。",
   "settings.account.syncWaiting": "初回の同期を待っています。",
+  "settings.account.syncHeldRecords": "このデバイスに保持され、アップロードを保留中の記録：{{count}}件",
   "settings.account.dangerZone": "危険な操作",
   "settings.account.deleteTitle": "Driftyアカウントを削除",
   "settings.account.deleteSettingsDescription": "このアカウントと、そのDrifty Cloudデータを完全に削除します。ローカルのアクティビティと、ローカルに保存された作業や設定の状態は、このデバイスに残ります。",

@@ -1,6 +1,6 @@
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{request_main_window, tray, MAIN_WINDOW_LABEL};
+use crate::{recent_history, request_main_window, tray, MAIN_WINDOW_LABEL};
 
 pub(crate) mod app_menu_id {
     pub(crate) const ROOT: &str = "drifty-app-menu";
@@ -33,6 +33,10 @@ pub(crate) mod tray_menu_id {
     pub(crate) const PAUSE_FOR_60: &str = "menu-pause-for-60";
     pub(crate) const PAUSE_FOREVER: &str = "menu-pause-forever";
     pub(crate) const PAUSE_STATUS: &str = "menu-pause-status";
+    pub(crate) const DELETE_HISTORY_SUBMENU: &str = "menu-delete-history";
+    pub(crate) const OPEN_DELETE_HISTORY: &str = "menu-open-delete-history";
+    pub(crate) const DELETE_LAST_TEN_MINUTES: &str = "menu-delete-last-ten-minutes";
+    pub(crate) const DELETE_LAST_HOUR: &str = "menu-delete-last-hour";
     pub(crate) const DRIFT_ALERTS_STATUS: &str = "menu-drift-alerts-status";
     pub(crate) const DRIFT_SUMMARY: &str = "menu-drift-summary";
     pub(crate) const SETTINGS: &str = "menu-settings";
@@ -59,6 +63,8 @@ pub(crate) enum ShellAction {
     ToggleTracking,
     PauseTrackingFor(u64),
     PauseTrackingForever,
+    OpenDeleteHistory,
+    OpenRecentHistory(recent_history::Preset),
     Settings,
     WhatsNew,
     CheckForUpdates,
@@ -116,6 +122,9 @@ impl ShellAction {
             tray_menu_id::PAUSE_FOR_30 => Some(Self::PauseTrackingFor(30)),
             tray_menu_id::PAUSE_FOR_60 => Some(Self::PauseTrackingFor(60)),
             tray_menu_id::PAUSE_FOREVER => Some(Self::PauseTrackingForever),
+            tray_menu_id::OPEN_DELETE_HISTORY => Some(Self::OpenDeleteHistory),
+            tray_menu_id::DELETE_LAST_TEN_MINUTES => Some(Self::OpenRecentHistory(recent_history::Preset::LastTenMinutes)),
+            tray_menu_id::DELETE_LAST_HOUR => Some(Self::OpenRecentHistory(recent_history::Preset::LastHour)),
             tray_menu_id::SETTINGS => Some(Self::Settings),
             tray_menu_id::UPDATE_STATUS => Some(Self::CheckForUpdates),
             tray_menu_id::QUIT => Some(Self::Quit),
@@ -135,6 +144,7 @@ impl ShellAction {
 }
 
 const EVENT_OPEN_SETTINGS: &str = "tray-open-settings";
+const EVENT_OPEN_DELETE_HISTORY: &str = "tray-open-delete-history";
 const EVENT_CHECK_FOR_UPDATES: &str = "tray-check-for-updates";
 const EVENT_TOGGLE_DEV_MODE: &str = "app-menu-toggle-dev-mode";
 const EVENT_CHECK_LATEST_BUILD: &str = "app-menu-check-latest-build";
@@ -159,6 +169,7 @@ enum ShellActionEffect {
     PauseTrackingFor(u64),
     PauseTrackingForever,
     EmitMainWindowEvent(&'static str),
+    OpenRecentHistory(recent_history::Preset),
     RequestQuit,
 }
 
@@ -176,6 +187,16 @@ impl ShellAction {
             Self::PauseTrackingFor(60) => &[ShellActionEffect::PauseTrackingFor(60)],
             Self::PauseTrackingFor(_) => &[],
             Self::PauseTrackingForever => &[ShellActionEffect::PauseTrackingForever],
+            Self::OpenDeleteHistory => &[
+                ShellActionEffect::RevealMainWindow,
+                ShellActionEffect::EmitMainWindowEvent(EVENT_OPEN_DELETE_HISTORY),
+            ],
+            Self::OpenRecentHistory(recent_history::Preset::LastTenMinutes) => &[
+                ShellActionEffect::OpenRecentHistory(recent_history::Preset::LastTenMinutes),
+            ],
+            Self::OpenRecentHistory(recent_history::Preset::LastHour) => &[
+                ShellActionEffect::OpenRecentHistory(recent_history::Preset::LastHour),
+            ],
             Self::Settings => &[
                 ShellActionEffect::RevealMainWindow,
                 ShellActionEffect::EmitMainWindowEvent(EVENT_OPEN_SETTINGS),
@@ -249,6 +270,7 @@ trait ShellActionTarget {
     fn pause_tracking_for(&mut self, minutes: u64);
     fn pause_tracking_forever(&mut self);
     fn emit_main_window_event(&mut self, event: &'static str);
+    fn open_recent_history(&mut self, preset: recent_history::Preset);
     fn request_quit(&mut self);
 }
 
@@ -265,6 +287,7 @@ fn dispatch_to_target(action: ShellAction, target: &mut impl ShellActionTarget) 
             ShellActionEffect::PauseTrackingFor(minutes) => target.pause_tracking_for(minutes),
             ShellActionEffect::PauseTrackingForever => target.pause_tracking_forever(),
             ShellActionEffect::EmitMainWindowEvent(event) => target.emit_main_window_event(event),
+            ShellActionEffect::OpenRecentHistory(preset) => target.open_recent_history(preset),
             ShellActionEffect::RequestQuit => target.request_quit(),
         }
     }
@@ -302,6 +325,10 @@ impl ShellActionTarget for TauriShellActionTarget<'_> {
         }
     }
 
+    fn open_recent_history(&mut self, preset: recent_history::Preset) {
+        recent_history::open(self.app, preset);
+    }
+
     fn request_quit(&mut self) {
         crate::quit_confirmation::request_quit(self.app);
     }
@@ -310,6 +337,19 @@ impl ShellActionTarget for TauriShellActionTarget<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_delete_history_only_reveals_the_window_and_opens_confirmation() {
+        let mut target = FakeTarget::default();
+        let id = tray_menu_id::OPEN_DELETE_HISTORY;
+        assert!(ShellAction::from_app_menu_id(id).is_none());
+        assert!(ShellAction::from_tray_menu_id(tray_menu_id::DELETE_HISTORY_SUBMENU).is_none());
+        dispatch_to_target(ShellAction::from_tray_menu_id(id).unwrap(), &mut target);
+        assert_eq!(target.effects, [
+            ShellActionEffect::RevealMainWindow,
+            ShellActionEffect::EmitMainWindowEvent(EVENT_OPEN_DELETE_HISTORY),
+        ]);
+    }
 
     #[test]
     fn only_a_windowless_update_check_falls_back_to_window_recovery() {
@@ -352,6 +392,10 @@ mod tests {
         fn emit_main_window_event(&mut self, event: &'static str) {
             self.effects
                 .push(ShellActionEffect::EmitMainWindowEvent(event));
+        }
+
+        fn open_recent_history(&mut self, preset: recent_history::Preset) {
+            self.effects.push(ShellActionEffect::OpenRecentHistory(preset));
         }
 
         fn request_quit(&mut self) {

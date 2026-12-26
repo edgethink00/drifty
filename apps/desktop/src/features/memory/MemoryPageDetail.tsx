@@ -1,9 +1,11 @@
-import { Fragment, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { MAX_MY_NOTE, type MemoryDocPoint, type MemoryWikiDoc, type MemoryWikiPage } from "../screen-context/memoryWire";
 import type { MemoryCopy } from "./memoryCopy";
 import { pageMarkdown } from "./memoryExport";
 import { citationNumbers, docEvidence, docPoints, docSegments, findEntry, linkedPages, pageEntries, pageIdsByTitle, type WikiLink } from "./memoryWikiModel";
 import { Block, ConfirmPageDelete, Highlight, Icon, LineItem, MoreMenu, PageChip, type MemoryViewShared, type MenuItem } from "./MemoryParts";
+import { RelatedRecords } from "./MemoryRecordLinks";
+import { relatedRecords } from "./memoryRelatedRecords";
 
 /** The footnote open in a document: which sentence it sits in and which memory it shows. */
 export type OpenCite = { readonly key: string; readonly lineId: string; readonly number: number };
@@ -180,7 +182,14 @@ export function PageDetail({ page, pages, links, headingId, openLineId, onToggle
   const [cite, setCite] = useState<OpenCite | null>(null);
   const [showEvidence, setShowEvidence] = useState(false);
   const [noting, setNoting] = useState(false);
+  const documentRef = useRef<HTMLDivElement>(null);
   useEffect(() => { setConfirming(false); setShowOrphans(false); setCite(null); setShowEvidence(false); setNoting(false); }, [page.id]);
+  useLayoutEffect(() => {
+    if (!openLineId) return;
+    const row = documentRef.current?.querySelector(`[data-memory-line="${openLineId}"]`);
+    row?.scrollIntoView?.({ block: "nearest" });
+    row?.querySelector("button")?.focus({ preventScroll: true });
+  }, [openLineId, page.id]);
   const { orphans } = pageEntries(page);
   const { written, pending } = docEvidence(page, pages);
   const titles = useMemo(() => pageIdsByTitle(pages), [pages]);
@@ -188,7 +197,9 @@ export function PageDetail({ page, pages, links, headingId, openLineId, onToggle
   // Pages the document already names in its text are not listed again at its end.
   const named = useMemo(() => new Set(doc ? docPoints(doc).flatMap((point) => docSegments(point.text, titles)
     .flatMap((segment) => segment.kind === "link" && segment.pageId ? [segment.pageId] : [])) : []), [doc, titles]);
-  const linked = linkedPages(page.id, pages, links).filter((item) => !named.has(item.id));
+  const related = useMemo(() => relatedRecords(page, pages), [page, pages]);
+  const relatedIds = new Set(related.map(({ page: item }) => item.id));
+  const linked = linkedPages(page.id, pages, links).filter((item) => !named.has(item.id) && !relatedIds.has(item.id));
   // A memory opened from elsewhere, such as the flow, unfolds the evidence it sits in.
   const evidenceOpen = showEvidence || written.some(({ entry }) => entry.line.id === openLineId);
   const source = (owner: MemoryWikiPage) => owner.id === page.id ? null : owner.title;
@@ -212,7 +223,7 @@ export function PageDetail({ page, pages, links, headingId, openLineId, onToggle
     { label: copy.deletePage, icon: "trash", danger: true, disabled: actions.busy, onSelect: () => setConfirming(true) },
   ];
   return (
-    <div className="work-memory-doc">
+    <div ref={documentRef} className="work-memory-doc">
       <div className="work-memory-titlebar">
         <h2 id={headingId} className="work-memory-title">{page.title}</h2>
         <MoreMenu label={copy.more} items={menu} />
@@ -257,6 +268,7 @@ export function PageDetail({ page, pages, links, headingId, openLineId, onToggle
           </ul>
         </Block>
       ) : null}
+      <RelatedRecords page={page} records={related} shared={shared} />
     </div>
   );
 }

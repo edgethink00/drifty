@@ -222,6 +222,7 @@ export const SPANISH_PART_2 = {
   "dashboard.today.noActivityDetail": "Este desglose se completará cuando se registre actividad de este día.",
   "dashboard.today.category": "Categoría",
   "dashboard.today.categories": "Categorías",
+  "dashboard.today.legendOthers": "Otros {{count}}",
   "dashboard.today.productivity": "Productividad",
   "dashboard.today.projects": "Proyectos",
   "dashboard.today.project": "Proyecto",

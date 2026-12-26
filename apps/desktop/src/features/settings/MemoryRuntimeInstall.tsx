@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
 type Status = { phase: "missing" | "downloading" | "verifying" | "ready" | "failed" | "unsupported"; received: number; total: number };
-export function MemoryRuntimeInstall({ ko, onReady }: { ko: boolean; onReady: () => void }) {
+export function MemoryRuntimeInstall({ ko, onReady, onUnsupported }: { ko: boolean; onReady: () => void; onUnsupported?: () => void }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -12,11 +12,12 @@ export function MemoryRuntimeInstall({ ko, onReady }: { ko: boolean; onReady: ()
       if (!live) return;
       setStatus(next);
       if (next.phase === "ready") onReady();
+      if (next.phase === "unsupported") onUnsupported?.();
     }).catch(() => { if (live) setFailed(true); });
     read();
     const timer = setInterval(read, 1000);
     return () => { live = false; clearInterval(timer); };
-  }, [onReady]);
+  }, [onReady, onUnsupported]);
   const working = busy || status?.phase === "downloading" || status?.phase === "verifying";
   const install = async () => {
     if (working) return;
@@ -31,7 +32,7 @@ export function MemoryRuntimeInstall({ ko, onReady }: { ko: boolean; onReady: ()
     <div className="memory-settings__grow">
       <div className="lbl">{ko ? "기억 엔진" : "Memory engine"}</div>
       <div className="desc" role="status">
-        {status?.phase === "unsupported" ? (ko ? "Apple Silicon과 macOS 14 이상이 필요해요." : "Requires Apple Silicon and macOS 14 or later.")
+        {status?.phase === "unsupported" ? (ko ? "이 Mac에서는 쓸 수 없어요. Apple Silicon과 macOS 14 이상이 필요해요." : "Not available on this Mac. Requires Apple Silicon and macOS 14 or later.")
           : failed || status?.phase === "failed" ? (ko ? "내려받지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요." : "Couldn't install. Check your connection and try again.")
           : status?.phase === "verifying" ? (ko ? "안전하게 설치할 수 있는 파일인지 확인하고 있어요." : "Verifying the download.")
           : downloading ? (ko ? `내려받는 중 · ${percent}%` : `Downloading · ${percent}%`)
@@ -39,8 +40,8 @@ export function MemoryRuntimeInstall({ ko, onReady }: { ko: boolean; onReady: ()
       </div>
       {downloading && <progress aria-label={ko ? "기억 엔진 다운로드" : "Memory engine download"} value={status.received} max={status.total} />}
     </div>
-    <div className="ctrl"><button type="button" className="settings-btn" disabled={working || !status || status.phase === "unsupported"} onClick={() => void install()}>
+    {status?.phase !== "unsupported" && <div className="ctrl"><button type="button" className="settings-btn" disabled={working || !status} onClick={() => void install()}>
       {working ? (ko ? "설치 중…" : "Installing…") : failed || status?.phase === "failed" ? (ko ? "다시 시도" : "Try again") : (ko ? "내려받기" : "Download")}
-    </button></div>
+    </button></div>}
   </div>;
 }

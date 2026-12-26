@@ -1,9 +1,11 @@
 import { useActivityInspection } from "../dashboard/ActivityInspectionContext";
+import { CALENDAR_HISTORY_EDGE_PX } from "../dashboard/calendarHistoryReveal";
 import { isAdditionalDisplayLanguage, supplementalText } from "../localization/supplementalCopy";
 import { memo, useId, useMemo, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { logicalMinuteOfDay, type FlowBlock, type FlowIntervalMinutes } from "@drifty/domain";
 import type { FlowColorMode } from "./FlowChartTypes";
+import { legendBlockMatcher, type FlowLegendInteraction } from "./FlowChartLegend";
 import { clockHourForLogicalHour, formatLocalizedCalendarMinuteLabel, formatLocalizedCompactDurationFromSeconds, formatLocalizedCompactHourLabel } from "../../lib/formatting";
 import { buildCellGroupAriaLabels, formatHourLabel, minuteOfDayForCell } from "./flowChartFormat";
 import type { FlowBlockHoverGroup } from "./flowHoverGroups";
@@ -29,7 +31,7 @@ export type FlowChartOrientation = "hoursAcross" | "hoursDown";
 export type FlowChartRowAside = {
   readonly header?: ReactNode;
   readonly render?: (logicalHour: number, clockHour: number) => ReactNode;
-  readonly overlay?: (phoneCellsByMinute: ReadonlyMap<number, PhoneFlowCell> | undefined) => ReactNode;
+  readonly overlay?: (phoneCellsByMinute: ReadonlyMap<number, PhoneFlowCell> | undefined, historySegmentId: string | undefined, legendHover: FlowLegendInteraction | null) => ReactNode;
   /** A note in the aside column at the current-time line. While nothing is
    *  being recorded the line itself turns dashed. */
   readonly now?: { readonly note: ReactNode; readonly recording: "off" | "unknown" | null };
@@ -46,6 +48,7 @@ type FlowChartGridProps = {
   readonly classifiedResultIds?: ReadonlySet<string>;
   readonly blockByCell: ReadonlyMap<string, FlowBlock>;
   readonly boundaryMinutes: number;
+  readonly legendHover?: FlowLegendInteraction | null;
   readonly colorMode: FlowColorMode;
   readonly currentHourIndex: number | null;
   readonly currentMinuteOffset: number | null;
@@ -56,6 +59,7 @@ type FlowChartGridProps = {
   readonly setFlowGridElement: (element: HTMLDivElement | null) => void;
   readonly onOpenActivity?: (group: FlowBlockHoverGroup, target: HTMLButtonElement) => void;
   readonly inspectedGroup?: FlowBlockHoverGroup | null;
+  readonly historySegmentId?: string;
   /**
    * Dashboard-only cells stay pointer-readable without pretending to open an
    * editor. One focusable image represents each visual group; the remaining
@@ -87,6 +91,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
   classifiedResultIds,
   blockByCell,
   boundaryMinutes,
+  legendHover = null,
   colorMode,
   currentHourIndex,
   currentMinuteOffset,
@@ -96,6 +101,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
   setFlowGridElement,
   onOpenActivity,
   inspectedGroup = null,
+  historySegmentId,
   readOnlyPreview,
   orientation = "hoursAcross",
   rowAside,
@@ -106,6 +112,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
   const hoursDown = orientation === "hoursDown";
   const timeRows = useMemo(() => buildFlowTimeRows(ROW_MINUTES, intervalMinutes), [intervalMinutes]);
   const productivityLevels = useProductivityLevels();
+  const matchesLegend = legendBlockMatcher(legendHover, colorMode, productivityLevels);
   const { effectiveLanguage, t } = useLocalization();
   const rowMinuteOffsets = useMemo(
     () => Array.from({ length: 60 / intervalMinutes }, (_, index) => index * intervalMinutes),
@@ -279,7 +286,10 @@ export const FlowChartGrid = memo(function FlowChartGrid({
     const rows = (
       <>
         {readOnlyPreview ? null : <span id={keyboardHintId} className="sr-only">{t("dashboard.today.flowChartKeyboardHint")}</span>}
-        <div className="flow-chart-grid flow-chart-grid--hours-down" ref={setFlowGridElement} onKeyDown={readOnlyPreview ? undefined : moveCellFocus}>
+        <div className="flow-chart-grid flow-chart-grid--hours-down"
+          data-history-fit={historySegmentId && !scrollScale ? true : undefined}
+          style={historySegmentId && !scrollScale ? { marginBlock: CALENDAR_HISTORY_EDGE_PX } : undefined}
+          ref={setFlowGridElement} onKeyDown={readOnlyPreview ? undefined : moveCellFocus}>
           {timeRows.map((row) => {
             const hour = Math.floor(row.startMinute / 60);
             const clockHour = clockHourForLogicalHour(hour, boundaryMinutes);
@@ -292,7 +302,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
             );
           })}
           <span className="flow-chart-hour-endpoint" aria-hidden="true"><span className="flow-chart-time-label__text">{railLabel(clockHourForLogicalHour(HOURS.length, boundaryMinutes))}</span></span>
-          {rowAside?.overlay?.(phoneCellsByMinute)}
+          {rowAside?.overlay?.(phoneCellsByMinute, historySegmentId, legendHover)}
           {nowMarker}
         </div>
       </>
@@ -310,7 +320,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
           {rowAside ? <span className="flow-chart-row-aside flow-chart-row-aside--head">{rowAside.header}</span> : null}
         </div>
         {scrollScale
-          ? <FlowChartScrollArea scale={scrollScale} label={t("dashboard.today.flowChart", { interval: intervalMinutes })}>{rows}</FlowChartScrollArea>
+          ? <FlowChartScrollArea scale={scrollScale} historyLinked={Boolean(historySegmentId)} label={t("dashboard.today.flowChart", { interval: intervalMinutes })}>{rows}</FlowChartScrollArea>
           : rows}
       </>
     );
@@ -375,6 +385,8 @@ export const FlowChartGrid = memo(function FlowChartGrid({
                   ? { "--flow-project-color": block.projectColor ?? NO_PROJECT_COLOR }
                   : undefined;
                 const cellStyle: CSSProperties | undefined = slice ? { ...projectStyle, gridColumn: `calc(var(--flow-cell-column-start, 2) + ${slice.columnOffset}) / span ${slice.columnSpan}` } : projectStyle;
+                // Unclassified cells keep their gray treatment even in productivity mode.
+                const legendMatch = matchesLegend && (!unclassifiedClass || legendHover?.request.kind === "category") && matchesLegend(block);
                 const sliceData = slice ? { "data-flow-source-minute": slice.sourceMinute, "data-flow-slice-start": slice.startMinute, "data-flow-slice-duration": slice.endMinute - slice.startMinute } : {};
                 const continuation = slice !== undefined && slice.startMinute !== slice.sourceMinute;
                 const previewId = readOnlyPreview?.idsByCell.get(block.minuteOfDay);
@@ -391,6 +403,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
                       aria-hidden={isPreviewAnchor ? undefined : true}
                       data-flow-minute={block.minuteOfDay}
                       data-agent-hover-id={previewId}
+                      data-legend-match={legendMatch}
                       style={cellStyle}
                       {...sliceData}
                     >
@@ -408,6 +421,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
                     tabIndex={!continuation && block.minuteOfDay === tabStopMinute ? 0 : -1}
                     aria-describedby={!readOnlyPreview && !arrowKeysUsed && block.minuteOfDay === tabStopMinute ? keyboardHintId : undefined}
                     data-flow-minute={block.minuteOfDay}
+                    data-legend-match={legendMatch}
                     data-flow-hour={slice?.rowIndex ?? hour}
                     data-flow-offset={slice ? slice.startMinute - slice.rowIndex * ROW_MINUTES : minuteOffset}
                     {...sliceData}

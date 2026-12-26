@@ -169,6 +169,21 @@ describe("AgentsPage", () => {
     expect(screen.getByRole("tooltip").textContent).toContain("Fri 28");
   });
 
+  it("colours the week by repository by default, with no colourless view", () => {
+    mockDays([emptyDay("2026-08-24"), emptyDay("2026-08-25"), emptyDay("2026-08-26"), emptyDay("2026-08-27"), source, emptyDay("2026-08-29"), emptyDay("2026-08-30")]);
+    renderAgentsPage({ todayDay: "2026-08-30" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Week" }));
+    const colors = screen.getByRole("group", { name: "Colour by" });
+    // Repository first and on by default; a colourless "All" view would show the same heights.
+    expect(within(colors).getAllByRole("button").map((button) => button.textContent)).toEqual(["Repository", "Tool"]);
+    expect(within(colors).getByRole("button", { name: "Repository" }).getAttribute("aria-pressed")).toBe("true");
+    const chart = screen.getByRole("region", { name: "Agent work by half hour" });
+    expect(chart.textContent).toContain("app");
+    expect(chart.textContent).toContain("notes");
+    expect(chart.textContent).toContain("Height = agents working on average");
+  });
+
   it("opens a day from its row in the week", () => {
     mockDays([emptyDay("2026-08-24"), emptyDay("2026-08-25"), emptyDay("2026-08-26"), emptyDay("2026-08-27"), source, emptyDay("2026-08-29"), emptyDay("2026-08-30")]);
     const { props } = renderAgentsPage({ todayDay: "2026-08-30" });

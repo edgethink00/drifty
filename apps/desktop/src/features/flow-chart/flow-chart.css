@@ -23,7 +23,9 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: var(--space-2) calc(var(--space-6) * 0.59375);
+  /* The legend's auto margin spreads the row when there is room; this is
+     only the minimum before the controls wrap above the legend. */
+  gap: var(--space-2) 0.75rem;
 }
 
 .flow-chart-head__controls {

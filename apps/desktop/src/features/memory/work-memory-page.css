@@ -801,6 +801,26 @@
 .work-memory-row.is-past .work-memory-row__text { color: var(--text-muted); }
 .work-memory-row__meta { color: var(--text-soft); font-size: var(--text-xs); }
 
+.work-memory-title + .work-memory-block.is-bare { margin-top: var(--space-5); }
+
+.work-memory-record-groups {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-memory-record-groups > li + li {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--glass-border);
+}
+
+.work-memory-record-groups p { margin: var(--space-1) 0 0; }
+.work-memory-record-link > svg { flex-shrink: 0; margin-top: var(--space-1); color: var(--text-soft); }
+.work-memory-record-link .work-memory-row__text,
+.work-memory-record-link .work-memory-row__meta { overflow-wrap: anywhere; }
+
 /* A page of a line or two has no document: its memories are its text, set like a document's summary. */
 .work-memory-block.is-bare:has(> .work-memory-rows.is-body) { margin-top: var(--space-4); }
 .work-memory-rows.is-body .work-memory-row__text { font-size: var(--text-xl); letter-spacing: -0.006em; line-height: 1.7; }

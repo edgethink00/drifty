@@ -1,6 +1,7 @@
 import { useOrderedProjects } from "../settings/categoryCustomizationStore";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { retryTrackerDatabaseRead } from "../../lib/api/trackerErrors";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { SubscribeToDatabaseRead } from "../../lib/api/trackerErrors";
+import { useProjectReadRecovery } from "./useProjectReadRecovery";
 import { normalizeProjectColor } from "../../lib/colorPalette";
 import { subscribeTeamProjectMirrorChanged } from "../../lib/teamProjectMirrorEvents";
 import { PROJECT_RULE_DEFINITIONS_SYNCED_EVENT, type ProjectRuleDefinitionsSyncedDetail } from "../device-sync/projectRuleSyncEvent";
@@ -73,6 +74,7 @@ function scheduledProjectPassFailureCategory(error: unknown): ScheduledProjectPa
 
 export interface UseProjectClassificationArgs {
   readonly tracker: TrackerApi;
+  readonly subscribeToDatabaseRead?: SubscribeToDatabaseRead;
   readonly selectedDayRange: { readonly start: string; readonly end: string } | null;
   readonly startOfDayMinutes: number;
   readonly analysisSetup: AnalysisAiSetupState;
@@ -111,6 +113,8 @@ export interface UseProjectClassificationResult {
   readonly insightAssignments: ProjectAssignmentRecord[];
   /** Fixed-window AI assignments across the whole Trends insight window. */
   readonly insightWindowAssignments: ProjectWindowAssignmentRecord[];
+  /** "start:end" of the insight window the assignments above belong to; null before any read. */
+  readonly insightAssignmentsRangeKey: string | null;
   readonly projectColorBySegment: Map<string, string>;
   readonly projectLegend: ProjectLegendEntry[];
   readonly projectModeAvailable: boolean;
@@ -164,6 +168,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
   const currentScope = useRef(args.requestScopeKey);
   currentScope.current = args.requestScopeKey;
   const now = args.now ?? (() => new Date().toISOString());
+  const readProject = useProjectReadRecovery(tracker, args.requestScopeKey, args.analysisOwnerId, args.subscribeToDatabaseRead);
 
   const selectedDayRangeStart = selectedDayRange?.start ?? null;
   const selectedDayRangeEnd = selectedDayRange?.end ?? null;
@@ -186,6 +191,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
   const [windowAssignments, setWindowAssignments] = useState<ProjectWindowAssignmentRecord[]>([]);
   const [insightAssignments, setInsightAssignments] = useState<ProjectAssignmentRecord[]>([]);
   const [insightWindowAssignments, setInsightWindowAssignments] = useState<ProjectWindowAssignmentRecord[]>([]);
+  const [insightAssignmentsRangeKey, setInsightAssignmentsRangeKey] = useState<string | null>(null);
   const [passRuns, setPassRuns] = useState<ProjectPassRun[]>([]);
   const [lastSuccessfulPassAtMs, setLastSuccessfulPassAtMs] = useState<number | null>(null);
   const [aiReviewEvents, setAiReviewEvents] = useState<AiReviewEvent[]>([]);
@@ -193,6 +199,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
   const [progress, setProgress] = useState<{ readonly done: number; readonly total: number } | null>(null);
   const [lastRunSummary, setLastRunSummary] = useState<ProjectPassSummary | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
+  const projectsRequestRef = useRef(0);
   const assignmentsRequestRef = useRef(0);
   const reviewEventsRequestRef = useRef(0);
   const insightAssignmentsRequestRef = useRef(0);
@@ -209,36 +216,62 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-      assignmentsRequestRef.current += 1;
-      reviewEventsRequestRef.current += 1;
-      insightAssignmentsRequestRef.current += 1;
+      projectsRequestRef.current += 1;
     };
   }, []);
 
+  useLayoutEffect(() => () => {
+    assignmentsRequestRef.current += 1;
+    reviewEventsRequestRef.current += 1;
+  }, [selectedDayRangeStart, selectedDayRangeEnd]);
+  useLayoutEffect(() => () => {
+    insightAssignmentsRequestRef.current += 1;
+  }, [insightRangeStart, insightRangeEnd]);
+
   const loadProjects = useCallback(async () => {
+    const requestId = ++projectsRequestRef.current;
     setProjectsLoading(true);
-    try {
+    await readProject("projects", async () => (await tracker.getProjects?.()) ?? [], (nextProjects) => {
       // Legacy vivid colors resolve to their palette slot here, so every consumer
       // (rows, legends, charts) sees one palette without a data migration.
-      setProjects(((await tracker.getProjects?.()) ?? []).map((project) => ({ ...project, color: normalizeProjectColor(project.color) })));
-    } catch {
-      setProjects([]);
-    } finally {
-      setProjectsLoading(false);
-    }
-  }, [tracker]);
+      setProjects(nextProjects.map((project) => ({ ...project, color: normalizeProjectColor(project.color) })));
+    }, () => setProjects([]));
+    if (projectsRequestRef.current === requestId) setProjectsLoading(false);
+  }, [tracker, readProject]);
 
-  const loadTeamProjectCount = useCallback(async () => {
-    try {
-      const teamProjects = (await tracker.getTeamProjects?.()) ?? [];
-      if (!isMountedRef.current) return;
-      setActiveTeamProjectCount(teamProjects.filter((project) => project.status === "active").length);
-    } catch {
-      // Keep the last known count: a transient read failure must not stop analysis.
-    }
-  }, [tracker]);
+  const loadTeamProjectCount = useCallback(() => readProject(
+    "team",
+    async () => (await tracker.getTeamProjects?.()) ?? [],
+    teamProjects => setActiveTeamProjectCount(teamProjects.filter(project => project.status === "active").length),
+    () => { /* Keep the last known count so a transient failure does not stop analysis. */ },
+  ), [tracker, readProject]);
 
-  const loadAssignments = useCallback(async (retryUnavailable = false) => {
+  const readAssignments = useCallback(async (
+    scope: "day" | "insight",
+    range: { start: string; end: string },
+    isCurrent: () => boolean,
+    apply: (segments: ProjectAssignmentRecord[], windows: ProjectWindowAssignmentRecord[]) => void,
+  ) => {
+    let segments: ProjectAssignmentRecord[] | undefined;
+    let windows: ProjectWindowAssignmentRecord[] | undefined;
+    const publish = () => {
+      if (segments && windows) apply(segments, windows);
+    };
+    const clear = () => apply([], []);
+    // Keep the pair on one range, but retry only the missing half.
+    await Promise.all([
+      readProject(`${scope}-segments`, async () => (await tracker.getProjectAssignments?.(range)) ?? [], value => {
+        segments = value;
+        publish();
+      }, clear, isCurrent),
+      readProject(`${scope}-windows`, () => tracker.getProjectWindowAssignments(range), value => {
+        windows = value;
+        publish();
+      }, clear, isCurrent),
+    ]);
+  }, [tracker, readProject]);
+
+  const loadAssignments = useCallback(async () => {
     const requestId = ++assignmentsRequestRef.current;
     const isCurrentRequest = () => (
       isMountedRef.current && assignmentsRequestRef.current === requestId
@@ -252,30 +285,15 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
       return;
     }
 
-    try {
-      const range = { start: selectedDayRangeStart, end: selectedDayRangeEnd };
-      const read = () => Promise.all([
-        tracker.getProjectAssignments?.(range),
-        tracker.getProjectWindowAssignments(range),
-      ]);
-      const [nextAssignments, nextWindowAssignments] = await (
-        retryUnavailable ? retryTrackerDatabaseRead(read, isCurrentRequest) : read()
-      );
-      if (isCurrentRequest()) {
-        setAssignments(nextAssignments ?? []);
-        setWindowAssignments(nextWindowAssignments ?? []);
-      }
-    } catch {
-      if (isCurrentRequest()) {
-        setAssignments([]);
-        setWindowAssignments([]);
-      }
-    }
-  }, [tracker, selectedDayRangeStart, selectedDayRangeEnd]);
+    await readAssignments("day", { start: selectedDayRangeStart, end: selectedDayRangeEnd }, isCurrentRequest, (segments, windows) => {
+      setAssignments(segments);
+      setWindowAssignments(windows);
+    });
+  }, [readAssignments, selectedDayRangeStart, selectedDayRangeEnd]);
 
   // Keyed on primitive range bounds so an inline range object from the caller
   // neither re-fires every render nor validates an older request.
-  const loadInsightAssignments = useCallback(async (retryUnavailable = false) => {
+  const loadInsightAssignments = useCallback(async () => {
     const requestId = ++insightAssignmentsRequestRef.current;
     const isCurrentRequest = () => (
       isMountedRef.current && insightAssignmentsRequestRef.current === requestId
@@ -285,38 +303,22 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
       if (isCurrentRequest()) {
         setInsightAssignments([]);
         setInsightWindowAssignments([]);
+        setInsightAssignmentsRangeKey(null);
       }
       return;
     }
 
-    try {
-      const range = { start: insightRangeStart, end: insightRangeEnd };
-      const read = () => Promise.all([
-        tracker.getProjectAssignments?.(range),
-        tracker.getProjectWindowAssignments(range),
-      ]);
-      const [nextAssignments, nextWindowAssignments] = await (
-        retryUnavailable ? retryTrackerDatabaseRead(read, isCurrentRequest) : read()
-      );
-      if (isCurrentRequest()) {
-        setInsightAssignments(nextAssignments ?? []);
-        setInsightWindowAssignments(nextWindowAssignments ?? []);
-      }
-    } catch {
-      if (isCurrentRequest()) {
-        setInsightAssignments([]);
-        setInsightWindowAssignments([]);
-      }
-    }
-  }, [tracker, insightRangeStart, insightRangeEnd]);
+    await readAssignments("insight", { start: insightRangeStart, end: insightRangeEnd }, isCurrentRequest, (segments, windows) => {
+      setInsightAssignments(segments);
+      setInsightWindowAssignments(windows);
+      setInsightAssignmentsRangeKey(insightRangeStart + ":" + insightRangeEnd);
+    });
+  }, [readAssignments, insightRangeStart, insightRangeEnd]);
 
-  const loadPassRuns = useCallback(async () => {
-    try {
-      setPassRuns((await tracker.getProjectPassRuns?.({ start: last7DaysRange(now()).start, end: now() })) ?? []);
-    } catch {
-      setPassRuns([]);
-    }
-  }, [tracker]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadPassRuns = useCallback(() => {
+    const range = last7DaysRange(now());
+    return readProject("runs", async () => (await tracker.getProjectPassRuns?.(range)) ?? [], setPassRuns, () => setPassRuns([]));
+  }, [tracker, readProject]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadReviewEvents = useCallback(async () => {
     const requestId = ++reviewEventsRequestRef.current;
@@ -329,16 +331,9 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
       return;
     }
 
-    try {
-      const nextReviewEvents = await tracker.getAiReviewEvents?.({
-        start: selectedDayRangeStart,
-        end: selectedDayRangeEnd,
-      });
-      if (isCurrentRequest()) setAiReviewEvents(nextReviewEvents ?? []);
-    } catch {
-      if (isCurrentRequest()) setAiReviewEvents([]);
-    }
-  }, [tracker, selectedDayRangeStart, selectedDayRangeEnd]);
+    const range = { start: selectedDayRangeStart, end: selectedDayRangeEnd };
+    await readProject("review", async () => (await tracker.getAiReviewEvents?.(range)) ?? [], setAiReviewEvents, () => setAiReviewEvents([]), isCurrentRequest);
+  }, [tracker, readProject, selectedDayRangeStart, selectedDayRangeEnd]);
 
   const revertReviewEvent = useCallback(
     async (id: number) => {
@@ -376,12 +371,12 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
   }, [loadProjects, loadAssignments, loadInsightAssignments]);
 
   useEffect(() => {
-    void loadAssignments(true);
+    void loadAssignments();
     void loadReviewEvents();
   }, [loadAssignments, loadReviewEvents]);
 
   useEffect(() => {
-    void loadInsightAssignments(true);
+    void loadInsightAssignments();
   }, [loadInsightAssignments]);
 
   const displayProjects = useOrderedProjects(projects);
@@ -617,6 +612,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
     windowAssignments,
     insightAssignments,
     insightWindowAssignments,
+    insightAssignmentsRangeKey,
     projectColorBySegment: projectColorBySegmentMap,
     projectLegend,
     projectModeAvailable,

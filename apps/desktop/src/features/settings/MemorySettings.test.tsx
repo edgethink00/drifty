@@ -7,6 +7,8 @@ import { MEMORY_MAY_BE_ON_STORAGE_KEY } from "../memory/memoryBeta";
 import { useMemoryMarkdownExport } from "../memory/memoryExport";
 import { MemorySettings } from "./MemorySettings";
 
+const native = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", async (original) => ({ ...await original<typeof import("@tauri-apps/api/core")>(), invoke: native.invoke }));
 const lease = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 type Options = { recording?: boolean; allowedApps?: string[]; general?: boolean; memoryApps?: string[]; sites?: string[]; enabled?: boolean; keys?: { anthropic: boolean; cloud: boolean }; supported?: boolean; engine?: Record<string, unknown>; hours?: number };
 function setup({ recording = true, allowedApps = ["slack"], general = false, memoryApps = [], sites = [], enabled = false, keys = { anthropic: true, cloud: false }, supported = true, engine = {}, hours = 24 }: Options = {},
@@ -43,7 +45,10 @@ function setup({ recording = true, allowedApps = ["slack"], general = false, mem
 const memorySwitch = () => screen.findByRole("switch", { name: "Remember what I see while working" });
 const configured = (invoke: ReturnType<typeof setup>["invoke"]) => invoke.mock.calls.filter(([name]) => name === "memory_configure").map(([, args]) => args);
 const lastConfigured = (invoke: ReturnType<typeof setup>["invoke"]) => { const all = configured(invoke); return all[all.length - 1]; };
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => {
+  window.localStorage.clear();
+  native.invoke.mockReset().mockResolvedValue({ phase: "missing", received: 0, total: 100 });
+});
 afterEach(cleanup);
 
 describe("Settings › Automatic memory", () => {
@@ -53,8 +58,7 @@ describe("Settings › Automatic memory", () => {
     await waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false));
     expect(invoke).toHaveBeenCalledWith("memory_get_status", { includeCredentials: true, leaseId: lease });
     expect(screen.queryByRole("checkbox")).toBeNull();
-    // Every app and site is read; there is no app or site list to keep.
-    expect(screen.getByText(/Reads the visible window of every app and site every 30 seconds/)).toBeTruthy();
+    expect(screen.getByText(/Excluded apps and sites are skipped/)).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.click(toggle);
     await waitFor(async () => expect((await memorySwitch()).getAttribute("aria-checked")).toBe("true"));
@@ -87,7 +91,7 @@ describe("Settings › Automatic memory", () => {
     expect(screen.queryByLabelText("AI processing")).toBeNull();
     expect(screen.getByText("Your connected Anthropic account is charged. Trials and Pro need no key.")).toBeTruthy();
     // What leaves the computer names the screen image, both routes and the on-device search index; no embedding provider.
-    fireEvent.click(screen.getByRole("button", { name: "What is sent" }));
+    fireEvent.click(screen.getByRole("button", { name: "What memory reads and sends" }));
     expect(screen.getByText(/Screen text and one image of that screen go to Anthropic's Claude Haiku/)).toBeTruthy();
     expect(screen.getByText(/Drifty Cloud routes it through Drifty, which keeps only usage/)).toBeTruthy();
     expect(screen.getByText(/search index is built on this Mac/)).toBeTruthy();
@@ -132,12 +136,31 @@ describe("Settings › Automatic memory", () => {
     await screen.findByText("Memory engine");
     expect(((await memorySwitch()) as HTMLButtonElement).disabled).toBe(true);
   });
-  it("names what is never read and links to the exclusion list", async () => {
+  it("asks for no setup on a Mac that cannot run the memory engine", async () => {
+    native.invoke.mockResolvedValue({ phase: "unsupported", received: 0, total: 0 });
+    setup({ supported: false, recording: false, keys: { anthropic: false, cloud: false } });
+    await screen.findByText(/Not available on this Mac/);
+    await waitFor(() => expect(screen.queryByText("Needed to turn on")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    expect(((await memorySwitch()) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    setup({ supported: false, keys: { anthropic: true, cloud: true } });
+    await screen.findByText(/Not available on this Mac/);
+    await waitFor(() => expect(screen.queryByLabelText("AI processing")).toBeNull());
+  });
+  it("links to the exclusion list before enabling memory and folds the reading details", async () => {
     const openExclusions = vi.fn();
-    setup({ enabled: true }, { onOpenExclusions: openExclusions });
-    expect(await screen.findByText(/private windows, password managers, Keychain and System Settings are never read/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Manage exclusions" }));
-    expect(openExclusions).toHaveBeenCalled();
+    setup({}, { onOpenExclusions: openExclusions });
+    const toggle = await memorySwitch();
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(document.getElementById(toggle.getAttribute("aria-describedby")!)?.textContent).toContain("Excluded apps and sites");
+    fireEvent.click(screen.getByRole("button", { name: "View exclusions" }));
+    expect(openExclusions).toHaveBeenCalledOnce();
+    const details = await screen.findByRole("button", { name: "What memory reads and sends" });
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(/every 30 seconds/)).toBeNull();
+    fireEvent.click(details);
+    expect(screen.getByText(/every 30 seconds.*private windows, password managers, Keychain Access and System Settings/)).toBeTruthy();
   });
   it("passes work sites saved by an earlier version back unchanged", async () => {
     const { invoke } = setup({ enabled: true, sites: ["github.com"] });
