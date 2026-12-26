@@ -26,6 +26,8 @@ type PrivacySettingsSectionProps = {
   readonly screenContextClient?: ScreenContextClient;
   /** Names of the user's other synced computers, for the export's device column. */
   readonly deviceLabelById?: ReadonlyMap<string, string>;
+  /** The daily briefing beta can be used here, so what it sends is listed with the other AI requests. */
+  readonly briefingShown?: boolean;
 };
 
 /** Everyday privacy controls stay visible; sharing explanations and the analytics
@@ -37,6 +39,7 @@ export function PrivacySettingsSection({
   deviceSyncEnabled = false,
   screenContextClient,
   deviceLabelById,
+  briefingShown = false,
 }: PrivacySettingsSectionProps = {}) {
   const { t } = useLocalization();
   const [deletionResult, setDeletionResult] = useState<DeleteHistoryRangeResult | null>(null);
@@ -93,7 +96,7 @@ export function PrivacySettingsSection({
       <DriftySharingRows />
       {deletionResult ? <HistoryDeletionNotice result={deletionResult} onDismiss={() => setDeletionResult(null)} /> : null}
       <ModalPresence>
-        {aiDetailsOpen ? <AiPrivacyDetailsModal onClose={() => setAiDetailsOpen(false)} /> : null}
+        {aiDetailsOpen ? <AiPrivacyDetailsModal briefingShown={briefingShown} onClose={() => setAiDetailsOpen(false)} /> : null}
       </ModalPresence>
       <ModalPresence>
         {exportModalOpen ? <ExportRecordsModal deviceLabelById={deviceLabelById} onClose={() => setExportModalOpen(false)} /> : null}

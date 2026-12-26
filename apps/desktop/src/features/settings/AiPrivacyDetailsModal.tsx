@@ -12,7 +12,7 @@ import "./AiPrivacyDetailsModal.css";
  * settings page stays short; the policy page on drifty.so cannot show this, because the
  * example follows the switches set on this device.
  */
-export function AiPrivacyDetailsModal({ onClose }: { readonly onClose: () => void }) {
+export function AiPrivacyDetailsModal({ briefingShown = false, onClose }: { readonly briefingShown?: boolean; readonly onClose: () => void }) {
   const { t } = useLocalization();
   useModalDismiss(onClose);
   const overlayDismiss = useOverlayDismiss(onClose);
@@ -35,7 +35,7 @@ export function AiPrivacyDetailsModal({ onClose }: { readonly onClose: () => voi
           </div>
         </div>
         <div className="ai-privacy-modal__body">
-          <AiPrivacyDetails />
+          <AiPrivacyDetails briefingShown={briefingShown} />
         </div>
         <div className="modal-foot">
           <button type="button" className="modal-btn modal-btn--primary" onClick={onClose}>

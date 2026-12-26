@@ -291,6 +291,16 @@ describe("PrivacySettingsSection", () => {
       expect(within(glossary).getByText(/terminal commands/i)).toBeTruthy();
     });
 
+    it("lists what the daily briefing sends only where the briefing can be used", () => {
+      const { rerender } = render(<LocalizationTestProvider language="en"><PrivacySettingsSection /></LocalizationTestProvider>);
+      expect(within(openAiDetails()).queryByText("Daily briefing (beta)")).toBeNull();
+      rerender(<LocalizationTestProvider language="en"><PrivacySettingsSection briefingShown /></LocalizationTestProvider>);
+      const entry = within(screen.getByRole("dialog", { name: "See what is sent in detail" })).getByText("Daily briefing (beta)").nextElementSibling;
+      expect(entry?.textContent).toContain("your own Codex or Claude Code account, or Anthropic through Drifty Cloud");
+      expect(entry?.textContent).toContain("conversations from the last three days");
+      expect(entry?.textContent).toContain("With Drifty Cloud, conversations are not read");
+    });
+
     it("opens the details in a dialog that closes with Escape and returns focus to its row", async () => {
       render(<PrivacySettingsSection />);
       const open = within(openAiGroup()).getByRole("button", { name: "Open" });

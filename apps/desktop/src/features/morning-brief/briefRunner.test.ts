@@ -2,7 +2,7 @@ import type { ActivitySegment } from "@drifty/domain";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatClient } from "../chat/chatClient";
 import { BriefCloudError } from "./briefCloudClient";
-import { BriefRunError, generateMorningBrief } from "./briefRunner";
+import { BriefRunError, briefDaysMissingRecords, generateMorningBrief } from "./briefRunner";
 import type { AgentThreadsResult, BriefProgress } from "./briefTypes";
 
 const THREADS: AgentThreadsResult = {
@@ -196,5 +196,30 @@ describe("morning brief run steps", () => {
     await expect(generateMorningBrief({ ...input, provider: "cloud" }, {
       client: client(vi.fn()), getTimeline: async () => [notes], readThreads: async () => THREADS, makeWithCloud,
     })).rejects.toMatchObject({ code: "credits" });
+  });
+
+  it("finds the lists whose records were deleted, and keeps the rest", async () => {
+    const send = vi.fn<ChatClient["send"]>(async (_, line) => {
+      line(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "{\"done\": [], \"next\": []}" } }));
+      line("{\"type\":\"turn.completed\"}");
+      return { code: 0, cancelled: false, stderrTail: "" };
+    });
+    const seconds: Record<string, number> = { "2026-12-01": 5400, "2026-11-30": 4000, "2026-11-28": 7200 };
+    const getTimeline = async (range: { start: string; end: string }): Promise<ActivitySegment[]> => {
+      const day = range.start.slice(0, 10);
+      return seconds[day] ? [{ id: day, startedAt: day + "T10:00:00", endedAt: day + "T12:00:00", durationSeconds: seconds[day], appName: "Notes", windowTitle: "Interview notes" } as ActivitySegment] : [];
+    };
+    const made = (today: string) => generateMorningBrief({ ...input, today }, { client: client(send), getTimeline, readThreads: async () => THREADS });
+    const days = [await made("2026-12-02"), await made("2026-11-29")];
+    expect(days[0].recordedSeconds).toEqual([5400, 4000, 0]);
+    expect(await briefDaysMissingRecords(days, getTimeline)).toEqual([]);
+    // More records, or a few seconds settling, is not a deletion; a day that cannot be read says nothing.
+    seconds["2026-12-01"] = 5380;
+    seconds["2026-11-30"] = 9000;
+    expect(await briefDaysMissingRecords(days, getTimeline)).toEqual([]);
+    expect(await briefDaysMissingRecords(days, async () => { throw new Error("busy"); })).toEqual([]);
+    // The day before the one read counts too: its time is in the list.
+    seconds["2026-11-30"] = 3000;
+    expect(await briefDaysMissingRecords(days, getTimeline)).toEqual(["2026-12-02"]);
   });
 });

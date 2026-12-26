@@ -99,6 +99,32 @@ export async function pickSourceDay(
   return dayBefore ?? { sourceDay: shiftIsoDate(day, -1), segments: [] };
 }
 
+const recordedSeconds = (segments: readonly ActivitySegment[]): number => Math.round(recordedMinutes(segments) * 60);
+
+/** Records shift by a few seconds as they settle; less than this gone is not a deletion. */
+const SETTLING_SECONDS = 30;
+
+/**
+ * The mornings whose list still describes records that are no longer there: deleted in Settings,
+ * History, the Calendar or the menu bar, or from another synced computer. A day that cannot be
+ * read says nothing, so its lists stay until it can.
+ */
+export async function briefDaysMissingRecords(days: readonly BriefDay[], getTimeline: BriefRunDeps["getTimeline"]): Promise<readonly string[]> {
+  const reads = new Map<string, Promise<number | null>>();
+  const secondsOn = (day: string, startOfDayMinutes: number) => {
+    const key = day + "|" + startOfDayMinutes;
+    const read = reads.get(key) ?? getTimeline(getLogicalDayRange(day, day, startOfDayMinutes)).then(recordedSeconds).catch(() => null);
+    reads.set(key, read);
+    return read;
+  };
+  const checked = await Promise.all(days.map(async (brief) => {
+    const before = brief.recordedSeconds ?? [];
+    const now = await Promise.all(before.map((_, back) => secondsOn(shiftIsoDate(brief.sourceDay, -back), brief.dayStartMinutes ?? 0)));
+    return now.some((seconds, back) => seconds !== null && seconds < (before[back] ?? 0) - SETTLING_SECONDS) ? brief.day : null;
+  }));
+  return checked.filter((day): day is string => day !== null);
+}
+
 /** What Drifty recorded on the day a morning reads, before any model runs. */
 export function briefRecordFrom(sourceDay: string, segments: readonly ActivitySegment[], startOfDayMinutes: number): BriefRecord {
   return {
@@ -157,6 +183,7 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
     hasActivity: activity.text.length > 0,
     dayRuns: record.dayRuns,
     dayStartMinutes: input.startOfDayMinutes,
+    recordedSeconds: [segments, dayBefore, twoDaysBefore].map(recordedSeconds),
     failedHosts,
     feedback: {},
     seenAt: null,

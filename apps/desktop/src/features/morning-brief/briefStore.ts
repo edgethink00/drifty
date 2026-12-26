@@ -53,6 +53,10 @@ export function withBriefDay(state: BriefState, brief: BriefDay): BriefState {
   return { ...state, days: [brief, ...others].sort((a, b) => b.day.localeCompare(a.day)).slice(0, KEPT_DAYS) };
 }
 
+export function withoutBriefDays(state: BriefState, days: readonly string[]): BriefState {
+  return { ...state, days: state.days.filter((entry) => !days.includes(entry.day)) };
+}
+
 /**
  * Today's standup made again: it keeps when it was first seen and the person's marks on work
  * that comes back under the same title; positions move, so marks follow the titles.

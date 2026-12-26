@@ -8463,7 +8463,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     () => ({ includeAiClassifications: showAiClassificationImpact, includeBuiltInHeuristics: allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, categoryProductivity, deletedCategories }),
     [categoryProductivity, deletedCategories, allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, showAiClassificationImpact],
   );
-  const morningBrief = useMorningBrief({ startOfDayMinutes, language: localization.effectiveLanguage, classificationProvider: localAiSetup.provider, allowed: isMorningBriefBetaActive });
+  const morningBrief = useMorningBrief({ startOfDayMinutes, language: localization.effectiveLanguage, classificationProvider: localAiSetup.provider, allowed: isMorningBriefBetaActive, historyRevision: compactHistoryCacheRevision });
   const achievements = useAchievements({
     enabled: hasLoadedOnce && !shouldBlockLocalTrackerAccess && !preparingFirstDay,
     todayDay,
@@ -13554,6 +13554,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     screenContextClient={screenContextClient}
                     deviceSyncEnabled={deviceSyncActive}
                     deviceLabelById={remoteDeviceLabelById}
+                    briefingShown={morningBrief.allowed}
                     onHistoryDeleted={handleHistoryRangeDeleted}
                     onImportedRecordsChanged={() => {
                       clearLocalActivityCaches();

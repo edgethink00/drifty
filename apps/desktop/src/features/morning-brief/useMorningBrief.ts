@@ -14,10 +14,10 @@ import { DISPLAY_LANGUAGES, type DisplayLanguage } from "../localization/languag
 import { readRecentAgentThreads } from "./agentThreadsClient";
 import { previewBriefDay, reviewBriefRecord } from "./briefFixture";
 import { useBriefReviewValue } from "./briefReview";
-import { BriefRunError, generateMorningBrief, readBriefRecord, type BriefErrorCode } from "./briefRunner";
+import { BriefRunError, briefDaysMissingRecords, generateMorningBrief, readBriefRecord, type BriefErrorCode, type BriefRunDeps } from "./briefRunner";
 import {
   BRIEF_KEPT_DAYS, MAX_AUTOMATIC_ATTEMPTS, attemptsOn, briefForDay, loadBriefState, saveBriefState,
-  withAttempt, withBriefDay, withFeedback, withRemade, withSeen,
+  withAttempt, withBriefDay, withFeedback, withRemade, withSeen, withoutBriefDays,
 } from "./briefStore";
 import type { BriefDay, BriefFeedback, BriefProgress, BriefProvider, BriefRecord, BriefState } from "./briefTypes";
 
@@ -25,6 +25,8 @@ import type { BriefDay, BriefFeedback, BriefProgress, BriefProvider, BriefRecord
 export const CHAT_CONNECTION_KEY = "drifty.chat.connection";
 const STATUS_RECHECK_MS = 10 * 60_000;
 const TICK_MS = 30 * 60_000;
+/** A deletion refreshes the records a moment after it: check the lists once they settle. */
+const RECORDS_SETTLE_MS = 1_000;
 
 type CountBucket = (typeof COUNT_BUCKETS)[number];
 
@@ -213,10 +215,12 @@ type Options = {
    * CLI nor makes or opens anything; a dev-server review preview shows regardless.
    */
   readonly allowed?: boolean;
+  /** Grows whenever this computer's records may have changed, a deletion included. */
+  readonly historyRevision?: number;
   readonly client?: ChatClient;
 };
 
-export function useMorningBrief({ startOfDayMinutes, language, classificationProvider, allowed: betaOn = true, client: injectedClient }: Options): MorningBriefController {
+export function useMorningBrief({ startOfDayMinutes, language, classificationProvider, allowed: betaOn = true, historyRevision = 0, client: injectedClient }: Options): MorningBriefController {
   const preview = useMemo(previewMode, []);
   const allowed = betaOn || preview !== null;
   const client = useMemo(() => injectedClient ?? createChatClient(), [injectedClient]);
@@ -315,6 +319,25 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
       return next;
     });
   }, [preview]);
+
+  // Deleting records takes the lists made from them too. A run in progress is checked once it ends.
+  const keptDays = useRef(state.days);
+  keptDays.current = state.days;
+  useEffect(() => {
+    if (preview || runningDay !== null) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      if (keptDays.current.length === 0) return;
+      const getTimeline: BriefRunDeps["getTimeline"] = (range) => trackerClient.getTimeline(range);
+      void briefDaysMissingRecords(keptDays.current, getTimeline).then((gone) => {
+        if (!live || gone.length === 0) return;
+        update((current) => withoutBriefDays(current, gone));
+        for (const day of gone) recordReads.current.delete(day);
+        setRecords((current) => Object.fromEntries(Object.entries(current).filter(([day]) => !gone.includes(day))));
+      });
+    }, RECORDS_SETTLE_MS);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [historyRevision, preview, runningDay, update]);
 
   const refresh = useCallback(() => {
     setToday(logicalTodayIsoDate(startOfDayMinutes));

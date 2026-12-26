@@ -326,7 +326,7 @@ export function AiDataSendingRows({ onOpenDetails }: { readonly onOpenDetails: (
  * so the settings page opens it in a dialog instead of lengthening itself. It reads the
  * live settings, so the example reflects the switches the user has set.
  */
-export function AiPrivacyDetails() {
+export function AiPrivacyDetails({ briefingShown = false }: { readonly briefingShown?: boolean } = {}) {
   const { t } = useLocalization();
   const { requiredFields, optionalFields } = useAiPrivacyReviewModel();
   const enhancedContextOn = enhancedContextCanReachProvider();
@@ -458,6 +458,14 @@ export function AiPrivacyDetails() {
             <dt>{t("settings.aiPrivacy.chat")}</dt>
             <dd>{t("settings.aiPrivacy.chatReceipt")}</dd>
           </div>
+          {/* The briefing also sends agent conversations, which nothing above does. It is
+              listed only where the briefing itself can be used (Dev-mode beta). */}
+          {briefingShown ? (
+            <div className="ai-privacy-review__glossary-item">
+              <dt>{t("settings.aiPrivacy.briefing")}</dt>
+              <dd>{t("settings.aiPrivacy.briefingReceipt")}</dd>
+            </div>
+          ) : null}
         </dl>
       </section>
 

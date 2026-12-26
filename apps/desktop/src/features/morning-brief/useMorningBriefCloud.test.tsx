@@ -16,6 +16,7 @@ vi.mock("../../lib/api/trackerClient", () => ({
 }));
 
 import { MORNING_BRIEF_STORAGE_KEY } from "./briefStore";
+import { trackerClient } from "../../lib/api/trackerClient";
 import { useMorningBrief } from "./useMorningBrief";
 
 function noCliClient(): ChatClient {
@@ -58,5 +59,18 @@ describe("morning brief on Drifty Cloud", () => {
     await waitFor(() => expect(cloud.make).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(result.current.brief?.provider).toBe("cloud"));
     expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it("drops a kept morning when the records behind it are deleted", async () => {
+    cloud.status.mockResolvedValue({ kind: "sign_in_required", message: null });
+    const morning = (day: string, sourceDay: string, recordedSeconds: number[]) => ({ day, sourceDay, generatedAt: day + "T07:00:00Z", provider: "codex", status: "ready", items: [], done: [{ title: "Interview notes", refs: [] }], threadCount: 0, hasActivity: true, dayStartMinutes: 240, recordedSeconds, failedHosts: [], feedback: {}, seenAt: null });
+    localStorage.setItem(MORNING_BRIEF_STORAGE_KEY, JSON.stringify({ consent: "off", introShownOn: "2026-12-01", days: [morning("2026-12-11", "2026-12-10", [5400]), morning("2026-12-08", "2026-12-07", [5400])] }));
+    const client = noCliClient();
+    const { result, rerender } = renderHook(({ historyRevision }) => useMorningBrief({ startOfDayMinutes: 240, language: "en", allowed: true, client, historyRevision }), { initialProps: { historyRevision: 0 } });
+    expect(result.current.state.days).toHaveLength(2);
+    vi.mocked(trackerClient.getTimeline).mockImplementation(async (range) => ("start" in range && range.start.startsWith("2026-12-10") ? [] : [{ durationSeconds: 5400 }]) as never);
+    rerender({ historyRevision: 1 });
+    await waitFor(() => expect(result.current.state.days.map((entry) => entry.day)).toEqual(["2026-12-08"]), { timeout: 4000 });
+    expect(localStorage.getItem(MORNING_BRIEF_STORAGE_KEY)).not.toContain("2026-12-11");
   });
 });

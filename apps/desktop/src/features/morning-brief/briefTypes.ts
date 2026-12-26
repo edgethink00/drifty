@@ -168,6 +168,11 @@ export type BriefDay = {
   readonly dayRuns?: readonly BriefDayRun[];
   /** The person's start of day when the list was made (minutes after midnight), so the day is drawn ending there. */
   readonly dayStartMinutes?: number;
+  /**
+   * Seconds recorded on the source day and the two days before it when the list was made. When
+   * records behind it are deleted these fall, and the list goes with them (briefDaysMissingRecords).
+   */
+  readonly recordedSeconds?: readonly number[];
   /** SSH hosts whose threads could not be read. */
   readonly failedHosts: readonly string[];
   readonly feedback: Readonly<Record<string, BriefFeedback>>;
