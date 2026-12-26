@@ -31,15 +31,16 @@ export function buildFriendLinkUrl(code: string): string {
 }
 
 /**
- * Layouts of the whole Friends tab under review (2026-12-11; preview
- * `&layout=…`, see FriendsLayouts): current is today's page.
+ * The app shows desk, the tab cut to what it needs (see FriendsLayouts). The
+ * earlier page, current, stays reachable in the browser preview
+ * (`&layout=current`) for the before/after review and goes once that is settled.
  */
-export const FRIENDS_LAYOUTS = ["current", "desk"] as const;
+export const FRIENDS_LAYOUTS = ["desk", "current"] as const;
 export type FriendsLayout = (typeof FRIENDS_LAYOUTS)[number];
 
 export function readFriendsLayout(search: string = typeof window === "undefined" ? "" : window.location.search): FriendsLayout {
-  if (!shouldUsePreviewData()) return "current";
+  if (!shouldUsePreviewData()) return "desk";
   const value = new URLSearchParams(search).get("layout")?.trim().toLowerCase() ?? "";
-  return (FRIENDS_LAYOUTS as readonly string[]).includes(value) ? value as FriendsLayout : "current";
+  return (FRIENDS_LAYOUTS as readonly string[]).includes(value) ? value as FriendsLayout : "desk";
 }
 

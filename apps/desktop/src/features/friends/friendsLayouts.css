@@ -14,6 +14,7 @@
 .frx-streak { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--text-soft); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .frx-streak svg { width: 12px; height: 12px; }
 .frx-person__time { font-size: var(--text-sm); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.frx-person__time.is-stale { color: var(--text-soft); font-weight: 500; }
 .frx-person__menu { display: grid; place-items: center; opacity: 0; transition: opacity var(--transition-fast); }
 .frx-person:hover .frx-person__menu,
 .frx-person:focus-within .frx-person__menu { opacity: 1; }
@@ -35,6 +36,7 @@
 .frx-request p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; margin: 0; font-size: var(--text-sm); }
 .frx-request p strong { font-weight: 500; }
 .frx-request p span { color: var(--text-soft); font-size: var(--text-xs); }
+.frx-request p .frx-request__shares { flex-basis: 100%; }
 .frx-request p .fr-error { margin: 0; color: var(--warn); }
 .frx-request__actions { display: flex; gap: var(--space-2); }
 

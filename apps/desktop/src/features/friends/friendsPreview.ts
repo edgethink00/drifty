@@ -12,10 +12,11 @@ import type { FriendHandle, FriendRequest, FriendSuggestion } from "./friendsSer
  * account data. Scenarios: review (three friends, you second, a request each
  * way, news and reactions), one, empty, first (you lead), suggest (a new
  * account that came through Ari's invite) and receive (Hana, already on
- * Drifty, on the receiving end of Ari's request or link). The add flow
+ * Drifty, on the receiving end of Ari's request or link) and many (twelve
+ * friends with worst-case names, zeros and stale weeks). The add flow
  * (`&addFlow=a…c`) decides how requests arrive.
  */
-export const FRIENDS_PREVIEW_SCENARIOS = ["review", "one", "empty", "first", "suggest", "receive"] as const;
+export const FRIENDS_PREVIEW_SCENARIOS = ["review", "one", "empty", "first", "suggest", "receive", "many"] as const;
 export type FriendsPreviewScenario = (typeof FRIENDS_PREVIEW_SCENARIOS)[number];
 
 export function readFriendsPreviewScenario(search: string = typeof window === "undefined" ? "" : window.location.search): FriendsPreviewScenario | null {
@@ -49,6 +50,19 @@ const HOURS = {
   hana: [1.4, 0.6, 1.1, 0, 0, 1.7, 0.8],
   ari: [2.1, 1.3, 1.1, 2.3, 2.4, 1.9, 1.4],
 } as const;
+
+/** many: names and numbers a real list can hold, at their worst. */
+const CROWD: readonly { readonly name: string; readonly handle: string; readonly hours: readonly number[]; readonly streak: number; readonly stale?: boolean; readonly hides?: boolean }[] = [
+  { name: "Alexandria Montgomery-Featherstonehaugh de la Cruz", handle: "alexandria.montgomery", hours: [11.9, 12.4, 13.1, 10.8, 12.2, 11.7, 9.9], streak: 365, hides: true },
+  { name: "verylongunbrokenname_withoutspaces@example.com", handle: "verylong_unbroken_id", hours: [4, 3, 5, 2, 6, 3, 2], streak: 30 },
+  { name: "가", handle: "ga_", hours: [0, 0, 0, 0, 0, 0, 0], streak: 0 },
+  { name: "🌿 초록이네 공부방 집중왕 김수한무거북이와두루미", handle: "green", hours: [2, 2, 1, 2, 2, 3, 1], streak: 9 },
+  { name: "محمد عبد الرحمن", handle: "mohammed", hours: [1, 2, 3, 1, 0, 1, 0.01], streak: 2, stale: true },
+  { name: "Nguyễn Thị Minh Khai", handle: "nguyen.khai", hours: [0, 1, 0, 0.5, 0, 0, 0], streak: 0, stale: true },
+  { name: "山田太郎", handle: "yamada", hours: [3, 3, 0, 0, 3, 3, 3], streak: 3 },
+  { name: "J", handle: "jay", hours: [0, 0, 0, 0, 0, 0, 0.5], streak: 0 },
+  { name: "Bartholomew", handle: "bart", hours: [1, 1, 1, 1, 1, 1, 1], streak: 14 },
+];
 
 type PreviewName = "minji" | "seoyeon" | "junho" | "doyun" | "hana" | "jiwoo" | "jay";
 const NAMES: Record<"ko" | "en", Record<PreviewName, string>> = {
@@ -143,6 +157,28 @@ export function previewFriendsBoard(scenario: FriendsPreviewScenario, windowEndD
       return { ...empty, selfName: "Ari", selfDays: week(HOURS.self, windowEndDay), friends: [] };
     case "first":
       return { ...empty, selfName: "Ari", selfDays: week(HOURS.selfLead, windowEndDay), friends: [minji, seoyeon, junho], news: reviewNews(windowEndDay, "Ari", names, now) };
+    case "many": {
+      const crowd = CROWD.map((person, index) => ({
+        ...friend("preview-many-" + index, person.name, person.handle, person.hours, windowEndDay, person.stale ? stale : fresh, { days: person.streak, today: true }),
+        hidesMyFocus: person.hides === true,
+      }));
+      const [long, unbroken, , emoji] = crowd;
+      return {
+        ...empty,
+        selfName: "Ari",
+        selfDays: week(HOURS.self, windowEndDay),
+        friends: [...crowd, minji, seoyeon, junho],
+        requests: [{ id: "preview-request-long", direction: "incoming", displayName: CROWD[0]?.name ?? "", handle: "alexandria.montgomery", avatarUrl: null, createdAt: ago(now, 180), source: "handle" }],
+        news: [
+          ...[long, unbroken, emoji].flatMap((person, index) => (person ? [
+            news({ id: "preview-many-run-" + index, friendId: person.id, isMine: false, displayName: person.displayName, kind: "focus_run", value: 134, detail: 30, eventDate: windowEndDay, updatedAt: ago(now, 30 + index), reactions: [{ reaction: "clap", count: 12 }] }),
+            news({ id: "preview-many-streak-" + index, friendId: person.id, isMine: false, displayName: person.displayName, kind: "friend_streak", value: 30, eventDate: windowEndDay, updatedAt: ago(now, 60 + index) }),
+          ] : [])),
+          news({ id: "preview-many-mine", friendId: null, isMine: true, displayName: "Ari", kind: "daily_focus", value: 8, eventDate: windowEndDay, updatedAt: ago(now, 90), reactions: [{ reaction: "clap", count: 5 }, { reaction: "fire", count: 4 }, { reaction: "muscle", count: 3 }, { reaction: "party", count: 2 }, { reaction: "heart", count: 1 }], reactors: [] }),
+          ...reviewNews(windowEndDay, "Ari", names, now),
+        ],
+      };
+    }
     case "suggest":
       return {
         ...empty,

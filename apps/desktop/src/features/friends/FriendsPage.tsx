@@ -71,7 +71,7 @@ export type FriendsPageProps = {
   readonly invite: FriendsInviteLink;
   /** Reactions after this moment are new; null shows every reaction from the last week. */
   readonly reactionsSeenAt: number | null;
-  /** The whole-tab layout under review; only the browser preview picks another than the current page. */
+  /** The browser preview can still open the earlier page for review. */
   readonly layout?: FriendsLayout;
   readonly onSignIn: () => void;
 };
@@ -101,7 +101,7 @@ export function FriendsPage(props: FriendsPageProps) {
   const locale = localeForDisplayLanguage(effectiveLanguage);
   const { controller, windowEndDay } = props;
   const flow = controller.addFlow;
-  const layout = props.layout ?? "current";
+  const layout = props.layout ?? "desk";
   const [period, setPeriod] = useState<FriendsPeriod>("week");
   const days = friendWeekDays(windowEndDay);
   const range = formatLocalizedDateRangeLabel(days[0] ?? windowEndDay, windowEndDay, effectiveLanguage);
@@ -786,7 +786,7 @@ function Bold({ text }: { readonly text: string }): ReactNode {
 
 function AddFriendDialog({ flow, sent, onCancelSent, onAdd, onDone, onInvite, onClose }: {
   readonly flow: FriendsAddFlow;
-  /** Requests the person sent; the layout under review lists them here instead of on the page. */
+  /** Requests the person sent and can still cancel; the earlier page lists them itself. */
   readonly sent: readonly FriendRequest[] | null;
   readonly onCancelSent: (id: string) => Promise<boolean>;
   readonly onAdd: FriendsController["addFriend"];
@@ -897,7 +897,7 @@ function SentRequests({ sent, onCancel }: { readonly sent: readonly FriendReques
   const [busy, setBusy] = useState<string | null>(null);
   return (
     <div className="fr-dialog__block fr-sent">
-      <span className="fr-label">{copy("layout.sent")}</span>
+      <span className="fr-label">{t("friends.dialog.sent")}</span>
       <ul className="fr-sentlist">
         {sent.map((request) => {
           const label = pendingRowLabel(request);

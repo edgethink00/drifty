@@ -17,7 +17,7 @@ describe("friend add flows under review", () => {
     expect(buildFriendLinkUrl("7K2PQ9")).toBe("https://drifty.so/f/7K2PQ9");
   });
 
-  it("keeps the current Friends page outside the browser preview", () => {
-    expect(readFriendsLayout("?layout=cards")).toBe("current");
+  it("shows the short Friends page outside the browser preview", () => {
+    expect(readFriendsLayout("?layout=current")).toBe("desk");
   });
 });

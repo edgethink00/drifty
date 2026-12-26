@@ -4,19 +4,19 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { Avatar, newsTitle, newsWhen, ReactionControl, ReactionTotals, RowMenu } from "./FriendsShared";
 import type { FriendsAddFlow, FriendsLayout } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
-import { FlameIcon } from "./friendsIcons";
+import { EyeOffIcon, FlameIcon } from "./friendsIcons";
 import type { FriendNewsItem, FriendStanding } from "./friendsModel";
+import { isFriendWeekStale } from "./friendsModel";
 import type { FriendRequest } from "./friendsService";
 import type { FriendsController } from "./useFriendsController";
 import "./friendsLayouts.css";
 
 /**
- * The Friends tab cut to what it needs (owner, 2026-12-11), under review in
- * the browser preview only (`&layout=desk`); the app keeps the current page until
- * it is chosen. People in focus order with the chosen period's total and the
+ * The Friends tab cut to what it needs (owner, 2026-12-11). People in focus order with the chosen period's total and the
  * streak count, and friend news with its reactions beside them (Discord,
  * Spotify). An incoming request is one line above; requests the person sent
- * live in the add dialog. No rank numbers, gaps, bars, days, standard line,
+ * live in the add dialog. A total that has not been updated for a day and a
+ * half is dimmed, and a friend the person hides from keeps a mark. No rank numbers, gaps, bars, days, standard line,
  * reaction digest or privacy footnote.
  */
 
@@ -59,7 +59,7 @@ export function FriendsLayoutBody(props: FriendsLayoutProps) {
   );
 }
 
-/** An incoming request in one line: who, their ID, accept or decline. */
+/** An incoming request: who, their ID, what accepting shares, accept or decline. */
 export function RequestStrip({ request, onRespond }: { readonly request: FriendRequest; readonly onRespond: (accept: boolean) => Promise<boolean> }) {
   const { t } = useLocalization();
   const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
@@ -77,6 +77,7 @@ export function RequestStrip({ request, onRespond }: { readonly request: FriendR
       <p>
         <strong>{t("friends.request.title", { name: request.displayName })}</strong>
         {request.handle ? <span>@{request.handle}</span> : null}
+        <span className="frx-request__shares">{t("friends.request.body")}</span>
         {failed ? <span className="fr-error" role="alert">{t("friends.request.failed")}</span> : null}
       </p>
       <div className="frx-request__actions">
@@ -94,6 +95,9 @@ function PersonRow({ entry, onHide, onMute, onRemove }: {
   readonly onRemove: () => void;
 }) {
   const { t, effectiveLanguage } = useLocalization();
+  const stale = isFriendWeekStale(entry.updatedAt) && entry.updatedAt
+    ? t("friends.updated", { date: new Intl.DateTimeFormat(localeForDisplayLanguage(effectiveLanguage), { month: "short", day: "numeric" }).format(new Date(entry.updatedAt)) })
+    : null;
   const streak = !entry.isSelf && (entry.streakDays ?? 0) >= 2 ? entry.streakDays ?? 0 : 0;
   return (
     <li className={"frx-person" + (entry.isSelf ? " is-self" : "")}>
@@ -101,8 +105,9 @@ function PersonRow({ entry, onHide, onMute, onRemove }: {
       <span className="frx-person__name">
         <strong>{entry.isSelf ? t("friends.you") : entry.displayName}</strong>
         {streak ? <span className="frx-streak" title={t("friends.streakBadge", { count: streak, name: entry.displayName })}><FlameIcon />{streak}<span className="sr-only">{t("friends.streakBadge", { count: streak, name: entry.displayName })}</span></span> : null}
+        {entry.hidesMyFocus ? <span className="frx-streak" title={t("friends.hiddenByMe")}><EyeOffIcon /><span className="sr-only">{t("friends.hiddenByMe")}</span></span> : null}
       </span>
-      <span className="frx-person__time">{formatLocalizedDuration(entry.totalSeconds, effectiveLanguage)}</span>
+      <span className={"frx-person__time" + (stale ? " is-stale" : "")} title={stale ?? undefined}>{formatLocalizedDuration(entry.totalSeconds, effectiveLanguage)}{stale ? <span className="sr-only">{stale}</span> : null}</span>
       <span className="frx-person__menu">
         {entry.isSelf ? null : <RowMenu name={entry.displayName} idLabel={entry.handle ? "@" + entry.handle : null} hidden={entry.hidesMyFocus === true} muted={entry.mutesNews === true} onHide={onHide} onMute={onMute} onRemove={onRemove} />}
       </span>
@@ -112,12 +117,11 @@ function PersonRow({ entry, onHide, onMute, onRemove }: {
 
 function NewsPanel({ news, windowEndDay, onReact }: { readonly news: readonly FriendNewsItem[]; readonly windowEndDay: string; readonly onReact: FriendsController["react"] }) {
   const { t, effectiveLanguage } = useLocalization();
-  const copy = useFriendsFlowCopy();
   const locale = localeForDisplayLanguage(effectiveLanguage);
   return (
     <section className="fr-card frx-news" aria-labelledby="frx-news-title">
       <div className="fr-cardhead"><h2 id="frx-news-title" className="fr-label">{t("friends.news.title")}</h2></div>
-      {news.length === 0 ? <p className="frx-quiet">{copy("layout.noNews")}</p> : (
+      {news.length === 0 ? <p className="frx-quiet">{t("friends.news.none")}</p> : (
         <ul className="frx-newslist">
           {news.map((item) => (
             <li key={item.id} className="frx-news__item">

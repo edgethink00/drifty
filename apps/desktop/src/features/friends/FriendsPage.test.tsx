@@ -94,8 +94,8 @@ function boardRows(): string[] {
 describe("FriendsPage", () => {
   afterEach(cleanup);
 
-  it("ranks the person among friends and compares first with the friend just above", () => {
-    renderPage();
+  it("earlier page: ranks the person among friends and compares first with the friend just above", () => {
+    renderPage({ layout: "current" });
     expect(boardRows()).toEqual([
       expect.stringContaining("Minji"),
       expect.stringContaining("Ari (you)"),
@@ -110,8 +110,8 @@ describe("FriendsPage", () => {
     expect(screen.getByRole("button", { name: /Seoyeon/, pressed: true })).toBeTruthy();
   });
 
-  it("switches the board to today, the last of the seven days", () => {
-    renderPage({
+  it("earlier page: switches the board to today, the last of the seven days", () => {
+    renderPage({ layout: "current",
       controller: controller({ friends: [friend("minji", "Minji", [5, 5, 5, 5, 5, 5, 0.5]), friend("seoyeon", "Seoyeon", [0, 0, 0, 0, 0, 0, 3])] }),
       self: { displayName: "Ari", avatarUrl: null, days: week([1, 1, 1, 1, 1, 1, 2]) },
     });
@@ -125,13 +125,13 @@ describe("FriendsPage", () => {
     ]);
   });
 
-  it("states that friends see only daily focus totals", () => {
-    renderPage();
+  it("earlier page: states that friends see only daily focus totals", () => {
+    renderPage({ layout: "current" });
     expect(screen.getByText("Friends see only each other's daily focus totals. Apps and sites stay private.")).toBeTruthy();
   });
 
-  it("offers the invite link and adding by ID or email while there are no friends", () => {
-    renderPage({ controller: controller({ friends: [] }) });
+  it("earlier page: offers the invite link and adding by ID or email while there are no friends", () => {
+    renderPage({ layout: "current", controller: controller({ friends: [] }) });
     expect(screen.getByText("No friends yet")).toBeTruthy();
     expect(boardRows()).toEqual([expect.stringContaining("Ari (you)@ari"), expect.stringContaining("Invite a friend")]);
     fireEvent.click(screen.getByRole("button", { name: "Invite a friend" }));
@@ -178,10 +178,10 @@ describe("FriendsPage", () => {
     expect(await screen.findByText(/Enter an ID \(3–20 lowercase letters/u)).toBeTruthy();
   });
 
-  it("answers an incoming request and lists an outgoing one until it is accepted or cancelled", async () => {
+  it("earlier page: answers an incoming request and lists an outgoing one until it is accepted or cancelled", async () => {
     const respondRequest = vi.fn(async () => ({ kind: "done" as const, status: "added" as const, friendId: "hana", displayName: "Hana" }));
     const cancelRequest = vi.fn(async () => true);
-    renderPage({
+    renderPage({ layout: "current",
       controller: controller({
         requests: [
           { id: "in1", direction: "incoming", displayName: "Hana", handle: "hana", avatarUrl: null, createdAt: null },
@@ -227,8 +227,8 @@ describe("FriendsPage", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("warns when only the friend is left to keep a streak today", () => {
-    renderPage({
+  it("earlier page: warns when only the friend is left to keep a streak today", () => {
+    renderPage({ layout: "current",
       controller: controller({ friends: [friend("minji", "Minji", [2, 2, 2, 2, 2, 2, 0.5], { streakDays: 12, streakToday: false, updatedAt: "2026-12-08T09:00:00Z" })] }),
       self: { displayName: "Ari", avatarUrl: null, days: week([2, 2, 2, 2, 2, 2, 1.5]) },
     });
@@ -236,9 +236,9 @@ describe("FriendsPage", () => {
     expect(screen.getByText("Only Minji left today · it breaks when today ends")).toBeTruthy();
   });
 
-  it("sends a clap with a plain press, picks another reaction, and shows who reacted to my news", async () => {
+  it("earlier page: sends a clap with a plain press, picks another reaction, and shows who reacted to my news", async () => {
     const react = vi.fn(async () => true);
-    renderPage({
+    renderPage({ layout: "current",
       controller: controller({
         react,
         news: [
@@ -320,8 +320,8 @@ describe("FriendsPage", () => {
       expect(screen.getByRole("button", { name: "Make a new link" })).toBeTruthy();
     });
 
-    it("B: warns about a request from someone with no mutual friends", () => {
-      renderPage({
+    it("earlier page: B: warns about a request from someone with no mutual friends", () => {
+      renderPage({ layout: "current",
         controller: controller({
           addFlow: "b",
           requests: [
@@ -334,8 +334,8 @@ describe("FriendsPage", () => {
       expect(screen.getAllByText("No mutual friends. Make sure you know them before accepting.")).toHaveLength(1);
     });
 
-    it("shows that a request came by email", () => {
-      renderPage({
+    it("earlier page: shows that a request came by email", () => {
+      renderPage({ layout: "current",
         controller: controller({
           requests: [{ id: "r1", direction: "incoming", displayName: "Mina", handle: "mina", avatarUrl: null, createdAt: null, source: "email" }],
         }),
@@ -344,26 +344,42 @@ describe("FriendsPage", () => {
     });
   });
 
-  describe("whole-tab layouts under review", () => {
+  describe("the tab cut to what it needs", () => {
     const requests = [
       { id: "in1", direction: "incoming" as const, displayName: "Hana", handle: "hana", avatarUrl: null, createdAt: null },
       { id: "out1", direction: "outgoing" as const, displayName: "@doyun", handle: "doyun", avatarUrl: null, createdAt: null, source: "handle" as const },
     ];
 
-    it("desk: one number per person beside the news; an incoming request is one line, sent ones wait in the add dialog", () => {
-      renderPage({ layout: "desk", controller: controller({ requests }) });
+    it("one number per person beside the news; an incoming request is one line, sent ones wait in the add dialog", () => {
+      renderPage({ controller: controller({ requests }) });
       const list = document.querySelector(".frx-people");
       if (!(list instanceof HTMLElement)) throw new Error("no list");
       expect(within(list).getAllByRole("listitem")).toHaveLength(4);
       expect(screen.queryByRole("img")).toBeNull();
       expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
+      expect(screen.getByText("Accept to see each other's daily focus totals. Apps and sites stay private.")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Cancel the request to @doyun" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
       expect(within(screen.getByRole("dialog", { name: "Add friend" })).getByRole("button", { name: "Cancel the request to @doyun" })).toBeTruthy();
     });
 
-    it("desk: no friends shows one empty state", () => {
-      renderPage({ layout: "desk", controller: controller({ friends: [] }) });
+    it("shows only the chosen period: this week's totals, then today's", () => {
+      renderPage({ controller: controller({ friends: [friend("minji", "Minji", [3, 3, 3, 3, 0, 0, 0.5])] }) });
+      const rows = () => [...document.querySelectorAll(".frx-person")].map((row) => row.textContent);
+      expect(rows()).toEqual([expect.stringContaining("12h 30m"), expect.stringContaining("10h")]);
+      fireEvent.click(screen.getByRole("button", { name: "Today" }));
+      expect(rows()).toEqual([expect.stringContaining("Minji30m"), expect.stringContaining("You0m")]);
+    });
+
+    it("marks a friend the person hides from and a total that has gone stale", () => {
+      renderPage({ controller: controller({ friends: [friend("minji", "Minji", [3], { hidesMyFocus: true, updatedAt: "2020-01-02T09:00:00Z" })] }) });
+      expect(screen.getByText("Your focus is hidden")).toBeTruthy();
+      expect(screen.getByText("Updated Jan 2")).toBeTruthy();
+      expect(document.querySelector(".frx-person__time.is-stale")).toBeTruthy();
+    });
+
+    it("no friends shows one empty state", () => {
+      renderPage({ controller: controller({ friends: [] }) });
       expect(screen.getByText("No friends yet")).toBeTruthy();
     });
   });
