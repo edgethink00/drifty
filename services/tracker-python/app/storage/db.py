@@ -27,7 +27,7 @@ from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
     EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge,
 )
-from app.storage import activity_block_labels, activity_timeline_cards, bounded_history_store, capture_cleanup, external_history
+from app.storage import activity_block_labels, activity_timeline_cards, bounded_history_store, bounded_sync_inbox, capture_cleanup, external_history
 from app.storage.ai_review_schema import ensure_ai_review_schema
 from app.storage.sync_deletion_barrier import (
     SyncDeletionBarrier, ensure_received_deletion_schema, sync_account_scope,
@@ -845,6 +845,7 @@ class TrackerDatabase:
         with self.connect() as conn:
             capture_cleanup.ensure_schema(conn)
             bounded_history_store.ensure_schema(conn)
+            bounded_sync_inbox.ensure_schema(conn)
             conn.executescript(external_history.SCHEMA)
 
     def _ensure_columns(self, conn: sqlite3.Connection) -> None:
@@ -2831,7 +2832,8 @@ class TrackerDatabase:
                 batch,
             )
 
-    def _cut_bounded_history_local(self, start: str, end: str, *, request_uid: str | None = None
+    def _cut_bounded_history_local(self, start: str, end: str, *, request_uid: str | None = None,
+                                   delivery_scope: bounded_sync_inbox.Scope | None = None
                                    ) -> bounded_history_store.BoundedDeletionResult:
         """Storage transaction only; never call from a legacy command or sync path."""
         lower, upper = bounded_history_store.validate_window(start, end)
@@ -2843,6 +2845,11 @@ class TrackerDatabase:
             with self.connect() as conn:
                 if not conn.in_transaction:
                     conn.execute("BEGIN IMMEDIATE")
+                if delivery_scope is not None:
+                    _, pending = bounded_sync_inbox.load(conn, delivery_scope)
+                    if (pending is None or (start, end) != (pending.start, pending.end)
+                        or request_uid != bounded_sync_inbox.receipt_uid(delivery_scope, pending.uid)):
+                        raise ValueError("Bounded sync delivery changed before local commit")
                 committed = bounded_history_store.validate_screen_receipt_slot(conn, request_uid, lower, upper)
                 if committed is not None:
                     return committed
