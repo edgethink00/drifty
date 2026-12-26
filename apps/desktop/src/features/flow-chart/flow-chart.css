@@ -889,6 +889,8 @@ button.flow-cell:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   height: 0;
+  /* The label is taller than this zero-height box; both center on the time. */
+  align-content: center;
   align-items: center;
   pointer-events: none;
 }
