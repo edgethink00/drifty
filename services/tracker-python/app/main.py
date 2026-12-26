@@ -3293,16 +3293,20 @@ def _bounded_screen_recovery(payload: dict):
     uid = canonical_request_uid(payload['requestUid'])
     lower, upper = validate_window(payload['start'], payload['end'])
     operation = payload['operation']
-    if operation not in ('inspect', 'commit', 'acknowledge'):
+    if operation not in ('prepare', 'inspect', 'cancel', 'commit', 'acknowledge'):
         raise ValueError('invalid_bounded_screen_recovery_request')
     db = database()
-    if operation == 'commit':
-        db._cut_bounded_history_local(payload['start'], payload['end'], request_uid=uid)
+    if operation in ('prepare', 'cancel'):
+        db._transition_native_cut(uid, lower, upper, operation)
+    elif operation == 'commit':
+        with db._durable_native_cut():
+            db._cut_bounded_history_local(payload['start'], payload['end'], request_uid=uid, require_prepared=True)
+    elif operation == 'acknowledge':
+        with db._durable_native_cut():
+            result = db._inspect_bounded_history_screens(uid, lower, upper)
+            if result['state'] in ('committed', 'acknowledged') and not db._ack_bounded_history_screens(uid):
+                raise ValueError('bounded_screen_recovery_receipt_changed')
     result = db._inspect_bounded_history_screens(uid, lower, upper)
-    if operation == 'acknowledge' and result['state'] != 'absent':
-        if not db._ack_bounded_history_screens(uid):
-            raise ValueError('bounded_screen_recovery_receipt_changed')
-        result = db._inspect_bounded_history_screens(uid, lower, upper)
     return response(True, data=result)
 
 

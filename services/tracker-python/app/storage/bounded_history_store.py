@@ -29,6 +29,12 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         end_utc TEXT NOT NULL,
         pending_replacements TEXT
     ) WITHOUT ROWID""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS bounded_native_cut_intents (
+        request_uid TEXT PRIMARY KEY NOT NULL,
+        start_utc TEXT NOT NULL,
+        end_utc TEXT NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('prepared', 'cancelled', 'committed'))
+    ) WITHOUT ROWID""")
     conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS one_pending_bounded_history_screen_receipt
         ON bounded_history_screen_receipts ((1)) WHERE pending_replacements IS NOT NULL""")
     conn.execute("""CREATE TABLE IF NOT EXISTS bounded_activity_retired (
@@ -40,6 +46,16 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         span_us INTEGER NOT NULL CHECK(span_us > 0),
         sample_seconds INTEGER NOT NULL CHECK(sample_seconds >= 0)
     )""")
+
+
+def native_intent_state(conn: sqlite3.Connection, uid: str, lower: datetime, upper: datetime) -> str:
+    row = conn.execute('SELECT start_utc,end_utc,state FROM bounded_native_cut_intents WHERE request_uid=?',
+                       (uid,)).fetchone()
+    if row is None:
+        return 'absent'
+    if tuple(row[:2]) != (_timestamp(lower), _timestamp(upper)):
+        raise ValueError('Bounded history request changed its window')
+    return row[2]
 
 
 def _timestamp(value: datetime) -> str:

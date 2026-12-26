@@ -480,7 +480,15 @@ impl ScreenContextRuntime {
             }
         }
         state.lease = Some(lease.clone());
-        self.recover_bounded_history(app, &mut state)?;
+        if let Err(error) = self.recover_bounded_history(app, &mut state) {
+            // Keep the verified account capability so the next status/open
+            // can retry recovery when keys or the tracker return. No store is
+            // admitted while the on-disk fence remains.
+            if bounded_recovery::require_clear(app).is_err() {
+                return Ok(());
+            }
+            return Err(error);
+        }
         if configured(app) {
             self.ensure_store(app, &mut state, &lease, false)?;
         }

@@ -79,29 +79,21 @@ fn sync_parent(path: &Path) -> io::Result<()> {
 }
 
 impl Intent {
-    // Only the future native orchestrator may call these while holding the
-    // device maintenance fence and after detaching active readers/capture.
-    // A partial write intentionally remains a fail-closed recovery signal.
-    #[allow(dead_code)]
+    // Publish a fully written intent while holding the device maintenance
+    // fence. Never replace an existing active marker.
     pub(super) fn persist(&self, path: &Path) -> io::Result<()> {
         if !self.valid() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         let payload = serde_json::to_vec(self).map_err(io::Error::other)?;
-        let mut options = fs::OpenOptions::new();
-        options.create_new(true).write(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(path)?;
+        let mut file =
+            tempfile::NamedTempFile::new_in(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
         file.write_all(&payload)?;
-        file.sync_all()?;
+        file.as_file().sync_all()?;
+        file.persist_noclobber(path).map_err(|error| error.error)?;
         sync_parent(path)
     }
 
-    #[allow(dead_code)]
     pub(super) fn read(path: &Path) -> io::Result<Self> {
         let meta = fs::symlink_metadata(path)?;
         if !meta.is_file() || meta.len() > 512 {
@@ -121,9 +113,8 @@ impl Intent {
         Ok(intent)
     }
 
-    /// After matching and acknowledging committed work on the tracker and ALL
-    /// screen profiles, release the gate. A different intent is never cleared.
-    #[allow(dead_code)]
+    /// Called only after matching a durable cancellation or acknowledging
+    /// tracker and screen work. Never clear a different intent.
     pub(super) fn clear_if_current(&self, path: &Path) -> io::Result<()> {
         if Self::read(path)? != *self {
             return Err(io::ErrorKind::InvalidData.into());
@@ -140,16 +131,16 @@ fn finish(
     clear: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
     match receipt.state {
-        BoundedScreenState::Absent => return Err(PENDING.to_owned()),
+        BoundedScreenState::Absent | BoundedScreenState::Prepared => return Err(PENDING.to_owned()),
         BoundedScreenState::Committed => {
             cleanup(receipt)?;
             if acknowledge()?.state != BoundedScreenState::Acknowledged {
                 return Err(PENDING.to_owned());
             }
         }
-        // The tracker only accepts this acknowledgement after durable cleanup
-        // was queued and every profile finished. Handles a lost ack response.
-        BoundedScreenState::Acknowledged => {}
+        // Native only acknowledges once screen and memory maintenance finish.
+        // This branch resolves a lost acknowledgement response.
+        BoundedScreenState::Acknowledged | BoundedScreenState::Cancelled => {}
     }
     clear()
 }
@@ -214,15 +205,6 @@ impl ScreenContextRuntime {
         }
         state.opened = false;
         state.last_request = None;
-        let root = path.with_file_name("screen-evidence-v1");
-        let owner = match state.retention.take_for_activity_deletion() {
-            Some(owner) => Some(owner),
-            None => InactiveProfileMaintenance::open_existing(&root).map_err(super::error_code)?,
-        };
-        if starting {
-            super::memory::deletions::preflight_bounded(app)?;
-            intent.persist(&path).map_err(|_| PENDING.to_owned())?;
-        }
         let tracker = app.state::<TrackerController>();
         let request = |op| {
             tracker
@@ -235,14 +217,40 @@ impl ScreenContextRuntime {
                 )
                 .map_err(|_| PENDING.to_owned())
         };
-        let receipt = request(if starting {
-            BoundedScreenOperation::Commit
+        let receipt = if starting {
+            super::memory::deletions::preflight_bounded(app)?;
+            super::memory::bounded_memory_cleanup(
+                self,
+                app,
+                (intent.start_ms, intent.end_ms),
+                false,
+            )?;
+            if request(BoundedScreenOperation::Prepare)?.state != BoundedScreenState::Prepared {
+                return Err(PENDING.to_owned());
+            }
+            intent.persist(&path).map_err(|_| PENDING.to_owned())?;
+            let committed = request(BoundedScreenOperation::Commit)?;
+            if committed.state != BoundedScreenState::Committed {
+                return Err(PENDING.to_owned());
+            }
+            committed
         } else {
-            BoundedScreenOperation::Inspect
-        })?;
+            let inspected = request(BoundedScreenOperation::Inspect)?;
+            if inspected.state == BoundedScreenState::Prepared {
+                request(BoundedScreenOperation::Cancel)?
+            } else {
+                inspected
+            }
+        };
         finish(
             receipt,
             |receipt| {
+                let root = path.with_file_name("screen-evidence-v1");
+                let owner = match state.retention.take_for_activity_deletion() {
+                    Some(owner) => Some(owner),
+                    None => InactiveProfileMaintenance::open_existing(&root)
+                        .map_err(super::error_code)?,
+                };
                 if let Some(owner) = owner {
                     let mut keys = NativeProfileKeys::new(&app.config().identifier)
                         .map_err(super::error_code)?;
@@ -259,7 +267,12 @@ impl ScreenContextRuntime {
                         return Err(PENDING.to_owned());
                     }
                 }
-                super::memory::deletions::record_bounded(app, intent.start_ms, intent.end_ms)
+                super::memory::bounded_memory_cleanup(
+                    self,
+                    app,
+                    (intent.start_ms, intent.end_ms),
+                    true,
+                )
             },
             || request(BoundedScreenOperation::Acknowledge),
             || {
@@ -290,6 +303,13 @@ mod tests {
             || panic!("must stay closed")
         )
         .is_err());
+        assert!(finish(
+            receipt(BoundedScreenState::Cancelled),
+            |_| panic!("cancelled work did not delete"),
+            || panic!("cancelled work has nothing to ack"),
+            || Ok(())
+        )
+        .is_ok());
         assert!(finish(
             receipt(BoundedScreenState::Committed),
             |_| Err("missing profile key".into()),

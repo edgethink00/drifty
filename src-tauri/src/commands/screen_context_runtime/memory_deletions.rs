@@ -100,7 +100,7 @@ pub(crate) fn preflight_bounded(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn bounded_folder(app: &AppHandle) -> Result<Option<PathBuf>, String> {
+pub(crate) fn bounded_folder(app: &AppHandle) -> Result<Option<PathBuf>, String> {
     let path = app.path().app_local_data_dir().map_err(|_| MEMORY_UNAVAILABLE)?.join("memory-v1");
     match fs::symlink_metadata(&path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),

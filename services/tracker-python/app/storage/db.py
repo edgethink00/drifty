@@ -2834,8 +2834,8 @@ class TrackerDatabase:
             )
 
     def _cut_bounded_history_local(self, start: str, end: str, *, request_uid: str | None = None,
-                                   delivery_scope: bounded_sync_inbox.Scope | None = None
-                                   ) -> bounded_history_store.BoundedDeletionResult:
+                                   delivery_scope: bounded_sync_inbox.Scope | None = None,
+                                   require_prepared: bool = False) -> bounded_history_store.BoundedDeletionResult:
         """Storage transaction only; never call from a legacy command or sync path."""
         lower, upper = bounded_history_store.validate_window(start, end)
         if request_uid is not None:
@@ -2851,8 +2851,12 @@ class TrackerDatabase:
                     if (pending is None or (start, end) != (pending.start, pending.end)
                         or request_uid != bounded_sync_inbox.receipt_uid(delivery_scope, pending.uid)):
                         raise ValueError("Bounded sync delivery changed before local commit")
+                if require_prepared and bounded_history_store.native_intent_state(conn, request_uid, lower, upper) != 'prepared':
+                    raise ValueError('Bounded history request is not prepared')
                 committed = bounded_history_store.validate_screen_receipt_slot(conn, request_uid, lower, upper)
                 if committed is not None:
+                    if require_prepared:
+                        raise ValueError('Bounded history request already has a receipt')
                     return committed
                 # SQLite rounds fractions to milliseconds and uses floating-point
                 # Julian days. Pad the index probe, then select exactly in Python.
@@ -2871,6 +2875,9 @@ class TrackerDatabase:
                 self._delete_project_windows_for_segment_ids(conn, {str(key) for key in result.replacements})
                 if request_uid is not None:
                     bounded_history_store.stage_screen_receipt(conn, request_uid, result)
+                if require_prepared:
+                    conn.execute("UPDATE bounded_native_cut_intents SET state='committed' WHERE request_uid=?", (request_uid,))
+                    self.require_named_request_file()
                 return result
 
     def _stage_bounded_repair(self, scope: bounded_sync_inbox.Scope, expected: str | None,
@@ -2896,6 +2903,34 @@ class TrackerDatabase:
 
                 return bounded_repair_inbox.commit(conn, scope, delivery, replace)
 
+    @contextmanager
+    def _durable_native_cut(self):
+        conn = self.connect()
+        self.require_named_request_file()
+        if conn.in_transaction:
+            raise ValueError('Bounded history requires a fresh transaction')
+        old_sync = conn.execute('PRAGMA synchronous').fetchone()[0]
+        conn.execute('PRAGMA synchronous = FULL')
+        try:
+            yield conn
+        finally:
+            if conn.in_transaction:
+                conn.rollback()
+            conn.execute(f'PRAGMA synchronous = {old_sync}')
+
+    def _transition_native_cut(self, uid: str, lower: datetime, upper: datetime, operation: str) -> None:
+        with self._durable_native_cut() as conn, conn:
+            conn.execute('BEGIN IMMEDIATE')
+            state = bounded_history_store.native_intent_state(conn, uid, lower, upper)
+            if operation == 'prepare' and state == 'absent':
+                conn.execute("INSERT INTO bounded_native_cut_intents VALUES (?,?,?,'prepared')",
+                             (uid, bounded_history_store._timestamp(lower), bounded_history_store._timestamp(upper)))
+            elif operation == 'cancel' and state == 'prepared':
+                # Serialize with the actual cut. If the old process committed,
+                # a racing cancellation cannot change its receipt or authority.
+                conn.execute("UPDATE bounded_native_cut_intents SET state='cancelled' WHERE request_uid=?", (uid,))
+            self.require_named_request_file()
+
     def _inspect_bounded_history_screens(self, request_uid: str, lower: datetime, upper: datetime) -> dict:
         """A reply lost after commit can be resolved without running the cut again."""
         self.require_named_request_file()
@@ -2904,8 +2939,11 @@ class TrackerDatabase:
                 conn.execute("BEGIN")
             row = conn.execute("SELECT pending_replacements FROM bounded_history_screen_receipts "
                                "WHERE request_uid = ?", (request_uid,)).fetchone()
+            state = bounded_history_store.native_intent_state(conn, request_uid, lower, upper)
             if row is None:
-                return {"state": "absent", "links": []}
+                return {"state": state if state != 'committed' else 'absent', "links": []}
+            if state in ('prepared', 'cancelled'):
+                raise ValueError('Bounded history receipt disagrees with intent')
             receipt = bounded_history_store.committed_screen_receipt(conn, request_uid)
             if (parse_iso_datetime(receipt.start_utc), parse_iso_datetime(receipt.end_utc)) != (lower, upper):
                 raise ValueError("Bounded history request changed its window")

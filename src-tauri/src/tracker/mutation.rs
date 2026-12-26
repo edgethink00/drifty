@@ -19,6 +19,8 @@ pub(crate) struct BoundedScreenReceipt {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum BoundedScreenState {
     Absent,
+    Prepared,
+    Cancelled,
     Committed,
     Acknowledged,
 }
@@ -26,7 +28,9 @@ pub(crate) enum BoundedScreenState {
 #[cfg(not(drifty_screen_context_excluded))]
 #[allow(dead_code)]
 pub(crate) enum BoundedScreenOperation {
+    Prepare,
     Inspect,
+    Cancel,
     Commit,
     Acknowledge,
 }
@@ -85,7 +89,9 @@ impl TrackerController {
         let end = chrono::DateTime::from_timestamp_millis(end_ms).ok_or_else(invalid)?;
         let raw = self.invoke_raw_with_deletion_effects(app, "bounded_screen_recovery", json!({
             "operation": match operation {
+                BoundedScreenOperation::Prepare => "prepare",
                 BoundedScreenOperation::Inspect => "inspect",
+                BoundedScreenOperation::Cancel => "cancel",
                 BoundedScreenOperation::Commit => "commit",
                 BoundedScreenOperation::Acknowledge => "acknowledge",
             },
