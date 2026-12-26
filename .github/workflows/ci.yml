@@ -34,11 +34,47 @@ jobs:
       - run: npm run lint
       - run: npm run test:web
 
+  intel-scope:
+    name: Detect Intel test inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.paths.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: paths
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          # PR scope is the contribution's diff; a main push uses the two tips.
+          range="$BASE_SHA..$HEAD_SHA"
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            range="$BASE_SHA...$HEAD_SHA"
+          fi
+          run=true
+          # Fail open on missing history or a Git error. Include both ends of
+          # renames (as add/delete), and do not use the event's capped file list.
+          if [[ -n "$BASE_SHA" && -n "$HEAD_SHA" ]] &&
+              git diff --quiet --no-renames "$range" -- \
+                .github scripts src-tauri services/tracker-python \
+                package.json package-lock.json .npmrc .cargo Cargo.toml Cargo.lock \
+                .python-version pyproject.toml .nvmrc rust-toolchain rust-toolchain.toml
+          then
+            run=false
+          fi
+          printf 'run=%s\n' "$run" >> "$GITHUB_OUTPUT"
+
   python:
     name: Tracker tests
     runs-on: macos-latest
     timeout-minutes: 20
-    steps:
+    steps: &tracker-test-steps
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -46,11 +82,19 @@ jobs:
       - run: python3 --version
       - run: npm run test:python
 
+  python-intel:
+    name: Tracker tests (Intel)
+    needs: intel-scope
+    if: ${{ !cancelled() && needs.intel-scope.outputs.run != 'false' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps: *tracker-test-steps
+
   rust:
     name: Rust tests
     runs-on: macos-latest
     timeout-minutes: 60
-    steps:
+    steps: &rust-test-steps
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -84,3 +128,11 @@ jobs:
           node-version: 24
       - run: python3 --version
       - run: xvfb-run -a env DRIFTY_TEST_X11=1 npm run test:python
+
+  rust-intel:
+    name: Rust tests (Intel)
+    needs: intel-scope
+    if: ${{ !cancelled() && needs.intel-scope.outputs.run != 'false' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps: *rust-test-steps

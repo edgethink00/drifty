@@ -25,7 +25,8 @@ import { FlowChartHeader } from "./FlowChartHeader";
 import type { TimelineZoomState } from "../dashboard/timelineZoom";
 import type { CategoryEditorTarget } from "../categories/categoryEditorModel";
 import type { FlowColorMode } from "./FlowChartTypes";
-import { FlowLegendHoverCard, type FlowLegendHoverState } from "./FlowChartHoverCards";
+import { FlowLegendHoverCard } from "./FlowChartHoverCards";
+import type { FlowLegendInteraction } from "./FlowChartLegend";
 import { buildFlowActivityInspectorEvent, flowGroupActivityLabel, FlowHoverLayer } from "./FlowHoverLayer";
 import { laneCardFlowGroup } from "./laneCardFlowGroup";
 import { buildWeekActivityInspectorEvent } from "../dashboard/weekActivityInspectorEvent";
@@ -137,7 +138,7 @@ export function FlowChartView({
   // Beside the chart, a selected activity no longer covers the cells, so the
   // next block can still be previewed before it is chosen.
   const hoverWhileSelected = hoversWhileSelected(inspection);
-  const [hoveredLegend, setHoveredLegend] = useState<FlowLegendHoverState | null>(null);
+  const [hoveredLegend, setHoveredLegend] = useState<FlowLegendInteraction | null>(null);
   // projectId → legend entry, so the hover card can name a block's project.
   const projectsById = useMemo(() => {
     const next = new Map<string, ProjectLegendEntry>();
@@ -424,7 +425,9 @@ export function FlowChartView({
   };
   if (blocks.length === 0 && !showEmptyGrid) return null;
 
+  const activeLegend = !activityInspector && !loading && hoveredLegend?.mode === effectiveColorMode ? hoveredLegend : null;
   const grid = <FlowChartGrid
+    legendHover={activeLegend}
     classifiedResultIds={classifiedResultIds}
     blockByCell={blockByCell}
     boundaryMinutes={boundaryMinutes}
@@ -459,6 +462,7 @@ export function FlowChartView({
         timeZoom={timeZoom}
         loading={loading}
         categorySeconds={categorySeconds}
+        legendHoverSuppressed={Boolean(activityInspector)}
       />
 
       {grid}
@@ -488,7 +492,7 @@ export function FlowChartView({
         disabled={activityInspector !== null && !hoverWhileSelected}
         pinnedGroup={activityInspector?.group ?? null}
       />
-      {hoveredLegend && !activityInspector ? <FlowLegendHoverCard hover={hoveredLegend} appIcons={appIcons} cardRef={hoveredLegendCardRef} /> : null}
+      {activeLegend?.card ? <FlowLegendHoverCard hover={activeLegend.card} appIcons={appIcons} cardRef={hoveredLegendCardRef} /> : null}
       {activityInspector ? (
         <WeekActivityInspector
           key={activityInspector.sessionId}

@@ -344,12 +344,13 @@ export function DashboardPage({
   };
   const yourDayRowAside: FlowChartRowAside | undefined = yourDayRows ? {
     header: <YourDayLaneTitle />,
-    overlay: (phoneCellsByMinute, historySegmentId) => (
+    overlay: (phoneCellsByMinute, historySegmentId, legendHover) => (
       <YourDayCardLane
         {...yourDayLaneSource}
         appIcons={appIcons}
         highlightedGroup={yourDayHoveredGroup}
         phoneCellsByMinute={phoneCellsByMinute}
+        legendHover={legendHover}
         historySegmentId={historySegmentId}
         onOpenMinute={openYourDayMinute}
       />

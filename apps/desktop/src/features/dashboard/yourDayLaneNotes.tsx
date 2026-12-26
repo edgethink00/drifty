@@ -27,6 +27,7 @@ export type LaneItem = {
   readonly named: boolean;
   readonly origin: string | undefined;
   readonly tone: string;
+  readonly projectId?: string | null;
   readonly timeLabel: string;
   /** The drawn time with a shared AM/PM written once: "9:30–11:00 AM". */
   readonly clockRange: string;
@@ -56,6 +57,7 @@ export type LaneInteract = (ranges: readonly LaneRange[], openAt: number) => {
 export type LaneNotesProps = {
   readonly items: readonly LaneItem[];
   readonly interact: LaneInteract;
+  readonly matchesLegend?: (item: LaneItem) => boolean;
   readonly duration: (minutes: number) => string;
   readonly icon: (item: LaneItem, className: string) => ReactNode;
   /** The lane's height in pixels (0 before it is measured). */
@@ -215,7 +217,7 @@ function phoneNotePlaces(
 /** Each card sits at its exact time and is as tall as that time on the chart's scale; zoom
  *  changes only the density. Names wrap within that height rather than enlarging the card;
  *  only a card too short for one line is raised to it, where the lane has room (laneCardPlaces). */
-export function LaneNotes({ items, interact, duration, height, startOfDayMinutes, phoneCellsByMinute, historySegmentId, icon, naming }: LaneNotesProps) {
+export function LaneNotes({ items, interact, matchesLegend, duration, height, startOfDayMinutes, phoneCellsByMinute, historySegmentId, icon, naming }: LaneNotesProps) {
   const { effectiveLanguage, t } = useLocalization();
   const sorted = useMemo(() => byTime(items), [items]);
   const linkedItem = historySegmentId === undefined
@@ -250,6 +252,7 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
         aria-label={item.hoverTitle + (chip ? "\n" + chip.note : "")}
         title={chip?.note}
         data-event-id={item.event.id}
+        data-legend-match={matchesLegend?.(item)}
         data-history-record={item === linkedItem || undefined}
         data-start-minute={item.drawnTop}
         data-duration-minutes={drawnMinutes(item)}
@@ -274,6 +277,7 @@ export function LaneNotes({ items, interact, duration, height, startOfDayMinutes
         style={{ "--event-tone": run.lead.tone, top: run.top, height: run.height } as CardStyle}
         aria-label={run.items.map((item) => item.hoverTitle).join("\n")}
         data-event-id={run.lead.event.id}
+        data-legend-match={matchesLegend?.(run.lead)}
         data-start-minute={run.items[0]!.drawnTop}
         data-duration-minutes={run.minutes}
         data-run-count={run.items.length}

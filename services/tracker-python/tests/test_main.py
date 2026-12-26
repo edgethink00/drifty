@@ -4227,24 +4227,42 @@ class TrackerMainTests(unittest.TestCase):
         self.assertEqual(encoded.count("\n"), 1)
         self.assertLess(len(encoded), len(json.dumps(expected) + "\n"))
 
-    def test_serve_reads_utf8_requests_when_the_platform_code_page_is_not_utf8(self) -> None:
-        import io
-        import json
+    def test_timeline_envelope_does_not_allocate_a_second_full_response(self) -> None:
+        # Trace in a fresh process so unrelated allocations and an externally
+        # enabled tracer cannot affect the response's temporary space budget.
+        result = subprocess.run([sys.executable, "-c", r"""
+import json
+import tracemalloc
+from app.main import EncodedTimeline, _encode_response
 
-        payload = {"name": "카카오톡", "reason": "회의록 정리 — 업무"}
+rows = [{"title": "Synthetic 한글 📅\u005cn" + "x" * (4 * 1024 * 1024)}]
+body = json.dumps(rows)
+header = {"ok": True, "error": None, "id": 7}
+envelope = {**header, "data": EncodedTimeline(body, len(rows))}
+tracemalloc.stop()
+tracemalloc.start()
+wire = _encode_response(envelope)
+_, peak = tracemalloc.get_traced_memory()
+tracemalloc.stop()
+assert peak < len(wire) + 128 * 1024, (peak, len(wire))
+assert wire == json.dumps({**header, "data": rows})
+"""], cwd=SERVICE_ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_serve_uses_utf8_pipes_when_the_platform_code_page_is_not_utf8(self) -> None:
+        payload = {"name": "Synthetic 한글", "reason": "Synthetic example — 업무"}
         request = json.dumps({"id": 1, "command": "echo", "payload": payload}, ensure_ascii=False)
-        # Windows opens a piped stdin with the ANSI code page: cp949 on Korean Windows.
+        # A Korean Windows process may open both pipes with the ANSI code page.
         stdin = io.TextIOWrapper(io.BytesIO(f"{request}\n".encode("utf-8")), encoding="cp949")
         stub_commands = {"echo": lambda received: tracker_main.response(True, received)}
-        out = io.StringIO()
-        with patch.object(tracker_main, "COMMANDS", stub_commands), patch.object(
-            tracker_main.sys, "stdin", stdin
-        ), patch.object(tracker_main.sys, "stdout", out):
+        sink = io.BytesIO()
+        with io.TextIOWrapper(sink, encoding="cp949", newline="\n") as out, patch.object(
+            tracker_main, "COMMANDS", stub_commands
+        ), patch.object(tracker_main.sys, "stdin", stdin), patch.object(tracker_main.sys, "stdout", out):
             tracker_main.serve()
-
-        envelope = json.loads(out.getvalue())
-        self.assertTrue(envelope["ok"])
-        self.assertEqual(envelope["data"], payload)
+            self.assertEqual(out.encoding, "utf-8")
+            expected = {**tracker_main.response(True, payload), "id": 1}
+            self.assertEqual(sink.getvalue(), (json.dumps(expected) + "\n").encode("ascii"))
 
     def test_serve_answers_an_unserializable_response_and_keeps_serving(self) -> None:
         import io
@@ -4312,6 +4330,41 @@ class TrackerMainTests(unittest.TestCase):
         ):
             tracker_main.serve()
         self.assertEqual(json.loads(out.getvalue())["error"], "tracker_response_unavailable")
+
+    def test_serve_releases_written_response_before_reading_next_request(self) -> None:
+        import io
+        import json
+        import weakref
+
+        class TrackedResponse(str):
+            pass
+
+        refs = []
+        original_encode = tracker_main._encode_response
+
+        def encode(envelope, **kwargs):
+            serialized = TrackedResponse(original_encode(envelope, **kwargs))
+            refs.append(weakref.ref(serialized))
+            return serialized
+
+        out = io.StringIO()
+
+        def requests():
+            for request_id in (1, 2):
+                yield json.dumps({"id": request_id, "command": "echo", "payload": {"value": request_id}})
+                self.assertEqual(len(refs), request_id)
+                self.assertEqual(len(out.getvalue().splitlines()), request_id)
+                self.assertIsNone(refs[-1]())
+
+        commands = {"echo": lambda payload: tracker_main.response(True, payload)}
+        with patch.object(tracker_main, "COMMANDS", commands), patch.object(
+            tracker_main, "_encode_response", new=encode
+        ), patch.object(tracker_main.sys, "stdin", requests()), patch.object(tracker_main.sys, "stdout", out):
+            tracker_main.serve()
+
+        self.assertEqual([json.loads(line) for line in out.getvalue().splitlines()], [
+            {"id": n, "ok": True, "data": {"value": n}, "error": None} for n in (1, 2)
+        ])
 
     def test_serve_serialization_failure_keeps_private_deletions_private(self) -> None:
         import io

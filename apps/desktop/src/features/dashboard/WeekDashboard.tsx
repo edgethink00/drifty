@@ -40,10 +40,8 @@ import type { CompactClassificationHoverState } from "./HoverCards";
 import { buildWeekBreakdownHoverRows } from "./weekBreakdownHover";
 import { buildWeekProjectView, type WeekProjectSlice } from "./weekProjectView";
 import { MetricTile } from "../../components/MetricTile";
-import { FlowChartLegend } from "../flow-chart/FlowChartLegend";
-import type { FlowLegendBreakdownRequest } from "../flow-chart/FlowChartLegend";
+import { FlowChartLegend, legendBlockMatcher, type FlowLegendBreakdownRequest, type FlowLegendInteraction } from "../flow-chart/FlowChartLegend";
 import { FlowLegendHoverCard } from "../flow-chart/FlowChartHoverCards";
-import type { FlowLegendHoverState } from "../flow-chart/FlowChartHoverCards";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { useLocalization, type LocalizationController } from "../localization/LocalizationContext";
@@ -442,9 +440,11 @@ export function WeekDashboard({
     () => cardBlocks ? new Map([...cardBlocks.names].map(([id, name]) => [id, name.label])) : undefined,
     [cardBlocks],
   );
-  const [legendHover, setLegendHover] = useState<FlowLegendHoverState | null>(null);
+  const [legendHover, setLegendHover] = useState<FlowLegendInteraction | null>(null);
   const [breakdownHover, setBreakdownHover] = useState<CompactClassificationHoverState | null>(null);
   const [activityInspector, setActivityInspector] = useState<WeekActivityInspectorState | null>(null);
+  const activeLegend = !initialDataLoading && !activityInspector && legendHover?.mode === colorMode ? legendHover : null;
+  const matchesLegend = legendBlockMatcher(activeLegend, colorMode, productivityLevels);
   const activityInspectorSessionIdRef = useRef(0);
   const activityInspectorRef = useRef(activityInspector);
   activityInspectorRef.current = activityInspector;
@@ -987,6 +987,7 @@ export function WeekDashboard({
                   categorySeconds={legendCategorySeconds}
                   hoveredLegendCardRef={legendHoverCardRef}
                   setHoveredLegend={setLegendHover}
+                  hoverSuppressed={Boolean(activityInspector)}
                   onEdit={onEditCategories ? () => onEditCategories({ group: colorMode }) : undefined}
                 />
               )}
@@ -1151,6 +1152,7 @@ export function WeekDashboard({
                           className={`week-v2-calendar__event week-v2-calendar__event--${event.productivity}${event.isShort ? " week-v2-calendar__event--short" : ""}${event.isGroupedCluster ? " week-v2-calendar__event--grouped" : ""}${drawnTiny ? " week-v2-calendar__event--tiny" : ""}${eventLayout.isMicroEvent ? " week-v2-calendar__event--micro" : ""}${event.laneCount > 1 ? " week-v2-calendar__event--stacked" : ""}${event.laneCount > 2 ? " week-v2-calendar__event--dense" : ""}${drawnCompact ? " week-v2-calendar__event--compact" : ""}${namedLayout ? " week-v2-calendar__event--named" : ""}${namedLayout && drawnHeight < WEEK_WORK_ICON_TOP_ROW_MIN_HEIGHT_PX ? " week-v2-calendar__event--named-thin" : ""}${inspected ? " is-inspected" : ""}`}
                           data-funnel-classified-result={event.category !== "unknown" && event.segmentIds.some((id) => classifiedResultIds?.has(id)) ? "true" : undefined}
                           data-event-id={event.id}
+                          data-legend-match={matchesLegend?.(event)}
                           data-history-label={showHistoryLabel || undefined}
                           key={event.id}
                           onContextMenu={(contextMenuEvent) => {
@@ -1312,7 +1314,7 @@ export function WeekDashboard({
             onEditCategories={onEditCategories}
           />
         ) : null}
-        {!initialDataLoading && legendHover && !activityInspector ? <FlowLegendHoverCard hover={legendHover} appIcons={appIcons} cardRef={legendHoverCardRef} /> : null}
+        {activeLegend?.card ? <FlowLegendHoverCard hover={activeLegend.card} appIcons={appIcons} cardRef={legendHoverCardRef} /> : null}
 
         <BreakdownSidePanel
           open={sideOpen}
