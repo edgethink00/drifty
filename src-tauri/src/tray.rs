@@ -567,35 +567,21 @@ fn tray_menu_rows(plan: &TrayMenuPlan) -> Vec<MenuRow> {
             !idle,
         ),
         MenuRow::separator("focus-separator"),
-        MenuRow::item(
+        MenuRow::submenu(
             tray_menu_id::PAUSE_HEADER,
             lang.pick("Pause Tracking", "활동 기록 일시 정지", "Pausar el registro"),
-            false,
             pause,
-        ),
-        MenuRow::item(
-            tray_menu_id::PAUSE_FOR_15,
-            lang.pick("15 Minutes", "15분 동안", "15 minutos"),
-            pause,
-            pause,
-        ),
-        MenuRow::item(
-            tray_menu_id::PAUSE_FOR_30,
-            lang.pick("30 Minutes", "30분 동안", "30 minutos"),
-            pause,
-            pause,
-        ),
-        MenuRow::item(
-            tray_menu_id::PAUSE_FOR_60,
-            lang.pick("1 Hour", "1시간 동안", "1 hora"),
-            pause,
-            pause,
-        ),
-        MenuRow::item(
-            tray_menu_id::PAUSE_FOREVER,
-            lang.pick("Forever", "직접 다시 시작할 때까지", "Hasta que lo reanudes"),
-            pause,
-            pause,
+            vec![
+                MenuRow::item(tray_menu_id::PAUSE_FOR_15, lang.pick("15 Minutes", "15분", "15 minutos"), true, true),
+                MenuRow::item(tray_menu_id::PAUSE_FOR_30, lang.pick("30 Minutes", "30분", "30 minutos"), true, true),
+                MenuRow::item(tray_menu_id::PAUSE_FOR_60, lang.pick("1 Hour", "1시간", "1 hora"), true, true),
+                MenuRow::item(
+                    tray_menu_id::PAUSE_FOREVER,
+                    lang.pick("Until You Resume", "직접 다시 시작할 때까지", "Hasta que lo reanudes"),
+                    true,
+                    true,
+                ),
+            ],
         ),
         MenuRow::item(
             tray_menu_id::TRACKING_TOGGLE,

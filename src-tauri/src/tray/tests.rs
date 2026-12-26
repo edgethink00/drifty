@@ -51,7 +51,7 @@ fn tracking_rows(plan: &TrayMenuPlan) -> Vec<(String, String, bool)> {
 }
 
 #[test]
-fn running_tray_preserves_pause_choices_and_static_actions() {
+fn running_tray_groups_pause_choices_and_preserves_static_actions() {
     let plan = sample_tray_menu_plan(TrayLanguage::English, TrackingPauseSnapshot::Inactive, None);
     let rendered = visible_rows(&plan);
     let labels: Vec<_> = rendered
@@ -63,11 +63,7 @@ fn running_tray_preserves_pause_choices_and_static_actions() {
         vec![
             ("Start Focus Session", true),
             ("---", false),
-            ("Pause Tracking", false),
-            ("15 Minutes", true),
-            ("30 Minutes", true),
-            ("1 Hour", true),
-            ("Forever", true),
+            ("Pause Tracking", true),
             ("---", false),
             ("Drift alerts on", false),
             ("---", false),
@@ -83,6 +79,39 @@ fn running_tray_preserves_pause_choices_and_static_actions() {
 }
 
 #[test]
+fn pause_submenu_keeps_localized_choices_and_existing_handlers() {
+    let cases = [
+        (TrayLanguage::English, "Pause Tracking", ["15 Minutes", "30 Minutes", "1 Hour", "Until You Resume"]),
+        (TrayLanguage::Korean, "활동 기록 일시 정지", ["15분", "30분", "1시간", "직접 다시 시작할 때까지"]),
+        (TrayLanguage::Spanish, "Pausar el registro", ["15 minutos", "30 minutos", "1 hora", "Hasta que lo reanudes"]),
+        (TrayLanguage::Japanese, "記録を一時停止", ["15分", "30分", "1時間", "再開するまで"]),
+        (TrayLanguage::BrazilianPortuguese, "Pausar registro", ["15 minutos", "30 minutos", "1 hora", "Até retomar"]),
+        (TrayLanguage::SimplifiedChinese, "暂停记录", ["15分钟", "30 分钟", "1小时", "直至手动恢复"]),
+        (TrayLanguage::French, "Mettre le suivi en pause", ["15 minutes", "30 minutes", "1 heure", "Jusqu’à la reprise"]),
+        (TrayLanguage::German, "Aufzeichnung pausieren", ["15 Minuten", "30 Minuten", "1 Stunde", "Bis zur manuellen Fortsetzung"]),
+    ];
+    let actions = [
+        ShellAction::PauseTrackingFor(15),
+        ShellAction::PauseTrackingFor(30),
+        ShellAction::PauseTrackingFor(60),
+        ShellAction::PauseTrackingForever,
+    ];
+    for (language, title, labels) in cases {
+        let rows = tray_menu_rows(&sample_tray_menu_plan(language, TrackingPauseSnapshot::Inactive, None));
+        let submenu = rows.iter().find(|row| row.id == tray_menu_id::PAUSE_HEADER).unwrap();
+        assert_eq!(submenu.text.as_deref(), Some(title));
+        assert!(submenu.enabled && submenu.visible);
+        assert_eq!(submenu.children.len(), actions.len());
+        for ((child, label), action) in submenu.children.iter().zip(labels).zip(actions) {
+            assert_eq!(child.text.as_deref(), Some(label));
+            assert!(child.enabled && child.visible);
+            assert_eq!(ShellAction::from_tray_menu_id(child.id), Some(action));
+            assert!(!rows.iter().any(|row| row.id == child.id));
+        }
+    }
+}
+
+#[test]
 fn paused_and_stopped_trays_offer_only_the_applicable_tracking_action() {
     for (running, pause, action, status) in [
         (
@@ -90,6 +119,12 @@ fn paused_and_stopped_trays_offer_only_the_applicable_tracking_action() {
             TrackingPauseSnapshot::Indefinite,
             "Resume Tracking",
             Some("Pause requested · still tracking, retrying"),
+        ),
+        (
+            Some(false),
+            TrackingPauseSnapshot::Indefinite,
+            "Resume Tracking",
+            Some("Paused until you resume"),
         ),
         (
             Some(false),
@@ -117,9 +152,7 @@ fn paused_and_stopped_trays_offer_only_the_applicable_tracking_action() {
             rendered[0],
             (tray_menu_id::TRACKING_TOGGLE.into(), action.into(), true)
         );
-        assert!(!rendered.iter().any(
-            |(id, _, _)| id == tray_menu_id::PAUSE_FOR_15 || id == tray_menu_id::PAUSE_FOREVER
-        ));
+        assert!(!rendered.iter().any(|(id, _, _)| id == tray_menu_id::PAUSE_HEADER));
         let pause_row = rendered
             .iter()
             .find(|(id, _, _)| id == tray_menu_id::PAUSE_STATUS);
@@ -186,12 +219,15 @@ fn every_tracking_and_summary_state_uses_the_same_bounded_item_pool() {
     ));
     let schema = |rows: Vec<MenuRow>| {
         rows.into_iter()
-            .map(|row| (row.id, row.text.is_some()))
+            .map(|row| (row.id, row.text.is_some(), row.children.into_iter().map(|child| child.id).collect::<Vec<_>>()))
             .collect::<Vec<_>>()
     };
     let expected = schema(baseline);
     let mut unique_ids = std::collections::HashSet::new();
-    assert!(expected.iter().all(|(id, _)| unique_ids.insert(*id)));
+    for (id, _, children) in &expected {
+        assert!(unique_ids.insert(*id));
+        assert!(children.iter().all(|child| unique_ids.insert(*child)));
+    }
     for language in [TrayLanguage::English, TrayLanguage::Korean, TrayLanguage::Spanish] {
         for running in [None, Some(false), Some(true)] {
             for pause in [
