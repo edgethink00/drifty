@@ -1,0 +1,174 @@
+"""Local transaction primitives for exact recent-history deletion.
+
+Not a command: an orchestrator must coordinate screen evidence and sync
+before exposing this operation. Never feed these bounds to a legacy tombstone.
+"""
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from app.storage.bounded_activity_delete import subtract_activity_window
+from app.storage.timestamps import parse_iso_datetime
+
+
+def ensure_schema(conn: sqlite3.Connection) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS bounded_history_windows (
+        start_utc TEXT NOT NULL,
+        end_utc TEXT NOT NULL,
+        PRIMARY KEY (start_utc, end_utc)
+    ) WITHOUT ROWID""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS bounded_activity_lineage (
+        segment_id INTEGER PRIMARY KEY REFERENCES activity_segments(id) ON DELETE CASCADE,
+        root_uid TEXT NOT NULL,
+        span_us INTEGER NOT NULL CHECK(span_us > 0),
+        sample_seconds INTEGER NOT NULL CHECK(sample_seconds >= 0)
+    )""")
+
+
+def _timestamp(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+
+def _stored_timestamp(value: str) -> datetime:
+    # Legacy tracker storage treated naive timestamps as UTC.
+    parsed = parse_iso_datetime(value)
+    return (parsed if parsed.utcoffset() is not None else parsed.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+
+
+def _microseconds(span: timedelta) -> int:
+    return span // timedelta(microseconds=1)
+
+
+def validate_window(start: str, end: str) -> tuple[datetime, datetime]:
+    if not isinstance(start, str) or not isinstance(end, str) or len(start) > 40 or len(end) > 40:
+        raise ValueError("Invalid bounded history timestamps")
+    lower, upper = parse_iso_datetime(start), parse_iso_datetime(end)
+    if any(value.utcoffset() is None or value.microsecond for value in (lower, upper)):
+        raise ValueError("Bounded history timestamps must be second-aligned and offset-aware")
+    if upper - lower not in (timedelta(minutes=10), timedelta(hours=1)):
+        raise ValueError("Invalid recent history window length")
+    return lower.astimezone(timezone.utc), upper.astimezone(timezone.utc)
+
+
+def crosses_cut(conn: sqlite3.Connection, started_at: str, ended_at: str, duration_seconds: int) -> bool:
+    if not conn.execute("SELECT 1 FROM bounded_history_windows LIMIT 1").fetchone():
+        return False
+    first = _stored_timestamp(started_at)
+    last = max(_stored_timestamp(ended_at), first + timedelta(seconds=duration_seconds))
+    if first == last:
+        return conn.execute("SELECT 1 FROM bounded_history_windows WHERE start_utc <= ? AND end_utc > ? LIMIT 1",
+                            (_timestamp(first), _timestamp(first))).fetchone() is not None
+    return conn.execute("SELECT 1 FROM bounded_history_windows WHERE start_utc < ? AND end_utc > ? LIMIT 1",
+                        (_timestamp(last), _timestamp(first))).fetchone() is not None
+
+
+def capture_plan(conn: sqlite3.Connection, observed_at: str, sample_seconds: int,
+                 last: sqlite3.Row | None) -> tuple[int | None, bool]:
+    """Inside samples are discarded; never merge or credit time across a cut."""
+    if not conn.execute("SELECT 1 FROM bounded_history_windows LIMIT 1").fetchone():
+        return sample_seconds, False
+    observed = _stored_timestamp(observed_at)
+    stamp = _timestamp(observed)
+    if conn.execute("SELECT 1 FROM bounded_history_windows WHERE start_utc <= ? AND end_utc > ? LIMIT 1",
+                    (stamp, stamp)).fetchone():
+        return None, True
+    next_cut = conn.execute("SELECT min(start_utc) FROM bounded_history_windows WHERE start_utc > ?",
+                            (stamp,)).fetchone()[0]
+    boundary = last is not None and (
+        conn.execute("SELECT 1 FROM bounded_activity_lineage WHERE segment_id = ?", (last["id"],)).fetchone()
+        or conn.execute("SELECT 1 FROM bounded_history_windows WHERE start_utc < ? AND end_utc > ? LIMIT 1",
+                        (stamp, _timestamp(_stored_timestamp(last["started_at"])))).fetchone()
+    )
+    if next_cut is not None:
+        cutoff = _stored_timestamp(next_cut)
+        # A merge may extend the preceding row's effective end beyond this sample.
+        if last is not None and _stored_timestamp(last["started_at"]) + timedelta(
+            seconds=last["duration_seconds"] + sample_seconds,
+        ) > cutoff:
+            boundary = True
+        sample_seconds = min(sample_seconds, (cutoff - observed) // timedelta(seconds=1))
+    return sample_seconds, bool(boundary)
+
+
+@dataclass(frozen=True)
+class FragmentBinding:
+    segment_id: int
+    started_at: str
+    ended_at: str
+
+
+@dataclass(frozen=True)
+class BoundedDeletionResult:
+    start_utc: str
+    end_utc: str
+    # Screen evidence must be selected by timestamp, not these parent ids.
+    # The mapping only supplies replacement bindings for surviving evidence.
+    replacements: dict[int, tuple[FragmentBinding, ...]]
+
+
+# Deliberately enumerate copyable columns rather than inheriting future derived
+# fields. New rows get fresh ids and sync sequence numbers from the DB.
+_ACTIVITY_COLUMNS = """
+    app_name, bundle_id, window_title, site_domain, site_title, site_url,
+    youtube_video_id, youtube_playlist_id, youtube_is_shorts, browser_name,
+    site_source, platform, source, confidence, engagement_evidence,
+    raw_context_json, exclusion_source, origin_device_id
+"""
+_RETAINED_STATE = (
+    ("external_history_segments", "batch_id"),
+    ("activity_classifications", "input_fingerprint, category, productivity, source, confidence, reason, model, "
+     "prompt_version, taxonomy_version, request_id, latency_ms, classified_at, refreshed_at, ai_result, stale, classification_rule_id"),
+    ("sync_classification_provenance", "provenance, rule_snapshot_kind"),
+    ("activity_project_assignments", "project_id, source, confidence, reason, pass_id, chunk_fingerprint, assigned_at, stale"),
+    ("team_project_assignments", "team_project_id, source, confidence, pass_id, chunk_fingerprint, assigned_at, stale"),
+)
+
+
+def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: datetime, end: datetime
+             ) -> BoundedDeletionResult:
+    """Caller owns BEGIN IMMEDIATE and recovery invalidation, even for no rows."""
+    bounds = (_timestamp(start), _timestamp(end))
+    conn.execute("INSERT OR IGNORE INTO bounded_history_windows VALUES (?, ?)", bounds)
+    replacements = {}
+    video_ids = set()
+    for row in candidates:
+        first, last = _stored_timestamp(row["started_at"]), _stored_timestamp(row["ended_at"])
+        fragments = subtract_activity_window(first, last, row["duration_seconds"], start, end)
+        if fragments is None:
+            continue
+        parent = row["id"]
+        if row["youtube_video_id"] is not None:
+            video_ids.add(row["youtube_video_id"])
+        lineage = conn.execute("SELECT * FROM bounded_activity_lineage WHERE segment_id = ?", (parent,)).fetchone()
+        root_uid = lineage["root_uid"] if lineage else row["segment_uid"]
+        samples = lineage["sample_seconds"] if lineage else row["duration_seconds"]
+        span = lineage["span_us"] if lineage else _microseconds(max(last - first, timedelta(seconds=samples)))
+        retained = []
+        for fragment in fragments:
+            left, right = _timestamp(fragment.started_at), _timestamp(fragment.ended_at)
+            uid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"drifty:bounded-activity:v1:{root_uid}:{left}:{right}"))
+            duration = _microseconds(fragment.ended_at - fragment.started_at) * samples // span
+            new_id = conn.execute(
+                f"INSERT INTO activity_segments (segment_uid, started_at, ended_at, duration_seconds, {_ACTIVITY_COLUMNS}) "
+                f"SELECT ?, ?, ?, ?, {_ACTIVITY_COLUMNS} FROM activity_segments WHERE id = ?",
+                (uid, left, right, duration, parent),
+            ).lastrowid
+            conn.execute("INSERT INTO bounded_activity_lineage VALUES (?, ?, ?, ?)", (new_id, root_uid, span, samples))
+            for table, columns in _RETAINED_STATE:
+                conn.execute(f"INSERT INTO {table}(segment_id, {columns}) SELECT ?, {columns} FROM {table} "
+                             "WHERE segment_id = ?", (new_id, parent))
+            conn.execute("""INSERT INTO activity_block_label_segments(label_id, segment_id)
+                SELECT s.label_id, ? FROM activity_block_label_segments s
+                JOIN activity_block_labels l ON l.id = s.label_id AND l.source = 'user'
+                WHERE s.segment_id = ?""", (new_id, parent))
+            retained.append(FragmentBinding(new_id, left, right))
+        replacements[parent] = tuple(retained)
+        # The browser's import key remains (ON DELETE SET NULL) as a dedupe guard.
+        conn.execute("DELETE FROM activity_segments WHERE id = ?", (parent,))
+    for video_id in video_ids:
+        conn.execute("DELETE FROM youtube_video_metadata WHERE video_id = ? AND NOT EXISTS "
+                     "(SELECT 1 FROM activity_segments WHERE youtube_video_id = ?)", (video_id, video_id))
+    return BoundedDeletionResult(*bounds, replacements)

@@ -27,7 +27,7 @@ from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
     EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge,
 )
-from app.storage import activity_block_labels, activity_timeline_cards, capture_cleanup, external_history
+from app.storage import activity_block_labels, activity_timeline_cards, bounded_history_store, capture_cleanup, external_history
 from app.storage.ai_review_schema import ensure_ai_review_schema
 from app.storage.sync_deletion_barrier import (
     SyncDeletionBarrier, ensure_received_deletion_schema, sync_account_scope,
@@ -844,6 +844,7 @@ class TrackerDatabase:
 
         with self.connect() as conn:
             capture_cleanup.ensure_schema(conn)
+            bounded_history_store.ensure_schema(conn)
             conn.executescript(external_history.SCHEMA)
 
     def _ensure_columns(self, conn: sqlite3.Connection) -> None:
@@ -1563,7 +1564,7 @@ class TrackerDatabase:
     def record_snapshot(
         self, snapshot: Snapshot, sample_seconds: int, max_merge_gap_seconds: int | None = None,
         *, unmergeable_segment_uids: frozenset[str] = frozenset(), force_new_segment: bool = False,
-    ) -> CaptureMutation:
+    ) -> CaptureMutation | None:
         # SQLite rejects the whole row for one unpaired UTF-16 surrogate, such as
         # an emoji half left by a truncated Windows title (DRIFTY-MAC-NATIVE-16).
         snapshot = without_lone_surrogates(snapshot)
@@ -1591,6 +1592,13 @@ class TrackerDatabase:
                 LIMIT 1
                 """
             ).fetchone()
+
+            sample_seconds, bounded_capture_break = bounded_history_store.capture_plan(
+                conn, snapshot.observed_at, sample_seconds, last,
+            )
+            if sample_seconds is None:
+                return None
+            force_new_segment = force_new_segment or bounded_capture_break
 
             # A matching display name/title does not establish app identity.
             # Do not rewrite an earlier device/platform or unidentified app
@@ -2111,6 +2119,11 @@ class TrackerDatabase:
         # while Drifty was told not to record never enters history this way.
         capture_policy = load_capture_policy(self)
         with self.connect() as conn:
+            if segments and not conn.in_transaction:
+                # A cut cannot commit between checking the deletion fence and
+                # inserting an asynchronously imported browser session.
+                conn.execute("BEGIN IMMEDIATE")
+            has_bounded_cuts = conn.execute("SELECT 1 FROM bounded_history_windows LIMIT 1").fetchone()
             overlap_index = self._browser_history_import_overlap_index(conn, segments)
             excluded_rules = self._get_excluded_app_rules(conn)
             for segment in segments:
@@ -2119,6 +2132,10 @@ class TrackerDatabase:
                 if match_exclusion(segment.app_name, segment.bundle_id, segment.site_domain, segment.site_url, excluded_rules):
                     continue
                 if not _imported_range_allowed(capture_policy, segment.started_at, segment.ended_at):
+                    continue
+                if has_bounded_cuts and bounded_history_store.crosses_cut(
+                    conn, segment.started_at, segment.ended_at, segment.duration_seconds,
+                ):
                     continue
                 # A re-run can regroup visits into a session with a new import key
                 # (e.g. the session gained a visit), and imports can cover time the
@@ -2813,6 +2830,31 @@ class TrackerDatabase:
                 f"DELETE FROM project_window_assignments WHERE window_started_at IN ({placeholders})",
                 batch,
             )
+
+    def _cut_bounded_history_local(self, start: str, end: str) -> bounded_history_store.BoundedDeletionResult:
+        """Storage transaction only; never call from a legacy command or sync path."""
+        lower, upper = bounded_history_store.validate_window(start, end)
+        with permanent_deletion_guard(
+            self.db_path, self.connect(), on_backup_error=self._record_post_delete_backup_error,
+        ) as invalidate_recovery_copies:
+            with self.connect() as conn:
+                if not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
+                # SQLite rounds fractions to milliseconds and uses floating-point
+                # Julian days. Pad the index probe, then select exactly in Python.
+                # The day-level external totals live in their own table.
+                rows = conn.execute(
+                    "SELECT * FROM activity_segments INDEXED BY idx_activity_segments_sampled_end_at "
+                    f"WHERE ({_SAMPLED_END_SQL}) >= julianday(?) "
+                    "AND datetime(started_at) <= datetime(?)",
+                    ((lower - timedelta(milliseconds=2)).isoformat(), upper.isoformat()),
+                ).fetchall()
+                invalidate_recovery_copies()
+                result = bounded_history_store.cut_rows(conn, rows, lower, upper)
+                # Derived windows/cache reference the old row ids and durations.
+                # Keep direct per-activity decisions on the surviving fragments.
+                self._delete_project_windows_for_segment_ids(conn, {str(key) for key in result.replacements})
+                return result
 
     def delete_activity_segments(
         self,

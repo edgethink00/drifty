@@ -3001,6 +3001,11 @@ def _daemon_tick(
             interactive_merge_gap = min(interactive_merge_gap, 2 * SAMPLE_SECONDS)
         mutation = db.record_snapshot(snapshot, sample_seconds, max_merge_gap_seconds=interactive_merge_gap,
                                       **capture_options)
+    if mutation is None and isinstance(db, TrackerDatabase):
+        # A delayed sample inside a permanent cut is not a recorded activity.
+        if timeline is not None:
+            timeline.pending_capture_boundary = True
+        return capture_tick
     health = _capture_health(db)
     if health is not None:
         health.recorded(snapshot.observed_at)
