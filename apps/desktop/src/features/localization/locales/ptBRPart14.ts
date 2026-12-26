@@ -191,7 +191,7 @@ export const BRAZILIAN_PORTUGUESE_PART_14 = {
   "feedback.closeAction": "Fechar",
   "feedback.title": "Enviar feedback",
   "feedback.sentTitle": "Feedback enviado",
-  "feedback.description": "Conte o que não funciona, o que está faltando ou o que deixaria o Drifty melhor.",
+  "feedback.description": "Conte o que não funciona, o que está faltando ou o que deixaria o drifty melhor.",
   "feedback.received": "Recebido",
   "feedback.receivedTitle": "Recebemos seu feedback.",
   "feedback.followUp": "Se precisarmos de mais detalhes, responderemos para {{email}}.",

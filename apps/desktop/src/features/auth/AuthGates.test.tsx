@@ -17,7 +17,7 @@ describe("AuthGates localization", () => {
     );
 
     expect(screen.getByRole("main", { name: "로그인 필요" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Drifty에 로그인하세요" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "drifty에 로그인하세요" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "로그인" }));
     expect(onSignIn).toHaveBeenCalledTimes(1);
   });
@@ -40,7 +40,7 @@ describe("AuthGates localization", () => {
       </LocalizationTestProvider>,
     );
 
-    expect(screen.getByRole("status").textContent).toBe("저장된 Drifty 세션을 불러오는 중…");
-    expect(screen.getByRole("main", { name: "저장된 Drifty 세션 불러오는 중" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("저장된 drifty 세션을 불러오는 중…");
+    expect(screen.getByRole("main", { name: "저장된 drifty 세션 불러오는 중" })).toBeTruthy();
   });
 });

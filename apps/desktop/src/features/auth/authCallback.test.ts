@@ -10,7 +10,7 @@ describe("OAuth callback parsing", () => {
   ])("rejects session token material in Tauri callbacks: %s", (url) => {
     expect(getOAuthCallbackResultFromUrl(url, "tauri")).toEqual({
       kind: "error",
-      message: "Session token callbacks are no longer accepted. Sign in with email inside Drifty, or start Google sign-in again.",
+      message: "Session token callbacks are no longer accepted. Sign in with email inside drifty, or start Google sign-in again.",
       method: url.includes("google-callback") ? "google" : "website",
     });
   });

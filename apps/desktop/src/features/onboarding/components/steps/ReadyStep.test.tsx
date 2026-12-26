@@ -44,7 +44,7 @@ describe("ReadyStep", () => {
     const flow = { ...cloudFlow(trialing), githubStarAccount: "octocat", githubStarOnStart: true, setGithubStarOnStart } as unknown as OnboardingFlow;
     const { rerender } = render(<LocalizationTestProvider language="ko"><ReadyStep flow={flow} /></LocalizationTestProvider>);
 
-    const choice = screen.getByRole("checkbox", { name: "@octocat 계정으로 GitHub에서 Drifty에 스타 남기기" });
+    const choice = screen.getByRole("checkbox", { name: "@octocat 계정으로 GitHub에서 drifty에 스타 남기기" });
     expect((choice as HTMLInputElement).checked).toBe(true);
     fireEvent.click(choice);
     expect(setGithubStarOnStart).toHaveBeenCalledWith(false);
@@ -57,7 +57,7 @@ describe("ReadyStep", () => {
     vi.stubEnv("VITE_DRIFTY_HOST_PLATFORM", "windows");
     render(<LocalizationTestProvider language="ko"><ReadyStep flow={cloudFlow(trialing)} /></LocalizationTestProvider>);
 
-    expect(screen.getByText(/작업 표시줄의 Drifty 아이콘에서 언제든 일시 정지할 수 있습니다\./)).toBeTruthy();
+    expect(screen.getByText(/작업 표시줄의 drifty 아이콘에서 언제든 일시 정지할 수 있습니다\./)).toBeTruthy();
     expect(screen.queryByText(/메뉴 막대/)).toBeNull();
   });
 
@@ -65,7 +65,7 @@ describe("ReadyStep", () => {
     vi.stubEnv("VITE_DRIFTY_HOST_PLATFORM", "macos");
     render(<LocalizationTestProvider language="ko"><ReadyStep flow={cloudFlow(trialing)} /></LocalizationTestProvider>);
 
-    expect(screen.getByText(/메뉴 막대에서 언제든 Drifty를 일시 정지할 수 있습니다\./)).toBeTruthy();
+    expect(screen.getByText(/메뉴 막대에서 언제든 drifty를 일시 정지할 수 있습니다\./)).toBeTruthy();
   });
 
   it("sums up Cloud readiness in one line with the trial state emphasized", () => {
@@ -82,7 +82,7 @@ describe("ReadyStep", () => {
     );
 
     const line = document.querySelector(".dc-onb-ready-line");
-    expect(line?.textContent).toBe("Drifty Cloud 7일 무료 체험 가능계정 연결됨기록 준비됨");
+    expect(line?.textContent).toBe("drifty Cloud 7일 무료 체험 가능계정 연결됨기록 준비됨");
     expect(line?.querySelector("strong")?.textContent).toBe("7일 무료 체험 가능");
     expect(screen.queryByRole("status")).toBeNull();
     // The Cloud data note joins the pause note in the fine print.

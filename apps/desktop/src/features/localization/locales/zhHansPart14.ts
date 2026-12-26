@@ -191,7 +191,7 @@ export const SIMPLIFIED_CHINESE_PART_14 = {
   "feedback.closeAction": "关闭",
   "feedback.title": "发送反馈",
   "feedback.sentTitle": "反馈已发送",
-  "feedback.description": "告诉我们遇到的问题、缺少的功能，或改进 Drifty 的建议。",
+  "feedback.description": "告诉我们遇到的问题、缺少的功能，或改进 drifty 的建议。",
   "feedback.received": "已收到",
   "feedback.receivedTitle": "我们已收到你的反馈。",
   "feedback.followUp": "如需更多详情，我们会回复至 {{email}}。",

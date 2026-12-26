@@ -53,7 +53,7 @@ export const AGENTS_VIEW_EN = {
   "agentsView.ssh": "SSH servers",
   "agentsView.emptyDay": "No agent runs on this day",
   "agentsView.emptyWeek": "No agent runs this week",
-  "agentsView.emptyText": "Drifty reads the run logs coding agents leave on this computer (Codex, Claude Code, Gemini CLI and others) and shows when they worked, in which repository and how many at once.",
+  "agentsView.emptyText": "drifty reads the run logs coding agents leave on this computer (Codex, Claude Code, Gemini CLI and others) and shows when they worked, in which repository and how many at once.",
   "agentsView.emptySsh": "Connect an SSH server",
   "agentsView.emptySshHint": "Agents you run on a remote server can be read too.",
 } as const;
@@ -111,7 +111,7 @@ export const AGENTS_VIEW_KO: Record<AgentsViewKey, string> = {
   "agentsView.ssh": "SSH 서버",
   "agentsView.emptyDay": "이날은 에이전트 실행이 없습니다",
   "agentsView.emptyWeek": "이 주에는 에이전트 실행이 없습니다",
-  "agentsView.emptyText": "Drifty는 이 컴퓨터에 남은 코딩 에이전트(Codex, Claude Code, Gemini CLI 등)의 실행 기록을 읽어 언제, 어느 저장소에서, 몇 개가 동시에 일했는지 보여줍니다.",
+  "agentsView.emptyText": "drifty는 이 컴퓨터에 남은 코딩 에이전트(Codex, Claude Code, Gemini CLI 등)의 실행 기록을 읽어 언제, 어느 저장소에서, 몇 개가 동시에 일했는지 보여줍니다.",
   "agentsView.emptySsh": "SSH 서버 연결",
   "agentsView.emptySshHint": "원격 서버에서 돌린 에이전트도 읽을 수 있습니다.",
 };
@@ -167,7 +167,7 @@ export const AGENTS_VIEW_ES: Record<AgentsViewKey, string> = {
   "agentsView.ssh": "Servidores SSH",
   "agentsView.emptyDay": "No hubo ejecuciones de agentes este día",
   "agentsView.emptyWeek": "No hubo ejecuciones de agentes esta semana",
-  "agentsView.emptyText": "Drifty lee los registros que los agentes de código dejan en este ordenador (Codex, Claude Code, Gemini CLI y otros) y muestra cuándo trabajaron, en qué repositorio y cuántos a la vez.",
+  "agentsView.emptyText": "drifty lee los registros que los agentes de código dejan en este ordenador (Codex, Claude Code, Gemini CLI y otros) y muestra cuándo trabajaron, en qué repositorio y cuántos a la vez.",
   "agentsView.emptySsh": "Conectar un servidor SSH",
   "agentsView.emptySshHint": "También se pueden leer los agentes que ejecutas en un servidor remoto.",
 };
@@ -223,7 +223,7 @@ export const AGENTS_VIEW_DE: Record<AgentsViewKey, string> = {
   "agentsView.ssh": "SSH-Server",
   "agentsView.emptyDay": "An diesem Tag gab es keine Agentenläufe",
   "agentsView.emptyWeek": "In dieser Woche gab es keine Agentenläufe",
-  "agentsView.emptyText": "Drifty liest die Protokolle, die Coding-Agenten auf diesem Computer hinterlassen (Codex, Claude Code, Gemini CLI und andere), und zeigt, wann sie arbeiteten, in welchem Repository und wie viele gleichzeitig.",
+  "agentsView.emptyText": "drifty liest die Protokolle, die Coding-Agenten auf diesem Computer hinterlassen (Codex, Claude Code, Gemini CLI und andere), und zeigt, wann sie arbeiteten, in welchem Repository und wie viele gleichzeitig.",
   "agentsView.emptySsh": "SSH-Server verbinden",
   "agentsView.emptySshHint": "Auch Agenten auf einem entfernten Server lassen sich lesen.",
 };
@@ -279,7 +279,7 @@ export const AGENTS_VIEW_FR: Record<AgentsViewKey, string> = {
   "agentsView.ssh": "Serveurs SSH",
   "agentsView.emptyDay": "Aucune exécution d’agent ce jour-là",
   "agentsView.emptyWeek": "Aucune exécution d’agent cette semaine",
-  "agentsView.emptyText": "Drifty lit les journaux que les agents de code laissent sur cet ordinateur (Codex, Claude Code, Gemini CLI et d’autres) et montre quand ils ont travaillé, dans quel dépôt et combien à la fois.",
+  "agentsView.emptyText": "drifty lit les journaux que les agents de code laissent sur cet ordinateur (Codex, Claude Code, Gemini CLI et d’autres) et montre quand ils ont travaillé, dans quel dépôt et combien à la fois.",
   "agentsView.emptySsh": "Connecter un serveur SSH",
   "agentsView.emptySshHint": "Les agents lancés sur un serveur distant peuvent aussi être lus.",
 };
@@ -335,7 +335,7 @@ export const AGENTS_VIEW_JA: Record<AgentsViewKey, string> = {
   "agentsView.ssh": "SSH サーバー",
   "agentsView.emptyDay": "この日はエージェントの実行がありません",
   "agentsView.emptyWeek": "この週はエージェントの実行がありません",
-  "agentsView.emptyText": "Drifty はこのコンピュータに残るコーディングエージェント（Codex、Claude Code、Gemini CLI など）の実行記録を読み、いつ、どのリポジトリで、いくつ同時に作業したかを表示します。",
+  "agentsView.emptyText": "drifty はこのコンピュータに残るコーディングエージェント（Codex、Claude Code、Gemini CLI など）の実行記録を読み、いつ、どのリポジトリで、いくつ同時に作業したかを表示します。",
   "agentsView.emptySsh": "SSH サーバーを接続",
   "agentsView.emptySshHint": "リモートサーバーで動かしたエージェントも読めます。",
 };
@@ -391,7 +391,7 @@ export const AGENTS_VIEW_PTBR: Record<AgentsViewKey, string> = {
   "agentsView.ssh": "Servidores SSH",
   "agentsView.emptyDay": "Nenhuma execução de agente neste dia",
   "agentsView.emptyWeek": "Nenhuma execução de agente nesta semana",
-  "agentsView.emptyText": "O Drifty lê os registros que agentes de código deixam neste computador (Codex, Claude Code, Gemini CLI e outros) e mostra quando trabalharam, em qual repositório e quantos ao mesmo tempo.",
+  "agentsView.emptyText": "O drifty lê os registros que agentes de código deixam neste computador (Codex, Claude Code, Gemini CLI e outros) e mostra quando trabalharam, em qual repositório e quantos ao mesmo tempo.",
   "agentsView.emptySsh": "Conectar um servidor SSH",
   "agentsView.emptySshHint": "Agentes executados em um servidor remoto também podem ser lidos.",
 };
@@ -447,7 +447,7 @@ export const AGENTS_VIEW_ZHHANS: Record<AgentsViewKey, string> = {
   "agentsView.ssh": "SSH 服务器",
   "agentsView.emptyDay": "这一天没有智能体运行",
   "agentsView.emptyWeek": "这一周没有智能体运行",
-  "agentsView.emptyText": "Drifty 读取编程智能体在这台电脑上留下的运行记录（Codex、Claude Code、Gemini CLI 等），显示它们何时工作、在哪个仓库、同时运行了几个。",
+  "agentsView.emptyText": "drifty 读取编程智能体在这台电脑上留下的运行记录（Codex、Claude Code、Gemini CLI 等），显示它们何时工作、在哪个仓库、同时运行了几个。",
   "agentsView.emptySsh": "连接 SSH 服务器",
   "agentsView.emptySshHint": "也可以读取你在远程服务器上运行的智能体。",
 };

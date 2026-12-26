@@ -155,7 +155,7 @@ describe("Korean translations", () => {
   });
 
   it("localizes update states and preserves technical error details", () => {
-    expect(localizeUpdateMessage("Drifty 1.2.17 is available.", "status", "ko", koreanT)).toBe("새 버전 설치 가능 · Drifty 1.2.17");
+    expect(localizeUpdateMessage("drifty 1.2.17 is available.", "status", "ko", koreanT)).toBe("새 버전 설치 가능 · drifty 1.2.17");
     expect(localizeUpdateMessage("Update check failed: offline", "error", "ko", koreanT)).toBe("업데이트를 확인하지 못했습니다. 세부 정보: offline");
     expect(localizeSettingsError("network unavailable", "ko", koreanT)).toBe("작업을 완료하지 못했습니다. 세부 정보: network unavailable");
     expect(localizeSettingsError("network unavailable", "en", koreanT)).toBe("network unavailable");

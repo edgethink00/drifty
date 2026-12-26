@@ -209,7 +209,7 @@ describe("AccountSettingsSection", () => {
 
     const { rerender } = render(<AccountSettingsSection {...props} />);
     // The promo field is always open in the plan card; no disclosure step.
-    const codeInput = screen.getByRole("textbox", { name: /Drifty promo code/i });
+    const codeInput = screen.getByRole("textbox", { name: /drifty promo code/i });
 
     fireEvent.change(codeInput, { target: { value: " drft-test-2026 " } });
     expect(screen.queryByText(/offline promo code/i)).toBeNull();
@@ -234,7 +234,7 @@ describe("AccountSettingsSection", () => {
 
     expect(couponResult().textContent).toContain("Code applied");
     // One code per account: the applied row replaces the field.
-    expect(screen.queryByRole("textbox", { name: /Drifty promo code/i })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /drifty promo code/i })).toBeNull();
 
     rerender(
       <AccountSettingsSection
@@ -244,7 +244,7 @@ describe("AccountSettingsSection", () => {
     );
 
     const alert = screen.getByRole("alert");
-    const retryInput = screen.getByRole("textbox", { name: /Drifty promo code/i });
+    const retryInput = screen.getByRole("textbox", { name: /drifty promo code/i });
     expect(alert.textContent).toContain("Try again in 15 minutes");
     expect(retryInput.getAttribute("aria-invalid")).toBe("true");
     expect(retryInput.getAttribute("aria-describedby")).toBe(alert.id);
@@ -287,7 +287,7 @@ describe("AccountSettingsSection", () => {
     // The server refuses trial codes for an active subscription, so the row
     // is not offered at all.
     expect(screen.queryByText("Promo code")).toBeNull();
-    expect(screen.queryByRole("textbox", { name: /Drifty promo code/i })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /drifty promo code/i })).toBeNull();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Manage billing$/i })); });
     expect(onManageCloudBilling).toHaveBeenCalledTimes(1);
   });
@@ -312,7 +312,7 @@ describe("AccountSettingsSection", () => {
 
     expect(within(promoRow).getByText(/Promo access is active through Oct 23, 2026/)).toBeTruthy();
     expect(within(promoRow).getByText("Applied")).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: /Drifty promo code/i })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /drifty promo code/i })).toBeNull();
     // No field, so no label pointing at one.
     expect(promoRow.querySelector("label")).toBeNull();
   });
@@ -365,7 +365,7 @@ describe("AccountSettingsSection", () => {
     const submit = screen.getByRole("button", { name: /^Apply$/i }) as HTMLButtonElement;
 
     expect(submit.disabled).toBe(false);
-    fireEvent.change(screen.getByRole("textbox", { name: /Drifty promo code/i }), { target: { value: "DRFT" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /drifty promo code/i }), { target: { value: "DRFT" } });
     fireEvent.click(submit);
 
     expect(onRedeemTrialCoupon).not.toHaveBeenCalled();
@@ -377,7 +377,7 @@ describe("AccountSettingsSection", () => {
     render(<AccountSettingsSection {...couponTestProps()} userEmail={null} hasSignedInAccount={false} onSignIn={onSignIn} />);
     const promoRow = screen.getByText("Promo code").closest(".settings-row");
 
-    expect(screen.queryByRole("textbox", { name: /Drifty promo code/i })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /drifty promo code/i })).toBeNull();
     fireEvent.click(within(promoRow as HTMLElement).getByRole("button", { name: /^Sign in$/i }));
     expect(onSignIn).toHaveBeenCalledTimes(1);
   });
@@ -385,7 +385,7 @@ describe("AccountSettingsSection", () => {
   it("folds pasted typographic dashes and full-width letters into the stored code form", () => {
     const onRedeemTrialCoupon = vi.fn();
     render(<AccountSettingsSection {...couponTestProps()} onRedeemTrialCoupon={onRedeemTrialCoupon} />);
-    const codeInput = screen.getByRole("textbox", { name: /Drifty promo code/i });
+    const codeInput = screen.getByRole("textbox", { name: /drifty promo code/i });
 
     fireEvent.change(codeInput, { target: { value: " ｄｒｆｔ–test—2026 " } });
     fireEvent.click(screen.getByRole("button", { name: /^Apply$/i }));
@@ -396,7 +396,7 @@ describe("AccountSettingsSection", () => {
   it("moves focus to the result when a submitted code is applied", () => {
     const props = couponTestProps();
     const { rerender } = render(<AccountSettingsSection {...props} />);
-    fireEvent.change(screen.getByRole("textbox", { name: /Drifty promo code/i }), { target: { value: "DRFT-TEST-2026" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /drifty promo code/i }), { target: { value: "DRFT-TEST-2026" } });
     fireEvent.click(screen.getByRole("button", { name: /^Apply$/i }));
 
     rerender(
@@ -531,7 +531,7 @@ describe("AccountSettingsSection organization seat", () => {
   it("renders an individual entitlement as a personal plan with no organization row or seat management", () => {
     render(<AccountSettingsSection {...accountProps({ billingEntitlement: individualEntitlement })} />);
 
-    expect(screen.getByText("Drifty Pro")).toBeTruthy();
+    expect(screen.getByText("drifty Pro")).toBeTruthy();
     expect(screen.getByText("alex@example.com")).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Manage billing$/i })).toBeTruthy();
     expect(screen.queryByText("Team plan")).toBeNull();
@@ -546,7 +546,7 @@ describe("AccountSettingsSection organization seat", () => {
     expect(screen.getByText("Team plan")).toBeTruthy();
     expect(screen.getByText(/Your Pro comes from the Acme team plan\./)).toBeTruthy();
     expect(screen.getByText(/Your role: Member\./)).toBeTruthy();
-    expect(screen.queryByText("Drifty Pro")).toBeNull();
+    expect(screen.queryByText("drifty Pro")).toBeNull();
     expect(screen.queryByText("Manage your Cloud AI subscription and billing.")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Manage billing$/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Manage team$/i })).toBeNull();
@@ -932,7 +932,7 @@ describe("AccountSettingsSection friend invite", () => {
 
     fireEvent.click(await screen.findByRole("tab", { name: "Enter code" }));
     const panel = screen.getByRole("tabpanel");
-    fireEvent.change(within(panel).getByRole("textbox", { name: "Drifty promo code" }), { target: { value: "DRIFTY-3F9A2C7B1D" } });
+    fireEvent.change(within(panel).getByRole("textbox", { name: "drifty promo code" }), { target: { value: "DRIFTY-3F9A2C7B1D" } });
     fireEvent.click(within(panel).getByRole("button", { name: "Apply" }));
     expect(onRedeemTrialCoupon).toHaveBeenCalledWith("DRIFTY-3F9A2C7B1D");
 
@@ -967,7 +967,7 @@ describe("AccountSettingsSection friend invite", () => {
   it("shows the signed-in email under the plan name with no separate account block", () => {
     const view = render(<AccountSettingsSection {...accountProps({ billingEntitlement: individualEntitlement })} />);
 
-    const summary = screen.getByText("Drifty Pro").closest(".account-plan-summary") as HTMLElement;
+    const summary = screen.getByText("drifty Pro").closest(".account-plan-summary") as HTMLElement;
     expect(within(summary).getByText("alex@example.com")).toBeTruthy();
     // The email replaces the generic Pro sentence; it does not sit beside a second account block.
     expect(screen.queryByText("Manage your Cloud AI subscription and billing.")).toBeNull();

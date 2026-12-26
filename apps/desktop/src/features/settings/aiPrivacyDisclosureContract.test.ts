@@ -419,7 +419,7 @@ describe("AI privacy disclosure contract", () => {
         expect(
           translations[key],
           "Samples are not stored in the user's account; they are service-role rows keyed by a salted hash.",
-        ).not.toMatch(/stored in your Drifty account|Drifty 계정에 저장/);
+        ).not.toMatch(/stored in your drifty account|drifty 계정에 저장/);
       }
     }
     expect(joined(ENGLISH_TRANSLATIONS, FOOTNOTE_KEYS)).toMatch(/salted account hashes/i);

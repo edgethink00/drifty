@@ -68,7 +68,7 @@ describe("manual and automatic update interaction", () => {
     act(() => { automatic = result.current.handleCheckForUpdates("automatic"); });
     await act(async () => { await result.current.handleCheckForUpdates("manual"); });
     await act(async () => { resolve(null); await automatic; });
-    expect(result.current.updaterMessage).toBe("Drifty is up to date.");
+    expect(result.current.updaterMessage).toBe("drifty is up to date.");
     expect(result.current.updaterChecking).toBe(false);
   });
   it("allows retry after a failed manual check", async () => {

@@ -191,7 +191,7 @@ export const GERMAN_PART_14 = {
   "feedback.closeAction": "Schließen",
   "feedback.title": "Feedback senden",
   "feedback.sentTitle": "Feedback gesendet",
-  "feedback.description": "Sag uns, was nicht funktioniert, was fehlt oder was Drifty besser machen würde.",
+  "feedback.description": "Sag uns, was nicht funktioniert, was fehlt oder was drifty besser machen würde.",
   "feedback.received": "Erhalten",
   "feedback.receivedTitle": "Dein Feedback ist angekommen.",
   "feedback.followUp": "Wenn wir weitere Details brauchen, antworten wir an {{email}}.",

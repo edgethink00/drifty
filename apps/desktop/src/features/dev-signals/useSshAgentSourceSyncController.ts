@@ -218,7 +218,7 @@ export function useSshAgentSourceSyncController({
             turnsFound: result.turnsFound,
           }));
           if (!checkpointSaved) {
-            recordSavedHostFailure(source.host, "Drifty could not save the automatic SSH collection checkpoint.");
+            recordSavedHostFailure(source.host, "drifty could not save the automatic SSH collection checkpoint.");
           }
         } catch {
           // A saved source remains active after a transient SSH failure. The

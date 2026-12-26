@@ -84,7 +84,7 @@ describe("applyRejectionAction", () => {
 
     applyRejectionAction("startup-error", event, "fatal", dom);
 
-    expect(createErrorElement).toHaveBeenCalledWith("Drifty startup error", "fatal");
+    expect(createErrorElement).toHaveBeenCalledWith("drifty startup error", "fatal");
     expect(root.replaceChildren).toHaveBeenCalledTimes(1);
     expect(root.replaceChildren).toHaveBeenCalledWith(errorElement);
     expect(event.preventDefault).not.toHaveBeenCalled();

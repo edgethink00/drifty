@@ -35,7 +35,7 @@ export function resolveSharedAnalysisSetup(
 
 export function analysisConnectionLabel(setup: AnalysisAiSetupState): string {
   switch (setup.provider) {
-    case "cloud": return "Drifty Cloud";
+    case "cloud": return "drifty Cloud";
     case "codex_cli": return "Codex CLI";
     case "claude_cli": return "Claude Code";
     case "managed_local": return MANAGED_LOCAL_AI_FALLBACK_CATALOG.find(model => model.id === setup.managedLocal?.modelId)?.label ?? "Local AI";

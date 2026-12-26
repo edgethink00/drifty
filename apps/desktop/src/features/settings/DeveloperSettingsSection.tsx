@@ -123,14 +123,15 @@ function localizeArtifactMessage(
   t: Translate,
 ): string | null {
   if (!status?.message) return null;
+  const messageKey = STATUS_MESSAGE_KEYS[status.message as keyof typeof STATUS_MESSAGE_KEYS];
+  if (messageKey) return t(messageKey);
   if (language === "en") return status.message;
   if (status.state === "unavailableInBuild") {
     return artifact === "cli"
       ? t("settings.developer.cliUnavailableDetail")
       : t("settings.developer.skillUnavailableDetail", { agent: agentName });
   }
-  const messageKey = STATUS_MESSAGE_KEYS[status.message as keyof typeof STATUS_MESSAGE_KEYS];
-  return messageKey ? t(messageKey) : localizeSettingsError(status.message, language, t);
+  return localizeSettingsError(status.message, language, t);
 }
 
 export function DeveloperSettingsSection({ client: providedClient, api, memory }: DeveloperSettingsSectionProps) {

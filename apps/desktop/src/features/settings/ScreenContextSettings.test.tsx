@@ -55,7 +55,7 @@ it("uses macOS as the only control for granting or revoking screen recording", a
   render(<ScreenRecordingPermissionRow client={client} />);
   fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
   const manage = await screen.findByRole("button", { name: "Manage in System Settings" });
-  expect(screen.getByText(/starts and stops with Drifty’s permission/)).toBeTruthy();
+  expect(screen.getByText(/starts and stops with drifty’s permission/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Turn off/ })).toBeNull();
   expect(calls("screen_context_request_permission")[0]?.[1]).toMatchObject({ permission: "screenRecording" });
   fireEvent.click(manage);

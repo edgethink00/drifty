@@ -138,7 +138,7 @@ describe("CloudTrialStartedNotice", () => {
     />);
 
     expect(screen.getByRole("status", { name: /pro pass ready/i })).toBeTruthy();
-    expect(screen.getByText("Your Drifty Pro pass is ready")).toBeTruthy();
+    expect(screen.getByText("Your drifty Pro pass is ready")).toBeTruthy();
     expect(screen.queryByText(/1-week free trial/i)).toBeNull();
   });
 

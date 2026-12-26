@@ -191,7 +191,7 @@ export const JAPANESE_PART_14 = {
   "feedback.closeAction": "閉じる",
   "feedback.title": "フィードバックを送信",
   "feedback.sentTitle": "フィードバックを送信しました",
-  "feedback.description": "不具合や不足している機能、Driftyをより良くするためのアイデアをお聞かせください。",
+  "feedback.description": "不具合や不足している機能、driftyをより良くするためのアイデアをお聞かせください。",
   "feedback.received": "受信済み",
   "feedback.receivedTitle": "フィードバックを受け取りました。",
   "feedback.followUp": "詳細をお伺いする必要がある場合は、{{email}}にご連絡します。",

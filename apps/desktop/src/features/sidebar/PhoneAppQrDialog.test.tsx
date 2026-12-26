@@ -21,7 +21,7 @@ describe("PhoneAppQrDialog", () => {
     const dialog = screen.getByRole("dialog", { name: "iPhone으로 스캔하세요" });
     // The date never wraps between month and day.
     expect(dialog.textContent).toContain("11월\u00a016일에 출시돼요");
-    expect(screen.getByRole("img", { name: "App Store의 Drifty로 가는 QR 코드" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "App Store의 drifty로 가는 QR 코드" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /App Store 페이지 열기/ }));
     expect(onOpenStore).toHaveBeenCalledTimes(1);
@@ -44,7 +44,7 @@ describe("PhoneAppQrDialog", () => {
         <PhoneAppQrDialog phase="released" onClose={vi.fn()} onOpenStore={vi.fn()} onOpenAndroidWaitlist={vi.fn()} />
       </LocalizationTestProvider>,
     );
-    expect(screen.getByRole("dialog").textContent).toContain("get Drifty from the App Store. It’s free.");
+    expect(screen.getByRole("dialog").textContent).toContain("get drifty from the App Store. It’s free.");
     expect(screen.getByRole("dialog").textContent).not.toContain("Nov 16");
   });
 });

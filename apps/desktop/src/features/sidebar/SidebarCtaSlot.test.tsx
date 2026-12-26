@@ -65,7 +65,7 @@ describe("SidebarCtaSlot", () => {
   it("prioritizes a managed model download over billing and AI actions", () => {
     expect(resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: "network", label: "Connection issue", providerLabel: "Drifty Cloud", tone: "warning" },
+      aiStatus: { issueKind: "network", label: "Connection issue", providerLabel: "drifty Cloud", tone: "warning" },
       billingEntitlement: { ...activeEntitlement, status: "locked", canUseApp: false, lockedReason: "payment_required" },
       managedLocalAiStatus: {
         state: "installing",
@@ -173,7 +173,7 @@ describe("SidebarCtaSlot", () => {
   it("prioritizes a confirmed AI disconnection", () => {
     expect(resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: "network", label: "Connection issue", providerLabel: "Drifty Cloud", tone: "warning" },
+      aiStatus: { issueKind: "network", label: "Connection issue", providerLabel: "drifty Cloud", tone: "warning" },
       billingEntitlement: activeEntitlement,
     })).toMatchObject({
       kind: "ai",
@@ -311,7 +311,7 @@ describe("SidebarCtaSlot", () => {
     ["openrouter_byok", true, "DeepSeek V4 Flash BYOK", "OpenRouter", "sidebar.cta.ai.networkRetryDetail"],
     ["self_hosted", true, "llama3.1:8b", "Local AI", "sidebar.cta.ai.networkRetryDetail"],
     ["managed_local", true, "Qwen 3.5 4B", "Local AI", "sidebar.cta.ai.networkRetryDetail"],
-    ["managed_local", false, "Drifty Cloud", "Drifty Cloud", "sidebar.cta.ai.networkDetail"],
+    ["managed_local", false, "drifty Cloud", "drifty Cloud", "sidebar.cta.ai.networkDetail"],
   ] as const)(
     "uses a precise recovery name and network guidance for %s (configured: %s)",
     (localAiProvider, localAiConfigured, statusProviderLabel, providerLabel, copyKey) => {
@@ -384,7 +384,7 @@ describe("SidebarCtaSlot", () => {
   it("does not turn an unrelated Cloud billing failure into a BYOK recovery CTA", () => {
     expect(resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: "network", label: "Connection issue", providerLabel: "Drifty Cloud", tone: "warning" },
+      aiStatus: { issueKind: "network", label: "Connection issue", providerLabel: "drifty Cloud", tone: "warning" },
       billingEntitlement: null,
       billingEntitlementError: "Network connection failed while checking billing.",
       localAiConfigured: false,
@@ -395,7 +395,7 @@ describe("SidebarCtaSlot", () => {
   it.each(["openrouter_byok", "self_hosted"] as const)("hides expired Cloud monetization from %s users", (localAiProvider) => {
     expect(resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" },
+      aiStatus: { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" },
       billingEntitlement: { ...activeEntitlement, status: "locked", canUseApp: false, lockedReason: "trial_expired" },
       localAiProvider,
     })).toBeNull();
@@ -404,7 +404,7 @@ describe("SidebarCtaSlot", () => {
   it("still recovers a disconnected BYOK provider without showing Cloud monetization", () => {
     expect(resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: "provider", label: "Issue", providerLabel: "Drifty Cloud", tone: "error" },
+      aiStatus: { issueKind: "provider", label: "Issue", providerLabel: "drifty Cloud", tone: "error" },
       billingEntitlement: { ...activeEntitlement, status: "locked", canUseApp: false, lockedReason: "trial_expired" },
       localAiProvider: "openrouter_byok",
     })).toMatchObject({ kind: "ai", actionLabelKey: "sidebar.cta.ai.action" });
@@ -413,7 +413,7 @@ describe("SidebarCtaSlot", () => {
   it("counts down the trial and escalates the alert as it closes", () => {
     const trialing = (trialEndsAt: string) => resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" },
+      aiStatus: { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" },
       billingEntitlement: { ...activeEntitlement, status: "trialing", trialEndsAt },
     });
 
@@ -431,7 +431,7 @@ describe("SidebarCtaSlot", () => {
   it("keeps an elapsed Cloud trial in the ended state before the backend lock arrives", () => {
     expect(resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" },
+      aiStatus: { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" },
       billingEntitlement: { ...activeEntitlement, status: "trialing", trialEndsAt: "2026-07-28T00:00:00.000Z" },
     })).toMatchObject({
       kind: "trial-ended",
@@ -443,7 +443,7 @@ describe("SidebarCtaSlot", () => {
   it("surfaces each locked reason with its own recovery action", () => {
     const locked = (lockedReason: "trial_expired" | "payment_required" | "billing_missing" | "device_limit_reached") => resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" },
+      aiStatus: { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" },
       billingEntitlement: { ...activeEntitlement, status: "locked", canUseApp: false, lockedReason },
     });
 
@@ -475,7 +475,7 @@ describe("SidebarCtaSlot", () => {
   it("tells a payment-locked account that tracking continues", () => {
     const state = resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" },
+      aiStatus: { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" },
       billingEntitlement: { ...activeEntitlement, status: "locked", canUseApp: false, lockedReason: "payment_required" },
     });
     if (!state || state.kind === "download" || state.kind === "preparing") throw new Error("Expected billing recovery state");
@@ -489,7 +489,7 @@ describe("SidebarCtaSlot", () => {
   it("prioritizes an explicit billing lock over a simultaneous AI warning", () => {
     expect(resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: "network", label: "Connection issue", providerLabel: "Drifty Cloud", tone: "warning" },
+      aiStatus: { issueKind: "network", label: "Connection issue", providerLabel: "drifty Cloud", tone: "warning" },
       billingEntitlement: { ...activeEntitlement, status: "locked", canUseApp: false, lockedReason: "payment_required" },
     })).toMatchObject({ kind: "billing", titleKey: "sidebar.cta.billing.title" });
   });
@@ -497,7 +497,7 @@ describe("SidebarCtaSlot", () => {
   it("does not mistake an unresolved entitlement request for a free account or AI disconnect", () => {
     expect(resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: "network", label: "Connection issue", providerLabel: "Drifty Cloud", tone: "warning" },
+      aiStatus: { issueKind: "network", label: "Connection issue", providerLabel: "drifty Cloud", tone: "warning" },
       billingEntitlement: null,
       billingEntitlementError: "Network connection failed while checking billing.",
       localAiConfigured: false,
@@ -507,7 +507,7 @@ describe("SidebarCtaSlot", () => {
   it("still surfaces a configured local provider failure during a billing request failure", () => {
     expect(resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: "provider", label: "Issue", providerLabel: "Drifty Cloud", tone: "error" },
+      aiStatus: { issueKind: "provider", label: "Issue", providerLabel: "drifty Cloud", tone: "error" },
       billingEntitlement: null,
       billingEntitlementError: "Network connection failed while checking billing.",
       localAiConfigured: true,
@@ -517,13 +517,13 @@ describe("SidebarCtaSlot", () => {
   it("stays empty for a healthy active plan", () => {
     expect(resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" },
+      aiStatus: { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" },
       billingEntitlement: activeEntitlement,
     })).toBeNull();
   });
 
   describe("while a signed-in account's plan is unconfirmed", () => {
-    const cloudConnected = { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" } as const;
+    const cloudConnected = { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" } as const;
 
     it.each([
       ["no plan read yet", null],
@@ -591,7 +591,7 @@ describe("SidebarCtaSlot", () => {
     it("still offers recovery for a confirmed AI disconnection", () => {
       expect(resolveSidebarCtaSlot({
         ...baseInput,
-        aiStatus: { issueKind: "provider", label: "Issue", providerLabel: "Drifty Cloud", tone: "error" },
+        aiStatus: { issueKind: "provider", label: "Issue", providerLabel: "drifty Cloud", tone: "error" },
         billingEntitlement: null,
         billingEntitlementKnown: false,
       })).toMatchObject({ kind: "ai" });
@@ -651,7 +651,7 @@ describe("SidebarCtaSlot", () => {
       </LocalizationTestProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "iPhone용 Drifty가 나왔어요 · 딴짓 앱 차단 · 무료 · 앱 받기" }));
+    fireEvent.click(screen.getByRole("button", { name: "iPhone용 drifty가 나왔어요 · 딴짓 앱 차단 · 무료 · 앱 받기" }));
     expect(onAction).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "iPhone 앱 안내 닫기" }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
@@ -914,7 +914,7 @@ describe("SidebarCtaSlot opening billing", () => {
     const resolve = (billingCheckoutLoading: boolean) => resolveSidebarCtaSlot({
       ...baseInput,
       billingCheckoutLoading,
-      aiStatus: { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" },
+      aiStatus: { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" },
       billingEntitlement: { ...activeEntitlement, status: "locked", canUseApp: false, lockedReason: "payment_required" },
     });
     const idle = resolve(false);
@@ -942,7 +942,7 @@ describe("SidebarCtaSlot opening billing", () => {
   it("keeps the idle label plain text so a long label can end in an ellipsis", () => {
     const state = resolveSidebarCtaSlot({
       ...baseInput,
-      aiStatus: { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" },
+      aiStatus: { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" },
       billingEntitlement: { ...activeEntitlement, status: "locked", canUseApp: false, lockedReason: "payment_required" },
     });
     if (!state || state.kind === "download" || state.kind === "preparing") throw new Error("Expected billing recovery state");
@@ -967,8 +967,8 @@ describe("SidebarCtaSlot opening billing", () => {
       { billingEntitlement: { ...activeEntitlement, status: "trialing", trialEndsAt: "2026-08-02T00:00:00.000Z" } },
     ] as const;
     for (const input of states) {
-      const idle = resolveSidebarCtaSlot({ ...baseInput, ...input, aiStatus: { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" } });
-      const opening = resolveSidebarCtaSlot({ ...baseInput, ...input, billingCheckoutLoading: true, aiStatus: { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" } });
+      const idle = resolveSidebarCtaSlot({ ...baseInput, ...input, aiStatus: { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" } });
+      const opening = resolveSidebarCtaSlot({ ...baseInput, ...input, billingCheckoutLoading: true, aiStatus: { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" } });
       expect(opening).toMatchObject({ copyKey: (idle as { copyKey: string }).copyKey, actionLabelKey: (idle as { actionLabelKey: string }).actionLabelKey, busyLabelKey: "sidebar.cta.openingCheckout" });
     }
   });
@@ -980,7 +980,7 @@ describe("SidebarCtaSlot while a checkout is open in the browser", () => {
     const state = resolveSidebarCtaSlot({
       ...baseInput,
       billingCheckoutAwaitingConfirmation: true,
-      aiStatus: { issueKind: null, label: "Connected", providerLabel: "Drifty Cloud", tone: "ok" },
+      aiStatus: { issueKind: null, label: "Connected", providerLabel: "drifty Cloud", tone: "ok" },
       billingEntitlement: null,
       localAiConfigured: false,
     });

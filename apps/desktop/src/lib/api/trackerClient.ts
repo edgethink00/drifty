@@ -521,7 +521,7 @@ export const trackerClient: TrackerApi = {
     return result ?? {
       ok: true,
       code: "unavailable",
-      message: "SSH config discovery is available in the Drifty desktop app.",
+      message: "SSH config discovery is available in the drifty desktop app.",
       aliases: [],
     };
   },
@@ -530,7 +530,7 @@ export const trackerClient: TrackerApi = {
     return result ?? {
       ok: false,
       code: "unavailable",
-      message: "SSH collection is available in the Drifty desktop app.",
+      message: "SSH collection is available in the drifty desktop app.",
       host,
     };
   },
@@ -542,7 +542,7 @@ export const trackerClient: TrackerApi = {
     return result ?? {
       ok: false,
       code: "unavailable",
-      message: "SSH collection is available in the Drifty desktop app.",
+      message: "SSH collection is available in the drifty desktop app.",
       host,
       providers: [],
       turnsFound: 0,

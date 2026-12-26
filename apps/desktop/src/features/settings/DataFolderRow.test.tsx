@@ -31,7 +31,7 @@ describe("DataFolderRow", () => {
 
   it("waits for the tracker before offering the folder", async () => {
     renderWithLocalization(<DataFolderRow loadDatabasePath={() => Promise.resolve(null)} revealPath={vi.fn()} />);
-    expect(await screen.findByText("Shown once Drifty starts recording.")).toBeTruthy();
+    expect(await screen.findByText("Shown once drifty starts recording.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Show in Finder" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

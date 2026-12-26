@@ -24,7 +24,7 @@ const { invokeMock, resetManagedStatusMock, revealItemInDirMock, setManagedStatu
     installedModels: [],
     baseUrl: null,
     model: null,
-    message: "Choose a local model and Drifty will download it inside the app.",
+    message: "Choose a local model and drifty will download it inside the app.",
     artifactDir: null,
     progress: null,
     errorKind: null,

@@ -116,8 +116,8 @@ function summarizeAnalysisSetup(setup: AnalysisAiSetupState, openRouterConnected
       // Not subscribed (nor trialing) → the cloud model isn't usable yet: surface a
       // needs-setup state rather than a committed "Drifty Cloud" selection.
       return cloud.selectable
-        ? { providerLabel: "Drifty Cloud", modelLabel: t("settings.intelligence.managedByDrifty"), statusLabel: t("settings.intelligence.available"), tone: "ok", ready: true }
-        : { providerLabel: "Drifty Cloud", modelLabel: t("settings.intelligence.notSet"), statusLabel: t("settings.intelligence.needsSetup"), tone: "warning", ready: false };
+        ? { providerLabel: "drifty Cloud", modelLabel: t("settings.intelligence.managedByDrifty"), statusLabel: t("settings.intelligence.available"), tone: "ok", ready: true }
+        : { providerLabel: "drifty Cloud", modelLabel: t("settings.intelligence.notSet"), statusLabel: t("settings.intelligence.needsSetup"), tone: "warning", ready: false };
     case "openrouter": {
       const modelLabel = analysisModelDisplayLabel(setup.openRouterModel.trim() || DEFAULT_ANALYSIS_MODEL);
       return openRouterConnected
@@ -265,7 +265,7 @@ export function IntelligenceSetupPanel({ providerCredentials, setup, effectiveSe
   };
   const providerOptions = [
     { value: "managed_local", label: t("settings.ai.localProvider"), muted: !providerReady("managed_local") },
-    { value: "cloud", label: "Drifty Cloud", icon: aiProviderBrandMark("drifty", { pick: true }) },
+    { value: "cloud", label: "drifty Cloud", icon: aiProviderBrandMark("drifty", { pick: true }) },
     { value: "openrouter", label: "OpenRouter", icon: aiProviderBrandMark("openrouter", { pick: true }), muted: !providerReady("openrouter") },
     { value: "self_hosted", label: t("settings.ai.customEndpoint"), icon: aiProviderBrandMark("custom", { pick: true }), muted: !providerReady("self_hosted") },
     { value: "openai", label: "OpenAI", icon: aiProviderBrandMark("openai", { pick: true }), muted: !providerReady("openai") },

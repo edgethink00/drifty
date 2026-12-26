@@ -2149,9 +2149,9 @@ describe("App AI classification controls", () => {
     const accountMenu = await screen.findByRole("menu", { name: /^Account menu$/i });
     fireEvent.click(within(accountMenu).getByRole("menuitem", { name: /^AI settings$/i }));
     const summary = await screen.findByRole("region", { name: /Analysis model being used/i });
-    await waitFor(() => expect(within(summary).getByRole("combobox", { name: "Analysis provider" }).textContent).toContain(cloudReady ? "Drifty Cloud" : "Anthropic"));
-    if (cloudReady) expect(within(summary).getByText(/analysis uses Drifty Cloud/i)).toBeTruthy();
-    else expect(within(summary).queryByText(/analysis uses Drifty Cloud/i)).toBeNull();
+    await waitFor(() => expect(within(summary).getByRole("combobox", { name: "Analysis provider" }).textContent).toContain(cloudReady ? "drifty Cloud" : "Anthropic"));
+    if (cloudReady) expect(within(summary).getByText(/analysis uses drifty Cloud/i)).toBeTruthy();
+    else expect(within(summary).queryByText(/analysis uses drifty Cloud/i)).toBeNull();
     expect(JSON.parse(window.localStorage.getItem("drifty.analysisAiSetup.v1")!).provider).toBe("anthropic");
   });
 

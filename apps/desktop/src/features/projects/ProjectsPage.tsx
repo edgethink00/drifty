@@ -70,7 +70,7 @@ function shortDate(iso: string, language: DisplayLanguage): string {
 }
 
 function analysisModelLabel(setup: AnalysisAiSetupState): string {
-  if (setup.provider === "cloud") return "Drifty Cloud";
+  if (setup.provider === "cloud") return "drifty Cloud";
   if (setup.provider === "managed_local") return analysisConnectionLabel(setup);
   if (setup.provider === "openrouter") return `OpenRouter · ${analysisModelDisplayLabel(setup.openRouterModel)}`;
   if (setup.provider === "openai") return `OpenAI · ${analysisModelDisplayLabel(setup.openaiModel)}`;

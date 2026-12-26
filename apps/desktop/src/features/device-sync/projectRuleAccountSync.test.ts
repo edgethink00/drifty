@@ -260,13 +260,13 @@ describe("projects and rules across devices", () => {
     await windows.sync();
 
     at("09:30");
-    await windows.tracker.saveProject({ id: project.id, name: "Drifty app", description: "" });
+    await windows.tracker.saveProject({ id: project.id, name: "drifty app", description: "" });
     await windows.tracker.saveClassificationRule(site("example.com", "neutral"));
     at("09:31");
     await windows.sync();
     at("09:32");
     await mac.sync();
-    expect(mac.projects.get(project.id)?.name).toBe("Drifty app");
+    expect(mac.projects.get(project.id)?.name).toBe("drifty app");
     expect([...mac.rules.values()][0].productivity).toBe("neutral");
 
     at("09:33");
@@ -275,7 +275,7 @@ describe("projects and rules across devices", () => {
     at("09:40");
     await windows.sync();
     expect(windows.projects.get(project.id)?.anchors).toEqual([{ kind: "domain", value: "drifty.so", source: "manual" }]);
-    expect(windows.projects.get(project.id)?.name).toBe("Drifty app");
+    expect(windows.projects.get(project.id)?.name).toBe("drifty app");
   });
 
   it("deletes a project and a rule on the other device and never brings them back", async () => {

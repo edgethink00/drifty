@@ -5,7 +5,7 @@ import type { TranslationKey } from "./translations";
  * dialogs (docs/architecture/personal-api.md).
  */
 export const PERSONAL_API_EN = {
-  "settings.developer.api.title": "Drifty API",
+  "settings.developer.api.title": "drifty API",
   "settings.developer.api.keysLabel": "API keys",
   "settings.developer.api.description": "Read your synced records from your own server or scripts.",
   "settings.developer.api.docs": "API guide",
@@ -60,7 +60,7 @@ export const PERSONAL_API_EN = {
   "settings.developer.api.dialog.errorLimit": "An account can have 10 keys. Delete one, then create a new one.",
   "settings.developer.api.dialog.errorFailed": "The key could not be created. Try again.",
   "settings.developer.api.reveal.title": "Copy your key",
-  "settings.developer.api.reveal.lede": "Drifty shows this key only once. Keep it on your server, such as in an environment variable. Don't put it in a web page's code, where anyone who opens the page can read it.",
+  "settings.developer.api.reveal.lede": "drifty shows this key only once. Keep it on your server, such as in an environment variable. Don't put it in a web page's code, where anyone who opens the page can read it.",
   "settings.developer.api.reveal.try": "Try it in a terminal",
   "settings.developer.api.reveal.syncOff": "Sync is off on this computer, so this command won't show its records yet.",
   "settings.developer.api.reveal.syncLimit": "This computer is over the device limit and doesn't sync, so this command won't show its records.",
@@ -76,7 +76,7 @@ export const PERSONAL_API_EN = {
 type PersonalApiKey = keyof typeof PERSONAL_API_EN;
 
 export const PERSONAL_API_KO: Record<PersonalApiKey, string> = {
-  "settings.developer.api.title": "Drifty API",
+  "settings.developer.api.title": "drifty API",
   "settings.developer.api.keysLabel": "API 키",
   "settings.developer.api.description": "동기화된 기록을 내 서버나 스크립트에서 읽어요.",
   "settings.developer.api.docs": "API 안내",
@@ -145,7 +145,7 @@ export const PERSONAL_API_KO: Record<PersonalApiKey, string> = {
 };
 
 export const PERSONAL_API_ES: Record<PersonalApiKey, string> = {
-  "settings.developer.api.title": "API de Drifty",
+  "settings.developer.api.title": "API de drifty",
   "settings.developer.api.keysLabel": "Claves de API",
   "settings.developer.api.description": "Lee tus registros sincronizados desde tu propio servidor o tus scripts.",
   "settings.developer.api.docs": "Guía de la API",
@@ -200,7 +200,7 @@ export const PERSONAL_API_ES: Record<PersonalApiKey, string> = {
   "settings.developer.api.dialog.errorLimit": "Una cuenta puede tener 10 claves. Elimina una y crea otra.",
   "settings.developer.api.dialog.errorFailed": "No se pudo crear la clave. Inténtalo de nuevo.",
   "settings.developer.api.reveal.title": "Copia tu clave",
-  "settings.developer.api.reveal.lede": "Drifty muestra esta clave solo una vez. Guárdala en tu servidor, por ejemplo en una variable de entorno. No la pongas en el código de una página web: cualquiera que abra la página podría leerla.",
+  "settings.developer.api.reveal.lede": "drifty muestra esta clave solo una vez. Guárdala en tu servidor, por ejemplo en una variable de entorno. No la pongas en el código de una página web: cualquiera que abra la página podría leerla.",
   "settings.developer.api.reveal.try": "Pruébala en una terminal",
   "settings.developer.api.reveal.syncOff": "La sincronización está desactivada en este ordenador, así que este comando aún no mostrará sus registros.",
   "settings.developer.api.reveal.syncLimit": "Este ordenador supera el límite de dispositivos y no se sincroniza, así que este comando no mostrará sus registros.",
@@ -214,7 +214,7 @@ export const PERSONAL_API_ES: Record<PersonalApiKey, string> = {
 };
 
 export const PERSONAL_API_DE: Record<PersonalApiKey, string> = {
-  "settings.developer.api.title": "Drifty-API",
+  "settings.developer.api.title": "drifty-API",
   "settings.developer.api.keysLabel": "API-Schlüssel",
   "settings.developer.api.description": "Lies deine synchronisierten Aufzeichnungen von deinem eigenen Server oder aus Skripten.",
   "settings.developer.api.docs": "API-Anleitung",
@@ -269,7 +269,7 @@ export const PERSONAL_API_DE: Record<PersonalApiKey, string> = {
   "settings.developer.api.dialog.errorLimit": "Ein Konto kann 10 Schlüssel haben. Lösche einen und erstelle dann einen neuen.",
   "settings.developer.api.dialog.errorFailed": "Der Schlüssel konnte nicht erstellt werden. Versuche es erneut.",
   "settings.developer.api.reveal.title": "Kopiere deinen Schlüssel",
-  "settings.developer.api.reveal.lede": "Drifty zeigt diesen Schlüssel nur einmal. Bewahre ihn auf deinem Server auf, etwa in einer Umgebungsvariable. Schreib ihn nicht in den Code einer Webseite – wer die Seite öffnet, kann ihn dort lesen.",
+  "settings.developer.api.reveal.lede": "drifty zeigt diesen Schlüssel nur einmal. Bewahre ihn auf deinem Server auf, etwa in einer Umgebungsvariable. Schreib ihn nicht in den Code einer Webseite – wer die Seite öffnet, kann ihn dort lesen.",
   "settings.developer.api.reveal.try": "Im Terminal ausprobieren",
   "settings.developer.api.reveal.syncOff": "Die Synchronisierung ist auf diesem Computer aus, daher zeigt dieser Befehl seine Aufzeichnungen noch nicht.",
   "settings.developer.api.reveal.syncLimit": "Dieser Computer liegt über dem Gerätelimit und synchronisiert nicht, daher zeigt dieser Befehl seine Aufzeichnungen nicht.",
@@ -283,7 +283,7 @@ export const PERSONAL_API_DE: Record<PersonalApiKey, string> = {
 };
 
 export const PERSONAL_API_FR: Record<PersonalApiKey, string> = {
-  "settings.developer.api.title": "API Drifty",
+  "settings.developer.api.title": "API drifty",
   "settings.developer.api.keysLabel": "Clés d’API",
   "settings.developer.api.description": "Lisez vos enregistrements synchronisés depuis votre propre serveur ou vos scripts.",
   "settings.developer.api.docs": "Guide de l’API",
@@ -338,7 +338,7 @@ export const PERSONAL_API_FR: Record<PersonalApiKey, string> = {
   "settings.developer.api.dialog.errorLimit": "Un compte peut avoir 10 clés. Supprimez-en une, puis créez-en une nouvelle.",
   "settings.developer.api.dialog.errorFailed": "Impossible de créer la clé. Réessayez.",
   "settings.developer.api.reveal.title": "Copiez votre clé",
-  "settings.developer.api.reveal.lede": "Drifty n’affiche cette clé qu’une seule fois. Conservez-la sur votre serveur, par exemple dans une variable d’environnement. Ne l’écrivez pas dans le code d’une page web : quiconque ouvre la page pourrait la lire.",
+  "settings.developer.api.reveal.lede": "drifty n’affiche cette clé qu’une seule fois. Conservez-la sur votre serveur, par exemple dans une variable d’environnement. Ne l’écrivez pas dans le code d’une page web : quiconque ouvre la page pourrait la lire.",
   "settings.developer.api.reveal.try": "L’essayer dans un terminal",
   "settings.developer.api.reveal.syncOff": "La synchronisation est désactivée sur cet ordinateur, donc cette commande n’affichera pas encore ses enregistrements.",
   "settings.developer.api.reveal.syncLimit": "Cet ordinateur dépasse la limite d’appareils et ne se synchronise pas, donc cette commande n’affichera pas ses enregistrements.",
@@ -352,7 +352,7 @@ export const PERSONAL_API_FR: Record<PersonalApiKey, string> = {
 };
 
 export const PERSONAL_API_JA: Record<PersonalApiKey, string> = {
-  "settings.developer.api.title": "Drifty API",
+  "settings.developer.api.title": "drifty API",
   "settings.developer.api.keysLabel": "APIキー",
   "settings.developer.api.description": "自分のサーバーやスクリプトから、同期済みの記録を読み取れます。",
   "settings.developer.api.docs": "APIガイド",
@@ -421,7 +421,7 @@ export const PERSONAL_API_JA: Record<PersonalApiKey, string> = {
 };
 
 export const PERSONAL_API_PTBR: Record<PersonalApiKey, string> = {
-  "settings.developer.api.title": "API do Drifty",
+  "settings.developer.api.title": "API do drifty",
   "settings.developer.api.keysLabel": "Chaves de API",
   "settings.developer.api.description": "Leia seus registros sincronizados no seu próprio servidor ou em scripts.",
   "settings.developer.api.docs": "Guia da API",
@@ -476,7 +476,7 @@ export const PERSONAL_API_PTBR: Record<PersonalApiKey, string> = {
   "settings.developer.api.dialog.errorLimit": "Uma conta pode ter 10 chaves. Exclua uma e depois crie outra.",
   "settings.developer.api.dialog.errorFailed": "Não foi possível criar a chave. Tente novamente.",
   "settings.developer.api.reveal.title": "Copie sua chave",
-  "settings.developer.api.reveal.lede": "O Drifty mostra esta chave só uma vez. Guarde-a no seu servidor, por exemplo em uma variável de ambiente. Não a coloque no código de uma página da web: qualquer pessoa que abrir a página poderá lê-la.",
+  "settings.developer.api.reveal.lede": "O drifty mostra esta chave só uma vez. Guarde-a no seu servidor, por exemplo em uma variável de ambiente. Não a coloque no código de uma página da web: qualquer pessoa que abrir a página poderá lê-la.",
   "settings.developer.api.reveal.try": "Testar no terminal",
   "settings.developer.api.reveal.syncOff": "A sincronização está desativada neste computador, então este comando ainda não vai mostrar os registros dele.",
   "settings.developer.api.reveal.syncLimit": "Este computador passou do limite de dispositivos e não sincroniza, então este comando não vai mostrar os registros dele.",
@@ -490,7 +490,7 @@ export const PERSONAL_API_PTBR: Record<PersonalApiKey, string> = {
 };
 
 export const PERSONAL_API_ZHHANS: Record<PersonalApiKey, string> = {
-  "settings.developer.api.title": "Drifty API",
+  "settings.developer.api.title": "drifty API",
   "settings.developer.api.keysLabel": "API 密钥",
   "settings.developer.api.description": "从你自己的服务器或脚本读取已同步的记录。",
   "settings.developer.api.docs": "API 指南",
@@ -545,7 +545,7 @@ export const PERSONAL_API_ZHHANS: Record<PersonalApiKey, string> = {
   "settings.developer.api.dialog.errorLimit": "每个账户最多 10 个密钥。请先删除一个再创建。",
   "settings.developer.api.dialog.errorFailed": "无法创建密钥，请重试。",
   "settings.developer.api.reveal.title": "复制你的密钥",
-  "settings.developer.api.reveal.lede": "Drifty 只会显示一次此密钥。请把它保存在服务器上，例如环境变量中。不要写进网页代码，任何打开该网页的人都能看到。",
+  "settings.developer.api.reveal.lede": "drifty 只会显示一次此密钥。请把它保存在服务器上，例如环境变量中。不要写进网页代码，任何打开该网页的人都能看到。",
   "settings.developer.api.reveal.try": "在终端中试用",
   "settings.developer.api.reveal.syncOff": "此电脑的同步已关闭，所以现在运行看不到它的记录。",
   "settings.developer.api.reveal.syncLimit": "此电脑超出了设备上限，不会同步，所以运行后也看不到它的记录。",

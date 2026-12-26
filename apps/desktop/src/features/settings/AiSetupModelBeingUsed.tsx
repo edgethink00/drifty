@@ -147,7 +147,7 @@ export function AiSetupModelBeingUsed({
   // provider menu names the provider and the model menu its models.
   const providerMenuValue = providerCardForSection(selectedProvider);
   const providerOptions = [
-    { value: "drifty", label: "Drifty", icon: aiProviderBrandMark("drifty", { pick: true }) },
+    { value: "drifty", label: "drifty", icon: aiProviderBrandMark("drifty", { pick: true }) },
     { value: "anthropic", label: "Anthropic", icon: aiProviderBrandMark("anthropic", { pick: true }), muted: !cliOffered && !(localAiSetup.anthropicApiKey.trim() && localAiSetup.anthropicModel.trim()) },
     { value: "openai", label: "OpenAI", icon: aiProviderBrandMark("openai", { pick: true }), muted: !cliOffered && !(localAiSetup.openaiApiKey.trim() && localAiSetup.openaiModel.trim()) },
     { value: "openrouter", label: "OpenRouter", icon: aiProviderBrandMark("openrouter", { pick: true }), muted: localAiSetup.openRouterApiKey.trim().length === 0 },

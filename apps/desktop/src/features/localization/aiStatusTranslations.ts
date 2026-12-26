@@ -12,8 +12,8 @@ const AI_STATUS_TRANSLATION_KEYS = {
   "Sign-in needed": "settings.ai.status.signInNeeded",
   "Checking cloud": "settings.ai.status.checkingCloud",
   "Cloud trial available": "settings.ai.status.cloudTrialAvailable",
-  "Drifty Cloud needs attention": "settings.ai.status.cloudNeedsAttention",
-  "Drifty Cloud is connected": "settings.ai.status.cloudConnected",
+  "drifty Cloud needs attention": "settings.ai.status.cloudNeedsAttention",
+  "drifty Cloud is connected": "settings.ai.status.cloudConnected",
   "Not configured": "settings.ai.status.notConfigured",
   Checking: "settings.ai.status.checking",
   "Trial available": "settings.ai.status.trialAvailable",
@@ -88,7 +88,7 @@ export function localizeAiConnectionTestMessage(
   if (value === "Complete the selected provider settings before testing.") return t("settings.ai.connection.completeSettings");
   if (value === "Provider responded, but no assistant message was returned.") return t("settings.ai.connection.noAssistant");
   if (value === "Supabase is not configured.") return t("settings.ai.connection.supabaseMissing");
-  if (value === "Drifty Cloud billing needs attention.") return t("settings.ai.connection.billingAttention");
+  if (/^drifty Cloud billing needs attention\.$/iu.test(value)) return t("settings.ai.connection.billingAttention");
   if (value === "Cloud AI connection test returned an invalid response.") return t("settings.ai.connection.invalidResponse");
   if (value === "Preview connection simulated.") return t("settings.ai.connection.previewSimulated");
   if (value === "OpenRouter rejected the API key.") return t("settings.ai.connection.openRouterKeyRejected");

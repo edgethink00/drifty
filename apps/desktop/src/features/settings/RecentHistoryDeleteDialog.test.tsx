@@ -51,7 +51,7 @@ describe("recent history confirmation", () => {
 
   it.each([
     ["unsupported", "Exact deletion is unavailable for this sync setup."],
-    ["deviceUnsupported", "Nothing was deleted. Update Drifty on your other computers"],
+    ["deviceUnsupported", "Nothing was deleted. Update drifty on your other computers"],
   ] as const)("explains a %s refusal and offers only Close", async (outcome, message) => {
     const model = props();
     model.onConfirm.mockResolvedValueOnce(outcome);
