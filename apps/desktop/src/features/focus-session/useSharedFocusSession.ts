@@ -161,8 +161,11 @@ export function useSharedFocusSession({ active, accountId, deviceKind }: Options
     const pull = () => serial(async () => {
       if (disposed) return;
       const response = await fetchSharedFocusSession(accountId).catch(() => null);
-      schedule();
-      if (disposed || !response) return;
+      if (disposed) return;
+      if (!response) {
+        schedule();
+        return;
+      }
       const shared = fromSharedWire(response.session ?? null);
       const running = shared && shared.endedAt === undefined && shared.endsAt > Date.now() ? shared : null;
       setDevices(running
@@ -181,6 +184,8 @@ export function useSharedFocusSession({ active, accountId, deviceKind }: Options
       }
       first = false;
       setReady(true);
+      // The newly applied start or end determines the next polling interval.
+      schedule();
     });
     void pull();
     pullSoon.current = () => {

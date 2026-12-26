@@ -203,6 +203,36 @@ describe("sharing a focus session", () => {
     }
   });
 
+  it("switches the next background poll to match a session just applied or ended", async () => {
+    vi.useFakeTimers();
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      const fetch = vi.mocked(fetchSharedFocusSession);
+      renderHook(() => useSharedFocusSession({ active: true, accountId: "a", deviceKind: "mac" }));
+      await act(async () => {});
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      const session = phoneSession(now(), 1);
+      fetch.mockResolvedValue({ session, receipts: [] });
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_IDLE_POLL_MS); });
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(readFocusSessionState().active?.sharedId).toBe(SHARED_ID);
+
+      fetch.mockResolvedValue({ session: { ...session, revision: 2, endedAt: new Date().toISOString() }, receipts: [] });
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_POLL_MS); });
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(readFocusSessionState().active).toBeNull();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_IDLE_POLL_MS - 1); });
+      expect(fetch).toHaveBeenCalledTimes(3);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(fetch).toHaveBeenCalledTimes(4);
+    } finally {
+      hasFocus.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the half-minute look while a session runs here in the background", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
