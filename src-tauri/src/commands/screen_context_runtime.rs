@@ -30,6 +30,7 @@ use zeroize::Zeroize;
 const UNAVAILABLE: &str = "screen_context_unavailable";
 const CHANGED: &str = "screen_context_account_changed";
 mod activity_deletion;
+mod bounded_recovery;
 mod activity_view;
 mod activity_input;
 pub use activity_input::*;
@@ -499,6 +500,7 @@ impl ScreenContextRuntime {
         if !lease.is_current() {
             return Err(CHANGED.into());
         }
+        bounded_recovery::require_clear(app)?;
         if let Some(service) = self.service.get() {
             return Ok(service);
         }

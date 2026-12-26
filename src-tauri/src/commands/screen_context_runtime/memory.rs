@@ -647,6 +647,7 @@ impl ScreenContextRuntime {
         op: &str,
         arguments: &Value,
     ) -> Result<Value, String> {
+        super::bounded_recovery::require_clear(app)?;
         if !matches!(op, "sync" | "memory_search" | "memory_source" | "memory_recent" | "memory_wiki" | "wiki_pages")
             || !arguments.is_object()
         {
