@@ -305,6 +305,18 @@ def _read_tracker_ready() -> dict | None:
         return _read_tracker_ready_unlocked()
 
 
+def _macos_onedir_runtime() -> bool:
+    runtime_home = getattr(sys, "_MEIPASS", None)
+    if not isinstance(runtime_home, str):
+        return False
+    contents = Path(sys.executable).resolve().parent.parent
+    return (
+        contents.name == "Contents"
+        and any((contents / "Frameworks" / name).is_file() for name in ("Python3", "Python"))
+        and Path(runtime_home).resolve().is_relative_to(contents)
+    )
+
+
 def _publish_tracker_ready(pid: int, fingerprint: str) -> None:
     birth, parent = _macos_process_identity(pid)
     parent_birth, _ = _macos_process_identity(parent)
@@ -319,6 +331,8 @@ def _publish_tracker_ready(pid: int, fingerprint: str) -> None:
                   "parentBirth": parent_birth, "fingerprint": fingerprint, "startToken": token,
                   "databasePath": str(DB_PATH.expanduser().resolve()),
                   "databaseDevice": database_stat.st_dev, "databaseInode": database_stat.st_ino}
+        if _macos_onedir_runtime():
+            record["onedir"] = True
         descriptor = os.open(ready_path(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as target:
             os.fchmod(target.fileno(), 0o600)
@@ -336,10 +350,16 @@ def _ready_mac_worker(pid: int, *, fingerprint: str | None = None,
         if start_token is not None and record.get("startToken") != start_token:
             return None
         birth, parent = _macos_process_identity(pid)
-        parent_birth, _ = _macos_process_identity(parent)
-        if (birth, parent, parent_birth) != (record["birth"], record["parentPid"], record["parentBirth"]):
+        if birth != record["birth"] or record["parentBirth"] > birth:
             return None
-        if parent_birth > birth:
+        # An onedir worker carries its own runtime after its request process
+        # exits. launchd adopts it without changing its PID or birth time.
+        if parent == 1 and record["parentPid"] != 1 and record.get("onedir") is True:
+            return record if _macos_onedir_runtime() else None
+        if parent != record["parentPid"]:
+            return None
+        parent_birth, _ = _macos_process_identity(parent)
+        if parent_birth != record["parentBirth"]:
             return None
         return record
     except (OSError, RuntimeError, ValueError):
@@ -1196,7 +1216,7 @@ def _logical_tracker_daemon_pids(processes: dict[int, str]) -> list[int]:
     if recorded not in pids:
         return pids
     ready = _ready_mac_worker(recorded)
-    if ready is None or ready["parentPid"] not in pids:
+    if ready is None or ready.get("onedir") is True or ready["parentPid"] not in pids:
         return pids
     parent = ready["parentPid"]
     # Only the ready worker's current same-generation, exact-exe/DB parent
