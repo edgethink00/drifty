@@ -243,7 +243,7 @@ export const JAPANESE_PART_4 = {
   "dashboard.today.noSessions": "セッションなし",
   "dashboard.today.peak": "ピーク",
   "dashboard.today.apps": "アプリ",
-  "dashboard.today.focusScore": "集中",
+  "dashboard.today.focusScore": "集中スコア",
   "dashboard.today.driftPeak": "気晴らし",
   "dashboard.today.score": "活動中の平均",
   "dashboard.today.peakDetail": "ピーク",

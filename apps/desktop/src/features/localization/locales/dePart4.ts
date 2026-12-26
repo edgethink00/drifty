@@ -243,7 +243,7 @@ export const GERMAN_PART_4 = {
   "dashboard.today.noSessions": "Keine Sitzungen",
   "dashboard.today.peak": "Spitze",
   "dashboard.today.apps": "Apps",
-  "dashboard.today.focusScore": "Fokus",
+  "dashboard.today.focusScore": "Fokuswert",
   "dashboard.today.driftPeak": "Ablenkung",
   "dashboard.today.score": "Ø aktive Phasen",
   "dashboard.today.peakDetail": "Spitze",

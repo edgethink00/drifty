@@ -96,20 +96,23 @@ describe("FocusDriftSection", () => {
   it("shows the Day Breakdown's four tiles: tracked over its active span, longest focus, activities and focus", () => {
     const { tiles, labels } = renderSummaryTiles("en", DAY_SUMMARY);
 
-    expect(labels).toEqual(["Tracked", "Longest streak", "Activities", "Focus"]);
+    expect(labels).toEqual(["Tracked", "Longest streak", "Activities", "Focus score"]);
     expect(tiles[0].textContent).toContain("13h");
     expect(within(tiles[1]).getByText("10:00 AM")).toBeTruthy();
     expect(within(tiles[1]).getByText("1h 33m")).toBeTruthy();
     expect(within(tiles[2]).getByText("13")).toBeTruthy();
     expect(within(tiles[2]).getByText("36m avg")).toBeTruthy();
+    // A score, not a second focus share beside the ring: no percent sign.
+    expect(tiles[3].querySelector("strong")?.textContent).toMatch(/^\d+$/);
   });
 
   it("reads naturally in Korean and keeps the shipped active-span note", () => {
     const { tiles, labels } = renderSummaryTiles("ko", DAY_SUMMARY);
 
-    expect(labels).toEqual(["기록 시간", "최장 집중", "활동", "집중"]);
+    expect(labels).toEqual(["기록 시간", "최장 집중", "활동", "집중 점수"]);
     expect(within(tiles[0]).getByText("활동 구간 13시간")).toBeTruthy();
     expect(within(tiles[2]).getByText("평균 36분")).toBeTruthy();
+    expect(within(tiles[3]).getByText("활동 구간 평균")).toBeTruthy();
   });
 
   it("says when there is no focus run or activity yet", () => {

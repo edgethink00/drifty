@@ -298,7 +298,7 @@ export const SPANISH_PART_2 = {
   "dashboard.today.laneTasks": "Tareas",
   "dashboard.today.laneRecorded": "Tiempo registrado",
   "dashboard.today.laneByTask": "Por tarea",
-  "dashboard.today.focusScore": "Concentración",
+  "dashboard.today.focusScore": "Puntuación de concentración",
   "dashboard.today.driftPeak": "Distracción",
   "dashboard.today.score": "media en actividad",
   "dashboard.today.peakDetail": "pico",
