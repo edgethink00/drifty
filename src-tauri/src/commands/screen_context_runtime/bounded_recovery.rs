@@ -166,8 +166,7 @@ impl ScreenContextRuntime {
     /// Native only; there is no renderer or tray entry point until both local
     /// and cloud paths can guarantee the same window. The runtime lock also
     /// serializes this with existing profile replacement and legacy deletion.
-    #[allow(dead_code)]
-    pub(super) fn delete_bounded_history_local(
+    pub(crate) fn delete_bounded_history_local(
         &self,
         app: &AppHandle,
         uid: Uuid,

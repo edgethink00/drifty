@@ -113,7 +113,7 @@ fn pause_submenu_keeps_localized_choices_and_existing_handlers() {
 }
 
 #[test]
-fn history_submenu_opens_the_existing_dialog_without_a_delete_action() {
+fn history_submenu_opens_confirmations_and_preserves_the_existing_dialog() {
     for tag in ["en", "ko", "es", "ja", "pt-BR", "zh-Hans", "fr", "de"] {
         let language = TrayLanguage::parse(tag).unwrap();
         let rows = tray_menu_rows(&sample_tray_menu_plan(language, TrackingPauseSnapshot::Inactive, None));
@@ -121,13 +121,18 @@ fn history_submenu_opens_the_existing_dialog_without_a_delete_action() {
         let submenu = rows.iter().find(|row| row.id == tray_menu_id::DELETE_HISTORY_SUBMENU).unwrap();
         assert!(submenu.visible);
         assert_eq!(rows[pause + 1..].iter().find(|row| row.visible).unwrap().id, submenu.id);
-        assert_eq!(submenu.children.len(), 1);
-        let child = &submenu.children[0];
-        assert_eq!(ShellAction::from_tray_menu_id(child.id), Some(ShellAction::OpenDeleteHistory));
-        if tag != "en" {
-            assert_ne!(submenu.text.as_deref(), Some("Delete Recent History"), "{tag}");
-            assert_ne!(child.text.as_deref(), Some("Other Date Range…"), "{tag}");
+        let actions = [
+            ShellAction::OpenRecentHistory(crate::recent_history::Preset::LastTenMinutes),
+            ShellAction::OpenRecentHistory(crate::recent_history::Preset::LastHour),
+            ShellAction::OpenDeleteHistory,
+        ];
+        assert_eq!(submenu.children.len(), actions.len());
+        for ((child, action), en) in submenu.children.iter().zip(actions).zip(["Last 10 Minutes…", "Last 1 Hour…", "Other Date Range…"]) {
+            assert_eq!(ShellAction::from_tray_menu_id(child.id), Some(action));
+            assert!(child.visible && child.enabled);
+            assert_eq!(child.text.as_deref() == Some(en), tag == "en", "{tag}: {en}");
         }
+        assert_eq!(submenu.text.as_deref() == Some("Delete Recent History"), tag == "en");
     }
 }
 

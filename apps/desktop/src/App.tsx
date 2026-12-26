@@ -399,6 +399,8 @@ import {
 } from "./features/dashboard/activityDeleteStyle";
 import { usePendingActivityDeletion } from "./features/dashboard/pendingActivityDeletion";
 import { DeleteHistoryModal } from "./features/settings/DeleteHistoryModal";
+import { RecentHistoryDeleteDialog } from "./features/settings/RecentHistoryDeleteDialog";
+import type { RecentHistoryWindow } from "./features/settings/recentHistoryWindow";
 import { PrivacySettingsSection } from "./features/settings/PrivacySettingsSection";
 import { ExportRecordsModal } from "./features/settings/ExportRecordsModal";
 import type { ChatGuide } from "./features/chat/chatOutcome";
@@ -10480,13 +10482,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
   const [historyDeletionResult, setHistoryDeletionResult] = useState<DeleteHistoryRangeResult | null>(null);
   const [deleteHistoryModalOpen, setDeleteHistoryModalOpen] = useState(false);
+  const [recentHistorySelection, setRecentHistorySelection] = useState<(RecentHistoryWindow & { id: string }) | null>(null);
   const openDeleteHistory = useCallback(() => {
     setHistoryDeletionResult(null);
     setDeleteHistoryModalOpen(true);
   }, []);
   const openDeleteHistoryFromTrayRef = useRef(() => {});
   openDeleteHistoryFromTrayRef.current = () => {
-    if (shouldBlockLocalTrackerAccess || onboardingOpen || preparingFirstDay || deleteHistoryModalOpen) return;
+    if (shouldBlockLocalTrackerAccess || onboardingOpen || preparingFirstDay || deleteHistoryModalOpen || recentHistorySelection) return;
     navigateToTab("history");
     openDeleteHistory();
   };
@@ -10503,6 +10506,25 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       cleanupTauriEventListener(unlisten);
     };
   }, []);
+
+  const canReadTrayHistorySelection = !shouldBlockLocalTrackerAccess && !onboardingOpen && !preparingFirstDay && !deleteHistoryModalOpen;
+  useEffect(() => {
+    if (!isTauriRuntime() || !canReadTrayHistorySelection) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    const readSelection = () => {
+      void invoke<(RecentHistoryWindow & { id: string }) | null>("recent_history_selection").then((selection) => {
+        if (!disposed && selection) setRecentHistorySelection((current) => current ?? selection);
+      }).catch(() => undefined);
+    };
+    // Subscribe first, then read the pending selection: a newly created
+    // webview may not have been listening when the native tray was clicked.
+    void listen("tray-open-recent-history", readSelection).then((remove) => {
+      if (disposed) cleanupTauriEventListener(remove);
+      else { unlisten = remove; readSelection(); }
+    }).catch(() => undefined);
+    return () => { disposed = true; cleanupTauriEventListener(unlisten); };
+  }, [canReadTrayHistorySelection]);
 
   const handleHistoryRangeDeleted = useCallback(async () => {
     clearLocalActivityCaches();
@@ -13820,6 +13842,21 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           onDeleted={handleHistoryRangeDeleted}
           onCompleted={(result) => { setHistoryDeletionResult(result); setDeleteHistoryModalOpen(false); }}
           deviceSyncEnabled={deviceSyncActive}
+        />
+      ) : null}</ModalPresence>
+
+      <ModalPresence>{recentHistorySelection ? (
+        <RecentHistoryDeleteDialog
+          key={recentHistorySelection.id}
+          window={recentHistorySelection}
+          scope={deviceSyncEnabled || deviceSyncAccountResetPending || !canReadTrayHistorySelection ? "unavailable" : "local"}
+          onConfirm={() => invoke<void>("confirm_recent_history_selection", { id: recentHistorySelection.id })}
+          onRefresh={handleHistoryRangeDeleted}
+          onClose={() => {
+            void invoke("dismiss_recent_history_selection", { id: recentHistorySelection.id })
+              .then(() => setRecentHistorySelection((selection) => selection?.id === recentHistorySelection.id ? null : selection))
+              .catch(() => undefined);
+          }}
         />
       ) : null}</ModalPresence>
 

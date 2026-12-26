@@ -30,6 +30,30 @@ class BoundedHistoryStorageTests(unittest.TestCase):
     def cut(self, start=0):
         return self.db._cut_bounded_history_local(self.stamp(start), self.stamp(start + 600))
 
+    def test_local_only_cut_allows_sign_in_without_sync_admission(self):
+        self.row(10, 20, 10)
+        self.db.set_sync_state({'sync_account_id': 'sign-in-only'})
+        uid = 'ee000000-0000-4000-8000-000000000001'
+        start, end = self.base, self.base + timedelta(minutes=10)
+        self.db._transition_native_cut(uid, start, end, 'prepare')
+        self.db._cut_bounded_history_local(start.isoformat(), end.isoformat(), request_uid=uid, require_prepared=True)
+        self.assertEqual(self.query('SELECT segment_uid FROM activity_segments'), [])
+
+    def test_previously_admitted_db_never_falls_back_to_local_only_cut(self):
+        self.row(10, 20, 10)
+        uid = 'ee000000-0000-4000-8000-000000000001'
+        start, end = self.base, self.base + timedelta(minutes=10)
+        self.db._transition_native_cut(uid, start, end, 'prepare')
+        self.db.set_sync_state({'sync_account_id': 'first', 'sync_device_id': 'device', 'sync_generation': 1})
+        # The account-transition path clears the live scope even though the
+        # earlier cloud may still have the history.
+        self.db.set_sync_state({'sync_account_id': 'second', 'sync_device_id': None, 'sync_generation': None})
+        with self.assertRaisesRegex(ValueError, 'requires cloud delivery'):
+            self.db._cut_bounded_history_local(start.isoformat(), end.isoformat(), request_uid=uid, require_prepared=True)
+        with self.assertRaisesRegex(ValueError, 'requires cloud delivery'):
+            self.db._transition_native_cut('ee000000-0000-4000-8000-000000000002', start, end, 'prepare')
+        self.assertEqual(len(self.query('SELECT segment_uid FROM activity_segments')), 1)
+
     def row(self, start, end, samples, *, uid='fixture', video=None, source='accessibility'):
         with self.db.connect() as conn:
             return conn.execute('''INSERT INTO activity_segments

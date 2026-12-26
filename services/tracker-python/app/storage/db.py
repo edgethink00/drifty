@@ -2853,6 +2853,8 @@ class TrackerDatabase:
                         raise ValueError("Bounded sync delivery changed before local commit")
                 if require_prepared:
                     self._require_cut_delivery(conn, request_uid, lower, upper, delivery_scope)
+                    if delivery_scope is None:
+                        self._require_local_bounded_cut(conn)
                     if bounded_history_store.native_intent_state(conn, request_uid, lower, upper) != 'prepared':
                         raise ValueError('Bounded history request is not prepared')
                 committed = bounded_history_store.validate_screen_receipt_slot(conn, request_uid, lower, upper)
@@ -2942,6 +2944,22 @@ class TrackerDatabase:
             or (link is not None and tuple(link) != (scope.account, scope.device, scope.generation))):
             raise ValueError('Bounded sync delivery changed')
 
+    @staticmethod
+    def _require_local_bounded_cut(conn):
+        if TrackerDatabase._has_bounded_cut_sync_scope(conn):
+            raise ValueError('Exact deletion on a synced database requires cloud delivery')
+
+    @staticmethod
+    def _has_bounded_cut_sync_scope(conn):
+        # Login alone stores sync_account_id. Admission or a prior sync is
+        # different: turning the switch off or switching accounts is not
+        # proof that a cloud copy of this database was deleted.
+        return conn.execute("""
+            SELECT 1 FROM tracker_meta
+            WHERE key IN ('bounded_history_ever_synced','sync_device_id','sync_generation','sync_last_pushed_at')
+              AND value <> '' LIMIT 1
+        """).fetchone() is not None
+
     def _transition_native_cut(self, uid: str, lower: datetime, upper: datetime, operation: str, *,
                                delivery_scope: bounded_sync_inbox.Scope | None = None) -> None:
         with self._durable_native_cut() as conn, conn:
@@ -2950,6 +2968,8 @@ class TrackerDatabase:
             creating = operation == 'prepare' and state == 'absent'
             self._require_cut_delivery(conn, uid, lower, upper, delivery_scope, creating=creating)
             if creating:
+                if delivery_scope is None:
+                    self._require_local_bounded_cut(conn)
                 conn.execute("INSERT INTO bounded_native_cut_intents VALUES (?,?,?,'prepared')",
                              (uid, bounded_history_store._timestamp(lower), bounded_history_store._timestamp(upper)))
                 if delivery_scope is not None:
@@ -3527,6 +3547,9 @@ class TrackerDatabase:
                 if not conn.in_transaction:
                     conn.execute("BEGIN IMMEDIATE")
                 sync_push_recovery.clear_on_scope_change(conn, entries)
+                if (self._has_bounded_cut_sync_scope(conn)
+                    or entries.get('sync_device_id') or entries.get('sync_generation')):
+                    conn.execute("INSERT OR IGNORE INTO tracker_meta(key,value) VALUES ('bounded_history_ever_synced','1')")
             for key, value in entries.items():
                 if not isinstance(key, str) or not key.startswith(self.SYNC_META_PREFIX):
                     continue

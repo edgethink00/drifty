@@ -211,6 +211,24 @@ describe("App settings sidebar", () => {
     }
   });
 
+  it("reads the frozen tray selection even when the native event preceded mounting", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    const selection = { id: "selection", start: "2026-05-20T13:05:00Z", end: "2026-05-20T13:15:00Z" };
+    tauriInvoke.mockImplementation(async (name) => name === "recent_history_selection" ? selection : null);
+    try {
+      render(<App />);
+      const dialog = await screen.findByRole("dialog", { name: "Delete Recent History" });
+      expect(tauriInvoke).not.toHaveBeenCalledWith("confirm_recent_history_selection", expect.anything());
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete Recent History" })).toBeNull());
+      expect(tauriInvoke).toHaveBeenCalledWith("dismiss_recent_history_selection", { id: selection.id });
+      expect(trackerClient.deleteHistoryRange).not.toHaveBeenCalled();
+    } finally {
+      tauriInvoke.mockResolvedValue(null);
+      Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+    }
+  });
+
   it("shows Calendar and the Activity group by default", async () => {
     render(<App />);
 

@@ -29,6 +29,7 @@ mod provider_keychain;
 mod panic_guard;
 mod quit_confirmation;
 mod shell_action;
+mod recent_history;
 mod site_icons;
 mod team_pause_lock;
 mod tracker;
@@ -1148,6 +1149,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(TrackerController::default())
+        .manage(recent_history::RecentHistory::default())
         .manage(TrackerStartupState::default())
         .manage(commands::PetModeStartupState::default())
         .on_menu_event(|app, event| handle_app_menu_event(app, event.id().as_ref()));
@@ -1357,6 +1359,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            recent_history::recent_history_selection,
+            recent_history::dismiss_recent_history_selection,
+            recent_history::confirm_recent_history_selection,
             accessibility_get_status,
             app_icon_get,
             app_icon_preview,
