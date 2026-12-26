@@ -11,6 +11,9 @@ use uuid::Uuid;
 pub(crate) const EVENT: &str = "tray-open-recent-history";
 const UNAVAILABLE: &str = "recent_history_unavailable";
 
+#[cfg(all(feature = "bounded-history-qa", not(drifty_screen_context_excluded)))]
+mod qa;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Preset {
     LastTenMinutes,
@@ -108,11 +111,12 @@ pub(crate) fn dismiss_recent_history_selection(
 pub(crate) async fn confirm_recent_history_selection(
     window: WebviewWindow,
     id: Uuid,
+    qa_transport: Option<serde_json::Value>,
 ) -> Result<(), &'static str> {
     main_window(&window)?;
     #[cfg(drifty_screen_context_excluded)]
     {
-        let _ = id;
+        let _ = (id, qa_transport);
         Err(UNAVAILABLE)
     }
     #[cfg(not(drifty_screen_context_excluded))]
@@ -134,19 +138,55 @@ pub(crate) async fn confirm_recent_history_selection(
                 // Consume even a failed attempt. Durability belongs to the receipt.
                 data.pending.take().ok_or(UNAVAILABLE)?
             };
-            let account = app.state::<crate::commands::ScreenContextAccount>();
-            let result = account.runtime.delete_bounded_history_local(
-                &app,
-                selection.id,
-                selection.start.timestamp_millis(),
-                selection.end.timestamp_millis(),
-            );
+            let result = match qa_transport {
+                Some(request) => run_qa_transport(&app, request, Some(selection)).map(|_| ()),
+                None => {
+                    let account = app.state::<crate::commands::ScreenContextAccount>();
+                    account
+                        .runtime
+                        .delete_bounded_history_local(
+                            &app,
+                            selection.id,
+                            selection.start.timestamp_millis(),
+                            selection.end.timestamp_millis(),
+                        )
+                        .map_err(|_| UNAVAILABLE)
+                }
+            };
             state.0.lock().map_err(|_| UNAVAILABLE)?.applying = false;
-            result.map_err(|_| UNAVAILABLE)
+            result
         })
         .await
         .map_err(|_| UNAVAILABLE)?
     }
+}
+
+fn run_qa_transport(
+    app: &AppHandle,
+    request: serde_json::Value,
+    selection: Option<Selection>,
+) -> Result<bool, &'static str> {
+    #[cfg(all(feature = "bounded-history-qa", not(drifty_screen_context_excluded)))]
+    {
+        qa::run(app, request, selection)
+    }
+    #[cfg(not(all(feature = "bounded-history-qa", not(drifty_screen_context_excluded))))]
+    {
+        let _ = (app, request, selection);
+        Err(UNAVAILABLE)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn replay_recent_history_qa(
+    window: WebviewWindow,
+    request: serde_json::Value,
+) -> Result<bool, &'static str> {
+    main_window(&window)?;
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || run_qa_transport(&app, request, None))
+        .await
+        .map_err(|_| UNAVAILABLE)?
 }
 
 #[cfg(test)]

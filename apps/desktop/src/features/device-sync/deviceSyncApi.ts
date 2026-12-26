@@ -41,7 +41,7 @@ export class DeviceSyncHttpError extends Error {
 
 async function postSyncAction<TResponse>(
   action: "push" | "pull" | "purge" | "devices" | "resume" | "phone-range" | "remote-status" | "remote-poll" | "remote-consume" | "remote-dismiss"
-    | "focus-get" | "focus-put" | "focus-ack" | "bounded-cut-apply" | BoundedPageRequest,
+    | "focus-get" | "focus-put" | "focus-ack" | BoundedPageRequest,
   expectedAccountId: string,
   extra: Record<string, unknown> = {},
 ): Promise<TResponse> {
@@ -117,25 +117,32 @@ export async function fetchBoundedHistoryQaPage(action: BoundedPageRequest, scop
   return postSyncAction(action, scope.account, { cursor, limit: 1, syncGeneration: scope.generation });
 }
 
-export async function submitBoundedHistoryQaCut(
-  scope: BoundedScope,
-  selection: Readonly<{ id: string; start: string; end: string }>,
-): Promise<void> {
-  requireIsolatedBoundedHistoryQa();
-  const { id, start, end } = selection;
-  const response = await postSyncAction<{
-    accountId?: unknown; deviceId?: unknown; syncGeneration?: unknown;
-    result?: { deletion_uid?: unknown; device_id?: unknown; start_at?: unknown; end_at?: unknown };
-  }>("bounded-cut-apply", scope.account, {
-    expectedDeviceId: scope.device, syncGeneration: scope.generation, requestUid: id, start, end,
-  });
-  const result = response?.result;
-  const matchesTime = (value: unknown, expected: string) => typeof value === "string" && Date.parse(value) === Date.parse(expected);
-  if (response?.accountId !== scope.account || response.deviceId !== scope.device || response.syncGeneration !== scope.generation
-    || result?.deletion_uid !== id || result.device_id !== scope.device
-    || !matchesTime(result.start_at, start) || !matchesTime(result.end_at, end)) {
-    throw new Error("Bounded history receipt does not match the confirmed selection");
+export function boundedHistoryQaTrayEnabled(): boolean {
+  if (!import.meta.env.DEV || import.meta.env.VITE_DRIFTY_BOUNDED_HISTORY_QA_V1 !== "isolated") return false;
+  try {
+    const url = new URL(String(import.meta.env.VITE_SUPABASE_URL ?? ""));
+    return ["127.0.0.1", "[::1]"].includes(url.hostname) && ["http:", "https:"].includes(url.protocol)
+      && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
+  } catch { return false; }
+}
+
+export async function buildBoundedHistoryQaTransport(scope: BoundedScope) {
+  if (!boundedHistoryQaTrayEnabled() || !supabase) throw new Error("Isolated tray history QA is not enabled");
+  const { data } = await supabase.auth.getSession();
+  if (!data.session?.access_token || data.session.user.id !== scope.account) {
+    throw new Error("Bounded history QA account changed");
   }
+  const cloudDevice = await readCloudDevicePayload();
+  if (!cloudDevice) throw new Error("Device identity is unavailable");
+  return {
+    scope, cloudDevice, origin: new URL(String(import.meta.env.VITE_SUPABASE_URL)).origin,
+    bearer: data.session.access_token, apikey: String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? ""),
+  };
+}
+
+export async function replayBoundedHistoryQaTray(scope: BoundedScope): Promise<boolean> {
+  const request = await buildBoundedHistoryQaTransport(scope);
+  return invoke<boolean>("replay_recent_history_qa", { request });
 }
 
 export async function pushSyncBatch(

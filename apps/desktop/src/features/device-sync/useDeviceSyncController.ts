@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { trackerClient } from "../../lib/api/trackerClient";
 import { shouldUsePreviewData } from "../../lib/api/previewData";
-import { DeviceSyncHttpError, fetchSyncDevices, fetchSyncedDeletionsPage, fetchSyncedSegmentsPage, pushSyncBatch } from "./deviceSyncApi";
+import { boundedHistoryQaTrayEnabled, DeviceSyncHttpError, fetchSyncDevices, fetchSyncedDeletionsPage, fetchSyncedSegmentsPage, pushSyncBatch, replayBoundedHistoryQaTray } from "./deviceSyncApi";
 import { prepareDeviceSyncAccountScope } from "./deviceSyncAccountScope";
 import { runSyncCycle, SYNC_DEVICE_ID_KEY, SYNC_GENERATION_KEY } from "./deviceSyncEngine";
 import { syncExcludedAppsForAccount } from "../settings/excludedAppsAccountSync";
@@ -173,6 +173,13 @@ export function useDeviceSyncController({
             },
             syncAccountId: accountId,
             isSyncAccountCurrent: isScopeCurrent,
+            ...(boundedHistoryQaTrayEnabled() ? { receiveBoundedHistoryQa: async (scope) => {
+              if (!isScopeCurrent()) return false;
+              const changed = await replayBoundedHistoryQaTray(scope);
+              if (!isScopeCurrent()) return false;
+              if (changed) onRemoteSegmentsAppliedRef.current?.(0);
+              return true;
+            } } : {}),
             syncExcludedApps: (scopeAccountId) => syncExcludedAppsForAccount(scopeAccountId, isScopeCurrent),
             syncCategoryDefinitions: (scopeAccountId) => syncCategoryDefinitionsForAccount(scopeAccountId, isScopeCurrent),
             syncProjectRuleDefinitions: (scopeAccountId) => syncProjectsAndRulesForAccount(scopeAccountId, isScopeCurrent),
