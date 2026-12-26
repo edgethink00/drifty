@@ -244,7 +244,7 @@ export const FRENCH_PART_4 = {
   "dashboard.today.noSessions": "Aucune session",
   "dashboard.today.peak": "Pic",
   "dashboard.today.apps": "Applications",
-  "dashboard.today.focusScore": "Concentration",
+  "dashboard.today.focusScore": "Score de concentration",
   "dashboard.today.driftPeak": "Distraction",
   "dashboard.today.score": "moy. en activité",
   "dashboard.today.peakDetail": "pic",

@@ -244,7 +244,7 @@ export const BRAZILIAN_PORTUGUESE_PART_4 = {
   "dashboard.today.noSessions": "Nenhuma sessão",
   "dashboard.today.peak": "Pico",
   "dashboard.today.apps": "Apps",
-  "dashboard.today.focusScore": "Foco",
+  "dashboard.today.focusScore": "Pontuação de foco",
   "dashboard.today.driftPeak": "Distração",
   "dashboard.today.score": "média em atividade",
   "dashboard.today.peakDetail": "pico",
