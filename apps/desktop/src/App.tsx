@@ -2793,7 +2793,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [deviceSyncActive]);
   // The iPhone's approximate time for the Day flow chart. Device sync (Pro)
   // must be on for this Mac; a single-device filter hides the phone.
-  const phoneTimeBlocks = usePhoneTimeBlocks({
+  const phoneTime = usePhoneTimeBlocks({
     active: deviceSyncActive && activeTab === "dashboard" && dashPeriod === "Today" && deviceTimelineFilter === "all",
     accountId: deviceSyncAccountId,
     day: selectedDay,
@@ -11920,7 +11920,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       selectedDay,
       selectedDayLabel,
       totalSeconds: stickyTotalSeconds,
-      phoneTimeBlocks,
+      phoneTime,
       weekRows,
       weekCalendarEvents,
       weekProjectAssignments: dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.assignments : undefined,

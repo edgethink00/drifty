@@ -6,7 +6,7 @@ import { ACTIVITY_TIMELINE_CARD_PROMPT_VERSION, storedActivityTimelineCards, typ
 import { ActivityLabelsContext } from "../activity-labels/ActivityLabelsContext";
 import { buildActivityLabelBlocks, buildActivityLabelIndex } from "../activity-labels/activityLabelBlocks";
 import { LocalizationTestProvider } from "../localization/LocalizationContext";
-import { buildPhoneFlowCells } from "../phone-time/phoneFlowCells";
+import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import { buildWeekCalendarEvents } from "./weekCalendar";
 import { arrangeWeekCardBlocks } from "./weekCardBlocks";
 import * as weekDashboardModel from "./weekDashboardModel";
@@ -25,7 +25,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 type Naming = { readonly openWindows?: readonly { readonly startMs: number; readonly endMs: number }[]; readonly namesExpected?: boolean };
 
-function setup(ranges: [string, string, string][], stored = true, activityRanges: [string, string][] = [["09:00", "11:00"]], naming: Naming = {}, phoneCellsByMinute?: ReturnType<typeof buildPhoneFlowCells>, historySegmentId?: string) {
+function setup(ranges: [string, string, string][], stored = true, activityRanges: [string, string][] = [["09:00", "11:00"]], naming: Naming = {}, phoneBlocks?: readonly PhoneTimeBlock[], historySegmentId?: string) {
   // One continuous app record spans multiple named tasks. The legacy calendar
   // alone cannot reproduce those task boundaries.
   const segments: ActivitySegment[] = activityRanges.map(([start, end], i) => ({ id: `record-${i}`, startedAt: at(start), endedAt: at(end), durationSeconds: (Date.parse(at(end)) - Date.parse(at(start))) / 1000, appName: "Code", platform: "macos", source: "nsworkspace" }));
@@ -40,7 +40,7 @@ function setup(ranges: [string, string, string][], stored = true, activityRanges
   const week = arrangeWeekCardBlocks(weekCalendarEvents, index, { startOfDayMinutes: 0 }).eventsByDay.get(day)!;
   const onOpenMinute = vi.fn();
   const result = render(<LocalizationTestProvider language="en"><ActivityLabelsContext.Provider value={{ index, weekCalendarEvents, editingEnabled: false, saveUserLabel: vi.fn(), resetUserLabel: vi.fn(), ...naming }}>
-    <YourDayCardLane day={day} segments={segments} classificationOptions={{ fallbackCandidates: [], includeAiClassifications: true }} startOfDayMinutes={0} colorMode="category" projectBySegmentId={new Map()} appIcons={{}} onOpenMinute={onOpenMinute} phoneCellsByMinute={phoneCellsByMinute} historySegmentId={historySegmentId} />
+    <YourDayCardLane day={day} segments={segments} classificationOptions={{ fallbackCandidates: [], includeAiClassifications: true }} startOfDayMinutes={0} colorMode="category" projectBySegmentId={new Map()} appIcons={{}} onOpenMinute={onOpenMinute} phoneBlocks={phoneBlocks} historySegmentId={historySegmentId} />
   </ActivityLabelsContext.Provider></LocalizationTestProvider>);
   return { ...result, week, onOpenMinute };
 }
@@ -124,19 +124,36 @@ describe("Your Day uses the Week task ranges", () => {
     expect([...container.querySelectorAll<HTMLElement>(".your-day-anchored-card")].map(c => c.dataset.eventId)).toEqual(week.map(e => e.id));
     expect(screen.getByText("Code")).toBeTruthy();
   });
-  it("gives a painted iPhone block one read-only line at the first cell with space beside it", () => {
-    const cells = buildPhoneFlowCells([
-      { startedAt: at("08:52"), endedAt: at("10:52"), minutes: 120, label: "Picked apps" },
-    ], day, 4, 0, (minute) => minute >= 540 && minute < 600);
-    const { container, onOpenMinute } = setup([], false, [["09:00", "10:00"]], {}, cells);
-    const notes = container.querySelectorAll<HTMLElement>(".your-day-phone-note");
-    expect(notes).toHaveLength(1);
-    // The first few painted cells lack a free line above the 9 a.m. activity.
-    expect(parseFloat(notes[0].style.top)).toBeCloseTo(600 / 1440 * 600);
-    expect(notes[0].textContent).toContain("About 2h");
-    fireEvent.click(notes[0]);
+  it("draws an iPhone block at its own time, also while the computer was in use", () => {
+    const { container, onOpenMinute } = setup([], false, [["09:00", "11:00"]], {}, [
+      { startedAt: at("09:30"), endedAt: at("10:30"), minutes: 55, label: "Picked apps" },
+    ]);
+    const block = container.querySelector<HTMLElement>(".your-day-phone-block")!;
+    expect(parseFloat(block.style.top)).toBeCloseTo(570 / 1440 * 600);
+    expect(parseFloat(block.style.height)).toBeCloseTo(25);
+    expect(block.textContent).toBe("55m");
+    fireEvent.click(block);
+    expect(block.getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector(".phone-flow-hover-card")?.textContent).toContain("Picked apps");
     expect(onOpenMinute).not.toHaveBeenCalled();
-    expect(screen.getAllByRole("button")).toHaveLength(1);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.querySelector(".phone-flow-hover-card")).toBeNull();
+    expect(block.getAttribute("aria-pressed")).toBe("false");
+  });
+  it("keeps short iPhone blocks apart instead of raising one over the next", () => {
+    const { container } = setup([], false, [["09:00", "11:00"]], {}, [
+      { startedAt: at("13:00"), endedAt: at("13:05"), minutes: 5, label: "" },
+      { startedAt: at("13:15"), endedAt: at("13:20"), minutes: 5, label: "" },
+    ]);
+    const [first, second] = [...container.querySelectorAll<HTMLElement>(".your-day-phone-block")];
+    expect(parseFloat(first.style.top) + parseFloat(first.style.height)).toBeLessThanOrEqual(parseFloat(second.style.top) + 0.001);
+    expect(first.textContent).toBe("");
+    expect(first.getAttribute("aria-label")).toContain("Distracting apps");
+    // Nothing follows the second, so it gets its one line.
+    expect(second.style.height).toBe("16px");
+  });
+  it("has no iPhone column without iPhone time", () => {
+    expect(setup([], false).container.querySelector(".your-day-phone-block")).toBeNull();
   });
   it("uses the chart's time scale for long and short work alike", () => {
     const { container } = setup([["Deep work", "09:00", "10:30"], ["Quick check", "10:30", "11:00"], ["Wrap up", "11:00", "12:00"]], true, [["09:00", "12:00"]]);

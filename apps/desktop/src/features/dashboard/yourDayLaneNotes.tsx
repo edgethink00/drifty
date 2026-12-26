@@ -1,11 +1,7 @@
 import { useMemo, type CSSProperties, type ReactNode } from "react";
-import { logicalMinuteOfDay } from "@drifty/domain";
 import type { WeekCalendarEvent } from "./weekCalendar";
 import { clearsShortBar, LONE_BLOCK_SHARE } from "./weekCardBlocks";
 import type { ActivityInspectorLabel } from "../activity-labels/activityInspectorLabel";
-import { useLocalization } from "../localization/LocalizationContext";
-import type { PhoneFlowCell } from "../phone-time/phoneFlowCells";
-import { phoneTimeDurationLabel } from "../phone-time/phoneTimeFormat";
 
 /*
  * The notes column beside Your Day's hours-down chart: each block's name and length beside its
@@ -52,6 +48,8 @@ export type LaneInteract = (ranges: readonly LaneRange[], openAt: number) => {
   readonly onFocus: () => void;
   readonly onBlur: () => void;
   readonly "data-flow-highlighted": boolean;
+  /** The card the person opened; the chart's group can also cover its neighbour. */
+  readonly "data-lane-selected"?: boolean;
 };
 
 export type LaneNotesProps = {
@@ -62,8 +60,6 @@ export type LaneNotesProps = {
   readonly icon: (item: LaneItem, className: string) => ReactNode;
   /** The lane's height in pixels (0 before it is measured). */
   readonly height: number;
-  readonly startOfDayMinutes: number;
-  readonly phoneCellsByMinute?: ReadonlyMap<number, PhoneFlowCell>;
   readonly historySegmentId?: string;
   /** The chip and its hover note for cards whose AI name is on its way; without it they show none. */
   readonly naming?: { readonly chip: string; readonly note: string };
@@ -72,7 +68,7 @@ export type LaneNotesProps = {
 type CardStyle = CSSProperties & { "--event-tone": string; "--lane-content-offset"?: string };
 type NameStyle = CSSProperties & { "--lane-name-lines": number; "--lane-name-lines-over-length": number };
 
-const DAY_MINUTES = 24 * 60;
+export const DAY_MINUTES = 24 * 60;
 
 /** The height of one compact line with its border: the least a card needs to show its name. */
 export const LANE_ONE_LINE_PX = 16;
@@ -193,39 +189,10 @@ export function laneShortRuns(places: readonly LaneCardPlace[]): LaneRunPlace[] 
   return runs;
 }
 
-/** Give each phone block one line at the first painted cell with room beside it. */
-function phoneNotePlaces(
-  cells: ReadonlyMap<number, PhoneFlowCell> | undefined,
-  cards: readonly LaneCardPlace[],
-  height: number,
-  startOfDayMinutes: number,
-) {
-  if (!cells?.size || height < LANE_ONE_LINE_PX) return [];
-  const visibleCards = cards.filter((card) => card.height >= LANE_ONE_LINE_PX);
-  const candidates = [...cells.values()].map((cell) => ({
-    cell,
-    top: logicalMinuteOfDay(cell.minuteOfDay, startOfDayMinutes) / DAY_MINUTES * height,
-  })).sort((a, b) => a.top - b.top);
-  const placed = new Set<number>();
-  const notes: typeof candidates = [];
-  let availableTop = 0;
-  for (const note of candidates) {
-    const { cell, top } = note;
-    const bottom = top + LANE_ONE_LINE_PX;
-    if (placed.has(cell.blockIndex) || top < availableTop || bottom > height) continue;
-    if (visibleCards.some((card) => top < card.top + card.height && card.top < bottom)) continue;
-    notes.push(note);
-    placed.add(cell.blockIndex);
-    availableTop = bottom;
-  }
-  return notes;
-}
-
 /** Each card sits at its exact time and is as tall as that time on the chart's scale; zoom
  *  changes only the density. Names wrap within that height rather than enlarging the card;
  *  only a card too short for one line is raised to it, where the lane has room (laneCardPlaces). */
-export function LaneNotes({ items, interact, matchesLegend, duration, height, startOfDayMinutes, phoneCellsByMinute, historySegmentId, icon, naming }: LaneNotesProps) {
-  const { effectiveLanguage, t } = useLocalization();
+export function LaneNotes({ items, interact, matchesLegend, duration, height, historySegmentId, icon, naming }: LaneNotesProps) {
   const sorted = useMemo(() => byTime(items), [items]);
   const linkedItem = historySegmentId === undefined
     ? undefined
@@ -243,10 +210,8 @@ export function LaneNotes({ items, interact, matchesLegend, duration, height, st
     return cards;
   }, [sorted, height, linkedItem]);
   const runs = useMemo(() => laneShortRuns(places), [places]);
-  const phoneNotes = useMemo(() => phoneNotePlaces(phoneCellsByMinute,
-    [...places, ...runs.map((run) => ({ item: run.lead, top: run.top, height: run.height, contentOffset: 0, borrowing: false }))],
-    height, startOfDayMinutes),
-  [phoneCellsByMinute, places, runs, height, startOfDayMinutes]);
+  // With the chart's cells gone, a card too short for a line still marks its time.
+  const inRun = useMemo(() => new Set(runs.flatMap((run) => run.items)), [runs]);
   return <>
     {places.map(({ item, top, height: cardHeight, contentOffset, borrowing }) => {
       const textHeight = cardHeight - contentOffset;
@@ -254,7 +219,8 @@ export function LaneNotes({ items, interact, matchesLegend, duration, height, st
       return <button key={item.event.id} type="button"
         className={"your-day-entry your-day-anchored-card" + shortCardClass(textHeight) + twoLineClass(textHeight)
           + (borrowing ? " your-day-anchored-card--borrowing" : "")
-          + (contentOffset > 0 ? " your-day-anchored-card--offset" : "")}
+          + (contentOffset > 0 ? " your-day-anchored-card--offset" : "")
+          + (inRun.has(item) ? " your-day-anchored-card--in-run" : "")}
         style={{ "--event-tone": item.tone, top, height: cardHeight, ...(contentOffset > 0 ? { "--lane-content-offset": contentOffset + "px" } : {}) } as CardStyle}
         aria-label={item.hoverTitle + (chip ? "\n" + chip.note : "")}
         title={chip?.note}
@@ -299,15 +265,6 @@ export function LaneNotes({ items, interact, matchesLegend, duration, height, st
           <span className="your-day-length">{duration(run.minutes)}</span>
         </span>
       </button>
-    ))}
-    {phoneNotes.map(({ cell, top }) => (
-      <div key={cell.blockIndex} className="your-day-phone-note" style={{ top }}>
-        <span className="flow-phone-swatch" aria-hidden="true" />
-        <span className="your-day-phone-note__label">{t("dashboard.today.phoneTime")}</span>
-        <span className="your-day-length">
-          {t("dashboard.today.phoneTimeAbout", { duration: phoneTimeDurationLabel(cell.block, effectiveLanguage) })}
-        </span>
-      </div>
     ))}
   </>;
 }

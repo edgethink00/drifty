@@ -1,0 +1,233 @@
+/* Your Day's device columns (YourDayPhoneColumn.tsx): on a day with iPhone
+   time the flow chart's cells give their width to the activity cards, which
+   become the timeline, and the iPhone's time takes the column at their right.
+   The rows keep the hour rail, the now line, the zoom and the scroll. */
+
+.your-day-rows--devices {
+  --your-day-chart-share: 0;
+  --your-day-phone-share: 0.24;
+  --your-day-phone-column: calc(var(--your-day-phone-share) * 100%);
+  /* The open column's tint, a little wider than its cards. */
+  --your-day-column-tint: color-mix(in srgb, var(--text) 3%, transparent);
+  --your-day-column-pad: var(--space-1);
+}
+
+:root[data-theme="dark"] .your-day-rows--devices {
+  --your-day-column-tint: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+/* The cells stay in place, unseen: a card opens its activity through one. */
+.your-day-rows--devices :is(.flow-chart-minutes__track, .flow-chart-row--hour > .flow-cell) {
+  visibility: hidden;
+}
+
+.your-day-rows--devices .flow-hover-group-highlight {
+  display: none;
+}
+
+/* ── Time ───────────────────────────────────────────────────────────────── */
+
+/* One hour line across both columns, under the cards, from the rail on. */
+.your-day-rows--devices .flow-chart-row--hour::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--flow-axis-gutter);
+  border-top: 1px solid var(--line);
+  pointer-events: none;
+}
+
+.your-day-rows--devices .flow-chart-row-label::after {
+  display: none;
+}
+
+/* The first hour sits on its line like the others. */
+.your-day-rows--devices .flow-chart-scroll-area {
+  padding-top: 0.375rem;
+}
+
+.your-day-rows--devices .flow-chart-scroll-area .flow-chart-row--hour:first-child .flow-chart-row-label {
+  transform: translateY(-50%);
+}
+
+/* The current time in the hour rail, its line running on across the cards. */
+.your-day-rows--devices .flow-chart-card--hours-down .flow-chart-now-marker {
+  right: 0;
+}
+
+.your-day-rows--devices .flow-chart-card--hours-down .flow-chart-now-marker__label {
+  justify-self: start;
+  box-sizing: border-box;
+  min-width: calc(var(--flow-axis-gutter) + var(--space-2));
+  margin: 0 0 0 calc(var(--flow-axis-gutter) * -1);
+  padding-inline: 0;
+  text-align: center;
+}
+
+.your-day-rows--devices .flow-chart-card--hours-down .flow-chart-now-marker__cap {
+  display: none;
+}
+
+.your-day-rows--devices .flow-chart-row-label[data-under-now] .flow-chart-time-label__text {
+  visibility: hidden;
+}
+
+/* A day without computer activity keeps its note inside the computer's column. */
+.your-day-rows--devices .flow-chart-now-marker__note {
+  left: var(--space-3);
+  width: calc((100% - var(--space-3)) * (1 - var(--your-day-phone-share)) - var(--space-2));
+}
+
+/* ── Heads ──────────────────────────────────────────────────────────────── */
+
+.your-day-device-heads {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--your-day-phone-column);
+  align-items: center;
+  width: 100%;
+  font-family: var(--font-ui);
+}
+
+.your-day-device-head {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0.125rem 0.5rem 0.125rem 0.375rem;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--text) 6%, var(--surface));
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.your-day-device-head svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--text-soft);
+  stroke-linecap: round;
+  stroke-width: 1.3;
+}
+
+/* ── Columns ────────────────────────────────────────────────────────────── */
+
+.your-day-rows--devices .your-day-lane .your-day-anchored-card {
+  right: calc(var(--your-day-phone-column) + var(--space-2));
+}
+
+/* No chart holds the records of a card too short for its name, so it stays
+   as a slim bar of its colour that still opens them. A run of such cards is
+   already drawn as one. */
+.your-day-rows--devices .your-day-lane .your-day-proportional-card--thin:not(.your-day-anchored-card--in-run) {
+  display: block;
+  min-height: 3px;
+  background-color: color-mix(in srgb, var(--entry-tone) 26%, var(--surface));
+  background-image: none;
+}
+
+.your-day-rows--devices .your-day-proportional-card--thin > * {
+  display: none;
+}
+
+/* The open card: an outline in its colour and a deeper face, from where its
+   own time starts when a short card above borrows its top. */
+.your-day-rows--devices .your-day-lane .your-day-anchored-card[data-lane-selected] {
+  background-color: color-mix(in srgb, var(--entry-tone) 30%, var(--surface));
+}
+
+.your-day-rows--devices .your-day-lane .your-day-anchored-card[data-lane-selected]::before {
+  content: "";
+  position: absolute;
+  inset: var(--lane-content-offset, 0px) 0 0;
+  border: 1.5px solid var(--entry-tone);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* A neighbour sharing a record with the open card does not look open too. */
+.your-day-rows--devices .your-day-lane .your-day-anchored-card[data-flow-highlighted="true"]:not([data-lane-selected], :hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--entry-tone) var(--entry-fill-amount), var(--surface));
+}
+
+.your-day-phone-block {
+  position: absolute;
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: var(--your-day-phone-column);
+  margin: 0;
+  padding: 1px var(--space-1);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--week-calendar-event-radius);
+  background: var(--flow-phone-hatch);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.your-day-phone-block .your-day-length {
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+}
+
+.your-day-phone-block:is(:hover, [aria-pressed="true"]) {
+  box-shadow: inset 0 0 0 1.5px var(--flow-phone-tone);
+}
+
+.your-day-phone-block:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* ── The open column ────────────────────────────────────────────────────── */
+
+/* The column holding what is open is tinted from its head to the end of the
+   day, as one shape. On the scroll area's own background the tint stays with
+   the head when the rows scroll or bounce; at 100% there is no scroll area
+   and the rows carry it. */
+.your-day-rows--devices .flow-chart-card--hours-down {
+  --your-day-lane-start: calc(var(--flow-axis-gutter) + var(--space-3));
+  --your-day-phone-start: calc(100% - (100% - var(--your-day-lane-start)) * var(--your-day-phone-share));
+  --your-day-mac-from: calc(var(--your-day-lane-start) - var(--your-day-column-pad));
+  --your-day-mac-to: calc(var(--your-day-phone-start) - var(--space-2) + var(--your-day-column-pad));
+  --your-day-phone-from: calc(var(--your-day-phone-start) - var(--your-day-column-pad));
+}
+
+.your-day-rows--devices .flow-chart-card:has(.your-day-anchored-card[data-lane-selected]) :is(.flow-chart-scroll-area, .flow-chart-minutes ~ .flow-chart-grid--hours-down) {
+  background: linear-gradient(to right, transparent var(--your-day-mac-from), var(--your-day-column-tint) var(--your-day-mac-from) var(--your-day-mac-to), transparent var(--your-day-mac-to));
+}
+
+.your-day-rows--devices .flow-chart-card:has(.your-day-phone-block[aria-pressed="true"]) :is(.flow-chart-scroll-area, .flow-chart-minutes ~ .flow-chart-grid--hours-down) {
+  background: linear-gradient(to right, transparent var(--your-day-phone-from), var(--your-day-column-tint) var(--your-day-phone-from));
+}
+
+/* The band over the rows shares their width, so the tint meets it exactly. */
+.your-day-rows--devices .flow-chart-minutes {
+  position: relative;
+  isolation: isolate;
+}
+
+.your-day-rows--devices .flow-chart-card:has(.your-day-anchored-card[data-lane-selected], .your-day-phone-block[aria-pressed="true"]) .flow-chart-minutes::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: calc(100% - var(--your-day-mac-to));
+  bottom: 0;
+  left: var(--your-day-mac-from);
+  z-index: -1;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--your-day-column-tint);
+}
+
+.your-day-rows--devices .flow-chart-card:has(.your-day-phone-block[aria-pressed="true"]) .flow-chart-minutes::before {
+  right: 0;
+  left: var(--your-day-phone-from);
+}
