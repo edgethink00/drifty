@@ -28,7 +28,7 @@ describe("AccountDeletionModal", () => {
     opener.focus();
     fireEvent.click(opener);
 
-    const dialog = screen.getByRole("dialog", { name: "Delete Drifty account" });
+    const dialog = screen.getByRole("dialog", { name: "Delete drifty account" });
     const confirmation = screen.getByRole("textbox", { name: /Type alex@example.com to confirm/i });
     await waitFor(() => expect(document.activeElement).toBe(confirmation));
 
@@ -44,7 +44,7 @@ describe("AccountDeletionModal", () => {
     expect(document.activeElement).toBe(deleteButton);
 
     fireEvent.click(closeButton);
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete Drifty account" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete drifty account" })).toBeNull());
     expect(document.activeElement).toBe(opener);
   });
 

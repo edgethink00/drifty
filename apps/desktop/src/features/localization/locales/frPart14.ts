@@ -191,7 +191,7 @@ export const FRENCH_PART_14 = {
   "feedback.closeAction": "Fermer",
   "feedback.title": "Envoyer un commentaire",
   "feedback.sentTitle": "Commentaire envoyé",
-  "feedback.description": "Dites-nous ce qui ne fonctionne pas, ce qui manque ou ce qui améliorerait Drifty.",
+  "feedback.description": "Dites-nous ce qui ne fonctionne pas, ce qui manque ou ce qui améliorerait drifty.",
   "feedback.received": "Reçu",
   "feedback.receivedTitle": "Nous avons bien reçu votre commentaire.",
   "feedback.followUp": "Si nous avons besoin de précisions, nous vous répondrons à {{email}}.",

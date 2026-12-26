@@ -97,7 +97,7 @@ export async function saveShareCardWithDialog(
 ): Promise<SaveShareCardResult> {
   const blob = await rasterizeShareCardSvg(svg, width, height);
   if (!isTauriRuntime()) {
-    throw new Error("The native save panel is available in the Drifty desktop app.");
+    throw new Error("The native save panel is available in the drifty desktop app.");
   }
   const path = await saveShareCardPng(fileName, await blobToBase64(blob));
   return { path, cancelled: path === null };

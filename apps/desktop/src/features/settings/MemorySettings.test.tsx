@@ -69,7 +69,7 @@ describe("Settings › Automatic memory", () => {
     const openRecording = vi.fn(); const openAi = vi.fn();
     setup({ recording: false, keys: { anthropic: false, cloud: false } }, { onOpenScreenRecording: openRecording, onOpenAiSettings: openAi });
     await screen.findByText("Screen recording is off or paused.");
-    expect(screen.getByText("Needs Drifty Cloud (trial or Pro) or your own Anthropic key.")).toBeTruthy();
+    expect(screen.getByText("Needs drifty Cloud (trial or Pro) or your own Anthropic key.")).toBeTruthy();
     expect(screen.queryByText("AI processing")).toBeNull();
     expect(((await memorySwitch()) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Screen recording settings" }));
@@ -80,7 +80,7 @@ describe("Settings › Automatic memory", () => {
   });
   it("needs no key with Drifty Cloud and says which way memory is processed", async () => {
     setup({ keys: { anthropic: false, cloud: true } });
-    await screen.findByText("Drifty Cloud");
+    await screen.findByText("drifty Cloud");
     expect(screen.getByText(/Included with Pro/)).toBeTruthy();
     expect(screen.queryByText("Needed to turn on")).toBeNull();
     expect(((await memorySwitch()) as HTMLButtonElement).disabled).toBe(false);
@@ -93,7 +93,7 @@ describe("Settings › Automatic memory", () => {
     // What leaves the computer names the screen image, both routes and the on-device search index; no embedding provider.
     fireEvent.click(screen.getByRole("button", { name: "What memory reads and sends" }));
     expect(screen.getByText(/Screen text and one image of that screen go to Anthropic's Claude Haiku/)).toBeTruthy();
-    expect(screen.getByText(/Drifty Cloud routes it through Drifty, which keeps only usage/)).toBeTruthy();
+    expect(screen.getByText(/drifty Cloud routes it through drifty, which keeps only usage/)).toBeTruthy();
     expect(screen.getByText(/search index is built on this Mac/)).toBeTruthy();
     expect(screen.queryByText(/OpenRouter/)).toBeNull();
   });
@@ -124,8 +124,8 @@ describe("Settings › Automatic memory", () => {
       facts: 0, running: 0, waiting: 1, exhausted: 0, errors: 1, writes_hour: 1, writes_day: 1, queries_hour: 0,
       writes_hour_limit: 12, writes_day_limit: 60, queries_hour_limit: 30, hour_resets_at_ms: Date.now() + 1000, day_resets_at_ms: Date.now() + 1000 };
     setup({ enabled: true, keys: { anthropic: false, cloud: true }, engine: { diagnostics, route: { kind: "cloud", error: "credits_exhausted", embedding: "ready" } } });
-    expect(await screen.findByText("Stopped: Drifty Cloud credits are used up")).toBeTruthy();
-    expect(screen.getByText("Drifty Cloud")).toBeTruthy();
+    expect(await screen.findByText("Stopped: drifty Cloud credits are used up")).toBeTruthy();
+    expect(screen.getByText("drifty Cloud")).toBeTruthy();
     // The processing log is for troubleshooting and stays folded until asked for.
     expect(screen.queryByText(/Request reservations/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show processing log" }));

@@ -122,7 +122,7 @@ function notificationCopy(
     const period = supplementalText(language, override.kind === "15" ? "15-minute" : override.kind === "60" ? "1-hour" : "until-midnight");
     return {
       title: supplementalText(language, restoredEnabled ? "Auto-close is back on" : "Auto-close is back off"),
-      body: supplementalText(language, "Your {{period}} {{action}} ended. Drifty restored your saved setting.", {
+      body: supplementalText(language, "Your {{period}} {{action}} ended. drifty restored your saved setting.", {
         period, action: supplementalText(language, override.enabled ? "temporary activation" : "pause"),
       }),
     };
@@ -144,7 +144,7 @@ function notificationCopy(
     const period = override.kind === "15" ? "15 minutos" : override.kind === "60" ? "1 hora" : "hasta medianoche";
     return {
       title: restoredEnabled ? "El cierre automático vuelve a estar activo" : "El cierre automático vuelve a estar desactivado",
-      body: `Terminó ${override.enabled ? "la activación temporal" : "la pausa"} de ${period}. Drifty restableció tu configuración guardada.`,
+      body: `Terminó ${override.enabled ? "la activación temporal" : "la pausa"} de ${period}. drifty restableció tu configuración guardada.`,
     };
   }
   const period = override.kind === "15"
@@ -154,7 +154,7 @@ function notificationCopy(
       : "until-midnight";
   return {
     title: restoredEnabled ? "Auto-close is back on" : "Auto-close is back off",
-    body: `Your ${period} ${override.enabled ? "temporary activation" : "pause"} ended. Drifty restored your saved setting.`,
+    body: `Your ${period} ${override.enabled ? "temporary activation" : "pause"} ended. drifty restored your saved setting.`,
   };
 }
 

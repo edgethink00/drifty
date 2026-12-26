@@ -155,7 +155,7 @@ export function titleForStep({
     case "permissions":
       return t?.("onboarding.title.permissions") ?? "Set up permissions";
     case "nudges":
-      return t?.("onboarding.title.nudges") ?? "How should Drifty support your focus?";
+      return t?.("onboarding.title.nudges") ?? "How should drifty support your focus?";
     case "ready":
       return setupChoice === "simple" && accountConnected
         ? t?.("onboarding.title.readyGo") ?? "You're ready to go"

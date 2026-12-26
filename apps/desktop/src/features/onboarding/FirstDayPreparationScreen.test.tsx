@@ -75,8 +75,8 @@ describe("FirstDayPreparationScreen", () => {
     // The run keeps going, so this is no failure dialog: the progress stays and the question sits under it.
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("46");
-    expect(screen.getByText("This is taking longer than expected. Sorting keeps going: wait a little longer, or look around now while Drifty finishes the rest.")).toBeTruthy();
-    expect(screen.queryByText("This only happens once. Drifty keeps up in the background from now on.")).toBeNull();
+    expect(screen.getByText("This is taking longer than expected. Sorting keeps going: wait a little longer, or look around now while drifty finishes the rest.")).toBeTruthy();
+    expect(screen.queryByText("This only happens once. drifty keeps up in the background from now on.")).toBeNull();
     const keepWaiting = screen.getByRole("button", { name: "Keep waiting" });
     expect(document.activeElement).toBe(keepWaiting);
     fireEvent.click(keepWaiting);

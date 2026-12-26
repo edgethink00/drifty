@@ -637,7 +637,7 @@ describe("Chat page", () => {
     });
     expect(await screen.findByText("조용한 시간 사용")).toBeTruthy();
     // Reading help is not a record lookup.
-    expect(screen.getByText(/Drifty 도움말 확인/)).toBeTruthy();
+    expect(screen.getByText(/drifty 도움말 확인/)).toBeTruthy();
     expect(screen.queryByText(/기록 확인 1회/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "설정에서 보기" }));
     expect(onOpenGuide).toHaveBeenCalledWith("setting:settings.quietHours.enabled");
@@ -864,7 +864,7 @@ describe("Chat page", () => {
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
     const suggestion = await screen.findByRole("button", { name: "Yesterday’s work" });
     expect((suggestion as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(within(openPicker("Connection")).getByRole("option", { name: "Drifty Cloud" }));
+    fireEvent.click(within(openPicker("Connection")).getByRole("option", { name: "drifty Cloud" }));
     await screen.findByText(CHAT_COPY.en.cloudSignIn);
     expect((screen.getByLabelText(CHAT_COPY.en.placeholder) as HTMLTextAreaElement).value).toBe("A draft to keep");
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
@@ -948,12 +948,12 @@ describe("Chat page", () => {
     const cloudInvoke = vi.fn(async () => ({ status: 401, data: { code: "sign_in_required" } }));
     render(<LocalizationTestProvider language="en"><ChatPage client={{ ...baseClient, getStatus }} cloudInvoke={cloudInvoke} /></LocalizationTestProvider>);
     const menu = within(openPicker("Connection"));
-    const action = await menu.findByRole("button", { name: "Check again: Drifty Cloud" });
+    const action = await menu.findByRole("button", { name: "Check again: drifty Cloud" });
     await act(async () => { fireEvent.click(action); });
 
     expect(cloudInvoke.mock.calls).toHaveLength(2);
     expect(getStatus).toHaveBeenCalledTimes(1);
-    expect(menu.getByRole("option", { name: "Drifty Cloud" }).textContent).toContain("Sign-in needed");
+    expect(menu.getByRole("option", { name: "drifty Cloud" }).textContent).toContain("Sign-in needed");
     expect(screen.getByRole("combobox", { name: "Connection" }).textContent).toBe("Codex");
   });
 
@@ -1171,7 +1171,7 @@ describe("Chat through Drifty Cloud", () => {
     return { invoke, calls };
   }
   // The model's label comes from the status read, so it marks Drifty Cloud as ready.
-  const cloudReady = () => waitFor(() => expect(screen.getByRole("combobox", { name: "Drifty Cloud 모델" }).textContent).toBe("Sonnet 5.5"));
+  const cloudReady = () => waitFor(() => expect(screen.getByRole("combobox", { name: "drifty Cloud 모델" }).textContent).toBe("Sonnet 5.5"));
 
   it("answers Drifty Cloud's help calls from the app's own help, without a record lookup", async () => {
     window.localStorage.setItem("drifty.chat.connection", "cloud");
@@ -1181,7 +1181,7 @@ describe("Chat through Drifty Cloud", () => {
       { data: { content: [{ type: "text", text: "네, 조용한 시간을 쓰면 밤에는 알림이 멈춰요." }], stopReason: "end_turn", charged: 1 } },
     ]);
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} onOpenGuide={vi.fn()} /></LocalizationTestProvider>);
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Drifty Cloud 모델" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "drifty Cloud 모델" })).toBeTruthy());
     const input = screen.getByLabelText("기록에 대해 물어보세요…");
     fireEvent.change(input, { target: { value: "밤에는 알림 안 오게 할 수 있어?" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -1205,10 +1205,10 @@ describe("Chat through Drifty Cloud", () => {
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
     await cloudReady();
     // Plenty left: Settings › Account shows the credits, the composer does not.
-    expect(screen.queryByText(/Drifty Cloud 크레딧/)).toBeNull();
-    const models = openPicker("Drifty Cloud 모델");
+    expect(screen.queryByText(/drifty Cloud 크레딧/)).toBeNull();
+    const models = openPicker("drifty Cloud 모델");
     expect(within(models).getByRole("option", { name: "Fable 5.1" }).textContent).toContain("5배 차감");
-    fireEvent.click(screen.getByRole("combobox", { name: "Drifty Cloud 모델" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "drifty Cloud 모델" }));
     const input = screen.getByLabelText("기록에 대해 물어보세요…");
     fireEvent.change(input, { target: { value: "어제 뭐 했어?" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -1221,7 +1221,7 @@ describe("Chat through Drifty Cloud", () => {
     const second = steps[1].messages as Array<{ role: string; content: unknown }>;
     expect(second[second.length - 1]).toEqual({ role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "{\"ok\":true}" }] });
     expect(screen.getByText("Sonnet 5.5 · 6 크레딧")).toBeTruthy();
-    expect(screen.queryByText(/Drifty Cloud 크레딧/)).toBeNull();
+    expect(screen.queryByText(/drifty Cloud 크레딧/)).toBeNull();
     expect(screen.getByRole("button", { name: "오후엔 뭐 했어?" })).toBeTruthy();
     await waitFor(() => expect(calls.some((call) => call.action === "record")).toBe(true));
     const record = calls.find((call) => call.action === "record")?.record as Record<string, unknown>;
@@ -1254,11 +1254,11 @@ describe("Chat through Drifty Cloud", () => {
     let notify: () => void = () => {};
     const watch = vi.fn((onChange: () => void) => { notify = onChange; return () => {}; });
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} watchCloudAccount={watch} /></LocalizationTestProvider>);
-    await waitFor(() => expect(screen.getByText("Drifty Cloud는 로그인하면 쓸 수 있어요.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("drifty Cloud는 로그인하면 쓸 수 있어요.")).toBeTruthy());
     signedIn = true;
     act(() => notify());
     await cloudReady();
-    expect(screen.queryByText("Drifty Cloud는 로그인하면 쓸 수 있어요.")).toBeNull();
+    expect(screen.queryByText("drifty Cloud는 로그인하면 쓸 수 있어요.")).toBeNull();
   });
 
   it("keeps the chat on this computer while chat sharing is off, even with usage statistics on", async () => {
@@ -1298,7 +1298,7 @@ describe("Chat through Drifty Cloud", () => {
     const { client } = fakeClient();
     const { invoke } = cloud("active", [], { remaining: 80, granted: 1000, renewsAt: RENEWS_AT });
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
-    await waitFor(() => expect(screen.getByText("Drifty Cloud 크레딧 80 남음 · 11월 15일 갱신")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("drifty Cloud 크레딧 80 남음 · 11월 15일 갱신")).toBeTruthy());
   });
 
   it("ends each Drifty Cloud line under the composer with what to do about it", async () => {
@@ -1312,23 +1312,23 @@ describe("Chat through Drifty Cloud", () => {
       fireEvent.click(screen.getByRole("button", { name: link }));
     };
 
-    await show(cloud("active", [], { remaining: 80, granted: 1000, renewsAt: RENEWS_AT }).invoke, "Drifty Cloud 크레딧 80 남음 · 11월 15일 갱신", "설정에서 보기");
+    await show(cloud("active", [], { remaining: 80, granted: 1000, renewsAt: RENEWS_AT }).invoke, "drifty Cloud 크레딧 80 남음 · 11월 15일 갱신", "설정에서 보기");
     expect(actions.onViewCredits).toHaveBeenCalledTimes(1);
 
-    await show(vi.fn(async () => ({ status: 401, data: { code: "sign_in_required" } })), "Drifty Cloud는 로그인하면 쓸 수 있어요.", "로그인");
+    await show(vi.fn(async () => ({ status: 401, data: { code: "sign_in_required" } })), "drifty Cloud는 로그인하면 쓸 수 있어요.", "로그인");
     expect(actions.onSignIn).toHaveBeenCalledTimes(1);
 
     const locked = { available: false, plan: "locked", defaultModel: "sonnet", credits: { remaining: 0, granted: 0, renewsAt: null }, models: [] };
-    await show(vi.fn(async () => ({ status: 200, data: locked })), "Drifty Cloud 채팅은 체험이나 Pro에 포함돼요.", "플랜 보기");
+    await show(vi.fn(async () => ({ status: 200, data: locked })), "drifty Cloud 채팅은 체험이나 Pro에 포함돼요.", "플랜 보기");
     expect(actions.onViewPlans).toHaveBeenCalledTimes(1);
 
     const ready = cloud("active", []).invoke;
     // Only the first status read fails; 다시 확인 reads it again.
     let statusReads = 0;
     const flaky = vi.fn(async (body: Record<string, unknown>) => (body.action === "status" && ++statusReads === 1 ? { status: 503, data: { error: "down" } } : ready(body)));
-    await show(flaky, "지금은 Drifty Cloud에 연결할 수 없어요.", "다시 확인");
+    await show(flaky, "지금은 drifty Cloud에 연결할 수 없어요.", "다시 확인");
     await cloudReady();
-    expect(screen.queryByText("지금은 Drifty Cloud에 연결할 수 없어요.")).toBeNull();
+    expect(screen.queryByText("지금은 drifty Cloud에 연결할 수 없어요.")).toBeNull();
   });
 
   it("shows the credits below the composer when they cannot cover the chosen model", async () => {
@@ -1337,7 +1337,7 @@ describe("Chat through Drifty Cloud", () => {
     // Over a tenth of the grant, but Sonnet needs at least 5.
     const { invoke } = cloud("trialing", [], { remaining: 4, granted: 30, renewsAt: null });
     render(<LocalizationTestProvider language="ko"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
-    await waitFor(() => expect(screen.getByText("Drifty Cloud 크레딧 4 남음")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("drifty Cloud 크레딧 4 남음")).toBeTruthy());
   });
 
   it("says when this month's credits are used up and points to the CLI connections", async () => {
@@ -1350,7 +1350,7 @@ describe("Chat through Drifty Cloud", () => {
     fireEvent.change(input, { target: { value: "어제 뭐 했어?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("이번 달 크레딧을 다 썼어요. 11월 15일에 다시 채워져요. 그동안 Codex나 Claude Code 연결로 계속 물어볼 수 있어요."));
-    expect(screen.getByText("Drifty Cloud 크레딧 0 남음 · 11월 15일 갱신")).toBeTruthy();
+    expect(screen.getByText("drifty Cloud 크레딧 0 남음 · 11월 15일 갱신")).toBeTruthy();
   });
 
   it("says the credits are used up when what is left cannot cover the chosen model", async () => {
@@ -1364,7 +1364,7 @@ describe("Chat through Drifty Cloud", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("이번 달 크레딧을 다 썼어요. 11월 15일에 다시 채워져요."));
     expect(screen.getByRole("alert").textContent).not.toContain("Haiku");
-    expect(screen.getByText("Drifty Cloud 크레딧 3 남음 · 11월 15일 갱신")).toBeTruthy();
+    expect(screen.getByText("drifty Cloud 크레딧 3 남음 · 11월 15일 갱신")).toBeTruthy();
   });
 
   it("starts a last-month overview with one complete range summary and shows no partial indicator", async () => {
@@ -1425,7 +1425,7 @@ describe("Chat through Drifty Cloud", () => {
     await cloudReady();
     fireEvent.change(input, { target: { value: "어제 뭐 했어?" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Drifty Cloud 크레딧을 다 썼어요. Codex나 Claude Code 연결로는 계속 물어볼 수 있어요."));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("drifty Cloud 크레딧을 다 썼어요. Codex나 Claude Code 연결로는 계속 물어볼 수 있어요."));
     expect(screen.getByRole("alert").textContent).not.toContain("이번 달");
   });
 
@@ -1434,15 +1434,15 @@ describe("Chat through Drifty Cloud", () => {
     const { client } = fakeClient();
     const { invoke } = cloud("trialing", []);
     render(<LocalizationTestProvider language="en"><ChatPage client={client} cloudInvoke={invoke} /></LocalizationTestProvider>);
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Drifty Cloud model" })).toBeTruthy());
-    const models = openPicker("Drifty Cloud model");
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "drifty Cloud model" })).toBeTruthy());
+    const models = openPicker("drifty Cloud model");
     const option = (name: string) => within(models).getByRole("option", { name }) as HTMLButtonElement;
     expect(option("Opus 5.5").disabled).toBe(true);
     expect(option("Opus 5.5").textContent).toContain("Pro");
     expect(option("Fable 5.1").disabled).toBe(true);
     expect(option("Haiku 5.5").disabled).toBe(false);
     fireEvent.click(option("Haiku 5.5"));
-    expect(screen.getByRole("combobox", { name: "Drifty Cloud model" }).textContent).toBe("Haiku 5.5");
+    expect(screen.getByRole("combobox", { name: "drifty Cloud model" }).textContent).toBe("Haiku 5.5");
     expect(window.localStorage.getItem("drifty.chat.cloudModel")).toBe("haiku");
   });
 });

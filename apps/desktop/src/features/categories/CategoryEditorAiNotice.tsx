@@ -67,7 +67,7 @@ export function CategoryEditorLockScreen({ disabled = false, cloudOffer = "plan"
     void pending.finally(() => setBusy(null));
   };
   const rows: readonly ProviderRow[] = [
-    { id: "cloud", name: "Drifty Cloud", detail: t(CLOUD_DETAIL[cloudOffer]), brand: "drifty" },
+    { id: "cloud", name: "drifty Cloud", detail: t(CLOUD_DETAIL[cloudOffer]), brand: "drifty" },
     { id: "openrouter", name: "OpenRouter", detail: t(openRouterReady ? "categoryEditor.intelligence.openRouterReady" : "categoryEditor.intelligence.ownKey"), brand: "openrouter" },
     { id: "self_hosted", name: t("settings.ai.customEndpoint"), detail: t("categoryEditor.intelligence.customDetail"), brand: "custom" },
     { id: "openai", name: "OpenAI", detail: t("categoryEditor.intelligence.ownKey"), brand: "openai" },

@@ -242,7 +242,7 @@ describe("FriendInviteCard", () => {
 
     fireEvent.click(await screen.findByRole("tab", { name: "Enter code" }));
     const panel = screen.getByRole("tabpanel");
-    const field = within(panel).getByRole("textbox", { name: "Drifty promo code" }) as HTMLInputElement;
+    const field = within(panel).getByRole("textbox", { name: "drifty promo code" }) as HTMLInputElement;
     expect(field.placeholder).toBe("DRIFTY-XXXXXXXXXX");
     expect(within(panel).getByText("Enter a friend's code within 14 days of signing up. Your Pro trial lasts 30 days from its first start, including the standard trial.")).toBeTruthy();
     fireEvent.change(field, { target: { value: " drifty‑3f9a2c7b1d " } });

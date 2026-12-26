@@ -78,7 +78,7 @@ import {
 const DESKTOP_LOGIN_URL = "https://drifty.so/auth/login/";
 const DESKTOP_EMAIL_AUTH_BRIDGE_URL = "https://drifty.so/auth/callback/";
 const DESKTOP_GOOGLE_AUTH_BRIDGE_URL = "https://drifty.so/auth/desktop-google-callback/";
-const GOOGLE_BROWSER_OPENED_MESSAGE = "Browser opened. Waiting for sign-in to return to Drifty.";
+const GOOGLE_BROWSER_OPENED_MESSAGE = "Browser opened. Waiting for sign-in to return to drifty.";
 const GOOGLE_BROWSER_OPEN_FAILED_MESSAGE = "Unable to open Google sign-in. Try again, or continue with email.";
 const GOOGLE_BROWSER_REOPENING_MESSAGE = "Reopening Google sign-in...";
 const GOOGLE_OAUTH_REQUEST_TIMEOUT_MESSAGE = "Google sign-in took too long. Try again, or continue with email.";
@@ -91,7 +91,7 @@ const GOOGLE_CALENDAR_SKIPPED_MESSAGE = "Signed in. Google Calendar was skipped 
 const GOOGLE_CALENDAR_FALLBACK_MESSAGE = "Calendar setup is unavailable. Opening standard Google sign-in...";
 const GOOGLE_CALENDAR_IDENTITY_MISMATCH_MESSAGE = "Google sign-in could not be verified. Please try again.";
 const GOOGLE_SIGN_IN_EXPIRED_MESSAGE = "Google sign-in expired after 5 minutes. Try again.";
-const AUTH_OFFLINE_MESSAGE = "Drifty is offline. Connect to the internet and try again.";
+const AUTH_OFFLINE_MESSAGE = "drifty is offline. Connect to the internet and try again.";
 const PASSWORD_RECOVERY_IDENTITY_MISMATCH_MESSAGE = "This reset link belongs to a different account.";
 const PASSWORD_RECOVERY_CANCEL_FAILED_MESSAGE = "Password recovery could not be cancelled securely. Check your connection and try again.";
 const GOOGLE_OAUTH_URL_MAX_LENGTH = 8_192;
@@ -218,7 +218,7 @@ async function probeAuthServiceConnection(): Promise<Error | null> {
   if (!authorizeUrl) return new Error("Supabase is not configured");
 
   const controller = new AbortController();
-  const timeoutError = new Error("Drifty Cloud connection check timed out");
+  const timeoutError = new Error("drifty Cloud connection check timed out");
   let didTimeOut = false;
   const timeoutId = window.setTimeout(() => {
     didTimeOut = true;

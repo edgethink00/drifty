@@ -22,7 +22,7 @@ describe("AiConnectionNotice", () => {
     const notice = screen.getByRole("alert", { name: "AI classification paused" });
     expect(notice.closest(".floating-notice-stack")).toBeTruthy();
     expect(notice.dataset.noticeLane).toBe("persistent");
-    expect(notice.textContent).toContain("Drifty could not reach your AI provider. Check your internet connection.");
+    expect(notice.textContent).toContain("drifty could not reach your AI provider. Check your internet connection.");
     expect(within(notice).queryByRole("button", { name: /close|dismiss/i })).toBeNull();
     fireEvent.click(within(notice).getByRole("button", { name: "Review connection" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);

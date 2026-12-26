@@ -66,7 +66,7 @@ describe("ProjectsPage", () => {
     expect(container.querySelector(".projects-model-status")).toBeNull();
     expect(status().textContent).toBe("");
     openMenu();
-    expect(screen.getByRole("menuitem", { name: /^AI connection/ }).textContent).toContain("Drifty Cloud");
+    expect(screen.getByRole("menuitem", { name: /^AI connection/ }).textContent).toContain("drifty Cloud");
     fireEvent.click(screen.getByRole("menuitem", { name: "Refresh latest 7 days" }));
     expect(props.onRunAnalysis).toHaveBeenCalledTimes(1);
     openMenu();

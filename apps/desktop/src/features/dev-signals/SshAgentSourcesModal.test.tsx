@@ -165,13 +165,13 @@ describe("SshAgentSourcesModal", () => {
     trackerClient.listSshAgentSources.mockResolvedValue({
       ok: false,
       code: "unavailable",
-      message: "SSH config discovery is available in the Drifty desktop app.",
+      message: "SSH config discovery is available in the drifty desktop app.",
       aliases: [],
     });
     trackerClient.testSshAgentSource.mockResolvedValue({
       ok: false,
       code: "unavailable",
-      message: "SSH collection is available in the Drifty desktop app.",
+      message: "SSH collection is available in the drifty desktop app.",
       host: "worker",
     });
     render(
@@ -180,10 +180,10 @@ describe("SshAgentSourcesModal", () => {
       </LocalizationTestProvider>,
     );
 
-    expect(await screen.findByText("SSH 설정 검색은 Drifty 데스크톱 앱에서 사용할 수 있습니다.")).toBeTruthy();
+    expect(await screen.findByText("SSH 설정 검색은 drifty 데스크톱 앱에서 사용할 수 있습니다.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("호스트"), { target: { value: "worker" } });
     fireEvent.click(screen.getByRole("button", { name: "연결" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("SSH 수집은 Drifty 데스크톱 앱에서 사용할 수 있습니다.");
+    expect((await screen.findByRole("alert")).textContent).toContain("SSH 수집은 drifty 데스크톱 앱에서 사용할 수 있습니다.");
   });
 
   it("does not claim continuous sync when the host cannot be saved", async () => {

@@ -31,7 +31,7 @@ describe("Windows blur status", () => {
     await nativeMaterial("solid", false);
     const status = screen.getByRole("status");
     expect(status.textContent).toContain("blur is not active");
-    expect(status.textContent).toContain("quit and reopen Drifty");
+    expect(status.textContent).toContain("quit and reopen drifty");
     const toggle = screen.getByRole("switch", { name: "Toggle Window blur" });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     expect(toggle.getAttribute("aria-describedby")?.split(" ")).toContain(status.id);
@@ -76,7 +76,7 @@ describe("Windows blur status", () => {
     await nativeMaterial("solid", false);
     render(<LocalizationTestProvider language="ko"><WindowsBlurSettingsRow enabled onEnabledChange={vi.fn()} /></LocalizationTestProvider>);
     expect(screen.getByText("윈도우 배경 블러")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("Drifty를 완전히 종료한 뒤 다시 열어");
+    expect(screen.getByRole("status").textContent).toContain("drifty를 완전히 종료한 뒤 다시 열어");
     expect(screen.getByRole("switch", { name: "윈도우 배경 블러 켜기/끄기" }).getAttribute("aria-checked")).toBe("true");
   });
 

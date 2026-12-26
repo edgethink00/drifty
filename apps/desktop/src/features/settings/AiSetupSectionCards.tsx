@@ -5,7 +5,7 @@ import { CollapsiblePanel } from "./CollapsiblePanel";
 import { useLocalization } from "../localization/LocalizationContext";
 
 export const AI_SETUP_SECTIONS = [
-  { id: "drifty", title: "Drifty" },
+  { id: "drifty", title: "drifty" },
   { id: "openrouter", title: "OpenRouter" },
   { id: "openai", title: "OpenAI" },
   { id: "anthropic", title: "Anthropic" },

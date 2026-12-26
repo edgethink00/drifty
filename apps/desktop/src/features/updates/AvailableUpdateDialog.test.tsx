@@ -81,7 +81,7 @@ describe("Windows update dialog", () => {
   it("offers the signed update in the app and installs only after confirmation", () => {
     const props = { ...makeProps(), isWindows: true };
     render(<AvailableUpdateDialog {...props} />);
-    expect(screen.getByRole("dialog", { name: "Drifty 1.10.9 update" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "drifty 1.10.9 update" })).toBeTruthy();
     expect(screen.getByText(/signed update/i)).toBeTruthy();
     expect(invokeMock).not.toHaveBeenCalled();
     expect(props.onInstall).not.toHaveBeenCalled();
@@ -93,7 +93,7 @@ describe("Windows update dialog", () => {
   it("lets a Windows user postpone the update without installing", () => {
     const props = { ...makeProps(), isWindows: true };
     render(<LocalizationTestProvider language="ko"><AvailableUpdateDialog {...props} /></LocalizationTestProvider>);
-    expect(screen.getByRole("dialog", { name: "Drifty 1.10.9 업데이트" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "drifty 1.10.9 업데이트" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "나중에" }));
     expect(props.onDismiss).toHaveBeenCalledTimes(1);
     expect(props.onInstall).not.toHaveBeenCalled();

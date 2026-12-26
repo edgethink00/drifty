@@ -388,7 +388,7 @@ function dayPosterContent(data: ShareCardData, story: ShareCardStory): PosterCon
       metric: `${data.focusPercent}%`,
       lineOne: "IN FOCUS.",
       lineTwo: "",
-      accessibleLabel: `Drifty focus card — ${data.focusPercent}% of today was in focus`,
+      accessibleLabel: `drifty focus card — ${data.focusPercent}% of today was in focus`,
     };
   }
   if (story === "deep_work") {
@@ -401,7 +401,7 @@ function dayPosterContent(data: ShareCardData, story: ShareCardStory): PosterCon
       metric: stretch,
       lineOne: "IN ONE FOCUS",
       lineTwo: "STRETCH.",
-      accessibleLabel: `Drifty focus card — ${stretch} in one focus stretch`,
+      accessibleLabel: `drifty focus card — ${stretch} in one focus stretch`,
     };
   }
   return {
@@ -412,7 +412,7 @@ function dayPosterContent(data: ShareCardData, story: ShareCardStory): PosterCon
     metric: duration,
     lineOne: "OF FOCUS",
     lineTwo: "TODAY.",
-    accessibleLabel: `Drifty focus card — I found ${duration} of focus today`,
+    accessibleLabel: `drifty focus card — I found ${duration} of focus today`,
   };
 }
 
@@ -427,7 +427,7 @@ function weekPosterContent(data: ShareWeekCardData, story: ShareCardStory): Post
       metric: `${data.focusPercent}%`,
       lineOne: "IN FOCUS.",
       lineTwo: "",
-      accessibleLabel: `Drifty focus card — ${data.focusPercent}% of this week was in focus`,
+      accessibleLabel: `drifty focus card — ${data.focusPercent}% of this week was in focus`,
     };
   }
   if (story === "deep_work") {
@@ -440,7 +440,7 @@ function weekPosterContent(data: ShareWeekCardData, story: ShareCardStory): Post
       metric: stretch,
       lineOne: "IN ONE FOCUS",
       lineTwo: "STRETCH.",
-      accessibleLabel: `Drifty focus card — ${stretch} in one focus stretch this week`,
+      accessibleLabel: `drifty focus card — ${stretch} in one focus stretch this week`,
     };
   }
   return {
@@ -451,7 +451,7 @@ function weekPosterContent(data: ShareWeekCardData, story: ShareCardStory): Post
     metric: duration,
     lineOne: "OF FOCUS",
     lineTwo: "THIS WEEK.",
-    accessibleLabel: `Drifty focus card — I found ${duration} of focus this week`,
+    accessibleLabel: `drifty focus card — I found ${duration} of focus this week`,
   };
 }
 

@@ -40,8 +40,8 @@ describe("AiSetupPanel", () => {
     fireEvent.click(within(advanced).getByRole("button", { name: "OpenRouter setup row" }));
     fireEvent.change(within(advanced).getByLabelText("OpenRouter API key"), { target: { value: "shared-test-key" } });
     const summary = screen.getByRole("region", { name: "Model being used" });
-    expect(within(summary).getByRole("combobox", { name: "AI provider" }).textContent).toContain("Drifty");
-    expect(within(summary).getByRole("combobox", { name: "AI model" }).textContent).toContain("Drifty Cloud");
+    expect(within(summary).getByRole("combobox", { name: "AI provider" }).textContent).toContain("drifty");
+    expect(within(summary).getByRole("combobox", { name: "AI model" }).textContent).toContain("drifty Cloud");
     const choices = screen.getByRole("group", { name: /AI setup choices/i });
     fireEvent.click(within(choices).getByRole("button", { name: "OpenRouter setup row" }));
     expect(within(choices).getByLabelText("OpenRouter API key")).toHaveProperty("value", "shared-test-key");
@@ -79,13 +79,13 @@ describe("AiSetupPanel", () => {
     const modelBeingUsed = screen.getByRole("region", { name: /^Model being used$/i });
     const providerSelect = within(modelBeingUsed).getByRole("combobox", { name: /^AI provider$/i });
     const modelSelect = within(modelBeingUsed).getByRole("combobox", { name: /^AI model$/i });
-    expect(providerSelect.textContent).toContain("Drifty");
-    expect(modelSelect.textContent).toContain("Drifty Cloud");
+    expect(providerSelect.textContent).toContain("drifty");
+    expect(modelSelect.textContent).toContain("drifty Cloud");
 
     // The Drifty provider is managed entirely from the dropdown; only OpenRouter and
     // Custom endpoint have provider cards, and neither is expanded on a fresh setup.
     const sectionChoices = screen.getByRole("group", { name: /AI setup choices/i });
-    expect(within(sectionChoices).queryByRole("button", { name: /^Drifty setup row$/i })).toBeNull();
+    expect(within(sectionChoices).queryByRole("button", { name: /^drifty setup row$/i })).toBeNull();
     // The automatic shared route adds no copy or repeated model rows.
     expect(screen.queryByRole("region", { name: "AI processing locations" })).toBeNull();
     expect(screen.queryByText("Projects and Day/Week titles", { exact: true })).toBeNull();
@@ -128,12 +128,12 @@ describe("AiSetupPanel", () => {
 
     const modelBeingUsed = screen.getByRole("region", { name: /^Model being used$/i });
     const providerSelect = within(modelBeingUsed).getByRole("combobox", { name: /^AI provider$/i });
-    expect(providerSelect.textContent).toContain("Drifty");
+    expect(providerSelect.textContent).toContain("drifty");
 
     chooseOption(modelBeingUsed, /^AI provider$/i, /^OpenRouter$/i);
 
     // OpenRouter has no key yet → stay on Drifty, just expand its Configure card.
-    expect(providerSelect.textContent).toContain("Drifty");
+    expect(providerSelect.textContent).toContain("drifty");
     expect(providerSelect.textContent).not.toContain("OpenRouter");
     expect(screen.getByRole("group", { name: /OpenRouter BYOK settings/i })).toBeTruthy();
   });
@@ -171,7 +171,7 @@ describe("AiSetupPanel", () => {
     });
     const routes = screen.getByRole("region", { name: "AI processing locations" });
     expect(within(routes).getByText(/^OpenRouter ·/)).toBeTruthy();
-    expect(within(routes).getByText("Drifty Cloud")).toBeTruthy();
+    expect(within(routes).getByText("drifty Cloud")).toBeTruthy();
   });
 
   it("keeps a custom endpoint visually unready when its Base URL is invalid", () => {
@@ -232,7 +232,7 @@ describe("AiSetupPanel", () => {
     renderPanel();
 
     showPanelSection("memory");
-    const memoryOverview = screen.getByLabelText(/Drifty Memory overview/i);
+    const memoryOverview = screen.getByLabelText(/drifty Memory overview/i);
     expect(within(memoryOverview).getByRole("heading", { name: "Work profile" })).toBeTruthy();
     expect(await within(memoryOverview).findByText("Coding")).toBeTruthy();
     expect(within(memoryOverview).getByText("Coding")).toBeTruthy();
@@ -309,7 +309,7 @@ describe("AiSetupPanel", () => {
 
     renderPanel();
     showPanelSection("memory");
-    const memoryOverview = screen.getByLabelText(/Drifty Memory overview/i);
+    const memoryOverview = screen.getByLabelText(/drifty Memory overview/i);
     fireEvent.click(await within(memoryOverview).findByRole("button", { name: /^Edit$/i }));
     fireEvent.click(screen.getByRole("button", { name: "Designing" }));
     expect((within(memoryOverview).getByRole("button", { name: /^Save$/ }) as HTMLButtonElement).disabled).toBe(false);
@@ -333,7 +333,7 @@ describe("AiSetupPanel", () => {
   it("names the missing initial setup instead of asking for activities the user already chose", () => {
     renderPanel();
     showPanelSection("memory");
-    const memoryOverview = screen.getByLabelText(/Drifty Memory overview/i);
+    const memoryOverview = screen.getByLabelText(/drifty Memory overview/i);
     fireEvent.click(within(memoryOverview).getByRole("button", { name: /^Add work$/i }));
     fireEvent.click(screen.getByRole("button", { name: "Designing" }));
     fireEvent.click(within(memoryOverview).getByRole("button", { name: /^Save$/ }));
@@ -524,7 +524,7 @@ describe("AiSetupPanel", () => {
 
     // An aria-label on a plain div is dropped by screen readers, so these
     // groupings must keep real roles rather than labels alone.
-    const overview = await screen.findByRole("region", { name: /Drifty Memory overview/i });
+    const overview = await screen.findByRole("region", { name: /drifty Memory overview/i });
     // Wait for the Soul read to resolve before asserting the loaded regions.
     await within(overview).findByText("Research before building is usually work.");
     expect(within(overview).getByRole("list", { name: /Selected work activities/i })).toBeTruthy();
@@ -647,7 +647,7 @@ describe("AiSetupPanel", () => {
     });
 
     const modelBeingUsed = screen.getByRole("region", { name: /^Model being used$/i });
-    expect(within(modelBeingUsed).getByRole("combobox", { name: /^AI model$/i }).textContent).toContain("Drifty Cloud");
+    expect(within(modelBeingUsed).getByRole("combobox", { name: /^AI model$/i }).textContent).toContain("drifty Cloud");
     fireEvent.click(screen.getByRole("button", { name: /test ai connection/i }));
 
     expect(await screen.findByText(/Cloud AI connected in 42 ms/i)).toBeTruthy();
@@ -728,7 +728,7 @@ describe("unused Cloud trial activation", () => {
     const summary = screen.getByRole("region", { name: "Model being used" });
     expect(within(summary).getByRole("combobox", { name: "AI provider" }).textContent).toContain("OpenRouter");
     finish(true);
-    await waitFor(() => expect(within(summary).getByRole("combobox", { name: "AI provider" }).textContent).toContain("Drifty"));
+    await waitFor(() => expect(within(summary).getByRole("combobox", { name: "AI provider" }).textContent).toContain("drifty"));
     expect(onStartCloudTrial).toHaveBeenCalledOnce();
   });
 
@@ -739,7 +739,7 @@ describe("unused Cloud trial activation", () => {
       initialSetup: { ...DEFAULT_LOCAL_AI_SETUP, provider: "openrouter_byok", openRouterApiKey: "sk-or-test" } });
     fireEvent.click(screen.getByRole("button", { name: "Start 7-day free trial" }));
     const summary = screen.getByRole("region", { name: "Model being used" });
-    await waitFor(() => expect(within(summary).getByRole("combobox", { name: "AI provider" }).textContent).toContain("Drifty"));
+    await waitFor(() => expect(within(summary).getByRole("combobox", { name: "AI provider" }).textContent).toContain("drifty"));
     expect(onAnalysisChange).not.toHaveBeenCalled();
   });
 

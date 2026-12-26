@@ -82,7 +82,7 @@ function AuxiliaryLoader({ surface }: { readonly surface: AuxiliarySurface }) {
 function AuxiliaryError({ message }: { readonly message: string }) {
   return (
     <div className="bootstrap-error">
-      <h1>Drifty companion failed to render</h1>
+      <h1>drifty companion failed to render</h1>
       <pre>{message}</pre>
     </div>
   );

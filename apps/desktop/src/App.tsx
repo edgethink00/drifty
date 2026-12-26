@@ -12522,8 +12522,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             className="brand"
             role="button"
             tabIndex={0}
-            aria-label="Drifty"
-            title="Drifty"
+            aria-label="drifty"
+            title="drifty"
             data-capture-motion-key={brandCaptureMotionKey}
             data-capture-motion={brandCaptureMotionKey > 0 ? "capture-flip" : undefined}
             onClick={triggerBrandCaptureMotion}

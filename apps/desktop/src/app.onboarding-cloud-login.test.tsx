@@ -377,7 +377,7 @@ describe("App onboarding cloud login", () => {
   it("shows Google browser handoff status on the account onboarding step", async () => {
     authState.callbackStatus = {
       phase: "waiting",
-      message: "Browser opened. Waiting for sign-in to return to Drifty.",
+      message: "Browser opened. Waiting for sign-in to return to drifty.",
       method: "google",
       googleAction: "reopen",
     };

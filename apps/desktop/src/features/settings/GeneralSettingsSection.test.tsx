@@ -99,7 +99,7 @@ describe("GeneralSettingsSection manual update row", () => {
     // The live region stays mounted but empty, so the result that replaces
     // its text later is announced.
     expect(screen.getByRole("status").textContent).toBe("");
-    expect(updateRowLines()).toEqual(["Manual update check", "Drifty 1.12.3"]);
+    expect(updateRowLines()).toEqual(["Manual update check", "drifty 1.12.3"]);
   });
 
   it("puts the result beside the version on the same line", () => {
@@ -116,7 +116,7 @@ describe("GeneralSettingsSection manual update row", () => {
           updaterChecking={false}
           updaterError={null}
           updaterInstalling={false}
-          updaterMessage="Drifty is up to date."
+          updaterMessage="drifty is up to date."
           onBackgroundUpdatesEnabledChange={vi.fn()}
           onCheckForUpdates={vi.fn()}
           onStartOfDayChange={vi.fn()}
@@ -125,7 +125,7 @@ describe("GeneralSettingsSection manual update row", () => {
       </LocalizationTestProvider>,
     );
     expect(screen.getByRole("status")).toBe(status);
-    expect(status.textContent).toBe("Drifty is up to date.");
+    expect(status.textContent).toBe("drifty is up to date.");
     expect(status.closest(".settings-update-version")).toBeTruthy();
     expect(updateRowLines()).toHaveLength(2);
   });

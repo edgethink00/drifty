@@ -6,14 +6,14 @@ export const BOOT_SHELL_PREVIEW_DURATION_SECONDS = BOOT_SHELL_PREVIEW_DURATION_M
 let previewTimeoutId: number | null = null;
 
 const bootCopy: Record<DisplayLanguage, { readonly label: string; readonly status: string; readonly visible: string }> = {
-  en: { label: "Loading Drifty", status: "Loading Drifty…", visible: "drifty loading…" },
-  ko: { label: "Drifty 불러오는 중", status: "Drifty 불러오는 중…", visible: "drifty 불러오는 중…" },
-  es: { label: "Cargando Drifty", status: "Cargando Drifty…", visible: "Cargando Drifty…" },
-  ja: { label: "Driftyを読み込み中", status: "Driftyを読み込み中…", visible: "drifty 読み込み中…" },
-  "pt-BR": { label: "Carregando Drifty", status: "Carregando Drifty…", visible: "drifty carregando…" },
-  "zh-Hans": { label: "正在加载Drifty", status: "正在加载Drifty…", visible: "drifty 加载中…" },
-  fr: { label: "Chargement de Drifty", status: "Chargement de Drifty…", visible: "drifty chargement…" },
-  de: { label: "Drifty wird geladen", status: "Drifty wird geladen…", visible: "drifty wird geladen…" },
+  en: { label: "Loading drifty", status: "Loading drifty…", visible: "drifty loading…" },
+  ko: { label: "drifty 불러오는 중", status: "drifty 불러오는 중…", visible: "drifty 불러오는 중…" },
+  es: { label: "Cargando drifty", status: "Cargando drifty…", visible: "Cargando drifty…" },
+  ja: { label: "driftyを読み込み中", status: "driftyを読み込み中…", visible: "drifty 読み込み中…" },
+  "pt-BR": { label: "Carregando drifty", status: "Carregando drifty…", visible: "drifty carregando…" },
+  "zh-Hans": { label: "正在加载drifty", status: "正在加载drifty…", visible: "drifty 加载中…" },
+  fr: { label: "Chargement de drifty", status: "Chargement de drifty…", visible: "drifty chargement…" },
+  de: { label: "drifty wird geladen", status: "drifty wird geladen…", visible: "drifty wird geladen…" },
 };
 
 export function localizeBootShell(): void {

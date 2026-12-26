@@ -86,13 +86,13 @@ describe("AchievementsPanel", () => {
 
   it("shows no rarity without a share of users, and keeps a hidden achievement's rarity hidden", () => {
     const { unmount } = render(<AchievementsPanel snapshot={snapshot()} onRetry={vi.fn()} onOpenDay={vi.fn()} onSeen={vi.fn()} />);
-    expect(screen.getByRole("tabpanel").textContent).not.toMatch(/Common|Uncommon|Rare|Legendary|of Drifty users|people have earned/);
+    expect(screen.getByRole("tabpanel").textContent).not.toMatch(/Common|Uncommon|Rare|Legendary|of drifty users|people have earned/);
     unmount();
     render(<AchievementsPanel snapshot={snapshot(true)} onRetry={vi.fn()} onOpenDay={vi.fn()} onSeen={vi.fn()} />);
     expect(screen.getByRole("button", { name: "4 hidden achievements, not earned yet" }).textContent).not.toMatch(/%|rare|Common|Legendary/i);
     const detail = open("Adrift, earned", "Adrift");
     // Rarity reads as a plain share, never as tier names or head counts (counts come later).
-    expect(within(detail).getByText("2.3% of Drifty users have earned this")).toBeTruthy();
+    expect(within(detail).getByText("2.3% of drifty users have earned this")).toBeTruthy();
     expect(detail.textContent).not.toMatch(/of 1,240 people/);
     expect(screen.getByRole("tabpanel").textContent).not.toMatch(/Very rare|Legendary|Uncommon|Common/);
   });
@@ -123,7 +123,7 @@ describe("AchievementUnlockDialog", () => {
     render(<AchievementUnlockDialog items={items} firstLook={false} onClose={vi.fn()} onView={vi.fn()} />);
     // The share is the card's large figure, its words set small under it.
     expect(screen.getByText("2.3%")).toBeTruthy();
-    expect(screen.getByText("of Drifty users have earned this")).toBeTruthy();
+    expect(screen.getByText("of drifty users have earned this")).toBeTruthy();
   });
 
   it("says which day earned it and opens that day, leaving what the day reached to the day", () => {

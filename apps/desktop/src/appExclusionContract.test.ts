@@ -113,10 +113,10 @@ describe("App exclusion privacy boundaries and contracts", () => {
     it("formats truth-accurate labels based on exclusion source", () => {
       const koreanT = (key: keyof typeof KOREAN_TRANSLATIONS) => KOREAN_TRANSLATIONS[key];
       const englishT = (key: keyof typeof ENGLISH_TRANSLATIONS) => ENGLISH_TRANSLATIONS[key];
-      expect(excludedActivityLabel("default", koreanT)).toBe("제외됨 · Drifty 기본");
+      expect(excludedActivityLabel("default", koreanT)).toBe("제외됨 · drifty 기본");
       expect(excludedActivityLabel("user", koreanT)).toBe("제외됨 · 내 설정");
-      expect(excludedActivityLabel(null, koreanT)).toBe("제외됨 · Drifty 기본");
-      expect(excludedActivityLabel("default", englishT)).toBe("Excluded · Drifty default");
+      expect(excludedActivityLabel(null, koreanT)).toBe("제외됨 · drifty 기본");
+      expect(excludedActivityLabel("default", englishT)).toBe("Excluded · drifty default");
       expect(excludedActivityLabel("user", englishT)).toBe("Excluded · My settings");
     });
 

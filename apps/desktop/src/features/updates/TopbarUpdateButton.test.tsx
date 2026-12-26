@@ -19,7 +19,7 @@ describe("TopbarUpdateButton", () => {
     const onInstall = vi.fn();
     render(<TopbarUpdateButton onInstall={onInstall} status="available" version="1.12.0" />);
 
-    const button = screen.getByRole("button", { name: "Install Drifty 1.12.0 update" });
+    const button = screen.getByRole("button", { name: "Install drifty 1.12.0 update" });
     expect(visibleLabel()).toBe("Update");
     expect(button.getAttribute("aria-disabled")).toBeNull();
     fireEvent.click(button);
@@ -30,7 +30,7 @@ describe("TopbarUpdateButton", () => {
     const onInstall = vi.fn();
     render(<TopbarUpdateButton onInstall={onInstall} status="downloading" version="1.12.0" />);
 
-    const button = screen.getByRole("button", { name: "Preparing Drifty 1.12.0 update" });
+    const button = screen.getByRole("button", { name: "Preparing drifty 1.12.0 update" });
     expect(button.getAttribute("aria-disabled")).toBe("true");
     expect(button.className).not.toContain("topbar-update-button--progress");
     // Marked disabled without `disabled`, so the tooltip still reaches the user.
@@ -41,7 +41,7 @@ describe("TopbarUpdateButton", () => {
   it("turns the pill itself into the progress bar once the transfer reports its size", () => {
     render(<TopbarUpdateButton onInstall={vi.fn()} progress={0.42} status="downloading" version="1.12.0" />);
 
-    const button = screen.getByRole("button", { name: /Preparing Drifty 1\.12\.0 update · 42%/ });
+    const button = screen.getByRole("button", { name: /Preparing drifty 1\.12\.0 update · 42%/ });
     expect(visibleLabel()).toBe("42%");
     expect(button.className).toContain("topbar-update-button--progress");
     expect(button.style.getPropertyValue("--topbar-update-progress")).toBe("42%");
@@ -121,7 +121,7 @@ describe("TopbarUpdateButton", () => {
       </LocalizationTestProvider>,
     );
 
-    expect(screen.getByRole("button", { name: /Drifty 1\.12\.0 업데이트 준비 중 · 42%/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /drifty 1\.12\.0 업데이트 준비 중 · 42%/ })).toBeTruthy();
     expect(visibleLabel()).toBe("42%");
     expect(Array.from(document.querySelector(".topbar-update-button__label-reserve")?.children ?? [])
       .map((node) => node.textContent)).toEqual(["업데이트", "100%"]);
