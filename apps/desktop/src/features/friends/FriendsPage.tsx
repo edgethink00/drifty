@@ -893,7 +893,6 @@ function AddFriendDialog({ flow, sent, onCancelSent, onAdd, onDone, onInvite, on
 /** Requests the person sent and can still cancel, under the add field. */
 function SentRequests({ sent, onCancel }: { readonly sent: readonly FriendRequest[]; readonly onCancel: (id: string) => Promise<boolean> }) {
   const { t } = useLocalization();
-  const copy = useFriendsFlowCopy();
   const [busy, setBusy] = useState<string | null>(null);
   return (
     <div className="fr-dialog__block fr-sent">
