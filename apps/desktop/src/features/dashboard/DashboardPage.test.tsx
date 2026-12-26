@@ -52,6 +52,7 @@ type DashboardPageFixtureOptions = {
   readonly language?: DisplayLanguage;
   readonly onPeriodChange?: ComponentProps<typeof DashboardPage>["onPeriodChange"];
   readonly onSelectDay?: ComponentProps<typeof DashboardPage>["onSelectDay"];
+  readonly phoneTime?: ComponentProps<typeof DashboardPage>["phoneTime"];
 };
 
 function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
@@ -104,10 +105,31 @@ function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
       onSelectBillingPlan={noop}
       onPeriodChange={options.onPeriodChange ?? noop}
       onSelectDay={options.onSelectDay ?? noop}
+      phoneTime={options.phoneTime}
     />
     </LocalizationTestProvider>,
   );
 }
+
+describe("Your Day device columns", () => {
+  const day = { yourDayRows: true, dashboardReplay: null, selectedDay: "2026-10-03", currentMinuteOfDay: 13 * 60 + 5, hasTimelineData: true, totalSeconds: 60 } as const;
+
+  it.each([undefined, { blocks: [], column: false }])("keeps the flow chart on a day without iPhone time", (phoneTime) => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 9, 3, 13, 5));
+    renderDashboardWithNoData({ ...day, phoneTime });
+    expect(document.querySelector(".your-day-rows--devices")).toBeNull();
+    expect(document.querySelector(".your-day-device-heads")).toBeNull();
+    expect(document.querySelector(".flow-chart-now-marker__label")?.textContent).toBe("1:05 PM");
+  });
+
+  it.each([["en", "1:05"], ["ko", "13:05"], ["de", "13:05"]] as const)("names both devices and puts the time in the %s hour rail", (language, time) => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 9, 3, 13, 5));
+    renderDashboardWithNoData({ ...day, language, phoneTime: { blocks: [], column: true } });
+    expect(document.querySelector(".your-day-rows--devices")).not.toBeNull();
+    expect([...document.querySelectorAll(".your-day-device-head")].map((head) => head.textContent)).toEqual(["Mac", "iPhone"]);
+    expect(document.querySelector(".flow-chart-now-marker__label")?.textContent).toBe(time);
+  });
+});
 
 describe("DashboardPage date navigator", () => {
   it.each([

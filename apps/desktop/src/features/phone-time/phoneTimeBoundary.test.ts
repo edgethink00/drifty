@@ -28,7 +28,8 @@ describe("iPhone time on the Mac", () => {
     expect(importers).toEqual([
       "App.tsx",
       "features/dashboard/DashboardPage.tsx",
-      "features/dashboard/yourDayLaneNotes.tsx",
+      "features/dashboard/YourDayCardLane.tsx",
+      "features/dashboard/YourDayPhoneColumn.tsx",
       "features/device-sync/deviceSyncApi.ts",
       "features/flow-chart/FlowChartGrid.tsx",
       "features/flow-chart/FlowChartView.tsx",

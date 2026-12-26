@@ -18,6 +18,8 @@ import { buildYourDayLaneEvents } from "./yourDayLaneEvents";
 import type { WeekCalendarEvent } from "./weekCalendar";
 import { WeekCalendarIdentityIcon } from "./WeekDashboard";
 import { LaneNotes, type LaneNotesProps, type LaneInteract, type LaneItem, type LaneRange } from "./yourDayLaneNotes";
+import { YourDayPhoneColumn } from "./YourDayPhoneColumn";
+import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import type { FlowBlockHoverGroup } from "../flow-chart/flowHoverGroups";
 import { buildFlowHoverOverlaySegments } from "../flow-chart/flowHoverOverlay";
 
@@ -51,7 +53,8 @@ type YourDayCardLaneProps = YourDayLaneSource & {
   readonly appIcons: AppIconMap;
   readonly highlightedGroup?: FlowBlockHoverGroup | null;
   readonly legendHover?: FlowLegendInteraction | null;
-  readonly phoneCellsByMinute?: LaneNotesProps["phoneCellsByMinute"];
+  /** The iPhone's time in a column of its own beside the cards; without it there is no such column. */
+  readonly phoneBlocks?: readonly PhoneTimeBlock[];
   /** Opens the activity card for the cell at this minute of day, when the chart has one. */
   readonly onOpenMinute: (minuteOfDay: number, target: HTMLElement) => void;
 };
@@ -59,6 +62,8 @@ type YourDayCardLaneProps = YourDayLaneSource & {
 /** The chart's cell length; the lane highlights cells in these steps. */
 const CELL_MINUTES = 4;
 const DAY_MINUTES = 24 * 60;
+
+const rangesKey = (ranges: readonly LaneRange[]) => ranges.map((range) => range.start + "-" + range.end).join(",");
 
 /** "9:30 AM–11:00 AM" as "9:30–11:00 AM", "오전 9:30–오전 11:00" as "오전 9:30–11:00": a word both ends share is written once. */
 export function compactClockRange(start: string, end: string): string {
@@ -160,7 +165,7 @@ function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes,
   }, [activityLabels, colorMode, day, effectiveLanguage, events, productivityLevels, projectBySegmentId, projectLegend, startOfDayMinutes, t]);
 }
 
-export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, legendHover = null, phoneCellsByMinute, ...source }: YourDayCardLaneProps) {
+export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, legendHover = null, phoneBlocks, ...source }: YourDayCardLaneProps) {
   const { effectiveLanguage, t } = useLocalization();
   const inspection = useActivityInspection();
   const items = useLaneItems(source);
@@ -205,7 +210,12 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
     return () => scroller.removeEventListener("scroll", clear);
   }, []);
 
+  // Which card is open, by its own time: a record crossing a card's edge
+  // belongs to both cards, so the chart's group alone would mark two.
+  const [openedRanges, setOpenedRanges] = useState<string | null>(null);
+  useEffect(() => { if (!highlightedGroup) setOpenedRanges(null); }, [highlightedGroup]);
   const open = (logicalMinute: number, target: HTMLElement, ranges: readonly LaneRange[] = []) => {
+    setOpenedRanges(rangesKey(ranges));
     // The panel's log describes the card that was clicked, not just the chart cell it opens through.
     const item = items.find((entry) => ranges.some((range) => range.start === entry.top && range.end === entry.bottom));
     const dayStartMs = logicalDayStartMs(day, startOfDayMinutes);
@@ -230,6 +240,7 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
       ranges.some(range => range.start === item.top && range.end === item.bottom)
       && holdsGroup(item, highlightedGroup)
     )),
+    "data-lane-selected": (highlightedGroup !== null && openedRanges === rangesKey(ranges)) || undefined,
     onClick: (click) => open(openAt, click.currentTarget, ranges),
     onMouseEnter: () => setHovered(ranges),
     onMouseLeave: () => setHovered(null),
@@ -251,8 +262,6 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
     duration: (minutes) => formatLocalizedCompactDurationFromSeconds(minutes * 60, effectiveLanguage),
     icon,
     height: laneHeight,
-    startOfDayMinutes,
-    phoneCellsByMinute,
     historySegmentId: source.historySegmentId,
     naming: { chip: t("dashboard.today.laneNaming"), note: t("dashboard.today.laneNamingNote") },
   };
@@ -265,6 +274,10 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
       })}
       <div ref={laneRef} className="your-day-lane your-day-lane--notes">
         <LaneNotes {...notes} />
+        {phoneBlocks ? (
+          <YourDayPhoneColumn blocks={phoneBlocks} day={day} startOfDayMinutes={startOfDayMinutes} height={laneHeight}
+            onPin={inspection.dismissSelection} />
+        ) : null}
       </div>
     </>
   );

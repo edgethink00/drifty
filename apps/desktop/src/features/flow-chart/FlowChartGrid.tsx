@@ -1,7 +1,7 @@
 import { useActivityInspection } from "../dashboard/ActivityInspectionContext";
 import { CALENDAR_HISTORY_EDGE_PX } from "../dashboard/calendarHistoryReveal";
 import { isAdditionalDisplayLanguage, supplementalText } from "../localization/supplementalCopy";
-import { memo, useId, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { logicalMinuteOfDay, type FlowBlock, type FlowIntervalMinutes } from "@drifty/domain";
 import type { FlowColorMode } from "./FlowChartTypes";
@@ -31,10 +31,12 @@ export type FlowChartOrientation = "hoursAcross" | "hoursDown";
 export type FlowChartRowAside = {
   readonly header?: ReactNode;
   readonly render?: (logicalHour: number, clockHour: number) => ReactNode;
-  readonly overlay?: (phoneCellsByMinute: ReadonlyMap<number, PhoneFlowCell> | undefined, historySegmentId: string | undefined, legendHover: FlowLegendInteraction | null) => ReactNode;
+  readonly overlay?: (historySegmentId: string | undefined, legendHover: FlowLegendInteraction | null) => ReactNode;
   /** A note in the aside column at the current-time line. While nothing is
    *  being recorded the line itself turns dashed. */
   readonly now?: { readonly note: ReactNode; readonly recording: "off" | "unknown" | null };
+  /** Puts the current time in the hour rail; an hour label it would touch gives way. */
+  readonly nowInRail?: boolean;
 };
 
 export type FlowChartReadOnlyPreview = {
@@ -84,6 +86,30 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const ROW_MINUTES = 60;
 const MINUTE_LABELS = Array.from({ length: ROW_MINUTES / 10 }, (_, index) => index * 10);
 
+/** The current time's pill (about 17px) and an hour label (about 11px) clear each other at 16px. */
+const NOW_RAIL_CLEARANCE_PX = 16;
+
+/** The current time without AM or PM, for a rail too narrow for them, in the rail's own 12 or 24 hours. */
+function railClock(logicalMinute: number, boundaryMinutes: number, hours24: boolean): string {
+  const minuteOfDay = (logicalMinute + boundaryMinutes) % (24 * 60);
+  const hour = Math.floor(minuteOfDay / 60);
+  return `${hours24 ? hour : hour % 12 || 12}:${String(minuteOfDay % 60).padStart(2, "0")}`;
+}
+
+/** One hour row's drawn height, which follows the window and the zoom. */
+function useHourHeight(rows: HTMLElement | null): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (!rows || typeof ResizeObserver === "undefined") return undefined;
+    const measure = () => setHeight(rows.getBoundingClientRect().height / HOURS.length);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(rows);
+    return () => observer.disconnect();
+  }, [rows]);
+  return height;
+}
+
 // Memoized so pointer-driven hover (owned by FlowHoverLayer) never re-renders the grid's
 // hundreds of cells. All props are referentially stable across a hover: the maps are
 // memoized upstream and the hour/minute markers change only on the wall-clock tick.
@@ -111,6 +137,9 @@ export const FlowChartGrid = memo(function FlowChartGrid({
   const inspection = useActivityInspection();
   const hoursDown = orientation === "hoursDown";
   const timeRows = useMemo(() => buildFlowTimeRows(ROW_MINUTES, intervalMinutes), [intervalMinutes]);
+  const nowInRail = Boolean(rowAside?.nowInRail);
+  const [rowsElement, setRowsElement] = useState<HTMLDivElement | null>(null);
+  const hourHeight = useHourHeight(nowInRail ? rowsElement : null);
   const productivityLevels = useProductivityLevels();
   const matchesLegend = legendBlockMatcher(legendHover, colorMode, productivityLevels);
   const { effectiveLanguage, t } = useLocalization();
@@ -215,6 +244,11 @@ export const FlowChartGrid = memo(function FlowChartGrid({
     effectiveLanguage === "en" ? formatHourLabel(clockHour) : effectiveLanguage === "es" ? String(clockHour) : formatLocalizedCompactHourLabel(clockHour, effectiveLanguage)
   );
 
+  const setRows = useCallback((element: HTMLDivElement | null) => {
+    setRowsElement(element);
+    setFlowGridElement(element);
+  }, [setFlowGridElement]);
+
   const renderCell = (hour: number, minuteOffset: number, slice?: FlowCellSlice) => {
     const minuteOfDay = minuteOfDayForCell(hour, minuteOffset, boundaryMinutes);
     const sliceStyle: CSSProperties | undefined = slice ? { gridColumn: `calc(var(--flow-cell-column-start, 2) + ${slice.columnOffset}) / span ${slice.columnSpan}` } : undefined;
@@ -272,7 +306,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
           aria-label={now?.recording === "unknown" ? `${timeLabel}. ${t("ai.recovery.recording.databaseUnavailable")}` : timeLabel}
           data-recording={now?.recording ?? undefined}>
           <span className="flow-chart-now-marker__line" aria-hidden="true" />
-          <span className="flow-chart-now-marker__label">{label}</span>
+          <span className="flow-chart-now-marker__label">{nowInRail ? railClock(currentLogicalMinute, boundaryMinutes, railLabel(13).includes("13")) : label}</span>
           <span className="flow-chart-now-marker__cap" aria-hidden="true" />
           {now?.note != null ? (
             // In the last hour and a half the note opens upward so the day's end never clips it.
@@ -289,20 +323,22 @@ export const FlowChartGrid = memo(function FlowChartGrid({
         <div className="flow-chart-grid flow-chart-grid--hours-down"
           data-history-fit={historySegmentId && !scrollScale ? true : undefined}
           style={historySegmentId && !scrollScale ? { marginBlock: CALENDAR_HISTORY_EDGE_PX } : undefined}
-          ref={setFlowGridElement} onKeyDown={readOnlyPreview ? undefined : moveCellFocus}>
+          ref={setRows} onKeyDown={readOnlyPreview ? undefined : moveCellFocus}>
           {timeRows.map((row) => {
             const hour = Math.floor(row.startMinute / 60);
             const clockHour = clockHourForLogicalHour(hour, boundaryMinutes);
+            const underNow = nowInRail && currentLogicalMinute !== null
+              && Math.abs(currentLogicalMinute - row.startMinute) / 60 * hourHeight < NOW_RAIL_CLEARANCE_PX;
             return (
               <div className="flow-chart-row flow-chart-row--hour" key={row.startMinute} data-flow-row-start={row.startMinute}>
-                <div className="flow-chart-row-label"><span className="flow-chart-time-label__text">{railLabel(clockHour)}</span></div>
+                <div className="flow-chart-row-label" data-under-now={underNow || undefined}><span className="flow-chart-time-label__text">{railLabel(clockHour)}</span></div>
                 {row.slices.map((slice) => renderCell(Math.floor(slice.sourceMinute / 60), slice.sourceMinute % 60, slice))}
                 {rowAside ? <div className="flow-chart-row-aside">{rowAside.render?.(hour, clockHour)}</div> : null}
               </div>
             );
           })}
           <span className="flow-chart-hour-endpoint" aria-hidden="true"><span className="flow-chart-time-label__text">{railLabel(clockHourForLogicalHour(HOURS.length, boundaryMinutes))}</span></span>
-          {rowAside?.overlay?.(phoneCellsByMinute, historySegmentId, legendHover)}
+          {rowAside?.overlay?.(historySegmentId, legendHover)}
           {nowMarker}
         </div>
       </>

@@ -52,7 +52,9 @@ import { FocusSessionDayList } from "../focus-session/FocusSessionDayList";
 import type { FlowChartRowAside } from "../flow-chart/FlowChartGrid";
 import "./your-day-rows.css";
 import "./your-day-notes.css";
-import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
+import "./your-day-devices.css";
+import type { PhoneTimeDay } from "../phone-time/usePhoneTimeBlocks";
+import { YourDayDeviceHeads } from "./YourDayPhoneColumn";
 import type { RecordingHealth, RecordingRecoveryAction } from "../ai-connection/recordingHealth";
 import { DashboardRecordingGuidance, isRecordingStopped, recordingNeedsGuidance } from "./DashboardRecordingGuidance";
 
@@ -146,7 +148,7 @@ type DashboardPageProps = {
   /** Hours down unless the person chose the previous layout in Settings (dashboardLayout.ts). */
   readonly yourDayRows?: boolean;
   /** Approximate iPhone time for the selected day, shown on the Day chart and its activity lane. */
-  readonly phoneTimeBlocks?: readonly PhoneTimeBlock[];
+  readonly phoneTime?: PhoneTimeDay;
 };
 
 export function DashboardPage({
@@ -221,7 +223,7 @@ export function DashboardPage({
   selectRevealedProjectRecord = false,
   onRevealSettled,
   yourDayRows = true,
-  phoneTimeBlocks,
+  phoneTime,
 }: DashboardPageProps) {
   const { effectiveLanguage, t } = useLocalization();
   // The hours-down layout brings its settled activity details unless a caller chooses others.
@@ -263,9 +265,14 @@ export function DashboardPage({
     initialDataLoading ? "page--loading-skeleton" : null,
   ].filter(Boolean).join(" ");
   const isDashboardReplayActive = dashboardReplay !== null;
+  // A day the iPhone sent time for gives each device its own column of the timeline in place of the
+  // flow chart; without iPhone time there is one device and the flow chart stays (owner decision
+  // 2026-12-07). The hours-across layout draws iPhone time in the chart's empty cells instead.
+  const deviceColumns = Boolean(yourDayRows && phoneTime?.column && !isDashboardReplayActive);
+  const phoneBlocks = initialDataLoading || isDashboardReplayActive ? undefined : phoneTime?.blocks;
   const flowPhoneTime = useMemo(
-    () => (phoneTimeBlocks && phoneTimeBlocks.length > 0 && !isDashboardReplayActive ? { day: selectedDay, blocks: phoneTimeBlocks } : undefined),
-    [isDashboardReplayActive, phoneTimeBlocks, selectedDay],
+    () => (!yourDayRows && phoneBlocks && phoneBlocks.length > 0 ? { day: selectedDay, blocks: phoneBlocks } : undefined),
+    [phoneBlocks, selectedDay, yourDayRows],
   );
   const hasMeasuredActivity = totalSeconds > 0 || hasTimelineData || isDashboardReplayActive;
   const logicalToday = logicalTodayIsoDate(startOfDayMinutes);
@@ -343,13 +350,14 @@ export function DashboardPage({
     projectLegend,
   };
   const yourDayRowAside: FlowChartRowAside | undefined = yourDayRows ? {
-    header: <YourDayLaneTitle />,
-    overlay: (phoneCellsByMinute, historySegmentId, legendHover) => (
+    header: deviceColumns ? <YourDayDeviceHeads /> : <YourDayLaneTitle />,
+    nowInRail: deviceColumns,
+    overlay: (historySegmentId, legendHover) => (
       <YourDayCardLane
         {...yourDayLaneSource}
         appIcons={appIcons}
         highlightedGroup={yourDayHoveredGroup}
-        phoneCellsByMinute={phoneCellsByMinute}
+        phoneBlocks={deviceColumns ? phoneBlocks ?? [] : undefined}
         legendHover={legendHover}
         historySegmentId={historySegmentId}
         onOpenMinute={openYourDayMinute}
@@ -484,7 +492,7 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${deviceColumns ? " your-day-rows--devices" : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}
@@ -559,7 +567,7 @@ export function DashboardPage({
                     nowMinute: todayLogicalMinute,
                   } : undefined}
                   onHoverGroupChange={yourDayRows ? setYourDayHoveredGroup : undefined}
-                  phoneTime={initialDataLoading ? undefined : flowPhoneTime}
+                  phoneTime={flowPhoneTime}
                 />
               </div>
             </div>

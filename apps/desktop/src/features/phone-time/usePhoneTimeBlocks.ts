@@ -8,6 +8,13 @@ import { previewPhoneTimeBlocks, type PhoneTimeBlock } from "./phoneFlowCells";
 export const PHONE_TIME_REFRESH_MS = 5 * 60 * 1000;
 const EMPTY_PHONE_TIME_BLOCKS: readonly PhoneTimeBlock[] = [];
 
+export type PhoneTimeDay = {
+  readonly blocks: readonly PhoneTimeBlock[];
+  /** Whether the Day gives the iPhone its own column. While another day is being read it keeps the
+   *  last day's answer, so moving between days with iPhone time never flashes the other layout. */
+  readonly column: boolean;
+};
+
 /** The browser preview shows sample phone time only when asked to. */
 function previewPhoneTimeRequested(): boolean {
   if (!shouldUsePreviewData()) return false;
@@ -29,11 +36,11 @@ export function usePhoneTimeBlocks({
   readonly accountId: string | null;
   readonly day: string;
   readonly startOfDayMinutes: number;
-}): readonly PhoneTimeBlock[] {
+}): PhoneTimeDay {
   const preview = shouldUsePreviewData();
   const previewPhone = previewPhoneTimeRequested();
   const key = active && accountId && !preview ? `${accountId}|${day}|${startOfDayMinutes}` : null;
-  const [loaded, setLoaded] = useState<{ readonly key: string; readonly blocks: readonly PhoneTimeBlock[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ readonly key: string; readonly accountId: string; readonly blocks: readonly PhoneTimeBlock[] } | null>(null);
 
   useEffect(() => {
     if (!key || !accountId) return undefined;
@@ -43,13 +50,13 @@ export function usePhoneTimeBlocks({
     const load = () => {
       fetchPhoneTimeBlocks(accountId, new Date(fromMs).toISOString(), new Date(toMs).toISOString())
         .then((blocks) => {
-          if (!cancelled) setLoaded({ key, blocks });
+          if (!cancelled) setLoaded({ key, accountId, blocks });
         })
         .catch((error: unknown) => {
           if (cancelled) return;
           // Losing Pro, a paused sync or a changed account hides what was shown.
           if (error instanceof DeviceSyncHttpError && error.status >= 400 && error.status < 500) {
-            setLoaded({ key, blocks: EMPTY_PHONE_TIME_BLOCKS });
+            setLoaded({ key, accountId, blocks: EMPTY_PHONE_TIME_BLOCKS });
           }
           console.warn("Failed to read iPhone time", error instanceof Error ? error.message : "unknown error");
         });
@@ -73,6 +80,7 @@ export function usePhoneTimeBlocks({
     () => (previewPhone ? previewPhoneTimeBlocks(day, startOfDayMinutes) : EMPTY_PHONE_TIME_BLOCKS),
     [day, previewPhone, startOfDayMinutes],
   );
-  if (preview) return previewBlocks;
-  return key && loaded?.key === key ? loaded.blocks : EMPTY_PHONE_TIME_BLOCKS;
+  const blocks = preview ? previewBlocks : key && loaded?.key === key ? loaded.blocks : EMPTY_PHONE_TIME_BLOCKS;
+  const column = preview ? previewBlocks.length > 0 : Boolean(key && loaded?.accountId === accountId && loaded.blocks.length > 0);
+  return useMemo(() => ({ blocks, column }), [blocks, column]);
 }
