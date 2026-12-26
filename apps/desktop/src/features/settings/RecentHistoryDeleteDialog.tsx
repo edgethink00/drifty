@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ActionLabel } from "../../components/ActionLabel";
+import { KeyHint } from "../../components/KeyHint";
 import { ModalCloseButton } from "../../components/ModalCloseButton";
 import { useAnchoredDialog } from "../../lib/useAnchoredDialog";
 import { useModalDismiss } from "../../lib/useModalDismiss";
@@ -94,6 +95,7 @@ export function RecentHistoryDeleteDialog({ window, scope, onConfirm, onRefresh,
         <div className="modal-foot">
           <button ref={safeAction} className="modal-btn modal-btn--ghost" type="button" disabled={busy} onClick={onClose}>
             {t(refreshFailed || deleteUnconfirmed ? "settings.deleteHistory.close" : "settings.deleteHistory.cancel")}
+            <KeyHint shortcut="escape" />
           </button>
           {(refreshFailed || phase === "refreshing") ? (
             <button className="modal-btn modal-btn--primary" type="button" disabled={busy} onClick={() => void run(false)}>

@@ -24,6 +24,7 @@ vi.mock("../../lib/api/trackerClient", () => ({
   },
 }));
 vi.mock("./deviceSyncApi", () => ({
+  boundedHistoryQaTrayEnabled: () => false,
   DeviceSyncHttpError: class DeviceSyncHttpError extends Error {
     readonly code: string | null = null;
     readonly syncGeneration: number | null = null;
