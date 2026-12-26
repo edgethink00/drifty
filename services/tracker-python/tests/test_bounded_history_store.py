@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from app.capture_platform import CAPTURE_PLATFORM
+from app.storage import screen_activity_binding, screen_activity_fence
 from app.storage.database_maintenance import create_rotating_backup, database_backup_dir, prepare_database
 from app.storage.db import ImportedActivitySegment, TrackerDatabase
 from app.tracker.capture_contract import Snapshot
@@ -219,6 +221,32 @@ class BoundedHistoryStorageTests(unittest.TestCase):
         self.assertTrue(reopened._ack_bounded_history_screens(uid))
         reopened._cut_bounded_history_local(self.stamp(1), self.stamp(601), request_uid=other)
         self.assertEqual(reopened._cut_bounded_history_local(self.stamp(0), self.stamp(600), request_uid=uid).replacements, {})
+
+    def test_pending_screen_receipt_carries_pre_cut_proof_not_raw_window_content(self):
+        root_uid = '8fce7064-495b-4b1d-8c0f-680a6cb2e3c0'
+        request_uid = 'f26d8c10-cb09-4c98-a3e3-3744216aab1e'
+        source = 'win32-foreground' if CAPTURE_PLATFORM == 'windows' else 'accessibility'
+        parent = self.row(-10, 610, 620, uid=root_uid, source=source)
+        with self.db.connect() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            conn.execute('UPDATE activity_segments SET platform=?, confidence=1 WHERE id=?', (CAPTURE_PLATFORM, parent))
+            screen_activity_fence.prepare(conn)
+            row = conn.execute('SELECT * FROM activity_segments WHERE id=?', (parent,)).fetchone()
+            state = screen_activity_fence.read_state(conn, (root_uid,))
+            original = screen_activity_binding._record(row, state)
+        result = self.db._cut_bounded_history_local(self.stamp(0), self.stamp(600), request_uid=request_uid)
+        [(old, fragments)] = result.screen_links
+        self.assertEqual(old['identityDigest'], original.identity_digest)
+        self.assertEqual(old['recordId'], str(parent))
+        self.assertEqual([f['recordId'] for f in fragments], [str(f.segment_id) for f in result.replacements[parent]])
+        self.assertEqual(fragments[0]['endedAtMs'], fragments[1]['startedAtMs'] - 600_000)
+        [payload] = self.query('SELECT pending_replacements FROM bounded_history_screen_receipts')
+        for private in ('Synthetic', 'Window', 'qa.synthetic'):
+            self.assertNotIn(private, payload[0])
+        self.db.close()
+        self.assertEqual(self.db._cut_bounded_history_local(self.stamp(0), self.stamp(600), request_uid=request_uid), result)
+        self.assertTrue(self.db._ack_bounded_history_screens(request_uid))
+        self.assertEqual(self.query('SELECT pending_replacements FROM bounded_history_screen_receipts'), [(None,)])
 
     def test_invalid_window_has_no_effect(self):
         self.row(30, 45, 15)

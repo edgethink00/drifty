@@ -2856,7 +2856,8 @@ class TrackerDatabase:
                     ((lower - timedelta(milliseconds=2)).isoformat(), upper.isoformat()),
                 ).fetchall()
                 invalidate_recovery_copies()
-                result = bounded_history_store.cut_rows(conn, rows, lower, upper)
+                result = bounded_history_store.cut_rows(conn, rows, lower, upper,
+                                                        collect_screen_links=request_uid is not None)
                 # Derived windows/cache reference the old row ids and durations.
                 # Keep direct per-activity decisions on the surviving fragments.
                 self._delete_project_windows_for_segment_ids(conn, {str(key) for key in result.replacements})

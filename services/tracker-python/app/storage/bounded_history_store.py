@@ -12,6 +12,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 
 from app.storage.bounded_activity_delete import subtract_activity_window
+from app.storage import screen_activity_binding, screen_activity_fence
+from app.storage.screen_activity_reader import _record_wire
 from app.storage.timestamps import parse_iso_datetime
 
 
@@ -136,6 +138,21 @@ class BoundedDeletionResult:
     # Screen evidence must be selected by timestamp, not these parent ids.
     # The mapping only supplies replacement bindings for surviving evidence.
     replacements: dict[int, tuple[FragmentBinding, ...]]
+    # Opaque native proofs only, never raw capture fields. The old proof
+    # carries the pre-cut observed range and any already-revoked points.
+    screen_links: tuple[tuple[dict, tuple[dict, ...]], ...] = ()
+
+
+def _screen_reference(conn: sqlite3.Connection, row: sqlite3.Row) -> dict | None:
+    uid = row['segment_uid']
+    state = screen_activity_fence.read_state(conn, (uid,))
+    record = screen_activity_binding._record(row, state)
+    if record is None:
+        return None
+    result = _record_wire(record)
+    if 'revokedRanges' in result:
+        result['revokedRanges'] = [list(window) for window in result['revokedRanges']]
+    return result
 
 
 def canonical_request_uid(value: str) -> str:
@@ -152,10 +169,11 @@ def committed_screen_receipt(conn: sqlite3.Connection, request_uid: str) -> Boun
     if row is None:
         return None
     data = json.loads(row['pending_replacements']) if row['pending_replacements'] is not None else {}
+    replacements = data.get('replacements', data)  # staged pre-proof receipts
     return BoundedDeletionResult(row['start_utc'], row['end_utc'], {
         int(parent): tuple(FragmentBinding(**fragment) for fragment in fragments)
-        for parent, fragments in data.items()
-    })
+        for parent, fragments in replacements.items()
+    }, tuple((old, tuple(fragments)) for old, fragments in data.get('screenLinks', ())))
 
 
 def validate_screen_receipt_slot(conn: sqlite3.Connection, request_uid: str | None,
@@ -171,8 +189,13 @@ def validate_screen_receipt_slot(conn: sqlite3.Connection, request_uid: str | No
 
 
 def stage_screen_receipt(conn: sqlite3.Connection, request_uid: str, result: BoundedDeletionResult) -> None:
-    payload = json.dumps({parent: [asdict(fragment) for fragment in fragments]
-                          for parent, fragments in result.replacements.items()}, separators=(',', ':'))
+    payload = json.dumps({
+        'replacements': {parent: [asdict(fragment) for fragment in fragments]
+                         for parent, fragments in result.replacements.items()},
+        'screenLinks': result.screen_links,
+    }, separators=(',', ':'))
+    if len(payload) > 4 * 1024 * 1024:
+        raise ValueError("Bounded history screen receipt is too large")
     conn.execute("INSERT INTO bounded_history_screen_receipts VALUES (?, ?, ?, ?)",
                  (request_uid, result.start_utc, result.end_utc, payload))
 
@@ -201,19 +224,29 @@ _RETAINED_STATE = (
 )
 
 
-def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: datetime, end: datetime
-             ) -> BoundedDeletionResult:
+def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: datetime, end: datetime,
+             *, collect_screen_links: bool = False) -> BoundedDeletionResult:
     """Caller owns BEGIN IMMEDIATE and recovery invalidation, even for no rows."""
     bounds = (_timestamp(start), _timestamp(end))
     conn.execute("INSERT OR IGNORE INTO bounded_history_windows VALUES (?, ?)", bounds)
     replacements = {}
+    old_screen_refs = {}
+    collect_screen_links = collect_screen_links and bool(screen_activity_fence._objects(conn))
     video_ids = set()
+    changes = []
     for row in candidates:
         first, last = _stored_timestamp(row["started_at"]), _stored_timestamp(row["ended_at"])
         fragments = subtract_activity_window(first, last, row["duration_seconds"], start, end)
         if fragments is None:
             continue
-        parent = row["id"]
+        changes.append((row, first, last, fragments))
+        if fragments and collect_screen_links and row['origin_device_id'] is None:
+            # Take every old proof before the first write can rotate the epoch.
+            old = _screen_reference(conn, row)
+            if old is not None:
+                old_screen_refs[row['id']] = old
+    for row, first, last, fragments in changes:
+        parent = row['id']
         if row["youtube_video_id"] is not None:
             video_ids.add(row["youtube_video_id"])
         lineage = conn.execute("SELECT * FROM bounded_activity_lineage WHERE segment_id = ?", (parent,)).fetchone()
@@ -246,4 +279,17 @@ def cut_rows(conn: sqlite3.Connection, candidates: list[sqlite3.Row], start: dat
     for video_id in video_ids:
         conn.execute("DELETE FROM youtube_video_metadata WHERE video_id = ? AND NOT EXISTS "
                      "(SELECT 1 FROM activity_segments WHERE youtube_video_id = ?)", (video_id, video_id))
-    return BoundedDeletionResult(*bounds, replacements)
+    # Resolve after all mutations: the fence may rotate its epoch during the
+    # cut. These replacements never alone authorize a read; the screen store
+    # must also match the capture's complete pre-cut proof.
+    screen_links = []
+    for parent, old in old_screen_refs.items():
+        fragments = []
+        for fragment in replacements[parent]:
+            stored = conn.execute('SELECT * FROM activity_segments WHERE id = ?', (fragment.segment_id,)).fetchone()
+            current = _screen_reference(conn, stored)
+            if current is not None:
+                fragments.append(current)
+        if fragments:
+            screen_links.append((old, tuple(fragments)))
+    return BoundedDeletionResult(*bounds, replacements, tuple(screen_links))
