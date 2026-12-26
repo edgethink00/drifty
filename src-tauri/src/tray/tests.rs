@@ -633,6 +633,30 @@ fn pause_status_labels_explain_indefinite_timed_and_failed_states() {
 }
 
 #[test]
+fn timed_pause_shows_the_resume_time_in_each_languages_clock_format() {
+    let label = |hour: u32, minute: u32, lang: TrayLanguage| {
+        let resumes_at_unix_seconds = Local::now()
+            .date_naive()
+            .and_hms_opt(hour, minute, 0)
+            .and_then(|time| time.and_local_timezone(Local).earliest())
+            .expect("valid local time")
+            .timestamp();
+        pause_status_label(
+            TrackingPauseSnapshot::Timed { resumes_at_unix_seconds },
+            Some(false),
+            lang,
+        )
+        .expect("timed label")
+    };
+
+    assert_eq!(label(15, 30, TrayLanguage::Korean), "일시 정지됨 · 오후 3:30에 다시 시작");
+    assert_eq!(label(9, 5, TrayLanguage::Korean), "일시 정지됨 · 오전 9:05에 다시 시작");
+    assert_eq!(label(12, 0, TrayLanguage::Korean), "일시 정지됨 · 오후 12:00에 다시 시작");
+    assert_eq!(label(15, 30, TrayLanguage::English), "Paused · resumes at 3:30 PM");
+    assert_eq!(label(15, 30, TrayLanguage::Spanish), "Pausado · se reanuda a las 15:30");
+}
+
+#[test]
 fn tray_icon_render_key_matches_for_unchanged_input() {
     assert_eq!(
         TrayIconRenderKey::new(
