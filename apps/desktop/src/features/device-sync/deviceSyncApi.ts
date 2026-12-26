@@ -38,12 +38,7 @@ export class DeviceSyncHttpError extends Error {
   }
 }
 
-async function postSyncAction<TResponse>(
-  action: "push" | "pull" | "purge" | "devices" | "resume" | "phone-range" | "remote-status" | "remote-poll" | "remote-consume" | "remote-dismiss"
-    | "focus-get" | "focus-put" | "focus-ack",
-  expectedAccountId: string,
-  extra: Record<string, unknown> = {},
-): Promise<TResponse> {
+async function readSyncSession(expectedAccountId: string) {
   if (!supabase) {
     throw new Error("Supabase is not configured.");
   }
@@ -56,6 +51,21 @@ async function postSyncAction<TResponse>(
   if (!sessionAccountId || sessionAccountId !== expectedAccountId) {
     throw new DeviceSyncHttpError(409, "The signed-in account changed during device sync.", null, "sync_account_changed");
   }
+  const supabaseUrl = String(import.meta.env.VITE_SUPABASE_URL ?? "").replace(/\/+$/, "");
+  return {
+    accessToken,
+    url: `${supabaseUrl}/functions/v1/${SYNC_EDGE_FUNCTION}`,
+    anonKey: String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? ""),
+  };
+}
+
+async function postSyncAction<TResponse>(
+  action: "push" | "pull" | "purge" | "devices" | "resume" | "phone-range" | "remote-status" | "remote-poll" | "remote-consume" | "remote-dismiss"
+    | "focus-get" | "focus-put" | "focus-ack",
+  expectedAccountId: string,
+  extra: Record<string, unknown> = {},
+): Promise<TResponse> {
+  const { accessToken, url, anonKey } = await readSyncSession(expectedAccountId);
   // Purging, reading the iPhone's phone time, listing the account's computers
   // and the shared focus session never register this Mac.
   const needsCloudDevice = action !== "purge" && action !== "phone-range" && action !== "remote-status"
@@ -65,11 +75,9 @@ async function postSyncAction<TResponse>(
     throw new Error("Device identity is unavailable.");
   }
 
-  const supabaseUrl = String(import.meta.env.VITE_SUPABASE_URL ?? "").replace(/\/+$/, "");
-  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? "");
   const response = await invoke<CloudSyncHttpResponse>("cloud_sync_http_post", {
     request: {
-      url: `${supabaseUrl}/functions/v1/${SYNC_EDGE_FUNCTION}`,
+      url,
       bearerToken: accessToken,
       apikey: anonKey,
       bodyJson: {
@@ -99,6 +107,16 @@ async function postSyncAction<TResponse>(
     throw new DeviceSyncHttpError(response.status, message, lockedReason, code, syncGeneration);
   }
   return parsed as TResponse;
+}
+
+export type BoundedScope = Readonly<{ account: string; device: string; generation: number }>;
+
+/** Session and installation identity for the native exact-deletion transport. */
+export async function buildBoundedHistoryRequest(scope: BoundedScope) {
+  const { accessToken, url, anonKey } = await readSyncSession(scope.account);
+  const cloudDevice = await readCloudDevicePayload();
+  if (!cloudDevice) throw new Error("Device identity is unavailable.");
+  return { scope, url, bearerToken: accessToken, apikey: anonKey, cloudDevice };
 }
 
 export async function pushSyncBatch(

@@ -53,6 +53,7 @@ const animatedModalPanelFiles = [
   "./features/settings/ImportRecordsModal.tsx",
   "./features/settings/PetAccessoryPicker.tsx",
   "./features/settings/PetSkinDialog.tsx",
+  "./features/settings/RecentHistoryDeleteDialog.tsx",
   "./features/settings/ScreenRecordingDeleteModal.tsx",
   "./features/share/ShareCardModal.tsx",
   "./features/sidebar/PhoneAppQrDialog.tsx",
@@ -84,6 +85,7 @@ const sharedModalSurfaces = [
   ["Send feedback", "./features/feedback/FeedbackModal.tsx", /className="auth-modal modal-shell feedback-modal"\s+data-modal-variant="standard"/],
   ["Delete account", "./features/auth/AccountDeletionModal.tsx", /className="auth-modal modal-shell account-deletion-modal"\s+data-modal-variant="compact"/],
   ["Delete history", "./features/settings/DeleteHistoryModal.tsx", /className="auth-modal modal-shell delete-history-modal"\s+data-modal-variant="compact"/],
+  ["Delete recent history", "./features/settings/RecentHistoryDeleteDialog.tsx", /className="auth-modal modal-shell delete-history-modal"\s+data-modal-variant="compact"/],
   ["Export records", "./features/settings/ExportRecordsModal.tsx", /className="auth-modal modal-shell delete-history-modal export-records-modal"\s+data-modal-variant="compact"/],
   ["Import records", "./features/settings/ImportRecordsModal.tsx", /className="auth-modal modal-shell delete-history-modal import-records-modal"\s+data-modal-variant="compact"/],
   ["Delete excluded app records", "./features/settings/ExcludedAppHistoryConfirmation.tsx", /className="auth-modal modal-shell excluded-app-history-modal"\s+data-modal-variant="compact"/],
@@ -221,7 +223,7 @@ describe("modal system v2 contract", () => {
   });
 
   it("classifies every shared production modal surface under one explicit variant", () => {
-    expect(sharedModalSurfaces).toHaveLength(49);
+    expect(sharedModalSurfaces).toHaveLength(50);
 
     for (const [name, path, pattern] of sharedModalSurfaces) {
       expect(read(path), `${name} should use its modal-shell variant`).toMatch(pattern);
@@ -367,6 +369,7 @@ describe("dialog key hints", () => {
     ["./features/history/HistoryExcludeConfirmation.tsx", ["escape"]],
     ["./features/history/HistoryView.tsx", ["escape"]],
     ["./features/settings/DeleteHistoryModal.tsx", ["escape", "modEnter"]],
+    ["./features/settings/RecentHistoryDeleteDialog.tsx", ["escape"]],
     ["./features/settings/ScreenRecordingDeleteModal.tsx", ["escape"]],
     ["./features/memory/MemoryOriginalText.tsx", ["escape"]],
     ["./features/settings/ExcludedAppHistoryConfirmation.tsx", ["escape"]],

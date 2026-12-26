@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-receive-recent-history-cuts"
+description = "Enables the receive_recent_history_cuts command without any pre-configured scope."
+commands.allow = ["receive_recent_history_cuts"]
+
+[[permission]]
+identifier = "deny-receive-recent-history-cuts"
+description = "Denies the receive_recent_history_cuts command without any pre-configured scope."
+commands.deny = ["receive_recent_history_cuts"]

@@ -12,6 +12,26 @@ import {
   type DeviceSyncEngineDeps,
 } from "./deviceSyncEngine";
 
+describe("runSyncCycle exact deletions", () => {
+  const registered = { [SYNC_ACCOUNT_ID_KEY]: "owner", [SYNC_DEVICE_ID_KEY]: "registered", [SYNC_GENERATION_KEY]: "2" };
+
+  it("receives cuts before reading the outbox", async () => {
+    const { tracker } = makeTracker({ snapshot: emptySnapshot(registered), outboxPages: [{ items: [], counterSeq: 0, batchMaxSeq: 0, pendingCount: 0 }] });
+    const readOutbox = vi.spyOn(tracker, "getSyncOutbox");
+    const receiveBoundedHistory = vi.fn(async () => { expect(readOutbox).not.toHaveBeenCalled(); });
+    await runSyncCycle({ tracker, pushBatch: vi.fn(), syncAccountId: "owner", receiveBoundedHistory }, "manual");
+    expect(receiveBoundedHistory).toHaveBeenCalledWith({ account: "owner", device: "registered", generation: 2 });
+    expect(readOutbox).toHaveBeenCalled();
+  });
+
+  it("does not ask before this computer is registered", async () => {
+    const { tracker } = makeTracker({ snapshot: emptySnapshot({ [SYNC_ACCOUNT_ID_KEY]: "owner" }), outboxPages: [{ items: [], counterSeq: 0, batchMaxSeq: 0, pendingCount: 0 }] });
+    const receiveBoundedHistory = vi.fn(async () => undefined);
+    await runSyncCycle({ tracker, pushBatch: vi.fn(), syncAccountId: "owner", receiveBoundedHistory }, "manual");
+    expect(receiveBoundedHistory).not.toHaveBeenCalled();
+  });
+});
+
 describe("runSyncCycle exclusion account boundary", () => {
   it("rejects a stale account before touching exclusions", async () => {
     const { tracker } = makeTracker({

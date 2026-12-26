@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-confirm-recent-history-selection"
+description = "Enables the confirm_recent_history_selection command without any pre-configured scope."
+commands.allow = ["confirm_recent_history_selection"]
+
+[[permission]]
+identifier = "deny-confirm-recent-history-selection"
+description = "Denies the confirm_recent_history_selection command without any pre-configured scope."
+commands.deny = ["confirm_recent_history_selection"]

@@ -647,6 +647,7 @@ impl ScreenContextRuntime {
         op: &str,
         arguments: &Value,
     ) -> Result<Value, String> {
+        super::bounded_recovery::require_clear(app)?;
         if !matches!(op, "sync" | "memory_search" | "memory_source" | "memory_recent" | "memory_wiki" | "wiki_pages")
             || !arguments.is_object()
         {
@@ -1050,6 +1051,74 @@ pub async fn memory_configure(
     .map_err(|_| MEMORY_UNAVAILABLE.to_owned())?
 }
 
+/// Apply the exact local deletion in existing profiles, including signed-out
+/// profiles. The maintenance command never starts extraction or model I/O.
+/// The caller holds the screen runtime lock: do not block on an in-flight
+/// memory request which may still need that lock to finish.
+pub(super) fn bounded_memory_cleanup(
+    runtime: &ScreenContextRuntime,
+    app: &AppHandle,
+    bounds: (i64, i64),
+    publish: bool,
+) -> Result<(), String> {
+    let _serial = runtime.memory.mutation.try_lock().map_err(|_| MEMORY_UNAVAILABLE)?;
+    if let Some((_, _, process)) = runtime.memory.process.lock().map_err(|_| MEMORY_UNAVAILABLE)?.take() {
+        process.stop();
+    }
+    let Some(root) = deletions::bounded_folder(app)? else { return Ok(()) };
+    let pending = deletions::since(app, 0)?;
+    let oldest = pending.as_ref().and_then(|d| d["oldest"].as_u64()).unwrap_or(1);
+    let before = pending.as_ref().and_then(|d| d["entries"].as_array()).and_then(|entries| entries.last())
+        .and_then(|e| e["seq"].as_u64()).unwrap_or(0);
+    let mut profiles = Vec::new();
+    for entry in fs::read_dir(&root).map_err(|_| MEMORY_UNAVAILABLE)? {
+        let entry = entry.map_err(|_| MEMORY_UNAVAILABLE)?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str().filter(|s| s.len()==64 && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))) else { continue };
+        let valid_dir = |path: &Path| -> Result<bool, String> {
+            match fs::symlink_metadata(path) {
+                Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => Ok(true),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+                _ => Err(MEMORY_UNAVAILABLE.into()),
+            }
+        };
+        let profile = entry.path();
+        if !valid_dir(&profile)? { return Err(MEMORY_UNAVAILABLE.into()); }
+        let state = profile.join("state");
+        if !valid_dir(&state)? { continue; }
+        // Do not create new state/keys for incomplete or retired profiles.
+        if !fs::symlink_metadata(state.join("state.enc")).map_err(|_| MEMORY_UNAVAILABLE)?.is_file() {
+            return Err(MEMORY_UNAVAILABLE.into());
+        }
+        profiles.push((state, format!("app:{name}")));
+    }
+    let maintain = |state: &Path, scope: &str, request| -> Result<u64, String> {
+        let process = process::MemoryProcess::start(app, json!({"state":state,"scope":scope,"maintenance":true}),
+            Zeroizing::new(String::new()))?;
+        let reply = process.call(request);
+        process.stop();
+        reply?["applied"].as_u64().ok_or_else(|| MEMORY_UNAVAILABLE.to_owned())
+    };
+    for (state, scope) in &profiles {
+        let seen = maintain(state, scope, json!({"op":"deletions"}))?;
+        // A gap makes the legacy engine drop every archived original. Do not
+        // allow the exact shortcut to cause that loss outside its bounds.
+        if oldest > seen.saturating_add(1) || seen > before { return Err(MEMORY_UNAVAILABLE.into()); }
+    }
+    if publish {
+        deletions::record_bounded(app, bounds.0, bounds.1)?;
+        let ledger = deletions::since(app, 0)?.ok_or(MEMORY_UNAVAILABLE)?;
+        let last = ledger["entries"].as_array().and_then(|entries| entries.last())
+            .and_then(|e| e["seq"].as_u64()).ok_or(MEMORY_UNAVAILABLE)?;
+        for (state, scope) in &profiles {
+            if maintain(state, scope, json!({"op":"deletions", "deletions":ledger}))? < last {
+                return Err(MEMORY_UNAVAILABLE.into());
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Keyless local edit of the encrypted state. No model process may write while
 /// it runs, so any running engine is stopped first.
 fn maintenance(
@@ -1060,6 +1129,7 @@ fn maintenance(
     invalidate: bool,
 ) -> Result<Value, String> {
     let _mutation = runtime.memory.mutation.lock().map_err(|_| MEMORY_UNAVAILABLE)?;
+    super::bounded_recovery::require_clear(app)?;
     if invalidate {
         // Join any request that raced revocation before the content changes.
         runtime.memory.invalidate();

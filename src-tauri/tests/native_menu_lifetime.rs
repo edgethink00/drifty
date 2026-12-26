@@ -33,11 +33,16 @@ fn main() {
     .expect("a failed update must not leave a claim that blocks later updates");
     let rows = |show_pause: bool, korean: bool, revision: usize| {
         vec![
-            MenuRow::item(
+            MenuRow::submenu(
                 "pause",
                 if korean { "일시 정지" } else { "Pause" },
                 show_pause,
-                show_pause,
+                vec![MenuRow::item(
+                    "pause-for-15",
+                    if korean { "15분" } else { "15 Minutes" },
+                    true,
+                    true,
+                )],
             ),
             MenuRow::item(
                 "resume",
@@ -62,8 +67,9 @@ fn main() {
     tray.menu.set_as_app_menu().unwrap();
     let native = ns_app.mainMenu().unwrap();
     let original_pause = native.itemAtIndex(0).unwrap();
+    let original_pause_child = original_pause.submenu().unwrap().itemAtIndex(0).unwrap();
     let settings = native.itemAtIndex(native.numberOfItems() - 1).unwrap();
-    let mut old_targets = vec![(original_pause, "pause")];
+    let mut old_targets = vec![(original_pause_child.clone(), "pause-for-15")];
 
     let click = |item: &NSMenuItem, expected: &str| {
         let target = item.target().expect("muda native action target");
@@ -103,7 +109,7 @@ fn main() {
             if korean { "설정" } else { "Settings" }
         );
         let target = native.itemAtIndex(0).unwrap();
-        let expected_id = if show_pause { "pause" } else { "resume" };
+        let expected_id = if show_pause { "pause-for-15" } else { "resume" };
         assert_eq!(
             target.title().to_string(),
             match (show_pause, korean) {
@@ -113,14 +119,24 @@ fn main() {
                 (false, false) => "Resume",
             }
         );
-        click(&target, expected_id);
-        old_targets.push((target, expected_id));
+        let click_target = if show_pause {
+            // AppKit inserts a new native representation when a pooled submenu
+            // returns. The active and detached child targets must both work.
+            let child = target.submenu().unwrap().itemAtIndex(0).unwrap();
+            assert_eq!(
+                child.title().to_string(),
+                if korean { "15분" } else { "15 Minutes" }
+            );
+            child
+        } else {
+            assert!(target.submenu().is_none());
+            target.clone()
+        };
+        click(&click_target, expected_id);
+        old_targets.push((click_target, expected_id));
         // An identical refresh must preserve the current native identity too.
         tray.apply(rows(show_pause, korean, revision)).unwrap();
-        assert!(std::ptr::eq(
-            &*old_targets.last().unwrap().0,
-            &*native.itemAtIndex(0).unwrap()
-        ));
+        assert!(std::ptr::eq(&*target, &*native.itemAtIndex(0).unwrap()));
     }
     // AppKit-held old targets must remain callable indefinitely, including
     // those no longer present in the menu and long past the former 8-item ring.
@@ -131,6 +147,8 @@ fn main() {
     println!("PASS: 1000 native updates, stable root/static item identity, current labels/states, 1001 retained old targets, exact click IDs");
     // Drop pending native callbacks before releasing the app-owned item pool.
     drop(old_targets);
+    drop(original_pause_child);
+    drop(original_pause);
     drop(settings);
     ns_app.setMainMenu(None);
 }

@@ -58,6 +58,68 @@ fn owner(root: &Path) -> InactiveProfileMaintenance {
 }
 
 #[test]
+fn bounded_profile_cleanup_retries_unavailable_keys_without_purging_outside_evidence() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("bounded");
+    let profiles: Vec<_> = [("owned-a", 7), ("owned-b", 8)]
+        .into_iter()
+        .map(|(name, key)| {
+            let scope = ScopeId::from_profile(name).unwrap();
+            let mut store = EvidenceStore::open(
+                &root,
+                scope.clone(),
+                Zeroizing::new([key; 32]),
+                Retention::default(),
+                999,
+            )
+            .unwrap();
+            for at in [999, 1000, 1999, 2000] {
+                store
+                    .append(store.generation(), crate::tests::evidence(at), true, at)
+                    .unwrap();
+            }
+            (scope, key)
+        })
+        .collect();
+    let mut keys = Keys {
+        values: BTreeMap::from([profiles[0].clone()]),
+        calls: 0,
+    };
+    let first = owner(&root)
+        .apply_committed_bounded_history(1000, 2000, &[], &mut keys, 2001)
+        .unwrap();
+    assert_eq!((first.removed_records, first.unavailable_profiles), (2, 1));
+    keys.values.insert(profiles[1].0.clone(), profiles[1].1);
+    let resumed = owner(&root)
+        .apply_committed_bounded_history(1000, 2000, &[], &mut keys, 2002)
+        .unwrap();
+    assert_eq!(
+        (resumed.removed_records, resumed.unavailable_profiles),
+        (2, 0)
+    );
+    for (scope, key) in profiles {
+        let mut store = EvidenceStore::open(
+            &root,
+            scope,
+            Zeroizing::new([key; 32]),
+            Retention::default(),
+            2003,
+        )
+        .unwrap();
+        let mut times: Vec<_> = store
+            .list_page(None, 10, 2003)
+            .unwrap()
+            .records
+            .iter()
+            .map(|record| record.observed_at_ms)
+            .collect();
+        times.sort_unstable();
+        assert_eq!(times, [999, 2000]);
+        assert!(store.capture_paused());
+    }
+}
+
+#[test]
 fn selected_deletion_removes_matching_and_unbound_evidence_in_all_existing_profiles() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("evidence");

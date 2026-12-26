@@ -109,7 +109,7 @@ fn header_value(
 // This command carries the user's session token, so it only talks to Supabase
 // edge functions: hosted `*.supabase.co` over https, or localhost during
 // development against `supabase start`.
-fn validate_sync_url(url: &str) -> Result<(), String> {
+pub(crate) fn validate_sync_url(url: &str) -> Result<(), String> {
     let parsed = reqwest::Url::parse(url).map_err(|error| error.to_string())?;
     let host = parsed.host_str().unwrap_or_default();
     let is_localhost = host == "localhost" || host == "127.0.0.1";

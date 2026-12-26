@@ -28,7 +28,7 @@ use crate::retention_clock::RetentionClock;
 mod activity_deletion;
 mod binding;
 pub use activity_deletion::{
-    ActivityDeletionEffects, ActivityDeletionReport, PendingActivityDeletion,
+    ActivityDeletionEffects, ActivityDeletionReport, BoundedActivityLinks, PendingActivityDeletion,
 };
 mod ai_consent;
 #[cfg(windows)]
