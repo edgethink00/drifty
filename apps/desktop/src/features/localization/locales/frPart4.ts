@@ -249,6 +249,7 @@ export const FRENCH_PART_4 = {
   "dashboard.today.score": "moy. en activité",
   "dashboard.today.peakDetail": "pic",
   "dashboard.today.longestStreak": "Plus longue séquence",
+  "dashboard.today.longestStreakStart": "dès {{time}}",
   "dashboard.today.activityCount": "Activités",
   "dashboard.today.laneNaming": "Nommage",
   "dashboard.today.laneNamingNote": "Un nom d’IA arrivera dès la fin de cette période",
