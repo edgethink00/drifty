@@ -39,8 +39,9 @@
 :root:has(.app-shell--sidebar-only) {
   --shell-top-inset: var(--content-panel-gap);
   /* With no title band the controls line up with the traffic lights, whose
-     centre sits 17px below the window top (trafficLightPosition y 19). */
-  --window-control-center-y: 17px;
+     centre sits 17px below the window top (trafficLightPosition y 19). The
+     lights ignore the page's zoom, so distances measured from them do too. */
+  --window-control-center-y: calc(17px / var(--ui-zoom, 1));
   /* One 24px target for everything in the title row. */
   --window-control-size: 24px;
   --sidebar-expanded-width: 11.5rem;
@@ -55,7 +56,7 @@
      The update starts 10px after the green light; the toggle's glyph ends
      10px from the sidebar's edge, as the red light starts 10px from the
      window's. */
-  --window-title-update-left: 80px;
+  --window-title-update-left: calc(80px / var(--ui-zoom, 1));
   --window-sidebar-toggle-expanded-left: calc(var(--sidebar-expanded-width) - 6px - var(--window-control-size));
   /* Collapsed, the row under the traffic lights holds the toggle on the
      rail's centre, or the update chip and the toggle as a centred pair. */
@@ -371,6 +372,21 @@
 .window-drag-region {
   flex: 1;
   align-self: stretch;
+}
+
+/* Over the sidebar the whole title row moves the window, as the traffic
+   lights' row does in other Mac apps; over the content only the strip above
+   the page's own controls does. */
+.window-drag-region--sidebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--sidebar-expanded-width);
+  height: var(--window-chrome-height);
+}
+
+.app-shell--sidebar-collapsed .window-drag-region--sidebar {
+  width: var(--sidebar-collapsed-width);
 }
 
 .window-chrome-actions {

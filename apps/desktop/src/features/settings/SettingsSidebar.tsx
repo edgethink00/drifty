@@ -3,7 +3,7 @@ import { SettingsSearch } from "./SettingsSearch";
 import { AiMarkIcon } from "../../components/AiIcons";
 import { PetIcon } from "../../components/PetIcon";
 import { useLocalization } from "../localization/LocalizationContext";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { DevSettingsSubsection } from "./devSettingsNavigation";
 
 export const DRIFTY_DISCORD_INVITE_URL = "https://discord.gg/NxcubTe2KD";
@@ -106,6 +106,8 @@ type SettingsSidebarProps = {
   readonly onSendFeedback: () => void;
   /** Set while the public repository is open to this account: a GitHub row under Community. */
   readonly onOpenGitHub?: () => void;
+  /** Window status pinned under the sections: the macOS window without a top bar has no other place for it. */
+  readonly status?: ReactNode;
 };
 
 function FeedbackIcon() {
@@ -145,6 +147,7 @@ export function SettingsSidebar({
   onSectionChange,
   onSendFeedback,
   onOpenGitHub,
+  status,
 }: SettingsSidebarProps) {
   const visibleNavGroups = SETTINGS_NAV_GROUPS
     .map((group) => ({
@@ -184,6 +187,7 @@ export function SettingsSidebar({
       </button>
 
       <SettingsSearch>
+      <div className="settings-sidebar-scroll">
       <nav className="settings-nav" aria-label={t("settings.sidebar.sections")}>
         {visibleNavGroups.map((group) => {
           const groupLabel = t(group.labelKey);
@@ -252,7 +256,9 @@ export function SettingsSidebar({
         ) : null}
         {discordError ? <p className="settings-sidebar-links__error" role="alert">{t("settings.general.communityOpenFailed")}</p> : null}
       </div>
+      </div>
       </SettingsSearch>
+      {status}
     </aside>
   );
 }

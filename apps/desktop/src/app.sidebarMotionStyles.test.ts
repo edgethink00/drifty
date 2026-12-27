@@ -475,10 +475,10 @@ describe("sidebar motion styles", () => {
     const styles = readStyles();
     const root = cssBlock(styles, ":root:has(.app-shell--sidebar-only)");
 
-    expect(root).toContain("--window-control-center-y: 17px;");
+    expect(root).toContain("--window-control-center-y: calc(17px / var(--ui-zoom, 1));");
     expect(root).toContain("--window-control-size: 24px;");
     expect(root).toContain("--sidebar-collapsed-width: 5rem;");
-    expect(root).toContain("--window-title-update-left: 80px;");
+    expect(root).toContain("--window-title-update-left: calc(80px / var(--ui-zoom, 1));");
     expect(root).toContain("--window-sidebar-toggle-expanded-left: calc(var(--sidebar-expanded-width) - 6px - var(--window-control-size));");
     expect(cssBlock(styles, ".app-shell--sidebar-only:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle--chrome"))
       .toContain("--window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-toggle-x));");

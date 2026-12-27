@@ -487,20 +487,20 @@ describe("DevSettingsSection", () => {
     expect(screen.queryByRole("heading", { name: /^Debug logs$/ })).toBeNull();
   });
 
-  it("offers a separate, default-off switch for the macOS sidebar-only layout", () => {
-    const onSidebarOnlyLayoutBetaChange = vi.fn();
+  it("offers a separate, default-off switch that brings the macOS top bar back", () => {
+    const onMacTopBarChange = vi.fn();
     const onAiNoticeBetaChange = vi.fn();
-    renderProductionDevSettings({ activeSubsection: "flags", onSidebarOnlyLayoutBetaChange, onAiNoticeBetaChange });
+    renderProductionDevSettings({ activeSubsection: "flags", onMacTopBarChange, onAiNoticeBetaChange });
 
-    const layoutSwitch = screen.getByRole("switch", { name: "Toggle sidebar-only window beta" });
+    const layoutSwitch = screen.getByRole("switch", { name: "Toggle top bar" });
     expect(layoutSwitch.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(layoutSwitch);
-    expect(onSidebarOnlyLayoutBetaChange).toHaveBeenCalledWith(true);
+    expect(onMacTopBarChange).toHaveBeenCalledWith(true);
     expect(onAiNoticeBetaChange).not.toHaveBeenCalled();
 
     cleanup();
     renderProductionDevSettings({ activeSubsection: "flags", hostPlatform: "windows" });
-    expect(screen.queryByRole("switch", { name: "Toggle sidebar-only window beta" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Toggle top bar" })).toBeNull();
   });
 
   it("offers the corner AI notice beta on macOS only when the app passes its handler", () => {
