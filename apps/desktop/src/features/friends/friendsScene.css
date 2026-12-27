@@ -1,0 +1,68 @@
+/* Friends tab structures under review (FriendsScene.tsx). */
+
+/* ---------- Tower: a cat on a post as tall as the person's focus ---------- */
+.frs-tower { --cat: 6.5rem; --head: 11.25rem; min-width: 0; overflow-x: auto; }
+.frs-tower.is-pair { --cat: 8rem; --head: 12.75rem; }
+.frs-tower.is-crowd { --cat: 4.5rem; --head: 7.5rem; }
+.frs-tower ol { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(8.5rem, 12.5rem); justify-content: safe center; gap: 0; height: clamp(24rem, calc(100dvh - 10.5rem), 42rem); margin: 0; padding: 0; list-style: none; }
+.frs-tower.is-pair ol { grid-auto-columns: minmax(12rem, 15rem); }
+.frs-tower.is-crowd ol { grid-auto-columns: minmax(5rem, 7.5rem); }
+.frs-post { display: grid; grid-template-rows: minmax(0, 1fr) 4.5rem; min-width: 0; }
+.frs-post__plot { padding: 0 6px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; min-height: 0; border-bottom: 1px solid var(--line-strong); }
+.frs-cat { display: block; flex: none; width: var(--cat); height: auto; margin-bottom: -2px; }
+.frs-post__bar { flex: none; width: calc(var(--cat) * 0.92); height: calc(var(--h) * (100% - var(--head))); border-radius: var(--radius-md) var(--radius-md) 0 0; background: color-mix(in srgb, var(--text) 8%, var(--surface)); transition: height 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+.frs-post.is-self .frs-post__bar { background: color-mix(in srgb, var(--accent) 34%, var(--surface)); }
+
+.frs-label { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: center; gap: 1px; min-width: 0; padding-top: 10px; text-align: center; }
+.frs-label > strong { font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.frs-label > strong.is-stale { color: var(--text-soft); font-weight: 500; }
+.frs-label__name { display: flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%; color: var(--text-muted); font-size: var(--text-sm); }
+.frs-label__name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frs-label small { display: inline-flex; flex: none; align-items: center; gap: 1px; color: var(--text-soft); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.frs-label small svg { width: 12px; height: 12px; }
+.frs-label .fr-row__menu { position: absolute; top: 8px; right: 0; opacity: 0; transition: opacity var(--transition-fast); }
+.frs-label .fr-menu { top: auto; bottom: calc(100% + 4px); text-align: left; }
+li:hover > .frs-label .fr-row__menu,
+.frs-label .fr-row__menu:focus-within { opacity: 1; }
+.is-crowd .frs-label > strong { font-size: var(--text-sm); }
+.is-crowd .frs-label__name { font-size: var(--text-xs); }
+
+.frs-bubble { display: grid; flex: none; justify-items: center; gap: 5px; max-width: 100%; margin-bottom: 8px; }
+.frs-bubble__text { max-width: 100%; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.3; text-align: center; }
+.is-crowd .frs-bubble__text { display: none; }
+.frs-bubble .fr-kudos { justify-content: center; }
+.frs-tower .fr-kudo { height: 1.5rem; padding: 0 7px; }
+.is-crowd .fr-kudos .fr-kudo:nth-child(n + 2) { display: none; }
+.frs-tower .fr-kudo.is-on { border-color: var(--line-strong); background: color-mix(in srgb, var(--bg-2) 70%, var(--surface)); color: var(--text); }
+.frs-tower .fr-react__picker { top: auto; right: auto; bottom: calc(100% + 4px); left: 50%; transform: translate(-50%, 4px); }
+.frs-tower .fr-react:hover .fr-react__picker,
+.frs-tower .fr-react:focus-within .fr-react__picker { transform: translate(-50%, 0); }
+
+.frs-guest { display: grid; justify-items: center; gap: 6px; margin-bottom: 12px; text-align: center; }
+.frs-guest p { margin: 0; font-size: var(--text-sm); font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.frs-guest small { color: var(--text-soft); font-size: var(--text-xs); line-height: 1.4; }
+.frs-guest > span { display: flex; gap: 6px; margin-top: 2px; }
+.is-crowd .frs-post--guest { width: 9rem; }
+
+.frs-post--open .frs-post__bar { border: 1px dashed var(--line-strong); border-bottom: 0; background: transparent; }
+.frs-open { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding-top: 12px; }
+
+/* ---------- Moments: news is the page ---------- */
+.frs-moments { display: grid; gap: var(--space-5); min-width: 0; }
+.frs-strip { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-5); margin: 0; padding: 4px 0 0; list-style: none; }
+.frs-strip li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: 7rem; }
+.frs-strip .frs-label { width: 100%; padding-top: 8px; }
+.frs-strip .frs-label > strong { font-size: var(--text-sm); }
+.frs-strip .frs-label .fr-row__menu { top: -52px; right: -4px; }
+.frs-strip .fr-menu { top: calc(100% + 4px); bottom: auto; }
+.frs-quiet { margin: 0; color: var(--text-soft); font-size: var(--text-sm); }
+.frs-feed { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.frs-feed li { display: grid; grid-template-rows: auto 1fr auto; gap: 6px; min-width: 0; min-height: 9.5rem; padding: 18px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: var(--radius-md); background: var(--surface); }
+.frs-feed strong { font-size: 2rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.frs-feed p { margin: 0; color: var(--text-muted); font-size: var(--text-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.frs-feed footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.frs-feed footer small { color: var(--text-soft); font-size: var(--text-xs); }
+
+@media (prefers-reduced-motion: reduce) {
+  .frs-post__bar { transition: none; }
+}

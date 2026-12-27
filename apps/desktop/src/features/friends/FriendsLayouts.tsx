@@ -21,7 +21,7 @@ import "./friendsLayouts.css";
  */
 
 export type FriendsLayoutProps = {
-  readonly layout: Exclude<FriendsLayout, "current">;
+  readonly layout: Extract<FriendsLayout, "desk">;
   readonly flow: FriendsAddFlow;
   readonly windowEndDay: string;
   readonly standings: readonly FriendStanding[];
