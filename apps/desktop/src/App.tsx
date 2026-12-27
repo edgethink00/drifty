@@ -9232,7 +9232,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const aiNoticeIssue = !aiNoticeMode || onboardingOpen || isDashboardDemoReplayActive
     ? null
     : aiNoticePreview ?? aiConnectionNoticeIssue(effectiveAiConnectionStatus, {
-      disconnectConfirmed: localAiConnectionFingerprint === null || localAiConnectionPersistentFailure,
+      // Cloud failures arrive here only once established; a saved key does not make them unconfirmed.
+      disconnectConfirmed: selectedClassificationRoute === "cloud"
+        || localAiConnectionFingerprint === null
+        || localAiConnectionPersistentFailure,
     });
   const sidebarCtaSlotShown = shouldShowSidebarCtaSlot && !(aiNoticeIssue !== null && sidebarCtaSlot?.kind === "ai");
   const visibleSidebarCtaSlot = isSettingsTab
