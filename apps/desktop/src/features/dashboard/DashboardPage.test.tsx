@@ -152,13 +152,17 @@ describe("Your Day columns", () => {
     pointer("pointerdown", 900);
     pointer("pointermove", 100);
     act(() => { vi.advanceTimersByTime(1000); });
-    expect(heads()).toEqual(["iPhone", "Flow chart", "Activity"]);
+    // On their way the columns are drawn one by one; the page's own places wait for the drop.
+    const left = (name: string) => Number.parseFloat(screen.getByRole("button", { name }).style.left);
+    expect(left("iPhone")).toBeLessThan(left("Flow chart"));
+    expect(left("Flow chart")).toBeLessThan(left("Activity"));
     fireEvent.keyDown(phone, { key: "Escape" });
     pointer("pointermove", 100);
     pointer("pointerup", 100);
     act(() => { vi.advanceTimersByTime(1000); });
     expect(heads()).toEqual(["Flow chart", "Activity", "iPhone"]);
     expect(rows().dataset.columnMoving).toBeUndefined();
+    expect(phone.style.left).toBe("");
     box.mockRestore();
     cleanup();
     renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
