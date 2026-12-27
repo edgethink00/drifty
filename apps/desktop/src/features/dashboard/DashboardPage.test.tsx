@@ -144,6 +144,14 @@ describe("Your Day columns", () => {
     expect(heads()).toEqual(["Flow chart", "iPhone", "Activity"]);
   });
 
+  it("ends a column's face where its rows leave the view", () => {
+    const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(480);
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const faces = [...document.querySelectorAll<HTMLElement>(".your-day-column-shade")];
+    expect(faces.map((face) => face.style.getPropertyValue("--day-view-height"))).toEqual(["480px", "480px", "480px"]);
+    height.mockRestore();
+  });
+
   it("shows a column's grip from anywhere in it", () => {
     const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
     renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });

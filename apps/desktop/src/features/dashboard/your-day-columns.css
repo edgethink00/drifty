@@ -88,12 +88,11 @@
   display: none;
 }
 
-/* A column's face, from its head to the end of the day, while its head is pointed at or held.
+/* A column's face, from its head to where its rows end or leave the view, while its head is pointed at or held.
    It takes half of the gap on each side, as the head's own face does, and lies under the
    cells and cards, whose colours stay as they are. */
 .your-day-column-shade {
   z-index: -1;
-  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
   opacity: 0;
   pointer-events: none;
   transition: opacity 100ms ease-out;
@@ -101,9 +100,12 @@
 
 .your-day-column-shade::before {
   content: "";
-  position: absolute;
-  inset: 0 calc(var(--column-trail) * -1) 0 -6px;
-  border-radius: inherit;
+  position: sticky;
+  top: 0;
+  display: block;
+  height: min(100%, var(--day-view-height, 100%));
+  margin: 0 calc(var(--column-trail) * -1) 0 -6px;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
   background: var(--day-column-tint);
 }
 
@@ -183,7 +185,7 @@
   z-index: 3;
   width: calc(100% * var(--column-size) - var(--column-lead) + 6px + var(--column-trail));
   height: 100%;
-  border-radius: var(--radius-xs) var(--radius-xs) var(--radius-sm) var(--radius-sm);
+  border-radius: var(--radius-sm);
   box-shadow: 0 1px 3px color-mix(in srgb, black 10%, transparent), 0 4px 18px color-mix(in srgb, black 11%, transparent);
   pointer-events: none;
   animation: your-day-column-lift 240ms ease-out;
@@ -192,12 +194,6 @@
 
 :root[data-theme="dark"] .your-day-rows--columns .your-day-column-shadow {
   box-shadow: 0 1px 4px color-mix(in srgb, black 45%, transparent), 0 4px 20px color-mix(in srgb, black 50%, transparent);
-}
-
-/* Rows that go on below the view take the shadow with them. */
-.your-day-rows--columns[data-column-runs-on] .your-day-column-shadow {
-  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
-  clip-path: inset(-32px -32px 0);
 }
 
 .your-day-rows--columns[data-column-dropping] .your-day-column-shadow {
@@ -398,7 +394,7 @@
 .your-day-column-head:enabled:is(:hover, :focus-visible)::before,
 .your-day-column-head[data-moving]::before {
   bottom: -4px;
-  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
 
 /* Shown from anywhere in the column; its face waits for the head itself. */

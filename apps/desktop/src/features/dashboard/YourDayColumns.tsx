@@ -142,7 +142,6 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     rest(current.page, current.painter, placeDayColumns(current.next, current.shown));
     if (!current.id) return;
     delete current.page.dataset.columnDropping;
-    delete current.page.dataset.columnRunsOn;
     // The column now under the resting pointer stays plain until the pointer moves again.
     current.page.dataset.columnDropped = "";
     window.addEventListener("pointermove", () => { delete current.page.dataset.columnDropped; }, { once: true });
@@ -156,7 +155,6 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     const day = page.querySelector(".flow-chart-grid--hours-down")?.getBoundingClientRect();
     if (!band || !view || !day) return;
     shadowRef.current?.style.setProperty("height", `${(Math.min(view.bottom, day.bottom) - band.top).toFixed(2)}px`);
-    page.toggleAttribute("data-column-runs-on", day.bottom > view.bottom + 0.5);
   };
   const paint = (current: Glide, now: number) => {
     const passed = Math.min(Math.max(now - current.time, 0), 50);
@@ -355,8 +353,23 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
 export function YourDayColumnEdges({ preference, shown, onChange, moving }: DayColumnsState & { readonly moving: DayColumnId | null }) {
   const { name } = useColumnCopy();
   const places = placeDayColumns(preference, shown);
+  const bedRef = useRef<HTMLSpanElement>(null);
+  // A face ends where its rows leave the view, so it is given the view's height. Set on the faces
+  // alone: every cell and card would inherit it from the page.
+  useLayoutEffect(() => {
+    const view = bedRef.current?.closest<HTMLElement>(".flow-chart-scroll-area");
+    if (!view) return undefined;
+    const measure = () => {
+      for (const shade of view.querySelectorAll<HTMLElement>(".your-day-column-shade")) shade.style.setProperty("--day-view-height", `${view.clientHeight}px`);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(view);
+    return () => observer.disconnect();
+  }, [shown.join()]);
   return <>
-    <span className="your-day-column-bed" aria-hidden="true" />
+    <span ref={bedRef} className="your-day-column-bed" aria-hidden="true" />
     {[...shown].sort().map((id) => (
       <span key={id} className="your-day-column-shade" style={columnStyle(id)} data-column={id} data-moving={moving === id || undefined} aria-hidden="true" />
     ))}
