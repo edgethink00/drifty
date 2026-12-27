@@ -21,7 +21,7 @@ describe("dayColumnPainter", () => {
     expect([head.style.left, head.style.width]).toEqual(["612px", "388px"]);
     expect([lane.style.left, lane.style.width]).toEqual(["644px", "388px"]);
     expect(row.style.gridTemplateColumns).toBe("32px 0.00px repeat(var(--flow-row-count), minmax(0, 1fr)) 400.00px");
-    expect(head.style.getPropertyValue("--column-trail")).toBe("0px");
+    expect(head.style.getPropertyValue("--column-trail")).toBe("0.00px");
     painter.clear();
     expect([head.style.left, lane.style.left, row.style.gridTemplateColumns]).toEqual(["", "", ""]);
     expect(head.style.getPropertyValue("--column-trail")).toBe("var(--day-activity-trail)");
