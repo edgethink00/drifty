@@ -1,16 +1,18 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { formatLocalizedDuration, localeForDisplayLanguage } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
 import { resolvePetModeCoatShown } from "../pet-mode/petModeData";
 import { Avatar, newsTitle, newsWhen, ReactionControl, ReactionTotals, RowMenu } from "./FriendsShared";
 import { BalloonCat, LongCat, SceneCat, SceneSupport, type SceneLook } from "./FriendsSceneLooks";
+import { SceneThing, THING_LOOKS, ThingDefs, thingTint, waitingThing, type ThingLook } from "./FriendsSceneThings";
 import { EyeOffIcon, FlameIcon } from "./friendsIcons";
 import type { FriendNewsItem, FriendsPeriod, FriendStanding } from "./friendsModel";
 import { isFriendWeekStale } from "./friendsModel";
-import { assignFriendCoats, latestNewsByPerson, towerHeight } from "./friendsSceneModel";
+import { assignFriendCoats, assignThingKinds, latestNewsByPerson, SELF_THING_KIND, towerHeight } from "./friendsSceneModel";
 import type { FriendRequest } from "./friendsService";
 import type { FriendsController } from "./useFriendsController";
 import "./friendsScene.css";
+import "./friendsThings.css";
 
 /**
  * Two new structures for the Friends tab under review (2026-12-27), browser
@@ -103,6 +105,66 @@ export function FriendsTower({ look = "plain", ...props }: FriendsSceneProps & {
   );
 }
 
+const isThingLook = (look: string): look is ThingLook => (THING_LOOKS as readonly string[]).includes(look);
+export { isThingLook };
+
+/** Drawing width and the room kept above the tallest for its top and its news, px. */
+const THING_SIZE = { pair: { width: 132, head: 156 }, few: { width: 108, head: 142 }, crowd: { width: 62, head: 96 } } as const;
+
+/** The same row of people with no cat: a street, a ridge, a windowsill. */
+export function FriendsThings({ look, ...props }: FriendsSceneProps & { readonly look: ThingLook }) {
+  const { t, effectiveLanguage } = useLocalization();
+  const korean = effectiveLanguage === "ko";
+  const list = useRef<HTMLOListElement | null>(null);
+  const [plot, setPlot] = useState(460);
+  useEffect(() => {
+    const element = list.current;
+    if (!element || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => setPlot(element.clientHeight - 72));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const friends = props.standings.filter((entry) => !entry.isSelf);
+  const kinds = assignThingKinds(friends.map((entry) => entry.id));
+  const fresh = latestNewsByPerson(props.news, props.period, props.windowEndDay);
+  const top = Math.max(0, ...props.standings.map((entry) => entry.totalSeconds));
+  const columns = props.standings.length + props.requests.length;
+  const density = columns > 7 ? "crowd" : columns > 3 ? "few" : "pair";
+  const { width, head } = THING_SIZE[density];
+  const room = Math.max(120, plot - head);
+  const guests = props.requests.map((request) => <GuestPost key={request.id} request={request} onRespond={props.onRespond(request)} figure={waitingThing(look, width, room)} />);
+  return (
+    <section className={"frs-tower frt-scene is-" + density + " look-" + look} aria-label={t(props.period === "day" ? "friends.listTitleDay" : "friends.listTitle")}>
+      <ThingDefs />
+      <ol ref={list}>
+        {density === "crowd" ? guests : null}
+        {props.standings.map((entry) => {
+          const kind = entry.isSelf ? SELF_THING_KIND : kinds.get(entry.id) ?? 0;
+          return (
+            <li key={entry.id + props.period} className={"frs-post" + (entry.isSelf ? " is-self" : "")}>
+              <div className="frs-post__plot">
+                <NewsBubble item={fresh.get(entry.isSelf ? "self" : entry.id)} korean={korean} onReact={props.onReact} />
+                <SceneThing look={look} seconds={entry.totalSeconds} topSeconds={top} share={towerHeight(entry.totalSeconds, top)} room={room} width={width} kind={kind} tint={thingTint(look, kind, entry.isSelf)} />
+              </div>
+              <PersonLabel entry={entry} onHide={() => props.onHide(entry)} onMute={() => props.onMute(entry)} onRemove={() => props.onRemove(entry)} />
+            </li>
+          );
+        })}
+        {density === "crowd" ? null : guests}
+        {friends.length === 0 ? (
+          <li className="frs-post frs-post--open">
+            <div className="frs-post__plot frt-ghost"><SceneThing look={look} seconds={Math.max(top, 3600) * 0.7} topSeconds={Math.max(top, 3600)} share={0.7} room={room} width={width} kind={3} tint="#888" /></div>
+            <div className="frs-open">
+              <button type="button" className="app-btn app-btn--primary" onClick={props.onInvite}>{t("friends.invite.row")}</button>
+              <button type="button" className="app-btn app-btn--secondary" onClick={props.onAdd}>{t("friends.invite.addById")}</button>
+            </div>
+          </li>
+        ) : null}
+      </ol>
+    </section>
+  );
+}
+
 function NewsBubble({ item, korean, onReact }: { readonly item: FriendNewsItem | undefined; readonly korean: boolean; readonly onReact: FriendsController["react"] }) {
   const { t } = useLocalization();
   if (!item || (item.isMine && item.reactions.length === 0)) return null;
@@ -171,7 +233,7 @@ function PersonLabel({ entry, onHide, onMute, onRemove }: {
 }
 
 /** Someone asking to be friends waits on the floor beside the posts. */
-function GuestPost({ request, onRespond }: { readonly request: FriendRequest; readonly onRespond: (accept: boolean) => Promise<boolean> }) {
+function GuestPost({ request, onRespond, figure }: { readonly request: FriendRequest; readonly onRespond: (accept: boolean) => Promise<boolean>; readonly figure?: ReactNode }) {
   const { t } = useLocalization();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -194,7 +256,7 @@ function GuestPost({ request, onRespond }: { readonly request: FriendRequest; re
             <button type="button" className="app-btn app-btn--secondary app-btn--compact" disabled={busy} onClick={() => void run(false)}>{t("friends.request.decline")}</button>
           </span>
         </div>
-        <SceneCat coat="fog" />
+        {figure ?? <SceneCat coat="fog" />}
       </div>
       <div className="frs-label"><span className="frs-label__name"><span title={request.displayName}>{request.displayName}</span></span>{request.handle ? <small className="frs-label__id">@{request.handle}</small> : null}</div>
     </li>

@@ -67,3 +67,31 @@ export function stretchSitPath(path: string, by: number): string {
     return command + numbers.map((value, index) => (index % 2 === 0 && value > LONG_CUT_X ? Number((value + by).toFixed(2)) : value)).join(" ");
   });
 }
+
+/** Colours a thing scene has for friends, and the five shapes they come in. */
+const THING_KINDS = 10;
+const THING_SHAPES = 5;
+/** The viewer's own shape, so no friend's house looks like it until shapes run out. */
+export const SELF_THING_KIND = 1;
+
+/**
+ * A colour and shape for each friend, by the friendship rather than the list
+ * order. Shapes repeat only once all are used, colours only past ten friends.
+ */
+export function assignThingKinds(ids: readonly string[]): ReadonlyMap<string, number> {
+  const kinds = new Map<string, number>();
+  const shapes = new Set([SELF_THING_KIND]);
+  const taken = new Set<number>();
+  for (const id of [...ids].sort()) {
+    if (shapes.size === THING_SHAPES) shapes.clear();
+    if (taken.size === THING_KINDS) taken.clear();
+    let start = 0;
+    for (const letter of id) start = (start * 31 + (letter.codePointAt(0) ?? 0)) % 9973;
+    const order = Array.from({ length: THING_KINDS }, (_, step) => (start + step) % THING_KINDS);
+    const kind = order.find((slot) => !taken.has(slot) && !shapes.has(slot % THING_SHAPES)) ?? order.find((slot) => !taken.has(slot)) ?? order[0];
+    kinds.set(id, kind);
+    taken.add(kind);
+    shapes.add(kind % THING_SHAPES);
+  }
+  return kinds;
+}

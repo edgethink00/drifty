@@ -15,7 +15,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { MutualLine, PendingLinkCard, sourceLine } from "./FriendsAddFlowParts";
 import { FriendsLayoutBody, RequestStrip } from "./FriendsLayouts";
 import { Avatar, formatSignedDuration, gapText, newsDetail, newsTitle, newsWhen, pendingRowLabel, ReactionControl, ReactionTotals, RowMenu, StandardLine } from "./FriendsShared";
-import { FriendsLong, FriendsMoments, FriendsTower } from "./FriendsScene";
+import { FriendsLong, FriendsMoments, FriendsThings, FriendsTower, isThingLook } from "./FriendsScene";
 import type { FriendsAddFlow, FriendsLayout } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
 import {
@@ -136,6 +136,7 @@ export function FriendsPage(props: FriendsPageProps) {
   const selfStanding = standings.find((entry) => entry.isSelf) ?? null;
   const ready = controller.status === "ready";
   const towerLook = layout === "tower" ? "plain" : layout === "cattower" || layout === "city" || layout === "books" || layout === "balloon" ? layout : null;
+  const thingLook = isThingLook(layout) ? layout : null;
   const Scene = towerLook ? FriendsTower : layout === "long" ? FriendsLong : layout === "moments" ? FriendsMoments : null;
   const hasFriends = friendIds.length > 0;
   const incoming = controller.requests.filter((request) => request.direction === "incoming");
@@ -173,6 +174,21 @@ export function FriendsPage(props: FriendsPageProps) {
       detail: t("friends.sent.detail", { target: outcome.target }),
       icon: "mail",
     });
+  };
+
+  const sceneProps = {
+    period,
+    windowEndDay,
+    standings,
+    news: controller.news,
+    requests: incoming,
+    onRespond: respond,
+    onReact: controller.react,
+    onInvite: () => setDialog("invite"),
+    onAdd: () => setDialog("add"),
+    onHide: (entry: FriendStanding) => void changePreference(entry, "hide"),
+    onMute: (entry: FriendStanding) => void changePreference(entry, "mute"),
+    onRemove: setRemoveTarget,
   };
 
   return (
@@ -222,7 +238,7 @@ export function FriendsPage(props: FriendsPageProps) {
         />
       ) : null}
 
-      {ready && !towerLook ? incoming.map((request) => (layout === "current"
+      {ready && !towerLook && !thingLook ? incoming.map((request) => (layout === "current"
         ? <RequestCard key={request.id} request={request} flow={flow} onRespond={respond(request)} />
         : <RequestStrip key={request.id} request={request} onRespond={respond(request)} />)) : null}
 
@@ -249,23 +265,8 @@ export function FriendsPage(props: FriendsPageProps) {
 
       <StatusBody status={controller.status} onRetry={controller.reload} onSignIn={props.onSignIn} />
 
-      {ready && Scene && selfStanding ? (
-        <Scene
-          {...(towerLook ? { look: towerLook } : null)}
-          period={period}
-          windowEndDay={windowEndDay}
-          standings={standings}
-          news={controller.news}
-          requests={incoming}
-          onRespond={respond}
-          onReact={controller.react}
-          onInvite={() => setDialog("invite")}
-          onAdd={() => setDialog("add")}
-          onHide={(entry) => void changePreference(entry, "hide")}
-          onMute={(entry) => void changePreference(entry, "mute")}
-          onRemove={setRemoveTarget}
-        />
-      ) : null}
+      {ready && selfStanding && thingLook ? <FriendsThings look={thingLook} {...sceneProps} /> : null}
+      {ready && selfStanding && Scene ? <Scene {...(towerLook ? { look: towerLook } : null)} {...sceneProps} /> : null}
 
       {ready && layout === "desk" && selfStanding ? (
         <FriendsLayoutBody

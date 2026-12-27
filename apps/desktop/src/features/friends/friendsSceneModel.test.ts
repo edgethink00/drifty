@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FriendNewsItem } from "./friendsModel";
-import { assignFriendCoats, FRIEND_COATS, latestNewsByPerson, towerHeight, sceneUnits, stretchSitPath } from "./friendsSceneModel";
+import { assignFriendCoats, FRIEND_COATS, latestNewsByPerson, towerHeight, sceneUnits, stretchSitPath, assignThingKinds, SELF_THING_KIND } from "./friendsSceneModel";
 
 const news = (over: Partial<FriendNewsItem>): FriendNewsItem => ({
   id: "n", kind: "focus_run", friendId: "a", isMine: false, eventDate: "2026-12-27", updatedAt: "2026-12-27T01:00:00Z", value: 90, reactions: [], ...over,
@@ -50,5 +50,19 @@ describe("sceneUnits", () => {
 describe("stretchSitPath", () => {
   it("moves only what is ahead of the back", () => {
     expect(stretchSitPath("M20 10C30 11 70 12 80 13Z", 100)).toBe("M20 10C30 11 170 12 180 13Z");
+  });
+});
+
+describe("assignThingKinds", () => {
+  it("gives the first friends shapes of their own, whatever the order", () => {
+    const kinds = assignThingKinds(["a", "b", "c", "d"]);
+    const shapes = [...kinds.values()].map((kind) => kind % 5);
+    expect(new Set([...shapes, SELF_THING_KIND]).size).toBe(5);
+    expect(assignThingKinds(["d", "b", "a", "c"])).toEqual(kinds);
+  });
+
+  it("keeps ten friends in ten colours", () => {
+    const ids = Array.from({ length: 10 }, (_, index) => "friend-" + index);
+    expect(new Set(assignThingKinds(ids).values()).size).toBe(10);
   });
 });
