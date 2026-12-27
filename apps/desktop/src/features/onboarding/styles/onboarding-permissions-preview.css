@@ -42,12 +42,13 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 46px;
-  padding: 0 2px;
+  min-height: 46px;
+  padding: 4px 2px;
 }
 
 .onb-ax-preview__nav {
   display: inline-flex;
+  flex: none;
   align-items: center;
   height: 26px;
   padding: 0 4px;
@@ -74,10 +75,23 @@
 }
 
 .onb-ax-preview__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--dc-onb-text);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0;
+}
+
+.onb-ax-preview[data-picker="true"][data-granted="false"] .onb-ax-preview__footer span:first-child {
+  color: var(--dc-onb-text);
+  font-weight: 700;
+}
+
+.onb-ax-preview__scope {
+  display: block;
+  font-weight: 400;
+  color: var(--dc-onb-muted);
 }
 
 .onb-ax-preview__list {

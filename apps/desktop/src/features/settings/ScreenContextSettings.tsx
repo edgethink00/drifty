@@ -6,6 +6,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { localeForDisplayLanguage } from "../../lib/formatting";
 import { ScreenContextClient } from "../screen-context/screenContextClient";
 import { openSystemSettingsPane } from "../../lib/api/systemSettingsClient";
+import { useAccessibilityPane } from "../../lib/api/accessibilityPaneName";
 import { decodeSampleAccepted, decodeScreenDeletion } from "../screen-context/screenContextWire";
 import { EMPTY_SCREEN_PREFERENCES as EMPTY, isMacScreenRecording, replayAppNames, requestScreenRecordingPermission, screenRecordingPhase, screenRecordingPristine,
   useScreenRecording, withScreenRecordingDefaults } from "../screen-context/useScreenRecording";
@@ -55,6 +56,7 @@ export function ScreenRecordingPermissionRow({ client, accessibilityGranted = nu
   const locale = localeForDisplayLanguage(effectiveLanguage);
   const { current, busy, error, setError, run, configure } = useScreenRecording(client);
   const [denied, setDenied] = useState(false);
+  const picker = useAccessibilityPane() === "protectionOverride";
   const [sampleNote, setSampleNote] = useState<string | null>(null);
   const phase = screenRecordingPhase(current);
   const preferences = current?.preferences ?? EMPTY;
@@ -81,7 +83,7 @@ export function ScreenRecordingPermissionRow({ client, accessibilityGranted = nu
     : phase === "paused" ? t(mac ? "screenRecording.status.recovering" : "screenRecording.status.pausedBody")
     : phase === "storage" ? t("screenRecording.status.storageBody")
     : phase === "stopped" ? t(mac ? "screenRecording.status.recovering" : "screenRecording.status.stoppedBody")
-    : (phase === "permission" || (phase === "off" && mac)) && denied ? t("screenRecording.setup.permissionDenied")
+    : (phase === "permission" || (phase === "off" && mac)) && denied ? t(picker ? "settings.permissions.screenRecordingPicker" : "screenRecording.setup.permissionDenied")
     : accessibilityBlocked ? t(accessibilityGranted === false
       ? "screenRecording.permission.accessibilityMissing"
       : "screenRecording.permission.accessibilityRecovery")

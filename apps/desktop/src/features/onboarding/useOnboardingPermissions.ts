@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import type { TrackerStatus } from "@drifty/domain";
 import { capturePostHogEvent, toAnalyticsErrorKind } from "../../lib/analytics/posthogClient";
 import type { NotificationPermissionState, OnboardingStep } from "./onboardingFlow";
+import { useAccessibilityLimitedToSelectedApps } from "../../lib/api/accessibilityPaneName";
 
 type UseOnboardingPermissionsOptions = {
   readonly accessibilityGrantedFromApp: boolean;
@@ -36,6 +37,7 @@ export function useOnboardingPermissions({
   const isDesktopRuntime = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   const trackerUnavailable = trackerStatus?.trackerMode === "unavailable";
   const accessibilityGranted = accessibilityGrantedFromApp || Boolean(trackerStatus?.accessibilityGranted);
+  const limitedToSelectedApps = useAccessibilityLimitedToSelectedApps();
   const accessibilityReady = !accessibilityRequired
     || accessibilityGranted
     || (!isDesktopRuntime && trackerUnavailable);
@@ -97,7 +99,7 @@ export function useOnboardingPermissions({
       }
     }
     void checkAccessibilityStatus();
-    if (accessibilityReady) {
+    if (accessibilityReady && !limitedToSelectedApps) {
       return () => {
         cancelled = true;
       };
@@ -114,7 +116,7 @@ export function useOnboardingPermissions({
       window.clearInterval(intervalId);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [accessibilityReady, accessibilityRequired, isDesktopRuntime, step]);
+  }, [accessibilityReady, accessibilityRequired, isDesktopRuntime, limitedToSelectedApps, step]);
 
   async function handleRequestAccessibilityClick() {
     setSetupError(null);

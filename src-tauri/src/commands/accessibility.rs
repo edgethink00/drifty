@@ -7,9 +7,11 @@ pub struct AccessibilityPermissionStatus {
     pub granted: bool,
     pub required: bool,
     pub platform: &'static str,
-    /// macOS 27 renamed the Accessibility privacy page to "Device Control and
-    /// Data Access"; the renderer names the page the way System Settings does.
+    /// Use both components to match the privacy page and setup on the running OS.
     pub macos_major_version: Option<u32>,
+    pub macos_minor_version: Option<u32>,
+    /// None means the system exposes no live all-apps check. It is not a denial.
+    pub limited_to_selected_apps: Option<bool>,
 }
 
 #[tauri::command]
@@ -30,25 +32,66 @@ pub async fn accessibility_request_access(
 
 #[cfg(target_os = "macos")]
 fn accessibility_status() -> AccessibilityPermissionStatus {
+    let (macos_major_version, macos_minor_version) = macos_version();
+    let granted = accessibility_trusted(false);
     AccessibilityPermissionStatus {
-        granted: accessibility_trusted(false),
+        granted,
         required: true,
         platform: "macos",
-        macos_major_version: macos_major_version(),
+        macos_major_version,
+        macos_minor_version,
+        limited_to_selected_apps: if granted && uses_protection_override() {
+            trusted_for_all_apps().map(|trusted| !trusted)
+        } else {
+            None
+        },
     }
 }
 
 #[cfg(target_os = "macos")]
-fn macos_major_version() -> Option<u32> {
+fn macos_version() -> (Option<u32>, Option<u32>) {
     use objc2_foundation::NSProcessInfo;
 
-    u32::try_from(
-        NSProcessInfo::processInfo()
-            .operatingSystemVersion()
-            .majorVersion,
+    let version = NSProcessInfo::processInfo().operatingSystemVersion();
+    (
+        u32::try_from(version.majorVersion)
+            .ok()
+            .filter(|major| *major > 0),
+        u32::try_from(version.minorVersion).ok(),
     )
-    .ok()
-    .filter(|major| *major > 0)
+}
+
+#[cfg(target_os = "macos")]
+fn uses_protection_override() -> bool {
+    let (major, minor) = macos_version();
+    matches!((major, minor), (Some(27), Some(3..)) | (Some(28..), _))
+}
+
+#[cfg(target_os = "macos")]
+fn trusted_for_all_apps() -> Option<bool> {
+    use core_foundation::{
+        base::TCFType,
+        dictionary::CFDictionary,
+        string::{CFString, CFStringRef},
+    };
+
+    // The public constants first ship in 27.3, after our minimum build SDK.
+    // Unlike event-posting preflight, this checks the current AX grant scope.
+    fn system_string(symbol: &std::ffi::CStr) -> Option<CFString> {
+        // These symbols name exported, process-lifetime CFStringRef variables.
+        let address =
+            unsafe { libc::dlsym(libc::RTLD_DEFAULT, symbol.as_ptr()) }.cast::<CFStringRef>();
+        if address.is_null() {
+            return None;
+        }
+        let value = unsafe { *address };
+        (!value.is_null()).then(|| unsafe { CFString::wrap_under_get_rule(value) })
+    }
+
+    let target = system_string(c"kAXTrustedCheckOptionTargetBundleIdentifier")?;
+    let all_apps = system_string(c"kAXTrustedCheckTargetAllApplications")?;
+    let options = CFDictionary::from_CFType_pairs(&[(target.as_CFType(), all_apps.as_CFType())]);
+    Some(check_ax_options(&options))
 }
 
 #[cfg(target_os = "windows")]
@@ -61,6 +104,8 @@ fn accessibility_status() -> AccessibilityPermissionStatus {
         required: false,
         platform: "windows",
         macos_major_version: None,
+        macos_minor_version: None,
+        limited_to_selected_apps: None,
     }
 }
 
@@ -71,6 +116,8 @@ fn accessibility_status() -> AccessibilityPermissionStatus {
         required: false,
         platform: "other",
         macos_major_version: None,
+        macos_minor_version: None,
+        limited_to_selected_apps: None,
     }
 }
 
@@ -82,12 +129,13 @@ fn request_accessibility_access(app: &AppHandle) -> Result<AccessibilityPermissi
     if super::permission_guide::open(
         app,
         super::permission_guide::GuidePane::Accessibility,
-        Some(accessibility_trusted_now as fn() -> bool),
+        Some(accessibility_guide_completed as fn() -> bool),
     ) {
         return Ok(accessibility_status());
     }
-    let granted = accessibility_trusted(true);
-    if !granted {
+    // 27.3's picker does not use the legacy Accessibility prompt. In the
+    // no-helper path, the user can still add Drifty through System Settings.
+    if uses_protection_override() || !accessibility_trusted(true) {
         open_accessibility_settings()?;
     }
     Ok(accessibility_status())
@@ -98,21 +146,22 @@ fn request_accessibility_access(_app: &AppHandle) -> Result<AccessibilityPermiss
     Ok(accessibility_status())
 }
 
-/// A read-only trust check: never prompts.
-#[cfg(target_os = "macos")]
-pub(crate) fn accessibility_trusted_now() -> bool {
-    accessibility_trusted(false)
+/// Keep the helper open while a known limited grant is being upgraded.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn accessibility_guide_completed() -> bool {
+    false
 }
 
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn accessibility_trusted_now() -> bool {
-    false
+#[cfg(target_os = "macos")]
+pub(crate) fn accessibility_guide_completed() -> bool {
+    let status = accessibility_status();
+    status.granted && status.limited_to_selected_apps != Some(true)
 }
 
 #[cfg(target_os = "macos")]
 fn accessibility_trusted(prompt: bool) -> bool {
     use core_foundation::{
-        base::{Boolean, TCFType},
+        base::TCFType,
         boolean::CFBoolean,
         dictionary::CFDictionary,
         string::{CFString, CFStringRef},
@@ -121,9 +170,6 @@ fn accessibility_trusted(prompt: bool) -> bool {
     #[link(name = "ApplicationServices", kind = "framework")]
     extern "C" {
         static kAXTrustedCheckOptionPrompt: CFStringRef;
-        fn AXIsProcessTrustedWithOptions(
-            options: core_foundation::dictionary::CFDictionaryRef,
-        ) -> Boolean;
     }
 
     let prompt_key = unsafe { CFString::wrap_under_get_rule(kAXTrustedCheckOptionPrompt) };
@@ -134,6 +180,24 @@ fn accessibility_trusted(prompt: bool) -> bool {
     };
     let options =
         CFDictionary::from_CFType_pairs(&[(prompt_key.as_CFType(), prompt_value.as_CFType())]);
+    check_ax_options(&options)
+}
+
+#[cfg(target_os = "macos")]
+fn check_ax_options(
+    options: &core_foundation::dictionary::CFDictionary<
+        core_foundation::base::CFType,
+        core_foundation::base::CFType,
+    >,
+) -> bool {
+    use core_foundation::{
+        base::{Boolean, TCFType},
+        dictionary::CFDictionaryRef,
+    };
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        fn AXIsProcessTrustedWithOptions(options: CFDictionaryRef) -> Boolean;
+    }
     unsafe { AXIsProcessTrustedWithOptions(options.as_concrete_TypeRef()) != 0 }
 }
 
@@ -169,6 +233,8 @@ mod tests {
                 required: false,
                 platform: "windows",
                 macos_major_version: None,
+                macos_minor_version: None,
+                limited_to_selected_apps: None,
             }
         );
     }

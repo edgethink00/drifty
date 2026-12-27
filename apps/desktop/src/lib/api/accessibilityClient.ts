@@ -7,6 +7,8 @@ export interface AccessibilityPermissionStatus {
   platform: HostPlatform;
   /** The running macOS major version; null elsewhere or from older native builds. */
   macosMajorVersion?: number | null;
+  macosMinorVersion?: number | null;
+  limitedToSelectedApps?: boolean;
 }
 
 export type HostPlatform = "macos" | "windows" | "other";
@@ -43,6 +45,9 @@ function normalizeStatus(status: Record<string, unknown> | null): AccessibilityP
     macosMajorVersion: typeof status?.macosMajorVersion === "number" && Number.isInteger(status.macosMajorVersion)
       ? status.macosMajorVersion
       : null,
+    ...(typeof status?.macosMinorVersion === "number" && Number.isInteger(status.macosMinorVersion)
+      ? { macosMinorVersion: status.macosMinorVersion } : {}),
+    ...(status?.granted === true && status.limitedToSelectedApps === true ? { limitedToSelectedApps: true } : {}),
   };
 }
 
@@ -50,7 +55,7 @@ async function invokeAccessibilityStatus(command: string): Promise<Accessibility
   if (!isTauriRuntime()) return { granted: false, required: true, platform: "macos" };
   const status = await invoke<Record<string, unknown>>(command);
   const normalized = normalizeStatus(status);
-  rememberMacosMajorVersion(normalized.macosMajorVersion);
+  rememberMacosMajorVersion(normalized.macosMajorVersion, normalized.macosMinorVersion, normalized.limitedToSelectedApps);
   return normalized;
 }
 

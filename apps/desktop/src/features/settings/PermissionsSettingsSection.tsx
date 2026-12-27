@@ -4,7 +4,7 @@ import { ActionLabel } from "../../components/ActionLabel";
 import { useLocalization } from "../localization/LocalizationContext";
 import { useSafariHistoryPermission } from "../onboarding/useSafariHistoryPermission";
 import type { HostPlatform } from "../../lib/api/accessibilityClient";
-import { useAccessibilityPaneIsDeviceControl } from "../../lib/api/accessibilityPaneName";
+import { accessibilityPaneTitleKey, useAccessibilityLimitedToSelectedApps, useAccessibilityPane } from "../../lib/api/accessibilityPaneName";
 import {
   openFullDiskAccessSettingsPane,
   openSystemSettingsPane,
@@ -75,9 +75,11 @@ export function PermissionsSettingsSection({
   showScreenDiagnostics = false,
 }: PermissionsSettingsSectionProps) {
   const { t } = useLocalization();
-  // macOS 27 names the page "Device Control and Data Access"; say what System Settings says.
-  const deviceControl = useAccessibilityPaneIsDeviceControl();
-  const allowAccessibilityKey = deviceControl ? "settings.permissions.allowDeviceControl" : "settings.permissions.allowAccessibility";
+  const pane = useAccessibilityPane();
+  const limitedToSelectedApps = useAccessibilityLimitedToSelectedApps();
+  const limited = accessibilityGranted && limitedToSelectedApps;
+  const allowAccessibilityKey = pane === "deviceControl" ? "settings.permissions.allowDeviceControl"
+    : pane === "protectionOverride" ? "settings.permissions.openSystemSettings" : "settings.permissions.allowAccessibility";
   const desktopRuntime = isDesktopRuntime();
   const safariHistory = useSafariHistoryPermission("permissions", { context: "settings" });
   const onCheckAccessibilityRef = useRef(onCheckAccessibility);
@@ -166,7 +168,9 @@ export function PermissionsSettingsSection({
   function accessibilityControl() {
     if (!desktopRuntime) return <PermissionStatus label={t("settings.permissions.macAppOnly")} tone="unavailable" />;
     if (accessibilityChecking) return <PermissionStatus label={t("settings.permissions.checking")} tone="neutral" />;
-    if (accessibilityGranted && !accessibilityError) return <PermissionStatus label={t("common.enabled")} tone="success" />;
+    if (accessibilityGranted && !accessibilityError) return limited
+      ? <PermissionStatus label={t("settings.permissions.selectedAppsOnly")} tone="neutral" />
+      : <PermissionStatus label={t("common.enabled")} tone="success" />;
     return (
       <PermissionControl>
         <button
@@ -233,14 +237,15 @@ export function PermissionsSettingsSection({
         <div data-setting-id="settings.permissions.accessibility" className="settings-row settings-row--group-start settings-permission-row">
           <div>
             <div className="settings-permission-title-line">
-              <div className="lbl">{t(deviceControl ? "settings.permissions.deviceControl" : "settings.permissions.accessibility")}</div>
+              <div className="lbl">{t(accessibilityPaneTitleKey[pane])}</div>
               <span className="ui-badge ui-badge--warn settings-permission-requirement">{t("common.required")}</span>
             </div>
             <div className="desc">
-              {t("settings.permissions.accessibilityDescription")}
+              {t(limited ? "settings.permissions.selectedAppsRecovery" : "settings.permissions.accessibilityDescription")}
               {accessibilitySettled ? (
-                <> <OsSettingsLink label={openSettingsLabel} onOpen={() => void openOsSettings("accessibility")} /></>
+                <> <OsSettingsLink label={openSettingsLabel} onOpen={() => limited ? void requestAccessibility() : void openOsSettings("accessibility")} /></>
               ) : null}
+              {pane === "protectionOverride" && !accessibilityGranted ? <> {t("settings.permissions.protectionOverrideSteps")}</> : null}
             </div>
             {accessibilityError ? (
               <div className="settings-permission-error" role="alert">{t("settings.permissions.checkFailed")}</div>

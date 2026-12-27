@@ -112,6 +112,18 @@ describe("PermissionsSettingsSection", () => {
     expect(screen.queryByText("Accessibility")).toBeNull();
   });
 
+  it("distinguishes selected apps on macOS 27.3 and opens the recovery guide", async () => {
+    rememberMacosMajorVersion(27, 3, true);
+    const onRequestAccessibility = vi.fn().mockResolvedValue(true);
+    render(<PermissionsSettingsSection accessibilityGranted accessibilityRequired
+      onCheckAccessibility={vi.fn().mockResolvedValue(true)} onRequestAccessibility={onRequestAccessibility} />);
+    const row = screen.getByText("System & App Protection Override").closest<HTMLElement>(".settings-permission-row")!;
+    expect(await within(row).findByText("Selected apps only")).toBeTruthy();
+    expect(within(row).queryByText("Enabled")).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: /^Open System Settings$/ }));
+    await waitFor(() => expect(onRequestAccessibility).toHaveBeenCalledOnce());
+  });
+
   it("requests Accessibility and shows no notification status when macOS cannot report one", async () => {
     const onCheckAccessibility = vi.fn().mockResolvedValue(false);
     const onRequestAccessibility = vi.fn().mockResolvedValue(false);
