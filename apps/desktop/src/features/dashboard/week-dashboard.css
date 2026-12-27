@@ -1768,6 +1768,9 @@
 .week-v2-side__content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  /* Cards keep their height and the panel scrolls. Auto rows shrank the
+     Categories card in a short window and its last row ran into the next. */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: var(--block-gap);
   height: 100%;

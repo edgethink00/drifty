@@ -315,7 +315,7 @@ mod tests {
         width: 1920.0,
         height: 1055.0,
     };
-    const MINIMUM: (f64, f64) = (960.0, 680.0);
+    const MINIMUM: (f64, f64) = (1080.0, 680.0);
 
     fn saved(x: f64, y: f64, width: f64, height: f64) -> SavedFrame {
         SavedFrame {
@@ -395,7 +395,7 @@ mod tests {
             Some(Rect {
                 x: 100.0,
                 y: 100.0,
-                width: 960.0,
+                width: 1080.0,
                 height: 680.0
             })
         );

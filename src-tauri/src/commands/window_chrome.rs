@@ -464,7 +464,7 @@ const ONBOARDING_CARD_WIDTH: f64 = 900.0;
 const ONBOARDING_CARD_HEIGHT: f64 = 580.0;
 /// Minimum window size from tauri.conf.json, restored once onboarding exits.
 #[cfg(not(target_os = "windows"))]
-const DEFAULT_MIN_WIDTH: f64 = 960.0;
+const DEFAULT_MIN_WIDTH: f64 = 1080.0;
 #[cfg(not(target_os = "windows"))]
 const DEFAULT_MIN_HEIGHT: f64 = 680.0;
 /// Default sizes on either side of the dashboard's 804px compact boundary.
@@ -481,6 +481,38 @@ const DEFAULT_MAIN_WINDOW_ROOMY_HEIGHT: f64 = 809.0;
 /// diagonal size.
 const DEFAULT_MAIN_WINDOW_ROOMY_HEADROOM: f64 = 160.0;
 
+/// The width floor on a display narrower than the normal minimum, such as a
+/// Mac laptop scaled to 1024 points.
+#[cfg(not(target_os = "windows"))]
+const SMALL_DISPLAY_MIN_WIDTH: f64 = 960.0;
+#[cfg(target_os = "windows")]
+const SMALL_DISPLAY_MIN_WIDTH: f64 = DEFAULT_MIN_WIDTH;
+
+/// The minimum width keeps the calendar's title and legend rows on one line
+/// each with the sidebar and Breakdown open. A narrower display gets its own
+/// width instead, so the window never has to be wider than the screen.
+#[cfg(any(target_os = "macos", test))]
+fn minimum_width_for_work_area(work_area_width: f64) -> f64 {
+    DEFAULT_MIN_WIDTH.min(work_area_width.max(SMALL_DISPLAY_MIN_WIDTH))
+}
+
+#[cfg(target_os = "macos")]
+fn main_window_minimum(window: &tauri::WebviewWindow) -> LogicalSize<f64> {
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    let width = monitor.map_or(DEFAULT_MIN_WIDTH, |monitor| {
+        let area = monitor
+            .work_area()
+            .size
+            .to_logical::<f64>(monitor.scale_factor());
+        minimum_width_for_work_area(area.width)
+    });
+    LogicalSize::new(width, DEFAULT_MIN_HEIGHT)
+}
+
 fn work_area_supports_roomy_default(work_area_width: f64, work_area_height: f64) -> bool {
     work_area_width >= DEFAULT_MAIN_WINDOW_WIDTH + DEFAULT_MAIN_WINDOW_ROOMY_HEADROOM
         && work_area_height >= DEFAULT_MAIN_WINDOW_ROOMY_HEIGHT + DEFAULT_MAIN_WINDOW_ROOMY_HEADROOM
@@ -494,7 +526,7 @@ fn calibrated_main_window_size(work_area_width: f64, work_area_height: f64) -> L
     };
 
     LogicalSize::new(
-        DEFAULT_MAIN_WINDOW_WIDTH.min(work_area_width.max(DEFAULT_MIN_WIDTH)),
+        DEFAULT_MAIN_WINDOW_WIDTH.min(work_area_width.max(SMALL_DISPLAY_MIN_WIDTH)),
         preferred_height.min(work_area_height.max(DEFAULT_MIN_HEIGHT)),
     )
 }
@@ -510,6 +542,9 @@ pub(crate) fn calibrate_main_window_to_work_area(app: &AppHandle) -> Result<(), 
         let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
             return Ok(());
         };
+        window
+            .set_min_size(Some(main_window_minimum(&window)))
+            .map_err(|error| error.to_string())?;
         match crate::main_window_frame::restore(
             app,
             &window,
@@ -785,11 +820,12 @@ pub fn window_set_onboarding_presentation(
 
         #[cfg(not(target_os = "windows"))]
         {
+            #[cfg(target_os = "macos")]
+            let minimum = main_window_minimum(&window);
+            #[cfg(not(target_os = "macos"))]
+            let minimum = LogicalSize::new(DEFAULT_MIN_WIDTH, DEFAULT_MIN_HEIGHT);
             window
-                .set_min_size(Some(LogicalSize::new(
-                    DEFAULT_MIN_WIDTH,
-                    DEFAULT_MIN_HEIGHT,
-                )))
+                .set_min_size(Some(minimum))
                 .map_err(|error| error.to_string())?;
             if let Some(size) = restore {
                 window.set_size(size).map_err(|error| error.to_string())?;
@@ -1090,18 +1126,29 @@ mod tests {
 
     #[test]
     fn undersized_work_areas_never_break_the_existing_minimum() {
-        // The floor is per platform: 960x680 on macOS, 900x600 on Windows.
+        // The floor on a small display is per platform: 960x680 on macOS,
+        // 900x600 on Windows.
         assert_size(calibrated_main_window_size(980.0, 700.0), 980.0, 700.0);
         assert_size(
-            calibrated_main_window_size(DEFAULT_MIN_WIDTH - 60.0, DEFAULT_MIN_HEIGHT - 40.0),
-            DEFAULT_MIN_WIDTH,
+            calibrated_main_window_size(SMALL_DISPLAY_MIN_WIDTH - 60.0, DEFAULT_MIN_HEIGHT - 40.0),
+            SMALL_DISPLAY_MIN_WIDTH,
             DEFAULT_MIN_HEIGHT,
         );
         assert_size(
             calibrated_main_window_size(0.0, 0.0),
-            DEFAULT_MIN_WIDTH,
+            SMALL_DISPLAY_MIN_WIDTH,
             DEFAULT_MIN_HEIGHT,
         );
+    }
+
+    #[test]
+    fn a_display_narrower_than_the_minimum_lowers_it_to_the_display() {
+        assert_eq!(minimum_width_for_work_area(1920.0), DEFAULT_MIN_WIDTH);
+        assert_eq!(
+            minimum_width_for_work_area(1024.0),
+            DEFAULT_MIN_WIDTH.min(1024.0)
+        );
+        assert_eq!(minimum_width_for_work_area(0.0), SMALL_DISPLAY_MIN_WIDTH);
     }
 
     #[test]
