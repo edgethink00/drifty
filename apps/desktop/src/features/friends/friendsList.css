@@ -13,7 +13,7 @@
 .frl-person:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
 .frl .fr-avatar { border: 0; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text-muted); }
 .frl.is-list .fr-avatar,
-.frl-request .fr-avatar { font-size: 10px !important; /* token-exempt: one letter inside a 20px avatar */ }
+.frl-request .fr-avatar { font-size: var(--text-2xs) !important; }
 
 .frl-who { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .frl-who small { overflow: hidden; color: var(--text-soft); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
