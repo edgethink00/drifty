@@ -168,7 +168,7 @@ export function previewFriendsBoard(scenario: FriendsPreviewScenario, windowEndD
     case "one":
       return { ...empty, selfName: "Ari", selfDays: week(HOURS.self, windowEndDay), friends: [minji], news: reviewNews(windowEndDay, "Ari", names, now).filter((item) => item.friendId === "preview-minji") };
     case "empty":
-      return { ...empty, selfName: "Ari", selfDays: week(HOURS.self, windowEndDay), friends: [] };
+      return { ...empty, cheers: new Map(), selfName: "Ari", selfDays: week(HOURS.self, windowEndDay), friends: [] };
     case "first":
       return { ...empty, selfName: "Ari", selfDays: week(HOURS.selfLead, windowEndDay), friends: [minji, seoyeon, junho], news: reviewNews(windowEndDay, "Ari", names, now) };
     case "many": {
