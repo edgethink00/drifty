@@ -476,6 +476,9 @@ describe("ShareCardModal leaderboard options", () => {
     />);
     expect(screen.getByRole("button", { name: "Save PNG" })).toHaveProperty("disabled", false);
     expect(exportMocks.shareCardSvgDataUrl.mock.lastCall?.[0]).toContain("14");
+    // One card leaves nothing to page through.
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next share card" })).toBeNull();
   });
 
   it("tells a member whose weekly rank covers another window that it is updating, not to join", () => {
