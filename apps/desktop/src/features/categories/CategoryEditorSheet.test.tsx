@@ -181,7 +181,7 @@ describe("CategoryEditorSheet", () => {
     openCard("집중");
     fireEvent.click(within(pane()).getByRole("button", { name: "카테고리 추가" }));
     const learning = screen.getByRole("menuitem", { name: /^개발 공부/ });
-    expect(learning.textContent).toContain("Drifty 판단");
+    expect(learning.textContent).toContain("drifty 판단");
     fireEvent.click(learning);
     expect(within(pane()).getByRole("button", { name: "개발 공부 빼기" })).toBeTruthy();
 
@@ -353,7 +353,7 @@ describe("CategoryEditorSheet", () => {
       expect(screen.getByText("프로젝트에 쓸 AI를 골라 주세요")).toBeTruthy();
       expect(screen.queryByRole("radio")).toBeNull();
       expect(screen.queryByRole("button", { name: "새 프로젝트" })).toBeNull();
-      const cloud = screen.getByRole("button", { name: /^Drifty Cloud/ });
+      const cloud = screen.getByRole("button", { name: /^drifty Cloud/ });
       expect(within(cloud).getByText(detail)).toBeTruthy();
       expect(within(cloud).getByText(go)).toBeTruthy();
       for (const name of ["OpenRouter", "사용자 지정 엔드포인트", "OpenAI", "Anthropic"]) {
@@ -376,7 +376,7 @@ describe("CategoryEditorSheet", () => {
     const props = renderSheet({ projects: [], intelligenceUnavailable: true, cloudOffer: "trial", onOpenIntelligence: vi.fn(), onStartCloud, onStartTrial, onConnectProvider: vi.fn() });
     fireEvent.click(tab("프로젝트"));
 
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Drifty Cloud/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^drifty Cloud/ })); });
     expect(onStartTrial).toHaveBeenCalledOnce();
     expect(onStartCloud).not.toHaveBeenCalled();
     expect(props.onClose).not.toHaveBeenCalled();
@@ -388,7 +388,7 @@ describe("CategoryEditorSheet", () => {
     const props = renderSheet({ projects: [], intelligenceUnavailable: true, cloudOffer: "plan", onOpenIntelligence: vi.fn(), onStartCloud, onStartTrial, onConnectProvider: vi.fn() });
     fireEvent.click(tab("프로젝트"));
 
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Drifty Cloud/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^drifty Cloud/ })); });
     expect(onStartCloud).toHaveBeenCalledOnce();
     expect(onStartTrial).not.toHaveBeenCalled();
     expect(props.onClose).toHaveBeenCalledOnce();

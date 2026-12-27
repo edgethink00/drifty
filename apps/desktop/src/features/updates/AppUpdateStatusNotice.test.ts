@@ -25,10 +25,10 @@ describe("buildManualUpdateStatusNotice", () => {
       checking: false,
       error: null,
       hasAvailableUpdate: false,
-      message: "Drifty is up to date.",
+      message: "drifty is up to date.",
     })).toEqual({
       compact: true,
-      detail: "Drifty is up to date.",
+      detail: "drifty is up to date.",
       role: "status",
       title: "Update check complete",
     });

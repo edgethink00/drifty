@@ -425,7 +425,7 @@ describe("AuthContext", () => {
     expect(activateGoogleOAuthVerifier).toHaveBeenCalledTimes(1);
     expect(tauriMocks.openUrl).not.toHaveBeenCalledWith("https://drifty.so/auth/login/");
     await waitFor(() => {
-      expect(authApi?.callbackStatus?.message).toBe("Browser opened. Waiting for sign-in to return to Drifty.");
+      expect(authApi?.callbackStatus?.message).toBe("Browser opened. Waiting for sign-in to return to drifty.");
     });
     expect(requireCapturedAuth(authApi).callbackStatus?.googleAction).toBe("reopen");
   });
@@ -1927,7 +1927,7 @@ describe("AuthContext", () => {
     await waitFor(() => {
       expect(authApi?.callbackStatus?.phase).toBe("failed");
     });
-    expect(authApi!.callbackStatus?.message).toBe("Session token callbacks are no longer accepted. Sign in with email inside Drifty, or start Google sign-in again.");
+    expect(authApi!.callbackStatus?.message).toBe("Session token callbacks are no longer accepted. Sign in with email inside drifty, or start Google sign-in again.");
     expect(setSession).not.toHaveBeenCalledWith({
       access_token: "google-access",
       refresh_token: "google-refresh",
@@ -2246,7 +2246,7 @@ describe("AuthContext", () => {
     await waitFor(() => {
       expect(latestAuth.current?.callbackStatus?.phase).toBe("failed");
     });
-    expect(latestAuth.current?.callbackStatus?.message).toBe("Session token callbacks are no longer accepted. Sign in with email inside Drifty, or start Google sign-in again.");
+    expect(latestAuth.current?.callbackStatus?.message).toBe("Session token callbacks are no longer accepted. Sign in with email inside drifty, or start Google sign-in again.");
     expect(setSession).not.toHaveBeenCalledWith({
       access_token: "access-token",
       refresh_token: "refresh-token",
@@ -2454,7 +2454,7 @@ describe("AuthContext", () => {
 
     expect(authApi).not.toBeNull();
     const auth = authApi!;
-    expect(auth.callbackStatus?.message).toBe("Session token callbacks are no longer accepted. Sign in with email inside Drifty, or start Google sign-in again.");
+    expect(auth.callbackStatus?.message).toBe("Session token callbacks are no longer accepted. Sign in with email inside drifty, or start Google sign-in again.");
     expect(auth.session).toEqual(session);
     expect(auth.status).toBe("authenticated");
 
@@ -2550,7 +2550,7 @@ describe("AuthContext", () => {
     });
 
     expect(authApi).not.toBeNull();
-    expect(authApi!.callbackStatus?.message).toBe("Session token callbacks are no longer accepted. Sign in with email inside Drifty, or start Google sign-in again.");
+    expect(authApi!.callbackStatus?.message).toBe("Session token callbacks are no longer accepted. Sign in with email inside drifty, or start Google sign-in again.");
   });
 
   it("clears callback status on request", async () => {

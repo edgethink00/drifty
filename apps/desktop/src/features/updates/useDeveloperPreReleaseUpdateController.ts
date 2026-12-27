@@ -76,7 +76,7 @@ export function useDeveloperPreReleaseUpdateController(): DeveloperPreReleaseUpd
       setUpdate(nextUpdate);
       if (nextUpdate.available && nextUpdate.version) {
         setStatus("available");
-        setMessage(`Drifty ${nextUpdate.version} pre-release is available.`);
+        setMessage(`drifty ${nextUpdate.version} pre-release is available.`);
         setPromptedUpdateVersion(nextUpdate.version);
         return { kind: "available" };
       }

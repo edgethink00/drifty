@@ -166,7 +166,7 @@ export function useUpdateController({
 
   useEffect(() => {
     if (hostPlatform === "windows" && failedWindowsInstallVersion) {
-      setUpdaterError(`Drifty ${failedWindowsInstallVersion} could not finish installing. Install it manually.`);
+      setUpdaterError(`drifty ${failedWindowsInstallVersion} could not finish installing. Install it manually.`);
     }
   }, [failedWindowsInstallVersion, hostPlatform]);
 
@@ -212,7 +212,7 @@ export function useUpdateController({
       try {
         await invoke<void>("app_restart_after_update", { silent: false });
       } catch (restartError) {
-        throw new Error(`${toErrorMessage(error)}; Drifty could not restart: ${toErrorMessage(restartError)}`);
+        throw new Error(`${toErrorMessage(error)}; drifty could not restart: ${toErrorMessage(restartError)}`);
       }
       throw error;
     }
@@ -314,7 +314,7 @@ export function useUpdateController({
     updaterOperatingRef.current = true;
     setUpdaterDownloading(true);
     setUpdaterError(null);
-    setUpdaterMessage(`Preparing Drifty ${version} in the background...`);
+    setUpdaterMessage(`Preparing drifty ${version} in the background...`);
 
     try {
       if (hostPlatform === "windows") {
@@ -336,7 +336,7 @@ export function useUpdateController({
         window.localStorage.setItem(WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY, version);
         rememberPreparedUpdate(version);
         reportUpdateStep("prepared", { source: "automatic" });
-        setUpdaterMessage(`Drifty ${version} will install when you're away.`);
+        setUpdaterMessage(`drifty ${version} will install when you're away.`);
         return true;
       }
       if (hostPlatform === "macos") {
@@ -351,7 +351,7 @@ export function useUpdateController({
       }
       rememberPreparedUpdate(version);
       reportUpdateStep("prepared", { source: "automatic" });
-      setUpdaterMessage(`Drifty ${version} is ready for the next launch.`);
+      setUpdaterMessage(`drifty ${version} is ready for the next launch.`);
       return true;
     } catch (nextError) {
       updateStoredInteractions((currentInteractions) => (
@@ -407,8 +407,8 @@ export function useUpdateController({
         if (preparedUpdateVersionRef.current === nextUpdate.version) {
           releaseUpdateResource(nextUpdate);
           if (manualCheckRequestedRef.current) setUpdaterMessage(hostPlatform === "windows"
-            ? `Drifty ${nextUpdate.version} will install when you're away.`
-            : `Drifty ${nextUpdate.version} is ready for the next launch.`);
+            ? `drifty ${nextUpdate.version} will install when you're away.`
+            : `drifty ${nextUpdate.version} is ready for the next launch.`);
           return { kind: "available", version: nextUpdate.version };
         }
         const pendingWindowsVersion = hostPlatform === "windows"
@@ -459,7 +459,7 @@ export function useUpdateController({
         setDismissedPromptVersion(null);
         setUpdatePromptNowMs(nowMs);
         if (manualCheckRequestedRef.current) {
-          setUpdaterMessage(`Drifty ${nextUpdate.version} is available.`);
+          setUpdaterMessage(`drifty ${nextUpdate.version} is available.`);
         }
         // A prepared Windows package lived only in the previous process. The
         // pending marker permits restaging that exact candidate after a normal
@@ -482,7 +482,7 @@ export function useUpdateController({
           const prepared = await prepareUpdateInBackground(nextUpdate, nextUpdate.version);
           if (!prepared) {
             if (restageLostWindowsPackage) window.localStorage.removeItem(WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY);
-            return { kind: "error", message: `Unable to prepare Drifty ${nextUpdate.version}.` };
+            return { kind: "error", message: `Unable to prepare drifty ${nextUpdate.version}.` };
           }
         } else if (restageLostWindowsPackage) {
           window.localStorage.removeItem(WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY);
@@ -504,7 +504,7 @@ export function useUpdateController({
         setAvailableUpdateSource(null);
       }
       if (hostPlatform === "windows") window.localStorage.removeItem(WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY);
-      if (manualCheckRequestedRef.current) setUpdaterMessage("Drifty is up to date.");
+      if (manualCheckRequestedRef.current) setUpdaterMessage("drifty is up to date.");
       return { kind: "none" };
     } catch (nextError) {
       const message = `Update check failed: ${toErrorMessage(nextError)}`;
@@ -571,7 +571,7 @@ export function useUpdateController({
         replaceAvailableUpdate(null);
         setAvailableUpdatePolicy(null);
         setAvailableUpdateSource(null);
-        setUpdaterMessage("Drifty is up to date.");
+        setUpdaterMessage("drifty is up to date.");
         return;
       }
 
@@ -593,7 +593,7 @@ export function useUpdateController({
         latestUpdate.version,
         nowMs,
       ));
-      setUpdaterMessage(`Installing Drifty ${latestUpdate.version}...`);
+      setUpdaterMessage(`Installing drifty ${latestUpdate.version}...`);
       return latestUpdate;
     });
   }, [

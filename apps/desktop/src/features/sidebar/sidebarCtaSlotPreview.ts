@@ -62,7 +62,7 @@ export const SIDEBAR_CTA_PREVIEW_OPTIONS = [
   { id: "local-runtime-missing", label: "Local AI · runtime missing", detail: "Reinstall Local AI" },
   { id: "local-runtime-failed", label: "Local AI · start failed", detail: "Restart Local AI" },
   { id: "upgrade-local", label: "Free · local model", detail: "Upgrade to Pro" },
-  { id: "upgrade-none", label: "Free · no AI", detail: "Add Drifty Cloud AI" },
+  { id: "upgrade-none", label: "Free · no AI", detail: "Add drifty Cloud AI" },
   { id: "trial-3", label: "Trial · 3 days", detail: "No alert shadow" },
   { id: "trial-2", label: "Trial · 2 days", detail: "Amber shadow" },
   { id: "trial-1", label: "Trial · 1 day", detail: "Red shadow" },

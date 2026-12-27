@@ -515,7 +515,7 @@ function aiRecoveryProviderLabel(
   localAiProvider: LocalAiProvider,
   localAiConfigured: boolean,
 ): string {
-  if (!localAiConfigured) return "Drifty Cloud";
+  if (!localAiConfigured) return "drifty Cloud";
   switch (localAiProvider) {
     case "codex_cli": return "Codex CLI";
     case "claude_cli": return "Claude Code";

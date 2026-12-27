@@ -21,7 +21,7 @@ describe("resolveAiConnectionStatus", () => {
     expect(status).toMatchObject({
       tone: "ok",
       label: "Connected",
-      providerLabel: "Drifty Cloud",
+      providerLabel: "drifty Cloud",
       memoryLabel: null,
     });
   });
@@ -66,7 +66,7 @@ describe("resolveAiConnectionStatus", () => {
     expect(status).toMatchObject({
       tone: "error",
       label: "Provider error",
-      providerLabel: "Drifty Cloud",
+      providerLabel: "drifty Cloud",
       memoryLabel: null,
     });
   });
@@ -79,7 +79,7 @@ describe("resolveAiConnectionStatus", () => {
     expect(status).toMatchObject({
       tone: "warning",
       label: "Connection issue",
-      providerLabel: "Drifty Cloud",
+      providerLabel: "drifty Cloud",
       memoryLabel: null,
     });
   });
@@ -118,7 +118,7 @@ describe("resolveAiConnectionStatus", () => {
     expect(status).toMatchObject({
       tone: "ok",
       label: "Connected",
-      providerLabel: "Drifty Cloud",
+      providerLabel: "drifty Cloud",
       memoryLabel: null,
     });
   });
@@ -206,7 +206,7 @@ describe("AiConnectionStatusBar", () => {
         status={{
           tone: "warning",
           label: "Connection issue",
-          providerLabel: "Drifty Cloud",
+          providerLabel: "drifty Cloud",
           memoryLabel: null,
           issueKind: "network",
         }}

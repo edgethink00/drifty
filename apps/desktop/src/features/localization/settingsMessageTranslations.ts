@@ -16,9 +16,9 @@ export function localizeUpdateMessage(
 ): string {
   if (language === "en") return value;
   if (value === "Checking for updates...") return t("settings.general.checking");
-  if (value === "Drifty is up to date.") return t("settings.general.upToDate");
+  if (value === "drifty is up to date.") return t("settings.general.upToDate");
 
-  const availableMatch = /^Drifty (.+) is available\.$/u.exec(value);
+  const availableMatch = /^drifty (.+) is available\.$/u.exec(value);
   if (availableMatch) return t("settings.general.updateAvailable", { version: availableMatch[1] });
 
   const checkFailureMatch = /^Update check failed: (.+)$/u.exec(value);
