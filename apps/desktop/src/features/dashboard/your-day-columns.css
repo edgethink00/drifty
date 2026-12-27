@@ -59,7 +59,7 @@
   --column-lead: var(--day-tablet-lead);
 }
 
-.your-day-rows.your-day-rows--columns :is(.your-day-lane, .your-day-column-shade, .your-day-column-head) {
+.your-day-rows.your-day-rows--columns :is(.your-day-lane, .your-day-column-shade, .your-day-column-landing, .your-day-column-head) {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -87,24 +87,51 @@
   background: var(--day-column-tint);
 }
 
+/* Where the held column comes to rest, from its head down: its neighbours slide off this bed. */
+.your-day-column-landing {
+  --column-start: var(--day-landing-start, 0);
+  --column-size: var(--day-landing-size, 0);
+  --column-lead: var(--day-landing-lead, 0px);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.your-day-column-landing::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--day-landing-trail, 0px) * -1) 0 -6px;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: var(--day-column-tint);
+}
+
+.your-day-rows.your-day-rows--columns .your-day-column-heads .your-day-column-landing {
+  left: calc(100% * var(--column-start) + var(--column-lead));
+  width: calc(100% * var(--column-size) - var(--column-lead));
+}
+
+.your-day-column-heads .your-day-column-landing::before {
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+}
+
 .your-day-rows--columns {
   --day-column-tint: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 .your-day-column-shade[data-moving],
-:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving]):has(.your-day-column-head[data-column="flow"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="flow"],
-:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving]):has(.your-day-column-head[data-column="activity"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="activity"],
-:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving]):has(.your-day-column-head[data-column="phone"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="phone"],
-:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving]):has(.your-day-column-head[data-column="tablet"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="tablet"] {
+:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="flow"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="flow"],
+:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="activity"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="activity"],
+:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="phone"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="phone"],
+:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="tablet"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="tablet"] {
   opacity: 1;
 }
 
 /* ── A column in hand ───────────────────────────────────────────────────── */
 
-/* It passes over the others on a face of its own: that face covers them, and
-   its content stands on the face. */
+/* It passes over the others on a face of its own, outlined from its head to the end of the
+   day: that face covers them, and its content stands on the face. */
 :root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving] {
-  --day-column-lifted: color-mix(in srgb, var(--text) 4%, var(--surface));
+  --day-column-lifted: var(--surface);
+  --day-column-outline: color-mix(in srgb, var(--text) 18%, var(--surface));
 }
 
 :root:not([data-day-column-drag="step"]) .your-day-column-shade[data-moving] {
@@ -112,8 +139,11 @@
 }
 
 :root:not([data-day-column-drag="step"]) .your-day-column-shade[data-moving]::before {
+  box-sizing: border-box;
+  border: 1px solid var(--day-column-outline);
+  border-top: 0;
   background: var(--day-column-lifted);
-  box-shadow: 0 6px 20px color-mix(in srgb, black 14%, transparent), 0 0 0 1px var(--line);
+  transition: border-color 160ms ease-out;
 }
 
 :root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving="activity"] .your-day-lane:not(.your-day-lane--device),
@@ -132,7 +162,24 @@
 }
 
 :root:not([data-day-column-drag="step"]) .your-day-rows--columns .your-day-column-head[data-moving]::before {
+  box-sizing: border-box;
+  border: 1px solid var(--day-column-outline);
+  border-bottom: 0;
   background: var(--day-column-lifted);
+  transition: border-color 160ms ease-out;
+}
+
+/* Let go, it loses its outline and the bed on the way to its place. */
+:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-dropping] {
+  --day-column-outline: transparent;
+}
+
+.your-day-column-landing::before {
+  transition: opacity 160ms ease-out;
+}
+
+.your-day-rows--columns[data-column-dropping] .your-day-column-landing::before {
+  opacity: 0;
 }
 
 /* The flow chart's head is its minute scale. */
@@ -177,6 +224,23 @@
   flex: none;
   width: 0;
   height: 100%;
+}
+
+/* An activity column too narrow for both: a one-line card keeps its name, and a taller one
+   gives its length the whole second line. The card's own details have both. */
+@container your-day-notes (width < 7rem) {
+  .your-day-rows.your-day-rows--columns .your-day-anchored-card:not(.your-day-anchored-card--two-line) .your-day-length {
+    display: none;
+  }
+
+  .your-day-rows.your-day-rows--columns .your-day-anchored-card--two-line .your-day-notes__line .your-day-length {
+    flex: 0 0 calc(100% + var(--space-2));
+    min-width: 0;
+    margin: 0 calc(var(--space-2) * -1) 0 0;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+  }
 }
 
 /* The grip has no room beside a name this short of width. */
@@ -241,6 +305,12 @@
   cursor: grab;
 }
 
+/* The only column left: a plain title. */
+.your-day-column-head:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
 /* It stays on its line, without the shared button's lift. */
 .your-day-rows .your-day-column-head:enabled:is(:hover, :active) {
   transform: none;
@@ -275,6 +345,15 @@
 
 .your-day-column-head:enabled:is(:hover, :focus-visible, [data-moving])::before {
   background: var(--day-column-tint);
+}
+
+/* After a drop the head under the resting pointer waits for the pointer to move. */
+.your-day-rows[data-column-dropped] .your-day-column-head:not(:focus-visible)::before {
+  background: transparent;
+}
+
+.your-day-rows[data-column-dropped] .your-day-column-head:not(:focus-visible) .your-day-column-head__grip {
+  opacity: 0;
 }
 
 /* Joined to the column's face below. */
@@ -337,7 +416,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.your-day-column-edge__knob, .your-day-column-head__grip) { transition: none; }
+  :is(.your-day-column-edge__knob, .your-day-column-head__grip),
+  :is(.your-day-column-shade, .your-day-column-head, .your-day-column-landing)::before { transition: none !important; }
 }
 
 /* ── The columns menu, in the time zoom's capsule and list ──────────────── */

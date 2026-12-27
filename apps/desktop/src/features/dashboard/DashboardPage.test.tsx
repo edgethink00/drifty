@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ActivitySegment, FlowBlock } from "@drifty/domain";
@@ -142,6 +142,27 @@ describe("Your Day columns", () => {
     cleanup();
     renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
     expect(heads()).toEqual(["Flow chart", "iPhone", "Activity"]);
+  });
+
+  it("puts a held column back on Escape, without storing a new order", () => {
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const phone = screen.getByRole("button", { name: "iPhone" });
+    const pointer = (type: string, clientX: number) => fireEvent(phone, new MouseEvent(type, { bubbles: true, button: 0, clientX }));
+    pointer("pointerdown", 900);
+    pointer("pointermove", 100);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(heads()).toEqual(["iPhone", "Flow chart", "Activity"]);
+    fireEvent.keyDown(phone, { key: "Escape" });
+    pointer("pointermove", 100);
+    pointer("pointerup", 100);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(heads()).toEqual(["Flow chart", "Activity", "iPhone"]);
+    expect(rows().dataset.columnMoving).toBeUndefined();
+    box.mockRestore();
+    cleanup();
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    expect(heads()).toEqual(["Flow chart", "Activity", "iPhone"]);
   });
 
   it.each([["en", "Columns", "Flow chart", "1:05"], ["ko", "칸", "활동 흐름", "13:05"], ["de", "Spalten", "Verlaufsdiagramm", "13:05"]] as const)(

@@ -118,6 +118,10 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
   const settle = (current: Glide) => {
     cancelAnimationFrame(current.frame);
     glide.current = null;
+    delete current.page.dataset.columnDropping;
+    // The column now under the resting pointer stays plain until the pointer moves again.
+    current.page.dataset.columnDropped = "";
+    window.addEventListener("pointermove", () => { delete current.page.dataset.columnDropped; }, { once: true });
     for (const [property, value] of Object.entries(dayColumnVariables(placeDayColumns(current.next, current.shown)))) current.page.style.setProperty(property, value);
     hold(null);
     onChange(current.next);
@@ -142,6 +146,8 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
       variables[`--day-${id}-lead`] = `min(var(--day-column-gap), ${(start * current.width).toFixed(2)}px)`;
       variables[`--day-${id}-trail`] = `${Math.min(Math.max((1 - start - size) * current.width, 0), 6).toFixed(2)}px`;
     }
+    const landing = placeDayColumns(current.next, current.shown).find(({ id }) => id === current.id);
+    if (landing) Object.assign(variables, { "--day-landing-start": landing.start.toFixed(5), "--day-landing-size": landing.size.toFixed(5), "--day-landing-lead": landing.start > 0 ? "var(--day-column-gap)" : "0px", "--day-landing-trail": landing.start + landing.size < 0.9999 ? "6px" : "0px" });
     for (const [property, value] of Object.entries(variables)) current.page.style.setProperty(property, value);
     return resting;
   };
@@ -155,6 +161,28 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     };
     current.frame = requestAnimationFrame(step);
   };
+  const drop = (current: Glide) => {
+    current.released = true;
+    current.page.dataset.columnDropping = "";
+    setDragCursor(null);
+    run(current);
+  };
+  // Escape puts the held column back where it was taken from.
+  useEffect(() => {
+    if (!moving) return undefined;
+    const cancel = (event: globalThis.KeyboardEvent) => {
+      const current = glide.current;
+      if (event.key !== "Escape" || !current || current.released) return;
+      event.preventDefault();
+      event.stopPropagation();
+      drag.current = null;
+      current.next = preference;
+      current.shown = shown;
+      drop(current);
+    };
+    window.addEventListener("keydown", cancel, true);
+    return () => window.removeEventListener("keydown", cancel, true);
+  });
   useEffect(() => () => {
     if (glide.current) cancelAnimationFrame(glide.current.frame);
     if (drag.current?.moved || glide.current) setDragCursor(null);
@@ -192,14 +220,11 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     onChange(moveDayColumn(preference, shown, id, places.filter((place) => place.id !== id && place.start + place.size / 2 < at).length));
   };
   const release = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.pointerId !== drag.current?.pointerId) return;
+    if (!drag.current || event.pointerId !== drag.current.pointerId) return;
     const moved = drag.current.moved;
     drag.current = null;
-    if (glide.current) {
-      glide.current.released = true;
-      setDragCursor(null);
-      run(glide.current);
-    } else if (moved) hold(null);
+    if (glide.current) drop(glide.current);
+    else if (moved) hold(null);
   };
   const onKeyDown = (id: DayColumnId, event: KeyboardEvent<HTMLButtonElement>) => {
     const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
@@ -211,10 +236,11 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
 
   return (
     <div ref={bandRef} className="your-day-column-heads">
+      {moving && !dragsInSteps() ? <span className="your-day-column-landing" aria-hidden="true" /> : null}
       {/* In a fixed order, so a moved head keeps its focus and its pointer. */}
       {[...shown].sort().map((id) => (
         <button key={id} type="button" className="your-day-column-head" style={columnStyle(id)} data-column={id}
-          aria-label={name(id)} data-moving={moving === id || undefined} disabled={!movable}
+          aria-label={name(id)} aria-description={movable ? `${shown.indexOf(id) + 1}/${shown.length}` : undefined} data-moving={moving === id || undefined} disabled={!movable}
           onPointerDown={(event) => {
             if (event.button !== 0 || drag.current) return;
             // Taken again before the last move settled: that one ends here and this press does nothing else.
@@ -240,6 +266,7 @@ export function YourDayColumnEdges({ preference, shown, onChange, moving }: DayC
   const { name } = useColumnCopy();
   const places = placeDayColumns(preference, shown);
   return <>
+    {moving && !dragsInSteps() ? <span className="your-day-column-landing" aria-hidden="true" /> : null}
     {[...shown].sort().map((id) => (
       <span key={id} className="your-day-column-shade" style={columnStyle(id)} data-column={id} data-moving={moving === id || undefined} aria-hidden="true" />
     ))}
@@ -262,6 +289,26 @@ function ColumnEdge({ label, first, second, preference, shown, onChange }: {
   const drag = useRef<{ readonly pointerId: number; readonly offset: number; next: DayColumnsPreference | null } | null>(null);
   const [dragging, setDragging] = useState(false);
   useEffect(() => () => { if (drag.current) setDragCursor(null); }, []);
+  const paint = (next: DayColumnsPreference) => {
+    // Painted without a React render until the pointer lets go.
+    const page = ref.current?.closest<HTMLElement>(".your-day-rows");
+    for (const [property, value] of Object.entries(dayColumnVariables(placeDayColumns(next, shown)))) page?.style.setProperty(property, value);
+  };
+  // Escape puts the edge back where it was taken from.
+  useEffect(() => {
+    if (!dragging) return undefined;
+    const cancel = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || !drag.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      drag.current = null;
+      setDragging(false);
+      setDragCursor(null);
+      paint(preference);
+    };
+    window.addEventListener("keydown", cancel, true);
+    return () => window.removeEventListener("keydown", cancel, true);
+  });
 
   /** The two columns' box on screen and the least share of it each can take. */
   const measure = () => {
@@ -279,7 +326,7 @@ function ColumnEdge({ label, first, second, preference, shown, onChange }: {
   const resize = (share: number, box: NonNullable<ReturnType<typeof measure>>) => resizeDayColumns(preference, [first.id, second.id], share, box);
   const release = (event: PointerEvent<HTMLDivElement>) => {
     const current = drag.current;
-    if (event.pointerId !== current?.pointerId) return;
+    if (!current || event.pointerId !== current.pointerId) return;
     drag.current = null;
     setDragging(false);
     setDragCursor(null);
@@ -305,9 +352,7 @@ function ColumnEdge({ label, first, second, preference, shown, onChange }: {
         if (!current || !box) return;
         const next = resize((event.clientX - current.offset - box.left) / box.width, box);
         current.next = next;
-        // Painted without a React render until the pointer lets go.
-        const page = event.currentTarget.closest<HTMLElement>(".your-day-rows");
-        for (const [property, value] of Object.entries(dayColumnVariables(placeDayColumns(next, shown)))) page?.style.setProperty(property, value);
+        paint(next);
       }}
       onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
       onDoubleClick={() => onChange({ ...preference, weight: { ...preference.weight, [first.id]: DEFAULT_DAY_COLUMNS.weight[first.id], [second.id]: DEFAULT_DAY_COLUMNS.weight[second.id] } })}

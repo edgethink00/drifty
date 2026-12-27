@@ -247,7 +247,7 @@
   container: your-day-notes / inline-size;
 }
 
-@container your-day-notes (width < 11rem) {
+@container your-day-notes (width < 12.5rem) {
   .your-day-rows .your-day-notes__line {
     column-gap: 4px;
   }
