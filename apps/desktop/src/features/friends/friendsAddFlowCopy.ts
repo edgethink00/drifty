@@ -38,9 +38,6 @@ const EN = {
   "b.scope.friendsOfFriends": "Friends of friends",
   "b.scope.nobody": "No one",
   "b.scopeHint": "Invite links and requests you send still work with any choice.",
-  "b.mutual": "{{count}} mutual friends · {{names}}",
-  "b.noMutual": "No mutual friends. Make sure you know them before accepting.",
-  "source.handle": "Sent to your ID",
   "source.link": "Through your friend link",
 } as const;
 
@@ -77,9 +74,6 @@ const KO: Record<FriendsFlowCopyKey, string> = {
   "b.scope.friendsOfFriends": "친구의 친구만",
   "b.scope.nobody": "받지 않기",
   "b.scopeHint": "어느 쪽을 골라도 초대 링크와 내가 보낸 요청으로는 친구가 될 수 있어요.",
-  "b.mutual": "공통 친구 {{count}}명 · {{names}}",
-  "b.noMutual": "공통 친구가 없어요. 아는 사람인지 확인하고 수락하세요.",
-  "source.handle": "아이디로 보낸 요청",
   "source.link": "친구 링크로 보낸 요청",
 };
 

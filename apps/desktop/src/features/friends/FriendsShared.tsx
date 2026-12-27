@@ -1,23 +1,19 @@
-import { Fragment, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { shiftIsoDate } from "@drifty/domain";
-import { formatLocalizedDuration } from "../../lib/formatting";
 import { useDismissOnOutsidePress } from "../../lib/useDismissOnOutsidePress";
-import type { CommunityFocusPercentileModel } from "../companion/communityFocusPercentile";
-import { estimateCommunityFocusPercentile } from "../companion/communityFocusPercentile";
 import { useLocalization } from "../localization/LocalizationContext";
 import { BellIcon, BellOffIcon, DotsIcon, EyeIcon, EyeOffIcon, UserRemoveIcon } from "./friendsIcons";
-import type { FriendGap, FriendNewsItem, FriendReaction, FriendReactionCount, FriendsPeriod } from "./friendsModel";
+import type { FriendNewsItem, FriendReaction, FriendReactionCount } from "./friendsModel";
 import { FRIEND_REACTION_EMOJI, FRIEND_REACTIONS } from "./friendsModel";
 import type { FriendRequest } from "./friendsService";
 import type { FriendsController } from "./useFriendsController";
 
 /**
  * Pieces the Friends page and its layouts under review share: avatars, the
- * friend menu, the standard line, news wording and the five reactions.
+ * friend menu, news wording and the five reactions.
  */
 
 export type T = ReturnType<typeof useLocalization>["t"];
-export type Language = Parameters<typeof formatLocalizedDuration>[1];
 
 export function Avatar({ name, src, size = 28, self = false }: { readonly name: string; readonly src: string | null; readonly size?: number; readonly self?: boolean }) {
   const style = { width: size, height: size, fontSize: Math.round(size * 0.42) };
@@ -29,11 +25,6 @@ export function Avatar({ name, src, size = 28, self = false }: { readonly name: 
 export function pendingRowLabel(request: FriendRequest): string {
   if (request.source === "email") return request.displayName;
   return request.handle && request.source === "handle" ? "@" + request.handle : request.displayName;
-}
-
-export function formatSignedDuration(seconds: number, language: Language): string {
-  if (Math.abs(seconds) < 60) return "±0";
-  return (seconds > 0 ? "+" : "−") + formatLocalizedDuration(Math.abs(seconds), language);
 }
 
 export function RowMenu({ name, idLabel, hidden, muted, onHide, onMute, onRemove }: {
@@ -68,47 +59,6 @@ export function RowMenu({ name, idLabel, hidden, muted, onHide, onMute, onRemove
   );
 }
 
-export type StandardInput = {
-  readonly period: FriendsPeriod;
-  readonly selfSeconds: number;
-  readonly usualWeekSeconds: number | null;
-  readonly communityModel: CommunityFocusPercentileModel | null;
-};
-
-/** "내 평소보다 1시간 28분 많아요" and "리더보드 참가자 중 상위 17%", when each is known. */
-export function useStandardParts({ period, selfSeconds, usualWeekSeconds, communityModel }: StandardInput): string[] {
-  const { t, effectiveLanguage } = useLocalization();
-  const parts: string[] = [];
-  const usual = usualWeekSeconds === null ? null : period === "day" ? Math.round(usualWeekSeconds / 7) : usualWeekSeconds;
-  if (usual !== null && usual > 0) {
-    const difference = selfSeconds - usual;
-    const suffix = period === "day" ? "Day" : "";
-    parts.push(Math.abs(difference) < 60
-      ? t(("friends.standard.usual" + suffix) as "friends.standard.usual", { duration: formatLocalizedDuration(usual, effectiveLanguage) })
-      : t((difference > 0 ? "friends.standard.more" + suffix : "friends.standard.less" + suffix) as "friends.standard.more", { duration: formatLocalizedDuration(Math.abs(difference), effectiveLanguage) }));
-  }
-  const estimate = selfSeconds > 0 ? estimateCommunityFocusPercentile(selfSeconds, communityModel) : null;
-  if (estimate) parts.push(t(period === "day" ? "friends.standard.topDay" : "friends.standard.top", { percent: formatTopPercent(estimate.topPercent) }));
-  return parts;
-}
-
-export function StandardLine(props: StandardInput) {
-  const parts = useStandardParts(props);
-  if (parts.length === 0) return null;
-  return <p className="fr-standard">{parts.map((part, index) => <Fragment key={index}>{index > 0 ? <span aria-hidden="true"> · </span> : null}<span>{part}</span></Fragment>)}</p>;
-}
-
-export function formatTopPercent(value: number): string {
-  if (value >= 10) return String(Math.round(value));
-  return value.toFixed(1).replace(/\.0$/u, "");
-}
-
-export function gapText(t: T, gap: FriendGap, name: string, language: Language): string {
-  if (gap.kind === "tied") return t("friends.compare.tied", { name });
-  const duration = formatLocalizedDuration(gap.seconds, language);
-  return t(gap.kind === "friendAhead" ? "friends.compare.friendAhead" : "friends.compare.selfAhead", { name, duration });
-}
-
 export function newsWhen(t: T, item: FriendNewsItem, windowEndDay: string, locale: string): string {
   if (item.kind === "weekly_top") return t("friends.news.thisWeek");
   if (item.eventDate === windowEndDay) return t("friends.news.today");
@@ -130,16 +80,13 @@ export function newsTitle(t: T, item: FriendNewsItem): string {
   }
 }
 
-export function newsDetail(t: T, item: FriendNewsItem, language: Language): string | null {
+/** News beside the person it is about, without their name. */
+export function shortNews(t: T, item: FriendNewsItem): string {
   switch (item.kind) {
-    case "focus_run":
-      return t("friends.news.focusRunDetail", { duration: formatLocalizedDuration(item.value * 60, language) });
-    case "friend_streak":
-      return t("friends.news.streakDetail");
-    case "weekly_top":
-      return t("friends.news.weeklyTopDetail", { count: item.value });
-    default:
-      return null;
+    case "daily_focus": return t("friends.news.shortDay", { hours: item.value });
+    case "focus_run": return t("friends.news.shortRun", { days: item.detail ?? 7 });
+    case "friend_streak": return t("friends.news.shortStreak", { count: item.value });
+    case "weekly_top": return t("friends.news.weeklyTopMine");
   }
 }
 

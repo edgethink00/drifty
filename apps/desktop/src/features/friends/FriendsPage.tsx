@@ -6,46 +6,29 @@ import { ModalPresence } from "../../components/ModalPresence";
 import type { NoticeIconName, NoticeTone } from "../../components/NoticeCard";
 import { NoticeCard } from "../../components/NoticeCard";
 import { useFloatingNotice } from "../../components/useFloatingNotice";
-import { formatLocalizedDateRangeLabel, formatLocalizedDuration, localeForDisplayLanguage } from "../../lib/formatting";
+import { formatLocalizedDateRangeLabel, localeForDisplayLanguage } from "../../lib/formatting";
 import { useAnchoredDialog } from "../../lib/useAnchoredDialog";
 import { useModalDismiss } from "../../lib/useModalDismiss";
 import { useOverlayDismiss } from "../../lib/useOverlayDismiss";
-import type { CommunityFocusPercentileModel } from "../companion/communityFocusPercentile";
 import { useLocalization } from "../localization/LocalizationContext";
-import { MutualLine, PendingLinkCard, sourceLine } from "./FriendsAddFlowParts";
-import { FriendsLayoutBody, RequestStrip } from "./FriendsLayouts";
-import { Avatar, formatSignedDuration, gapText, newsDetail, newsTitle, newsWhen, pendingRowLabel, ReactionControl, ReactionTotals, RowMenu, StandardLine } from "./FriendsShared";
-import { FriendsLong, FriendsMoments, FriendsThings, FriendsTower, isThingLook } from "./FriendsScene";
-import { FriendsClean, isCleanLook } from "./FriendsSceneClean";
-import { FriendsDry, isDryLook } from "./FriendsSceneDry";
-import { FriendsFields, isFieldLook } from "./FriendsSceneFields";
+import { PendingLinkCard } from "./FriendsAddFlowParts";
+import { FriendsList } from "./FriendsList";
+import { Avatar, pendingRowLabel } from "./FriendsShared";
 import type { FriendsAddFlow, FriendsLayout } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
 import {
   CloseIcon,
   CopyIcon,
   EyeIcon,
-  FlameIcon,
   GiftIcon,
   LinkIcon,
-  MailIcon,
-  PlusIcon,
   RefreshIcon,
   UserPlusIcon,
 } from "./friendsIcons";
-import type { FriendNewsItem, FriendReactionCount, FriendsPeriod, FriendStanding, FriendWeekDay } from "./friendsModel";
+import type { FriendsPeriod, FriendStanding, FriendWeekDay } from "./friendsModel";
 import {
-  defaultComparisonFriendId,
-  describeFriendGap,
-  describeFriendStreak,
-  FRIEND_REACTION_EMOJI,
-  FRIEND_STREAK_DAY_SECONDS,
-  friendReactionDigest,
-  friendTodaySeconds,
   friendWeekDays,
-  friendWeekTotal,
   friendTargetLabel,
-  isFriendWeekStale,
   rankFriends,
 } from "./friendsModel";
 import type { FriendHandle, FriendRequest } from "./friendsService";
@@ -61,21 +44,12 @@ export type FriendsInviteLink = {
   readonly onCreate: (() => Promise<boolean>) | null;
 };
 
-export type FriendsCommunityModels = {
-  readonly daily: CommunityFocusPercentileModel | null;
-  readonly weekly: CommunityFocusPercentileModel | null;
-};
-
 export type FriendsPageProps = {
   readonly controller: FriendsController;
   readonly self: { readonly displayName: string; readonly avatarUrl: string | null; readonly days: readonly FriendWeekDay[] };
   readonly windowEndDay: string;
-  readonly usualWeekSeconds: number | null;
-  readonly communityModels: FriendsCommunityModels;
   readonly invite: FriendsInviteLink;
-  /** Reactions after this moment are new; null shows every reaction from the last week. */
-  readonly reactionsSeenAt: number | null;
-  /** The browser preview can still open the earlier page for review. */
+  /** The looks under review; only the browser preview changes it. */
   readonly layout?: FriendsLayout;
   readonly onSignIn: () => void;
 };
@@ -105,7 +79,7 @@ export function FriendsPage(props: FriendsPageProps) {
   const locale = localeForDisplayLanguage(effectiveLanguage);
   const { controller, windowEndDay } = props;
   const flow = controller.addFlow;
-  const layout = props.layout ?? "desk";
+  const layout = props.layout ?? "list";
   const [period, setPeriod] = useState<FriendsPeriod>("week");
   const days = friendWeekDays(windowEndDay);
   const range = formatLocalizedDateRangeLabel(days[0] ?? windowEndDay, windowEndDay, effectiveLanguage);
@@ -123,7 +97,6 @@ export function FriendsPage(props: FriendsPageProps) {
     () => rankFriends(self, controller.friends, windowEndDay, locale, period),
     [controller.friends, locale, period, self, windowEndDay],
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"add" | "invite" | null>(null);
   const [removeTarget, setRemoveTarget] = useState<FriendStanding | null>(null);
   const [notice, setNoticeState] = useState<PageNotice | null>(null);
@@ -132,29 +105,17 @@ export function FriendsPage(props: FriendsPageProps) {
     noticeCount.current += 1;
     setNoticeState({ id: noticeCount.current, text, tone: "ok", icon: "check", ...look });
   };
-  const [digestClosed, setDigestClosed] = useState(false);
   const friendIds = standings.filter((entry) => !entry.isSelf).map((entry) => entry.id);
-  const comparisonId = selectedId && friendIds.includes(selectedId) ? selectedId : defaultComparisonFriendId(standings);
-  const comparison = standings.find((entry) => entry.id === comparisonId && !entry.isSelf) ?? null;
   const selfStanding = standings.find((entry) => entry.isSelf) ?? null;
   const ready = controller.status === "ready";
-  const towerLook = layout === "tower" ? "plain" : layout === "cattower" || layout === "city" || layout === "books" || layout === "balloon" ? layout : null;
-  const thingLook = isThingLook(layout) ? layout : null;
-  const cleanLook = isCleanLook(layout) ? layout : null;
-  const fieldLook = isFieldLook(layout) ? layout : null;
-  const dryLook = isDryLook(layout) ? layout : null;
-  const Scene = towerLook ? FriendsTower : layout === "long" ? FriendsLong : layout === "moments" ? FriendsMoments : null;
   const hasFriends = friendIds.length > 0;
   const incoming = controller.requests.filter((request) => request.direction === "incoming");
   const outgoing = controller.requests.filter((request) => request.direction === "outgoing");
-  const muted = useMemo(() => new Set(controller.friends.filter((entry) => entry.mutesNews).map((entry) => entry.id)), [controller.friends]);
-  const digest = useMemo(() => friendReactionDigest(controller.news, props.reactionsSeenAt, muted), [controller.news, muted, props.reactionsSeenAt]);
   const respond = (request: FriendRequest) => async (accept: boolean) => {
     const result = await controller.respondRequest(request.id, accept);
     if (result.kind !== "done") return false;
     if (result.status === "added") {
       setNotice(t("friends.dialog.added", { name: result.displayName ?? request.displayName }));
-      if (result.friendId) setSelectedId(result.friendId);
     }
     return true;
   };
@@ -172,7 +133,6 @@ export function FriendsPage(props: FriendsPageProps) {
     setDialog(null);
     if (outcome.kind === "added") {
       setNotice(t("friends.dialog.added", { name: outcome.name }));
-      if (outcome.friendId) setSelectedId(outcome.friendId);
       return;
     }
     setNotice(t("friends.dialog.requestedTo", { target: outcome.target }), {
@@ -180,21 +140,6 @@ export function FriendsPage(props: FriendsPageProps) {
       detail: t("friends.sent.detail", { target: outcome.target }),
       icon: "mail",
     });
-  };
-
-  const sceneProps = {
-    period,
-    windowEndDay,
-    standings,
-    news: controller.news,
-    requests: incoming,
-    onRespond: respond,
-    onReact: controller.react,
-    onInvite: () => setDialog("invite"),
-    onAdd: () => setDialog("add"),
-    onHide: (entry: FriendStanding) => void changePreference(entry, "hide"),
-    onMute: (entry: FriendStanding) => void changePreference(entry, "mute"),
-    onRemove: setRemoveTarget,
   };
 
   return (
@@ -237,16 +182,11 @@ export function FriendsPage(props: FriendsPageProps) {
             const result = await controller.acceptPendingLink();
             if (result.kind !== "done" || result.status !== "added") return false;
             setNotice(t("friends.dialog.added", { name: result.displayName ?? "" }));
-            if (result.friendId) setSelectedId(result.friendId);
             return true;
           }}
           onDismiss={controller.dismissPendingLink}
         />
       ) : null}
-
-      {ready && !towerLook && !thingLook ? incoming.map((request) => (layout === "current"
-        ? <RequestCard key={request.id} request={request} flow={flow} onRespond={respond(request)} />
-        : <RequestStrip key={request.id} request={request} onRespond={respond(request)} />)) : null}
 
       {ready ? controller.suggestions.map((suggestion) => (
         <SuggestionCard
@@ -258,7 +198,6 @@ export function FriendsPage(props: FriendsPageProps) {
             const result = await controller.acceptSuggestion(suggestion.id);
             if (result.kind === "done" && result.status === "added") {
               setNotice(t("friends.dialog.added", { name: result.displayName ?? suggestion.displayName }));
-              if (result.friendId) setSelectedId(result.friendId);
               return true;
             }
             return result.kind === "done";
@@ -267,26 +206,20 @@ export function FriendsPage(props: FriendsPageProps) {
         />
       )) : null}
 
-      {ready && layout === "current" && digest && !digestClosed ? <DigestCard counts={digest.counts} names={digest.names} onClose={() => setDigestClosed(true)} /> : null}
-
       <StatusBody status={controller.status} onRetry={controller.reload} onSignIn={props.onSignIn} />
 
-      {ready && selfStanding && thingLook ? <FriendsThings look={thingLook} {...sceneProps} /> : null}
-      {ready && selfStanding && cleanLook ? <FriendsClean look={cleanLook} {...sceneProps} /> : null}
-      {ready && selfStanding && dryLook ? <FriendsDry look={dryLook} {...sceneProps} /> : null}
-      {ready && selfStanding && fieldLook ? <FriendsFields look={fieldLook} {...sceneProps} /> : null}
-      {ready && selfStanding && Scene ? <Scene {...(towerLook ? { look: towerLook } : null)} {...sceneProps} /> : null}
-
-      {ready && layout === "desk" && selfStanding ? (
-        <FriendsLayoutBody
-          layout={layout}
-          flow={flow}
+      {ready && selfStanding ? (
+        <FriendsList
+          look={layout}
+          period={period}
           windowEndDay={windowEndDay}
           standings={standings}
           news={controller.news}
+          requests={incoming}
+          inviteBody={flow === "c" ? copy("c.rowBody", { days: props.invite.durationDays })
+            : props.invite.state === "unavailable" ? t("friends.invite.rowBodyNoGift") : t("friends.invite.rowBody", { days: props.invite.durationDays })}
+          onRespond={respond}
           onReact={controller.react}
-          inviteDays={props.invite.durationDays}
-          showGift={props.invite.state !== "unavailable"}
           onInvite={() => setDialog("invite")}
           onAdd={() => setDialog("add")}
           onHide={(entry) => void changePreference(entry, "hide")}
@@ -295,63 +228,11 @@ export function FriendsPage(props: FriendsPageProps) {
         />
       ) : null}
 
-      {ready && layout === "current" ? (
-        <div className={"fr-body" + (hasFriends ? "" : " fr-body--empty")}>
-          <div className="fr-col">
-            <section className="fr-card fr-list" aria-labelledby="fr-list-title">
-              <div className="fr-cardhead">
-                <h2 id="fr-list-title" className="fr-label">{t(period === "day" ? "friends.listTitleDay" : "friends.listTitle")}</h2>
-                {hasFriends ? <span className="fr-label">{t("friends.listDiff")}</span> : null}
-              </div>
-              <ol className="fr-rows">
-                {standings.map((entry) => (
-                  <FriendRow
-                    key={entry.id}
-                    entry={entry}
-                    period={period}
-                    scaleSeconds={maxDaySeconds(standings)}
-                    selected={!entry.isSelf && entry.id === comparison?.id}
-                    onSelect={() => setSelectedId(entry.id)}
-                    onHide={() => void changePreference(entry, "hide")}
-                    onMute={() => void changePreference(entry, "mute")}
-                    onRemove={() => setRemoveTarget(entry)}
-                  />
-                ))}
-                {outgoing.map((request) => (
-                  <PendingRow key={request.id} request={request} onCancel={() => controller.cancelRequest(request.id)} />
-                ))}
-                <InviteRow flow={flow} durationDays={props.invite.durationDays} showGift={props.invite.state !== "unavailable"} onInvite={() => setDialog("invite")} />
-              </ol>
-              <StandardLine
-                period={period}
-                selfSeconds={selfStanding?.totalSeconds ?? 0}
-                usualWeekSeconds={props.usualWeekSeconds}
-                communityModel={period === "day" ? props.communityModels.daily : props.communityModels.weekly}
-              />
-              <p className="fr-privacy"><EyeIcon />{t("friends.privacy")}</p>
-            </section>
-            {hasFriends ? <NewsCard news={controller.news} windowEndDay={windowEndDay} onReact={controller.react} /> : null}
-          </div>
-          <div className="fr-col">
-            {hasFriends && selfStanding ? (
-              comparison ? (
-                <>
-                  <ComparisonCard self={selfStanding} friend={comparison} period={period} />
-                  {comparison.updatedAt ? <StreakCard self={selfStanding} friend={comparison} /> : null}
-                </>
-              ) : <p className="fr-card fr-soft">{t("friends.compare.pick")}</p>
-            ) : (
-              <EmptyCard flow={flow} durationDays={props.invite.durationDays} onInvite={() => setDialog("invite")} onAddById={() => setDialog("add")} />
-            )}
-          </div>
-        </div>
-      ) : null}
-
       <ModalPresence>
         {dialog === "add" ? (
           <AddFriendDialog
             flow={flow}
-            sent={layout === "current" ? null : outgoing}
+            sent={outgoing}
             onCancelSent={controller.cancelRequest}
             onAdd={controller.addFriend}
             onDone={finishAdd}
@@ -396,12 +277,6 @@ export function FriendsPage(props: FriendsPageProps) {
   );
 }
 
-function maxDaySeconds(standings: readonly FriendStanding[]): number {
-  let max = 3600;
-  for (const entry of standings) for (const day of entry.days) max = Math.max(max, day.focusSeconds);
-  return max;
-}
-
 function PeriodSwitch({ period, onChange }: { readonly period: FriendsPeriod; readonly onChange: (period: FriendsPeriod) => void }) {
   const { t } = useLocalization();
   return (
@@ -444,66 +319,6 @@ function StatusBody({ status, onRetry, onSignIn }: { readonly status: FriendsCon
   return null;
 }
 
-function FriendRow({ entry, period, scaleSeconds, selected, onSelect, onHide, onMute, onRemove }: {
-  readonly entry: FriendStanding;
-  readonly period: FriendsPeriod;
-  readonly scaleSeconds: number;
-  readonly selected: boolean;
-  readonly onSelect: () => void;
-  readonly onHide: () => void;
-  readonly onMute: () => void;
-  readonly onRemove: () => void;
-}) {
-  const { t, effectiveLanguage } = useLocalization();
-  const locale = localeForDisplayLanguage(effectiveLanguage);
-  const name = entry.isSelf ? t("friends.youName", { name: entry.displayName }) : entry.displayName;
-  const stale = isFriendWeekStale(entry.updatedAt);
-  const notes = [
-    entry.isSelf && entry.handle ? entry.handle : null,
-    stale && entry.updatedAt ? t("friends.updated", { date: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(entry.updatedAt)) }) : null,
-    entry.hidesMyFocus ? t("friends.hiddenByMe") : null,
-    entry.mutesNews ? t("friends.mutedByMe") : null,
-  ].filter((note): note is string => note !== null);
-  const streak = !entry.isSelf && (entry.streakDays ?? 0) >= 2 ? entry.streakDays ?? 0 : 0;
-  const cells = (
-    <>
-      <span className="fr-row__rank">{entry.rank}</span>
-      <span className="fr-row__who">
-        <Avatar name={entry.displayName} src={entry.avatarUrl} self={entry.isSelf} />
-        <span className="fr-row__name">
-          <span className="fr-row__nameline">
-            <strong>{name}</strong>
-            {streak ? (
-              <span className="fr-row__streak" title={t("friends.streakBadge", { count: streak, name: entry.displayName })}>
-                <FlameIcon />{streak}
-                <span className="sr-only">{t("friends.streakBadge", { count: streak, name: entry.displayName })}</span>
-              </span>
-            ) : null}
-          </span>
-          {notes.length > 0 ? <small>{notes.join(" · ")}</small> : null}
-        </span>
-      </span>
-      <span className={"fr-mini" + (period === "day" ? " is-day" : "")} aria-hidden="true">
-        {entry.days.map((day) => (
-          <i key={day.day} style={{ height: Math.max(2, Math.round((day.focusSeconds / scaleSeconds) * 22)) }} />
-        ))}
-      </span>
-      <span className="fr-row__time">{formatLocalizedDuration(entry.totalSeconds, effectiveLanguage)}</span>
-      <span className="fr-row__diff">{entry.diffFromSelfSeconds === null ? "" : formatSignedDuration(entry.diffFromSelfSeconds, effectiveLanguage)}</span>
-    </>
-  );
-  return (
-    <li className={"fr-row" + (entry.isSelf ? " is-self" : "") + (selected ? " is-selected" : "")}>
-      {entry.isSelf ? <div className="fr-row__main">{cells}</div> : (
-        <button type="button" className="fr-row__main" aria-pressed={selected} onClick={onSelect}>{cells}</button>
-      )}
-      {entry.isSelf ? <span className="fr-row__menu-slot" /> : (
-        <RowMenu name={entry.displayName} idLabel={entry.handle ? "@" + entry.handle : null} hidden={entry.hidesMyFocus === true} muted={entry.mutesNews === true} onHide={onHide} onMute={onMute} onRemove={onRemove} />
-      )}
-    </li>
-  );
-}
-
 function FriendsNoticeCard({ notice, onDismiss }: { readonly notice: PageNotice; readonly onDismiss: () => void }) {
   const { t } = useLocalization();
   const floating = useFloatingNotice(onDismiss);
@@ -517,269 +332,6 @@ function FriendsNoticeCard({ notice, onDismiss }: { readonly notice: PageNotice;
       floating={floating}
       timerLabel={t("settings.deleteHistory.noticeTimer")}
     />
-  );
-}
-
-/**
- * A request the person sent, named by what they typed (the ID or the email)
- * until it is accepted; a request from an invite code keeps the owner's name.
- */
-function PendingRow({ request, onCancel }: { readonly request: FriendRequest; readonly onCancel: () => Promise<boolean> }) {
-  const { t } = useLocalization();
-  const [busy, setBusy] = useState(false);
-  const byEmail = request.source === "email";
-  const label = pendingRowLabel(request);
-  const idNote = !byEmail && request.source !== "handle" && request.handle ? "@" + request.handle + " · " : "";
-  return (
-    <li className="fr-row is-pending">
-      <div className="fr-row__main">
-        <span className="fr-row__rank" />
-        <span className="fr-row__who">
-          {byEmail ? <span className="fr-avatar fr-avatar--add" aria-hidden="true"><MailIcon /></span> : <Avatar name={request.handle ?? request.displayName} src={request.avatarUrl} />}
-          <span className="fr-row__name">
-            <strong>{label}</strong>
-            <small>{idNote + t("friends.pending.sent")}</small>
-          </span>
-        </span>
-        <span className="fr-row__pending-action">
-          <button
-            type="button"
-            className="fr-linkbtn"
-            disabled={busy}
-            aria-label={t("friends.pending.cancelAria", { name: label })}
-            onClick={() => {
-              setBusy(true);
-              void onCancel().finally(() => setBusy(false));
-            }}
-          >
-            {t("friends.pending.cancel")}
-          </button>
-        </span>
-      </div>
-      <span className="fr-row__menu-slot" />
-    </li>
-  );
-}
-
-function InviteRow({ flow, durationDays, showGift, onInvite }: { readonly flow: FriendsAddFlow; readonly durationDays: number; readonly showGift: boolean; readonly onInvite: () => void }) {
-  const { t } = useLocalization();
-  const copy = useFriendsFlowCopy();
-  const title = flow === "c" ? copy("c.row") : t("friends.invite.row");
-  const body = flow === "c" ? copy("c.rowBody", { days: durationDays })
-    : showGift ? t("friends.invite.rowBody", { days: durationDays }) : t("friends.invite.rowBodyNoGift");
-  return (
-    <li className="fr-row is-invite">
-      <button type="button" className="fr-row__main" onClick={onInvite}>
-        <span className="fr-row__rank" />
-        <span className="fr-row__who">
-          <span className="fr-avatar fr-avatar--add" aria-hidden="true">{flow === "c" ? <LinkIcon /> : <PlusIcon />}</span>
-          <span className="fr-row__name">
-            <strong>{title}</strong>
-            <small>{body}</small>
-          </span>
-        </span>
-      </button>
-      <span className="fr-row__menu-slot" />
-    </li>
-  );
-}
-
-function ComparisonCard({ self, friend, period }: { readonly self: FriendStanding; readonly friend: FriendStanding; readonly period: FriendsPeriod }) {
-  const { t, effectiveLanguage } = useLocalization();
-  const locale = localeForDisplayLanguage(effectiveLanguage);
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
-  const gap = describeFriendGap(self.totalSeconds, friend.totalSeconds);
-  const scale = Math.max(3600, ...self.days.map((day) => day.focusSeconds), ...friend.days.map((day) => day.focusSeconds));
-  const titleId = useId();
-  const today = self.days[self.days.length - 1]?.day;
-  const sideNote = (entry: FriendStanding) => (period === "day"
-    ? t("friends.compare.weekTotal", { duration: formatLocalizedDuration(friendWeekTotal(entry.days), effectiveLanguage) })
-    : t("friends.compare.activeDays", { count: entry.activeDays }));
-  return (
-    <section className="fr-card fr-compare" aria-labelledby={titleId}>
-      <div className="fr-cardhead"><h2 id={titleId} className="fr-label">{t("friends.compare.title", { name: friend.displayName })}</h2></div>
-      <div className="fr-vs">
-        <div className="fr-vs__side">
-          <Avatar name={self.displayName} src={self.avatarUrl} size={36} self />
-          <span><small>{t("friends.you")}</small><b>{formatLocalizedDuration(self.totalSeconds, effectiveLanguage)}</b><em>{sideNote(self)}</em></span>
-        </div>
-        <div className="fr-vs__side is-friend">
-          <span><small>{friend.displayName}</small><b>{formatLocalizedDuration(friend.totalSeconds, effectiveLanguage)}</b><em>{sideNote(friend)}</em></span>
-          <Avatar name={friend.displayName} src={friend.avatarUrl} size={36} />
-        </div>
-      </div>
-      <p className="fr-vs__gap" data-kind={gap.kind}>{gapText(t, gap, friend.displayName, effectiveLanguage)}</p>
-      <div className={"fr-pairs" + (period === "day" ? " is-day" : "")} role="img" aria-label={t("friends.compare.chartAria", { name: friend.displayName })}>
-        {self.days.map((day, index) => {
-          const other = friend.days[index]?.focusSeconds ?? 0;
-          const label = weekday.format(new Date(day.day + "T12:00:00"));
-          return (
-            <div key={day.day} className={"fr-pair" + (day.day === today ? " is-today" : "")}>
-              <span className="fr-pair__bars">
-                <i className="is-self" style={{ height: barHeight(day.focusSeconds, scale) }} />
-                <i style={{ height: barHeight(other, scale) }} />
-              </span>
-              <span className="fr-pair__day">{label}</span>
-              <span className="sr-only">{t("friends.compare.dayAria", { day: label, self: formatLocalizedDuration(day.focusSeconds, effectiveLanguage), name: friend.displayName, friend: formatLocalizedDuration(other, effectiveLanguage) })}</span>
-            </div>
-          );
-        })}
-      </div>
-      <div className="fr-legend">
-        <span><i className="is-self" />{t("friends.you")}</span>
-        <span><i />{friend.displayName}</span>
-      </div>
-    </section>
-  );
-}
-
-function barHeight(seconds: number, scale: number): string {
-  return seconds <= 0 ? "2px" : Math.max(4, Math.round((seconds / scale) * 100)) + "%";
-}
-
-function StreakCard({ self, friend }: { readonly self: FriendStanding; readonly friend: FriendStanding }) {
-  const { t, effectiveLanguage } = useLocalization();
-  const locale = localeForDisplayLanguage(effectiveLanguage);
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
-  const streak = describeFriendStreak(friend, friendTodaySeconds(self.days), friendTodaySeconds(friend.days));
-  const titleId = useId();
-  const name = friend.displayName;
-  const remaining = formatLocalizedDuration(streak.selfRemainingSeconds, effectiveLanguage);
-  const started = streak.days > 0;
-  const line = streak.state === "kept" ? t("friends.streak.kept")
-    : streak.state === "friendLeft" ? t(started ? "friends.streak.friendLeft" : "friends.streak.startFriend", { name })
-      : streak.state === "selfLeft" ? t(started ? "friends.streak.selfLeft" : "friends.streak.startSelf", { duration: remaining })
-        : t(started ? "friends.streak.bothLeft" : "friends.streak.startBoth");
-  const today = self.days[self.days.length - 1]?.day;
-  return (
-    <section className={"fr-card fr-streak" + (started ? "" : " is-none")} aria-labelledby={titleId}>
-      <div className="fr-streak__head">
-        <span className="fr-streak__flame" aria-hidden="true"><FlameIcon /></span>
-        <h2 id={titleId}>{started ? t("friends.streak.title", { count: streak.days }) : t("friends.streak.none")}</h2>
-        <span className="fr-soft">{t("friends.streak.with", { name })}</span>
-      </div>
-      <div className="fr-streak__days" role="img" aria-label={t("friends.streak.chartAria", { name })}>
-        {self.days.map((day, index) => {
-          const other = friend.days[index]?.focusSeconds ?? 0;
-          const isToday = day.day === today;
-          return (
-            <div key={day.day} className={"fr-streak__day" + (isToday ? " is-today" : "")}>
-              <span>{weekday.format(new Date(day.day + "T12:00:00"))}</span>
-              <i className={day.focusSeconds >= FRIEND_STREAK_DAY_SECONDS ? "is-on is-self" : isToday ? "is-open" : ""} />
-              <i className={other >= FRIEND_STREAK_DAY_SECONDS ? "is-on" : isToday ? "is-open" : ""} />
-            </div>
-          );
-        })}
-      </div>
-      <div className="fr-streak__foot">
-        <span className="fr-streak__legend"><i className="is-on is-self" />{t("friends.streak.legendSelf")}<i className="is-on" />{t("friends.streak.legendFriend", { name })}</span>
-      </div>
-      <p className={"fr-streak__line" + (streak.state === "kept" ? " is-kept" : started ? " is-warn" : "")}>{line}</p>
-    </section>
-  );
-}
-
-function NewsCard({ news, windowEndDay, onReact }: { readonly news: readonly FriendNewsItem[]; readonly windowEndDay: string; readonly onReact: FriendsController["react"] }) {
-  const { t, effectiveLanguage } = useLocalization();
-  const locale = localeForDisplayLanguage(effectiveLanguage);
-  const titleId = useId();
-  return (
-    <section className="fr-card fr-news" aria-labelledby={titleId}>
-      <div className="fr-cardhead">
-        <h2 id={titleId} className="fr-label">{t("friends.news.title")}</h2>
-        <span className="fr-label">{t("friends.news.range")}</span>
-      </div>
-      {news.length === 0 ? <p className="fr-soft fr-news__empty">{t("friends.news.empty")}</p> : (
-        <ul className="fr-news__list">
-          {news.map((item) => {
-            const detail = newsDetail(t, item, effectiveLanguage);
-            const reactors = item.isMine && item.reactors && item.reactors.length > 0
-              ? item.reactors.map((reactor) => reactor.name + " " + FRIEND_REACTION_EMOJI[reactor.reaction]).join(" · ")
-              : null;
-            const sub = reactors ?? [newsWhen(t, item, windowEndDay, locale), detail].filter(Boolean).join(" · ");
-            return (
-              <li key={item.id} className={"fr-news__item" + (item.isMine ? " is-mine" : "")}>
-                {item.kind === "friend_streak" ? (
-                  <span className="fr-avatar fr-avatar--flame" style={{ width: 28, height: 28 }} aria-hidden="true"><FlameIcon /></span>
-                ) : <Avatar name={item.displayName} src={item.avatarUrl} self={item.isMine} />}
-                <span className="fr-news__text">
-                  <strong>{newsTitle(t, item)}</strong>
-                  <small>{sub}</small>
-                </span>
-                {item.isMine ? <ReactionTotals counts={item.reactions} /> : <ReactionControl item={item} onReact={onReact} />}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function DigestCard({ counts, names, onClose }: { readonly counts: readonly FriendReactionCount[]; readonly names: readonly string[]; readonly onClose: () => void }) {
-  const { t } = useLocalization();
-  const shownNames = names.slice(0, 2).join(", ");
-  const others = names.length - 2;
-  return (
-    <section className="fr-card fr-digest" role="status">
-      <span className="fr-kudos" aria-hidden="true">
-        {counts.map((entry) => <span key={entry.reaction} className="fr-kudo is-on">{FRIEND_REACTION_EMOJI[entry.reaction]}<b>{entry.count}</b></span>)}
-      </span>
-      <span className="fr-digest__text">{others > 0 ? t("friends.digest.more", { names: shownNames, count: others }) : t("friends.digest.one", { names: shownNames })}</span>
-      <button type="button" className="fr-iconbtn" aria-label={t("friends.digest.close")} onClick={onClose}><CloseIcon /></button>
-    </section>
-  );
-}
-
-function EmptyCard({ flow, durationDays, onInvite, onAddById }: { readonly flow: FriendsAddFlow; readonly durationDays: number; readonly onInvite: () => void; readonly onAddById: () => void }) {
-  const { t } = useLocalization();
-  const copy = useFriendsFlowCopy();
-  const body = flow === "c" ? copy("c.emptyBody", { days: durationDays }) : t("friends.empty.body", { days: durationDays });
-  const linkLabel = flow === "c" ? copy("c.emptyPrimary") : t("friends.invite.row");
-  return (
-    <section className="fr-card fr-empty">
-      <span className="fr-empty__icon" aria-hidden="true"><UserPlusIcon /></span>
-      <strong>{t("friends.empty.title")}</strong>
-      <p>{body}</p>
-      <div className="fr-empty__actions">
-        <button type="button" className="app-btn app-btn--primary" onClick={onInvite}>{linkLabel}</button>
-        <button type="button" className="app-btn app-btn--secondary" onClick={onAddById}>{t("friends.invite.addById")}</button>
-      </div>
-    </section>
-  );
-}
-
-function RequestCard({ request, flow, onRespond }: { readonly request: FriendRequest; readonly flow: FriendsAddFlow; readonly onRespond: (accept: boolean) => Promise<boolean> }) {
-  const { t } = useLocalization();
-  const copy = useFriendsFlowCopy();
-  const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
-  const [failed, setFailed] = useState(false);
-  const run = async (accept: boolean) => {
-    setBusy(accept ? "accept" : "decline");
-    setFailed(false);
-    const ok = await onRespond(accept);
-    setBusy(null);
-    if (!ok) setFailed(true);
-  };
-  const idLabel = request.handle ? "@" + request.handle : null;
-  const source = sourceLine(t, copy, flow, request.source);
-  const meta = [idLabel, source].filter(Boolean).join(" · ");
-  const unfamiliar = flow === "b" && request.mutualFriends !== null && request.mutualFriends !== undefined && request.mutualFriends.length === 0;
-  return (
-    <section className={"fr-card fr-suggest" + (unfamiliar ? " is-unfamiliar" : "")} aria-label={t("friends.request.title", { name: request.displayName })}>
-      <Avatar name={request.displayName} src={request.avatarUrl} size={40} />
-      <div className="fr-suggest__text">
-        <strong>{t("friends.request.title", { name: request.displayName })}</strong>
-        {meta ? <span className="fr-handle">{meta}</span> : null}
-        {flow === "b" && request.mutualFriends ? <MutualLine names={request.mutualFriends} /> : null}
-        <p>{t("friends.request.body")}</p>
-        {failed ? <p className="fr-error" role="alert">{t("friends.request.failed")}</p> : null}
-        <div className="fr-suggest__actions">
-          <button type="button" className="app-btn app-btn--primary" disabled={busy !== null} aria-busy={busy === "accept"} onClick={() => void run(true)}>{t("friends.request.accept")}</button>
-          <button type="button" className="app-btn app-btn--secondary" disabled={busy !== null} aria-busy={busy === "decline"} onClick={() => void run(false)}>{t("friends.request.decline")}</button>
-        </div>
-      </div>
-    </section>
   );
 }
 

@@ -3,17 +3,14 @@ import type { FriendEntry, FriendNewsItem } from "./friendsModel";
 import {
   alignFriendWeek,
   applyFriendReaction,
-  defaultComparisonFriendId,
-  describeFriendGap,
-  describeFriendStreak,
   friendReactionDigest,
   friendTargetLabel,
   parseFriendTarget,
   friendWeekDays,
   isFriendWeekStale,
+  latestNewsByPerson,
   normalizeFriendHandle,
   rankFriends,
-  usualWeekSeconds,
 } from "./friendsModel";
 
 const END = "2026-12-08";
@@ -50,30 +47,6 @@ describe("friendsModel", () => {
     expect(standings.find((entry) => entry.id === "d")?.activeDays).toBe(1);
   });
 
-  it("compares first with the friend just above, or just below for the leader", () => {
-    const self = person("self", "Ari", [4], true);
-    expect(defaultComparisonFriendId(rankFriends(self, [person("a", "A", [6]), person("b", "B", [5]), person("c", "C", [1])], END))).toBe("b");
-    expect(defaultComparisonFriendId(rankFriends(self, [person("c", "C", [1]), person("d", "D", [2])], END))).toBe("d");
-    expect(defaultComparisonFriendId(rankFriends(self, [], END))).toBeNull();
-  });
-
-  it("reads totals within a minute as even", () => {
-    expect(describeFriendGap(3600, 3630)).toEqual({ kind: "tied" });
-    expect(describeFriendGap(3600, 7200)).toEqual({ kind: "friendAhead", seconds: 3600 });
-    expect(describeFriendGap(7200, 3600)).toEqual({ kind: "selfAhead", seconds: 3600 });
-  });
-
-  it("gives a usual week only after four weeks with enough tracked days", () => {
-    const series = Array.from({ length: 30 }, (_, index) => {
-      const day = new Date(Date.UTC(2026, 10, 9 + index)).toISOString().slice(0, 10);
-      return { day, focus: 2 * H, drift: 0, neutral: 0 };
-    });
-    expect(usualWeekSeconds(series, END)).toBe(14 * H);
-    const recentOnly = series.map((point, index) => (index < 20 ? { ...point, focus: 0 } : point));
-    expect(usualWeekSeconds(recentOnly, END)).toBeNull();
-    expect(usualWeekSeconds(null, END)).toBeNull();
-  });
-
   it("marks a week published more than a day and a half ago as last updated", () => {
     const now = Date.parse("2026-12-08T12:00:00Z");
     expect(isFriendWeekStale("2026-12-08T01:00:00Z", now)).toBe(false);
@@ -93,15 +66,7 @@ describe("friendsModel", () => {
 
 
 
-describe("friend streaks, reactions and the reaction digest", () => {
-  it("counts today locally once both reached an hour, and names who is still left", () => {
-    expect(describeFriendStreak({ streakDays: 12, streakToday: false }, 3700, 1800)).toEqual({ days: 12, state: "friendLeft", selfRemainingSeconds: 0 });
-    expect(describeFriendStreak({ streakDays: 12, streakToday: false }, 1800, 3700)).toEqual({ days: 12, state: "selfLeft", selfRemainingSeconds: 1800 });
-    expect(describeFriendStreak({ streakDays: 12, streakToday: false }, 3600, 3600).days).toBe(13);
-    expect(describeFriendStreak({ streakDays: 13, streakToday: true }, 0, 0)).toMatchObject({ days: 13, state: "kept" });
-    expect(describeFriendStreak({}, 0, 0)).toMatchObject({ days: 0, state: "bothLeft" });
-  });
-
+describe("periods, reactions and the reaction digest", () => {
   it("ranks by today alone when asked", () => {
     const end = "2026-12-08";
     const self: FriendEntry = { id: "self", displayName: "Ari", avatarUrl: null, days: [{ day: end, focusSeconds: 7200 }, { day: "2026-12-07", focusSeconds: 100 }], isSelf: true, updatedAt: null };
@@ -114,6 +79,15 @@ describe("friend streaks, reactions and the reaction digest", () => {
   const item = (reactions: FriendNewsItem["reactions"], myReaction: FriendNewsItem["myReaction"]): FriendNewsItem => ({
     id: "n", friendId: "m", isMine: false, displayName: "Minji", avatarUrl: null, kind: "daily_focus", value: 3, detail: null,
     eventDate: "2026-12-08", updatedAt: "2026-12-08T00:00:00Z", myReaction, reactions, reactors: null,
+  });
+
+  it("keeps one piece of news a person: their newest, and only today's for today", () => {
+    const item = (id: string, friendId: string, eventDate: string): FriendNewsItem => ({
+      id, kind: "daily_focus", friendId, displayName: friendId, avatarUrl: null, value: 5, detail: null, eventDate, isMine: false, updatedAt: eventDate + "T09:00:00Z", reactions: [], myReaction: null, reactors: [],
+    });
+    const news = [item("a", "minji", "2026-12-06"), item("b", "minji", "2026-12-08"), item("c", "junho", "2026-12-07")];
+    expect([...latestNewsByPerson(news, "week", END).values()].map((entry) => entry.id).sort()).toEqual(["b", "c"]);
+    expect([...latestNewsByPerson(news, "day", END).values()].map((entry) => entry.id)).toEqual(["b"]);
   });
 
   it("moves one's own reaction between counts", () => {

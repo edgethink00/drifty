@@ -43,18 +43,11 @@ export type FriendStanding = FriendEntry & {
   readonly activeDays: number;
 };
 
-export type FriendGap =
-  | { readonly kind: "friendAhead"; readonly seconds: number }
-  | { readonly kind: "selfAhead"; readonly seconds: number }
-  | { readonly kind: "tied" };
-
 export const FRIEND_WEEK_DAYS = 7;
 /** A published week older than this reads as last updated, not current. */
 export const FRIEND_STALE_AFTER_MS = 36 * 60 * 60 * 1000;
 /** A day counts toward a friend streak once both reach this much focus. */
 export const FRIEND_STREAK_DAY_SECONDS = 60 * 60;
-/** Totals within a minute of each other read as even. */
-const TIE_SECONDS = 60;
 
 /** The seven logical days ending on windowEndDay, oldest first. */
 export function friendWeekDays(windowEndDay: string): string[] {
@@ -111,73 +104,10 @@ export function rankFriends(self: FriendEntry, friends: readonly FriendEntry[], 
   });
 }
 
-/**
- * The friend worth comparing with first: the one just above the person, the
- * one to catch. A person in first place compares with the one just behind.
- */
-export function defaultComparisonFriendId(standings: readonly FriendStanding[]): string | null {
-  const selfIndex = standings.findIndex((entry) => entry.isSelf);
-  if (selfIndex < 0) return standings[0]?.id ?? null;
-  const above = standings[selfIndex - 1];
-  if (above) return above.id;
-  return standings[selfIndex + 1]?.id ?? null;
-}
-
-export function describeFriendGap(selfSeconds: number, friendSeconds: number): FriendGap {
-  const difference = friendSeconds - selfSeconds;
-  if (Math.abs(difference) < TIE_SECONDS) return { kind: "tied" };
-  return difference > 0 ? { kind: "friendAhead", seconds: difference } : { kind: "selfAhead", seconds: -difference };
-}
-
-/**
- * A usual week from the last four weeks of local focus, for the "your usual
- * week" line. Needs at least 14 tracked days and one in the oldest of those
- * weeks, so someone new does not compare against a week they never had.
- */
-export function usualWeekSeconds(series: readonly { readonly day: string; readonly focus: number }[] | null, windowEndDay: string): number | null {
-  if (!series) return null;
-  const start = shiftIsoDate(windowEndDay, -27);
-  const oldestWeekEnd = shiftIsoDate(windowEndDay, -21);
-  const window = series.filter((point) => point.day >= start && point.day <= windowEndDay);
-  const tracked = window.filter((point) => trackedSeconds(point) > 0);
-  if (tracked.length < 14 || !tracked.some((point) => point.day <= oldestWeekEnd)) return null;
-  const total = window.reduce((sum, point) => sum + Math.max(0, point.focus), 0);
-  return Math.round(total / 4);
-}
-
-function trackedSeconds(point: { readonly focus: number; readonly drift?: number; readonly neutral?: number }): number {
-  return Math.max(0, point.focus) + Math.max(0, point.drift ?? 0) + Math.max(0, point.neutral ?? 0);
-}
-
 export function isFriendWeekStale(updatedAt: string | null, now: number = Date.now()): boolean {
   if (!updatedAt) return false;
   const time = Date.parse(updatedAt);
   return Number.isFinite(time) && now - time > FRIEND_STALE_AFTER_MS;
-}
-
-/**
- * Where a friend streak stands today. The server counts days both people
- * published; today's own total is local and fresher, so a day both have
- * already reached counts here before the next publish reaches the server.
- * kept: today already counts. friendLeft / selfLeft / bothLeft: who still
- * needs an hour before the logical day ends.
- */
-export type FriendStreakState = "kept" | "friendLeft" | "selfLeft" | "bothLeft";
-export type FriendStreak = {
-  readonly days: number;
-  readonly state: FriendStreakState;
-  readonly selfRemainingSeconds: number;
-};
-
-export function describeFriendStreak(friend: Pick<FriendEntry, "streakDays" | "streakToday">, selfTodaySeconds: number, friendTodaySecondsValue: number): FriendStreak {
-  const counted = Math.max(0, Math.round(friend.streakDays ?? 0));
-  const selfDone = selfTodaySeconds >= FRIEND_STREAK_DAY_SECONDS;
-  const friendDone = friendTodaySecondsValue >= FRIEND_STREAK_DAY_SECONDS;
-  const selfRemainingSeconds = Math.max(0, FRIEND_STREAK_DAY_SECONDS - Math.max(0, selfTodaySeconds));
-  if (friend.streakToday) return { days: counted, state: "kept", selfRemainingSeconds };
-  if (selfDone && friendDone) return { days: counted + 1, state: "kept", selfRemainingSeconds };
-  const state: FriendStreakState = selfDone ? "friendLeft" : friendDone ? "selfLeft" : "bothLeft";
-  return { days: counted, state, selfRemainingSeconds };
 }
 
 /** The five fixed reactions; a plain press sends the first. */
@@ -313,3 +243,19 @@ export function friendTargetLabel(target: FriendTarget): string {
   return target.kind === "handle" ? "@" + target.handle : target.email;
 }
 
+
+/**
+ * Each person's newest news in the chosen period, by friend id and "self" for
+ * one's own. Leading the week is left out: the list already puts them first.
+ */
+export function latestNewsByPerson(news: readonly FriendNewsItem[], period: FriendsPeriod, windowEndDay: string): Map<string, FriendNewsItem> {
+  const latest = new Map<string, FriendNewsItem>();
+  for (const item of news) {
+    if (item.kind === "weekly_top" || (period === "day" && item.eventDate !== windowEndDay)) continue;
+    const key = item.isMine ? "self" : item.friendId;
+    if (!key) continue;
+    const current = latest.get(key);
+    if (!current || Date.parse(item.updatedAt) > Date.parse(current.updatedAt)) latest.set(key, item);
+  }
+  return latest;
+}

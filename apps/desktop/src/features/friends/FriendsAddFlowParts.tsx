@@ -1,23 +1,14 @@
 import { useId, useState } from "react";
-import { useLocalization } from "../localization/LocalizationContext";
-import type { FriendRequestScope, FriendsAddFlow } from "./friendsAddFlow";
+import type { FriendRequestScope } from "./friendsAddFlow";
 import { FRIEND_REQUEST_SCOPES } from "./friendsAddFlow";
-import type { FriendsFlowCopy } from "./friendsAddFlowCopy";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
-import { AlertIcon, CloseIcon, LinkIcon, UsersIcon } from "./friendsIcons";
-import type { FriendRequestSource } from "./friendsService";
+import { CloseIcon, LinkIcon } from "./friendsIcons";
 import type { PendingFriendLink } from "./useFriendsController";
 
 /**
  * The parts of the review flows that sit outside a dialog: C's friend-link
- * card, B's request scope and mutual-friend line, and the request source line.
+ * card and B's request scope.
  */
-
-export function sourceLine(t: ReturnType<typeof useLocalization>["t"], copy: FriendsFlowCopy, flow: FriendsAddFlow, source: FriendRequestSource | null | undefined): string | null {
-  if (source === "email") return t("friends.request.viaEmail");
-  if (flow === "a" || !source) return null;
-  return source === "handle" ? copy("source.handle") : null;
-}
 
 /** C: the app was opened by someone's friend link; one press makes the two friends. */
 export function PendingLinkCard({ link, onAccept, onDismiss }: {
@@ -108,10 +99,3 @@ export function RequestScopeField({ scope, onChange }: { readonly scope: FriendR
 }
 
 /** B: mutual friends on an incoming request, or a warning when there are none. */
-export function MutualLine({ names }: { readonly names: readonly string[] }) {
-  const copy = useFriendsFlowCopy();
-  if (names.length === 0) {
-    return <p className="fr-warnline" role="note"><AlertIcon />{copy("b.noMutual")}</p>;
-  }
-  return <p className="fr-mutual"><UsersIcon />{copy("b.mutual", { count: names.length, names: names.slice(0, 2).join(", ") })}</p>;
-}
