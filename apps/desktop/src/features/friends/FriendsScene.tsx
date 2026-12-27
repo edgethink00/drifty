@@ -88,9 +88,12 @@ export function FriendsTower(props: FriendsSceneProps) {
   const top = Math.max(0, ...props.standings.map((entry) => entry.totalSeconds));
   const columns = props.standings.length + props.requests.length;
   const density = columns > 7 ? "crowd" : columns > 3 ? "few" : "pair";
+  // A long row scrolls sideways, so someone waiting for an answer comes first in it.
+  const guests = props.requests.map((request) => <GuestPost key={request.id} request={request} onRespond={props.onRespond(request)} />);
   return (
     <section className={"frs-tower is-" + density} aria-label={t(props.period === "day" ? "friends.listTitleDay" : "friends.listTitle")}>
       <ol>
+        {density === "crowd" ? guests : null}
         {props.standings.map((entry) => {
           const item = fresh.get(entry.isSelf ? "self" : entry.id);
           const asleep = entry.totalSeconds < 60;
@@ -110,7 +113,7 @@ export function FriendsTower(props: FriendsSceneProps) {
             </li>
           );
         })}
-        {props.requests.map((request) => <GuestPost key={request.id} request={request} onRespond={props.onRespond(request)} />)}
+        {density === "crowd" ? null : guests}
         {friends.length === 0 ? (
           <li className="frs-post frs-post--open">
             <div className="frs-post__plot"><span className="frs-post__bar" style={{ "--h": towerHeight(top * 0.7, top) } as CSSProperties} aria-hidden="true" /></div>
@@ -204,7 +207,12 @@ export function FriendsMoments(props: FriendsSceneProps) {
           </li>
         ))}
       </ol>
-      {news.length === 0 ? <p className="frs-quiet">{t("friends.news.none")}</p> : (
+      {props.standings.length === 1 ? (
+        <div className="frs-open frs-open--start">
+          <button type="button" className="app-btn app-btn--primary" onClick={props.onInvite}>{t("friends.invite.row")}</button>
+          <button type="button" className="app-btn app-btn--secondary" onClick={props.onAdd}>{t("friends.invite.addById")}</button>
+        </div>
+      ) : news.length === 0 ? <p className="frs-quiet">{t("friends.news.none")}</p> : (
         <ul className="frs-feed" aria-label={t("friends.news.title")}>
           {news.map((item) => (
             <li key={item.id} className={"is-" + item.kind}>
