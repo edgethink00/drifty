@@ -144,6 +144,21 @@ describe("Your Day columns", () => {
     expect(heads()).toEqual(["Flow chart", "iPhone", "Activity"]);
   });
 
+  it("shows a column's grip from anywhere in it", () => {
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const view = document.querySelector(".flow-chart-scroll-area")!;
+    const pointed = () => heads().filter((name) => screen.getByRole("button", { name: name! }).hasAttribute("data-pointed"));
+    const point = (target: Element, clientX: number) => { fireEvent(target, new MouseEvent("pointermove", { bubbles: true, clientX })); return pointed(); };
+    expect([point(view, 40), point(view, 700), point(view, 960)]).toEqual([["Flow chart"], ["Activity"], ["iPhone"]]);
+    // The hour rail and the page around the columns belong to none.
+    expect([point(view, -10), point(rows(), 40)]).toEqual([[], []]);
+    point(view, 40);
+    fireEvent(rows(), new MouseEvent("pointerleave"));
+    expect(pointed()).toEqual([]);
+    box.mockRestore();
+  });
+
   it("puts a held column back on Escape, without storing a new order", () => {
     const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
     renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });

@@ -1,32 +1,24 @@
 import type { DayColumnId, DayColumnPlace } from "./dayColumns";
 
-/** How a column on its way moves: a spring that takes about `response` seconds, with no swing back at a damping of 1. */
-export type DayColumnMotion = { readonly response: number; readonly damping: number };
-
-/** Review only: the ways offered for 1.1. Without one the columns ease as in 1.0. */
-const REVIEW_MOTIONS: Readonly<Record<string, DayColumnMotion>> = {
-  smooth: { response: 0.34, damping: 1 },
-  spring: { response: 0.4, damping: 0.68 },
-};
-export const dayColumnMotion = (): DayColumnMotion | null => REVIEW_MOTIONS[document.documentElement.dataset.dayColumnMotion ?? ""] ?? null;
-
 /** Where a value on its way is, and how fast it goes (per second). */
 export type Moving = { at: number; speed: number };
 
-/** Takes a value `ms` further towards `target`; in short steps, so a late frame lands where several would. */
-export function springTowards(value: Moving, target: number, ms: number, { response, damping }: DayColumnMotion): void {
-  const pull = (2 * Math.PI / response) ** 2;
-  const drag = 4 * Math.PI * damping / response;
-  const steps = Math.max(1, Math.ceil(ms / 4));
-  const step = ms / 1000 / steps;
-  for (let index = 0; index < steps; index += 1) {
-    value.speed += (pull * (target - value.at) - drag * value.speed) * step;
-    value.at += value.speed * step;
-  }
+/** About how long a column takes to its place, in seconds. */
+const RESPONSE_S = 0.34;
+
+/** Takes a value `ms` further towards `target`: a spring that goes on from the speed it has and comes to rest without swinging. */
+export function springTowards(value: Moving, target: number, ms: number): void {
+  const pull = 2 * Math.PI / RESPONSE_S;
+  const seconds = ms / 1000;
+  const away = value.at - target;
+  const push = value.speed + pull * away;
+  const left = Math.exp(-pull * seconds);
+  value.at = target + (away + push * seconds) * left;
+  value.speed = (value.speed - pull * push * seconds) * left;
 }
 
 /** How far a column's face reaches past it, into the gap beside it. */
-const FACE_REACH_PX = 6;
+export const FACE_REACH_PX = 6;
 
 /**
  * Draws columns on their way. The settled places are custom properties on the page, which every cell

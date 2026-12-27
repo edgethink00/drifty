@@ -8,19 +8,15 @@ import {
   DAY_COLUMN_MIN_REM, DEFAULT_DAY_COLUMNS, dayColumnIndexAt, isDefaultDayColumns, moveDayColumn, placeDayColumns, resizeDayColumns, setDayColumnHidden,
   type DayColumnId, type DayColumnPlace, type DayColumnsPreference,
 } from "./dayColumns";
-import { dayColumnMotion, dayColumnPainter, springTowards, type DayColumnMotion, type DayColumnPainter, type Moving } from "./dayColumnMotion";
+import { FACE_REACH_PX, dayColumnPainter, springTowards, type DayColumnPainter, type Moving } from "./dayColumnMotion";
 import "./your-day-columns.css";
 
 /** Pointer travel under this many pixels is a click, not a drag. */
 const DRAG_SLOP_PX = 4;
 /** Arrow keys move an edge by this share of its two columns; with Shift, three times as far. */
 const KEY_STEP = 0.04;
-/** How quickly the columns around a held one make room, and the held one settles: most of the way in three of these. */
-const GLIDE_MS = 55;
-/** A let-go column's face and shadow fade out over this long (your-day-columns.css). */
-const FADE_MS = 200;
-/** On a spring the face stays until the column is nearly home. */
-const SPRING_FADE_MS = 360;
+/** A let-go column's face and shadow stay until it is nearly home, and have faded out by then (your-day-columns.css). */
+const FADE_MS = 360;
 /** A pointer that rested this long before letting go throws nothing. */
 const THROW_MS = 60;
 
@@ -92,7 +88,6 @@ type Glide = {
   readonly id: DayColumnId | null;
   readonly page: HTMLElement;
   readonly painter: DayColumnPainter;
-  readonly motion: DayColumnMotion | null;
   /** Where the held column started, where the pointer has it now and how fast it is taking it there. */
   readonly from: number;
   held: number;
@@ -121,26 +116,6 @@ const rest = (page: HTMLElement, painter: DayColumnPainter, places: readonly Day
   drawn.set(page, places);
 };
 
-/** Review only: a highlight that glides from column to column, or rows that light as far as they are in view. */
-function pointAtColumn(page: HTMLElement | null | undefined, id: DayColumnId | null) {
-  const kind = document.documentElement.dataset.dayColumnHover;
-  if (!page || !kind) return;
-  const view = page.querySelector(".flow-chart-scroll-area")?.getBoundingClientRect().height ?? 0;
-  for (const shade of page.querySelectorAll<HTMLElement>(".your-day-column-shade")) shade.style.setProperty("--day-view-height", `${view}px`);
-  if (kind !== "slide") return;
-  const glows = [...page.querySelectorAll<HTMLElement>(".your-day-column-glow")];
-  if (id && glows.every((glow) => glow.dataset.lit === id)) return;
-  const lit = glows.some((glow) => glow.dataset.lit !== undefined);
-  for (const glow of glows) {
-    if (!id) { delete glow.dataset.lit; continue; }
-    // It comes up where it is needed, and glides only from a column that is still lit.
-    if (!lit) glow.style.transition = "none";
-    for (const [property, value] of Object.entries(columnStyle(id))) glow.style.setProperty(property, value as string);
-    if (!lit) { void glow.offsetWidth; glow.style.transition = ""; }
-    glow.dataset.lit = id;
-  }
-}
-
 /** The columns' names in the band over the rows. Dragging a name, or an arrow key on it, moves its column. */
 export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange }: DayColumnsState & {
   readonly onMovingChange: (id: DayColumnId | null) => void;
@@ -148,7 +123,6 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
   const { name } = useColumnCopy();
   const bandRef = useRef<HTMLDivElement>(null);
   const shadowRef = useRef<HTMLSpanElement>(null);
-  const leaving = useRef(0);
   const drag = useRef<{ readonly pointerId: number; startX: number; moved: boolean } | null>(null);
   const [moving, setMoving] = useState<DayColumnId | null>(null);
   const places = placeDayColumns(preference, shown);
@@ -169,7 +143,6 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     if (!current.id) return;
     delete current.page.dataset.columnDropping;
     delete current.page.dataset.columnRunsOn;
-    pointAtColumn(current.page, null);
     // The column now under the resting pointer stays plain until the pointer moves again.
     current.page.dataset.columnDropped = "";
     window.addEventListener("pointermove", () => { delete current.page.dataset.columnDropped; }, { once: true });
@@ -187,7 +160,6 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
   };
   const paint = (current: Glide, now: number) => {
     const passed = Math.min(Math.max(now - current.time, 0), 50);
-    const ease = 1 - Math.exp(-passed / GLIDE_MS);
     const { width } = current.painter;
     const instant = reducedMotion() || width <= 0;
     current.time = now;
@@ -195,8 +167,7 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     const towards = (value: Moving, target: number) => {
       if (instant || (Math.abs(target - value.at) * width < 0.4 && Math.abs(value.speed) * width < 12)) { value.at = target; value.speed = 0; return; }
       resting = false;
-      if (current.motion) springTowards(value, target, passed, current.motion);
-      else value.at += (target - value.at) * ease;
+      springTowards(value, target, passed);
     };
     const live = placeDayColumns(current.next, current.shown).map((place) => {
       const on = current.on.get(place.id) ?? { start: still(place.start), size: still(place.size) };
@@ -224,8 +195,8 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     const now = performance.now();
     // It keeps going the way the hand threw it.
     const on = current.id && current.on.get(current.id);
-    if (on) on.start.speed = current.motion && now - current.movedAt < THROW_MS ? Math.min(Math.max(current.speed, -2.5), 2.5) : 0;
-    if (!reducedMotion()) current.fadedAt = now + (current.motion ? SPRING_FADE_MS : FADE_MS);
+    if (on) on.start.speed = now - current.movedAt < THROW_MS ? Math.min(Math.max(current.speed, -2.5), 2.5) : 0;
+    if (!reducedMotion()) current.fadedAt = now + FADE_MS;
     current.page.dataset.columnDropping = "";
     setDragCursor(null);
     run(current);
@@ -239,18 +210,17 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     if (!page || !last || last.preference === preference || glide.current?.id) return;
     const from = drawn.get(page) ?? last.places;
     drawn.delete(page);
-    const motion = dayColumnMotion();
     const moving = glide.current;
     if (moving) { cancelAnimationFrame(moving.frame); moving.painter.clear(); }
     glide.current = null;
-    if (!motion || reducedMotion()) return;
+    if (reducedMotion()) return;
     const on = moving?.on ?? standing(from);
     const entering = places.filter(({ id }) => !from.some((place) => place.id === id)).map(({ id }) => id);
     for (const id of entering) on.delete(id);
     if (entering.length === 0 && places.every(({ id, start, size }) => Math.abs((on.get(id)?.start.at ?? start) - start) < 1e-4 && Math.abs((on.get(id)?.size.at ?? size) - size) < 1e-4)) return;
     const next: Glide = {
-      id: null, page, painter: dayColumnPainter(page), motion, from: 0, held: 0, speed: 0, movedAt: 0, next: preference, shown, on,
-      released: true, fadedAt: entering.length > 0 ? performance.now() + SPRING_FADE_MS : 0, frame: 0, time: performance.now(),
+      id: null, page, painter: dayColumnPainter(page), from: 0, held: 0, speed: 0, movedAt: 0, next: preference, shown, on,
+      released: true, fadedAt: entering.length > 0 ? performance.now() + FADE_MS : 0, frame: 0, time: performance.now(),
     };
     if (entering.length > 0) page.dataset.columnEntering = entering.join(" ");
     glide.current = next;
@@ -282,6 +252,25 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     view?.addEventListener("scroll", measure, { passive: true });
     return () => view?.removeEventListener("scroll", measure);
   }, [moving]);
+  // A column shows its grip wherever it is pointed at, not only at its head.
+  useEffect(() => {
+    const page = bandRef.current?.closest<HTMLElement>(".your-day-rows");
+    if (!page) return undefined;
+    const point = (event: globalThis.PointerEvent) => {
+      const band = bandRef.current;
+      if (!band || glide.current) return;
+      const over = event.type !== "pointerleave" && event.pointerType !== "touch" && !document.documentElement.dataset.panelResizing
+        && event.target instanceof Element && event.target.closest(".flow-chart-minutes, .flow-chart-scroll-area") !== null;
+      const { left, width } = band.getBoundingClientRect();
+      const x = event.clientX - left;
+      // Two columns meet halfway across the gap between them, as their faces do.
+      const id = over && x >= 0 ? places.filter(({ start }) => start === 0 || x >= start * width + FACE_REACH_PX).at(-1)?.id : undefined;
+      for (const head of band.querySelectorAll<HTMLElement>(".your-day-column-head")) head.toggleAttribute("data-pointed", head.dataset.column === id);
+    };
+    page.addEventListener("pointermove", point, { passive: true });
+    page.addEventListener("pointerleave", point);
+    return () => { page.removeEventListener("pointermove", point); page.removeEventListener("pointerleave", point); };
+  });
   useEffect(() => () => {
     if (glide.current) cancelAnimationFrame(glide.current.frame);
     if (drag.current?.moved || glide.current?.id) setDragCursor(null);
@@ -299,7 +288,7 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
       const from = places.find((place) => place.id === id)?.start ?? 0;
       if (page) {
         glide.current = {
-          id, page, painter: dayColumnPainter(page), motion: dayColumnMotion(), from, held: from, speed: 0, movedAt: performance.now(), next: preference, shown,
+          id, page, painter: dayColumnPainter(page), from, held: from, speed: 0, movedAt: performance.now(), next: preference, shown,
           on: standing(places), released: false, fadedAt: 0, frame: 0, time: 0,
         };
       }
@@ -335,14 +324,11 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
 
   return (
     <div ref={bandRef} className="your-day-column-heads">
-      <span className="your-day-column-glow" aria-hidden="true" />
       {moving ? <span ref={shadowRef} className="your-day-column-shadow" style={columnStyle(moving)} data-column={moving} aria-hidden="true" /> : null}
       {/* In a fixed order, so a moved head keeps its focus and its pointer. */}
       {[...shown].sort().map((id) => (
         <button key={id} type="button" className="your-day-column-head" style={columnStyle(id)} data-column={id}
           aria-label={name(id)} aria-description={movable ? `${shown.indexOf(id) + 1}/${shown.length}` : undefined} data-moving={moving === id || undefined} disabled={!movable}
-          onPointerEnter={(event) => { window.clearTimeout(leaving.current); if (movable && !drag.current) pointAtColumn(event.currentTarget.closest<HTMLElement>(".your-day-rows"), id); }}
-          onPointerLeave={(event) => { const page = event.currentTarget.closest<HTMLElement>(".your-day-rows"); leaving.current = window.setTimeout(() => pointAtColumn(page, null), 90); }}
           onPointerDown={(event) => {
             if (event.button !== 0 || drag.current) return;
             // Taken again before the last move settled: that one ends here and this press does nothing else.
@@ -352,10 +338,7 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
             event.currentTarget.setPointerCapture?.(event.pointerId);
             drag.current = { pointerId: event.pointerId, startX: event.clientX, moved: false };
           }}
-          onPointerMove={(event) => {
-            if (drag.current) onPointerMove(id, event);
-            else if (movable && !glide.current) pointAtColumn(event.currentTarget.closest<HTMLElement>(".your-day-rows"), id);
-          }}
+          onPointerMove={(event) => onPointerMove(id, event)}
           onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
           onKeyDown={(event) => onKeyDown(id, event)}>
           {id === "flow" ? null : <span className="your-day-column-head__name">{name(id)}</span>}
@@ -374,7 +357,6 @@ export function YourDayColumnEdges({ preference, shown, onChange, moving }: DayC
   const places = placeDayColumns(preference, shown);
   return <>
     <span className="your-day-column-bed" aria-hidden="true" />
-    <span className="your-day-column-glow" aria-hidden="true" />
     {[...shown].sort().map((id) => (
       <span key={id} className="your-day-column-shade" style={columnStyle(id)} data-column={id} data-moving={moving === id || undefined} aria-hidden="true" />
     ))}

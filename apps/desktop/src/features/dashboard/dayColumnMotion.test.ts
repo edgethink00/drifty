@@ -36,19 +36,20 @@ describe("dayColumnPainter", () => {
 });
 
 describe("springTowards", () => {
-  const travel = (damping: number, frame: number) => {
-    const value = { at: 0, speed: 0 };
+  const travel = (frame: number, ms: number, speed = 0) => {
+    const value = { at: 0, speed };
     let furthest = 0;
-    for (let ms = 0; ms < 1200; ms += frame) { springTowards(value, 1, frame, { response: 0.34, damping }); furthest = Math.max(furthest, value.at); }
+    for (let passed = 0; passed < ms; passed += frame) { springTowards(value, 1, frame); furthest = Math.max(furthest, value.at); }
     return { end: value.at, furthest };
   };
-  it("comes to rest without passing its place, unless it is meant to swing", () => {
-    expect(travel(1, 16).end).toBeCloseTo(1, 3);
-    expect(travel(1, 16).furthest).toBeLessThanOrEqual(1.0001);
-    expect(travel(0.68, 16).furthest).toBeGreaterThan(1.02);
+  it("comes to rest without passing its place", () => {
+    expect(travel(16, 1200).end).toBeCloseTo(1, 3);
+    expect(travel(16, 1200).furthest).toBeLessThanOrEqual(1);
+  });
+  it("keeps the speed it was let go with", () => {
+    expect(travel(16, 48, 2).end).toBeGreaterThan(travel(16, 48).end);
   });
   it("gets as far through late frames as through many", () => {
-    const [few, many] = [48, 8].map((frame) => { const value = { at: 0, speed: 0 }; for (let ms = 0; ms < 96; ms += frame) springTowards(value, 1, frame, { response: 0.34, damping: 1 }); return value.at; });
-    expect(few).toBeCloseTo(many, 2);
+    expect(travel(48, 96).end).toBeCloseTo(travel(8, 96).end, 6);
   });
 });
