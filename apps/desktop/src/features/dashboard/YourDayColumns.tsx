@@ -264,7 +264,7 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
       const { left, width } = band.getBoundingClientRect();
       const x = event.clientX - left;
       // Two columns meet halfway across the gap between them, as their faces do.
-      const id = over && x >= 0 ? places.filter(({ start }) => start === 0 || x >= start * width + FACE_REACH_PX).at(-1)?.id : undefined;
+      const id = over && x >= 0 ? [...places].reverse().find(({ start }) => start === 0 || x >= start * width + FACE_REACH_PX)?.id : undefined;
       for (const head of band.querySelectorAll<HTMLElement>(".your-day-column-head")) head.toggleAttribute("data-pointed", head.dataset.column === id);
     };
     page.addEventListener("pointermove", point, { passive: true });
