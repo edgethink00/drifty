@@ -8,7 +8,7 @@
 }
 
 :root[data-theme="dark"] .auth-modal__overlay[data-brief-frame="card"] {
-  --mbn-shade: color-mix(in srgb, #000 52%, transparent);
+  --mbn-shade: color-mix(in srgb, #000 52%, transparent); /* token-exempt: a shade over the whole window, black in dark mode */
 }
 
 /* The window dims around the button, so the button stays lit. */
@@ -64,7 +64,7 @@
   align-items: center;
   gap: 7px;
   color: var(--text-soft);
-  font-size: 0.875rem;
+  font-size: var(--text-md);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -123,7 +123,7 @@
 .mbn-words h2 {
   color: var(--text);
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: 1.5rem; /* token-exempt: the introduction's title, one step above the app's scale */
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.28;
@@ -133,7 +133,7 @@
 .mbn-words p {
   margin-top: 10px;
   color: var(--text-soft);
-  font-size: 1rem;
+  font-size: 1rem; /* token-exempt: the introduction reads larger than the app around it */
   line-height: 1.5;
   text-wrap: pretty;
 }
@@ -199,10 +199,10 @@
   gap: 7px;
   height: 40px;
   padding: 0 13px;
-  border-radius: 12px;
+  border-radius: var(--block-radius);
   background: var(--mbn-sheet);
   color: var(--text);
-  font-size: 1rem;
+  font-size: 1rem; /* token-exempt: drawn larger than the real button it stands for */
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   transform-origin: 0 100%;
@@ -255,7 +255,7 @@
   right: 0;
   left: 66px;
   height: calc(var(--mbn-row) - 10px);
-  border-radius: 16px;
+  border-radius: 16px; /* token-exempt: a drawn note, scaled up with the picture */
   background: var(--mbn-sheet);
 }
 
@@ -307,7 +307,7 @@
 
 .mbn-job strong {
   color: var(--text);
-  font-size: 1.0625rem;
+  font-size: var(--text-xl);
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 22px;
@@ -315,7 +315,7 @@
 
 .mbn-job em {
   color: var(--text-soft);
-  font-size: 0.875rem;
+  font-size: var(--text-md);
   font-style: normal;
   font-variant-numeric: tabular-nums;
   line-height: 20px;
@@ -374,7 +374,7 @@
   place-items: center;
   width: 116px;
   height: 116px;
-  border-radius: 30px;
+  border-radius: 30px; /* token-exempt: a drawn app tile, rounded in proportion to its 116px */
   background: var(--mbn-sheet);
 }
 
