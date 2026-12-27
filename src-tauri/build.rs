@@ -137,6 +137,7 @@ fn main() {
             "tracker_get_recent_apps",
             "tracker_delete_history_range",
             "recent_history_selection",
+            "recent_history_alert",
             "dismiss_recent_history_selection",
             "confirm_recent_history_selection",
             "receive_recent_history_cuts",

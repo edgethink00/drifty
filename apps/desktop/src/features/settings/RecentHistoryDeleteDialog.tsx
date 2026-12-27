@@ -11,7 +11,7 @@ import type { RecentHistoryOutcome } from "../device-sync/boundedHistorySync";
 import { formatRecentHistoryWindow, type RecentHistoryWindow } from "./recentHistoryWindow";
 import "./DeleteHistoryModal.css";
 
-type Props = {
+export type RecentHistoryDeleteProps = {
   window: RecentHistoryWindow;
   scope: "local" | "synced" | "unavailable";
   onConfirm: () => Promise<RecentHistoryOutcome>;
@@ -19,7 +19,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function RecentHistoryDeleteDialog({ window, scope, onConfirm, onRefresh, onClose }: Props) {
+export function RecentHistoryDeleteDialog({ window, scope, onConfirm, onRefresh, onClose }: RecentHistoryDeleteProps) {
   const { effectiveLanguage: language, t } = useLocalization();
   const copy = (en: string, ko: string, es: string) => language === "ko" ? ko : language === "es" ? es : supplementalText(language, en);
   const [phase, setPhase] = useState<"confirm" | "deleting" | "refreshing" | "deleteUnconfirmed" | "refreshFailed" | "unsupported" | "deviceUnsupported">("confirm");

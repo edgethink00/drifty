@@ -11,6 +11,7 @@ use uuid::Uuid;
 pub(crate) const EVENT: &str = "tray-open-recent-history";
 const UNAVAILABLE: &str = "recent_history_unavailable";
 
+pub(crate) mod alert;
 #[cfg(not(drifty_screen_context_excluded))]
 mod sync;
 
@@ -81,6 +82,9 @@ impl Selection {
 struct StateData {
     pending: Option<Selection>,
     applying: bool,
+    /// The main webview has seen the pending selection and will ask about it.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    read: bool,
 }
 
 impl StateData {
@@ -89,6 +93,7 @@ impl StateData {
     fn select(&mut self, selection: Selection) {
         if !self.applying {
             self.pending = Some(selection);
+            self.read = false;
         }
     }
 }
@@ -102,8 +107,27 @@ pub(crate) fn open(app: &AppHandle, preset: Preset) {
             data.select(Selection::new(preset, Utc::now()));
         }
     }
+    #[cfg(not(target_os = "macos"))]
     crate::request_main_window(app);
     let _ = app.emit_to(crate::MAIN_WINDOW_LABEL, EVENT, ());
+    // macOS asks in a system alert and leaves the window alone. Open it only
+    // when the webview cannot ask, for example during onboarding.
+    #[cfg(target_os = "macos")]
+    {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let unread = app
+                .state::<RecentHistory>()
+                .0
+                .lock()
+                .is_ok_and(|data| data.pending.is_some() && !data.read);
+            if unread {
+                let main_app = app.clone();
+                let _ = app.run_on_main_thread(move || crate::request_main_window(&main_app));
+            }
+        });
+    }
 }
 
 fn main_window(window: &WebviewWindow) -> Result<(), &'static str> {
@@ -118,7 +142,9 @@ pub(crate) fn recent_history_selection(
     state: State<'_, RecentHistory>,
 ) -> Result<Option<Selection>, &'static str> {
     main_window(&window)?;
-    Ok(state.0.lock().map_err(|_| UNAVAILABLE)?.pending.clone())
+    let mut data = state.0.lock().map_err(|_| UNAVAILABLE)?;
+    data.read = true;
+    Ok(data.pending.clone())
 }
 
 #[tauri::command]
@@ -128,6 +154,8 @@ pub(crate) fn dismiss_recent_history_selection(
     id: Uuid,
 ) -> Result<(), &'static str> {
     main_window(&window)?;
+    #[cfg(target_os = "macos")]
+    alert::close(window.app_handle(), id);
     let mut data = state.0.lock().map_err(|_| UNAVAILABLE)?;
     if data
         .pending
