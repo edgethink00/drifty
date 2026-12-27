@@ -93,10 +93,10 @@
 }
 
 .your-day-column-shade[data-moving],
-:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="flow"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="flow"],
-:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="activity"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="activity"],
-:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="phone"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="phone"],
-:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="tablet"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="tablet"] {
+.your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="flow"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="flow"],
+.your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="activity"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="activity"],
+.your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="phone"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="phone"],
+.your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="tablet"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="tablet"] {
   opacity: 1;
 }
 
@@ -362,7 +362,7 @@
 }
 
 /* Joined to the column's face below. */
-:root:not([data-day-column-hover="head"]) .your-day-column-head:enabled:is(:hover, :focus-visible)::before,
+.your-day-column-head:enabled:is(:hover, :focus-visible)::before,
 .your-day-column-head[data-moving]::before {
   bottom: -4px;
   border-radius: var(--radius-xs) var(--radius-xs) 0 0;

@@ -80,8 +80,6 @@ function setDragCursor(cursor: string | null) {
   else delete document.documentElement.dataset.panelResizing;
 }
 
-/** Review only: the other drag, where a held column keeps to the places instead of the pointer. */
-const dragsInSteps = () => document.documentElement.dataset.dayColumnDrag === "step";
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 type Glide = {
@@ -92,7 +90,6 @@ type Glide = {
   /** Where the held column started, and where the pointer has it now. */
   readonly from: number;
   held: number;
-  readonly inSteps: boolean;
   next: DayColumnsPreference;
   shown: readonly DayColumnId[];
   readonly starts: Map<DayColumnId, number>;
@@ -148,7 +145,7 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     let resting = true;
     const live = placeDayColumns(current.next, current.shown).map((place) => {
       const at = current.starts.get(place.id) ?? place.start;
-      const follows = place.id === current.id && !current.released && !current.inSteps;
+      const follows = place.id === current.id && !current.released;
       const target = follows ? current.held : place.start;
       const near = follows || Math.abs(target - at) * current.width < 0.5;
       if (!near) resting = false;
@@ -222,7 +219,7 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
       const from = places.find((place) => place.id === id)?.start ?? 0;
       if (page) {
         glide.current = {
-          id, page, width: band.width, from, held: from, inSteps: dragsInSteps(), next: preference, shown,
+          id, page, width: band.width, from, held: from, next: preference, shown,
           starts: new Map(places.map((place) => [place.id, place.start])), released: false, fadedAt: 0, frame: 0, time: 0,
         };
         measureShadow(glide.current);
