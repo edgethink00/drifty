@@ -144,7 +144,7 @@ export const FRENCH_PART_10 = {
   "companion.copy.notificationTitle": "Distraction détectée",
   "companion.copy.notificationBody": "{driftDuration} sur {place}. Respirez et choisissez la prochaine action.",
   "companion.copy.extremeNudgeTitle": "Fermeture effectuée : {closed}",
-  "companion.card.backIn": "Retour dans",
+  "companion.card.backIn": "Retour à",
   "companion.card.alertSettings": "Réglages des alertes",
   "companion.card.openAlertSettings": "Ouvrir les réglages des alertes",
   "companion.card.dismiss": "Ignorer",

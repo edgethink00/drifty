@@ -444,8 +444,9 @@ export function CompanionPillMoment({
           <div className="card__title" data-sensitive>{event.title}</div>
           {event.focusLabel ? (
             <div className="card__sub" data-sensitive>
-              {t("companion.card.backIn")}{" "}
-              <b>{event.focusLabel}</b>
+              <span>{t("companion.card.backIn")}</span>
+              {event.focusIconSrc ? <img className="card__icon" src={event.focusIconSrc} alt="" draggable={false} /> : null}
+              <b className="card__sub-text">{event.focusLabel}</b>
             </div>
           ) : null}
         </div>

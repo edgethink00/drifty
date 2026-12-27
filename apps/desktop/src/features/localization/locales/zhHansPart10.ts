@@ -144,7 +144,7 @@ export const SIMPLIFIED_CHINESE_PART_10 = {
   "companion.copy.notificationTitle": "检测到分心",
   "companion.copy.notificationBody": "已在 {place} 停留 {driftDuration}。深呼吸，选择下一步行动。",
   "companion.copy.extremeNudgeTitle": "已关闭 {closed}",
-  "companion.card.backIn": "返回倒计时",
+  "companion.card.backIn": "返回",
   "companion.card.alertSettings": "提醒设置",
   "companion.card.openAlertSettings": "打开提醒设置",
   "companion.card.dismiss": "关闭",
