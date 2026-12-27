@@ -323,6 +323,7 @@ class BoundedHistoryStorageTests(unittest.TestCase):
         reopened._cut_bounded_history_local(self.stamp(1), self.stamp(601), request_uid=other)
         self.assertEqual(reopened._cut_bounded_history_local(self.stamp(0), self.stamp(600), request_uid=uid).replacements, {})
 
+    @unittest.skipUnless(CAPTURE_PLATFORM in {'macos', 'windows'}, 'screen activity links require macOS or Windows')
     def test_pending_screen_receipt_carries_pre_cut_proof_not_raw_window_content(self):
         root_uid = '8fce7064-495b-4b1d-8c0f-680a6cb2e3c0'
         request_uid = 'f26d8c10-cb09-4c98-a3e3-3744216aab1e'
