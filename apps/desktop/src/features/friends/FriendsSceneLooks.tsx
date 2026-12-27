@@ -44,7 +44,7 @@ export function SceneCat({ coat, asleep = false }: { readonly coat: PetModeCoat;
   );
 }
 
-const BOOK_TONES = ["#c9b68c", "#8fa08a", "#b98d78", "#8c97a8", "#cfc3a8", "#a68f9c"] as const;
+const BOOK_TONES = ["#c8ab6b", "#87a07c", "#bd8468", "#8094ab", "#d6c8a8", "#a5879a"] as const;
 
 /** What a cat sits on. Its height is the share of the tallest one, set as --h. */
 export function SceneSupport({ look, seconds, topSeconds, index, share }: {
@@ -55,7 +55,7 @@ export function SceneSupport({ look, seconds, topSeconds, index, share }: {
   readonly share: number;
 }) {
   if (look === "books") {
-    const { count, topCount } = sceneUnits(seconds, topSeconds, 16);
+    const { count, topCount } = sceneUnits(seconds, topSeconds, 24);
     return (
       <span className="frs-books" style={{ "--h": topCount ? count / topCount : 0 } as CSSProperties} aria-hidden="true">
         {Array.from({ length: count }, (_, book) => (
@@ -65,7 +65,7 @@ export function SceneSupport({ look, seconds, topSeconds, index, share }: {
     );
   }
   if (look === "city") {
-    const { count, topCount } = sceneUnits(seconds, topSeconds, 36);
+    const { count, topCount } = sceneUnits(seconds, topSeconds, 48);
     const floors = Math.ceil(count / 4);
     const topFloors = Math.ceil(topCount / 4);
     return (
@@ -91,12 +91,12 @@ export function BalloonCat({ coat, index }: { readonly coat: PetModeCoat; readon
   const { fur, ink } = getPetModeCoatSpec(coat);
   return (
     <svg className="frs-balloon" viewBox="0 0 130 214" aria-hidden="true" focusable="false" style={{ color: ink, "--d": index * -1.3 + "s" } as CSSProperties}>
-      <path d="M38 118 44 176M92 118 86 176" className="frs-balloon__rope" />
+      <path d="M38 118 41 176M92 118 89 176" className="frs-balloon__rope" />
       <path d="M65 4a58 58 0 0 1 58 58c0 28-20 42-30 58H37C27 104 7 90 7 62A58 58 0 0 1 65 4Z" fill={fur} className="frs-balloon__skin" />
       <path d="M65 4C31 18 33 90 50 120h30c17-30 19-102-15-116Z" className="frs-balloon__gore" />
       <path d="M65 4c-10 22-10 88-4 116h8c6-28 6-94-4-116Z" className="frs-balloon__gore" />
       <path d="M37 120h56l-3 7H40Z" fill={ink} opacity="0.5" />
-      <g transform="translate(20 125) scale(0.58)"><path d={PET_MODE_SIT_BODY_PATH} fill={fur} className="frs-balloon__skin" /><CatFace /></g>
+      <g transform="translate(9 107) scale(0.74)"><path d={PET_MODE_SIT_BODY_PATH} fill={fur} className="frs-balloon__skin" /><CatFace /></g>
       <path d="M36 174h58l-5 34a5 5 0 0 1-5 4H46a5 5 0 0 1-5-4Z" className="frs-balloon__basket" />
       <path d="M38.500 186h53M40 198h50" className="frs-balloon__weave" />
       <rect x="33" y="171" width="64" height="7" rx="3.500" className="frs-balloon__rim" />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FriendNewsItem } from "./friendsModel";
-import { assignFriendCoats, FRIEND_COATS, latestNewsByPerson, towerHeight } from "./friendsSceneModel";
+import { assignFriendCoats, FRIEND_COATS, latestNewsByPerson, towerHeight, sceneUnits, stretchSitPath } from "./friendsSceneModel";
 
 const news = (over: Partial<FriendNewsItem>): FriendNewsItem => ({
   id: "n", kind: "focus_run", friendId: "a", isMine: false, eventDate: "2026-12-27", updatedAt: "2026-12-27T01:00:00Z", value: 90, reactions: [], ...over,
@@ -32,5 +32,23 @@ describe("friends scene", () => {
     expect(towerHeight(3600, 7200)).toBe(0.5);
     expect(towerHeight(60, 360000)).toBe(0.05);
     expect(towerHeight(0, 0)).toBe(0);
+  });
+});
+
+describe("sceneUnits", () => {
+  it("counts everyone in the one unit that keeps the tallest within reach", () => {
+    expect(sceneUnits(12.5 * 3600, 14.3 * 3600, 36)).toEqual({ count: 25, topCount: 29, unit: 1800 });
+    expect(sceneUnits(3600, 200 * 3600, 24).topCount).toBeLessThanOrEqual(24);
+  });
+
+  it("gives any focus one piece and none to nobody's", () => {
+    expect(sceneUnits(120, 80 * 3600, 24).count).toBe(1);
+    expect(sceneUnits(0, 0, 24)).toMatchObject({ count: 0, topCount: 0 });
+  });
+});
+
+describe("stretchSitPath", () => {
+  it("moves only what is ahead of the back", () => {
+    expect(stretchSitPath("M20 10C30 11 70 12 80 13Z", 100)).toBe("M20 10C30 11 170 12 180 13Z");
   });
 });
