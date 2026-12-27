@@ -187,7 +187,8 @@
 
 /* The Calendar's own button, larger, with what is left on it. */
 .mbn-button {
-  top: 64px;
+  top: 32px;
+  left: 40px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -202,66 +203,169 @@
   transform-origin: 0 100%;
 }
 
-/* Yesterday's list stands in the middle; as today's it moves down, under the button. */
+/* Yesterday's sheet stands in the middle; as today's it moves down, under the button. */
 .mbn-work {
-  top: 90px;
+  top: 57px;
+  left: 40px;
+  width: 344px;
   border-radius: 18px;
   background: var(--mbn-sheet);
 }
 
-.mbn-stage:not([data-page="0"]) .mbn-work { transform: translateY(26px); }
+.mbn-stage:not([data-page="0"]) .mbn-work { transform: translateY(27px); }
+
+/* The day, as the briefing's ribbon draws it. */
+.mbn-day { transition: opacity 200ms ease-out; }
+
+.mbn-track {
+  position: absolute;
+  left: 26px;
+  width: 12px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  animation: mbn-day 900ms cubic-bezier(.45, .05, .35, 1) 240ms backwards;
+}
+
+.mbn-track i {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
+.mbn-links {
+  position: absolute;
+  top: 0;
+  left: 38px;
+  overflow: visible;
+}
+
+.mbn-links path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.4;
+}
 
 .mbn-job {
-  position: relative;
+  position: absolute;
+  top: calc(12px + var(--mbn-row) * var(--mbn-i));
+  right: 0;
+  left: 0;
   height: var(--mbn-row);
 }
 
+/* A dot on the day, then the circle of a thing to do. */
 .mbn-mark {
   position: absolute;
-  top: calc(50% - 12px);
-  left: 20px;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  top: 16px;
+  left: 21px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid color-mix(in srgb, var(--text) 32%, transparent);
+  border-radius: 50%;
+  transition: transform 320ms cubic-bezier(.3, .9, .25, 1), border-color 200ms ease-out;
+  /* After the line it moves over has gone. */
+  transition-delay: calc(var(--mbn-i) * 70ms + 130ms);
 }
 
-.mbn-mark__open { stroke: color-mix(in srgb, var(--text) 32%, transparent); stroke-width: 2; }
-.mbn-mark__done { fill: var(--accent); transform-origin: 12px 12px; }
-.mbn-mark__tick { stroke: var(--mbn-sheet); stroke-width: 2.4; }
+.mbn-mark i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--mbn-sheet);
+  transition: opacity 160ms ease-out, transform 280ms cubic-bezier(.3, .9, .25, 1);
+  transition-delay: calc(var(--mbn-i) * 70ms + 130ms);
+}
 
-.mbn-job strong {
+.mbn-stage[data-page="0"] .mbn-mark { border-color: transparent; transform: translateY(var(--mbn-dot)); }
+.mbn-stage:not([data-page="0"]) .mbn-mark i { opacity: 0; transform: scale(.4); }
+
+.mbn-job p {
   position: absolute;
-  right: 18px;
-  left: 58px;
+  top: 16px;
+  right: 16px;
+  left: 74px;
+  display: grid;
+  gap: 3px;
+  margin: 0;
+}
+
+.mbn-job :is(strong, em) {
   overflow: hidden;
-  color: var(--text);
-  font-size: 1.0625rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: var(--mbn-row);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Each row turns from done to next, one after another. */
-.mbn-job strong,
-.mbn-mark__done,
-.mbn-mark__tick {
-  transition: opacity 110ms ease-out, transform 280ms cubic-bezier(.3, .9, .25, 1);
-  transition-delay: calc(var(--mbn-i) * 70ms + 60ms);
+.mbn-job strong {
+  color: var(--text);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 22px;
+}
+
+.mbn-job em {
+  color: var(--text-soft);
+  font-size: 0.875rem;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+
+.mbn-job [data-side="next"] { left: 58px; }
+
+.mbn-job em svg {
+  margin-right: 6px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -2px;
+}
+
+.mbn-job p {
+  transition: opacity 90ms ease-out, transform 280ms cubic-bezier(.3, .9, .25, 1);
+  transition-delay: calc(var(--mbn-i) * 70ms + 30ms);
 }
 
 /* The line coming in waits for the one it replaces, so the two are never read at once. */
 .mbn-stage[data-page="0"] [data-side="done"],
 .mbn-stage:not([data-page="0"]) [data-side="next"] {
   transition-duration: 180ms, 280ms;
-  transition-delay: calc(var(--mbn-i) * 70ms + 165ms);
+  transition-delay: calc(var(--mbn-i) * 70ms + 170ms);
 }
 
 .mbn-stage[data-page="0"] [data-side="next"] { opacity: 0; transform: translateY(8px); }
 .mbn-stage:not([data-page="0"]) [data-side="done"] { opacity: 0; transform: translateY(-8px); }
-.mbn-stage:not([data-page="0"]) :is(.mbn-mark__done, .mbn-mark__tick) { opacity: 0; }
-.mbn-stage:not([data-page="0"]) .mbn-mark__done { transform: scale(.6); }
+.mbn-stage:not([data-page="0"]) .mbn-day { opacity: 0; }
+
+/* The day fills from morning to evening, and each work is named as the day gets to it. */
+.mbn-links path,
+.mbn-mark i,
+.mbn-job [data-side="done"] {
+  animation: mbn-named 260ms ease-out calc(var(--mbn-i) * 290ms + 420ms) backwards;
+}
+
+@keyframes mbn-day { from { clip-path: inset(0 0 100% 0); } }
+@keyframes mbn-named { from { opacity: 0; } }
+
+/* Notes: the ribbon stands on the paper and each work is a note beside it. */
+[data-look="notes"] .mbn-work { background: none; }
+[data-look="notes"] .mbn-button { left: 73px; }
+[data-look="notes"] .mbn-job { height: calc(var(--mbn-row) - 10px); left: 66px; margin-top: 5px; border-radius: 16px; background: var(--mbn-sheet); }
+[data-look="notes"] .mbn-job p { top: 11px; left: 18px; }
+[data-look="notes"] .mbn-mark { top: 11px; left: 16px; }
+[data-look="notes"] .mbn-mark i { box-shadow: 0 0 0 3px var(--mbn-paper); }
+[data-look="notes"][data-page="0"] .mbn-mark { transform: translate(-61px, var(--mbn-dot)); }
+[data-look="notes"] .mbn-job [data-side="next"] { left: 52px; }
+[data-look="notes"]:not([data-page="0"]) .mbn-work { transform: translate(-33px, 27px); }
+
+.mbn-words > .mbn-new { margin-bottom: 10px; }
 
 .mbn-by {
   inset: 0;
