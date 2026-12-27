@@ -35,7 +35,7 @@ describe("morning brief dialog", () => {
     expect(screen.queryByRole("button", { name: "켜기" })).toBeNull();
     toChoice("다음");
     expect(screen.getByRole("dialog").textContent).toContain("지금은 연결된 내 Codex를 써요.");
-    expect(screen.getByRole("dialog").textContent).toContain("어제 기록과 최근 대화 일부를 이 계정으로 보내고, 브리핑 내용은 Drifty 서버로 보내지 않아요.");
+    expect(screen.getByRole("dialog").textContent).toContain("어제 기록과 최근 대화 일부를 이 계정으로 보내고, 브리핑 내용은 drifty 서버로 보내지 않아요.");
     fireEvent.click(screen.getByRole("button", { name: "켜기" }));
     expect(brief.enable).toHaveBeenCalledTimes(1);
   });
@@ -106,7 +106,7 @@ describe("morning brief dialog", () => {
   it("asks for a signed-in CLI instead of offering to turn on without one", () => {
     render(<MorningBriefDialog controller={controller({}, { available: false, provider: null })} onClose={vi.fn()} />);
     toChoice("Next");
-    expect(screen.getByRole("dialog").textContent).toContain("This needs Codex or Claude Code on this computer, or Drifty Cloud with a trial or Pro.");
+    expect(screen.getByRole("dialog").textContent).toContain("This needs Codex or Claude Code on this computer, or drifty Cloud with a trial or Pro.");
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
   });
 

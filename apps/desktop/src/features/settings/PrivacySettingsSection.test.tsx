@@ -296,9 +296,9 @@ describe("PrivacySettingsSection", () => {
       expect(within(openAiDetails()).queryByText("Daily briefing (beta)")).toBeNull();
       rerender(<LocalizationTestProvider language="en"><PrivacySettingsSection briefingShown /></LocalizationTestProvider>);
       const entry = within(screen.getByRole("dialog", { name: "See what is sent in detail" })).getByText("Daily briefing (beta)").nextElementSibling;
-      expect(entry?.textContent).toContain("your own Codex or Claude Code account, or Anthropic through Drifty Cloud");
+      expect(entry?.textContent).toContain("your own Codex or Claude Code account, or Anthropic through drifty Cloud");
       expect(entry?.textContent).toContain("conversations from the last three days");
-      expect(entry?.textContent).toContain("With Drifty Cloud, conversations are not read");
+      expect(entry?.textContent).toContain("With drifty Cloud, conversations are not read");
     });
 
     it("opens the details in a dialog that closes with Escape and returns focus to its row", async () => {

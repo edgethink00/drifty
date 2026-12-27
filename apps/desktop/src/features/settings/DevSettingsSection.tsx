@@ -1009,7 +1009,7 @@ export function DevSettingsSection({
           <div className="settings-row">
             <div>
               <div className="lbl settings-label-with-badge">Daily briefing {betaBadge}</div>
-              <div className="desc">Show the Daily briefing (하루 브리핑) over the Calendar: what you did yesterday and what to pick up today, made each morning on this computer by your own Codex or Claude Code from Drifty's records and your recent agent conversations. Off hides its button and makes nothing.</div>
+              <div className="desc">Show the Daily briefing (하루 브리핑) over the Calendar: what you did yesterday and what to pick up today, made each morning on this computer by your own Codex or Claude Code from drifty's records and your recent agent conversations. Off hides its button and makes nothing.</div>
             </div>
             <div className="ctrl">
               <Toggle checked={morningBriefBetaEnabled} onChange={onMorningBriefBetaChange} ariaLabel="Toggle Daily briefing beta" />

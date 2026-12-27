@@ -4,7 +4,7 @@ import { formatLocalizedShortDurationFromSeconds } from "../../lib/formatting";
 import { screenPlace } from "./briefSources";
 import type { BriefFeedback, BriefItem, BriefItemThread, BriefKind } from "./briefTypes";
 
-export const PROVIDER_NAMES = { codex: "Codex", claude: "Claude Code", cloud: "Drifty Cloud" } as const;
+export const PROVIDER_NAMES = { codex: "Codex", claude: "Claude Code", cloud: "drifty Cloud" } as const;
 
 /** A plain speech bubble for "from an agent thread": no product marks in the brief. */
 export function ThreadGlyph() {

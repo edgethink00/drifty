@@ -212,7 +212,7 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
       >
         {/* The introduction has no close button: its last page turns it on or off. */}
         {intro ? null : <ModalCloseButton label={t("brief.close")} onClick={onClose} />}
-        <span id={titleId} className="morning-brief__sr-title">{intro ? t("brief.intro.title") : t("brief.title")}</span>
+        <span id={titleId} className="morning-brief__sr-title">{t("brief.title")}</span>
         {intro ? (
           <MorningBriefIntro
             page={introPage}
