@@ -148,17 +148,17 @@ export function applyClassificationAvailabilityToAiStatus(
   availability: ClassificationAvailability,
 ): AiConnectionStatus {
   if (availability.reason === "cloud_quota_exceeded" && availability.cloudQuota?.policy === "refill") {
-    return { tone: "neutral", label: "Classification waiting", providerLabel: "Drifty Cloud", memoryLabel: null, issueKind: null, retryAtMs: availability.cloudQuota.retryAtMs ?? undefined };
+    return { tone: "neutral", label: "Classification waiting", providerLabel: "drifty Cloud", memoryLabel: null, issueKind: null, retryAtMs: availability.cloudQuota.retryAtMs ?? undefined };
   }
   if (isQuietCloudPause(availability)) {
     const quotaWait = availability.reason === "cloud_quota_exceeded";
-    return { tone: quotaWait ? "ok" : "neutral", label: quotaWait ? "Connected" : "Checking", providerLabel: "Drifty Cloud", memoryLabel: null, issueKind: null };
+    return { tone: quotaWait ? "ok" : "neutral", label: quotaWait ? "Connected" : "Checking", providerLabel: "drifty Cloud", memoryLabel: null, issueKind: null };
   }
   if (availability.state !== "checking" && availability.state !== "retrying") return status;
   return {
     tone: "neutral",
     label: "Checking",
-    providerLabel: availability.route === "cloud" ? "Drifty Cloud" : status.providerLabel,
+    providerLabel: availability.route === "cloud" ? "drifty Cloud" : status.providerLabel,
     memoryLabel: status.memoryLabel,
     issueKind: null,
   };

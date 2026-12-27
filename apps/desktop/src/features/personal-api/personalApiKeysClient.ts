@@ -90,7 +90,7 @@ async function readFailure(error: unknown): Promise<PersonalApiKeysError> {
 /** Settings › Developer's calls to the personal-api-keys Edge Function. */
 export function createPersonalApiKeysClient(client: FunctionsClient = supabase): PersonalApiKeysClient {
   async function call<T>(body: Record<string, unknown>): Promise<T> {
-    if (!client) throw new PersonalApiKeysError("unavailable", "Drifty's cloud is not configured in this build.");
+    if (!client) throw new PersonalApiKeysError("unavailable", "drifty's cloud is not configured in this build.");
     const { data, error } = await client.functions.invoke<T>("personal-api-keys", { body });
     if (error) throw await readFailure(error);
     if (data === null) throw new PersonalApiKeysError("failed", "API keys returned an empty answer.");

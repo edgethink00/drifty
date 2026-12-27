@@ -15,8 +15,8 @@ describe("GitHubStarCard", () => {
 
   it("titles the ask with the hours this person tracked", () => {
     render(<GitHubStarCard availability={viaGh} usage={usage} onStar={vi.fn()} onLater={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getByText("You've tracked 186 hours with Drifty")).toBeTruthy();
-    expect(screen.getByText("— Max, who makes Drifty")).toBeTruthy();
+    expect(screen.getByText("You've tracked 186 hours with drifty")).toBeTruthy();
+    expect(screen.getByText("— Max, who makes drifty")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Star on GitHub" })).toBeTruthy();
   });
 

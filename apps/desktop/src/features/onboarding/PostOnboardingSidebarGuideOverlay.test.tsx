@@ -17,7 +17,7 @@ describe("centered app introduction", () => {
   it("tells the user's own first day by kind, then its focus, then its drift with where to correct it", () => {
     const props = callbacks();
     const { rerender } = render(<PostOnboardingSidebarGuide step="recap" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={recap} {...props} />);
-    expect(screen.getByRole("dialog", { name: "Drifty sorted 7h 21m of your browsing yesterday by kind" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "drifty sorted 7h 21m of your browsing yesterday by kind" })).toBeTruthy();
     expect(document.getElementById("post-onboarding-sidebar-guide-body")?.textContent)
       .toBe("From the most: workspace 4h 37m, entertainment 1h 26m, and communication 39m.");
     // The first story card pages on with Next; only the sample welcome offers "Show me around".
@@ -40,14 +40,14 @@ describe("centered app introduction", () => {
     const day = "2026-09-30", today = "2026-10-01";
     const lowFocus = buildFirstDayRecap({ ...buildIntroReviewCase("lowFocus", () => day), today });
     const { rerender } = render(<PostOnboardingSidebarGuide step="recap" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={lowFocus} {...props} />);
-    expect(screen.getByRole("dialog", { name: "Drifty sorted 7h 21m of your browsing yesterday by kind" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "drifty sorted 7h 21m of your browsing yesterday by kind" })).toBeTruthy();
     rerender(<PostOnboardingSidebarGuide step="focus" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={lowFocus} {...props} />);
     expect(screen.getByRole("dialog", { name: "22m of it was focus" })).toBeTruthy();
     expect(document.getElementById("post-onboarding-sidebar-guide-body")?.textContent)
       .toBe("Your longest stretch was 22m on docs.google.com, from 9:26 AM.");
     const lowFocusToday = buildFirstDayRecap({ segments: buildIntroReviewCase("lowFocus", () => today).segments.map((segment) => ({ ...segment, source: "nsworkspace", siteSource: "applescript" })), day: today, today });
     rerender(<PostOnboardingSidebarGuide step="recap" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={lowFocusToday} {...props} />);
-    expect(screen.getByRole("dialog", { name: "Drifty sorted 7h 21m of your day so far by kind" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "drifty sorted 7h 21m of your day so far by kind" })).toBeTruthy();
     rerender(<LocalizationTestProvider language="ko"><PostOnboardingSidebarGuide step="focus" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={lowFocus} {...props} /></LocalizationTestProvider>);
     expect(screen.getByRole("dialog", { name: "그중 집중은 22분이었어요" })).toBeTruthy();
   });
@@ -57,7 +57,7 @@ describe("centered app introduction", () => {
     const day = "2026-09-30", today = "2026-10-01";
     const noFocus = buildFirstDayRecap({ ...buildIntroReviewCase("noFocus", () => day), today });
     const { unmount } = render(<PostOnboardingSidebarGuide step="recap" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={noFocus} {...props} />);
-    expect(screen.getByRole("dialog", { name: "Drifty sorted 4h 40m of your browsing yesterday by kind" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "drifty sorted 4h 40m of your browsing yesterday by kind" })).toBeTruthy();
     expect(document.getElementById("post-onboarding-sidebar-guide-body")?.textContent)
       .toBe("From the most: entertainment 1h 41m, utility 48m, and communication 40m.");
     // No stretch to point at: every classified block is lit and no tooltip names a single source.
@@ -80,17 +80,17 @@ describe("centered app introduction", () => {
     const today = "2026-10-01";
     const todayRecap = buildFirstDayRecap({ ...buildIntroReviewCase("today", () => today), today });
     const { rerender } = render(<PostOnboardingSidebarGuide step="recap" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={todayRecap} {...props} />);
-    expect(screen.getByRole("dialog", { name: "Drifty sorted 7h 21m of your browsing so far today by kind" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "drifty sorted 7h 21m of your browsing so far today by kind" })).toBeTruthy();
     const watchedToday = buildFirstDayRecap({ ...buildIntroReviewCase("watched", () => today), today });
     rerender(<PostOnboardingSidebarGuide step="recap" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={watchedToday} {...props} />);
-    expect(screen.getByRole("dialog", { name: "Drifty sorted 7h 21m of your day so far by kind" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "drifty sorted 7h 21m of your day so far by kind" })).toBeTruthy();
     const quietToday = buildFirstDayRecap({ segments: buildIntroReviewCase("watched", () => today).segments.filter((segment) => segment.classification?.productivity !== "drift"), day: today, today });
     rerender(<PostOnboardingSidebarGuide step="drift" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={quietToday} {...props} />);
     // Today is still going, so it is not yet called a day.
     expect(screen.getByRole("dialog", { name: "Almost no drift so far today" })).toBeTruthy();
     const earlier = buildFirstDayRecap({ ...buildIntroReviewCase("earlier", (offset) => ["2026-09-29", "2026-09-30", today][offset + 2]), today });
     rerender(<PostOnboardingSidebarGuide step="recap" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={earlier} {...props} />);
-    expect(screen.getByRole("dialog", { name: "Drifty sorted 7h 21m of your browsing from the day before yesterday by kind" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "drifty sorted 7h 21m of your browsing from the day before yesterday by kind" })).toBeTruthy();
   });
 
   it("says plainly when there was almost no drift, scoped to the browser when the day was rebuilt, and looks ahead on the decision card", () => {
@@ -108,7 +108,7 @@ describe("centered app introduction", () => {
     const watched = buildFirstDayRecap({ ...buildIntroReviewCase("watched", () => day), today });
     const watchedLow = buildFirstDayRecap({ segments: buildIntroReviewCase("watched", () => day).segments.filter((segment) => segment.classification?.productivity !== "drift"), day, today });
     rerender(<PostOnboardingSidebarGuide step="recap" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={watched} {...props} />);
-    expect(screen.getByRole("dialog", { name: "Drifty sorted 7h 21m of your day yesterday by kind" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "drifty sorted 7h 21m of your day yesterday by kind" })).toBeTruthy();
     rerender(<PostOnboardingSidebarGuide step="drift" sequence={POST_ONBOARDING_STORY_GUIDE_STEPS} recap={watchedLow} {...props} />);
     expect(screen.getByRole("dialog", { name: "A day with almost no drift" })).toBeTruthy();
     expect(document.getElementById("post-onboarding-sidebar-guide-body")?.textContent)
@@ -200,7 +200,7 @@ describe("centered app introduction", () => {
   it("opens without sidebar anchors, shows dots instead of a numeric counter, and keeps the same dialog between pages", () => {
     const props = callbacks();
     const { rerender } = render(<PostOnboardingSidebarGuide step="welcome" {...props} />);
-    const dialog = screen.getByRole("dialog", { name: "Welcome to Drifty" });
+    const dialog = screen.getByRole("dialog", { name: "Welcome to drifty" });
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();

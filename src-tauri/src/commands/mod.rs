@@ -1,4 +1,5 @@
 mod accessibility;
+mod agent_threads;
 mod ai;
 mod analysis_credentials;
 mod app_icon;
@@ -67,6 +68,7 @@ pub use app_icon::{app_icon_get, app_icon_preview, app_icon_set};
 #[cfg(target_os = "macos")]
 pub(crate) use app_icon::apply_saved_app_icon;
 pub use chat_cli::*;
+pub use agent_threads::agent_threads_recent;
 pub use github_star::{github_cli_login, github_repository_status, github_star_repository, github_star_status};
 pub use cloud_sync::*;
 pub use companion_context::*;

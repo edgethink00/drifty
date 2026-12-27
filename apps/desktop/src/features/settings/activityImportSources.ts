@@ -11,7 +11,7 @@ export const ACTIVITY_IMPORT_SOURCES = [
   { id: "timing", name: "Timing", formats: "CSV · JSON", accept: ".csv,.json", timeline: true },
   { id: "manictime", name: "ManicTime", formats: "CSV", accept: ".csv", timeline: true },
   { id: "rescuetime", name: "RescueTime", formats: "CSV", accept: ".csv", timeline: false },
-  { id: "drifty", name: "Drifty", formats: "CSV · JSON", accept: ".csv,.json", timeline: true },
+  { id: "drifty", name: "drifty", formats: "CSV · JSON", accept: ".csv,.json", timeline: true },
 ] as const satisfies readonly {
   readonly id: ActivityImportProvider;
   readonly name: string;
@@ -45,7 +45,7 @@ export function detectActivityImportProvider(contents: string): ActivityImportPr
   const head = contents.replace(/^\uFEFF/, "").trimStart().slice(0, 4096);
   if (head.startsWith("{") || head.startsWith("[")) {
     if (/"buckets"\s*:|"aw-watcher-/.test(head)) return "activitywatch";
-    if (/"app"\s*:\s*"Drifty"/.test(head)) return "drifty";
+    if (/"app"\s*:\s*"drifty"/.test(head)) return "drifty";
     return null;
   }
   const header = head.split(/\r?\n/, 1)[0].toLowerCase();

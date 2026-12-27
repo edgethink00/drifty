@@ -28,12 +28,12 @@ function renderRow(invoke: () => Promise<Reply>, props: { accountKey?: string; e
   );
 }
 
-describe("Drifty Cloud credits in Settings › Account", () => {
+describe("drifty Cloud credits in Settings › Account", () => {
   it("shows what is left of the period's credits and when they refill", async () => {
     renderRow(vi.fn(async () => ({ status: 200, data: PRO_STATUS })), { language: "ko" });
     await waitFor(() => expect(screen.getByText("742 / 1,000 남음")).toBeTruthy());
     expect(screen.getByText("11월 15일에 1,000크레딧으로 다시 채워져요.")).toBeTruthy();
-    expect(screen.getByRole("meter", { name: "Drifty Cloud 크레딧" }).getAttribute("aria-valuenow")).toBe("742");
+    expect(screen.getByRole("meter", { name: "drifty Cloud 크레딧" }).getAttribute("aria-valuenow")).toBe("742");
   });
 
   it("says a trial's credits do not refill instead of explaining prices", async () => {
@@ -48,7 +48,7 @@ describe("Drifty Cloud credits in Settings › Account", () => {
 
   it("explains that Cloud chat comes with a trial or Pro on a free plan", async () => {
     renderRow(vi.fn(async () => ({ status: 200, data: { available: false, plan: "locked", credits: { remaining: 0, granted: 0, renewsAt: null }, models: [] } })), { expectCredits: false });
-    await waitFor(() => expect(screen.getByText("Drifty Cloud chat comes with a trial or Pro.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("drifty Cloud chat comes with a trial or Pro.")).toBeTruthy());
     expect(screen.queryByRole("meter")).toBeNull();
   });
 
@@ -95,7 +95,7 @@ describe("Drifty Cloud credits in Settings › Account", () => {
     const offline = renderRow(vi.fn(async () => { throw new Error("offline"); }), { accountKey: "user-1" });
     await act(async () => undefined);
     expect(screen.getByText("742 / 1,000 left")).toBeTruthy();
-    expect(screen.queryByText("Drifty Cloud can't be reached right now.")).toBeNull();
+    expect(screen.queryByText("drifty Cloud can't be reached right now.")).toBeNull();
     offline.unmount();
 
     renderRow(vi.fn(async () => ({ status: 200, data: { ...PRO_STATUS, credits: { ...PRO_STATUS.credits, remaining: 730 } } })), { accountKey: "user-1" });

@@ -31,7 +31,7 @@ describe("window size steps", () => {
 });
 
 describe("the window around a zoom step", () => {
-  const minimumAt = (zoom: number): WindowSize => ({ width: Math.round(960 * zoom), height: Math.round(680 * zoom) });
+  const minimumAt = (zoom: number): WindowSize => ({ width: Math.round(1080 * zoom), height: Math.round(680 * zoom) });
 
   /** Steps through zoom levels the way the runtime does, carrying the remembered growth. */
   function walk(start: WindowSize, zooms: readonly number[], resizeAfter?: { readonly index: number; readonly to: WindowSize }) {
@@ -51,16 +51,16 @@ describe("the window around a zoom step", () => {
   it("grows the window only as far as a step needs and puts it back on the way down", () => {
     // The window the app opens with (1209 x 800) is narrower and shorter than 130% needs.
     expect(walk({ width: 1209, height: 800 }, [1.3, 1])).toEqual([
-      { width: 1248, height: 884 },
+      { width: 1404, height: 884 },
       { width: 1209, height: 800 },
     ]);
   });
 
   it("returns to the starting size after several steps up and down", () => {
-    const sizes = walk({ width: 1000, height: 700 }, [1.1, 1.2, 1.3, 1.2, 1]);
-    expect(sizes[2]).toEqual({ width: 1248, height: 884 });
-    expect(sizes[3]).toEqual({ width: 1152, height: 816 });
-    expect(sizes[4]).toEqual({ width: 1000, height: 700 });
+    const sizes = walk({ width: 1100, height: 700 }, [1.1, 1.2, 1.3, 1.2, 1]);
+    expect(sizes[2]).toEqual({ width: 1404, height: 884 });
+    expect(sizes[3]).toEqual({ width: 1296, height: 816 });
+    expect(sizes[4]).toEqual({ width: 1100, height: 700 });
   });
 
   it("leaves a window that is already large enough alone", () => {
@@ -68,14 +68,14 @@ describe("the window around a zoom step", () => {
   });
 
   it("keeps the size the person chose after a step grew the window", () => {
-    const sizes = walk({ width: 1000, height: 700 }, [1.3, 1], { index: 0, to: { width: 1400, height: 900 } });
-    expect(sizes[1]).toEqual({ width: 1400, height: 900 });
+    const sizes = walk({ width: 1100, height: 700 }, [1.3, 1], { index: 0, to: { width: 1500, height: 900 } });
+    expect(sizes[1]).toEqual({ width: 1500, height: 900 });
   });
 
   it("tolerates the rounding of a size read back from physical pixels", () => {
-    const grown = zoomWindowSize({ width: 1000, height: 700 }, minimumAt(1.3), null);
-    const readBack = { width: 1247.5, height: 884.5 };
-    expect(zoomWindowSize(readBack, minimumAt(1), grown.growth).size).toEqual({ width: 1000, height: 700 });
+    const grown = zoomWindowSize({ width: 1100, height: 700 }, minimumAt(1.3), null);
+    const readBack = { width: 1403.5, height: 884.5 };
+    expect(zoomWindowSize(readBack, minimumAt(1), grown.growth).size).toEqual({ width: 1100, height: 700 });
   });
 });
 

@@ -163,7 +163,7 @@ describe("AccountMenu", () => {
     expect(screen.getByRole("menu", { name: /account menu/i })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: /^AI settings$/ })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: /^Settings$/ })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: /^Drifty Cloud$/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^drifty Cloud$/ })).toBeNull();
   });
 
   it("ignores profile artwork while signed out", () => {

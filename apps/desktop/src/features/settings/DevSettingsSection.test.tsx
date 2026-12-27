@@ -487,32 +487,18 @@ describe("DevSettingsSection", () => {
     expect(screen.queryByRole("heading", { name: /^Debug logs$/ })).toBeNull();
   });
 
-  it("offers a separate, default-off switch for the macOS sidebar-only layout", () => {
-    const onSidebarOnlyLayoutBetaChange = vi.fn();
-    const onAiNoticeBetaChange = vi.fn();
-    renderProductionDevSettings({ activeSubsection: "flags", onSidebarOnlyLayoutBetaChange, onAiNoticeBetaChange });
+  it("offers a separate, default-off switch that brings the macOS top bar back", () => {
+    const onMacTopBarChange = vi.fn();
+    renderProductionDevSettings({ activeSubsection: "flags", onMacTopBarChange });
 
-    const layoutSwitch = screen.getByRole("switch", { name: "Toggle sidebar-only window beta" });
+    const layoutSwitch = screen.getByRole("switch", { name: "Toggle top bar" });
     expect(layoutSwitch.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(layoutSwitch);
-    expect(onSidebarOnlyLayoutBetaChange).toHaveBeenCalledWith(true);
-    expect(onAiNoticeBetaChange).not.toHaveBeenCalled();
+    expect(onMacTopBarChange).toHaveBeenCalledWith(true);
 
     cleanup();
     renderProductionDevSettings({ activeSubsection: "flags", hostPlatform: "windows" });
-    expect(screen.queryByRole("switch", { name: "Toggle sidebar-only window beta" })).toBeNull();
-  });
-
-  it("offers the corner AI notice beta on macOS only when the app passes its handler", () => {
-    const onAiNoticeBetaChange = vi.fn();
-    renderProductionDevSettings({ activeSubsection: "flags", onAiNoticeBetaChange });
-    expect(within(screen.getByText("AI notice in the corner")).getByText("Beta").classList.contains("status-badge--beta")).toBe(true);
-    fireEvent.click(screen.getByRole("switch", { name: "Toggle AI notice in the corner beta" }));
-    expect(onAiNoticeBetaChange).toHaveBeenCalledWith(true);
-
-    cleanup();
-    renderProductionDevSettings({ activeSubsection: "flags" });
-    expect(screen.queryByText("AI notice in the corner")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Toggle top bar" })).toBeNull();
   });
 
 it("shows the local automatic close ledger in Diagnostics and refreshes it", () => {

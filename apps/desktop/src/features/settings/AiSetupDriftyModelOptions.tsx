@@ -13,7 +13,7 @@ export const DRIFTY_CLOUD_MODEL_ID = "drifty_cloud";
  * cloud route keeps its infrastructure name here. "Drifty Pro" is reserved for
  * the surfaces that actually sell or manage the plan.
  */
-export const DRIFTY_CLOUD_MODEL_LABEL = "Drifty Cloud";
+export const DRIFTY_CLOUD_MODEL_LABEL = "drifty Cloud";
 
 export type DriftyModelOptionsParams = {
   readonly catalog: readonly ManagedLocalAiModel[];

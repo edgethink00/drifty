@@ -59,6 +59,7 @@ use commands::{
     accessibility_get_status, accessibility_request_access, ai_classification_anthropic_chat,
     app_icon_get, app_icon_preview, app_icon_set,
     chat_cli_cancel, chat_cli_send, chat_cli_status, chat_read_dropped_file, chat_tool_call,
+    agent_threads_recent,
     github_cli_login, github_repository_status, github_star_repository, github_star_status,
     ChatCliRuns, ChatDroppedFiles,
     ai_classification_openai_chat, ai_list_openai_models, cloud_sync_http_post,
@@ -1366,6 +1367,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             recent_history::recent_history_selection,
+            recent_history::alert::recent_history_alert,
             recent_history::dismiss_recent_history_selection,
             recent_history::confirm_recent_history_selection,
             recent_history::receive_recent_history_cuts,
@@ -1410,6 +1412,7 @@ pub fn run() {
             chat_cli_cancel,
             chat_tool_call,
             chat_read_dropped_file,
+            agent_threads_recent,
             github_repository_status,
             github_star_status,
             github_star_repository,

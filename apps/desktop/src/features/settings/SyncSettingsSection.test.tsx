@@ -80,7 +80,7 @@ describe("SyncSettingsSection", () => {
       cloudDeviceAccess: {
         allowed: false,
         reason: "device_limit_reached",
-        message: "This Drifty Pro plan is already active on 2 desktop devices.",
+        message: "This drifty Pro plan is already active on 2 desktop devices.",
         activeDeviceCount: 2,
         maxActiveDevices: 2,
         activeWindowDays: 30,
@@ -213,7 +213,7 @@ describe("SyncSettingsSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Learn more" }));
     const dialog = screen.getByRole("dialog", { name: "Device sync" });
     expect(within(dialog).queryByRole("button", { name: "Turn on sync" })).toBeNull();
-    expect(within(dialog).getByText(/every 3 minutes while Drifty is running/)).toBeTruthy();
+    expect(within(dialog).getByText(/every 3 minutes while drifty is running/)).toBeTruthy();
     expect(onDeviceSyncEnabledChange).not.toHaveBeenCalled();
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

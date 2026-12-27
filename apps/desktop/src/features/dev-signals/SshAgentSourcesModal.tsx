@@ -135,7 +135,7 @@ export function SshAgentSourcesModal({
           setDiscovery({
             ok: false,
             code: "unreadable",
-            message: "Drifty could not read your SSH config. You can still enter a custom host.",
+            message: "drifty could not read your SSH config. You can still enter a custom host.",
             aliases: [],
           });
         }
@@ -200,7 +200,7 @@ export function SshAgentSourcesModal({
         updatePending(host, {
           host,
           phase: "failed",
-          status: { ok: false, code: "start_error", message: "Drifty could not start the SSH connection. Try again." },
+          status: { ok: false, code: "start_error", message: "drifty could not start the SSH connection. Try again." },
         });
         return;
       }
@@ -216,7 +216,7 @@ export function SshAgentSourcesModal({
         updatePending(host, {
           host,
           phase: "failed",
-          status: { ok: false, code: "collect_error", message: "Drifty could not collect from this host. Check SSH in Terminal, then retry." },
+          status: { ok: false, code: "collect_error", message: "drifty could not collect from this host. Check SSH in Terminal, then retry." },
         });
         return;
       }
@@ -234,7 +234,7 @@ export function SshAgentSourcesModal({
         updatePending(host, {
           host,
           phase: "failed",
-          status: { ok: false, code: "save_error", message: "Drifty could not save the SSH source for continuous collection." },
+          status: { ok: false, code: "save_error", message: "drifty could not save the SSH source for continuous collection." },
         });
         return;
       }
@@ -270,14 +270,14 @@ export function SshAgentSourcesModal({
           turnsFound: result.turnsFound,
         }));
         if (!saved) {
-          setStatus({ ok: false, code: "save_error", message: "Drifty could not save the SSH source for continuous collection.", host });
+          setStatus({ ok: false, code: "save_error", message: "drifty could not save the SSH source for continuous collection.", host });
           return;
         }
         setAnnouncement(localizedStatusMessage(result, effectiveLanguage, t));
         onCollected();
       }
     } catch {
-      setStatus({ ok: false, code: "collect_error", message: "Drifty could not collect from this host. Check SSH in Terminal, then retry.", host });
+      setStatus({ ok: false, code: "collect_error", message: "drifty could not collect from this host. Check SSH in Terminal, then retry.", host });
     } finally {
       setOperation(null);
     }
@@ -371,7 +371,7 @@ export function SshAgentSourcesModal({
                         onClick={() => {
                           if (status?.host === source.host) setStatus(null);
                           if (!persistSources(removeSshAgentSource(loadSshAgentSources(), source.host))) {
-                            setStatus({ ok: false, code: "save_error", message: "Drifty could not save the SSH source for continuous collection.", host: source.host });
+                            setStatus({ ok: false, code: "save_error", message: "drifty could not save the SSH source for continuous collection.", host: source.host });
                           }
                         }}
                       >

@@ -63,7 +63,8 @@ export function useModalFocusTrap(
       const declaredSelector = ownModalElements(dialog, "[data-modal-initial-selector]")[0]?.dataset.modalInitialSelector;
       const requested = ownModalElements(dialog, initialFocusSelector ?? declaredSelector ?? "[autofocus], [data-command-search], .modal-x")[0];
       const shell = ownModalElements(dialog, `${MODAL_MOTION_PANEL_SELECTOR}, [role="dialog"]`)[0] ?? (managed ? null : dialog);
-      const target = requested && elements.includes(requested) ? requested : elements[0] ?? shell;
+      // A dialog may name itself, for a page-like dialog that should open without a control looking chosen.
+      const target = requested && (elements.includes(requested) || requested === shell) ? requested : elements[0] ?? shell;
       if (!target) return; // Suspense may not have resolved yet.
       if (target === shell && !target.hasAttribute("tabindex")) target.tabIndex = -1;
       target.focus({ preventScroll: true });

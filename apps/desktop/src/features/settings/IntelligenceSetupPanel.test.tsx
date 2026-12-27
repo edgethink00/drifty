@@ -110,8 +110,8 @@ describe("IntelligenceSetupPanel", () => {
 
     const summary = summaryRegion();
     // "Drifty Cloud" appears in both the status row and the provider select.
-    expect(within(summary).getAllByText("Drifty Cloud").length).toBeGreaterThan(0);
-    expect(within(summary).getAllByText("Drifty Cloud")[0]).toBeTruthy();
+    expect(within(summary).getAllByText("drifty Cloud").length).toBeGreaterThan(0);
+    expect(within(summary).getAllByText("drifty Cloud")[0]).toBeTruthy();
     expect(within(summary).getByText("Available")).toBeTruthy();
 
     // Drifty Cloud needs no configuration, so it has no provider card and
@@ -121,7 +121,7 @@ describe("IntelligenceSetupPanel", () => {
     expect(screen.queryByLabelText("Analysis endpoint base URL")).toBeNull();
   });
 
-  it("gates the Drifty Cloud analysis model behind Upgrade when the plan is not subscribed", () => {
+  it("gates the drifty Cloud analysis model behind Upgrade when the plan is not subscribed", () => {
     const onStartCloudSetup = vi.fn();
     renderPanel({
       setup: buildSetup({ provider: "cloud" }),
@@ -138,7 +138,7 @@ describe("IntelligenceSetupPanel", () => {
 
     // Expanding the model dropdown surfaces a disabled cloud option + an Upgrade action.
     fireEvent.click(modelCombobox);
-    const cloudOption = within(summary).getByRole("option", { name: /Drifty Cloud/i });
+    const cloudOption = within(summary).getByRole("option", { name: /drifty Cloud/i });
     if (!(cloudOption instanceof HTMLButtonElement)) throw new Error("Cloud model option should render as a button.");
     expect(cloudOption.disabled).toBe(true);
     fireEvent.click(within(summary).getByRole("button", { name: /^Upgrade$/i }));
@@ -314,7 +314,7 @@ describe("IntelligenceSetupPanel", () => {
     const summary = summaryRegion();
     // Drifty Cloud is always reachable (subscription is gated in the model dropdown).
     fireEvent.click(within(summary).getByRole("combobox", { name: "Analysis provider" }));
-    fireEvent.click(within(summary).getByRole("option", { name: "Drifty Cloud" }));
+    fireEvent.click(within(summary).getByRole("option", { name: "drifty Cloud" }));
 
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ provider: "cloud" }));
   });
@@ -445,6 +445,6 @@ it("keeps incomplete inactive Custom and Anthropic edits as configuration withou
 it("shows the effective Cloud destination while retaining the saved Anthropic configuration fields", () => {
   const setup = buildSetup({ provider: "anthropic" });
   renderPanel({ setup, effectiveSetup: { ...setup, provider: "cloud" } });
-  expect(within(summaryRegion()).getAllByText("Drifty Cloud").length).toBeGreaterThan(0);
+  expect(within(summaryRegion()).getAllByText("drifty Cloud").length).toBeGreaterThan(0);
   expect(screen.getByLabelText("Anthropic model id")).toHaveProperty("value", "claude-sonnet-5");
 });

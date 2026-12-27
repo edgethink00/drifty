@@ -36,8 +36,8 @@ export const FRIENDS_BETA_STORAGE_KEY = "drifty.dev.friendsBeta";
 export const PROFILE_BETA_STORAGE_KEY = "drifty.dev.profileBeta";
 export const AGENTS_BETA_STORAGE_KEY = "drifty.dev.agentsBeta";
 export const MEMORY_BETA_STORAGE_KEY = "drifty.dev.memoryBeta";
-export const SIDEBAR_ONLY_LAYOUT_BETA_STORAGE_KEY = "drifty.dev.sidebarOnlyLayoutBeta";
-export const AI_NOTICE_BETA_STORAGE_KEY = "drifty.dev.aiNoticeBeta";
+/** A new key: every install that ran the old beta flag saved it as off, so that value cannot mean a choice. */
+export const MAC_TOP_BAR_STORAGE_KEY = "drifty.macTopBar.v1";
 export const BREAKDOWN_PATTERNS_PREVIEW_STORAGE_KEY = "drifty.dev.breakdownPatternsPreview";
 export const WINDOWS_BLUR_STORAGE_KEY = "drifty.windowsBlur.v1";
 export const LEGACY_WINDOWS_BLUR_PREVIEW_STORAGE_KEY = "drifty.dev.windowsBlurPreview";
@@ -56,6 +56,7 @@ export const FORCE_BROWSER_HISTORY_URL_FALLBACK_STORAGE_KEY = "drifty.dev.forceB
 export const FORCE_CHROMIUM_AX_EXTREME_NUDGE_STORAGE_KEY = "drifty.dev.forceChromiumAxExtremeNudge";
 
 export const DAILY_RECORD_PREVIEW_STORAGE_KEY = "drifty.dev.dailyRecordPreview";
+export const MORNING_BRIEF_BETA_STORAGE_KEY = "drifty.dev.morningBriefBeta";
 export const DEMO_DASHBOARD_REPLAY_PRE_ROLL_SECONDS_STORAGE_KEY = "drifty.dev.dashboardReplay.preRollSeconds";
 
 export const DEMO_DASHBOARD_REPLAY_DURATION_SECONDS_STORAGE_KEY = "drifty.dev.dashboardReplay.durationSeconds";
@@ -790,15 +791,10 @@ export function resolveInitialMemoryBetaEnabled(): boolean {
   return window.localStorage.getItem(MEMORY_BETA_STORAGE_KEY) === "1";
 }
 
-export function resolveInitialSidebarOnlyLayoutBetaEnabled(): boolean {
+/** The macOS window has no top bar unless the person brought it back in Dev › Flags. */
+export function resolveInitialMacTopBarEnabled(): boolean {
   if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(SIDEBAR_ONLY_LAYOUT_BETA_STORAGE_KEY) === "1";
-}
-
-/** The corner AI notice is a separate Dev-mode opt-in. */
-export function resolveInitialAiNoticeBetaEnabled(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(AI_NOTICE_BETA_STORAGE_KEY) === "1";
+  return window.localStorage.getItem(MAC_TOP_BAR_STORAGE_KEY) === "1";
 }
 
 /** Floating remains a Dev-only preview while the menu-bar Companion ships. */
@@ -917,4 +913,13 @@ export function resolveInitialDailyRecordPreviewEnabled(): boolean {
 
 export function persistDailyRecordPreviewEnabled(enabled: boolean): void {
   writeStoredBoolean(DAILY_RECORD_PREVIEW_STORAGE_KEY, enabled);
+}
+
+/** Dev mode's Daily briefing beta: the morning briefing over the Calendar, off by default. */
+export function resolveInitialMorningBriefBetaEnabled(): boolean {
+  return readStoredBoolean(MORNING_BRIEF_BETA_STORAGE_KEY, false);
+}
+
+export function persistMorningBriefBetaEnabled(enabled: boolean): void {
+  writeStoredBoolean(MORNING_BRIEF_BETA_STORAGE_KEY, enabled);
 }

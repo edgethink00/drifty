@@ -60,7 +60,7 @@ export function getOAuthCallbackResultFromUrl(value: string, source: OAuthCallba
     if (source === "tauri" && (accessToken || refreshToken)) {
       return {
         kind: "error",
-        message: "Session token callbacks are no longer accepted. Sign in with email inside Drifty, or start Google sign-in again.",
+        message: "Session token callbacks are no longer accepted. Sign in with email inside drifty, or start Google sign-in again.",
         method,
       };
     }

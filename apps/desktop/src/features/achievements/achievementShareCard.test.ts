@@ -4,7 +4,7 @@ import { renderAchievementShareSvg, type AchievementShareContent } from "./achie
 const base: AchievementShareContent = {
   name: "Not a moment adrift",
   condition: "A day of 4+ recorded hours, 2+ of them focused, with no drift at all",
-  rarity: { figure: "0.7%", caption: "of Drifty users have earned this", notable: true },
+  rarity: { figure: "0.7%", caption: "of drifty users have earned this", notable: true },
   medalDataUrl: "data:image/webp;base64,AAAA",
   tint: "#8fd3e6",
   theme: "dark",
@@ -21,7 +21,7 @@ describe("renderAchievementShareSvg", () => {
   it("draws the medal, name, rule and the share of users, in both shapes", () => {
     for (const format of ["square", "landscape"] as const) {
       const svg = renderAchievementShareSvg({ ...base, format });
-      for (const part of ["Not a moment adrift", "A day of 4+ recorded hours", "0.7%", "of Drifty users have earned this"]) {
+      for (const part of ["Not a moment adrift", "A day of 4+ recorded hours", "0.7%", "of drifty users have earned this"]) {
         expect(svg).toContain(part);
       }
       // A feed has no "new"; the image leads with the achievement's name.
@@ -35,7 +35,7 @@ describe("renderAchievementShareSvg", () => {
     const size = (text: string) => Number(new RegExp('font-size="([\\d.]+)"[^>]*>' + text).exec(svg)![1]);
     // A feed shows the 1200px image about 500px wide: the rule and caption stay at 12px or more there.
     expect(size("A day of 4\\+") * 500 / 1200).toBeGreaterThanOrEqual(12.5);
-    expect(size("of Drifty users") * 500 / 1200).toBeGreaterThanOrEqual(12);
+    expect(size("of drifty users") * 500 / 1200).toBeGreaterThanOrEqual(12);
     expect(size("0\\.7%")).toBeGreaterThan(size("Not a moment adrift"));
   });
 
@@ -66,7 +66,7 @@ describe("renderAchievementShareSvg", () => {
   it("leaves out what is not known and escapes what it prints", () => {
     const svg = renderAchievementShareSvg({ ...base, name: "Fish & <chips>", rarity: null, medalDataUrl: null });
     expect(svg).toContain("Fish &amp; &lt;chips&gt;");
-    expect(svg).not.toContain("Drifty users");
+    expect(svg).not.toContain("drifty users");
     expect(svg).not.toContain("data:image/webp");
   });
 });

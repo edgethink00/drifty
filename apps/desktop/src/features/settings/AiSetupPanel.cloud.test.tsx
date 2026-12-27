@@ -30,7 +30,7 @@ describe("AiSetupPanel Cloud setup", () => {
     const card = screen.getByRole("region", { name: /^Model being used$/i });
     fireEvent.click(within(card).getByRole("combobox", { name: /^AI model$/i }));
     expect(within(card).queryByRole("button", { name: /Upgrade/i })).toBeNull();
-    expect((within(card).getByRole("option", { name: /^Drifty Cloud$/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(card).getByRole("option", { name: /^drifty Cloud$/i }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText(/last confirmed plan is Pro|could not be verified/i)).toBeNull();
     expect(within(card).queryByRole("button", { name: "Refresh plan" })).toBeNull();
     expect(refresh).not.toHaveBeenCalled();
@@ -48,7 +48,7 @@ describe("AiSetupPanel Cloud setup", () => {
     const card = screen.getByRole("region", { name: /^Model being used$/i });
     fireEvent.click(within(card).getByRole("combobox", { name: /^AI model$/i }));
     expect(within(card).queryByRole("button", { name: /Checking your plan|Refresh plan/i })).toBeNull();
-    expect(within(card).getByRole("option", { name: /^Drifty Cloud$/i })).toHaveProperty("disabled", true);
+    expect(within(card).getByRole("option", { name: /^drifty Cloud$/i })).toHaveProperty("disabled", true);
     expect(within(card).queryByRole("button", { name: /Upgrade/i })).toBeNull();
   });
 
@@ -87,8 +87,8 @@ describe("AiSetupPanel Cloud setup", () => {
 
     const modelBeingUsed = screen.getByRole("region", { name: /^Model being used$/i });
     fireEvent.click(within(modelBeingUsed).getByRole("combobox", { name: /^AI model$/i }));
-    const cloudOption = within(modelBeingUsed).getByRole("option", { name: /^Drifty Cloud$/i });
-    if (!(cloudOption instanceof HTMLButtonElement)) throw new Error("Non-subscriber Drifty Cloud option should render as a disabled button.");
+    const cloudOption = within(modelBeingUsed).getByRole("option", { name: /^drifty Cloud$/i });
+    if (!(cloudOption instanceof HTMLButtonElement)) throw new Error("Non-subscriber drifty Cloud option should render as a disabled button.");
     expect(cloudOption.disabled).toBe(true);
     expect(cloudOption.getAttribute("aria-disabled")).toBe("true");
     expect(cloudOption.getAttribute("aria-selected")).toBe("false");
@@ -98,7 +98,7 @@ describe("AiSetupPanel Cloud setup", () => {
     fireEvent.click(cloudOption);
     expect(onStartCloudSetup).not.toHaveBeenCalled();
 
-    const upgradeButton = within(modelBeingUsed).getByRole("button", { name: /^Upgrade to Drifty Pro$/i });
+    const upgradeButton = within(modelBeingUsed).getByRole("button", { name: /^Upgrade to drifty Pro$/i });
     expect(upgradeButton.textContent).toBe("Upgrade");
     fireEvent.click(upgradeButton);
 
@@ -110,12 +110,12 @@ describe("AiSetupPanel Cloud setup", () => {
 
     const modelBeingUsed = screen.getByRole("region", { name: /^Model being used$/i });
     fireEvent.click(within(modelBeingUsed).getByRole("combobox", { name: /^AI model$/i }));
-    const cloudOption = within(modelBeingUsed).getByRole("option", { name: /^Drifty Cloud$/i });
-    if (!(cloudOption instanceof HTMLButtonElement)) throw new Error("Active Drifty Cloud option should render as a button.");
+    const cloudOption = within(modelBeingUsed).getByRole("option", { name: /^drifty Cloud$/i });
+    if (!(cloudOption instanceof HTMLButtonElement)) throw new Error("Active drifty Cloud option should render as a button.");
 
     expect(cloudOption.disabled).toBe(false);
     expect(cloudOption.getAttribute("aria-disabled")).toBe("false");
-    expect(within(modelBeingUsed).queryByRole("button", { name: /^Upgrade to Drifty Pro$/i })).toBeNull();
+    expect(within(modelBeingUsed).queryByRole("button", { name: /^Upgrade to drifty Pro$/i })).toBeNull();
   });
 
   it("starts Cloud setup from the dropdown Upgrade action without plan cards", () => {
@@ -126,7 +126,7 @@ describe("AiSetupPanel Cloud setup", () => {
 
     const modelBeingUsed = screen.getByRole("region", { name: /^Model being used$/i });
     fireEvent.click(within(modelBeingUsed).getByRole("combobox", { name: /^AI model$/i }));
-    fireEvent.click(within(modelBeingUsed).getByRole("button", { name: /^Upgrade to Drifty Pro$/i }));
+    fireEvent.click(within(modelBeingUsed).getByRole("button", { name: /^Upgrade to drifty Pro$/i }));
 
     expect(onStartCloudSetup).toHaveBeenCalledWith();
   });
@@ -148,10 +148,10 @@ describe("AiSetupPanel Cloud setup", () => {
 
     const modelBeingUsed = screen.getByRole("region", { name: /^Model being used$/i });
     fireEvent.click(within(modelBeingUsed).getByRole("combobox", { name: /^AI model$/i }));
-    const cloudOption = within(modelBeingUsed).getByRole("option", { name: /^Drifty Cloud$/i });
+    const cloudOption = within(modelBeingUsed).getByRole("option", { name: /^drifty Cloud$/i });
     if (!(cloudOption instanceof HTMLButtonElement)) throw new Error("Locked cloud option should render as a button.");
     expect(cloudOption.disabled).toBe(true);
-    expect(within(modelBeingUsed).queryByRole("button", { name: /^Upgrade to Drifty Pro$/i })).toBeNull();
+    expect(within(modelBeingUsed).queryByRole("button", { name: /^Upgrade to drifty Pro$/i })).toBeNull();
 
     fireEvent.click(within(modelBeingUsed).getByRole("button", { name: /^Manage billing$/i }));
     expect(onManageCloudBilling).toHaveBeenCalledTimes(1);
@@ -165,12 +165,12 @@ describe("AiSetupPanel Cloud setup", () => {
 
     const modelBeingUsed = screen.getByRole("region", { name: /^Model being used$/i });
     fireEvent.click(within(modelBeingUsed).getByRole("combobox", { name: /^AI model$/i }));
-    const cloudOption = within(modelBeingUsed).getByRole("option", { name: /^Drifty Cloud$/i });
-    if (!(cloudOption instanceof HTMLButtonElement)) throw new Error("Trialing Drifty Cloud option should render as a button.");
+    const cloudOption = within(modelBeingUsed).getByRole("option", { name: /^drifty Cloud$/i });
+    if (!(cloudOption instanceof HTMLButtonElement)) throw new Error("Trialing drifty Cloud option should render as a button.");
     expect(cloudOption.disabled).toBe(false);
     expect(within(modelBeingUsed).queryByRole("button", { name: /^Manage billing$/i })).toBeNull();
 
-    fireEvent.click(within(modelBeingUsed).getByRole("button", { name: /^Upgrade to Drifty Pro$/i }));
+    fireEvent.click(within(modelBeingUsed).getByRole("button", { name: /^Upgrade to drifty Pro$/i }));
     expect(onStartCloudSetup).toHaveBeenCalledWith();
   });
 
@@ -178,7 +178,7 @@ describe("AiSetupPanel Cloud setup", () => {
     renderPanel({ currentBillingPlan: "free", billingEntitlementStatus: "locked", billingCheckoutLoadingInterval: "monthly" });
     const modelBeingUsed = screen.getByRole("region", { name: /^Model being used$/i });
     fireEvent.click(within(modelBeingUsed).getByRole("combobox", { name: /^AI model$/i }));
-    const upgrade = within(modelBeingUsed).getByRole("button", { name: "Opening Drifty Pro checkout" });
+    const upgrade = within(modelBeingUsed).getByRole("button", { name: "Opening drifty Pro checkout" });
     expect(upgrade.getAttribute("aria-busy")).toBe("true");
     expect(upgrade.textContent).toBe("Opening…");
     expect(upgrade.querySelector(".action-label__spinner")).toBeTruthy();
