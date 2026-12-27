@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ModalPresence } from "../../components/ModalPresence";
 import { invoke } from "@tauri-apps/api/core";
+import type { ClassificationOptions } from "@drifty/domain";
+import { trackerClient } from "../../lib/api/trackerClient";
+import { formatLocalDateTime } from "../../lib/formatting";
+import { sliceCompanionActivity } from "../companion/companionMomentArt";
 import { isTauriRuntime, showNativeCompanionMilestone } from "../companion/watcherBridge";
 import { FocusStartOfferDialog, type PendingFocusStart } from "./FocusStartOfferDialog";
 import { useLocalization } from "../localization/LocalizationContext";
@@ -22,7 +26,7 @@ import {
   type FocusSessionSummary,
   type PomodoroPlan,
 } from "./focusSession";
-import { buildFocusBreakCard, buildFocusRoundCard, buildFocusSummaryCard } from "./focusSessionCards";
+import { buildFocusBreakCard, buildFocusRoundCard, buildFocusStartCard, buildFocusSummaryCard, focusSummaryRanges } from "./focusSessionCards";
 import { FocusSessionCustomDialog } from "./FocusSessionCustomDialog";
 import { FOCUS_SESSION_TRAY_EVENTS, listenToFocusSessionCardChoice, listenToShellEvent, publishNativeFocusSession } from "./focusSessionBridge";
 
@@ -51,13 +55,14 @@ function alreadyAnnounced(key: string): boolean {
 
 /**
  * The running session's side effects, mounted once in the main window: the
- * focus baseline, the end on time, the break and round cards, the summary
+ * focus baseline, the end on time, the start, break and round cards, the summary
  * card, the menu bar's copy and the menu bar's start and end choices. While
  * Automatic close is off, the first session picked from the menu bar opens a
  * start dialog that offers it for sessions (owner review 2026-11-20).
  */
-export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onAutomaticCloseModeChange }: {
+export function FocusSessionRuntime({ focusSecondsToday, classificationOptions, automaticCloseMode, onAutomaticCloseModeChange }: {
   readonly focusSecondsToday: number | null;
+  readonly classificationOptions?: ClassificationOptions;
   readonly automaticCloseMode: AutoCloseMode;
   readonly onAutomaticCloseModeChange: (mode: AutoCloseMode) => void;
 }) {
@@ -65,6 +70,8 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
   const { active, summary } = useFocusSessionState();
   const focusRef = useRef(focusSecondsToday);
   focusRef.current = focusSecondsToday;
+  const classificationRef = useRef(classificationOptions);
+  classificationRef.current = classificationOptions;
   const copyRef = useRef({ language: effectiveLanguage, t });
   copyRef.current = { language: effectiveLanguage, t };
   const [customMode, setCustomMode] = useState<FocusSessionMode | null>(null);
@@ -85,7 +92,7 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
     });
   }, [active]);
 
-  // End on time, and announce each pomodoro boundary as it passes.
+  // End on time, and announce a pomodoro's start and each pomodoro boundary as it passes.
   useEffect(() => {
     if (!active) return undefined;
     let timer: number | undefined;
@@ -96,6 +103,9 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
       if (now >= current.endsAt) {
         endFocusSession({ now, focusSecondsNow: focusRef.current });
         return;
+      }
+      if (current.mode === "pomodoro" && now - current.startedAt < ANNOUNCE_WINDOW_MS && !alreadyAnnounced(current.id + ":start")) {
+        announceStart(current.plan ?? POMODORO, current.endsAt);
       }
       const phase = focusPhaseAt(current, now);
       if (phase && current.mode === "pomodoro" && now - phase.start < ANNOUNCE_WINDOW_MS && phase.start > current.startedAt) {
@@ -112,7 +122,7 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
   useEffect(() => {
     if (!summary || Date.now() - summary.endedAt > ANNOUNCE_WINDOW_MS) return;
     if (alreadyAnnounced(summary.id + ":done")) return;
-    announceSummary(summary);
+    void announceSummary(summary);
   }, [summary]);
 
   // Menu bar choices.
@@ -142,6 +152,7 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
       listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.startPomodoro50, startPomodoro(POMODORO_LONG)),
       listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.startPomodoroCustom, () => setCustomMode("pomodoro")),
       listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.end, () => endFocusSession({ focusSecondsNow: focusRef.current })),
+      listenToFocusSessionCardChoice("focusEnd", () => endFocusSession({ focusSecondsNow: focusRef.current })),
     ];
     return () => stops.forEach((stop) => stop());
   }, []);
@@ -154,9 +165,17 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
       const current = readFocusSessionState().active;
       if (round !== null && current) alreadyAnnounced(current.id + ":focus:" + round);
     };
-    const stops = [listenToFocusSessionCardChoice(skip), listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.skipBreak, skip)];
+    const stops = [listenToFocusSessionCardChoice("focusSkipBreak", skip), listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.skipBreak, skip)];
     return () => stops.forEach((stop) => stop());
   }, []);
+
+  function announceStart(plan: PomodoroPlan, endsAt: number) {
+    const { language, t: translate } = copyRef.current;
+    void showNativeCompanionMilestone(buildFocusStartCard({ focusMinutes: plan.focusMinutes, rounds: plan.rounds, endsAt, language, translate }))
+      .catch((error: unknown) => {
+        console.warn("Could not show the focus session start", error);
+      });
+  }
 
   /** A break or the next round; endsAt is when that phase ends (focusSessionCards.ts). */
   function announcePhase(kind: "focus" | "break", round: number, rounds: number, endsAt: number, plan: PomodoroPlan) {
@@ -169,9 +188,18 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
     });
   }
 
-  function announceSummary(done: FocusSessionSummary) {
+  async function announceSummary(done: FocusSessionSummary) {
+    if (!isTauriRuntime()) return;
+    // The chart is the session's own record; without it the card still says the result.
+    const slices = await trackerClient
+      .getTimeline({ start: formatLocalDateTime(done.startedAt), end: formatLocalDateTime(done.endedAt) })
+      .then((segments) => sliceCompanionActivity(segments, focusSummaryRanges(done), classificationRef.current))
+      .catch((error: unknown) => {
+        console.warn("Could not read the focus session's record", error);
+        return null;
+      });
     const { language, t: translate } = copyRef.current;
-    void showNativeCompanionMilestone(buildFocusSummaryCard(done, language, translate)).catch((error: unknown) => {
+    await showNativeCompanionMilestone(buildFocusSummaryCard(done, language, translate, slices)).catch((error: unknown) => {
       console.warn("Could not show the focus session summary", error);
     });
   }

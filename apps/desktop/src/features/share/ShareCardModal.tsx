@@ -15,6 +15,7 @@ import {
   SHARE_CARD_UNIFIED_SIZE,
   UNIFIED_STORY_OPTIONS,
   renderLockedShareRankSvg,
+  type ShareCardLiveRank,
   type ShareCardLiveRanks,
   type UnifiedShareStoryId,
 } from "./shareCardUnifiedSvg";
@@ -48,6 +49,8 @@ type ShareCardModalProps = {
   readonly storyIds?: readonly UnifiedShareStoryId[];
   /** A live public profile URL. Adds a "Copy profile link" action and joins the post caption. */
   readonly profileLinkUrl?: string | null;
+  /** A finished week's placement, shown instead of the live one. */
+  readonly finalWeeklyRank?: ShareCardLiveRank | null;
   readonly onClose: () => void;
 };
 
@@ -134,7 +137,7 @@ function rankGateForStory(
   return { detail: t("share.rankUnavailable"), action: null };
 }
 
-export function ShareCardModal({ card, defaultTheme, accountScope = null, comparisonWindowKey = "", onJoinLeaderboard, storyIds, profileLinkUrl = null, onClose }: ShareCardModalProps) {
+export function ShareCardModal({ card, defaultTheme, accountScope = null, comparisonWindowKey = "", onJoinLeaderboard, storyIds, profileLinkUrl = null, finalWeeklyRank = null, onClose }: ShareCardModalProps) {
   const { effectiveLanguage, t } = useLocalization();
   const hostPlatform = useMemo(() => detectHostPlatform(), []);
   const [selectedStoryId, setSelectedStoryId] = useState<UnifiedShareStoryId | null>(null);
@@ -156,7 +159,10 @@ export function ShareCardModal({ card, defaultTheme, accountScope = null, compar
   const liveRankStoryPeriod = LIVE_RANK_STORY_PERIOD[storyOption.value];
   // Rank stories prefer an opted-in aggregate leaderboard fact for the exact
   // matching window. Estimates use the same model as achievement alerts.
-  const { state: liveRankState, refresh: refreshLiveRanks } = useShareCardLiveRanks(Boolean(onJoinLeaderboard), accountScope, comparisonWindowKey);
+  const { state: loadedRankState, refresh: refreshLiveRanks } = useShareCardLiveRanks(Boolean(onJoinLeaderboard), accountScope, comparisonWindowKey);
+  const liveRankState = useMemo<ShareCardLiveRanksState>(() => (
+    finalWeeklyRank ? { ...loadedRankState, weekly: { availability: "ready", rank: finalWeeklyRank } } : loadedRankState
+  ), [finalWeeklyRank, loadedRankState]);
   const { models: communityModels, loading: communityModelsLoading } = useShareCardCommunityModels();
   const rankGate = rankGateForStory(card, storyOption.value, liveRankState, t);
   const lockedRankPeriod = rankGate && rankStoryPeriod ? rankStoryPeriod : null;

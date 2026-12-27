@@ -15,6 +15,16 @@ import {
   resolveInitialDriftAlarmCopyOverrides,
 } from "./driftAlarmCopyStorage";
 
+/** What an unedited v1 install stored, in the words of that time. */
+const V1_ENGLISH_COPY = {
+  ...buildDefaultDriftAlarmCopy("en"),
+  driftTitle: "Let's get you back in flow.",
+  driftSummary: "This seems outside your focus flow.",
+  returnToFocusLabel: "Return to focus",
+  breakReturnTitle: "{breakDuration} break finished",
+  breakReturnSummary: "Break · {breakDuration} complete",
+};
+
 describe("driftAlarmCopy", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -34,11 +44,13 @@ describe("driftAlarmCopy", () => {
       nextFocusLabel: "VS Code",
     });
 
-    expect(driftCopy.title).toBe("Let's get you back in flow.");
-    expect(driftCopy.summary).toBe("This seems outside your focus flow.");
+    expect(driftCopy.title).toBe("Let's get you back in flow");
+    expect(driftCopy.summary).toBe("8 minutes on youtube.com");
+    expect(driftCopy.returnToFocusLabel).toBe("Back to VS Code");
     expect(driftCopy.contextPills).toEqual(["Now youtube.com", "Latest focus VS Code"]);
-    expect(breakReturnCopy.title).toBe("15m break finished");
-    expect(breakReturnCopy.summary).toBe("Break · 15m complete");
+    expect(breakReturnCopy.title).toBe("15m break is over");
+    expect(breakReturnCopy.summary).toBe("Time to get back to VS Code.");
+    expect(breakReturnCopy.returnToFocusLabel).toBe("Back to VS Code");
     expect(breakReturnCopy.contextPills).toEqual(["Paused from youtube.com", "Next focus VS Code"]);
     expect(buildExtremeNudgeToastCopy(buildDefaultDriftAlarmCopy(), { closedLabel: "youtube.com" }).title).toBe("Closed youtube.com");
   });
@@ -51,8 +63,11 @@ describe("driftAlarmCopy", () => {
       driftDurationLabel: "8분",
       latestFocusLabel: "VS Code",
     });
-    expect(driftCopy.title).toBe("다시 집중으로 돌아가요.");
-    expect(driftCopy.returnToFocusLabel).toBe("집중으로 돌아가기");
+    expect(driftCopy.title).toBe("다시 집중으로 돌아가요");
+    expect(driftCopy.summary).toBe("youtube.com에서 8분째예요.");
+    expect(driftCopy.returnToFocusLabel).toBe("VS Code로 돌아가기");
+    expect(buildDriftAlarmCopy(korean, { mode: "drift", contextLabel: "youtube.com", driftDurationLabel: "8분", latestFocusLabel: "메모장" }).returnToFocusLabel)
+      .toBe("메모장으로 돌아가기");
     expect(driftCopy.breakChoiceLabel).toBe("휴식하기");
     expect(driftCopy.manualCorrectionLabel).toBe("딴짓 아님");
     expect(driftCopy.contextPills).toEqual(["지금 youtube.com", "최근 집중 VS Code"]);
@@ -118,13 +133,13 @@ describe("driftAlarmCopy", () => {
 
     const korean = resolveDriftAlarmCopy(resolveInitialDriftAlarmCopyOverrides(), "ko");
     expect(korean.driftTitle).toBe("Back from {context}");
-    expect(korean.driftSummary).toBe("집중 흐름에서 벗어난 것 같아요.");
-    expect(korean.returnToFocusLabel).toBe("집중으로 돌아가기");
+    expect(korean.driftSummary).toBe("{context}에서 {driftDuration}째예요.");
+    expect(korean.returnToFocusLabel).toBe("{latestFocus}(으)로 돌아가기");
   });
 
   it("migrates the legacy full object by keeping only fields that differ from the English defaults", () => {
     window.localStorage.setItem(DRIFT_ALARM_COPY_STORAGE_KEY, JSON.stringify({
-      ...buildDefaultDriftAlarmCopy("en"),
+      ...V1_ENGLISH_COPY,
       driftTitle: "Custom title",
       breakReturnTitle: "Resume after {breakDuration}",
       notificationTitle: "Notification title",
@@ -139,7 +154,7 @@ describe("driftAlarmCopy", () => {
       extremeNudgeTitle: "Removed {closed}",
     });
     // An unedited legacy install picks up the display language wholesale.
-    window.localStorage.setItem(DRIFT_ALARM_COPY_STORAGE_KEY, JSON.stringify(buildDefaultDriftAlarmCopy("en")));
+    window.localStorage.setItem(DRIFT_ALARM_COPY_STORAGE_KEY, JSON.stringify(V1_ENGLISH_COPY));
     expect(resolveInitialDriftAlarmCopyOverrides()).toEqual({});
     expect(resolveDriftAlarmCopy(resolveInitialDriftAlarmCopyOverrides(), "ko").notificationTitle).toBe("딴짓 감지");
   });

@@ -10,6 +10,7 @@ import {
   type CompanionFocusRunRecordProgress,
 } from "./companionFocusRunMilestones";
 import { isTauriRuntime, showNativeCompanionMilestone } from "./watcherBridge";
+import type { DisplayLanguage } from "../localization/languagePreference";
 import type { Translate } from "../localization/translate";
 
 export function useCompanionFocusRunMilestones({
@@ -19,6 +20,7 @@ export function useCompanionFocusRunMilestones({
   currentRunSeconds,
   classificationOptions,
   announcementsEnabled,
+  language,
   translate,
 }: {
   readonly ready: boolean;
@@ -27,14 +29,15 @@ export function useCompanionFocusRunMilestones({
   readonly currentRunSeconds: number;
   readonly classificationOptions?: ClassificationOptions;
   readonly announcementsEnabled: boolean;
+  readonly language?: DisplayLanguage;
   readonly translate?: Translate;
 }) {
   const progressRef = useRef<CompanionFocusRunRecordProgress | null>(null);
   const baselineRef = useRef<CompanionFocusRunRecordBaseline | null>(null);
   const currentRunRef = useRef(currentRunSeconds);
   currentRunRef.current = currentRunSeconds;
-  const translateRef = useRef(translate);
-  translateRef.current = translate;
+  const copyRef = useRef({ language, translate });
+  copyRef.current = { language, translate };
 
   useEffect(() => {
     if (!ready) {
@@ -78,8 +81,9 @@ export function useCompanionFocusRunMilestones({
       day,
       currentRunSeconds,
       trackedDays: baseline.trackedDays,
+      longestByDay: baseline.longestByDay,
       announce: announcementsEnabled && isTauriRuntime(),
-      translate: translateRef.current,
+      ...copyRef.current,
     });
     progressRef.current = result.progress;
     for (const event of result.events) {

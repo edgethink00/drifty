@@ -26,7 +26,7 @@ import {
 import { openNativeCompanionPillMenu } from "./companionPillNativeMenu";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { DisplayLanguage } from "../localization/languagePreference";
-import { buildFocusBreakCard, buildFocusRoundCard, buildFocusSummaryCard } from "../focus-session/focusSessionCards";
+import { buildFocusBreakCard, buildFocusStartCard, buildFocusRoundCard, buildFocusSummaryCard } from "../focus-session/focusSessionCards";
 import { resolveLoadedDisplayLanguage, translateFor } from "../localization/translate";
 import { resolveDriftAlarmCopy, resolveInitialDriftAlarmCopyOverrides } from "./driftAlarmCopyStorage";
 import {
@@ -429,6 +429,11 @@ export function CompanionWindowApp() {
 
   const handleMilestoneChoice = useCallback((choice: CompanionMilestoneChoice) => {
     finishCurrentMoment();
+    // Sharing happens in the main window, so it opens the way a destination does.
+    if (choice === "shareWeeklyResult") {
+      ignoreCompanionBridgePromise(triggerNativeEndOfDayReviewAction(choice, lastMomentKeyRef.current));
+      return;
+    }
     ignoreCompanionBridgePromise(respondNativeMilestoneChoice(choice, lastMomentKeyRef.current));
   }, [finishCurrentMoment]);
 
@@ -854,22 +859,26 @@ function resolveDevelopmentPreviewMoment(): CompanionPillMomentEvent | null {
     return toCompanionDriftAlarmMoment(buildCompanionDriftAlarmPreview("break-return", Date.now(), false, copy));
   }
   if (preview === "extreme-nudge") return buildCompanionExtremeNudgePreview(Date.now(), copy);
-  if (preview === "milestone") return buildCompanionMilestonePreview("record-30d", Date.now(), translateFor(language));
+  if (preview === "milestone") return buildCompanionMilestonePreview("record-30d", Date.now(), language);
   // Any Dev-settings milestone id previews that exact celebration, e.g. the
-  // weekly first-place trophy card.
+  // weekly first-place card.
   const milestonePreview = COMPANION_MILESTONE_PREVIEW_OPTIONS.find((option) => option.id === preview);
-  if (milestonePreview) return buildCompanionMilestonePreview(milestonePreview.id, Date.now(), translateFor(language));
+  if (milestonePreview) return buildCompanionMilestonePreview(milestonePreview.id, Date.now(), language);
   if (preview === "dayReview") return buildCompanionDayReviewPreview();
-  if (preview === "focus-break" || preview === "focus-round" || preview === "focus-done") {
+  if (preview === "focus-start" || preview === "focus-break" || preview === "focus-round" || preview === "focus-done") {
     return buildFocusSessionPreview(preview, language);
   }
   return null;
 }
 
 /** A focus session's cards, with sample rounds and times, for browser review. */
-function buildFocusSessionPreview(preview: "focus-break" | "focus-round" | "focus-done", language: DisplayLanguage): CompanionPillMomentEvent {
+function buildFocusSessionPreview(preview: "focus-start" | "focus-break" | "focus-round" | "focus-done", language: DisplayLanguage): CompanionPillMomentEvent {
   const now = Date.now();
   const translate = translateFor(language);
+  if (preview === "focus-start") {
+    const rounds = Number(new URLSearchParams(window.location.search).get("driftyCompanionRounds")) || 4;
+    return buildFocusStartCard({ focusMinutes: 25, rounds, endsAt: now + (rounds * 30 - 5) * 60_000, language, translate, now });
+  }
   if (preview === "focus-break") {
     return buildFocusBreakCard({ round: 1, rounds: 4, breakMinutes: 5, endsAt: now + 5 * 60_000, language, translate, now });
   }
@@ -884,7 +893,9 @@ function buildFocusSessionPreview(preview: "focus-break" | "focus-round" | "focu
     focusSeconds: 100 * 60,
     alerts: 2,
     closes: 0,
-  }, language, translate, now);
+  }, language, translate, [
+    { focus: .94, drift: .06 }, { focus: 1, drift: 0 }, { focus: .82, drift: .14 }, { focus: .96, drift: 0 },
+  ], now);
 }
 
 function resolveDevelopmentCorrectionStatus() {

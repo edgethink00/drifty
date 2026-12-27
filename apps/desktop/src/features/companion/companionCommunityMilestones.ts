@@ -67,6 +67,8 @@ export function evaluateCompanionCommunityMilestone({
       title: (translate ?? translateFor("en"))("companion.milestone.communityTitle", { percent: COMPANION_COMMUNITY_TOP_PERCENT_THRESHOLD }),
       subtitle: (translate ?? translateFor("en"))("companion.milestone.communitySubtitle", { sampleSize: estimate.sampleSize }),
       destination: "dashboard",
+      frame: "card",
+      art: { kind: "standing", topPercent: estimate.topPercent },
       statSeconds: Math.max(0, Math.floor(focusSeconds)),
       statLabel: (translate ?? translateFor("en"))("companion.milestone.statToday"),
       generatedAt: new Date().toISOString(),

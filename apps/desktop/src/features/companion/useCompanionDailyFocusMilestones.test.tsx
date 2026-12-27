@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook } from "@testing-library/react";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ActivitySegment } from "@drifty/domain";
 import { useCompanionDailyFocusMilestones } from "./useCompanionDailyFocusMilestones";
 
 const bridge = vi.hoisted(() => ({
@@ -12,6 +13,9 @@ vi.mock("./watcherBridge", () => ({
   showNativeCompanionMilestone: bridge.showMilestone,
 }));
 
+const tracker = vi.hoisted(() => ({ getTimeline: vi.fn().mockResolvedValue([]) }));
+vi.mock("../../lib/api/trackerClient", () => ({ trackerClient: tracker }));
+
 describe("useCompanionDailyFocusMilestones", () => {
   afterEach(() => {
     cleanup();
@@ -19,12 +23,13 @@ describe("useCompanionDailyFocusMilestones", () => {
     window.localStorage.clear();
   });
 
-  it("sends a newly crossed live milestone to the native Companion", () => {
+  it("sends a newly crossed live milestone to the native Companion", async () => {
     const { rerender } = renderHook(
       (props: { focusSecondsToday: number }) => useCompanionDailyFocusMilestones({
         ready: true,
         day: "2026-08-03",
         focusSecondsToday: props.focusSecondsToday,
+        startOfDayMinutes: 0,
         announcementsEnabled: true,
       }),
       { initialProps: { focusSecondsToday: 10_799 } },
@@ -32,7 +37,7 @@ describe("useCompanionDailyFocusMilestones", () => {
 
     rerender({ focusSecondsToday: 10_800 });
 
-    expect(bridge.showMilestone).toHaveBeenCalledOnce();
+    await waitFor(() => expect(bridge.showMilestone).toHaveBeenCalledOnce());
     expect(bridge.showMilestone).toHaveBeenCalledWith(expect.objectContaining({
       id: "companion-daily-focus:2026-08-03:day3h",
       statSeconds: 10_800,
@@ -46,6 +51,7 @@ describe("useCompanionDailyFocusMilestones", () => {
           ready: true,
           day: "2026-08-03",
           focusSecondsToday: props.focusSecondsToday,
+          startOfDayMinutes: 0,
           announcementsEnabled: props.announcementsEnabled,
         })
       ),
@@ -62,13 +68,14 @@ describe("useCompanionDailyFocusMilestones", () => {
      crossing: the baseline was taken while today was still empty, and the
      same-day path has no rollover reset to absorb the jump. This is the shape
      behind a "3 hours of focus" alert on a day that never had one. */
-  it("announces a stale-day total when the caller keeps vouching for it", () => {
+  it("announces a stale-day total when the caller keeps vouching for it", async () => {
     const { rerender } = renderHook(
       (props: { focusSecondsToday: number }) => (
         useCompanionDailyFocusMilestones({
           ready: true,
           day: "2026-08-15",
           focusSecondsToday: props.focusSecondsToday,
+          startOfDayMinutes: 0,
           announcementsEnabled: true,
         })
       ),
@@ -78,7 +85,7 @@ describe("useCompanionDailyFocusMilestones", () => {
     // The loaded segments still describe the previous day (3h06m of focus).
     rerender({ focusSecondsToday: 11_160 });
 
-    expect(bridge.showMilestone).toHaveBeenCalledOnce();
+    await waitFor(() => expect(bridge.showMilestone).toHaveBeenCalledOnce());
   });
 
   /* Readiness is the caller's promise that the figure describes the evaluated
@@ -92,6 +99,7 @@ describe("useCompanionDailyFocusMilestones", () => {
           ready: props.ready,
           day: "2026-08-15",
           focusSecondsToday: props.focusSecondsToday,
+          startOfDayMinutes: 0,
           announcementsEnabled: true,
         })
       ),
@@ -111,13 +119,14 @@ describe("useCompanionDailyFocusMilestones", () => {
     expect(bridge.showMilestone).not.toHaveBeenCalled();
   });
 
-  it("still announces a genuine crossing after readiness returns", () => {
+  it("still announces a genuine crossing after readiness returns", async () => {
     const { rerender } = renderHook(
       (props: { ready: boolean; focusSecondsToday: number }) => (
         useCompanionDailyFocusMilestones({
           ready: props.ready,
           day: "2026-08-15",
           focusSecondsToday: props.focusSecondsToday,
+          startOfDayMinutes: 0,
           announcementsEnabled: true,
         })
       ),
@@ -127,9 +136,40 @@ describe("useCompanionDailyFocusMilestones", () => {
     rerender({ ready: true, focusSecondsToday: 10_740 });
     rerender({ ready: true, focusSecondsToday: 10_800 });
 
-    expect(bridge.showMilestone).toHaveBeenCalledOnce();
+    await waitFor(() => expect(bridge.showMilestone).toHaveBeenCalledOnce());
     expect(bridge.showMilestone).toHaveBeenCalledWith(expect.objectContaining({
       id: "companion-daily-focus:2026-08-15:day3h",
     }));
+  });
+
+  it("draws the day it read, and still shows the card when the read fails", async () => {
+    const at = (hour: number) => new Date(2026, 7, 3, hour).toISOString();
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 7, 3, 13) });
+    tracker.getTimeline.mockResolvedValueOnce([{
+      id: "code", startedAt: at(9), endedAt: at(12), durationSeconds: 10_800, platform: "macos", source: "app",
+      appName: "Visual Studio Code", bundleId: "com.microsoft.VSCode", windowTitle: "notes.ts", siteDomain: null, siteTitle: null,
+      category: "work", productivity: "focus",
+    } as unknown as ActivitySegment]);
+    const cross = (day: string) => {
+      const { rerender } = renderHook(
+        (props: { focusSecondsToday: number }) => useCompanionDailyFocusMilestones({ ready: true, day, startOfDayMinutes: 0, announcementsEnabled: true, ...props }),
+        { initialProps: { focusSecondsToday: 10_799 } },
+      );
+      rerender({ focusSecondsToday: 10_800 });
+    };
+
+    cross("2026-08-03");
+    await waitFor(() => expect(bridge.showMilestone).toHaveBeenCalledWith(expect.objectContaining({
+      frame: "card", subtitle: "3h · since 9:00 AM", art: expect.objectContaining({ kind: "hours" }),
+    })));
+
+    bridge.showMilestone.mockClear();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    tracker.getTimeline.mockRejectedValueOnce(new Error("busy"));
+    cross("2026-08-04");
+    await waitFor(() => expect(bridge.showMilestone).toHaveBeenCalledWith(expect.objectContaining({ frame: "card", subtitle: "3h" })));
+    expect(bridge.showMilestone.mock.calls[0][0].art ?? null).toBeNull();
+    warn.mockRestore();
+    vi.useRealTimers();
   });
 });

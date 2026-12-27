@@ -284,8 +284,8 @@ describe("companion pill surface", () => {
      trophy or star beside it, on the light pill. Those take a darker gold on
      light (about 5.6:1) and keep the halo gold on dark (about 5.2:1). */
   it("keeps tier-3 milestone words and their mark readable on the light pill", () => {
-    const lightRoot = pillStyles.match(/\n\.companion-pill-surface \{[^}]*--trophy-halo[^}]*\}/u)?.[0].match(/--trophy-tier-text:[^;]*;/u)?.[0];
-    const darkRoot = pillStyles.match(/:root\[data-theme="dark"\] \.companion-pill-surface \{[^}]*--trophy-card-bg[^}]*\}/u)?.[0] ?? "";
+    const lightRoot = pillStyles.match(/\n\.companion-pill-surface \{[^}]*--trophy-tier-text[^}]*\}/u)?.[0].match(/--trophy-tier-text:[^;]*;/u)?.[0];
+    const darkRoot = pillStyles.match(/:root\[data-theme="dark"\] \.companion-pill-surface \{[^}]*--trophy-tier-text[^}]*\}/u)?.[0] ?? "";
 
     expect(pillStyles).toContain('.companion-pill-surface .pill[data-tier="3"] .mile__title { color: var(--trophy-tier-text); }');
     expect(pillStyles).toContain('.companion-pill-surface .pill[data-tier="3"] .mile__stat { color: var(--trophy-tier-text); }');

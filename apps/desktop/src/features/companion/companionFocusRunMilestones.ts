@@ -7,6 +7,8 @@ import {
   type ClassificationOptions,
 } from "@drifty/domain";
 import type { CompanionPillMilestoneEvent } from "./CompanionPillMoment";
+import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
+import type { DisplayLanguage } from "../localization/languagePreference";
 import { translateFor, type Translate } from "../localization/translate";
 
 export type CompanionFocusRecordId = "record7d" | "record14d" | "record30d";
@@ -26,6 +28,8 @@ export const COMPANION_FOCUS_RECORDS: readonly CompanionFocusRecordDefinition[] 
 export type CompanionFocusRunRecordBaseline = {
   readonly bestSeconds: Readonly<Record<CompanionFocusRecordId, number>>;
   readonly trackedDays: Readonly<Record<CompanionFocusRecordId, number>>;
+  /** The longest run of each recorded day, for the record card's chart. */
+  readonly longestByDay: Readonly<Record<string, number>>;
 };
 
 export type CompanionFocusRunRecordProgress = {
@@ -108,7 +112,15 @@ export function buildCompanionFocusRunRecordBaseline({
     }, 0);
   }
 
-  return { bestSeconds, trackedDays };
+  const longestByDay: Record<string, number> = {};
+  for (const trackedDay of trackedDaySet) longestByDay[trackedDay] = 0;
+  for (const run of runs) {
+    const secondsByDay = new Map<string, number>();
+    for (const part of run) secondsByDay.set(part.day, (secondsByDay.get(part.day) ?? 0) + part.seconds);
+    for (const [runDay, seconds] of secondsByDay) longestByDay[runDay] = Math.max(longestByDay[runDay] ?? 0, seconds);
+  }
+
+  return { bestSeconds, trackedDays, longestByDay };
 }
 
 /** Baseline the run already on screen so launch never replays an old record. */
@@ -140,14 +152,18 @@ export function evaluateCompanionFocusRunRecords({
   day,
   currentRunSeconds,
   trackedDays,
+  longestByDay = {},
   announce,
-  translate = translateFor("en"),
+  language = "en",
+  translate = translateFor(language),
 }: {
   readonly progress: CompanionFocusRunRecordProgress;
   readonly day: string;
   readonly currentRunSeconds: number;
   readonly trackedDays: Readonly<Record<CompanionFocusRecordId, number>>;
+  readonly longestByDay?: Readonly<Record<string, number>>;
   readonly announce: boolean;
+  readonly language?: DisplayLanguage;
   readonly translate?: Translate;
 }): { readonly progress: CompanionFocusRunRecordProgress; readonly events: readonly CompanionPillMilestoneEvent[] } {
   if (progress.day !== day) return { progress, events: [] };
@@ -186,6 +202,8 @@ export function evaluateCompanionFocusRunRecords({
       day,
       normalizedRun,
       strongest.previousBestSeconds,
+      longestByDay,
+      language,
       translate,
     )]
     : [];
@@ -207,8 +225,16 @@ function buildFocusRecordEvent(
   day: string,
   currentRunSeconds: number,
   previousBestSeconds: number,
+  longestByDay: Readonly<Record<string, number>>,
+  language: DisplayLanguage,
   translate: Translate,
 ): CompanionPillMilestoneEvent {
+  const run = formatLocalizedCompactDurationFromSeconds(currentRunSeconds, language);
+  const previousBest = formatLocalizedCompactDurationFromSeconds(previousBestSeconds, language);
+  // The days before today; a day with no record is an empty place, not a zero.
+  const days = Array.from({ length: definition.days - 1 }, (_unused, index) => (
+    longestByDay[shiftIsoDate(day, index - definition.days + 1)] ?? 0
+  ));
   return {
     kind: "milestone",
     id: `companion-focus-record:${day}:${definition.id}:${currentRunSeconds}`,
@@ -216,16 +242,17 @@ function buildFocusRecordEvent(
     tier: 3,
     title: translate("companion.milestone.recordTitle", { days: definition.days }),
     subtitle: previousBestSeconds > 0
-      ? translate("companion.milestone.recordSubtitle", { previousBest: formatMinutes(previousBestSeconds, translate) })
+      // A record is announced the moment it falls, often within the same minute.
+      ? run === previousBest
+        ? translate("companion.milestone.recordStillGoing", { previousBest })
+        : translate("companion.milestone.recordSubtitle", { run, previousBest })
       : translate("companion.milestone.recordFirstSubtitle"),
     destination: "insights",
+    frame: "card",
+    art: days.some((seconds) => seconds > 0) ? { kind: "record", days, previousBest: previousBestSeconds, current: currentRunSeconds } : null,
     statSeconds: currentRunSeconds,
     generatedAt: new Date().toISOString(),
   };
-}
-
-function formatMinutes(seconds: number, translate: Translate): string {
-  return translate("companion.milestone.recordMinutes", { minutes: Math.max(1, Math.floor(seconds / 60)) });
 }
 
 function normalizeSeconds(value: number): number {

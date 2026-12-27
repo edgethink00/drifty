@@ -128,7 +128,7 @@ describe("WatcherWindowApp", () => {
     expect(bridge.triggerNativeEndOfDayReviewAction).toHaveBeenCalledWith("openLeaderboard", "milestone:weekly-final-rank-3");
   });
 
-  it("opens a weekly first place as the trophy card when the resident Companion is off", async () => {
+  it("opens a weekly first place as the card when the resident Companion is off", async () => {
     bridge.listenToNativeWatcherShow.mockImplementation(async (handler: (event: CompanionPillWindowEvent) => void) => {
       bridge.showHandler = handler;
       return vi.fn();
@@ -140,14 +140,20 @@ describe("WatcherWindowApp", () => {
       ...milestoneEvent,
       id: "weekly-final-rank-1",
       title: "#1 in focus last week",
-      presentation: "trophyCard",
+      frame: "card",
+      art: { kind: "first" },
+      choices: [{ id: "shareWeeklyResult", label: "Share" }],
     }));
 
     expect(container.querySelector(".companion-pill-surface")?.getAttribute("data-state")).toBe("milestoneCard");
     expect(container.querySelector(".pill")?.getAttribute("data-state")).toBe("milestoneCard");
-    expect(container.querySelector(".trophy-art svg")).not.toBeNull();
+    expect(container.querySelector('.mart[data-art="first"]')).not.toBeNull();
     expect(container.querySelector(".sparks")).toBeNull();
     expect(screen.getByText("#1 in focus last week")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open leaderboard" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    expect(bridge.triggerNativeEndOfDayReviewAction).toHaveBeenCalledWith("shareWeeklyResult", expect.any(String));
   });
 
 });

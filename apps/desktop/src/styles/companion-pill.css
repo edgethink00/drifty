@@ -96,7 +96,9 @@ html[data-surface="companion"] #root {
 .companion-pill-surface .pill[data-state="milestone"] {
   width: 410px;
 }
-.companion-pill-surface .pill[data-state="drift"],
+.companion-pill-surface .pill[data-state="drift"] {
+  width: 396px;
+}
 .companion-pill-surface .pill[data-state="nudge"] {
   width: 352px;
 }
@@ -110,6 +112,9 @@ html[data-surface="companion"] #root {
   height: 130px;
   position: relative;
   width: 352px;
+}
+.companion-drift-alarm-card[data-state="drift"] {
+  width: 396px;
 }
 .companion-drift-alarm-card .pill {
   height: 100%;
@@ -464,7 +469,7 @@ html[data-surface="companion"] #root {
    from reading as a rounded widget */
 .companion-pill-surface .pill[data-state="eod"] { border-radius: 15.3px; }
 /* state reads through a tinted halo instead of an outline */
-.companion-pill-surface .pill[data-mood="drift"][data-state="drift"] {
+.companion-pill-surface .pill[data-state="drift"]:not([data-drift-mode="break_return"]) {
   box-shadow: var(--pill-shadow), 0 0 28px color-mix(in srgb, var(--p-drift) 20%, transparent);
 }
 .companion-pill-surface .pill[data-state="nudge"] {
@@ -589,11 +594,10 @@ html[data-surface="companion"] #root {
   --pill-card-width: 410px;
   --pill-card-height: 54px;
 }
-.companion-pill-surface .pill[data-card-state="milestoneCard"] {
-  --pill-card-width: 300px;
-  --pill-card-height: 143px;
+.companion-pill-surface .pill[data-card-state="drift"] {
+  --pill-card-width: 396px;
+  --pill-card-height: 130px;
 }
-.companion-pill-surface .pill[data-card-state="drift"],
 .companion-pill-surface .pill[data-card-state="nudge"] {
   --pill-card-width: 352px;
   --pill-card-height: 130px;
@@ -1124,6 +1128,66 @@ html[data-surface="companion"] #root {
   color: var(--warn);
 }
 
+/* The drift decision (owner review 2026-12-27): the place and how long on one
+   line with its icon, then the choices, ending on the app to go back to. */
+/* The card says which decision it is: red for a drift, teal for a break ending. */
+.companion-pill-surface .pill[data-state="drift"] { --mood-color: var(--p-drift); --pill-alpha: .935; }
+.companion-pill-surface .pill[data-state="drift"][data-drift-mode="break_return"] { --mood-color: var(--category-learning); }
+.companion-pill-surface .view--drift:not(.view--drift-feedback) {
+  --card-pad: 18px;
+}
+.companion-pill-surface .view--drift:not(.view--drift-feedback) .card__copy {
+  gap: 4px;
+  margin-top: 2px;
+}
+.companion-pill-surface .view--drift .card__title { font-weight: 600; }
+.companion-pill-surface .view--drift .card__sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px; /* token-exempt: the second line every Companion card shares */
+  line-height: 1.4;
+}
+.companion-pill-surface .card__sub-text,
+.companion-pill-surface .act__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.companion-pill-surface .card__icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px; /* token-exempt: a 15px app icon's corner */
+  object-fit: contain;
+}
+.companion-pill-surface .view--drift .card__actions { position: relative; }
+.companion-pill-surface .view--drift .act {
+  flex: 0 0 auto;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.companion-pill-surface .view--drift .act:not(.act--primary) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text-soft);
+}
+.companion-pill-surface .view--drift .act:not(.act--primary):hover {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+  color: var(--text);
+}
+/* Only the app's name gives way when a language runs long. */
+.companion-pill-surface .view--drift .act--primary { flex: 0 1 auto; min-width: 0; }
+/* The break lengths take the whole row; the other choices step aside. */
+.companion-pill-surface .view--drift .brk { position: static; flex: 0 0 auto; }
+.companion-pill-surface .view--drift .brk__opts { gap: 6px; }
+.companion-pill-surface .view--drift .brk__opt { font-size: var(--text-xs); }
+.companion-pill-surface .view--drift .card__actions:has(.brk.is-open) > .act { opacity: 0; pointer-events: none; }
+
 /* ---------- EOD ---------- */
 /* the conclusion comes first, the breakdown supports it */
 .companion-pill-surface .eod__row {
@@ -1518,164 +1582,16 @@ html[data-surface="companion"] #root {
   stroke: color-mix(in srgb, #c9a24f 72%, transparent);
 }
 
-/* ---------- weekly first place: the trophy card ----------
-   A first place gets a card instead of the capsule: an inset line drawing on
-   top, the usual headline, figure and action below. It keeps the gold halo of
-   tier 3 but plays its own trophy entrance in place of the confetti and light
-   sweep, which crowded the drawing. The card takes the drawing's paper tone so
-   the darker gold headline stays readable on light. Sizes must match
-   COMPANION_PILL_TROPHY_CARD_* in src-tauri/src/commands/watcher.rs. */
 .companion-pill-surface {
-  /* token-exempt: trophy card palette, chosen in the celebration lab review */
-  --trophy-card-bg: #f5f1e7; --trophy-card-title: #8a6a22; --trophy-card-text: #5e5b52;
-  /* token-exempt: trophy illustration palette, chosen in the celebration lab review */
-  --trophy-paper: #f7f4ec; --trophy-ink: #33402a; --trophy-gold: #ecc96e; --trophy-number: #33402a;
-  /* token-exempt: the tier-3 celebration gold and the cup's highlight */
-  --trophy-halo: #c9a24f; --trophy-glint: #fff;
   /* The halo gold is for light and glow; as tier-3 title text and the trophy
-     or star beside it on the light pill it read at about 2:1. The pill is a
-     shade deeper than the trophy card, so these take a gold one step darker
-     than the card title (about 5.6:1 on the pill, 4.9:1 on its deepest edge).
+     or star beside it on the light pill it read at about 2:1. This gold is
+     about 5.6:1 on the pill, 4.9:1 on its deepest edge.
      token-exempt: tier-3 celebration gold, sized to the light pill */
   --trophy-tier-text: #7a5d1c;
-  --trophy-glint-opacity: .75;
-  /* The drawing's block is the lighter surface in both themes: on light a
-     near-white paper on the half-step deeper card, which keeps it distinct
-     without an outline or a yellow cast. */
-  /* token-exempt: trophy card palette, chosen in the celebration lab review */
-  --trophy-block: #fefcf8;
-  --trophy-glow: 16%;
 }
 :root[data-theme="dark"] .companion-pill-surface {
-  /* token-exempt: trophy card palette, chosen in the celebration lab review */
-  --trophy-card-bg: #24261f; --trophy-card-title: #e3c46f; --trophy-card-text: #b9b4a2;
   /* The halo gold already reads at about 6.5:1 on the dark pill. */
   --trophy-tier-text: #c9a24f;
-  /* token-exempt: trophy illustration palette, chosen in the celebration lab review */
-  --trophy-paper: #2b2d25; --trophy-ink: #e6dfc6; --trophy-gold: #dcb65a; --trophy-number: #2b2d25;
-  --trophy-glint-opacity: .38;
-  /* On dark the paper is lifted a step above the card. */
-  --trophy-block: color-mix(in srgb, var(--trophy-ink) 4%, var(--trophy-paper));
-  --trophy-glow: 26%;
-}
-.companion-pill-surface .pill[data-state="milestoneCard"] {
-  width: 300px;
-  border-radius: 17px; /* token-exempt: the corner every other Companion card uses */
-  background: var(--trophy-card-bg);
-  box-shadow: var(--pill-shadow), 0 0 44px color-mix(in srgb, var(--trophy-halo) 42%, transparent);
-}
-.companion-pill-surface .pill[data-state="milestoneCard"][data-direct-entry="true"]::before {
-  background: var(--trophy-card-bg);
-}
-.companion-pill-surface .pill[data-state="milestoneCard"] .view--milestone {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-content: start;
-  column-gap: 7px;
-  padding: 98px 10px 8px;
-}
-.companion-pill-surface .pill[data-state="milestoneCard"] .mile__mark { display: none; }
-.companion-pill-surface .pill[data-state="milestoneCard"] .mile__text { grid-column: 1; grid-row: 1; }
-.companion-pill-surface .pill[data-state="milestoneCard"] :is(.mile__title, .mile__stat) { color: var(--trophy-card-title); }
-.companion-pill-surface .pill[data-state="milestoneCard"] .mile__stat { font-size: var(--text-xs); }
-.companion-pill-surface .pill[data-state="milestoneCard"] .mile__sub { margin-top: 2px; color: var(--trophy-card-text); }
-.companion-pill-surface .pill[data-state="milestoneCard"] .mile__action {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: center;
-  height: 24px;
-  padding: 0 9px;
-  background: color-mix(in srgb, var(--trophy-card-title) 16%, transparent);
-  color: var(--trophy-card-title);
-}
-.companion-pill-surface .pill[data-state="milestoneCard"] .mile__action:hover {
-  background: color-mix(in srgb, var(--trophy-card-title) 24%, transparent);
-  color: var(--trophy-card-title);
-}
-.companion-pill-surface .pill[data-state="milestoneCard"] .view--milestone .card__close--float {
-  top: 10px;
-  right: 10px;
-  transform: none;
-  width: 24px;
-  height: 24px;
-  background: color-mix(in srgb, var(--trophy-card-text) 18%, transparent);
-  color: var(--trophy-card-text);
-}
-.companion-pill-surface .pill[data-state="milestoneCard"] .card__close-ring circle {
-  stroke: color-mix(in srgb, var(--trophy-halo) 72%, transparent);
-}
-/* The drawing sits in an inset block whose own paper tone and gold glow set it
-   apart from the card around it; there is deliberately no outline. */
-.companion-pill-surface .trophy-art {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  left: 5px;
-  height: 86px;
-  overflow: hidden;
-  border-radius: var(--block-radius);
-  pointer-events: none;
-  background:
-    radial-gradient(40% 115% at 50% 36%, color-mix(in srgb, var(--trophy-gold) var(--trophy-glow), transparent), transparent 70%),
-    var(--trophy-block);
-}
-.companion-pill-surface .trophy-art svg { display: block; width: 100%; height: 100%; }
-.companion-pill-surface .trophy-art__ink {
-  fill: none;
-  stroke: var(--trophy-ink);
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.companion-pill-surface .trophy-art__confetti .trophy-art__ink { stroke-width: 1.3; }
-.companion-pill-surface .trophy-art__gold { fill: var(--trophy-gold); }
-.companion-pill-surface .trophy-art__number {
-  font-family: var(--font-serif);
-  font-size: 17px; /* token-exempt: SVG user units inside the scaled drawing */
-  font-style: italic;
-  fill: var(--trophy-number);
-}
-.companion-pill-surface .trophy-art__glint {
-  fill: var(--trophy-glint);
-  opacity: var(--trophy-glint-opacity);
-  transform: translateX(-42px);
-}
-/* Rise: the trophy lifts in, the sprigs open, the stars and confetti land and
-   one light passes over the cup, all inside 1.8s. Keyed to the active view so
-   it plays when the card is shown, not when it mounts behind the resting pill;
-   the last frame is the still drawing, so reduced motion loses nothing. */
-.companion-pill-surface :is(.trophy-art__trophy, .trophy-art__sprig, .trophy-art__star, .trophy-art__piece) {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-}
-.companion-pill-surface :is(.trophy-art__trophy, .trophy-art__sprig) { transform-origin: 50% 100%; }
-.companion-pill-surface .view--milestone.is-active .trophy-art__trophy {
-  animation: trophyArtRise .62s cubic-bezier(.34, 1.45, .5, 1) .3s both;
-}
-.companion-pill-surface .view--milestone.is-active .trophy-art__sprig {
-  animation: trophyArtOpen .55s cubic-bezier(.34, 1.4, .5, 1) .55s both;
-}
-.companion-pill-surface .view--milestone.is-active .trophy-art__star {
-  animation: trophyArtPop .42s cubic-bezier(.34, 1.56, .64, 1) .85s both;
-}
-.companion-pill-surface .view--milestone.is-active .trophy-art__star--right { animation-delay: .95s; }
-.companion-pill-surface .view--milestone.is-active .trophy-art__piece {
-  animation: trophyArtFade .35s ease-out calc(.95s + var(--piece) * .04s) both;
-}
-.companion-pill-surface .view--milestone.is-active .trophy-art__glint {
-  animation: trophyArtGlint .75s cubic-bezier(.45, 0, .2, 1) 1.02s;
-}
-@keyframes trophyArtRise { from { opacity: 0; transform: translateY(18px) scale(.9); } }
-@keyframes trophyArtOpen { from { opacity: 0; transform: rotate(30deg) scale(.8); } }
-@keyframes trophyArtPop {
-  0% { opacity: 0; transform: scale(0); }
-  60% { opacity: 1; transform: scale(1.3); }
-  100% { opacity: 1; transform: none; }
-}
-@keyframes trophyArtFade { from { opacity: 0; } }
-@keyframes trophyArtGlint {
-  from { transform: translateX(-42px); }
-  to { transform: translateX(48px); }
 }
 
 /* ---------- app badges (default: alarm · nudge · peek · window titles) ---------- */
@@ -1734,8 +1650,7 @@ html[data-surface="companion"] #root {
   .companion-pill-surface .mile__trophy,
   .companion-pill-surface .mile__kind,
   .companion-pill-surface .card__close-ring circle,
-  .companion-pill-surface .pill__clip::after,
-  .companion-pill-surface .trophy-art * { transition: none !important; animation: none !important; }
+  .companion-pill-surface .pill__clip::after { transition: none !important; animation: none !important; }
 }
 
 /* With a change against the day before, the rows share one grid: dot, label, time and change each

@@ -1,4 +1,7 @@
 import type { CompanionPillMilestoneEvent } from "./CompanionPillMoment";
+import type { CompanionDayHistory } from "./companionDayHistory";
+import { formatLocalizedCompactDurationFromSeconds, formatLocalizedTimeLabel, localeForDisplayLanguage } from "../../lib/formatting";
+import type { DisplayLanguage } from "../localization/languagePreference";
 import type { TranslationKey } from "../localization/translations";
 import { translateFor, type Translate } from "../localization/translate";
 
@@ -59,7 +62,6 @@ type DailyFocusMilestoneDefinition = {
   readonly id: CompanionDailyFocusMilestoneId;
   readonly thresholdSeconds: number;
   readonly titleKey: TranslationKey;
-  readonly subtitleKey: TranslationKey;
   readonly tier: 1 | 2;
 };
 
@@ -68,21 +70,18 @@ export const COMPANION_DAILY_FOCUS_MILESTONES: readonly DailyFocusMilestoneDefin
     id: "day3h",
     thresholdSeconds: 3 * 60 * 60,
     titleKey: "companion.milestone.day3hTitle",
-    subtitleKey: "companion.milestone.day3hSubtitle",
     tier: 1,
   },
   {
     id: "day5h",
     thresholdSeconds: 5 * 60 * 60,
     titleKey: "companion.milestone.day5hTitle",
-    subtitleKey: "companion.milestone.day5hSubtitle",
     tier: 1,
   },
   {
     id: "day8h",
     thresholdSeconds: 8 * 60 * 60,
     titleKey: "companion.milestone.day8hTitle",
-    subtitleKey: "companion.milestone.day8hSubtitle",
     tier: 2,
   },
 ];
@@ -125,12 +124,14 @@ export function evaluateCompanionDailyFocusMilestones({
   day,
   focusSecondsToday,
   announce,
-  translate = translateFor("en"),
+  language = "en",
+  translate = translateFor(language),
 }: {
   readonly progress: CompanionDailyFocusMilestoneProgress;
   readonly day: string;
   readonly focusSecondsToday: number;
   readonly announce: boolean;
+  readonly language?: DisplayLanguage;
   /** Builds the card wording in the display language; events cross to the Companion window as strings. */
   readonly translate?: Translate;
 }): CompanionDailyFocusMilestoneEvaluation {
@@ -158,7 +159,7 @@ export function evaluateCompanionDailyFocusMilestones({
       celebrated: orderedMilestoneIds(celebrated),
     },
     events: announce
-      ? crossed.map((milestone) => buildDailyFocusMilestoneEvent(milestone, day, normalizedSeconds, translate))
+      ? crossed.map((milestone) => buildDailyFocusMilestoneEvent(milestone, day, normalizedSeconds, language, translate))
       : [],
   };
 }
@@ -194,6 +195,7 @@ function buildDailyFocusMilestoneEvent(
   milestone: DailyFocusMilestoneDefinition,
   day: string,
   focusSecondsToday: number,
+  language: DisplayLanguage,
   translate: Translate,
 ): CompanionPillMilestoneEvent {
   return {
@@ -202,11 +204,43 @@ function buildDailyFocusMilestoneEvent(
     milestoneKind: "total",
     tier: milestone.tier,
     title: translate(milestone.titleKey),
-    subtitle: translate(milestone.subtitleKey),
+    subtitle: formatLocalizedCompactDurationFromSeconds(focusSecondsToday, language),
     destination: "dashboard",
+    frame: "card",
     statSeconds: focusSecondsToday,
     generatedAt: new Date().toISOString(),
   };
+}
+
+/** A day must beat the last seven by this much before its card says so. */
+const MIN_AVERAGE_RATIO = 1.1;
+
+/**
+ * Adds the day's own record to its card: the hours as a chart, and one
+ * comparison that is true today. Eight hours compares with the last seven
+ * days, the others with yesterday; otherwise the line says since when.
+ */
+export function describeCompanionDailyFocusEvent(
+  event: CompanionPillMilestoneEvent,
+  history: CompanionDayHistory,
+  language: DisplayLanguage,
+  translate: Translate = translateFor(language),
+): CompanionPillMilestoneEvent {
+  const seconds = event.statSeconds ?? 0;
+  const duration = (value: number) => formatLocalizedCompactDurationFromSeconds(value, language);
+  const total = duration(seconds);
+  const ratio = history.averageFocusSeconds ? seconds / history.averageFocusSeconds : 0;
+  const more = seconds - (history.yesterdayFocusSeconds ?? seconds);
+  let subtitle = event.subtitle;
+  if (event.id.endsWith(":day8h") && ratio >= MIN_AVERAGE_RATIO) {
+    const times = new Intl.NumberFormat(localeForDisplayLanguage(language), { maximumFractionDigits: 1 }).format(ratio);
+    subtitle = translate("companion.milestone.dayTimesAverage", { total, times });
+  } else if (more >= 60) {
+    subtitle = translate("companion.milestone.dayMoreThanYesterday", { total, more: duration(more) });
+  } else if (history.focusStartedAt !== null) {
+    subtitle = translate("companion.milestone.daySince", { total, time: formatLocalizedTimeLabel(new Date(history.focusStartedAt), language) });
+  }
+  return { ...event, subtitle, art: history.art };
 }
 
 function orderedMilestoneIds(

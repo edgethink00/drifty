@@ -24,7 +24,7 @@ import {
   PillTrophyIcon,
 } from "./CompanionPillIcons";
 import { CompanionPillDayReview } from "./CompanionPillDayReview";
-import { CompanionTrophyArt } from "./CompanionTrophyArt";
+import type { CompanionMomentArt } from "./companionMomentArt";
 import { isCompanionMomentStale } from "./companionMomentFreshness";
 import { CompanionMilestoneCardView } from "./CompanionMilestoneCard";
 import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
@@ -67,22 +67,19 @@ export type CompanionPillMilestoneEvent = {
   choices?: readonly { readonly id: CompanionMilestoneChoice; readonly label: string }[] | null;
   /** A pomodoro's rounds as small dots before the subtitle. */
   progress?: { readonly done: number; readonly total: number } | null;
-  /** "card" draws the moment as a short card (CompanionMilestoneCard): a pomodoro break or round. */
+  /** "card" draws the moment as a card (CompanionMilestoneCard) instead of the capsule. */
   frame?: "card" | null;
   /** A card's tone: "rest" for a break (teal); a focus round keeps the accent. */
   tone?: "rest" | null;
   /** When the win was earned; drives staleness so a celebration cannot
       survive a sleep cycle and greet the user about yesterday. */
   generatedAt?: string;
-  /**
-   * A weekly first place is rare enough to earn the illustrated trophy card
-   * instead of the compact capsule. The card has its own native size
-   * ("milestoneCard") and plays its own entrance instead of the tier-3 confetti.
-   */
-  presentation?: "trophyCard";
+  /** A card's picture, drawn from the user's own record. Left out when there is none to draw. */
+  art?: CompanionMomentArt | null;
 };
 
-export type CompanionMilestoneChoice = "focusSkipBreak";
+/** What a focus session card can answer: skip the break, or end the session that just started. */
+export type CompanionMilestoneChoice = "focusSkipBreak" | "focusEnd" | "shareWeeklyResult";
 
 export type CompanionPillDriftEvent = {
   kind: "driftAlarm";
@@ -91,7 +88,11 @@ export type CompanionPillDriftEvent = {
   id: string;
   title: string;
   summary: string;
+  /** The distracting site or app, beside the summary. */
+  sourceIconSrc?: string | null;
   returnLabel: string;
+  /** The app the primary button returns to. */
+  returnIconSrc?: string | null;
   returnTargetId: string | null;
   breakLabel: string;
   correctionLabel: string;
@@ -265,7 +266,7 @@ export function CompanionPillMoment({
   onAction?: (action: DriftAlarmAction) => void;
   onMilestoneChoice?: (choice: CompanionMilestoneChoice) => void;
 }) {
-  const { effectiveLanguage, t } = useLocalization();
+  const { t } = useLocalization();
   const [isLocallyHovered, setIsLocallyHovered] = useState(false);
   const [isKeyboardFocusWithin, setIsKeyboardFocusWithin] = useState(false);
   const isPointerOriginFocusRef = useRef(false);
@@ -356,12 +357,10 @@ export function CompanionPillMoment({
 
   if (event.kind === "milestone") {
     if (event.frame === "card") {
-      const cardStat = resolveMilestoneStat(event, t, effectiveLanguage);
       const cardDestination = event.destination;
       return (
         <CompanionMilestoneCardView
-          stat={cardStat}
-          destination={cardDestination && onOpenDestination && !event.choices?.length
+          destination={cardDestination && onOpenDestination
             ? {
               label: milestoneDestinationActionLabel(cardDestination, t),
               ariaLabel: milestoneDestinationLabel(cardDestination, t),
@@ -481,26 +480,31 @@ export function CompanionPillMoment({
       </button>
       <div className="card__copy">
         <div className="card__title" data-sensitive>{event.title}</div>
-        <div className="card__sub" data-sensitive>{event.summary}</div>
+        <div className="card__sub" data-sensitive>
+          {event.sourceIconSrc ? <img className="card__icon" src={event.sourceIconSrc} alt="" draggable={false} /> : null}
+          <span className="card__sub-text">{event.summary}</span>
+        </div>
       </div>
       <div className="card__actions">
-        <button
-          className="act act--primary"
-          type="button"
-          onClick={() => {
-            if (event.returnTargetId) onAction?.({ type: "return_to_focus", targetId: event.returnTargetId });
-            else onOpenDashboard();
-          }}
-        >
-          {event.returnLabel}
+        <button className="act act--quiet" type="button" onClick={() => onAction?.({ type: "manual_correction" })}>
+          {event.correctionLabel}
         </button>
         <CompanionBreakPicker
           label={event.breakLabel}
           options={COMPANION_BREAK_OPTIONS}
           onSelect={(minutes) => onAction?.({ type: "start_break", minutes })}
         />
-        <button className="act act--quiet" type="button" onClick={() => onAction?.({ type: "manual_correction" })}>
-          {event.correctionLabel}
+        <button
+          className="act act--primary"
+          type="button"
+          title={event.returnLabel}
+          onClick={() => {
+            if (event.returnTargetId) onAction?.({ type: "return_to_focus", targetId: event.returnTargetId });
+            else onOpenDashboard();
+          }}
+        >
+          {event.returnIconSrc ? <img className="card__icon" src={event.returnIconSrc} alt="" draggable={false} /> : null}
+          <span className="act__label">{event.returnLabel}</span>
         </button>
       </div>
     </div>
@@ -613,7 +617,6 @@ function MilestoneView({
       style={autoDismissStyle}
       {...holdHandlers}
     >
-      {event.presentation === "trophyCard" ? <CompanionTrophyArt /> : null}
       <span className="mile__mark" aria-hidden="true">
         <span className="orb"><i className="orb__pip" /></span>
         <span className="mile__kind" aria-hidden="true">
