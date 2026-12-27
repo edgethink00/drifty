@@ -135,10 +135,10 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
   }, [controller.reviewDay, controller.today]);
   const layoutValue = useBriefReviewValue("briefIntro");
   const layout = INTRO_LAYOUTS.find((candidate) => candidate === layoutValue) ?? INTRO_LAYOUTS[0];
-  const frame = !intro || layout === "place" ? "cover" : layout;
+  const frame = !intro ? "cover" : layout === "anchor" ? "anchor" : "card";
   const panelStyle = useContentPanelRect(frame === "cover");
   const anchorStyle = useEntryAnchor(frame === "anchor");
-  const frameStyle = frame === "anchor" ? anchorStyle : panelStyle;
+  const frameStyle = frame === "anchor" ? anchorStyle : frame === "cover" ? panelStyle : undefined;
 
   return (
     <div className="auth-modal__overlay" data-brief-frame={frame} {...overlayDismiss}>
@@ -150,6 +150,7 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
         data-modal-initial-selector={intro ? ".morning-brief__initial" : ".morning-brief"}
         data-layout={intro ? "intro" : standup ? "standup" : "status"}
         data-frame={frame}
+        data-intro={frame === "card" ? layout : undefined}
         style={frameStyle}
         lang={effectiveLanguage}
         role="dialog"

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import { previewBriefDay } from "./briefFixture";
 import { MorningBriefDialog } from "./MorningBriefDialog";
-import { stretchesThatFit } from "./MorningBriefIntro";
+import { dayGrid, dayStops } from "./MorningBriefIntro";
 import type { BriefRecord, BriefState } from "./briefTypes";
 import type { MorningBriefController } from "./useMorningBrief";
 
@@ -22,14 +22,20 @@ function controller(state: Partial<BriefState>, overrides: Partial<MorningBriefC
   };
 }
 
+/** The introduction's three pages, to the one that says what makes it and holds the choice. */
+function toChoice(next: string) {
+  for (let page = 0; page < 2; page += 1) fireEvent.click(screen.getByRole("button", { name: next }));
+}
+
 describe("morning brief dialog", () => {
   it("introduces what it reads and where it runs before it is turned on", () => {
     const brief = controller({});
     const onClose = vi.fn();
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={onClose} /></LocalizationTestProvider>);
-    expect(screen.getByRole("heading", { name: "어제를 보고, 오늘을 이어서" })).toBeTruthy();
-    expect(screen.getByText("내 Codex로 만들어요")).toBeTruthy();
-    // What is sent, and to whom, is on the card before the choice.
+    // Nothing can be turned on before the page that says what is sent, and to whom.
+    expect(screen.queryByRole("button", { name: "켜기" })).toBeNull();
+    toChoice("다음");
+    expect(screen.getByRole("dialog").textContent).toContain("내 Codex로 만들어요");
     expect(screen.getByRole("dialog").textContent).toContain("어제 기록과 최근 대화 일부를 내 Codex 계정으로 보내 만들어요. 브리핑 내용은 Drifty 서버로 보내지 않아요.");
     fireEvent.click(screen.getByRole("button", { name: "켜기" }));
     expect(brief.enable).toHaveBeenCalledTimes(1);
@@ -61,6 +67,7 @@ describe("morning brief dialog", () => {
 
   it("says Drifty Cloud gets yesterday's records only", () => {
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={controller({}, { provider: "cloud" })} onClose={vi.fn()} /></LocalizationTestProvider>);
+    toChoice("다음");
     expect(screen.getByRole("dialog").textContent).toContain("어제 기록만 보내고, 대화는 읽지 않아요. 브리핑을 열 때 크레딧으로 만들어요.");
     expect(screen.getByRole("button", { name: "켜기" })).toBeTruthy();
   });
@@ -71,6 +78,7 @@ describe("morning brief dialog", () => {
     render(<MorningBriefDialog controller={brief} onClose={onClose} />);
     expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
+    toChoice("Next");
     fireEvent.click(screen.getByRole("button", { name: "Show my briefing" }));
     expect(brief.showBrief).toHaveBeenCalledTimes(1);
     expect(brief.enable).not.toHaveBeenCalled();
@@ -79,6 +87,7 @@ describe("morning brief dialog", () => {
 
   it("asks for a signed-in CLI instead of offering to turn on without one", () => {
     render(<MorningBriefDialog controller={controller({}, { available: false, provider: null })} onClose={vi.fn()} />);
+    toChoice("Next");
     expect(screen.getByRole("dialog").textContent).toContain("This needs Codex or Claude Code on this computer, or Drifty Cloud with a trial or Pro.");
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
   });
@@ -138,10 +147,25 @@ describe("morning brief dialog", () => {
 });
 
 
-describe("names under yesterday's band", () => {
-  it("keeps the longest that fit beside each other, in the day's order", () => {
-    expect(stretchesThatFit([{ at: 0, weight: 2 }, { at: 10, weight: 5 }, { at: 40, weight: 3 }, { at: 75, weight: 1 }], 25)).toEqual([1, 2, 3]);
-    expect(stretchesThatFit([], 25)).toEqual([]);
+describe("what the introduction carries into today", () => {
+  const record = (stretches: BriefRecord["stretches"]): BriefRecord => ({ sourceDay: "2026-12-01", dayStartMinutes: 240, seconds: 0, uses: [], stretches, dayRuns: [{ from: 590, to: 670, category: "workspace" }] });
+  const use = (app: string, from: string, to: string) => ({ app, site: "", seconds: 1800, from: `2026-12-01T${from}:00`, to: `2026-12-01T${to}:00` });
+
+  it("names each place once, by where it last stopped, the latest first", () => {
+    const stops = dayStops(record([use("Notes", "09:00", "10:00"), use("Figma", "11:00", "12:00"), use("Notes", "13:00", "14:30")]), 3);
+    expect(stops.map((stop) => [stop.use.app, stop.minute])).toEqual([["Notes", 870], ["Figma", 720]]);
+    expect(dayStops(record([]), 3)).toEqual([]);
+  });
+
+  it("names work by its title, leaving out what has none", () => {
+    const stops = dayStops(record([{ ...use("Notes", "09:00", "10:00"), title: "Launch notes" }, use("Safari", "11:00", "12:00"), { ...use("Notes", "13:00", "14:00"), title: "Pricing" }]), 3);
+    expect(stops.map((stop) => stop.use.title)).toEqual(["Pricing", "Launch notes"]);
+  });
+
+  it("cuts the day at every hour", () => {
+    expect(dayGrid(record([]))).toEqual({ first: 9, hours: 3, tiles: [
+      { hour: 0, from: 50, to: 60, category: "workspace" }, { hour: 1, from: 0, to: 60, category: "workspace" }, { hour: 2, from: 0, to: 10, category: "workspace" },
+    ] });
   });
 });
 

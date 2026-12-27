@@ -127,6 +127,16 @@ describe("the day's record before the standup is made", () => {
     expect(Date.parse(stretches[1].from)).toBe(Date.parse("2026-12-01T22:00:00"));
   });
 
+  it("carries the title a long stretch was mostly on, and none for drift", () => {
+    const work = (id: string, windowTitle: string, from: string, to: string, durationSeconds: number) => segment(id, { appName: "Notes", windowTitle, startedAt: "2026-12-01T" + from, endedAt: "2026-12-01T" + to, durationSeconds });
+    const stretches = summarizeDayStretches([
+      work("a", "Launch notes", "10:00:00", "10:30:00", 1800),
+      work("b", "Pricing", "10:30:00", "11:20:00", 3000),
+      segment("d", { appName: "Safari", siteDomain: "video.example", windowTitle: "A film", startedAt: "2026-12-01T12:00:00", endedAt: "2026-12-01T13:00:00", durationSeconds: 3600, classification: { productivity: "drift" } as never }),
+    ], "2026-12-01", 240);
+    expect(stretches.map((stretch) => [stretch.app, stretch.title])).toEqual([["Notes", "Pricing"], ["Safari", undefined]]);
+  });
+
   it("names a day in small pieces by its longest short stretches", () => {
     const piece = (id: string, appName: string, start: string, minutes: number) => segment(id, {
       appName, startedAt: "2026-12-01T" + start + ":00", endedAt: new Date(Date.parse("2026-12-01T" + start + ":00") + minutes * 60_000).toISOString(), durationSeconds: minutes * 60,

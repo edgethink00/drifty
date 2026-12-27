@@ -121,12 +121,14 @@ export type BriefUse = {
 export type BriefStretch = BriefUse & {
   readonly from: string;
   readonly to: string;
+  /** The work it was mostly on, by its window or page title: shown on this computer only, never saved or sent. */
+  readonly title?: string;
 };
 
 /**
  * What a morning's briefing reads from Drifty's own record of its source day, known before any
  * model runs: the day's ribbon, its recorded time, what took most of it and its long stretches.
- * No titles. Kept in memory only, read again when the briefing opens.
+ * Kept in memory only, with no title but the one naming each long stretch; read again when the briefing opens.
  */
 export type BriefRecord = {
   readonly sourceDay: string;
