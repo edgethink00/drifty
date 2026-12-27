@@ -130,7 +130,7 @@ def parse_claude(data):
             continue
         session = session or record.get("sessionId") or ""
         cwd = cwd or folder(record.get("cwd"))
-        if record.get("isSidechain") or record.get("isMeta"):
+        if record.get("isSidechain") or record.get("isMeta") or str(record.get("entrypoint") or "").startswith("sdk"):
             continue
         message = record.get("message") or {}
         ts = record.get("timestamp") or ""

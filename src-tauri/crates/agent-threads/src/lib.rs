@@ -8,7 +8,7 @@
 //! Only what the morning brief needs is kept: each turn's time, the person's
 //! message and both ends of the agent's final answer, each cut short with
 //! obvious secrets masked. Tool calls, tool output, reasoning and attachments
-//! are never read into the result. Script runs (codex exec), subagents and
+//! are never read into the result. Script runs (codex exec, claude -p), subagents and
 //! turns no person typed are left out. Neither format is a published
 //! interface, so every reader fails soft: an unreadable line or file is skipped.
 
@@ -267,6 +267,8 @@ pub fn parse_claude(data: &[u8], host: &str) -> Option<Thread> {
         }
         if record.get("isSidechain").and_then(Value::as_bool) == Some(true)
             || record.get("isMeta").and_then(Value::as_bool) == Some(true)
+            // claude -p and Agent SDK runs ("sdk-cli", "sdk-ts", …) are scripts, like codex exec.
+            || record.get("entrypoint").and_then(Value::as_str).is_some_and(|from| from.starts_with("sdk"))
         {
             continue;
         }

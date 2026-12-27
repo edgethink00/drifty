@@ -145,6 +145,18 @@ fn reads_claude_sessions_without_tool_results() {
 }
 
 #[test]
+fn leaves_out_claude_script_runs() {
+    let run = |entrypoint: &str| {
+        let line = r#"{"type":"user","sessionId":"s1","cwd":"/tmp/notes","entrypoint":"FROM","timestamp":"2026-11-19T10:00:00Z","message":{"role":"user","content":"Summarize the meeting"}}"#;
+        parse_claude(line.replace("FROM", entrypoint).as_bytes(), "local")
+    };
+    assert!(run("sdk-cli").is_none());
+    assert!(run("sdk-ts").is_none());
+    assert!(run("cli").is_some());
+    assert!(run("claude-vscode").is_some());
+}
+
+#[test]
 fn collects_recent_local_files_including_compressed_and_split_ones() {
     let home = tempfile::tempdir().unwrap();
     let day = home.path().join(".codex/sessions/2026/11/19");
