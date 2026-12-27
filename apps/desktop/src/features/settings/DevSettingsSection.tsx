@@ -841,7 +841,7 @@ export function DevSettingsSection({
           <div className="settings-row">
             <div>
               <div className="lbl settings-label-with-badge">Friends {betaBadge}</div>
-              <div className="desc">Open Friends in the sidebar: this week's focus beside friends you add by link or code. Friends see each other's daily focus totals only. Needs the friends server section; turning Dev mode off turns it off.</div>
+              <div className="desc">Open Friends in the sidebar: focus beside friends you add by ID, email or link. Friends see each other's daily focus totals and emoji only. Needs the friends server section; turning Dev mode off turns it off.</div>
             </div>
             <div className="ctrl">
               <Toggle checked={friendsBetaEnabled} onChange={onFriendsBetaChange} ariaLabel="Toggle Friends beta" />
