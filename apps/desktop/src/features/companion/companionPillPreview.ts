@@ -39,12 +39,6 @@ export const COMPANION_MOMENT_PREVIEW_OPTIONS = [
 export type CompanionMomentPreviewId =
   (typeof COMPANION_MOMENT_PREVIEW_OPTIONS)[number]["id"];
 
-const previewHours = (hours: readonly (readonly [number, number])[]) => hours.map(([focus, drift]) => ({ focus, drift }));
-/** 3h 12m of focus by one in the afternoon, and 8h 4m by six. */
-const PREVIEW_DAY = previewHours([[0, 0], [.55, .1], [.9, 0], [.75, .15], [.2, .1], [.8, .05], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]);
-const PREVIEW_LONG_DAY = previewHours([[.5, 0], [.95, 0], [.9, .05], [1, 0], [.25, .2], [.75, .1], [.95, 0], [.9, 0], [.85, .1], [.7, .1], [.32, .2], [0, 0]]);
-const PREVIEW_LONGEST_RUNS = [28, 34, 0, 22, 41, 38, 30, 26, 0, 0, 44, 36, 31, 52, 29, 0, 24, 40, 47, 33, 58, 27, 0, 35, 42, 38, 30, 49, 36];
-
 const PREVIEW_FOCUS_TARGETS = [
   {
     targetId: "com.microsoft.VSCode",
@@ -149,7 +143,7 @@ export function buildCompanionMilestonePreview(
           : translate("companion.milestone.dayMoreThanYesterday", { total, more: duration(62) }),
         destination: "dashboard",
         frame: "card",
-        art: { kind: "hours", startHour: 8, slices: eight ? PREVIEW_LONG_DAY : PREVIEW_DAY },
+        art: { kind: "sun", hours: eight ? 8 : 3 },
         /* A preview states the figure it was drawn against, so the headline and
            the number never contradict each other the way live demo data would. */
         statSeconds: eight ? 484 * 60 : 192 * 60,
@@ -164,7 +158,7 @@ export function buildCompanionMilestonePreview(
         subtitle: translate("companion.milestone.communitySubtitle", { sampleSize: 318 }),
         destination: "dashboard",
         frame: "card",
-        art: { kind: "standing", topPercent: 9 },
+        art: { kind: "standing" },
         statSeconds: 6 * 3600,
       };
     case "record-30d":
@@ -176,7 +170,7 @@ export function buildCompanionMilestonePreview(
         subtitle: translate("companion.milestone.recordSubtitle", { run: duration(81), previousBest: duration(58) }),
         destination: "insights",
         frame: "card",
-        art: { kind: "record", days: PREVIEW_LONGEST_RUNS.map((minutes) => minutes * 60), previousBest: 58 * 60, current: 81 * 60 },
+        art: { kind: "record", previousBest: 58 * 60, current: 81 * 60 },
         statSeconds: 81 * 60,
       };
     case "weekly-final-rank-1":

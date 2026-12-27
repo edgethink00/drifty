@@ -21,7 +21,7 @@ describe("focus session cards", () => {
     });
   });
 
-  it("draws one column per focus round and leaves the breaks out", () => {
+  it("draws one match per focus round and leaves the breaks out", () => {
     const ranges = focusSummaryRanges(done());
     expect(ranges).toHaveLength(4);
     expect(ranges[1].start - ranges[0].end).toBe(minutes(5));
@@ -36,12 +36,16 @@ describe("focus session cards", () => {
     ]);
   });
 
-  it("says the result with its chart, and without one when nothing was recorded", () => {
-    const slices = [{ focus: .9, drift: .1 }, { focus: 1, drift: 0 }];
-    expect(buildFocusSummaryCard(done(), "en", t, slices)).toMatchObject({
-      subtitle: "1h 40m · 4 rounds · 2 drift alerts", art: { kind: "session", numbered: true, slices }, destination: "dashboard",
+  it("draws a session without rounds as one match", () => {
+    expect(focusSummaryRanges(done({ mode: "single" }))).toEqual([{ start, end: start + minutes(115) }]);
+  });
+
+  it("says the result with its matches, and without them when nothing was recorded", () => {
+    const rounds = [.9, 1];
+    expect(buildFocusSummaryCard(done(), "en", t, rounds)).toMatchObject({
+      subtitle: "1h 40m · 4 rounds · 2 drift alerts", art: { kind: "session", rounds }, destination: "dashboard",
     });
-    expect(buildFocusSummaryCard(done(), "en", t, [{ focus: 0, drift: 0 }]).art).toBeNull();
+    expect(buildFocusSummaryCard(done(), "en", t, [0]).art).toBeNull();
     expect(buildFocusSummaryCard(done(), "en", t, null).art).toBeNull();
   });
 });

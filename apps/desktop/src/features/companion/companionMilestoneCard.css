@@ -2,22 +2,22 @@
    review 2026-12-27). Sizes must match companionPillLayout.ts and the
    COMPANION_PILL_*_CARD_* constants in src-tauri/src/commands/watcher.rs. */
 .companion-pill-surface {
-  --mart-wash: #d3e6b6; --mart-wash-warm: #ffd8ac; --mart-wash-gold: #f5e0a6; /* token-exempt: card art palette */
+  --mart-wash-warm: #ffd8ac; --mart-wash-gold: #f5e0a6; /* token-exempt: card art palette */
   --mart-panel: transparent;
-  --mart-empty: rgba(28, 28, 25, .09); --mart-muted: rgba(60, 56, 40, .26); --mart-label: rgba(28, 28, 25, .6);
-  --mart-focus-top: #6f9f2e; --mart-focus-base: #4d741d; --mart-drift: #d9705e; /* token-exempt: card art palette */
-  --mart-gold-top: #d39a22; --mart-gold-base: #b07c12; --mart-gold-soft: rgba(201, 143, 26, .45); /* token-exempt: card art palette */
+  --mart-ink: #1c1c19; --mart-muted: rgba(60, 56, 40, .26); --mart-rock: #5d5544; --mart-rock-base: rgba(93, 85, 68, .16); /* token-exempt: card art palette */
+  --mart-hi: #e0a526; --mart-lo: #a8740d; --mart-halo: #f0b63c; /* token-exempt: card art palette */
+  --mart-gold-top: #d39a22; --mart-gold-base: #b07c12; /* token-exempt: card art palette */
   --mart-stick: #a58d63; --mart-head: #6b6657; --mart-flame-top: #f26d14; --mart-flame-base: #ffc64d; /* token-exempt: card art palette */
   --mart-glow: #ff9a3c; --mart-glow-core: .34; --mart-glow-mid: .1; /* token-exempt: card art palette */
   --mart-close: rgba(255, 255, 255, .55);
   --mcard-gold: #8a6a22; /* token-exempt: card art palette */
 }
 :root[data-theme="dark"] .companion-pill-surface {
-  --mart-wash: transparent; --mart-wash-warm: transparent; --mart-wash-gold: transparent;
+  --mart-wash-warm: transparent; --mart-wash-gold: transparent;
   --mart-panel: #0c0d0f; /* token-exempt: card art palette */
-  --mart-empty: rgba(255, 255, 255, .1); --mart-muted: rgba(255, 255, 255, .24); --mart-label: rgba(255, 255, 255, .55);
-  --mart-focus-top: #c4e67a; --mart-focus-base: #7fa63a; --mart-drift: rgba(238, 124, 105, .72); /* token-exempt: card art palette */
-  --mart-gold-top: #f0bd4e; --mart-gold-base: #c98f1f; --mart-gold-soft: rgba(240, 189, 78, .55); /* token-exempt: card art palette */
+  --mart-ink: #fff; --mart-muted: rgba(255, 255, 255, .24); --mart-rock: #33353a; --mart-rock-base: #0f1012; /* token-exempt: card art palette */
+  --mart-hi: #ffe3a0; --mart-lo: #d6982a; --mart-halo: #f2ad35; /* token-exempt: card art palette */
+  --mart-gold-top: #f0bd4e; --mart-gold-base: #c98f1f; /* token-exempt: card art palette */
   --mart-stick: #fff; --mart-head: #4a4d54; --mart-flame-top: #ff9d3a; --mart-flame-base: #fff0c4; /* token-exempt: card art palette */
   --mart-glow-core: .4; --mart-glow-mid: .11;
   --mart-close: rgba(255, 255, 255, .1);
@@ -41,7 +41,7 @@
 .companion-pill-surface .view--mcard {
   --mood-color: var(--accent);
   --mcard-title: var(--accent-strong);
-  --mcard-wash: var(--mart-wash);
+  --mcard-wash: var(--mart-wash-warm);
   align-items: stretch;
   justify-content: flex-start;
   gap: var(--space-3);
@@ -52,7 +52,6 @@
 /* A break is a calm teal so it does not look like another focus round; gold is
    a record or a place. --mood-color also tints the close button's countdown. */
 .companion-pill-surface .view--mcard[data-tone="rest"] { --mood-color: var(--category-learning); --mcard-title: var(--category-learning); }
-.companion-pill-surface .view--mcard[data-tone="warm"] { --mcard-wash: var(--mart-wash-warm); }
 .companion-pill-surface .view--mcard[data-tone="gold"] { --mood-color: var(--mart-gold-top); --mcard-title: var(--mcard-gold); --mcard-wash: var(--mart-wash-gold); }
 /* In light the art has no panel: the card itself warms toward it. */
 .companion-pill-surface .view--mcard[data-card="artCard"] {
@@ -193,77 +192,21 @@
 .companion-pill-surface .mart__flame-base { stop-color: var(--mart-flame-base); }
 .companion-pill-surface .mart__head { fill: var(--mart-head); stroke: #fff; stroke-width: .8; } /* token-exempt: a fixed light edge on the match head */
 
-/* The close button floats over the art's top right corner, so every chart
-   starts below it. */
-.companion-pill-surface .mart__columns {
-  position: absolute;
-  inset: 40px 16px 12px;
-  display: flex;
-  gap: 3px;
-}
-.companion-pill-surface .mart__columns[data-wide] { justify-content: center; gap: 14px; }
-.companion-pill-surface .mart__column { position: relative; flex: 1 1 0; min-width: 0; padding-bottom: 16px; transform-origin: 50% 100%; }
-.companion-pill-surface .mart__columns[data-wide] .mart__column { flex: 0 1 12px; }
-.companion-pill-surface .mart__columns[data-wide]:has(> :nth-child(5)) { gap: 6px; }
-.companion-pill-surface .mart__track {
-  position: relative;
-  display: block;
-  height: 100%;
-  overflow: hidden;
-  border-radius: 3px; /* token-exempt: a corner on a chart mark a few pixels wide */
-  background: var(--mart-empty);
-}
-.companion-pill-surface .mart__columns[data-wide] .mart__track { border-radius: 6px; } /* token-exempt: a corner on a chart mark a few pixels wide */
-.companion-pill-surface .mart__track i { position: absolute; right: 0; bottom: 0; left: 0; }
-.companion-pill-surface .mart__drift { background: var(--mart-drift); }
-.companion-pill-surface .mart__focus { border-radius: inherit; background: linear-gradient(var(--mart-focus-top), var(--mart-focus-base)); }
-.companion-pill-surface .mart__label {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  color: var(--mart-label);
-  font-size: 9px; /* token-exempt: an axis mark inside a 150px picture */
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.companion-pill-surface :is(.mart__curve, .mart__record) {
-  position: absolute;
-  inset: 36px 16px 20px;
-  display: flex;
-  align-items: flex-end;
-  gap: 1.2px;
-}
-.companion-pill-surface :is(.mart__curve, .mart__record) i {
-  flex: 1 1 0;
-  min-width: 0;
-  border-radius: 2px; /* token-exempt: a corner on a chart mark a few pixels wide */
-  background: var(--mart-muted);
-  transform-origin: 50% 100%;
-}
-.companion-pill-surface .mart__curve i[data-place="ahead"] { background: var(--mart-gold-soft); }
-.companion-pill-surface .mart__curve i[data-place="me"] { position: relative; flex: 0 0 3px; margin: 0 1px; background: var(--mart-gold-top); }
-.companion-pill-surface .mart__curve i[data-place="me"]::after {
-  position: absolute;
-  top: -5px;
-  left: 50%;
-  width: 9px;
-  height: 9px;
-  border-radius: var(--radius-pill);
-  background: var(--mart-gold-top);
-  content: "";
-  transform: translateX(-50%);
-}
-.companion-pill-surface .mart__record { gap: 1.5px; }
-.companion-pill-surface .mart__record i[data-place="me"] {
-  flex: 0 0 8px;
-  margin-left: 3px;
-  border-radius: 3px; /* token-exempt: a corner on a chart mark a few pixels wide */
-  background: linear-gradient(var(--mart-gold-top), var(--mart-gold-base));
-}
-.companion-pill-surface .mart__best { position: absolute; right: 0; left: 0; border-top: 1px dashed var(--mart-label); opacity: .7; }
+.companion-pill-surface .mart__halo { stop-color: var(--mart-halo); }
+.companion-pill-surface .mart__hi { stop-color: var(--mart-hi); }
+.companion-pill-surface .mart__lo { stop-color: var(--mart-lo); }
+.companion-pill-surface .mart__rock { stop-color: var(--mart-rock); }
+.companion-pill-surface .mart__rock-base { stop-color: var(--mart-rock-base); }
+.companion-pill-surface .mart__ink-stop { stop-color: var(--mart-ink); }
+.companion-pill-surface .mart__ink { stroke: var(--mart-ink); }
+.companion-pill-surface .mart__ink-fill { fill: var(--mart-ink); }
+.companion-pill-surface .mart__hi-fill { fill: var(--mart-hi); }
+/* The sun reddens as the hours add up; its ripples take the darker edge in light. */
+.companion-pill-surface .mart__svg[data-hours="3"] { --mart-hi: #ffe9b0; --mart-lo: #ffb545; --mart-halo: #ffb84a; } /* token-exempt: card art palette */
+.companion-pill-surface .mart__svg[data-hours="5"] { --mart-hi: #ffe2a0; --mart-lo: #ff9f45; --mart-halo: #ff9636; } /* token-exempt: card art palette */
+.companion-pill-surface .mart__svg[data-hours="8"] { --mart-hi: #ffc27a; --mart-lo: #f0572a; --mart-halo: #ff6a2a; } /* token-exempt: card art palette */
+.companion-pill-surface .mart__ripple { fill: var(--mart-lo); }
+:root[data-theme="dark"] .companion-pill-surface .mart__ripple { fill: var(--mart-hi); }
 
 .companion-pill-surface .mart__beams {
   position: absolute;
@@ -300,11 +243,13 @@
 @media (prefers-reduced-motion: no-preference) {
   .companion-pill-surface .view--mcard.is-active .mart__fade { animation: martFade .8s both .15s; }
   .companion-pill-surface .view--mcard.is-active .mart__flame { animation: martLight .6s var(--ease-out) both .3s; }
-  .companion-pill-surface .view--mcard.is-active :is(.mart__track i, .mart__curve i, .mart__record i, .mart__beams i) {
-    animation: martGrow .6s var(--ease-out) backwards;
-  }
-  .companion-pill-surface .view--mcard.is-active .mart__track i { transform-origin: 50% 100%; animation-delay: .15s; }
+  .companion-pill-surface .view--mcard.is-active .mart__pop { animation: martLight .55s var(--ease-out) both .35s; }
+  .companion-pill-surface .view--mcard.is-active .mart__rise { animation: martRise .9s var(--ease-out) both .1s; }
+  .companion-pill-surface .view--mcard.is-active .mart__comet { animation: martComet .8s var(--ease-out) both .15s; }
+  .companion-pill-surface .view--mcard.is-active .mart__beams i { animation: martGrow .6s var(--ease-out) backwards; }
 }
 @keyframes martFade { from { opacity: 0; } }
 @keyframes martLight { from { opacity: 0; transform: scale(.2); } }
+@keyframes martRise { from { transform: translateY(30px); } }
+@keyframes martComet { from { opacity: 0; transform: translate(-46px, 33px); } }
 @keyframes martGrow { from { transform: scaleY(.1); } }

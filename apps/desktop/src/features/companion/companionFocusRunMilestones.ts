@@ -28,8 +28,6 @@ export const COMPANION_FOCUS_RECORDS: readonly CompanionFocusRecordDefinition[] 
 export type CompanionFocusRunRecordBaseline = {
   readonly bestSeconds: Readonly<Record<CompanionFocusRecordId, number>>;
   readonly trackedDays: Readonly<Record<CompanionFocusRecordId, number>>;
-  /** The longest run of each recorded day, for the record card's chart. */
-  readonly longestByDay: Readonly<Record<string, number>>;
 };
 
 export type CompanionFocusRunRecordProgress = {
@@ -112,15 +110,7 @@ export function buildCompanionFocusRunRecordBaseline({
     }, 0);
   }
 
-  const longestByDay: Record<string, number> = {};
-  for (const trackedDay of trackedDaySet) longestByDay[trackedDay] = 0;
-  for (const run of runs) {
-    const secondsByDay = new Map<string, number>();
-    for (const part of run) secondsByDay.set(part.day, (secondsByDay.get(part.day) ?? 0) + part.seconds);
-    for (const [runDay, seconds] of secondsByDay) longestByDay[runDay] = Math.max(longestByDay[runDay] ?? 0, seconds);
-  }
-
-  return { bestSeconds, trackedDays, longestByDay };
+  return { bestSeconds, trackedDays };
 }
 
 /** Baseline the run already on screen so launch never replays an old record. */
@@ -152,7 +142,6 @@ export function evaluateCompanionFocusRunRecords({
   day,
   currentRunSeconds,
   trackedDays,
-  longestByDay = {},
   announce,
   language = "en",
   translate = translateFor(language),
@@ -161,7 +150,6 @@ export function evaluateCompanionFocusRunRecords({
   readonly day: string;
   readonly currentRunSeconds: number;
   readonly trackedDays: Readonly<Record<CompanionFocusRecordId, number>>;
-  readonly longestByDay?: Readonly<Record<string, number>>;
   readonly announce: boolean;
   readonly language?: DisplayLanguage;
   readonly translate?: Translate;
@@ -202,7 +190,6 @@ export function evaluateCompanionFocusRunRecords({
       day,
       normalizedRun,
       strongest.previousBestSeconds,
-      longestByDay,
       language,
       translate,
     )]
@@ -225,16 +212,11 @@ function buildFocusRecordEvent(
   day: string,
   currentRunSeconds: number,
   previousBestSeconds: number,
-  longestByDay: Readonly<Record<string, number>>,
   language: DisplayLanguage,
   translate: Translate,
 ): CompanionPillMilestoneEvent {
   const run = formatLocalizedCompactDurationFromSeconds(currentRunSeconds, language);
   const previousBest = formatLocalizedCompactDurationFromSeconds(previousBestSeconds, language);
-  // The days before today; a day with no record is an empty place, not a zero.
-  const days = Array.from({ length: definition.days - 1 }, (_unused, index) => (
-    longestByDay[shiftIsoDate(day, index - definition.days + 1)] ?? 0
-  ));
   return {
     kind: "milestone",
     id: `companion-focus-record:${day}:${definition.id}:${currentRunSeconds}`,
@@ -249,7 +231,7 @@ function buildFocusRecordEvent(
       : translate("companion.milestone.recordFirstSubtitle"),
     destination: "insights",
     frame: "card",
-    art: days.some((seconds) => seconds > 0) ? { kind: "record", days, previousBest: previousBestSeconds, current: currentRunSeconds } : null,
+    art: { kind: "record", previousBest: previousBestSeconds, current: currentRunSeconds },
     statSeconds: currentRunSeconds,
     generatedAt: new Date().toISOString(),
   };

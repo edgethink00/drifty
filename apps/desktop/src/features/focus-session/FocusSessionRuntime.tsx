@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ClassificationOptions } from "@drifty/domain";
 import { trackerClient } from "../../lib/api/trackerClient";
 import { formatLocalDateTime } from "../../lib/formatting";
-import { sliceCompanionActivity } from "../companion/companionMomentArt";
+import { companionFocusShares } from "../companion/companionMomentArt";
 import { isTauriRuntime, showNativeCompanionMilestone } from "../companion/watcherBridge";
 import { FocusStartOfferDialog, type PendingFocusStart } from "./FocusStartOfferDialog";
 import { useLocalization } from "../localization/LocalizationContext";
@@ -196,16 +196,16 @@ export function FocusSessionRuntime({ focusSecondsToday, classificationOptions, 
 
   async function announceSummary(done: FocusSessionSummary) {
     if (!isTauriRuntime()) return;
-    // The chart is the session's own record; without it the card still says the result.
-    const slices = await trackerClient
+    // The flames are the session's own record; without it the card still says the result.
+    const focusShares = await trackerClient
       .getTimeline({ start: formatLocalDateTime(done.startedAt), end: formatLocalDateTime(done.endedAt) })
-      .then((segments) => sliceCompanionActivity(segments, focusSummaryRanges(done), classificationRef.current))
+      .then((segments) => companionFocusShares(segments, focusSummaryRanges(done), classificationRef.current))
       .catch((error: unknown) => {
         console.warn("Could not read the focus session's record", error);
         return null;
       });
     const { language, t: translate } = copyRef.current;
-    await showNativeCompanionMilestone(buildFocusSummaryCard(done, language, translate, slices)).catch((error: unknown) => {
+    await showNativeCompanionMilestone(buildFocusSummaryCard(done, language, translate, focusShares)).catch((error: unknown) => {
       console.warn("Could not show the focus session summary", error);
     });
   }

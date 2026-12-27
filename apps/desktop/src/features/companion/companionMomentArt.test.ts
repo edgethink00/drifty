@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { buildCompanionDayHistory } from "./companionDayHistory";
 import { describeCompanionDailyFocusEvent } from "./companionDailyFocusMilestones";
 import type { CompanionPillMilestoneEvent } from "./CompanionPillMoment";
-import { buildCompanionDayArt, sliceCompanionActivity, splitCompanionSession } from "./companionMomentArt";
+import { companionFocusShares } from "./companionMomentArt";
+import { sessionMatches } from "./CompanionMomentArtView";
 
 const at = (day: number, hour: number) => new Date(2026, 6, day, 0, Math.round(hour * 60)).getTime();
 function segment(day: number, hour: number, minutes: number, productivity: ProductivityLabel): ActivitySegment {
@@ -24,38 +25,31 @@ function segment(day: number, hour: number, minutes: number, productivity: Produ
   } as unknown as ActivitySegment;
 }
 
-const history = (segments: readonly ActivitySegment[], now = at(20, 13)) =>
-  buildCompanionDayHistory({ segments, day: "2026-07-20", startOfDayMinutes: 0, now });
+const history = (segments: readonly ActivitySegment[]) =>
+  buildCompanionDayHistory({ segments, day: "2026-07-20", startOfDayMinutes: 0 });
 const event = (id: string, statSeconds: number): CompanionPillMilestoneEvent => ({
   kind: "milestone", id: `companion-daily-focus:2026-07-20:${id}`, milestoneKind: "total", tier: 1, title: "", subtitle: "total only",
   destination: "dashboard", frame: "card", statSeconds, generatedAt: new Date(at(20, 13)).toISOString(),
 });
 
-describe("companion card charts", () => {
-  it("splits an activity across the columns it spans, without passing a full column", () => {
-    const ranges = [{ start: at(20, 9), end: at(20, 10) }, { start: at(20, 10), end: at(20, 11) }];
-    const [first, second] = sliceCompanionActivity([segment(20, 9.5, 60, "focus")], ranges);
-    expect(first).toEqual({ focus: .5, drift: 0 });
-    expect(second).toEqual({ focus: .5, drift: 0 });
-    const [overlapping] = sliceCompanionActivity([segment(20, 9, 60, "focus"), segment(20, 9, 60, "focus")], ranges);
-    expect(overlapping.focus + overlapping.drift).toBe(1);
+describe("a finished session's matches", () => {
+  const ranges = [{ start: at(20, 9), end: at(20, 10) }, { start: at(20, 10), end: at(20, 11) }];
+
+  it("measures each round's own focus, without passing a full round", () => {
+    expect(companionFocusShares([segment(20, 9.5, 60, "focus")], ranges)).toEqual([.5, .5]);
+    expect(companionFocusShares([segment(20, 9, 60, "focus"), segment(20, 9, 60, "focus")], ranges)).toEqual([1, 0]);
+    expect(companionFocusShares([segment(20, 9, 60, "drift")], ranges)).toEqual([0, 0]);
   });
 
-  it("opens a usual day at 8 with twelve columns, and grows for an early start and a late evening", () => {
-    expect(buildCompanionDayArt([segment(20, 10, 30, "focus")], at(20, 13))).toMatchObject({ startHour: 8, slices: { length: 12 } });
-    expect(buildCompanionDayArt([segment(20, 5, 30, "focus")], at(20, 20))).toMatchObject({ startHour: 5, slices: { length: 15 } });
-    expect(buildCompanionDayArt([segment(20, 1, 30, "focus"), segment(20, 20, 30, "focus")], at(20, 23))).toMatchObject({ startHour: 5, slices: { length: 18 } });
-  });
-
-  it("draws nothing without a record", () => {
-    expect(buildCompanionDayArt([], at(20, 13))).toBeNull();
-    expect(history([]).art).toBeNull();
-  });
-
-  it("cuts a session without rounds into 3 to 12 equal parts", () => {
-    expect(splitCompanionSession(0, 5 * 60_000)).toHaveLength(3);
-    expect(splitCompanionSession(0, 60 * 60_000)).toHaveLength(6);
-    expect(splitCompanionSession(0, 240 * 60_000)).toHaveLength(12);
+  it("burns bigger for more focus and keeps up to eight matches clear of the picture's edges", () => {
+    const [low, high] = sessionMatches([.2, 1]);
+    expect(high.flame).toBeGreaterThan(low.flame);
+    for (let count = 1; count <= 10; count += 1) {
+      const matches = sessionMatches(Array.from({ length: count }, () => 1));
+      expect(matches).toHaveLength(Math.min(8, count));
+      expect(matches[0].x).toBeGreaterThanOrEqual(16);
+      expect(matches[matches.length - 1].x).toBeLessThanOrEqual(134);
+    }
   });
 });
 
@@ -72,7 +66,7 @@ describe("daily focus card line", () => {
 
   it("compares eight hours with the recorded days of the last seven, once there are three", () => {
     const days = [19, 18, 16].map((day) => segment(day, 9, 300, "focus"));
-    const full = history([...days, segment(20, 9, 484, "focus")], at(20, 18));
+    const full = history([...days, segment(20, 9, 484, "focus")]);
     expect(full.averageFocusSeconds).toBe(300 * 60);
     expect(describeCompanionDailyFocusEvent(event("day8h", 484 * 60), full, "en").subtitle).toBe("8h 4m · 1.6× your 7-day average");
     expect(history([...days.slice(1), today]).averageFocusSeconds).toBeNull();

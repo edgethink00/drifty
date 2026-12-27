@@ -81,7 +81,6 @@ export function useCompanionFocusRunMilestones({
       day,
       currentRunSeconds,
       trackedDays: baseline.trackedDays,
-      longestByDay: baseline.longestByDay,
       announce: announcementsEnabled && isTauriRuntime(),
       ...copyRef.current,
     });

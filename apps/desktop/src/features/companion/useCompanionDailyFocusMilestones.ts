@@ -68,11 +68,11 @@ export function useCompanionDailyFocusMilestones({
 
     if (result.events.length === 0) return;
     const context = contextRef.current;
-    /* The chart and the comparison come from the stored record. A failed read
-       costs the picture, never the card. */
+    /* The comparison comes from the stored record. A failed read costs that
+       line, never the card. */
     const history = trackerClient
       .getTimeline(getLogicalDayRange(shiftIsoDate(day, -COMPANION_DAY_HISTORY_DAYS), day, context.startOfDayMinutes))
-      .then((segments) => buildCompanionDayHistory({ segments, day, now: Date.now(), ...context }))
+      .then((segments) => buildCompanionDayHistory({ segments, day, ...context }))
       .catch((error: unknown) => {
         console.warn("Failed to read the day behind a Companion focus milestone", error);
         return null;

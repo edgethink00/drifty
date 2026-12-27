@@ -160,7 +160,7 @@ describe("useCompanionDailyFocusMilestones", () => {
 
     cross("2026-08-03");
     await waitFor(() => expect(bridge.showMilestone).toHaveBeenCalledWith(expect.objectContaining({
-      frame: "card", subtitle: "3h · since 9:00 AM", art: expect.objectContaining({ kind: "hours" }),
+      frame: "card", subtitle: "3h · since 9:00 AM", art: { kind: "sun", hours: 3 },
     })));
 
     bridge.showMilestone.mockClear();
@@ -168,7 +168,7 @@ describe("useCompanionDailyFocusMilestones", () => {
     tracker.getTimeline.mockRejectedValueOnce(new Error("busy"));
     cross("2026-08-04");
     await waitFor(() => expect(bridge.showMilestone).toHaveBeenCalledWith(expect.objectContaining({ frame: "card", subtitle: "3h" })));
-    expect(bridge.showMilestone.mock.calls[0][0].art ?? null).toBeNull();
+    expect(bridge.showMilestone.mock.calls[0][0].art).toEqual({ kind: "sun", hours: 3 });
     warn.mockRestore();
     vi.useRealTimers();
   });

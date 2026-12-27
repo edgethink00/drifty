@@ -55,12 +55,11 @@ describe("focus session cards", () => {
   it("draws the session's end as the same card, with its focus time and a way to today", () => {
     const end: CompanionPillMilestoneEvent = { ...breakCard, id: "focus-done-2", tone: null, progress: null, choices: null, destination: "dashboard", statSeconds: 100 * 60 };
     expect(milestoneCardState(end)).toBe("breakCard");
-    const drawn: CompanionPillMilestoneEvent = { ...end, art: { kind: "session", numbered: true, slices: [{ focus: .9, drift: .1 }, { focus: 1, drift: 0 }] } };
+    const drawn: CompanionPillMilestoneEvent = { ...end, art: { kind: "session", rounds: [.5, 1] } };
     expect(milestoneCardState(drawn)).toBe("artCard");
     const onOpenDestination = vi.fn();
     const { container } = render(<LocalizationTestProvider language="ko"><CompanionPillMoment event={drawn} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} onOpenDestination={onOpenDestination} /></LocalizationTestProvider>);
-    expect(container.querySelectorAll(".mart__column")).toHaveLength(2);
-    expect(container.querySelector(".mart__drift")).not.toBeNull();
+    expect(container.querySelectorAll('[data-match="burned"]')).toHaveLength(2);
     fireEvent.click(container.querySelector<HTMLButtonElement>(".view--mcard .mcard__button")!);
     expect(onOpenDestination).toHaveBeenCalledWith("dashboard");
   });

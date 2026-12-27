@@ -181,7 +181,7 @@ describe("Companion focus-run records", () => {
     expect(result.events.map((event) => event.title)).toEqual(["Longest focus in 7 days"]);
   });
 
-  it("carries each earlier day's longest run and the best one it beat", () => {
+  it("carries the run and the best one it beat, for the two stars", () => {
     const baseline = buildCompanionFocusRunRecordBaseline({
       segments: [
         segment("a", 18, 9, 30), segment("b", 18, 14, 40), segment("c", 19, 9, 58),
@@ -190,14 +190,12 @@ describe("Companion focus-run records", () => {
       day: "2026-07-20",
       startOfDayMinutes: 0,
     });
-    expect(baseline.longestByDay["2026-07-18"]).toBe(40 * 60);
 
     const { events } = evaluateCompanionFocusRunRecords({
       progress: initializeCompanionFocusRunRecords("2026-07-20", 50 * 60, baseline),
       day: "2026-07-20",
       currentRunSeconds: 81 * 60,
       trackedDays: { record7d: 7, record14d: 7, record30d: 7 },
-      longestByDay: baseline.longestByDay,
       announce: true,
     });
     expect(events[0]).toMatchObject({

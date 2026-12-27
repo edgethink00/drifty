@@ -63,6 +63,7 @@ type DailyFocusMilestoneDefinition = {
   readonly thresholdSeconds: number;
   readonly titleKey: TranslationKey;
   readonly tier: 1 | 2;
+  readonly hours: 3 | 5 | 8;
 };
 
 export const COMPANION_DAILY_FOCUS_MILESTONES: readonly DailyFocusMilestoneDefinition[] = [
@@ -71,18 +72,21 @@ export const COMPANION_DAILY_FOCUS_MILESTONES: readonly DailyFocusMilestoneDefin
     thresholdSeconds: 3 * 60 * 60,
     titleKey: "companion.milestone.day3hTitle",
     tier: 1,
+    hours: 3,
   },
   {
     id: "day5h",
     thresholdSeconds: 5 * 60 * 60,
     titleKey: "companion.milestone.day5hTitle",
     tier: 1,
+    hours: 5,
   },
   {
     id: "day8h",
     thresholdSeconds: 8 * 60 * 60,
     titleKey: "companion.milestone.day8hTitle",
     tier: 2,
+    hours: 8,
   },
 ];
 
@@ -207,6 +211,7 @@ function buildDailyFocusMilestoneEvent(
     subtitle: formatLocalizedCompactDurationFromSeconds(focusSecondsToday, language),
     destination: "dashboard",
     frame: "card",
+    art: { kind: "sun", hours: milestone.hours },
     statSeconds: focusSecondsToday,
     generatedAt: new Date().toISOString(),
   };
@@ -216,8 +221,7 @@ function buildDailyFocusMilestoneEvent(
 const MIN_AVERAGE_RATIO = 1.1;
 
 /**
- * Adds the day's own record to its card: the hours as a chart, and one
- * comparison that is true today. Eight hours compares with the last seven
+ * Adds one comparison that is true today to the day's card. Eight hours compares with the last seven
  * days, the others with yesterday; otherwise the line says since when.
  */
 export function describeCompanionDailyFocusEvent(
@@ -240,7 +244,7 @@ export function describeCompanionDailyFocusEvent(
   } else if (history.focusStartedAt !== null) {
     subtitle = translate("companion.milestone.daySince", { total, time: formatLocalizedTimeLabel(new Date(history.focusStartedAt), language) });
   }
-  return { ...event, subtitle, art: history.art };
+  return { ...event, subtitle };
 }
 
 function orderedMilestoneIds(
