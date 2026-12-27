@@ -37,7 +37,6 @@ export const AGENTS_BETA_STORAGE_KEY = "drifty.dev.agentsBeta";
 export const MEMORY_BETA_STORAGE_KEY = "drifty.dev.memoryBeta";
 /** A new key: every install that ran the old beta flag saved it as off, so that value cannot mean a choice. */
 export const MAC_TOP_BAR_STORAGE_KEY = "drifty.macTopBar.v1";
-export const AI_NOTICE_BETA_STORAGE_KEY = "drifty.dev.aiNoticeBeta";
 export const BREAKDOWN_PATTERNS_PREVIEW_STORAGE_KEY = "drifty.dev.breakdownPatternsPreview";
 export const WINDOWS_BLUR_STORAGE_KEY = "drifty.windowsBlur.v1";
 export const LEGACY_WINDOWS_BLUR_PREVIEW_STORAGE_KEY = "drifty.dev.windowsBlurPreview";
@@ -789,12 +788,6 @@ export function resolveInitialMemoryBetaEnabled(): boolean {
 export function resolveInitialMacTopBarEnabled(): boolean {
   if (typeof window === "undefined") return false;
   return window.localStorage.getItem(MAC_TOP_BAR_STORAGE_KEY) === "1";
-}
-
-/** The corner AI notice is a separate Dev-mode opt-in. */
-export function resolveInitialAiNoticeBetaEnabled(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(AI_NOTICE_BETA_STORAGE_KEY) === "1";
 }
 
 /** Floating remains a Dev-only preview while the menu-bar Companion ships. */

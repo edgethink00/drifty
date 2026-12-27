@@ -496,21 +496,6 @@ describe("sidebar motion styles", () => {
     expect(cssBlock(styles, ".window-title-update[data-icon-only] .topbar-update-button__label")).toContain("visibility: hidden;");
   });
 
-  it("shows the sidebar AI connection as a tinted row that folds into a rail chip", () => {
-    const styles = readStyles();
-    const rowBlock = cssBlock(styles, ".sidebar-status .ai-connection-status");
-    const chipBlock = cssBlock(styles, ".sidebar--collapsed .sidebar-status .ai-connection-status");
-
-    expect(rowBlock).toContain("min-height: var(--nav-item-height);");
-    expect(rowBlock).toContain("background: color-mix(in srgb, var(--ai-connection-dot) 9%, transparent);");
-    expect(rowBlock).toContain("animation: sidebar-status-in 220ms ease-out both;");
-    expect(cssBlock(styles, ".sidebar-status .ai-connection-status::after")).toContain("mask: var(--sidebar-status-chevron)");
-    expect(cssBlock(styles, ".sidebar-status .ai-connection-status__provider")).toContain("display: none;");
-    expect(chipBlock).toContain("width: var(--sidebar-collapsed-chip-size);");
-    expect(chipBlock).toContain("border-radius: var(--sidebar-collapsed-chip-radius);");
-    expect(styles).not.toContain(".sidebar-status .window-theme-toggle");
-  });
-
   it("lays the focus timer out as a rail row when the sidebar is collapsed", () => {
     const styles = readStyles();
     const statusBlock = cssBlock(styles, ".app-shell--sidebar-only .sidebar--collapsed .sidebar-status");

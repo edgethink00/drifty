@@ -261,7 +261,8 @@ html {
   --content-panel-radius: 14px;
   /* The dashboard Breakdown block (open panel or collapsed rail) sits half the
      panel radius inside the content panel, and its corners stay concentric
-     with the panel's (radius = panel radius - gap): 7px and 7px on macOS. */
+     with the panel's (radius = panel radius - gap): 7px and 7px on macOS, 6.5px
+     and 7.5px on a Retina display. */
   --breakdown-edge-gap: calc(var(--content-panel-radius) / 2);
   --breakdown-radius: calc(var(--content-panel-radius) - var(--breakdown-edge-gap));
   --space-1: 0.25rem;
@@ -377,6 +378,14 @@ html {
   --z-settings-popover: 70;
   --z-companion-drift-card: 50;
   font-family: var(--font-sans);
+}
+
+/* Retina macOS tightens the Breakdown gap by one device pixel. A 1x display
+   cannot draw half a pixel and would round the sides unevenly (6 and 7). */
+@media (min-resolution: 2dppx) {
+  :root[data-platform="macos"] {
+    --breakdown-edge-gap: 6.5px;
+  }
 }
 
 /* Windows refines the shared tokens rather than reusing macOS geometry: the

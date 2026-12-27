@@ -15,10 +15,17 @@ const ISSUE_KINDS: readonly AiConnectionIssueKind[] = [
  * sidebar recovery card. Setup and plan states (no issueKind) are offers rather
  * than failures; the sidebar card and the Calendar recovery block speak for
  * them, and onboarding never finishes without AI.
+ *
+ * A network failure also waits until repeated checks confirm it, as the sidebar
+ * recovery card does, so waking from sleep or a Wi-Fi change raises nothing.
  */
-export function aiConnectionNoticeIssue(status: Pick<AiConnectionStatus, "tone" | "issueKind">): AiConnectionIssueKind | null {
+export function aiConnectionNoticeIssue(
+  status: Pick<AiConnectionStatus, "tone" | "issueKind">,
+  { disconnectConfirmed }: { readonly disconnectConfirmed: boolean },
+): AiConnectionIssueKind | null {
   if (status.tone !== "error" && status.tone !== "warning") return null;
   if (status.issueKind === null) return null;
+  if (status.issueKind === "network" && !disconnectConfirmed) return null;
   return aiFailureResolvesWithoutUser(status.issueKind) ? null : status.issueKind;
 }
 
