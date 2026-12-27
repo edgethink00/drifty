@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import codexIcon from "../../assets/agent-tools/codex_light.svg";
 import claudeIcon from "../../assets/agent-tools/claude-ai-icon.svg";
 import driftyIcon from "../../assets/drifty-icon.png";
@@ -6,151 +6,121 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { GuidePhrases } from "../onboarding/guideLineBreaks";
 import { BriefGlyph } from "./MorningBriefEntry";
 import { PROVIDER_NAMES } from "./MorningBriefParts";
-import { UseMark, useClock, usePlaceName, useSpan, type AppIconLookup } from "./MorningBriefStandup";
-import { previewAppIcons } from "./briefFixture";
-import type { BriefProvider, BriefRecord, BriefStretch } from "./briefTypes";
+import { useBriefReviewValue } from "./briefReview";
+import type { BriefProvider } from "./briefTypes";
 import type { MorningBriefController } from "./useMorningBrief";
 
 /**
  * The introduction: a card in the middle of the app, as Drifty's own introduction after setup is,
  * that grows out of the Calendar's briefing button and goes back into it. Three pages, one thing on
- * each: yesterday, the button with what it left for today, and what makes it, with the choice.
- * It is drawn from the person's own yesterday on this computer; nothing is sent before the choice.
+ * each: what you did yesterday, what to do today, and what makes it, with the choice. The work in
+ * it is an example; nothing is read or sent before the choice.
  */
 export const INTRO_LAST_PAGE = 2;
 
-type Ends = readonly [number, number];
+type Job = { readonly done: string; readonly next: string };
 
-/** The day's first and last recorded minute, ending at the day's own end. */
-function dayEnds(record: BriefRecord): Ends | null {
-  if (record.dayRuns.length === 0) return null;
-  const from = Math.min(...record.dayRuns.map((run) => run.from));
-  const to = Math.min(Math.max(...record.dayRuns.map((run) => run.to)), 24 * 60 + record.dayStartMinutes);
-  return [from, Math.max(from + 60, to)];
-}
-
-type Tile = { readonly hour: number; readonly from: number; readonly to: number; readonly category: string };
-type DayGrid = { readonly first: number; readonly hours: number; readonly tiles: readonly Tile[] };
-
-/** The day cut at every hour, as the Calendar and the introduction after setup draw it. */
-export function dayGrid(record: BriefRecord): DayGrid | null {
-  const ends = dayEnds(record);
-  if (!ends) return null;
-  const first = Math.floor(ends[0] / 60);
-  const hours = Math.max(1, Math.ceil(ends[1] / 60) - first);
-  const tiles: Tile[] = [];
-  for (const run of record.dayRuns) {
-    const to = Math.min(run.to, ends[1]);
-    for (let at = run.from; at < to;) {
-      const hour = Math.floor(at / 60);
-      const until = Math.min(to, (hour + 1) * 60);
-      tiles.push({ hour: hour - first, from: at - hour * 60, to: until - hour * 60, category: run.category });
-      at = until;
-    }
-  }
-  return { first, hours, tiles };
-}
-
-/** Work the day stayed on for long, with the minute it last stopped. */
-export type Stop = { readonly use: BriefStretch; readonly minute: number };
-
-/** The last long stretch of each piece of work, the latest first: what the day left off. */
-export function dayStops(record: BriefRecord, limit: number): Stop[] {
-  const midnight = new Date(record.sourceDay + "T00:00:00").getTime();
-  const seen = new Set<string>();
-  const stops: Stop[] = [];
-  // Only work has a title; a day without titles is named by its places.
-  const titled = record.stretches.filter((use) => use.title);
-  for (const use of [...(titled.length > 0 ? titled : record.stretches)].sort((a, b) => Date.parse(b.to) - Date.parse(a.to))) {
-    const key = use.title || use.site || use.app;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    stops.push({ use, minute: (new Date(use.to).getTime() - midnight) / 60_000 });
-  }
-  return stops.slice(0, limit);
-}
-
-/** Someone with nothing recorded yesterday sees a sample day, as the introduction after setup shows one. */
-function sampleRecord(sourceDay: string): BriefRecord {
-  const at = (hour: number, minute: number) => new Date(sourceDay + "T" + String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0") + ":00").toISOString();
-  const run = (from: number, to: number, category: BriefRecord["dayRuns"][number]["category"]) => ({ from, to, category });
-  return {
-    sourceDay, dayStartMinutes: 240, seconds: 0, uses: [],
-    dayRuns: [run(552, 566, "communication"), run(568, 664, "workspace"), run(664, 678, "utility"), run(678, 760, "workspace"), run(782, 868, "workspace"),
-      run(872, 900, "entertainment"), run(900, 942, "workspace"), run(980, 1010, "learning"), run(1010, 1100, "workspace")],
-    stretches: [
-      { app: "Figma", site: "", seconds: 5160, from: at(13, 2), to: at(14, 28), title: "Pricing page" },
-      { app: "Notes", site: "", seconds: 2520, from: at(15, 0), to: at(15, 42), title: "Launch notes" },
-      { app: "Visual Studio Code", site: "", seconds: 5400, from: at(16, 50), to: at(18, 20), title: "reminders.ts" },
-    ],
-  };
-}
-
-/** Review copy: moves to the translations, in every language, once the owner settles the flow. */
+/**
+ * Review copy: moves to the translations, in every language, once the owner settles it. The example
+ * is three pieces of work, each with what was done yesterday and what is left of it for today.
+ */
 const DRAFT = {
   ko: {
-    day: (span: string, time: string, place: string) => `어제는 ${span}, ${time}에 ${place}에서 멈췄어요.`,
-    listTitle: "이어서 할 일이 아침마다 와 있어요",
-    listBody: "캘린더 위 버튼에 남은 개수가 보여요. 누르면 브리핑이 열려요.",
+    doneTitle: "어제 한 일을 요약해요",
+    doneBody: "어제 쓴 앱과 AI 대화를 보고, 한 일을 짧게 적어 줘요.",
+    doneBodyRecords: "어제 쓴 앱과 사이트를 보고, 한 일을 짧게 적어 줘요.",
+    nextTitle: "오늘 할 일을 정리해요",
+    nextBody: "어제 끝내지 못한 일을 아침마다 모아 둬요. 캘린더 위 버튼을 누르면 열려요.",
+    byTitle: "Codex나 Claude\u00a0Code로 만들어요",
+    byBody: (name: string) => `지금은 연결된 내 ${name}를 써요. 어제 기록과 최근 대화 일부를 이 계정으로 보내고, 브리핑 내용은 Drifty 서버로 보내지 않아요.`,
+    jobs: {
+      mixed: [
+        { done: "로그인 오류 원인 찾음", next: "로그인 오류 고쳐서 배포하기" },
+        { done: "가격 페이지 시안 3개 완성", next: "가격 페이지 시안 고르기" },
+        { done: "발표 자료 초안 작성", next: "발표 자료에 매출 표 넣기" },
+      ],
+      build: [
+        { done: "로그인 오류 원인 찾음", next: "로그인 오류 고쳐서 배포하기" },
+        { done: "결제 화면 테스트 추가", next: "결제 화면 리뷰 요청하기" },
+        { done: "검색 속도 개선안 비교", next: "검색 개선안 적용하기" },
+      ],
+      study: [
+        { done: "관련 논문 5편 정리", next: "논문 서론 이어서 쓰기" },
+        { done: "첫 실험 결과 분석", next: "조건 바꿔 다시 실험하기" },
+        { done: "세미나 발표 초안 작성", next: "발표에 결과 그래프 넣기" },
+      ],
+    },
   },
   en: {
-    day: (span: string, time: string, place: string) => `Yesterday was ${span}. It stopped at ${time}, in ${place}.`,
-    listTitle: "What to pick up is there each morning",
-    listBody: "The button above your Calendar shows how many are left. Press it to open the briefing.",
+    doneTitle: "Sums up what you did yesterday",
+    doneBody: "It looks at the apps you used and your AI conversations, and writes a short list of what got done.",
+    doneBodyRecords: "It looks at the apps and sites you used, and writes a short list of what got done.",
+    nextTitle: "Lists what to do today",
+    nextBody: "What yesterday left unfinished becomes a list each morning. Open it with the button above your Calendar.",
+    byTitle: "Made with Codex or Claude\u00a0Code",
+    byBody: (name: string) => `It uses your connected ${name} now. Yesterday's records and parts of recent threads go to that account of yours. The briefing never goes to Drifty's servers.`,
+    jobs: {
+      mixed: [
+        { done: "Found the login bug", next: "Fix and ship the login bug" },
+        { done: "Drew 3 pricing pages", next: "Pick a pricing page" },
+        { done: "Drafted the pitch deck", next: "Add revenue to the deck" },
+      ],
+      build: [
+        { done: "Found the login bug", next: "Fix and ship the login bug" },
+        { done: "Added checkout tests", next: "Ask for a checkout review" },
+        { done: "Compared search fixes", next: "Apply the search fix" },
+      ],
+      study: [
+        { done: "Read 5 related papers", next: "Keep writing the intro" },
+        { done: "Analyzed the first run", next: "Rerun with new settings" },
+        { done: "Drafted the seminar talk", next: "Add the result charts" },
+      ],
+    },
   },
 } as const;
 
-function ProviderIcon({ provider }: { readonly provider: BriefProvider | null }) {
-  const icon = provider === "claude" ? claudeIcon : provider === "cloud" ? driftyIcon : codexIcon;
-  return <img src={icon} alt="" data-agent={provider ?? "codex"} />;
-}
+const LIST = { x: 48, w: 328, row: 62 } as const;
+const SHEET = LIST.row * 3;
 
-const HOURS = { x: 52, y: 238, w: 320, h: 150 } as const;
-const LIST = { x: 52, y: 104, w: 320, row: 64 } as const;
-
-/** One picture a page. The app the day stopped in moves from its hour to the first of today's work. */
-function Stage({ page, record, provider, icons }: { readonly page: number; readonly record: BriefRecord | null; readonly provider: BriefProvider | null; readonly icons: AppIconLookup }) {
-  const name = usePlaceName();
-  const grid = useMemo(() => (record ? dayGrid(record) : null), [record]);
-  const stops = useMemo(() => (record ? dayStops(record, 3) : []), [record]);
-  const hours = useMemo(() => {
-    const minutes = Array.from({ length: grid?.hours ?? 0 }, () => 0);
-    for (const tile of grid?.tiles ?? []) minutes[tile.hour] += tile.to - tile.from;
-    return minutes.map((value) => Math.min(60, value));
-  }, [grid]);
-  const stopped = grid && stops[0] ? Math.min(grid.hours - 1, Math.max(0, Math.floor((stops[0].minute - 1) / 60) - grid.first)) : -1;
-  const tall = (value: number) => (value > 0 ? Math.max(8, (value / 60) * HOURS.h) : 0);
-  const from = { x: HOURS.x + ((stopped + 0.5) / Math.max(1, hours.length)) * HOURS.w, y: HOURS.y + 36 };
-  // The button and its list sit in the middle together, however many there are.
-  const drop = ((3 - stops.length) * LIST.row) / 2;
+/** One picture a page: yesterday's list, the same work as today's list under the Calendar's button, and what makes it. */
+function Stage({ page, jobs, provider }: { readonly page: number; readonly jobs: readonly Job[]; readonly provider: BriefProvider | null }) {
   return (
     <div className="mbn-stage" data-page={page} aria-hidden="true">
       <div className="mbn-stage__art">
-        <div className="mbn-hours" style={{ left: HOURS.x, top: HOURS.y - HOURS.h, width: HOURS.w, height: HOURS.h }}>
-          {hours.map((value, index) => <span key={index}><i data-stopped={index === stopped || undefined} style={{ height: tall(value), animationDelay: 260 + index * 26 + "ms" }} /></span>)}
+        <span className="mbn-button" style={{ left: LIST.x }}><BriefGlyph size={20} />{jobs.length}</span>
+        <div className="mbn-work" style={{ left: LIST.x, width: LIST.w, height: SHEET, "--mbn-row": LIST.row + "px" } as CSSProperties}>
+          {jobs.map((job, index) => (
+            <div key={index} className="mbn-job" style={{ "--mbn-i": index } as CSSProperties}>
+              <svg className="mbn-mark" viewBox="0 0 24 24" width={24} height={24}>
+                <circle className="mbn-mark__open" cx="12" cy="12" r="9.5" />
+                <circle className="mbn-mark__done" cx="12" cy="12" r="10.5" />
+                <path className="mbn-mark__tick" d="m7.6 12.3 3 3 5.8-6.2" />
+              </svg>
+              <strong data-side="done">{job.done}</strong>
+              <strong data-side="next">{job.next}</strong>
+            </div>
+          ))}
         </div>
-        <span className="mbn-button" style={{ left: LIST.x, top: LIST.y + drop - 52 }}><BriefGlyph size={20} />{stops.length}</span>
-        <div className="mbn-work" style={{ left: LIST.x, top: LIST.y + drop, width: LIST.w, height: LIST.row * stops.length }}>
-          {stops.map((stop, index) => <strong key={index} style={{ top: LIST.row * index, "--mbn-row": LIST.row + "px" } as CSSProperties}>{stop.use.title || name(stop.use)}</strong>)}
+        <div className="mbn-by">
+          {provider === "cloud" ? <span><img src={driftyIcon} alt="" /></span> : (
+            <>
+              <span><img src={codexIcon} alt="" data-agent="codex" /></span>
+              <span><img src={claudeIcon} alt="" data-agent="claude" /></span>
+            </>
+          )}
         </div>
-        {stops.map((stop, index) => {
-          const at = page === 0 && index === 0 ? from : { x: LIST.x + 38, y: LIST.y + drop + LIST.row * (index + 0.5) };
-          return <span key={index} className="mbn-app" data-first={index === 0 || undefined} style={{ transform: `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)` }}><UseMark use={stop.use} icons={icons} /></span>;
-        })}
-        <span className="mbn-by"><ProviderIcon provider={provider} /></span>
       </div>
     </div>
   );
 }
 
-export function MorningBriefIntro({ page, skipped, onPage, onSkip, controller, icons: loadedIcons, on, onEnable, onOff, onLater, onShow }: {
+export function MorningBriefIntro({ page, skipped, onPage, onSkip, controller, on, onEnable, onOff, onLater, onShow }: {
   readonly page: number;
   /** Skipped to the choice: the page between is left out of the progress. */
   readonly skipped: boolean;
   readonly onPage: (page: number) => void;
   readonly onSkip: () => void;
   readonly controller: MorningBriefController;
-  readonly icons: AppIconLookup;
   /** Already on for this person (a CLI they connected in Drifty): the choice is to see it or turn it off. */
   readonly on: boolean;
   readonly onEnable: () => void;
@@ -159,18 +129,10 @@ export function MorningBriefIntro({ page, skipped, onPage, onSkip, controller, i
   /** Already on: from the introduction to the briefing. */
   readonly onShow: () => void;
 }) {
-  const { provider, readRecord, today } = controller;
+  const { provider } = controller;
   const { effectiveLanguage, t } = useLocalization();
   const c = effectiveLanguage === "ko" ? DRAFT.ko : DRAFT.en;
-  const span = useSpan();
-  const clock = useClock();
-  const name = usePlaceName();
-  // This computer's own records only; no conversation is read and nothing is sent.
-  useEffect(() => { readRecord(today); }, [readRecord, today]);
-  const read = controller.recordFor(today);
-  const record = useMemo(() => (read && (read.dayRuns.length === 0 || read.stretches.length === 0) ? sampleRecord(read.sourceDay) : read), [read]);
-  // Design review only: the review's own icons for the day's places.
-  const icons = useMemo(() => ({ ...loadedIcons, ...previewAppIcons(record?.stretches.map((use) => use.app), record?.stretches.map((use) => use.site).filter(Boolean)) }), [loadedIcons, record]);
+  const jobs = c.jobs[(useBriefReviewValue("briefCase") ?? "mixed") as keyof typeof c.jobs] ?? c.jobs.mixed;
   // It opens on its button; the focus ring waits until the person uses the keyboard.
   const [keyboard, setKeyboard] = useState(false);
   useEffect(() => {
@@ -178,19 +140,17 @@ export function MorningBriefIntro({ page, skipped, onPage, onSkip, controller, i
     window.addEventListener("keydown", mark, true);
     return () => window.removeEventListener("keydown", mark, true);
   }, []);
-  const stop = useMemo(() => (record && record.seconds > 0 ? dayStops(record, 1)[0] : undefined), [record]);
-  const makerName = provider ? PROVIDER_NAMES[provider] : "";
   const copy = [
-    { title: t("brief.intro.title"), body: record && stop ? c.day(span(record.seconds), clock(stop.use.to) ?? "", name(stop.use)) : t("brief.intro.lead") },
-    { title: c.listTitle, body: c.listBody },
+    { title: c.doneTitle, body: provider === "cloud" ? c.doneBodyRecords : c.doneBody },
+    { title: c.nextTitle, body: c.nextBody },
     provider === null ? { title: t("brief.intro.noneTitle"), body: t("brief.needsCli") }
       : provider === "cloud" ? { title: t("brief.intro.cloudTitle"), body: t("brief.intro.cloudBody") }
-        : { title: t("brief.intro.cliTitle", { provider: makerName }), body: t("brief.intro.cliBody", { provider: makerName }) },
+        : { title: c.byTitle, body: c.byBody(PROVIDER_NAMES[provider]) },
   ][page];
   const last = page === INTRO_LAST_PAGE;
   const pages = skipped ? [0, INTRO_LAST_PAGE] : [0, 1, INTRO_LAST_PAGE];
   return (
-    <div className="mbn" data-keyboard={keyboard || undefined} data-read={record ? "" : undefined}>
+    <div className="mbn" data-keyboard={keyboard || undefined}>
       <div className="mbn-left">
         <div className="mbn-head">
           <span className="mbn-name"><BriefGlyph size={16} />{t("brief.nav")}</span>
@@ -218,7 +178,7 @@ export function MorningBriefIntro({ page, skipped, onPage, onSkip, controller, i
           )}
         </div>
       </div>
-      <Stage page={page} record={record} provider={provider} icons={icons} />
+      <Stage page={page} jobs={jobs} provider={provider} />
     </div>
   );
 }

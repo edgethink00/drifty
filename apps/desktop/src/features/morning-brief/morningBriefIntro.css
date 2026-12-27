@@ -113,6 +113,8 @@
   word-break: keep-all;
 }
 
+.mbn-words .guide-keep { white-space: nowrap; }
+
 .mbn-words h2 {
   color: var(--text);
   font-family: var(--font-display);
@@ -176,39 +178,16 @@
   height: 366px;
 }
 
-.mbn-hours,
 .mbn-button,
 .mbn-work,
-.mbn-app,
 .mbn-by {
   position: absolute;
-  transition: transform 560ms cubic-bezier(.3, .9, .25, 1), opacity 260ms ease-out, clip-path 460ms cubic-bezier(.22, 1, .36, 1);
-}
-
-.mbn-hours {
-  display: flex;
-  align-items: flex-end;
-}
-
-.mbn-hours span {
-  flex: 1 1 0;
-  padding: 0 2.5px;
-}
-
-.mbn-hours i {
-  display: block;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--accent) 26%, var(--mbn-paper));
-  transform-origin: 50% 100%;
-  animation: mbn-grow 480ms cubic-bezier(.22, 1, .36, 1) backwards;
-}
-
-.mbn-hours i[data-stopped] {
-  background: var(--accent);
+  transition: transform 520ms cubic-bezier(.3, .9, .25, 1), opacity 220ms ease-out;
 }
 
 /* The Calendar's own button, larger, with what is left on it. */
 .mbn-button {
+  top: 64px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -223,80 +202,104 @@
   transform-origin: 0 100%;
 }
 
+/* Yesterday's list stands in the middle; as today's it moves down, under the button. */
 .mbn-work {
+  top: 90px;
   border-radius: 18px;
   background: var(--mbn-sheet);
-  clip-path: inset(0 0 0 0 round 18px);
 }
 
-.mbn-work strong {
+.mbn-stage:not([data-page="0"]) .mbn-work { transform: translateY(26px); }
+
+.mbn-job {
+  position: relative;
+  height: var(--mbn-row);
+}
+
+.mbn-mark {
   position: absolute;
-  right: 20px;
-  left: 72px;
+  top: calc(50% - 12px);
+  left: 20px;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mbn-mark__open { stroke: color-mix(in srgb, var(--text) 32%, transparent); stroke-width: 2; }
+.mbn-mark__done { fill: var(--accent); transform-origin: 12px 12px; }
+.mbn-mark__tick { stroke: var(--mbn-sheet); stroke-width: 2.4; }
+
+.mbn-job strong {
+  position: absolute;
+  right: 18px;
+  left: 58px;
   overflow: hidden;
   color: var(--text);
-  font-size: 1rem;
+  font-size: 1.0625rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: var(--mbn-row);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.mbn-app {
-  top: 0;
-  left: 0;
+/* Each row turns from done to next, one after another. */
+.mbn-job strong,
+.mbn-mark__done,
+.mbn-mark__tick {
+  transition: opacity 110ms ease-out, transform 280ms cubic-bezier(.3, .9, .25, 1);
+  transition-delay: calc(var(--mbn-i) * 70ms + 60ms);
 }
 
-.mbn-app .sb-mark,
-.mbn-app .sb-mark > *,
-.mbn-app .sb-mark :is(.app-glyph, .app-icon, img) {
-  width: 38px;
-  height: 38px;
-  border-radius: 24%;
+/* The line coming in waits for the one it replaces, so the two are never read at once. */
+.mbn-stage[data-page="0"] [data-side="done"],
+.mbn-stage:not([data-page="0"]) [data-side="next"] {
+  transition-duration: 180ms, 280ms;
+  transition-delay: calc(var(--mbn-i) * 70ms + 165ms);
 }
+
+.mbn-stage[data-page="0"] [data-side="next"] { opacity: 0; transform: translateY(8px); }
+.mbn-stage:not([data-page="0"]) [data-side="done"] { opacity: 0; transform: translateY(-8px); }
+.mbn-stage:not([data-page="0"]) :is(.mbn-mark__done, .mbn-mark__tick) { opacity: 0; }
+.mbn-stage:not([data-page="0"]) .mbn-mark__done { transform: scale(.6); }
 
 .mbn-by {
-  top: 50%;
-  left: 50%;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.mbn-by span {
   display: grid;
   place-items: center;
-  width: 124px;
-  height: 124px;
-  margin: -62px 0 0 -62px;
-  border-radius: 32px;
+  width: 116px;
+  height: 116px;
+  border-radius: 30px;
   background: var(--mbn-sheet);
 }
 
 .mbn-by img {
-  width: 70px;
-  height: 70px;
+  width: 64px;
+  height: 64px;
 }
 
 :root[data-theme="dark"] .mbn img[data-agent="codex"] {
   filter: invert(1);
 }
 
-.mbn-stage:not([data-page="0"]) .mbn-hours,
-.mbn-stage:not([data-page="1"]) :is(.mbn-button, .mbn-work),
-.mbn-stage[data-page="0"] .mbn-app:not([data-first]),
-.mbn-stage[data-page="2"] .mbn-app,
+.mbn-stage:not([data-page="1"]) .mbn-button,
+.mbn-stage[data-page="2"] .mbn-work,
 .mbn-stage:not([data-page="2"]) .mbn-by {
   opacity: 0;
 }
 
-/* The hours leave before the list drops out of the button. */
-.mbn-stage:not([data-page="0"]) .mbn-hours { transition-duration: 560ms, 120ms, 460ms; }
-.mbn-stage[data-page="1"] :is(.mbn-button, .mbn-work) { transition-delay: 120ms; }
-.mbn-stage[data-page="1"] .mbn-app:not([data-first]) { transition-delay: 260ms; }
-.mbn-stage[data-page="2"] :is(.mbn-button, .mbn-work, .mbn-app) { transition-duration: 560ms, 120ms, 460ms; }
-.mbn-stage[data-page="2"] .mbn-by { transition-delay: 100ms; }
-.mbn-stage[data-page="0"] .mbn-work { clip-path: inset(0 60% 100% 0 round 18px); }
 .mbn-stage[data-page="0"] .mbn-button { transform: scale(.7); }
-.mbn-stage:not([data-page="2"]) .mbn-by { transform: scale(.86); }
-
-@keyframes mbn-grow {
-  from { transform: scaleY(0); }
-}
+.mbn-stage[data-page="1"] .mbn-button { transition-delay: 160ms; }
+.mbn-stage[data-page="2"] :is(.mbn-button, .mbn-work) { transition-duration: 520ms, 120ms; }
+.mbn-stage[data-page="2"] .mbn-by { transition-delay: 100ms; }
+.mbn-stage:not([data-page="2"]) .mbn-by { transform: scale(.92); }
 
 @keyframes mbn-page {
   from { opacity: 0; transform: translateX(14px); }

@@ -5,7 +5,7 @@ type ReviewUse = { readonly kind: "app" | "site"; readonly name: string; readonl
 type ReviewLocal = {
   readonly totalSeconds: number;
   readonly usage: readonly (ReviewUse & { readonly seconds: number })[];
-  readonly stretches: readonly (ReviewUse & { readonly from: string; readonly to: string; readonly minutes: number; readonly title?: string })[];
+  readonly stretches: readonly (ReviewUse & { readonly from: string; readonly to: string; readonly minutes: number })[];
 };
 
 /**
@@ -23,7 +23,7 @@ export function reviewBriefRecord(entry: BriefDay | null | undefined): BriefReco
     dayRuns: runs,
     seconds: local?.totalSeconds ?? runs.reduce((sum, run) => sum + (run.to - run.from) * 60, 0),
     uses: (local?.usage ?? []).slice(0, 3).map((use) => ({ app: use.app, site: site(use), seconds: use.seconds })),
-    stretches: (local?.stretches ?? []).map((stretch) => ({ app: stretch.app, site: site(stretch), seconds: stretch.minutes * 60, from: stretch.from, to: stretch.to, title: stretch.title })),
+    stretches: (local?.stretches ?? []).map((stretch) => ({ app: stretch.app, site: site(stretch), seconds: stretch.minutes * 60, from: stretch.from, to: stretch.to })),
   };
 }
 

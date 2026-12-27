@@ -219,7 +219,6 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
             skipped={skipped}
             onPage={(next) => { setIntroPage(next); if (next < INTRO_LAST_PAGE) setSkipped(false); }}
             onSkip={skipIntro}
-            icons={appIcons}
             controller={controller}
             on={controller.defaultOn}
             onEnable={openOut(controller.enable)}

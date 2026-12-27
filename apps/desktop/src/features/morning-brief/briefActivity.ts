@@ -244,9 +244,7 @@ export function summarizeDayUses(segments: readonly ActivitySegment[], limit = M
     .map((total) => ({ app: total.app, site: total.site, seconds: Math.round(total.seconds) }));
 }
 
-type Lead = { app: string; site: string; seconds: number; first: number; last: number; titles: ReadonlyMap<string, number> };
-
-const addTitle = (titles: ReadonlyMap<string, number>, title: string, seconds: number) => new Map(titles).set(title, (titles.get(title) ?? 0) + seconds);
+type Lead = { app: string; site: string; seconds: number; first: number; last: number };
 
 /**
  * The source day's long stretches, each named by the app or site that led it: the day in half
@@ -259,7 +257,6 @@ export function summarizeDayStretches(segments: readonly ActivitySegment[], sour
   const bins = new Map<number, Map<string, Lead>>();
   for (const segment of usedSegments(segments)) {
     const use = usageOf(segment);
-    const title = contextKey(segment, true)?.title ?? "";
     const end = Date.parse(segment.endedAt);
     let at = Date.parse(segment.startedAt);
     if (!Number.isFinite(at) || !Number.isFinite(end)) continue;
@@ -267,9 +264,8 @@ export function summarizeDayStretches(segments: readonly ActivitySegment[], sour
       const bin = Math.floor((at - dayStart) / STRETCH_BIN_MS);
       const until = Math.min(end, dayStart + (bin + 1) * STRETCH_BIN_MS);
       const leads = bins.get(bin) ?? new Map<string, Lead>();
-      const lead = leads.get(use.key) ?? { app: use.app, site: use.site, seconds: 0, first: at, last: until, titles: new Map<string, number>() };
+      const lead = leads.get(use.key) ?? { app: use.app, site: use.site, seconds: 0, first: at, last: until };
       lead.seconds += (until - at) / 1000;
-      if (title) lead.titles = addTitle(lead.titles, title, (until - at) / 1000);
       lead.first = Math.min(lead.first, at);
       lead.last = Math.max(lead.last, until);
       leads.set(use.key, lead);
@@ -286,7 +282,6 @@ export function summarizeDayStretches(segments: readonly ActivitySegment[], sour
     const previous = runs[runs.length - 1];
     if (previous && previous.key === key && previous.bin === bin - 1) {
       previous.seconds += lead.seconds;
-      for (const [title, seconds] of lead.titles) previous.titles = addTitle(previous.titles, title, seconds);
       previous.last = lead.last;
       previous.bin = bin;
     } else {
@@ -299,8 +294,5 @@ export function summarizeDayStretches(segments: readonly ActivitySegment[], sour
     : runs.filter((run) => run.seconds >= SHORT_STRETCH_MIN_SECONDS).sort((a, b) => b.seconds - a.seconds).slice(0, MAX_SHORT_STRETCHES);
   return chosen
     .sort((a, b) => a.first - b.first)
-    .map((run) => {
-      const title = [...run.titles].sort((a, b) => b[1] - a[1])[0]?.[0];
-      return { app: run.app, site: run.site, seconds: Math.round(run.seconds), from: new Date(run.first).toISOString(), to: new Date(run.last).toISOString(), ...(title ? { title } : {}) };
-    });
+    .map((run) => ({ app: run.app, site: run.site, seconds: Math.round(run.seconds), from: new Date(run.first).toISOString(), to: new Date(run.last).toISOString() }));
 }
