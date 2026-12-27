@@ -276,7 +276,7 @@ export function YourDayColumnHeads({ chosen, preference, shown, onChange, onMovi
     if (!page) return undefined;
     const point = (event: globalThis.PointerEvent) => {
       const band = bandRef.current;
-      if (!band || glide.current) return;
+      if (!band || glide.current || drag.current) return;
       const over = event.type !== "pointerleave" && event.pointerType !== "touch" && !document.documentElement.dataset.panelResizing
         && event.target instanceof Element && event.target.closest(".flow-chart-minutes, .flow-chart-scroll-area") !== null;
       const { left, width } = band.getBoundingClientRect();

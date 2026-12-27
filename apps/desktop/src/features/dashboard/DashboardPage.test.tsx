@@ -164,6 +164,10 @@ describe("Your Day columns", () => {
     point(view, 40);
     fireEvent(rows(), new MouseEvent("pointerleave"));
     expect(pointed()).toEqual([]);
+    // A quick pull crosses the next column before the held one starts to move.
+    point(view, 960);
+    fireEvent(screen.getByRole("button", { name: "iPhone" }), new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 960 }));
+    expect(point(view, 700)).toEqual(["iPhone"]);
     box.mockRestore();
   });
 
