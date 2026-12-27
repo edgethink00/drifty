@@ -43,6 +43,8 @@ export type ShareCardLiveRank = {
   readonly topPercent: number;
   readonly windowStartDay: string;
   readonly windowEndDay: string;
+  /** The placement of a finished week, so the card says "last week". */
+  readonly isFinal?: boolean;
 };
 
 export type ShareCardLiveRanks = {
@@ -80,6 +82,7 @@ type UnifiedMetrics = {
   WEEK_RANK_SAMPLE_SIZE: number;
   RANK_IS_LIVE: boolean;
   WEEK_RANK_IS_LIVE: boolean;
+  WEEK_RANK_IS_FINAL: boolean;
   IS_CURRENT_PERIOD: boolean;
   DATE_LABEL: string;
   WEEK_LABEL: string;
@@ -173,6 +176,7 @@ function deriveDayMetrics(data: ShareCardData, liveRanks?: ShareCardLiveRanks, c
     WEEK_RANK_SAMPLE_SIZE: 0,
     RANK_IS_LIVE: Boolean(rank),
     WEEK_RANK_IS_LIVE: false,
+    WEEK_RANK_IS_FINAL: false,
     IS_CURRENT_PERIOD: data.isCurrentPeriod,
     DATE_LABEL: data.dateLabel,
     WEEK_LABEL: "",
@@ -222,6 +226,7 @@ function deriveWeekMetrics(data: ShareWeekCardData, liveRanks?: ShareCardLiveRan
     WEEK_RANK_SAMPLE_SIZE: estimate?.sampleSize ?? 0,
     RANK_IS_LIVE: Boolean(weekRank),
     WEEK_RANK_IS_LIVE: Boolean(weekRank),
+    WEEK_RANK_IS_FINAL: weekRank?.isFinal === true,
     LIVE_RANK_PERCENT: weekRank?.topPercent ?? 100,
     RANK_PLACE: weekRank?.rank ?? 0,
     WEEK_RANK_PLACE: weekRank?.rank ?? 0,
@@ -471,6 +476,7 @@ const SPANISH_CARD_COPY: Readonly<Record<string, string>> = {
   "Productivity": "Productividad",
   "Today's focus rank": "Puesto de hoy",
   "This week's focus rank": "Puesto de esta semana",
+  "Last week's focus rank": "Puesto de la semana pasada",
   "today": "hoy",
   "this week": "esta semana",
   "Join the leaderboard": "Únete al ranking",
@@ -483,6 +489,7 @@ const SPANISH_CARD_COPY: Readonly<Record<string, string>> = {
   "Head Count": "Puesto de concentración",
   "Weekly Head Count": "Puesto semanal",
   "in this week’s focus ranking.": "en el ranking de esta semana.",
+  "in last week’s focus ranking.": "en el ranking de la semana pasada.",
   "Rank updating": "Actualizando el puesto",
   "Week Average": "Media semanal",
   "Focus + Rank": "Concentración y percentil",
@@ -544,6 +551,7 @@ let RANK_SAMPLE_SIZE = 0;
 let WEEK_RANK_SAMPLE_SIZE = 0;
 let RANK_IS_LIVE = false;
 let WEEK_RANK_IS_LIVE = false;
+let WEEK_RANK_IS_FINAL = false;
 let IS_CURRENT_PERIOD = false;
 let DATE_LABEL = '';
 let WEEK_LABEL = '';
@@ -676,8 +684,8 @@ function headCount(p, id) {
 
 function weeklyHeadCount(p, id) {
   return placeRankCard(p, id, {
-    title: localized("This week's focus rank", "이번 주 집중 순위"),
-    caption: localized('in this week’s focus ranking.', '이번 주 집중 순위 기준입니다.'),
+    title: WEEK_RANK_IS_FINAL ? localized("Last week's focus rank", "지난주 집중 순위") : localized("This week's focus rank", "이번 주 집중 순위"),
+    caption: WEEK_RANK_IS_FINAL ? localized('in last week’s focus ranking.', '지난주 집중 순위 기준입니다.') : localized('in this week’s focus ranking.', '이번 주 집중 순위 기준입니다.'),
     name: localized('Weekly Head Count', '주간 집중 순위 카드'),
   });
 }
@@ -1309,6 +1317,7 @@ function applyMetrics(metrics: UnifiedMetrics) {
   WEEK_RANK = metrics.WEEK_RANK;
   RANK_IS_LIVE = metrics.RANK_IS_LIVE;
   WEEK_RANK_IS_LIVE = metrics.WEEK_RANK_IS_LIVE;
+  WEEK_RANK_IS_FINAL = metrics.WEEK_RANK_IS_FINAL;
   IS_CURRENT_PERIOD = metrics.IS_CURRENT_PERIOD;
   DATE_LABEL = metrics.DATE_LABEL;
   WEEK_LABEL = metrics.WEEK_LABEL;

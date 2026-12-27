@@ -30,6 +30,7 @@ export function WeeklyResultShareCard({ result, theme, onClose }: {
     topPercent: Math.round((result.rank / result.participantCount) * 1_000) / 10,
     windowStartDay: card.data.startDay,
     windowEndDay: card.data.endDay,
+    isFinal: true,
   } : null, [card, result.participantCount, result.rank]);
   return <ShareCardModal card={card} defaultTheme={theme} storyIds={RESULT_STORIES} finalWeeklyRank={rank} onClose={onClose} />;
 }
