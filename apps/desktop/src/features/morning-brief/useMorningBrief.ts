@@ -6,6 +6,7 @@ import { capturePostHogEvent } from "../../lib/analytics/posthog";
 import { MORNING_BRIEF_POSITIONS, type COUNT_BUCKETS } from "../../lib/analytics/eventTaxonomy";
 import { logicalTodayIsoDate } from "../../lib/formatting";
 import { createChatClient, type ChatClient } from "../chat/chatClient";
+import { MORNING_BRIEF_CLOUD_ENABLED } from "../../appFeatureSwitches";
 import { readChatCloudStatus, type ChatCloudStatus } from "../chat/chatCloudClient";
 import type { ChatProvider, ChatRuntimeStatus } from "../chat/chatTypes";
 import { loadSshAgentSources } from "../dev-signals/sshAgentSourcesStorage";
@@ -217,12 +218,14 @@ type Options = {
    * CLI nor makes or opens anything; a dev-server review preview shows regardless.
    */
   readonly allowed?: boolean;
+  /** The drifty Cloud route is open (MORNING_BRIEF_CLOUD_ENABLED); closed, the briefing needs a signed-in CLI. */
+  readonly cloudRoute?: boolean;
   /** Grows whenever this computer's records may have changed, a deletion included. */
   readonly historyRevision?: number;
   readonly client?: ChatClient;
 };
 
-export function useMorningBrief({ startOfDayMinutes, language, classificationProvider, allowed: betaOn = true, historyRevision = 0, client: injectedClient }: Options): MorningBriefController {
+export function useMorningBrief({ startOfDayMinutes, language, classificationProvider, allowed: betaOn = true, cloudRoute = MORNING_BRIEF_CLOUD_ENABLED, historyRevision = 0, client: injectedClient }: Options): MorningBriefController {
   const preview = useMemo(previewMode, []);
   const allowed = betaOn || preview !== null;
   const client = useMemo(() => injectedClient ?? createChatClient(), [injectedClient]);
@@ -357,10 +360,10 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     checkedAt.current = Date.now();
     void client.getStatus().then((next) => {
       setStatus(next);
-      if (pickBriefProvider(next, null)) return;
+      if (!cloudRoute || pickBriefProvider(next, null)) return;
       void readChatCloudStatus().then(setCloudStatus).catch(() => setCloudStatus(null));
     }).catch(() => setStatus(null));
-  }, [allowed, client, preview, startOfDayMinutes]);
+  }, [allowed, client, cloudRoute, preview, startOfDayMinutes]);
 
   useEffect(() => {
     refresh();

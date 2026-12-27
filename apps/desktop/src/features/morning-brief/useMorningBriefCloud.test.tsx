@@ -38,7 +38,7 @@ describe("morning brief on Drifty Cloud", () => {
   it("without a CLI and with a plan that includes it, is offered but stays off until turned on", async () => {
     cloud.status.mockResolvedValue({ kind: "ready", available: true, plan: "trialing", credits: { remaining: 250, granted: 250, renewsAt: null }, defaultModel: "sonnet", models: [{ key: "sonnet", label: "Sonnet 5.5", allowed: true, minimumCredits: 5 }] });
     const client = noCliClient();
-    const { result } = renderHook(() => useMorningBrief({ startOfDayMinutes: 240, language: "en", allowed: true, client }));
+    const { result } = renderHook(() => useMorningBrief({ startOfDayMinutes: 240, language: "en", allowed: true, cloudRoute: true, client }));
     await waitFor(() => expect(result.current.provider).toBe("cloud"));
     expect(result.current.available).toBe(true);
     expect(result.current.defaultOn).toBe(false);
@@ -51,7 +51,7 @@ describe("morning brief on Drifty Cloud", () => {
     cloud.status.mockResolvedValue({ kind: "ready", available: true, plan: "active", credits: { remaining: 900, granted: 1000, renewsAt: null }, defaultModel: "sonnet", models: [{ key: "sonnet", label: "Sonnet 5.5", allowed: true, minimumCredits: 5 }] });
     cloud.make.mockResolvedValue({ text: "{\"done\":[],\"next\":[]}", charged: 5, remaining: 895 });
     const client = noCliClient();
-    const { result } = renderHook(() => useMorningBrief({ startOfDayMinutes: 240, language: "en", allowed: true, client }));
+    const { result } = renderHook(() => useMorningBrief({ startOfDayMinutes: 240, language: "en", allowed: true, cloudRoute: true, client }));
     await waitFor(() => expect(result.current.provider).toBe("cloud"));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(cloud.make).not.toHaveBeenCalled();
@@ -59,6 +59,33 @@ describe("morning brief on Drifty Cloud", () => {
     await waitFor(() => expect(cloud.make).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(result.current.brief?.provider).toBe("cloud"));
     expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it("with the Cloud route closed, is not offered without a signed-in CLI and never asks the cloud", async () => {
+    localStorage.setItem(MORNING_BRIEF_STORAGE_KEY, JSON.stringify({ consent: "on", introShownOn: "2026-12-01", days: [] }));
+    const client = noCliClient();
+    const { result } = renderHook(() => useMorningBrief({ startOfDayMinutes: 240, language: "en", allowed: true, cloudRoute: false, client }));
+    await waitFor(() => expect(client.getStatus).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(result.current.provider).toBeNull();
+    expect(result.current.available).toBe(false);
+    expect(result.current.autoOpen).toBeNull();
+    expect(cloud.status).not.toHaveBeenCalled();
+    expect(cloud.make).not.toHaveBeenCalled();
+  });
+
+  it("with the beta off, checks, reads and sends nothing even for someone who had turned it on", async () => {
+    localStorage.setItem(MORNING_BRIEF_STORAGE_KEY, JSON.stringify({ consent: "on", introShownOn: "2026-12-01", days: [] }));
+    localStorage.setItem("drifty.chat.connection", "codex");
+    const client = noCliClient();
+    const { result } = renderHook(() => useMorningBrief({ startOfDayMinutes: 240, language: "en", allowed: false, cloudRoute: true, client }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(result.current.available).toBe(false);
+    expect(result.current.autoOpen).toBeNull();
+    expect(client.getStatus).not.toHaveBeenCalled();
+    expect(client.send).not.toHaveBeenCalled();
+    expect(trackerClient.getTimeline).not.toHaveBeenCalled();
+    expect(cloud.status).not.toHaveBeenCalled();
   });
 
   it("drops a kept morning when the records behind it are deleted", async () => {
