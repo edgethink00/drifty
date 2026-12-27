@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { formatLocalizedCompactHourLabel } from "../../lib/formatting";
 import codexIcon from "../../assets/agent-tools/codex_light.svg";
 import claudeIcon from "../../assets/agent-tools/claude-ai-icon.svg";
@@ -16,14 +16,16 @@ import type { MorningBriefController } from "./useMorningBrief";
  * The introduction is a card in the middle of the app, as Drifty's own introduction after setup is.
  * The owner is choosing its picture (?briefIntro=, dev server); every one is drawn from the person's
  * own yesterday on this computer, with nothing sent before the choice.
- *   story     the introduction's card: three pages, the day's apps moving from yesterday to today
+ *   clean     the introduction's card in three pages, one thing on each: the day's hours, today's
+ *             work, what makes it
+ *   story     the same three pages, drawn from the whole Calendar day
  *   half      the card is the day: yesterday fills its left, its last hour runs into today
  *   calendar  two Calendar days side by side, what stopped carried into today
  *   sheet     the briefing itself rising into the card
  *   line      the apps of the day in order, ending where today opens
  *   anchor    a small card under the Calendar's briefing button
  */
-export const INTRO_LAYOUTS = ["story", "half", "calendar", "sheet", "line", "anchor"] as const;
+export const INTRO_LAYOUTS = ["clean", "story", "half", "calendar", "sheet", "line", "anchor"] as const;
 export type IntroLayout = (typeof INTRO_LAYOUTS)[number];
 
 /** What makes it and what goes there, always on screen before the choice. */
@@ -223,19 +225,16 @@ const DAY = { w: 390, h: 300, left: 20, top: 24, right: 20, bottom: 40 } as cons
 const LIST = { w: 340, h: 268, row: 80, top: 14 } as const;
 const placed = (at: { readonly x: number; readonly y: number; readonly k: number }) => ({ transform: `translate(${at.x}px, ${at.y}px) scale(${at.k})` });
 
-function Story({ record, provider, icons, actions }: PictureProps) {
+/** The introduction's three pages: words and buttons on the left, one picture on the right. */
+function Pages({ record, provider, actions, children }: Omit<PictureProps, "icons" | "today"> & { readonly children: (page: number) => ReactNode }) {
   const { effectiveLanguage, t } = useLocalization();
   const c = useDraft();
   const span = useSpan();
   const clock = useClock();
   const name = usePlaceName();
-  const hour = useHourName();
   const [page, setPage] = useState(0);
-  const grid = useMemo(() => (record ? dayGrid(record) : null), [record]);
-  const stops = useMemo(() => (record ? dayStops(record, 3) : []), [record]);
-  const plot = { w: DAY.w - DAY.left - DAY.right, h: DAY.h - DAY.top - DAY.bottom };
   const providerName = provider ? PROVIDER_NAMES[provider] : "";
-  const last = stops[0];
+  const last = useMemo(() => (record ? dayStops(record, 1)[0] : undefined), [record]);
   const copy = [
     { title: c.dayTitle(record && record.seconds > 0 ? span(record.seconds) : ""), body: last ? c.dayBody(clock(last.use.to) ?? "", name(last.use)) : t("brief.intro.lead") },
     { title: c.nextTitle, body: c.nextBody },
@@ -243,14 +242,6 @@ function Story({ record, provider, icons, actions }: PictureProps) {
       : provider === "cloud" ? { title: t("brief.intro.cloudTitle"), body: t("brief.intro.cloudBody") }
         : { title: t("brief.intro.cliTitle", { provider: providerName }), body: t("brief.intro.cliBody", { provider: providerName }) },
   ][page];
-  const pin = (stop: Stop, index: number) => {
-    if (page === 0 && grid) {
-      const column = Math.min(grid.hours - 1, Math.max(0, Math.floor((stop.minute - 1) / 60) - grid.first));
-      return { x: DAY_AT[0].x + DAY.left + ((column + 0.5) / grid.hours) * plot.w, y: DAY_AT[0].y + DAY.top + (((stop.minute - 1) % 60) / 60) * plot.h, k: index === 0 ? 1 : 0.8 };
-    }
-    const at = LIST_AT[page === 2 ? 2 : 1];
-    return { x: at.x + 40 * at.k, y: at.y + (LIST.top + LIST.row * (index + 0.5)) * at.k, k: at.k };
-  };
   const lastPage = page === 2;
   return (
     <>
@@ -274,36 +265,107 @@ function Story({ record, provider, icons, actions }: PictureProps) {
           )}
         </div>
       </div>
-      <div className="mbn-stage" data-page={page} aria-hidden="true">
-        <div className="mbn-stage__art" style={{ width: STAGE.w, height: STAGE.h }}>
-          <svg className="mbn-flow" viewBox={`0 0 ${STAGE.w} ${STAGE.h}`}><path d="M180 212H274" /></svg>
-          <div className="mbn-day" style={{ width: DAY.w, height: DAY.h, ...placed(DAY_AT[page]) }}>
-            <div className="mbn-day__plot" style={{ inset: `${DAY.top}px ${DAY.right}px ${DAY.bottom}px ${DAY.left}px`, "--mbn-hours": grid?.hours ?? 12 } as CSSProperties}>
-              {grid?.tiles.map((tile, index) => (
-                <i key={index} style={{ left: (tile.hour / grid.hours) * 100 + "%", width: 100 / grid.hours + "%", top: (tile.from / 60) * 100 + "%", height: ((tile.to - tile.from) / 60) * 100 + "%", background: categoryColor(tile.category, 90), animationDelay: tile.hour * 28 + "ms" }} />
-              ))}
-            </div>
-            {grid ? <div className="mbn-day__hours" style={{ left: DAY.left, right: DAY.right }}>
-              {Array.from({ length: grid.hours }, (_, index) => grid.first + index).filter((value) => value % 3 === 0).map((value) => (
-                <span key={value} style={{ left: ((value - grid.first) / grid.hours) * 100 + "%" }}>{hour(value)}</span>
-              ))}
-            </div> : null}
-          </div>
-          <div className="mbn-list" style={{ width: LIST.w, height: LIST.h, ...placed(LIST_AT[page]) }}>
-            {stops.map((stop, index) => (
-              <div key={index} style={{ top: LIST.top + LIST.row * index, height: LIST.row }} data-first={index === 0 || undefined}>
-                <strong>{stop.use.title || name(stop.use)}</strong><em>{stop.use.title ? name(stop.use) + " · " : ""}{c.until(clock(stop.use.to) ?? "")}</em><Arrow />
-              </div>
+      {children(page)}
+    </>
+  );
+}
+
+/** Yesterday's Calendar window, today's list and what makes it, moving between the pages. */
+function Story(props: PictureProps) {
+  const { record, provider, icons } = props;
+  return <Pages {...props}>{(page) => <StoryStage page={page} record={record} provider={provider} icons={icons} />}</Pages>;
+}
+
+function StoryStage({ page, record, provider, icons }: Omit<PictureProps, "actions" | "today"> & { readonly page: number }) {
+  const c = useDraft();
+  const clock = useClock();
+  const name = usePlaceName();
+  const hour = useHourName();
+  const grid = useMemo(() => (record ? dayGrid(record) : null), [record]);
+  const stops = useMemo(() => (record ? dayStops(record, 3) : []), [record]);
+  const plot = { w: DAY.w - DAY.left - DAY.right, h: DAY.h - DAY.top - DAY.bottom };
+  const pin = (stop: Stop, index: number) => {
+    if (page === 0 && grid) {
+      const column = Math.min(grid.hours - 1, Math.max(0, Math.floor((stop.minute - 1) / 60) - grid.first));
+      return { x: DAY_AT[0].x + DAY.left + ((column + 0.5) / grid.hours) * plot.w, y: DAY_AT[0].y + DAY.top + (((stop.minute - 1) % 60) / 60) * plot.h, k: index === 0 ? 1 : 0.8 };
+    }
+    const at = LIST_AT[page === 2 ? 2 : 1];
+    return { x: at.x + 40 * at.k, y: at.y + (LIST.top + LIST.row * (index + 0.5)) * at.k, k: at.k };
+  };
+  return (
+    <div className="mbn-stage" data-page={page} aria-hidden="true">
+      <div className="mbn-stage__art" style={{ width: STAGE.w, height: STAGE.h }}>
+        <svg className="mbn-flow" viewBox={`0 0 ${STAGE.w} ${STAGE.h}`}><path d="M180 212H274" /></svg>
+        <div className="mbn-day" style={{ width: DAY.w, height: DAY.h, ...placed(DAY_AT[page]) }}>
+          <div className="mbn-day__plot" style={{ inset: `${DAY.top}px ${DAY.right}px ${DAY.bottom}px ${DAY.left}px`, "--mbn-hours": grid?.hours ?? 12 } as CSSProperties}>
+            {grid?.tiles.map((tile, index) => (
+              <i key={index} style={{ left: (tile.hour / grid.hours) * 100 + "%", width: 100 / grid.hours + "%", top: (tile.from / 60) * 100 + "%", height: ((tile.to - tile.from) / 60) * 100 + "%", background: categoryColor(tile.category, 90), animationDelay: tile.hour * 28 + "ms" }} />
             ))}
           </div>
-          <span className="mbn-maker-icon"><ProviderIcon provider={provider} /></span>
-          {stops.map((stop, index) => {
-            const at = pin(stop, index);
-            return <span key={index} className="mbn-pin" style={{ transform: `translate(${at.x}px, ${at.y}px) translate(-50%, -50%) scale(${at.k})`, transitionDelay: index * 45 + "ms", zIndex: 9 - index }}><UseMark use={stop.use} icons={icons} /></span>;
-          })}
+          {grid ? <div className="mbn-day__hours" style={{ left: DAY.left, right: DAY.right }}>
+            {Array.from({ length: grid.hours }, (_, index) => grid.first + index).filter((value) => value % 3 === 0).map((value) => (
+              <span key={value} style={{ left: ((value - grid.first) / grid.hours) * 100 + "%" }}>{hour(value)}</span>
+            ))}
+          </div> : null}
         </div>
+        <div className="mbn-list" style={{ width: LIST.w, height: LIST.h, ...placed(LIST_AT[page]) }}>
+          {stops.map((stop, index) => (
+            <div key={index} style={{ top: LIST.top + LIST.row * index, height: LIST.row }} data-first={index === 0 || undefined}>
+              <strong>{stop.use.title || name(stop.use)}</strong><em>{stop.use.title ? name(stop.use) + " · " : ""}{c.until(clock(stop.use.to) ?? "")}</em><Arrow />
+            </div>
+          ))}
+        </div>
+        <span className="mbn-maker-icon"><ProviderIcon provider={provider} /></span>
+        {stops.map((stop, index) => {
+          const at = pin(stop, index);
+          return <span key={index} className="mbn-pin" style={{ transform: `translate(${at.x}px, ${at.y}px) translate(-50%, -50%) scale(${at.k})`, transitionDelay: index * 45 + "ms", zIndex: 9 - index }}><UseMark use={stop.use} icons={icons} /></span>;
+        })}
       </div>
-    </>
+    </div>
+  );
+}
+
+/* ---- clean ---- */
+
+const HOURS = { x: 48, y: 276, w: 360, h: 188 } as const;
+const WORK = { x: 48, w: 360, row: 84 } as const;
+
+/** One thing a page: the hours of yesterday, the work it left for today, what makes the briefing. */
+function Clean(props: PictureProps) {
+  const { record, provider, icons } = props;
+  return <Pages {...props}>{(page) => <CleanStage page={page} record={record} provider={provider} icons={icons} />}</Pages>;
+}
+
+function CleanStage({ page, record, provider, icons }: Omit<PictureProps, "actions" | "today"> & { readonly page: number }) {
+  const name = usePlaceName();
+  const grid = useMemo(() => (record ? dayGrid(record) : null), [record]);
+  const stops = useMemo(() => (record ? dayStops(record, 3) : []), [record]);
+  const hours = useMemo(() => {
+    const minutes = Array.from({ length: grid?.hours ?? 0 }, () => 0);
+    for (const tile of grid?.tiles ?? []) minutes[tile.hour] += tile.to - tile.from;
+    return minutes.map((value) => Math.min(60, value));
+  }, [grid]);
+  const top = (STAGE.h - WORK.row * stops.length) / 2;
+  // The hour the day left off in, where the first of today's work comes from.
+  const stopped = grid && stops[0] ? Math.min(grid.hours - 1, Math.max(0, Math.floor((stops[0].minute - 1) / 60) - grid.first)) : -1;
+  const tall = (value: number) => (value > 0 ? Math.max(8, (value / 60) * HOURS.h) : 0);
+  const from = { x: HOURS.x + ((stopped + 0.5) / Math.max(1, hours.length)) * HOURS.w, y: HOURS.y + 38 };
+  return (
+    <div className="mbn-stage" data-page={page} aria-hidden="true">
+      <div className="mbn-stage__art" style={{ width: STAGE.w, height: STAGE.h }}>
+        <div className="mbn-hours" style={{ left: HOURS.x, top: HOURS.y - HOURS.h, width: HOURS.w, height: HOURS.h }}>
+          {hours.map((value, index) => <span key={index}><i data-stopped={index === stopped || undefined} style={{ height: tall(value), animationDelay: index * 26 + "ms" }} /></span>)}
+        </div>
+        <div className="mbn-work" style={{ left: WORK.x, top, width: WORK.w, height: WORK.row * stops.length }}>
+          {stops.map((stop, index) => <strong key={index} style={{ top: WORK.row * index, height: WORK.row }}>{stop.use.title || name(stop.use)}</strong>)}
+        </div>
+        {stops.map((stop, index) => {
+          const at = page === 0 && index === 0 ? from : { x: WORK.x + 46, y: top + WORK.row * (index + 0.5) };
+          return <span key={index} className="mbn-app" data-first={index === 0 || undefined} style={{ transform: `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)` }}><UseMark use={stop.use} icons={icons} /></span>;
+        })}
+        <span className="mbn-by"><ProviderIcon provider={provider} /></span>
+      </div>
+    </div>
   );
 }
 
@@ -479,7 +541,8 @@ export function MorningBriefIntro({ layout, controller, icons: loadedIcons, ...a
   const ends = record ? dayEnds(record) : null;
   return (
     <div className={"mbn mbn-" + layout} data-keyboard={keyboard || undefined} data-read={record ? "" : undefined}>
-      {layout === "story" ? <Story {...props} />
+      {layout === "clean" ? <Clean {...props} />
+        : layout === "story" ? <Story {...props} />
         : layout === "half" ? <Half {...props} />
           : layout === "calendar" ? <TwoDays {...props} />
             : layout === "sheet" ? <Sheet {...props} />
