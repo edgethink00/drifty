@@ -78,18 +78,17 @@ function Covers(props: FriendsSceneProps) {
   const floor = Math.max(top * 0.1, 60);
   const weights = props.standings.map((entry) => Math.max(entry.totalSeconds, floor));
   const alone = friends.length === 0;
-  const tiles = shareTiles(alone ? [...weights, (weights[0] ?? 1) * 0.6] : weights, width, height, 6);
+  const tiles = shareTiles(weights, width, height, 6);
   return (
     <div className="frl-stage" ref={ref} style={{ "--people": props.standings.length } as CSSProperties}>
       <ol className="frl-covers" aria-label={label}>
         {tiles.map((tile) => {
-          const entry = props.standings[tile.index];
+          const entry = props.standings[tile.index]!;
           const style = {
             left: tile.x, top: tile.y, width: tile.width, height: tile.height,
             "--figure": Math.round(Math.max(18, Math.min(60, tile.width / 6.4, tile.height / 3.4))) + "px",
             "--order": tile.index,
           } as CSSProperties;
-          if (!entry) return <li key="open" className="frl-cover is-open" style={style}><InviteButtons {...props} /></li>;
           const size = tile.width < 150 || tile.height < 104 ? " is-tiny" : tile.width < 250 ? " is-small" : "";
           const edge = (tile.x < 180 && tile.width < 200 ? " opens-right" : "") + (tile.y + 190 > height ? " opens-up" : "");
           return (
@@ -97,7 +96,7 @@ function Covers(props: FriendsSceneProps) {
               <Field id={entry.id} stops={entry.isSelf ? SELF_FIELD : FRIEND_FIELDS[(kinds.get(entry.id) ?? 0) % FRIEND_FIELDS.length]!} width={tile.width} height={tile.height} />
               <div className="frl-cover__foot">
                 <Person entry={entry} note={fresh.get(entry.isSelf ? "self" : entry.id)} {...props} />
-                <Cheers item={fresh.get(entry.isSelf ? "self" : entry.id)} onReact={props.onReact} />
+                {alone ? <InviteButtons {...props} /> : <Cheers item={fresh.get(entry.isSelf ? "self" : entry.id)} onReact={props.onReact} />}
               </div>
             </li>
           );
@@ -261,7 +260,7 @@ function Plates(props: FriendsSceneProps) {
                   return (
                     <g key={index} className={last ? "is-top" : undefined} style={{ "--lit": count > 1 ? index / (count - 1) : 1, "--order": index } as CSSProperties}>
                       <path className="frl-side" d={face(y + thick)} />
-                      <path className="frl-face" d={face(y)} fill={last ? "url(#frl-top-" + (entry.isSelf ? "self" : "friend") + ")" : undefined} />
+                      <path className="frl-face" d={face(y)} />
                     </g>
                   );
                 })}

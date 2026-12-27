@@ -42,14 +42,14 @@ export const SELF_FIELD = ramp("0e2015", "2f5a2c", "86ac4a", "e9efb6");
 export const FRIEND_FIELDS: readonly (readonly Rgb[])[] = [
   ramp("210f1b", "80292b", "de6f3e", "f6cb93"),
   ramp("0b1230", "27448e", "7ea5dc", "e6e4dc"),
-  ramp("1d1413", "6b4530", "c89860", "f2e0be"),
+  ramp("2a1408", "9c4f12", "eda63c", "fbe6b4"),
   ramp("1b1026", "5a2f6e", "bd78a7", "f3cfc6"),
   ramp("071d22", "1a5862", "6bb3a6", "e4ebcb"),
   ramp("260e12", "8f2f3b", "e6848a", "f8dccf"),
   ramp("12161c", "394857", "93a5af", "e9e8e0"),
-  ramp("1a1210", "7a3520", "c9723c", "ecc98f"),
+  ramp("1c1030", "3f3a94", "8f8fe6", "e6dcf4"),
   ramp("0a1a2c", "215a80", "6fb3cf", "e8e6d2"),
-  ramp("17170c", "5c5522", "b9a951", "f1ebc0"),
+  ramp("0c1c1a", "24615a", "a3c79a", "f0eccb"),
 ];
 
 /** Fills `data` (RGBA, width × height) with one slow, folded field of the ramp's colours. */
