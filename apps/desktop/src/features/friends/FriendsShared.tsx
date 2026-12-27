@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { shiftIsoDate } from "@drifty/domain";
 import { useDismissOnOutsidePress } from "../../lib/useDismissOnOutsidePress";
 import { useLocalization } from "../localization/LocalizationContext";
-import { BellIcon, BellOffIcon, DotsIcon, EyeIcon, EyeOffIcon, UserRemoveIcon } from "./friendsIcons";
+import { BellIcon, BellOffIcon, DotsIcon, EyeIcon, EyeOffIcon, SmileIcon, UserRemoveIcon } from "./friendsIcons";
 import type { FriendNewsItem, FriendReaction, FriendReactionCount } from "./friendsModel";
 import { FRIEND_REACTION_EMOJI, FRIEND_REACTIONS } from "./friendsModel";
 import type { FriendRequest } from "./friendsService";
@@ -105,31 +105,38 @@ export function ReactionTotals({ counts }: { readonly counts: readonly FriendRea
   );
 }
 
+type ReactionLabel = (reaction: FriendReaction) => string;
+function useReactionLabel(): ReactionLabel {
+  const { t } = useLocalization();
+  return (reaction) => t(("friends.reaction." + reaction) as "friends.reaction.clap");
+}
+
+function ReactionPicker({ mine, onPick }: { readonly mine: FriendReaction | null; readonly onPick: (reaction: FriendReaction | null) => void }) {
+  const { t } = useLocalization();
+  const label = useReactionLabel();
+  return (
+    <span className="fr-react__picker" role="group" aria-label={t("friends.react.pick")}>
+      {FRIEND_REACTIONS.map((reaction) => (
+        <button key={reaction} type="button" aria-pressed={mine === reaction} aria-label={label(reaction)} title={label(reaction)} onClick={() => onPick(mine === reaction ? null : reaction)}>
+          {FRIEND_REACTION_EMOJI[reaction]}
+        </button>
+      ))}
+    </span>
+  );
+}
+
 /**
  * A plain press sends a clap or takes one's reaction back; hovering or tabbing
  * in opens the five reactions to pick from.
  */
 export function ReactionControl({ item, onReact }: { readonly item: FriendNewsItem; readonly onReact: FriendsController["react"] }) {
   const { t } = useLocalization();
+  const label = useReactionLabel();
   const total = item.reactions.reduce((sum, entry) => sum + entry.count, 0);
   const shown: FriendReaction = item.myReaction ?? item.reactions[0]?.reaction ?? "clap";
-  const label = (reaction: FriendReaction) => t(("friends.reaction." + reaction) as "friends.reaction.clap");
   return (
     <span className="fr-react">
-      <span className="fr-react__picker" role="group" aria-label={t("friends.react.pick")}>
-        {FRIEND_REACTIONS.map((reaction) => (
-          <button
-            key={reaction}
-            type="button"
-            aria-pressed={item.myReaction === reaction}
-            aria-label={label(reaction)}
-            title={label(reaction)}
-            onClick={() => void onReact(item.id, item.myReaction === reaction ? null : reaction)}
-          >
-            {FRIEND_REACTION_EMOJI[reaction]}
-          </button>
-        ))}
-      </span>
+      <ReactionPicker mine={item.myReaction} onPick={(reaction) => void onReact(item.id, reaction)} />
       <button
         type="button"
         className={"fr-kudo fr-react__main" + (item.myReaction ? " is-on" : "")}
@@ -139,6 +146,41 @@ export function ReactionControl({ item, onReact }: { readonly item: FriendNewsIt
       >
         <span aria-hidden="true">{FRIEND_REACTION_EMOJI[shown]}</span>
         {total > 0 ? <b>{total}</b> : null}
+      </button>
+    </span>
+  );
+}
+
+/** Up to three emoji and how many people sent them, with nothing around them. */
+function CheerFaces({ counts }: { readonly counts: readonly FriendReactionCount[] }) {
+  return (
+    <>
+      <span className="fr-cheer__faces" aria-hidden="true">{counts.slice(0, 3).map((entry) => <span key={entry.reaction}>{FRIEND_REACTION_EMOJI[entry.reaction]}</span>)}</span>
+      <b>{counts.reduce((sum, entry) => sum + entry.count, 0)}</b>
+    </>
+  );
+}
+
+/** Emoji on a person's focus: read-only on one's own row, a press joins the first one shown. */
+export function Cheer({ counts, mine, onCheer }: { readonly counts: readonly FriendReactionCount[]; readonly mine: FriendReaction | null; readonly onCheer: ((reaction: FriendReaction | null) => void) | null }) {
+  const { t } = useLocalization();
+  const label = useReactionLabel();
+  if (!onCheer) {
+    if (counts.length === 0) return null;
+    return <span className="fr-cheer" title={counts.map((entry) => label(entry.reaction) + " " + entry.count).join(" · ")}><CheerFaces counts={counts} /></span>;
+  }
+  const next = counts[0]?.reaction ?? "clap";
+  return (
+    <span className="fr-react">
+      <ReactionPicker mine={mine} onPick={onCheer} />
+      <button
+        type="button"
+        className={"fr-cheer" + (mine ? " is-on" : "")}
+        aria-pressed={mine !== null}
+        aria-label={mine ? t("friends.react.remove", { reaction: label(mine) }) : t("friends.react.send", { reaction: label(next) })}
+        onClick={() => onCheer(mine ? null : next)}
+      >
+        {counts.length > 0 ? <CheerFaces counts={counts} /> : <SmileIcon />}
       </button>
     </span>
   );

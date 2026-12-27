@@ -11,13 +11,9 @@
 .frl-row { display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); font-size: var(--text-sm); line-height: 1.3; }
 .frl-row b { min-width: 0; overflow: hidden; color: var(--text); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .frl-person:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
-.frl .fr-avatar { border: 0; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text-muted); }
-.frl.is-list .fr-avatar,
-.frl-request .fr-avatar { font-size: var(--text-2xs) !important; }
+.frl .fr-avatar { border: 0; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text-muted); font-size: var(--text-2xs) !important; }
 
-.frl-who { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.frl-who small { overflow: hidden; color: var(--text-soft); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
-.frl-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.frl-name { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
 .frl-mark { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--text-soft); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .frl-mark svg { width: 12px; height: 12px; }
 .frl-time { flex: none; min-width: 5.25rem; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -69,14 +65,16 @@
 .frl-action b { flex: none; }
 .frl-action__icon { display: grid; flex: none; place-items: center; width: 20px; height: 20px; color: var(--text-soft); }
 
-/* Two lines a person between hairlines. */
-.frl.is-lines .frl-group > h2 { height: 32px; padding: 0; border-bottom: 1px solid var(--frl-hair); border-radius: 0; background: none; color: var(--text-soft); font-size: var(--text-xs); }
-.frl.is-lines .frl-group + .frl-group { margin-top: 20px; }
-.frl.is-lines .frl-row { min-height: 56px; padding: 0; border-radius: 0; }
-.frl.is-lines .frl-person:hover { background: none; }
-.frl.is-lines li { border-bottom: 1px solid var(--frl-hair); }
-.frl.is-lines .frl-row b { font-weight: 500; }
-.frl.is-lines .frl-action__icon { width: 28px; }
+/* Emoji on a person's focus, with nothing around them. */
+.fr-cheer { display: inline-flex; flex: none; align-items: center; gap: 6px; box-sizing: border-box; height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-soft); font-size: var(--text-xs); }
+.fr-cheer b { overflow: visible; color: inherit; font-weight: 400; font-variant-numeric: tabular-nums; }
+.fr-cheer.is-on b { color: var(--text); font-weight: 500; }
+.fr-cheer__faces { display: inline-flex; gap: 2px; font-size: var(--text-sm); line-height: 1; }
+button.fr-cheer { cursor: pointer; }
+button.fr-cheer > svg { opacity: 0.55; }
+button.fr-cheer:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+button.fr-cheer:hover > svg { opacity: 1; }
+button.fr-cheer:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
 @container friends (max-width: 700px) {
   .frl-chip > span:first-child { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }

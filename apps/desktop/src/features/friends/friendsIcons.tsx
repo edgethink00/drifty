@@ -11,6 +11,7 @@ export function DotsIcon() { return <svg {...iconProps} width="16" height="16"><
 export function CopyIcon() { return <svg {...iconProps} width="14" height="14"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>; }
 export function CloseIcon() { return <svg {...iconProps} width="16" height="16"><path d="M6 6l12 12M18 6 6 18" /></svg>; }
 export function FlameIcon() { return <svg {...iconProps} width="14" height="14"><path d="M12 3c1 3 4.5 4.6 4.5 9a4.5 4.5 0 0 1-9 0c0-1.8.8-3.1 1.8-4.1.2 1.4 1 2.3 2.1 2.5C11 8 11 5.4 12 3Z" /></svg>; }
+export function SmileIcon() { return <svg {...iconProps} width="16" height="16"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.2a4.2 4.2 0 0 0 7 0M9 9.6v.01M15 9.6v.01" /></svg>; }
 export function LinkIcon() { return <svg {...iconProps} width="16" height="16"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>; }
 export function GiftIcon() { return <svg {...iconProps} width="16" height="16"><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5" /></svg>; }
 export function RefreshIcon() { return <svg {...iconProps} width="14" height="14"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8" /><path d="M4 3v5h5" /><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16" /><path d="M20 21v-5h-5" /></svg>; }

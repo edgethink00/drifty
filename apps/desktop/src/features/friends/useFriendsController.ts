@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import type { FriendsAddFlow } from "./friendsAddFlow";
 import { buildFriendLinkUrl } from "./friendsAddFlow";
-import type { FriendEntry, FriendNewsItem, FriendReaction, FriendTarget, FriendWeekDay } from "./friendsModel";
-import { applyFriendReaction, parseFriendTarget } from "./friendsModel";
+import type { FriendCheer, FriendEntry, FriendNewsItem, FriendReaction, FriendTarget, FriendWeekDay } from "./friendsModel";
+import { applyFriendCheer, applyFriendReaction, NO_FRIEND_CHEER, parseFriendTarget } from "./friendsModel";
 import type { FriendsPreviewScenario } from "./friendsPreview";
 import {
   PREVIEW_NEXT_LINK_CODES,
@@ -81,6 +81,9 @@ export type FriendsController = {
   readonly cancelRequest: (id: string) => Promise<boolean>;
   readonly remove: (friendId: string) => Promise<boolean>;
   readonly setPreferences: (friendId: string, preferences: FriendPreferences) => Promise<boolean>;
+  /** Emoji on each person's focus (the plain list); the preview only until the server keeps them. */
+  readonly cheers: ReadonlyMap<string, FriendCheer>;
+  readonly cheer: (friendId: string, reaction: FriendReaction | null) => void;
   readonly react: (newsId: string, reaction: FriendReaction | null) => Promise<boolean>;
 };
 
@@ -119,6 +122,7 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
   const [suggestions, setSuggestions] = useState<readonly FriendSuggestion[]>(previewBoard?.suggestions ?? []);
   const [requests, setRequests] = useState<readonly FriendRequest[]>(previewBoard?.requests ?? []);
   const [news, setNews] = useState<readonly FriendNewsItem[]>(previewBoard?.news ?? []);
+  const [cheers, setCheers] = useState<ReadonlyMap<string, FriendCheer>>(previewBoard?.cheers ?? new Map());
   const [me, setMe] = useState<FriendHandle | null>(previewBoard?.me ?? null);
   const [friendLinkCode, setFriendLinkCode] = useState<string | null>(previewBoard?.friendLinkCode ?? null);
   const linkTurn = useRef(0);
@@ -133,6 +137,7 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     setSuggestions(previewBoard.suggestions);
     setRequests(previewBoard.requests);
     setNews(previewBoard.news);
+    setCheers(previewBoard.cheers);
     setMe(previewBoard.me);
     setFriendLinkCode(previewBoard.friendLinkCode);
     setStatus("ready");
@@ -333,6 +338,10 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     return true;
   }, [client, preview, previewBoard, reload]);
 
+  const cheer = useCallback((friendId: string, reaction: FriendReaction | null) => {
+    if (preview) setCheers((current) => new Map(current).set(friendId, applyFriendCheer(current.get(friendId) ?? NO_FRIEND_CHEER, reaction)));
+  }, [preview]);
+
   const react = useCallback(async (newsId: string, reaction: FriendReaction | null): Promise<boolean> => {
     const before = news.find((item) => item.id === newsId);
     if (!before || before.isMine) return false;
@@ -364,6 +373,8 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     cancelRequest,
     remove,
     setPreferences,
+    cheers,
+    cheer,
     react,
   };
 }

@@ -59,6 +59,8 @@ function controller(overrides: Partial<FriendsController> = {}): FriendsControll
     remove: vi.fn(async () => true),
     setPreferences: vi.fn(async () => true),
     react: vi.fn(async () => true),
+    cheers: new Map(),
+    cheer: vi.fn(),
     ...overrides,
   };
 }
@@ -199,7 +201,7 @@ describe("FriendsPage", () => {
     const minji = friend("minji", "Minji", [3, 3, 3, 3, 0, 0, 0.5]);
 
     it("one row and one figure a person, for the chosen period only", () => {
-      for (const layout of ["list", "lines"] as const) {
+      for (const layout of ["list", "plain"] as const) {
         renderPage({ layout, controller: controller({ friends: [minji] }) });
         expect(people(), layout).toEqual([expect.stringMatching(/Minji.*12h 30m/u), expect.stringMatching(/You.*10h/u)]);
         fireEvent.click(screen.getByRole("button", { name: "Today" }));
@@ -250,6 +252,30 @@ describe("FriendsPage", () => {
       expect(react).toHaveBeenLastCalledWith("new", "fire");
       fireEvent.click(screen.getByRole("button", { name: "Today" }));
       expect(screen.queryByText("7 days in a row with you")).toBeNull();
+    });
+
+    it("plain: only a figure and emoji, on every friend and not on oneself", () => {
+      const cheer = vi.fn();
+      renderPage({
+        layout: "plain",
+        controller: controller({
+          cheer,
+          friends: [friend("minji", "Minji", [3, 3, 3, 3], { streakDays: 12 }), friend("junho", "Junho", [1])],
+          news: [news({ id: "n", kind: "friend_streak", value: 7 })],
+          cheers: new Map([
+            ["minji", { myReaction: null, day: [], week: [{ reaction: "fire", count: 2 }] }],
+            ["self", { myReaction: null, day: [], week: [{ reaction: "clap", count: 3 }] }],
+          ]),
+        }),
+      });
+      expect(people()).toEqual([expect.stringMatching(/Minji.*2.*12h/u), expect.stringMatching(/You.*3.*10h/u), expect.stringMatching(/Junho.*1h/u)]);
+      expect(screen.queryByText("7 days in a row with you")).toBeNull();
+      expect(document.querySelector(".frl-mark")).toBeNull();
+      expect(document.querySelectorAll(".fr-react")).toHaveLength(2);
+      fireEvent.click(screen.getByRole("button", { name: "Send On fire" }));
+      expect(cheer).toHaveBeenLastCalledWith("minji", "fire");
+      fireEvent.click(screen.getByRole("button", { name: "Send Clap" }));
+      expect(cheer).toHaveBeenLastCalledWith("junho", "clap");
     });
 
     it("marks a friend the person hides from and a total that has gone stale", () => {

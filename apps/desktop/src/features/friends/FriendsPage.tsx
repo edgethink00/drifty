@@ -220,6 +220,8 @@ export function FriendsPage(props: FriendsPageProps) {
             : props.invite.state === "unavailable" ? t("friends.invite.rowBodyNoGift") : t("friends.invite.rowBody", { days: props.invite.durationDays })}
           onRespond={respond}
           onReact={controller.react}
+          cheers={controller.cheers}
+          onCheer={controller.cheer}
           onInvite={() => setDialog("invite")}
           onAdd={() => setDialog("add")}
           onHide={(entry) => void changePreference(entry, "hide")}

@@ -33,8 +33,11 @@ export function buildFriendLinkUrl(code: string): string {
 /**
  * Looks of the Friends list under review (2026-12-27, see FriendsList). The app
  * shows list; the browser preview opens the other with `&layout=`.
+ *
+ *  list   the latest news and its reaction in a chip
+ *  plain  no news: a figure and emoji on the person's focus itself
  */
-export const FRIENDS_LAYOUTS = ["list", "lines"] as const;
+export const FRIENDS_LAYOUTS = ["list", "plain"] as const;
 export type FriendsLayout = (typeof FRIENDS_LAYOUTS)[number];
 
 export function readFriendsLayout(search: string = typeof window === "undefined" ? "" : window.location.search): FriendsLayout {

@@ -156,16 +156,36 @@ export type FriendNewsItem = {
   readonly reactors: readonly FriendReactor[] | null;
 };
 
+/**
+ * Emoji on a person's focus itself (the plain list, under review): one from
+ * each friend a day. The week shows what the seven days gathered.
+ */
+export type FriendCheer = {
+  /** The person's own pick today. */
+  readonly myReaction: FriendReaction | null;
+  readonly day: readonly FriendReactionCount[];
+  readonly week: readonly FriendReactionCount[];
+};
+export const NO_FRIEND_CHEER: FriendCheer = { myReaction: null, day: [], week: [] };
+
+export function applyFriendCheer(cheer: FriendCheer, reaction: FriendReaction | null): FriendCheer {
+  const change = (counts: readonly FriendReactionCount[]) => moveReaction(counts, cheer.myReaction, reaction);
+  return { myReaction: reaction, day: change(cheer.day), week: change(cheer.week) };
+}
+
 /** Count a reaction change locally so the press answers at once. */
 export function applyFriendReaction(item: FriendNewsItem, reaction: FriendReaction | null): FriendNewsItem {
-  const counts = new Map(item.reactions.map((entry) => [entry.reaction, entry.count]));
-  if (item.myReaction) counts.set(item.myReaction, Math.max(0, (counts.get(item.myReaction) ?? 0) - 1));
-  if (reaction) counts.set(reaction, (counts.get(reaction) ?? 0) + 1);
-  const reactions = FRIEND_REACTIONS
+  return { ...item, myReaction: reaction, reactions: moveReaction(item.reactions, item.myReaction, reaction) };
+}
+
+function moveReaction(before: readonly FriendReactionCount[], from: FriendReaction | null, to: FriendReaction | null): FriendReactionCount[] {
+  const counts = new Map(before.map((entry) => [entry.reaction, entry.count]));
+  if (from) counts.set(from, Math.max(0, (counts.get(from) ?? 0) - 1));
+  if (to) counts.set(to, (counts.get(to) ?? 0) + 1);
+  return FRIEND_REACTIONS
     .map((key) => ({ reaction: key, count: counts.get(key) ?? 0 }))
     .filter((entry) => entry.count > 0)
     .sort((a, b) => b.count - a.count || FRIEND_REACTIONS.indexOf(a.reaction) - FRIEND_REACTIONS.indexOf(b.reaction));
-  return { ...item, myReaction: reaction, reactions };
 }
 
 /**

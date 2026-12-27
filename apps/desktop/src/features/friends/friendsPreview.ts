@@ -2,7 +2,7 @@ import { shiftIsoDate } from "@drifty/domain";
 import { shouldUsePreviewData } from "../../lib/api/previewData";
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import type { FriendsAddFlow } from "./friendsAddFlow";
-import type { FriendEntry, FriendNewsItem, FriendReactor, FriendTarget, FriendWeekDay } from "./friendsModel";
+import type { FriendCheer, FriendEntry, FriendNewsItem, FriendReaction, FriendReactor, FriendTarget, FriendWeekDay } from "./friendsModel";
 import { friendTargetLabel, friendWeekDays } from "./friendsModel";
 import type { FriendHandle, FriendRequest, FriendSuggestion } from "./friendsService";
 
@@ -34,6 +34,8 @@ export type FriendsPreviewBoard = {
   readonly suggestions: FriendSuggestion[];
   readonly requests: FriendRequest[];
   readonly news: FriendNewsItem[];
+  /** Emoji on each person's focus, by friend id and "self". */
+  readonly cheers: ReadonlyMap<string, FriendCheer>;
   /** C: the person's own friend link code. */
   readonly friendLinkCode: string;
   /** C, receive: the app was opened by this friend link. */
@@ -109,6 +111,18 @@ function news(item: Omit<FriendNewsItem, "avatarUrl" | "detail" | "myReaction" |
   return { avatarUrl: null, detail: null, myReaction: null, reactions: [], reactors: item.isMine ? [] : null, ...item };
 }
 
+type CheerCounts = Partial<Record<FriendReaction, number>>;
+function cheer(week: CheerCounts, day: CheerCounts = {}, myReaction: FriendReaction | null = null): FriendCheer {
+  const list = (counts: CheerCounts) => (Object.entries(counts) as [FriendReaction, number][]).map(([reaction, count]) => ({ reaction, count }));
+  return { myReaction, day: list(day), week: list(week) };
+}
+
+const REVIEW_CHEERS: readonly (readonly [string, FriendCheer])[] = [
+  ["preview-minji", cheer({ muscle: 2, clap: 1 }, { muscle: 1 })],
+  ["self", cheer({ clap: 2, fire: 1 }, { clap: 1 })],
+  ["preview-seoyeon", cheer({ clap: 1 }, { clap: 1 }, "clap")],
+];
+
 function reviewNews(windowEndDay: string, selfName: string, names: Record<PreviewName, string>, now: Date): FriendNewsItem[] {
   const yesterday = shiftIsoDate(windowEndDay, -1);
   const reactors: FriendReactor[] = [
@@ -149,7 +163,7 @@ export function previewFriendsBoard(scenario: FriendsPreviewScenario, windowEndD
   const minji = friend("preview-minji", names.minji, HANDLES.minji, HOURS.minji, windowEndDay, fresh, { days: 12, today: false });
   const seoyeon = friend("preview-seoyeon", names.seoyeon, HANDLES.seoyeon, HOURS.seoyeon, windowEndDay, fresh, { days: 7, today: true });
   const junho = friend("preview-junho", names.junho, HANDLES.junho, HOURS.junho, windowEndDay, stale);
-  const empty = { suggestions: [], requests: [], news: [], me: meFor(ARI.handle), friendLinkCode: ARI_LINK_CODE, pendingLinkCode: null };
+  const empty = { suggestions: [], requests: [], news: [], cheers: new Map(REVIEW_CHEERS), me: meFor(ARI.handle), friendLinkCode: ARI_LINK_CODE, pendingLinkCode: null };
   switch (scenario) {
     case "one":
       return { ...empty, selfName: "Ari", selfDays: week(HOURS.self, windowEndDay), friends: [minji], news: reviewNews(windowEndDay, "Ari", names, now).filter((item) => item.friendId === "preview-minji") };
@@ -165,6 +179,13 @@ export function previewFriendsBoard(scenario: FriendsPreviewScenario, windowEndD
       const [long, unbroken, , emoji] = crowd;
       return {
         ...empty,
+        cheers: new Map([
+          ...REVIEW_CHEERS,
+          ["preview-many-0", cheer({ clap: 999, fire: 240, muscle: 31, party: 8, heart: 2 }, { clap: 12 }, "clap")],
+          ["preview-many-1", cheer({ party: 12 }, { party: 2 })],
+          ["preview-many-3", cheer({ heart: 4, clap: 3 }, { heart: 1 }, "heart")],
+          ["self", cheer({ clap: 5, fire: 4, muscle: 3, party: 2, heart: 1 }, { clap: 5, fire: 4 })],
+        ]),
         selfName: "Ari",
         selfDays: week(HOURS.self, windowEndDay),
         friends: [...crowd, minji, seoyeon, junho],

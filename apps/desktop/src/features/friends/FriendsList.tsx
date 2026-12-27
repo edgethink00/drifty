@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { formatLocalizedDuration, localeForDisplayLanguage } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
-import { Avatar, newsTitle, newsWhen, ReactionControl, ReactionTotals, RowMenu, shortNews } from "./FriendsShared";
+import { Avatar, Cheer, newsTitle, newsWhen, ReactionControl, ReactionTotals, RowMenu, shortNews } from "./FriendsShared";
 import type { FriendsLayout } from "./friendsAddFlow";
 import { EyeOffIcon, FlameIcon, LinkIcon, UserPlusIcon } from "./friendsIcons";
-import type { FriendNewsItem, FriendsPeriod, FriendStanding } from "./friendsModel";
-import { isFriendWeekStale, latestNewsByPerson } from "./friendsModel";
+import type { FriendCheer, FriendNewsItem, FriendsPeriod, FriendStanding } from "./friendsModel";
+import { isFriendWeekStale, latestNewsByPerson, NO_FRIEND_CHEER } from "./friendsModel";
 import type { FriendRequest } from "./friendsService";
 import type { FriendsController } from "./useFriendsController";
 import "./friendsList.css";
@@ -16,7 +16,7 @@ import "./friendsList.css";
  * Rows never stretch to fill the window; what is left below stays empty.
  *
  *  list   one line a person, with their latest news as a chip
- *  lines  two lines a person between hairlines (ElevenLabs settings)
+ *  plain  a name, a figure and emoji; no news and no chip (owner, 2026-12-28)
  */
 export type FriendsListProps = {
   readonly look: FriendsLayout;
@@ -28,6 +28,8 @@ export type FriendsListProps = {
   readonly inviteBody: string;
   readonly onRespond: (request: FriendRequest) => (accept: boolean) => Promise<boolean>;
   readonly onReact: FriendsController["react"];
+  readonly cheers: ReadonlyMap<string, FriendCheer>;
+  readonly onCheer: FriendsController["cheer"];
   readonly onInvite: () => void;
   readonly onAdd: () => void;
   readonly onHide: (entry: FriendStanding) => void;
@@ -53,9 +55,11 @@ export function FriendsList(props: FriendsListProps) {
             key={entry.id}
             entry={entry}
             item={latest.get(entry.isSelf ? "self" : entry.id)}
-            twoLines={look === "lines"}
+            cheer={look === "plain" ? props.cheers.get(entry.id) ?? NO_FRIEND_CHEER : null}
+            period={period}
             windowEndDay={windowEndDay}
             onReact={props.onReact}
+            onCheer={(reaction) => props.onCheer(entry.id, reaction)}
             onHide={() => props.onHide(entry)}
             onMute={() => props.onMute(entry)}
             onRemove={() => props.onRemove(entry)}
@@ -81,12 +85,15 @@ function Group({ title, count, children }: { readonly title: string; readonly co
   );
 }
 
-function PersonRow({ entry, item, twoLines, windowEndDay, onReact, onHide, onMute, onRemove }: {
+function PersonRow({ entry, item, cheer, period, windowEndDay, onReact, onCheer, onHide, onMute, onRemove }: {
   readonly entry: FriendStanding;
   readonly item: FriendNewsItem | undefined;
-  readonly twoLines: boolean;
+  /** Set in the plain list, which shows neither news nor streaks. */
+  readonly cheer: FriendCheer | null;
+  readonly period: FriendsPeriod;
   readonly windowEndDay: string;
   readonly onReact: FriendsController["react"];
+  readonly onCheer: (reaction: FriendCheer["myReaction"]) => void;
   readonly onHide: () => void;
   readonly onMute: () => void;
   readonly onRemove: () => void;
@@ -97,29 +104,27 @@ function PersonRow({ entry, item, twoLines, windowEndDay, onReact, onHide, onMut
     ? t("friends.updated", { date: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(entry.updatedAt)) })
     : null;
   // A streak in the news already names its days; do not say it twice.
-  const streak = !entry.isSelf && item?.kind !== "friend_streak" && (entry.streakDays ?? 0) >= 2 ? entry.streakDays ?? 0 : 0;
+  const streak = !cheer && !entry.isSelf && item?.kind !== "friend_streak" && (entry.streakDays ?? 0) >= 2 ? entry.streakDays ?? 0 : 0;
   const name = entry.isSelf ? t("friends.you") : entry.displayName;
   const reactions = item ? (item.isMine ? (item.reactions.length > 0 ? <ReactionTotals counts={item.reactions} /> : null) : <ReactionControl item={item} onReact={onReact} />) : null;
   return (
     <li className="frl-row frl-person">
-      <Avatar name={entry.displayName} src={entry.avatarUrl} size={twoLines ? 28 : 20} />
-      <span className="frl-who">
-        <span className="frl-name">
-          <b title={entry.isSelf ? undefined : entry.displayName}>{name}</b>
-          {streak ? <Mark label={t("friends.streakBadge", { count: streak, name: entry.displayName })}><FlameIcon />{streak}</Mark> : null}
-          {entry.hidesMyFocus ? <Mark label={t("friends.hiddenByMe")}><EyeOffIcon /></Mark> : null}
-        </span>
-        {twoLines ? <small>{item ? newsWhen(t, item, windowEndDay, locale) + " · " + shortNews(t, item) : stale ?? (entry.handle ? "@" + entry.handle.replace(/^@/u, "") : "")}</small> : null}
+      <Avatar name={entry.displayName} src={entry.avatarUrl} size={20} />
+      <span className="frl-name">
+        <b title={entry.isSelf ? undefined : entry.displayName}>{name}</b>
+        {streak ? <Mark label={t("friends.streakBadge", { count: streak, name: entry.displayName })}><FlameIcon />{streak}</Mark> : null}
+        {entry.hidesMyFocus ? <Mark label={t("friends.hiddenByMe")}><EyeOffIcon /></Mark> : null}
       </span>
-      {item && !twoLines ? (
+      {item && !cheer ? (
         <span className="frl-chip">
           <span title={newsTitle(t, item) + " · " + newsWhen(t, item, windowEndDay, locale)}>{shortNews(t, item)}</span>
           {reactions}
         </span>
-      ) : twoLines ? reactions : null}
+      ) : null}
       <span className="frl-menu">
         {entry.isSelf ? null : <RowMenu name={entry.displayName} idLabel={entry.handle ? "@" + entry.handle : null} hidden={entry.hidesMyFocus === true} muted={entry.mutesNews === true} onHide={onHide} onMute={onMute} onRemove={onRemove} />}
       </span>
+      {cheer ? <Cheer counts={cheer[period]} mine={cheer.myReaction} onCheer={entry.isSelf ? null : onCheer} /> : null}
       <span className={"frl-time" + (stale ? " is-stale" : "")} title={stale ?? undefined}>
         {formatLocalizedDuration(entry.totalSeconds, effectiveLanguage)}
         {stale ? <span className="sr-only">{stale}</span> : null}
