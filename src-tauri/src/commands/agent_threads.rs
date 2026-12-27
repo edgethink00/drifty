@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn rejects_option_looking_hosts() {
-        assert!(valid_ssh_host("home-mini"));
+        assert!(valid_ssh_host("studio-mini"));
         assert!(valid_ssh_host("me@build.example.com"));
         assert!(!valid_ssh_host("-oProxyCommand=evil"));
         assert!(!valid_ssh_host("host name"));

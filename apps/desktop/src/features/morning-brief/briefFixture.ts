@@ -63,7 +63,7 @@ const KOREAN_ITEMS: BriefDay["items"] = [
     title: "동기화 충돌을 겪은 베타 테스터에게 답장하기",
     why: "동기화 충돌 답장 초안을 쓰다가 보내지 않았다.",
     openSignal: "초안 저장, 아직 안 보냄",
-    threads: [{ app: "codex", title: "동기화 충돌 제보", folder: "garden-planner", host: "home-mini", lastAgent: "…답장 초안을 저장해 뒀어요. 보내기 전에 한 번 확인해 주세요." }],
+    threads: [{ app: "codex", title: "동기화 충돌 제보", folder: "garden-planner", host: "studio-mini", lastAgent: "…답장 초안을 저장해 뒀어요. 보내기 전에 한 번 확인해 주세요." }],
     activity: [],
   },
 ];
@@ -71,7 +71,7 @@ const KOREAN_ITEMS: BriefDay["items"] = [
 const KOREAN_DONE: NonNullable<BriefDay["done"]> = [
   { title: "물 주기 알림 모델과 설정 줄 추가", threads: [{ app: "codex", title: "가든 플래너 알림", folder: "garden-planner", host: "local" }], activity: [], apps: ["Visual Studio Code"] },
   { title: "가격 페이지 시안 A·B·C 리뷰 페이지에 올림", threads: [{ app: "claude", title: "가격 페이지 시안", folder: "garden-site", host: "local" }], activity: ["Pricing — Figma"], apps: ["Safari"] },
-  { title: "동기화 충돌 원인 찾아 수정 머지", threads: [{ app: "codex", title: "동기화 충돌 제보", folder: "garden-planner", host: "home-mini" }], activity: [] },
+  { title: "동기화 충돌 원인 찾아 수정 머지", threads: [{ app: "codex", title: "동기화 충돌 제보", folder: "garden-planner", host: "studio-mini" }], activity: [] },
 ];
 
 const ENGLISH_DONE: NonNullable<BriefDay["done"]> = [

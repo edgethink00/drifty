@@ -121,7 +121,7 @@ describe("morning brief prompt", () => {
   });
 
   it("shows an agent's answer as plain words", () => {
-    expect(plainAnswer("Put the **score table** in [the review](http://100.65.71.13:1493/review.html), see \u0060af242a97\u0060 at https://github.com/x/y/pull/9 ."))
+    expect(plainAnswer("Put the **score table** in [the review](http://192.0.2.10:8080/review.html), see \u0060af242a97\u0060 at https://github.com/x/y/pull/9 ."))
       .toBe("Put the score table in the review, see af242a97 at.");
     expect(plainAnswer("…file](http://host/review.html) has the table. ## Left")).toBe("…file has the table. Left");
   });
