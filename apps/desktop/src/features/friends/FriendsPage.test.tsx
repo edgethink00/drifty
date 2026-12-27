@@ -254,7 +254,7 @@ describe("FriendsPage", () => {
       expect(screen.queryByText("7 days in a row with you")).toBeNull();
     });
 
-    it("plain: only a figure and emoji, on every friend and not on oneself", () => {
+    it("plain: the streak, emoji and a figure on friends, and no streak or button on oneself", () => {
       const cheer = vi.fn();
       renderPage({
         layout: "plain",
@@ -268,9 +268,10 @@ describe("FriendsPage", () => {
           ]),
         }),
       });
-      expect(people()).toEqual([expect.stringMatching(/Minji.*2.*12h/u), expect.stringMatching(/You.*3.*10h/u), expect.stringMatching(/Junho.*1h/u)]);
+      expect(people()).toEqual([expect.stringMatching(/Minji.*12.*2.*12h/u), expect.stringMatching(/You.*3.*10h/u), expect.stringMatching(/Junho.*1h/u)]);
       expect(screen.queryByText("7 days in a row with you")).toBeNull();
-      expect(document.querySelector(".frl-mark")).toBeNull();
+      expect(document.querySelectorAll(".frl-mark")).toHaveLength(1);
+      expect(screen.getByTitle("12 days in a row with Minji")).toBeTruthy();
       expect(document.querySelectorAll(".fr-react")).toHaveLength(2);
       fireEvent.click(screen.getByRole("button", { name: "Send On fire" }));
       expect(cheer).toHaveBeenLastCalledWith("minji", "fire");

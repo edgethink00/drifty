@@ -16,7 +16,7 @@ import "./friendsList.css";
  * Rows never stretch to fill the window; what is left below stays empty.
  *
  *  list   one line a person, with their latest news as a chip
- *  plain  a name, a figure and emoji; no news and no chip (owner, 2026-12-28)
+ *  plain  a name, the days in a row together, emoji and a figure; no news and no chip
  */
 export type FriendsListProps = {
   readonly look: FriendsLayout;
@@ -88,7 +88,7 @@ function Group({ title, count, children }: { readonly title: string; readonly co
 function PersonRow({ entry, item, cheer, period, windowEndDay, onReact, onCheer, onHide, onMute, onRemove }: {
   readonly entry: FriendStanding;
   readonly item: FriendNewsItem | undefined;
-  /** Set in the plain list, which shows neither news nor streaks. */
+  /** Set in the plain list, which shows no news. */
   readonly cheer: FriendCheer | null;
   readonly period: FriendsPeriod;
   readonly windowEndDay: string;
@@ -104,7 +104,7 @@ function PersonRow({ entry, item, cheer, period, windowEndDay, onReact, onCheer,
     ? t("friends.updated", { date: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(entry.updatedAt)) })
     : null;
   // A streak in the news already names its days; do not say it twice.
-  const streak = !cheer && !entry.isSelf && item?.kind !== "friend_streak" && (entry.streakDays ?? 0) >= 2 ? entry.streakDays ?? 0 : 0;
+  const streak = !entry.isSelf && (cheer || item?.kind !== "friend_streak") && (entry.streakDays ?? 0) >= 2 ? entry.streakDays ?? 0 : 0;
   const name = entry.isSelf ? t("friends.you") : entry.displayName;
   const reactions = item ? (item.isMine ? (item.reactions.length > 0 ? <ReactionTotals counts={item.reactions} /> : null) : <ReactionControl item={item} onReact={onReact} />) : null;
   return (

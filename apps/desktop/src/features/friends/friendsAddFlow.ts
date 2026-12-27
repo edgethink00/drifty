@@ -35,7 +35,7 @@ export function buildFriendLinkUrl(code: string): string {
  * shows list; the browser preview opens the other with `&layout=`.
  *
  *  list   the latest news and its reaction in a chip
- *  plain  no news: a figure and emoji on the person's focus itself
+ *  plain  no news: the streak, and emoji on the person's focus itself
  */
 export const FRIENDS_LAYOUTS = ["list", "plain"] as const;
 export type FriendsLayout = (typeof FRIENDS_LAYOUTS)[number];
