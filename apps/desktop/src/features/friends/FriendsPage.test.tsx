@@ -399,5 +399,25 @@ describe("FriendsPage", () => {
       expect(document.querySelectorAll(".frc > li")).toHaveLength(2);
       expect(document.querySelector(".frc-open button")).toBeTruthy();
     });
+
+    it("composed looks: one place and one figure a person, for the chosen period only", () => {
+      for (const layout of ["covers", "threads"] as const) {
+        renderPage({ layout, controller: controller({ friends: [friend("minji", "Minji", [3, 3, 3, 3, 0, 0, 0.5])] }) });
+        const people = () => [...document.querySelectorAll(".frl-stage li")].map((row) => row.textContent);
+        expect(people(), layout).toEqual([expect.stringContaining("12h 30m"), expect.stringContaining("10h")]);
+        fireEvent.click(screen.getByRole("button", { name: "Today" }));
+        expect(people(), layout).toEqual([expect.stringContaining("30m"), expect.stringContaining("0m")]);
+        cleanup();
+      }
+    });
+
+    it("composed looks: no friends fills the picture with you and the invite", () => {
+      for (const layout of ["covers", "threads"] as const) {
+        renderPage({ layout, controller: controller({ friends: [] }) });
+        expect(document.querySelectorAll(".frl-stage li"), layout).toHaveLength(1);
+        expect(document.querySelectorAll(".frl-invite button"), layout).toHaveLength(2);
+        cleanup();
+      }
+    });
   });
 });

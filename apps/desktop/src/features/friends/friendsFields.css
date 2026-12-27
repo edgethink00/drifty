@@ -32,7 +32,7 @@
 .frl-cover.is-none .frl-field { filter: saturate(0.12) brightness(0.72); }
 .frl-cover__foot { position: absolute; inset: 0; padding: 0 20px 18px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .frl-cover .frl-person { flex: 1; }
-.frl-cover .frl-time { font-size: var(--figure); }
+.frl-cover .frl-time { margin-left: -0.05em; font-size: var(--figure); font-variant-numeric: normal; }
 .frl-cover.is-small .frl-name > em, .frl-cover.is-tiny .frl-name > em { display: none; }
 .frl-cover.is-small .frl-cover__foot { padding: 0 16px 14px; }
 .frl-cover.is-tiny .frl-cover__foot { padding: 0 12px 10px; }
@@ -54,7 +54,7 @@
 .frl-cover .app-btn--primary { border-color: transparent; background: #fff; color: #161713; }
 .frl-cover .app-btn--secondary { border-color: transparent; background: rgb(255 255 255 / 20%); color: #fff; }
 
-/* ---------- Dark panel shared by threads and plates ---------- */
+/* ---------- Threads ---------- */
 .frl-panel { --ink: 240 242 234; overflow: hidden; border-radius: 16px; background: #0b0c0a; color: rgb(255 255 255 / 92%); }
 :root[data-theme="dark"] .frl-panel { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 7%); }
 .frl-stage > svg, .frl-stage li > svg { display: block; }
@@ -66,9 +66,6 @@
 .frl-panel .frl-name > span { opacity: 0.74; }
 .frl-panel .app-btn--secondary { border-color: rgb(255 255 255 / 20%); background: transparent; color: #fff; }
 .frl-panel .app-btn--primary { border-color: transparent; background: #f3f4ee; color: #161713; }
-.frl-panel .is-open { stroke: rgb(255 255 255 / 34%); stroke-dasharray: 3 5; fill: none; }
-
-/* ---------- Threads ---------- */
 .frl-threads { min-height: calc(var(--people) * 2.1rem + 2.5rem); }
 .frl-threads > svg { position: absolute; inset: 0; }
 .frl-threads > svg path { fill: none; }
@@ -76,32 +73,15 @@
 .frl-threads linearGradient.is-self stop { stop-color: rgb(198 234 130); }
 .frl-threads g path { stroke-width: 1; stroke-dasharray: 1; animation: frl-draw 1000ms cubic-bezier(0.4, 0, 0.1, 1) backwards; animation-delay: calc(min(var(--order), 8) * 60ms); }
 .frl-threads li { position: absolute; left: 32px; width: 168px; transform: translateY(-50%); }
-.frl-threads li.is-open { width: 20rem; }
 .frl-threads.is-dense li { left: 28px; width: 232px; }
 .frl-threads.is-dense .frl-person { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .frl-threads.is-dense .frl-time { font-size: 1.0625rem; }
 .frl-total { position: absolute; top: 50%; right: 0; width: calc(var(--end) - 8px); transform: translateY(-50%); }
+.frl-threads .fr-menu { right: auto; left: 0; text-shadow: none; }
+.frl-threads .opens-up .fr-menu { top: auto; bottom: calc(100% + 4px); }
 .frl-total > span { display: block; margin-top: -1.4rem; font-size: var(--text-sm); opacity: 0.68; }
 .frl-total strong { display: block; font-size: clamp(2rem, calc(var(--end) / 5.2), 3.25rem); font-weight: 300; line-height: 1.15; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .frl-total strong small { margin: 0 0.18em 0 0.05em; font-size: 0.36em; font-weight: 400; letter-spacing: 0; opacity: 0.66; }
-
-/* ---------- Plates ---------- */
-.frl-plates { overflow-x: auto; }
-.frl-plates ol { display: grid; grid-auto-flow: column; height: 100%; }
-.frl-plates li { position: relative; min-width: 0; }
-.frl-plates li > svg { overflow: visible; }
-.frl-plates ellipse { fill: rgb(var(--ink) / 7%); filter: blur(14px); }
-.frl-side { fill: color-mix(in srgb, rgb(var(--ink)) calc(3% + var(--lit) * 15%), #0b0c0a); }
-.is-self .frl-side { fill: color-mix(in srgb, rgb(var(--ink)) calc(8% + var(--lit) * 40%), #0b0c0a); }
-.frl-face { fill: color-mix(in srgb, #fff calc(1% + var(--lit) * 7%), #0b0c0a); stroke: rgb(var(--ink) / calc(10% + var(--lit) * 24%)); }
-.is-top .frl-face { fill: url("#frl-top-friend"); stroke: none; }
-.is-self .is-top .frl-face { fill: url("#frl-top-self"); }
-.frl-plates g { animation: frl-drop 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: calc(var(--order) * 22ms); }
-.frl-plates .frl-person, .frl-plates .frl-invite { position: absolute; inset: auto 6px 28px; text-align: center; }
-.frl-plates .frl-name, .frl-plates .frl-invite { justify-content: center; }
-.frl-plates .fr-row__menu { position: absolute; top: -4px; right: 0; }
-.frl-plates .fr-menu { top: auto; bottom: calc(100% + 4px); text-align: left; }
-.frl-threads .fr-menu { right: auto; left: 0; }
 
 /* ---------- News under a panel ---------- */
 .frl-news { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 14px 0 0; padding: 0; list-style: none; }
@@ -109,6 +89,8 @@
 .frl-news li:first-child { padding-left: 4px; }
 .frl-news li:last-child { padding-right: 4px; }
 .frl-news li + li { border-left: 1px solid var(--line); }
+.frl-news .fr-kudos { flex: none; flex-wrap: nowrap; }
+@media (max-width: 1040px) { .frl-news li:nth-child(n + 3) { display: none; } }
 .frl-news div { display: grid; min-width: 0; line-height: 1.4; }
 .frl-news b, .frl-news div > span { overflow: hidden; font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .frl-news b { font-weight: 600; }
@@ -116,5 +98,4 @@
 
 @keyframes frl-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes frl-draw { from { stroke-dashoffset: 1; } }
-@keyframes frl-drop { from { opacity: 0; transform: translateY(-10px); } }
-@media (prefers-reduced-motion: reduce) { .frl-cover, .frl-threads g path, .frl-plates g { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .frl-cover, .frl-threads g path { animation: none; } }

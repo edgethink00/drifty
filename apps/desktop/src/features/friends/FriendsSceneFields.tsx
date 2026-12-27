@@ -8,14 +8,14 @@ import { fieldSeed, FRIEND_FIELDS, paintField, SELF_FIELD, shareTiles } from "./
 import { EyeOffIcon, FlameIcon } from "./friendsIcons";
 import type { FriendNewsItem, FriendStanding } from "./friendsModel";
 import { isFriendWeekStale } from "./friendsModel";
-import { assignThingKinds, latestNewsByPerson, sceneUnits } from "./friendsSceneModel";
+import { assignThingKinds, latestNewsByPerson } from "./friendsSceneModel";
 import "./friendsFields.css";
 
 /**
  * The composed looks under review (2026-12-27), browser preview only. Each one
  * is a single picture that fills the page, however many friends there are.
  */
-export const FIELD_LOOKS = ["covers", "threads", "plates"] as const;
+export const FIELD_LOOKS = ["covers", "threads"] as const;
 export type FieldLook = (typeof FIELD_LOOKS)[number];
 export const isFieldLook = (look: string): look is FieldLook => (FIELD_LOOKS as readonly string[]).includes(look);
 
@@ -44,7 +44,7 @@ export function FriendsFields({ look, ...props }: FriendsSceneProps & { readonly
   if (look === "covers") return <Covers key={props.period} {...props} />;
   return (
     <>
-      {look === "threads" ? <Threads key={props.period} {...props} /> : <Plates key={props.period} {...props} />}
+      <Threads key={props.period} {...props} />
       <NewsStrip {...props} />
     </>
   );
@@ -159,11 +159,11 @@ function Field({ id, stops, width, height }: { readonly id: string; readonly sto
 /* ---------- Threads: everyone's focus runs into one total ---------- */
 
 function Threads(props: FriendsSceneProps) {
-  const { t, effectiveLanguage } = useLocalization();
+  const { effectiveLanguage } = useLocalization();
   const label = useListLabel(props.period);
   const { ref, width, height } = useBox();
   const alone = props.standings.length === 1;
-  const rows = props.standings.length + (alone ? 1 : 0);
+  const rows = props.standings.length;
   const dense = rows > 7;
   const top = Math.max(0, ...props.standings.map((entry) => entry.totalSeconds));
   const total = props.standings.reduce((sum, entry) => sum + entry.totalSeconds, 0);
@@ -203,90 +203,20 @@ function Threads(props: FriendsSceneProps) {
             </g>
           );
         })}
-        {alone ? <path className="is-open" d={path(first + pitch, height / 2)} /> : null}
       </svg>
       <ol aria-label={label}>
         {props.standings.map((entry, index) => (
-          <li key={entry.id} className={entry.isSelf ? "is-self" : undefined} style={{ top: first + index * pitch }}><Person entry={entry} {...props} /></li>
+          <li key={entry.id} className={(entry.isSelf ? "is-self" : "") + (first + index * pitch + 170 > height ? " opens-up" : "")} style={{ top: first + index * pitch }}><Person entry={entry} {...props} /></li>
         ))}
-        {alone ? <li className="is-open" style={{ top: first + pitch }}><InviteButtons {...props} /></li> : null}
       </ol>
-      <div className="frl-total">
-        <span>{effectiveLanguage === "ko" ? "함께" : "Together"}</span>
-        <strong><Figure value={formatLocalizedDuration(total, effectiveLanguage)} /></strong>
-        <span className="sr-only">{t("friends.title")}</span>
-      </div>
+      {alone ? <div className="frl-total"><InviteButtons {...props} /></div> : (
+        <div className="frl-total">
+          <span>{effectiveLanguage === "ko" ? "함께" : "Together"}</span>
+          <strong><Figure value={formatLocalizedDuration(total, effectiveLanguage)} /></strong>
+        </div>
+      )}
     </div>
   );
-}
-
-/* ---------- Plates: a stack a person ---------- */
-
-const MOST_PLATES = 20;
-
-function Plates(props: FriendsSceneProps) {
-  const label = useListLabel(props.period);
-  const { ref, width, height } = useBox();
-  const alone = props.standings.length === 1;
-  const people = props.standings.length + (alone ? 1 : 0);
-  const cell = Math.max(84, width / people);
-  const top = Math.max(0, ...props.standings.map((entry) => entry.totalSeconds));
-  const half = Math.min(104, cell * 0.37);
-  const rise = half * 0.5;
-  const base = height - 112 - rise;
-  const { topCount } = sceneUnits(top, top, MOST_PLATES);
-  const step = Math.min(26, (base - rise - 34) / Math.max(1, topCount - 1));
-  const thick = Math.min(8, step * 0.4);
-  const face = (y: number) => plate(cell / 2, y, half, rise, half * 0.13);
-  return (
-    <div className="frl-stage frl-panel frl-plates" ref={ref} style={{ "--people": people } as CSSProperties}>
-      <svg width="0" height="0" aria-hidden="true">
-        <defs>
-          <linearGradient id="frl-top-friend" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stopColor="#fbfbf6" /><stop offset="1" stopColor="#9fa198" /></linearGradient>
-          <linearGradient id="frl-top-self" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stopColor="#ecfbc4" /><stop offset="1" stopColor="#8ab647" /></linearGradient>
-        </defs>
-      </svg>
-      <ol aria-label={label} style={{ gridAutoColumns: cell }}>
-        {props.standings.map((entry) => {
-          const { count } = sceneUnits(entry.totalSeconds, top, MOST_PLATES);
-          return (
-            <li key={entry.id} className={entry.isSelf ? "is-self" : undefined}>
-              <svg width={cell} height={height - 104} aria-hidden="true">
-                <ellipse cx={cell / 2} cy={base + rise * 0.7} rx={half * 1.25} ry={rise * 1.1} />
-                {count === 0 ? <path className="is-open" d={face(base)} /> : null}
-                {Array.from({ length: count }, (_, index) => {
-                  const last = index === count - 1;
-                  const y = base - index * step;
-                  return (
-                    <g key={index} className={last ? "is-top" : undefined} style={{ "--lit": count > 1 ? index / (count - 1) : 1, "--order": index } as CSSProperties}>
-                      <path className="frl-side" d={face(y + thick)} />
-                      <path className="frl-face" d={face(y)} />
-                    </g>
-                  );
-                })}
-              </svg>
-              <Person entry={entry} {...props} />
-            </li>
-          );
-        })}
-        {alone ? (
-          <li>
-            <svg width={cell} height={height - 104} aria-hidden="true">{[0, 1, 2].map((index) => <path key={index} className="is-open" d={face(base - index * step)} />)}</svg>
-            <InviteButtons {...props} />
-          </li>
-        ) : null}
-      </ol>
-    </div>
-  );
-}
-
-function plate(cx: number, cy: number, half: number, rise: number, round: number): string {
-  const corners = [[cx, cy - rise], [cx + half, cy], [cx, cy + rise], [cx - half, cy]] as const;
-  const toward = (from: readonly [number, number], to: readonly [number, number]) => {
-    const share = round / Math.hypot(to[0] - from[0], to[1] - from[1]);
-    return (from[0] + (to[0] - from[0]) * share).toFixed(1) + " " + (from[1] + (to[1] - from[1]) * share).toFixed(1);
-  };
-  return corners.map((corner, index) => (index ? "L" : "M") + toward(corner, corners[(index + 3) % 4]!) + "Q" + corner[0].toFixed(1) + " " + corner[1].toFixed(1) + " " + toward(corner, corners[(index + 1) % 4]!)).join("") + "Z";
 }
 
 /* ---------- Words ---------- */

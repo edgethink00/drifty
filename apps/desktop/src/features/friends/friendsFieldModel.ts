@@ -49,7 +49,7 @@ export const FRIEND_FIELDS: readonly (readonly Rgb[])[] = [
   ramp("12161c", "394857", "93a5af", "e9e8e0"),
   ramp("1c1030", "3f3a94", "8f8fe6", "e6dcf4"),
   ramp("0a1a2c", "215a80", "6fb3cf", "e8e6d2"),
-  ramp("0c1c1a", "24615a", "a3c79a", "f0eccb"),
+  ramp("211a17", "6f5f55", "c4b2a0", "f3ebdf"),
 ];
 
 /** Fills `data` (RGBA, width × height) with one slow, folded field of the ramp's colours. */
