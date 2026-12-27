@@ -681,6 +681,7 @@
 /* Collapsed: the same row folds into a chip on the rail axis, as the menu
    rows do, and still opens the recovery panel. */
 .sidebar--collapsed .sidebar-status .ai-connection-status {
+  flex: none;
   justify-content: center;
   width: var(--sidebar-collapsed-chip-size);
   height: var(--sidebar-collapsed-chip-size);
