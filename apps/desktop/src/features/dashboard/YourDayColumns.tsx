@@ -354,6 +354,7 @@ export function YourDayColumnEdges({ preference, shown, onChange, moving }: DayC
   const { name } = useColumnCopy();
   const places = placeDayColumns(preference, shown);
   const bedRef = useRef<HTMLSpanElement>(null);
+  const faces = shown.length;
   // A face ends where its rows leave the view, so it is given the view's height. Set on the faces
   // alone: every cell and card would inherit it from the page.
   useLayoutEffect(() => {
@@ -367,7 +368,7 @@ export function YourDayColumnEdges({ preference, shown, onChange, moving }: DayC
     const observer = new ResizeObserver(measure);
     observer.observe(view);
     return () => observer.disconnect();
-  }, [shown.join()]);
+  }, [faces]);
   return <>
     <span ref={bedRef} className="your-day-column-bed" aria-hidden="true" />
     {[...shown].sort().map((id) => (
