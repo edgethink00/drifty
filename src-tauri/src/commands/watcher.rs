@@ -66,12 +66,9 @@ const COMPANION_PILL_MILESTONE_HEIGHT: f64 = 54.0;
 /// figure is part of the product treatment rather than a user preference.
 const COMPANION_PILL_MILESTONE_STAT_WIDTH: f64 = 62.0;
 /// Result and session cards (CompanionMilestoneCard.tsx). Must match the sizes
-/// in companionPillLayout.ts. A weekly first place stands its picture above
-/// the words.
-const COMPANION_PILL_FIRST_PLACE_CARD_WIDTH: f64 = 320.0;
-const COMPANION_PILL_FIRST_PLACE_CARD_HEIGHT: f64 = 280.0;
-/// Words and one action beside a picture: a pomodoro's start, a day's focus, a
-/// finished session, a record, the top 10%.
+/// in companionPillLayout.ts. Words and their actions beside a picture: a
+/// pomodoro's start, a day's focus, a finished session, a record, the top 10%,
+/// a weekly first place.
 const COMPANION_PILL_ART_CARD_WIDTH: f64 = 384.0;
 const COMPANION_PILL_ART_CARD_HEIGHT: f64 = 138.0;
 /// A pomodoro break with its Skip break, and the next round without a choice.
@@ -1130,7 +1127,7 @@ fn watcher_surface_window_label(use_companion: bool) -> &'static str {
 
 fn validate_companion_pill_state(state: &str) -> Result<(), String> {
     match state {
-        "collapsed" | "peek" | "milestone" | "milestoneCard" | "artCard" | "breakCard" | "noteCard" | "drift" | "nudge"
+        "collapsed" | "peek" | "milestone" | "artCard" | "breakCard" | "noteCard" | "drift" | "nudge"
         | "eod" | "eodPending" | "eodCompact" | "eodMinimal" => Ok(()),
         _ => Err(format!("unknown companion pill state: {state}")),
     }
@@ -1235,10 +1232,6 @@ pub(super) fn companion_pill_capsule_size(state: &str) -> Result<(f64, f64), Str
         "milestone" => (
             COMPANION_PILL_MILESTONE_WIDTH + COMPANION_PILL_MILESTONE_STAT_WIDTH,
             COMPANION_PILL_MILESTONE_HEIGHT,
-        ),
-        "milestoneCard" => (
-            COMPANION_PILL_FIRST_PLACE_CARD_WIDTH,
-            COMPANION_PILL_FIRST_PLACE_CARD_HEIGHT,
         ),
         "artCard" => (
             COMPANION_PILL_ART_CARD_WIDTH,
@@ -1861,7 +1854,6 @@ fn milestone_payload_state(payload: &Value) -> &'static str {
         .and_then(|art| art.get("kind"))
         .and_then(Value::as_str)
     {
-        Some("first") => "milestoneCard",
         Some(_) => "artCard",
         None => {
             let has_choice = payload

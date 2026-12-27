@@ -145,8 +145,8 @@ describe("WatcherWindowApp", () => {
       choices: [{ id: "shareWeeklyResult", label: "Share" }],
     }));
 
-    expect(container.querySelector(".companion-pill-surface")?.getAttribute("data-state")).toBe("milestoneCard");
-    expect(container.querySelector(".pill")?.getAttribute("data-state")).toBe("milestoneCard");
+    expect(container.querySelector(".companion-pill-surface")?.getAttribute("data-state")).toBe("artCard");
+    expect(container.querySelector(".pill")?.getAttribute("data-state")).toBe("artCard");
     expect(container.querySelector('.mart[data-art="first"]')).not.toBeNull();
     expect(container.querySelector(".sparks")).toBeNull();
     expect(screen.getByText("#1 in focus last week")).toBeTruthy();

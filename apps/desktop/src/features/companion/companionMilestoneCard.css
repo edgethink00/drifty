@@ -4,9 +4,10 @@
 .companion-pill-surface {
   --mart-wash-warm: #ffd8ac; --mart-wash-gold: #f5e0a6; /* token-exempt: card art palette */
   --mart-panel: transparent;
-  --mart-ink: #1c1c19; --mart-muted: rgba(60, 56, 40, .26); --mart-rock: #5d5544; --mart-rock-base: rgba(93, 85, 68, .16); /* token-exempt: card art palette */
+  --mart-ink: #1c1c19; --mart-rock: #5d5544; --mart-rock-base: rgba(93, 85, 68, .16); /* token-exempt: card art palette */
   --mart-hi: #e0a526; --mart-lo: #a8740d; --mart-halo: #f0b63c; /* token-exempt: card art palette */
-  --mart-gold-top: #d39a22; --mart-gold-base: #b07c12; /* token-exempt: card art palette */
+  --mart-dawn: radial-gradient(70% 150% at 75% 45%, #f3c558, #f7e2a6 55%, transparent 100%); --mart-sun: #fffbe6; --mart-ray: #fff6d2; --mart-ridge: #6b5f45; --mart-ridge-base: #b3a582; /* token-exempt: card art palette */
+  --mart-gold-top: #d39a22; /* token-exempt: card art palette */
   --mart-stick: #a58d63; --mart-head: #6b6657; --mart-flame-top: #f26d14; --mart-flame-base: #ffc64d; /* token-exempt: card art palette */
   --mart-glow: #ff9a3c; --mart-glow-core: .34; --mart-glow-mid: .1; /* token-exempt: card art palette */
   --mart-close: rgba(255, 255, 255, .55);
@@ -15,9 +16,10 @@
 :root[data-theme="dark"] .companion-pill-surface {
   --mart-wash-warm: transparent; --mart-wash-gold: transparent;
   --mart-panel: #0c0d0f; /* token-exempt: card art palette */
-  --mart-ink: #fff; --mart-muted: rgba(255, 255, 255, .24); --mart-rock: #33353a; --mart-rock-base: #0f1012; /* token-exempt: card art palette */
+  --mart-ink: #fff; --mart-rock: #33353a; --mart-rock-base: #0f1012; /* token-exempt: card art palette */
   --mart-hi: #ffe3a0; --mart-lo: #d6982a; --mart-halo: #f2ad35; /* token-exempt: card art palette */
-  --mart-gold-top: #f0bd4e; --mart-gold-base: #c98f1f; /* token-exempt: card art palette */
+  --mart-dawn: var(--mart-panel); --mart-sun: #ffe9b4; --mart-ray: #ffe3a0; --mart-ridge: #26282d; --mart-ridge-base: #15161a; /* token-exempt: card art palette */
+  --mart-gold-top: #f0bd4e; /* token-exempt: card art palette */
   --mart-stick: #fff; --mart-head: #4a4d54; --mart-flame-top: #ff9d3a; --mart-flame-base: #fff0c4; /* token-exempt: card art palette */
   --mart-glow-core: .4; --mart-glow-mid: .11;
   --mart-close: rgba(255, 255, 255, .1);
@@ -25,16 +27,14 @@
 }
 
 /* ---------- frame ---------- */
-.companion-pill-surface .pill:is([data-state="artCard"], [data-state="milestoneCard"], [data-state="breakCard"], [data-state="noteCard"]) {
+.companion-pill-surface .pill:is([data-state="artCard"], [data-state="breakCard"], [data-state="noteCard"]) {
   --mood-color: var(--p-focus);
   --pill-alpha: .93;
   border-radius: 17px; /* token-exempt: the corner every Companion card shares */
 }
 .companion-pill-surface .pill[data-state="artCard"] { width: 384px; }
-.companion-pill-surface .pill[data-state="milestoneCard"] { width: 320px; }
 .companion-pill-surface .pill:is([data-state="breakCard"], [data-state="noteCard"]) { width: 300px; }
 .companion-pill-surface .pill[data-card-state="artCard"] { --pill-card-width: 384px; --pill-card-height: 138px; }
-.companion-pill-surface .pill[data-card-state="milestoneCard"] { --pill-card-width: 320px; --pill-card-height: 280px; }
 .companion-pill-surface .pill[data-card-state="breakCard"] { --pill-card-width: 300px; --pill-card-height: 122px; }
 .companion-pill-surface .pill[data-card-state="noteCard"] { --pill-card-width: 300px; --pill-card-height: 76px; }
 
@@ -58,10 +58,10 @@
   padding: 10px;
   background: radial-gradient(90% 150% at 86% 42%, var(--mcard-wash), transparent 74%);
 }
-.companion-pill-surface .view--mcard[data-card="milestoneCard"] {
-  flex-direction: column;
-  padding: 10px 10px 18px;
-  background: radial-gradient(85% 62% at 50% 24%, var(--mcard-wash), transparent 78%);
+/* First place runs its picture under the whole card, words over its quiet side. */
+.companion-pill-surface .view--mcard:has(.mart[data-art="first"]) {
+  --mcard-title: color-mix(in srgb, var(--mcard-gold) 80%, var(--text));
+  background: none;
 }
 
 /* ---------- words and action ---------- */
@@ -74,8 +74,8 @@
   min-width: 0;
 }
 .companion-pill-surface .view--mcard[data-card="artCard"] .mcard__body { order: -1; padding-left: var(--space-2); }
-.companion-pill-surface .view--mcard[data-card="milestoneCard"] .mcard__body { justify-content: flex-end; padding: 0 var(--space-2); }
 .companion-pill-surface .mcard__text { display: grid; gap: 4px; min-width: 0; }
+.companion-pill-surface .mart[data-art="first"] + .mcard__body .mcard__title { max-width: 212px; }
 .companion-pill-surface .view--mcard:is([data-card="breakCard"], [data-card="noteCard"]) .mcard__text { padding-right: 34px; }
 .companion-pill-surface .mcard__title {
   display: -webkit-box;
@@ -138,7 +138,6 @@
   transition: background .14s ease, color .14s ease, transform .1s ease;
 }
 .companion-pill-surface .mcard__button--quiet { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-soft); }
-.companion-pill-surface .view--mcard[data-card="milestoneCard"] .mcard__button:not(.mcard__button--quiet) { flex: 1 1 0; }
 .companion-pill-surface .mcard__button svg { width: 10px; height: 10px; }
 .companion-pill-surface .mcard__button:hover { background: color-mix(in srgb, var(--text) 18%, transparent); color: var(--text); }
 .companion-pill-surface .mcard__button:active { transform: scale(.97); }
@@ -162,7 +161,7 @@
 }
 .companion-pill-surface .view--mcard[data-card="noteCard"] .mcard__close { top: 26px; right: 18px; }
 .companion-pill-surface .view--mcard[data-card="breakCard"] .mcard__close { top: 18px; right: 18px; }
-.companion-pill-surface .view--mcard:is([data-card="artCard"], [data-card="milestoneCard"]) .mcard__close { background: var(--mart-close); color: var(--text); }
+.companion-pill-surface .view--mcard[data-card="artCard"] .mcard__close { background: var(--mart-close); color: var(--text); }
 .companion-pill-surface .mcard__close:hover { background: color-mix(in srgb, var(--text) 17%, transparent); color: var(--text); }
 .companion-pill-surface .mcard__close:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
 .companion-pill-surface .mcard__close svg { width: 9px; height: 9px; }
@@ -182,7 +181,16 @@
   background: var(--mart-panel);
 }
 :root[data-theme="dark"] .companion-pill-surface .mart { overflow: hidden; }
-.companion-pill-surface .view--mcard[data-card="milestoneCard"] .mart { width: 100%; height: 148px; }
+.companion-pill-surface .mart[data-art="first"] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: auto;
+  height: auto;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--mart-dawn);
+}
 .companion-pill-surface .mart__svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .companion-pill-surface .mart__stick { stop-color: var(--mart-stick); }
 .companion-pill-surface .mart__glow { stop-color: var(--mart-glow); }
@@ -208,33 +216,10 @@
 .companion-pill-surface .mart__ripple { fill: var(--mart-lo); }
 :root[data-theme="dark"] .companion-pill-surface .mart__ripple { fill: var(--mart-hi); }
 
-.companion-pill-surface .mart__beams {
-  position: absolute;
-  inset: 16px 44px 34px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-}
-.companion-pill-surface .mart__beams i {
-  position: relative;
-  width: 4px;
-  height: var(--h);
-  border-radius: 2px; /* token-exempt: a corner on a chart mark a few pixels wide */
-  background: var(--mart-muted);
-  transform-origin: 50% 100%;
-}
-.companion-pill-surface .mart__beams i[data-place="me"] { width: 8px; border-radius: 4px; background: linear-gradient(var(--mart-gold-top), var(--mart-gold-base)); } /* token-exempt: a corner on a chart mark a few pixels wide */
-.companion-pill-surface .mart__beams i[data-place="me"]::after {
-  position: absolute;
-  top: -15px;
-  left: 50%;
-  width: 14px;
-  height: 14px;
-  border-radius: var(--radius-pill);
-  background: var(--mart-gold-top);
-  content: "";
-  transform: translateX(-50%);
-}
+.companion-pill-surface .mart__ridge { stop-color: var(--mart-ridge); }
+.companion-pill-surface .mart__ridge-base { stop-color: var(--mart-ridge-base); }
+.companion-pill-surface .mart__sun { fill: var(--mart-sun); }
+.companion-pill-surface .mart__ray { fill: var(--mart-ray); }
 
 /* ---------- entrance ----------
    Keyed to the active view so the picture draws when the card is shown, not
@@ -246,10 +231,8 @@
   .companion-pill-surface .view--mcard.is-active .mart__pop { animation: martLight .55s var(--ease-out) both .35s; }
   .companion-pill-surface .view--mcard.is-active .mart__rise { animation: martRise .9s var(--ease-out) both .1s; }
   .companion-pill-surface .view--mcard.is-active .mart__comet { animation: martComet .8s var(--ease-out) both .15s; }
-  .companion-pill-surface .view--mcard.is-active .mart__beams i { animation: martGrow .6s var(--ease-out) backwards; }
 }
 @keyframes martFade { from { opacity: 0; } }
 @keyframes martLight { from { opacity: 0; transform: scale(.2); } }
 @keyframes martRise { from { transform: translateY(30px); } }
 @keyframes martComet { from { opacity: 0; transform: translate(-46px, 33px); } }
-@keyframes martGrow { from { transform: scaleY(.1); } }

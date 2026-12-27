@@ -103,9 +103,9 @@ describe("companion pill geometry", () => {
     expect(COMPANION_PILL_SIZES.milestone).toEqual({ width: 410, height: 54 });
   });
 
-  it("draws the weekly first-place card inside the milestone canvas", () => {
-    expect(COMPANION_PILL_SIZES.milestoneCard).toEqual({ width: 320, height: 280 });
-    expect(COMPANION_PILL_SIZES.milestoneCard.width).toBeLessThanOrEqual(COMPANION_PILL_SIZES.milestone.width);
+  it("draws every card with a picture inside the milestone canvas", () => {
+    expect(COMPANION_PILL_SIZES.artCard).toEqual({ width: 384, height: 138 });
+    expect(COMPANION_PILL_SIZES.artCard.width).toBeLessThanOrEqual(COMPANION_PILL_SIZES.milestone.width);
   });
 
   it("keeps the resting capsule the smallest state", () => {

@@ -411,10 +411,6 @@ fn sizes_each_companion_pill_state_to_its_interactive_surface() {
         (410.0, 54.0)
     );
     assert_eq!(
-        companion_pill_capsule_size("milestoneCard").unwrap(),
-        (320.0, 280.0)
-    );
-    assert_eq!(
         companion_pill_capsule_size("drift").unwrap(),
         (396.0, 130.0)
     );
@@ -464,12 +460,12 @@ fn sizes_each_companion_pill_state_to_its_interactive_surface() {
             54.0 + COMPANION_PILL_GUTTER_Y * 2.0
         )
     );
-    /* The first-place card stays inside the same canvas; only the height grows. */
+    /* A card stays inside the same canvas; only the height grows. */
     assert_eq!(
-        companion_pill_dimensions("milestoneCard").unwrap(),
+        companion_pill_dimensions("artCard").unwrap(),
         (
             COMPANION_PILL_CANVAS_WIDTH + COMPANION_PILL_GUTTER_X * 2.0,
-            280.0 + COMPANION_PILL_GUTTER_Y * 2.0
+            138.0 + COMPANION_PILL_GUTTER_Y * 2.0
         )
     );
     assert_eq!(
@@ -525,7 +521,7 @@ fn sizes_a_standalone_card_by_what_it_draws() {
         payload
     };
     for (extra, height) in [
-        (serde_json::json!({"art": {"kind": "first"}}), 280.0),
+        (serde_json::json!({"art": {"kind": "first"}}), 138.0),
         (
             serde_json::json!({"art": {"kind": "match", "rounds": 4}}),
             138.0,

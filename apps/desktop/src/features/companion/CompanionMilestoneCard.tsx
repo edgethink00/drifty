@@ -9,16 +9,16 @@ import "./companionMilestoneCard.css";
  * The Companion's result and session cards (owner review 2026-12-27). A card
  * with art puts its words and one action beside a picture of what happened: a
  * pomodoro's start, today's 3, 5 and 8 hours, a finished session, a record, a
- * place in the top 10%. A weekly first place stands its art above the words.
+ * place in the top 10%. A weekly first place runs its art under the whole card.
  * A pomodoro's break and next round stay small, words only.
  *
  * Each kind has one native size (companionPillLayout.ts, watcher.rs):
- * "artCard" beside art, "milestoneCard" below art, "breakCard" with an action
- * and no art, "noteCard" with neither. The close button's ring counts down.
+ * "artCard" with art, "breakCard" with an action and no art, "noteCard" with
+ * neither. The close button's ring counts down.
  */
-export function milestoneCardState(event: CompanionPillMilestoneEvent): "milestone" | "milestoneCard" | "artCard" | "breakCard" | "noteCard" {
+export function milestoneCardState(event: CompanionPillMilestoneEvent): "milestone" | "artCard" | "breakCard" | "noteCard" {
   if (event.frame !== "card") return "milestone";
-  if (event.art) return event.art.kind === "first" ? "milestoneCard" : "artCard";
+  if (event.art) return "artCard";
   return event.choices?.length || event.destination ? "breakCard" : "noteCard";
 }
 

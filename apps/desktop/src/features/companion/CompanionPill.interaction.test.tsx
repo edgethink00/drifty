@@ -519,9 +519,9 @@ describe("CompanionPill native interactions", () => {
     );
     const pill = container.querySelector<HTMLElement>(".pill");
 
-    expect(pill?.dataset.state).toBe("milestoneCard");
-    expect(pill?.dataset.cardState).toBe("milestoneCard");
-    expect(onStateChange).toHaveBeenCalledWith("milestoneCard");
+    expect(pill?.dataset.state).toBe("artCard");
+    expect(pill?.dataset.cardState).toBe("artCard");
+    expect(onStateChange).toHaveBeenCalledWith("artCard");
     expect(container.querySelector('.view--mcard.is-active .mart[data-art="first"]')).not.toBeNull();
     expect(container.querySelector(".sparks")).toBeNull();
     expect(container.querySelector(".mcard__actions")?.textContent).toContain("View rank");
