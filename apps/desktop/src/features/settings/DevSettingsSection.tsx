@@ -192,10 +192,8 @@ type DevSettingsSectionProps = {
   readonly memoryBetaEnabled?: boolean;
   readonly onMemoryBetaChange?: (enabled: boolean) => void;
   /** macOS only: AI failures as a bottom-right notice instead of the sidebar row. */
-  readonly sidebarOnlyLayoutBetaEnabled?: boolean;
-  readonly onSidebarOnlyLayoutBetaChange?: (enabled: boolean) => void;
-  readonly aiNoticeBetaEnabled?: boolean;
-  readonly onAiNoticeBetaChange?: (enabled: boolean) => void;
+  readonly macTopBarEnabled?: boolean;
+  readonly onMacTopBarChange?: (enabled: boolean) => void;
   /** Dev preview of Longest streak and the pattern tiles in the Your Day Breakdown. */
   readonly breakdownPatternsPreviewEnabled: boolean;
   readonly onTeamsBetaChange: (enabled: boolean) => void;
@@ -288,10 +286,8 @@ export function DevSettingsSection({
   agentsBetaEnabled,
   memoryBetaEnabled = false,
   onMemoryBetaChange,
-  sidebarOnlyLayoutBetaEnabled = false,
-  onSidebarOnlyLayoutBetaChange,
-  aiNoticeBetaEnabled = false,
-  onAiNoticeBetaChange,
+  macTopBarEnabled = false,
+  onMacTopBarChange,
   breakdownPatternsPreviewEnabled,
   onTeamsBetaChange,
   onProfileBetaChange,
@@ -974,25 +970,14 @@ export function DevSettingsSection({
             </div>
           </div>
         ) : null}
-        {onSidebarOnlyLayoutBetaChange ? (
+        {onMacTopBarChange ? (
           <div className="settings-row">
             <div>
-              <div className="lbl settings-label-with-badge">Sidebar-only window {betaBadge}</div>
-              <div className="desc">Remove the top bar and move window controls and status to the sidebar. Turn this off to restore the top bar. macOS only.</div>
+              <div className="lbl">Top bar</div>
+              <div className="desc">Bring back the bar above the content, with back, forward, theme, focus timer and AI status. Off keeps them in the sidebar, the menus and Settings, and AI failures show in the bottom-right corner. Stays as set when Dev mode is off. macOS only.</div>
             </div>
             <div className="ctrl">
-              <Toggle checked={sidebarOnlyLayoutBetaEnabled} onChange={onSidebarOnlyLayoutBetaChange} ariaLabel="Toggle sidebar-only window beta" />
-            </div>
-          </div>
-        ) : null}
-        {onAiNoticeBetaChange ? (
-          <div className="settings-row">
-            <div>
-              <div className="lbl settings-label-with-badge">AI notice in the corner {betaBadge}</div>
-              <div className="desc">Show an AI failure that needs your attention in the bottom-right corner. When off, AI status appears in the top bar or sidebar, depending on your window layout. macOS only.</div>
-            </div>
-            <div className="ctrl">
-              <Toggle checked={aiNoticeBetaEnabled} onChange={onAiNoticeBetaChange} ariaLabel="Toggle AI notice in the corner beta" />
+              <Toggle checked={macTopBarEnabled} onChange={onMacTopBarChange} ariaLabel="Toggle top bar" />
             </div>
           </div>
         ) : null}
