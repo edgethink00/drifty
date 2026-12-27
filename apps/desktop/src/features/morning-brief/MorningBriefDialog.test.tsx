@@ -41,12 +41,28 @@ describe("morning brief dialog", () => {
     expect(brief.enable).toHaveBeenCalledTimes(1);
   });
 
-  it("can be put off", () => {
+  it("skips to the choice, never past it, and is put off from there", () => {
     const brief = controller({});
     const onClose = vi.fn();
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={onClose} /></LocalizationTestProvider>);
-    fireEvent.click(screen.getByRole("button", { name: "나중에" }));
+    fireEvent.click(screen.getByRole("button", { name: "건너뛰기" }));
+    expect(screen.getByRole("dialog").textContent).toContain("내 Codex로 만들어요");
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(brief.later).toHaveBeenCalledTimes(1);
+    expect(brief.setEnabled).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])("can be turned off from its last page (already on: %s)", (defaultOn) => {
+    const brief = controller({}, { defaultOn, introducing: defaultOn });
+    const onClose = vi.fn();
+    render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={onClose} /></LocalizationTestProvider>);
+    expect(screen.queryByRole("button", { name: "사용 안 함" })).toBeNull();
+    toChoice("다음");
+    fireEvent.click(screen.getByRole("button", { name: "사용 안 함" }));
+    expect(brief.setEnabled).toHaveBeenCalledWith(false);
+    expect(brief.enable).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
