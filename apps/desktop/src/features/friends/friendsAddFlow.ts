@@ -37,7 +37,7 @@ export function buildFriendLinkUrl(code: string): string {
  * The others, from tower to moments, are the structures under review (2026-12-27, see
  * FriendsScene), preview only.
  */
-export const FRIENDS_LAYOUTS = ["desk", "tower", "cattower", "city", "books", "balloon", "long", "street", "peaks", "plants", "stack", "flowers", "candles", "balloons", "panels", "orbs", "bars", "ticks", "dots", "moments", "current"] as const;
+export const FRIENDS_LAYOUTS = ["desk", "tower", "cattower", "city", "books", "balloon", "long", "street", "peaks", "plants", "stack", "flowers", "candles", "balloons", "panels", "orbs", "bars", "ticks", "dots", "covers", "threads", "plates", "moments", "current"] as const;
 export type FriendsLayout = (typeof FRIENDS_LAYOUTS)[number];
 
 export function readFriendsLayout(search: string = typeof window === "undefined" ? "" : window.location.search): FriendsLayout {
