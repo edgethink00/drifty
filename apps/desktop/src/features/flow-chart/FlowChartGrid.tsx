@@ -14,7 +14,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { localizedCategoryLabel, localizedProductivityLabel } from "../localization/activityTranslations";
 import { levelFor } from "../productivity-levels/productivityLevelView";
 import { useProductivityLevels } from "../settings/categoryCustomizationStore";
-import type { PhoneFlowCell } from "../phone-time/phoneFlowCells";
+import { PHONE_TIME_DEVICE_NAME, type PhoneFlowCell } from "../phone-time/phoneFlowCells";
 import { phoneTimeDurationLabel, phoneTimeRangeLabel } from "../phone-time/phoneTimeFormat";
 import { buildFlowTimeRows, type FlowCellSlice } from "./flowChartRows";
 import { FlowChartScrollArea, type FlowChartScrollScale } from "./FlowChartScrollArea";
@@ -30,6 +30,8 @@ export type FlowChartOrientation = "hoursAcross" | "hoursDown";
  *  it row by row; `overlay` draws once across every row (a lane of blocks). */
 export type FlowChartRowAside = {
   readonly header?: ReactNode;
+  /** Controls over the whole minute band. */
+  readonly band?: ReactNode;
   readonly render?: (logicalHour: number, clockHour: number) => ReactNode;
   readonly overlay?: (historySegmentId: string | undefined, legendHover: FlowLegendInteraction | null) => ReactNode;
   /** A note in the aside column at the current-time line. While nothing is
@@ -159,6 +161,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
     for (const cell of phoneCellsByMinute?.values() ?? []) {
       if (!cell.isFirstOfBlock) continue;
       labels.set(cell.minuteOfDay, t("dashboard.today.phoneTimeCell", {
+        device: PHONE_TIME_DEVICE_NAME[cell.block.device],
         label: cell.block.label.trim() || t("dashboard.today.phoneTimeDefaultGroup"),
         range: phoneTimeRangeLabel(cell.block, effectiveLanguage),
         duration: phoneTimeDurationLabel(cell.block, effectiveLanguage),
@@ -345,15 +348,16 @@ export const FlowChartGrid = memo(function FlowChartGrid({
     );
     return (
       <>
-        <div className="flow-chart-minutes" aria-hidden="true">
+        <div className="flow-chart-minutes">
           <span />
-          <span className="flow-chart-minutes__track">
+          <span className="flow-chart-minutes__track" aria-hidden="true">
             {MINUTE_LABELS.map((minute) => {
               const style: FlowMinuteLabelStyle = { "--flow-minute": minute };
               return <span key={minute} style={style}>{":" + `${minute}`.padStart(2, "0")}</span>;
             })}
           </span>
-          {rowAside ? <span className="flow-chart-row-aside flow-chart-row-aside--head">{rowAside.header}</span> : null}
+          {rowAside?.header ? <span className="flow-chart-row-aside flow-chart-row-aside--head" aria-hidden="true">{rowAside.header}</span> : null}
+          {rowAside?.band}
         </div>
         {scrollScale
           ? <FlowChartScrollArea scale={scrollScale} historyLinked={Boolean(historySegmentId)} label={t("dashboard.today.flowChart", { interval: intervalMinutes })}>{rows}</FlowChartScrollArea>

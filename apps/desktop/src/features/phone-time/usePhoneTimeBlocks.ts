@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { logicalDayEndExclusiveMs, logicalDayStartMs } from "@drifty/domain";
 import { shouldUsePreviewData } from "../../lib/api/previewData";
 import { DeviceSyncHttpError, fetchPhoneTimeBlocks } from "../device-sync/deviceSyncApi";
-import { previewPhoneTimeBlocks, type PhoneTimeBlock } from "./phoneFlowCells";
+import { previewPhoneTimeBlocks, type PhoneTimeBlock, type PhoneTimeDevice } from "./phoneFlowCells";
 
 /** The iPhone sends at most every five minutes; read today's again as often. */
 export const PHONE_TIME_REFRESH_MS = 5 * 60 * 1000;
@@ -10,15 +10,19 @@ const EMPTY_PHONE_TIME_BLOCKS: readonly PhoneTimeBlock[] = [];
 
 export type PhoneTimeDay = {
   readonly blocks: readonly PhoneTimeBlock[];
-  /** Whether the Day gives the iPhone its own column. While another day is being read it keeps the
-   *  last day's answer, so moving between days with iPhone time never flashes the other layout. */
-  readonly column: boolean;
+  /** The devices the Day gives a column. While another day is being read it keeps the last day's
+   *  answer, so moving between days with a device's time never flashes the other layout. */
+  readonly devices: readonly PhoneTimeDevice[];
 };
 
-/** The browser preview shows sample phone time only when asked to. */
-function previewPhoneTimeRequested(): boolean {
+/** The browser preview shows sample device time only when asked to. */
+function previewDeviceRequested(parameter: "driftyPreviewPhone" | "driftyPreviewTablet"): boolean {
   if (!shouldUsePreviewData()) return false;
-  return new URLSearchParams(window.location.search).get("driftyPreviewPhone") === "1";
+  return new URLSearchParams(window.location.search).get(parameter) === "1";
+}
+
+function devicesOf(blocks: readonly PhoneTimeBlock[]): readonly PhoneTimeDevice[] {
+  return [...new Set(blocks.map((block) => block.device))];
 }
 
 /**
@@ -38,7 +42,8 @@ export function usePhoneTimeBlocks({
   readonly startOfDayMinutes: number;
 }): PhoneTimeDay {
   const preview = shouldUsePreviewData();
-  const previewPhone = previewPhoneTimeRequested();
+  const previewPhone = previewDeviceRequested("driftyPreviewPhone");
+  const previewTablet = previewDeviceRequested("driftyPreviewTablet");
   const key = active && accountId && !preview ? `${accountId}|${day}|${startOfDayMinutes}` : null;
   const [loaded, setLoaded] = useState<{ readonly key: string; readonly accountId: string; readonly blocks: readonly PhoneTimeBlock[] } | null>(null);
 
@@ -77,10 +82,13 @@ export function usePhoneTimeBlocks({
   }, [accountId, day, key, startOfDayMinutes]);
 
   const previewBlocks = useMemo(
-    () => (previewPhone ? previewPhoneTimeBlocks(day, startOfDayMinutes) : EMPTY_PHONE_TIME_BLOCKS),
-    [day, previewPhone, startOfDayMinutes],
+    () => [
+      ...(previewPhone ? previewPhoneTimeBlocks(day, startOfDayMinutes) : EMPTY_PHONE_TIME_BLOCKS),
+      ...(previewTablet ? previewPhoneTimeBlocks(day, startOfDayMinutes, "ipad") : EMPTY_PHONE_TIME_BLOCKS),
+    ],
+    [day, previewPhone, previewTablet, startOfDayMinutes],
   );
   const blocks = preview ? previewBlocks : key && loaded?.key === key ? loaded.blocks : EMPTY_PHONE_TIME_BLOCKS;
-  const column = preview ? previewBlocks.length > 0 : Boolean(key && loaded?.accountId === accountId && loaded.blocks.length > 0);
-  return useMemo(() => ({ blocks, column }), [blocks, column]);
+  const known = preview ? previewBlocks : key && loaded?.accountId === accountId ? loaded.blocks : EMPTY_PHONE_TIME_BLOCKS;
+  return useMemo(() => ({ blocks, devices: devicesOf(known) }), [blocks, known]);
 }

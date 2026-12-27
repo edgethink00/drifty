@@ -1315,7 +1315,7 @@ describe("FlowChartView iPhone time", () => {
         blocks={[makeFlowBlock()]}
         appIcons={{}}
         intervalMinutes={4}
-        phoneTime={{ day: "2026-04-06", blocks: [{ startedAt: localIso(14, 0), endedAt: localIso(14, 12), minutes: 12, label: "SNS" }] }}
+        phoneTime={{ day: "2026-04-06", blocks: [{ device: "iphone", startedAt: localIso(14, 0), endedAt: localIso(14, 12), minutes: 12, label: "SNS" }] }}
       />,
     );
 

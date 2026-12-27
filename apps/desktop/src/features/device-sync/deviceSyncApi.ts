@@ -159,11 +159,13 @@ type PhoneTimeRow = {
   readonly ended_at: string;
   readonly minutes: number;
   readonly group_label: string;
+  /** Absent from a server that keeps iPhone time only. */
+  readonly device?: string;
 };
 
 /**
- * The iPhone's approximate phone blocks for a window, read for the flow chart.
- * Only times, minutes and the group label exist on the server; this Mac sends
+ * The iPhone's and iPad's approximate time for a window, read for the Day. Only
+ * times, minutes, the group label and which of the two exist on the server; this Mac sends
  * no device identity, so reading registers nothing.
  */
 export async function fetchPhoneTimeBlocks(
@@ -177,6 +179,7 @@ export async function fetchPhoneTimeBlocks(
     const endMs = Date.parse(row.ended_at);
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];
     return [{
+      device: row.device === "ipad" ? "ipad" : "iphone",
       startedAt: row.started_at,
       endedAt: row.ended_at,
       minutes: Number.isFinite(row.minutes) ? row.minutes : Math.round((endMs - startMs) / 60_000),

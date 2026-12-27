@@ -40,7 +40,7 @@ function setup(ranges: [string, string, string][], stored = true, activityRanges
   const week = arrangeWeekCardBlocks(weekCalendarEvents, index, { startOfDayMinutes: 0 }).eventsByDay.get(day)!;
   const onOpenMinute = vi.fn();
   const result = render(<LocalizationTestProvider language="en"><ActivityLabelsContext.Provider value={{ index, weekCalendarEvents, editingEnabled: false, saveUserLabel: vi.fn(), resetUserLabel: vi.fn(), ...naming }}>
-    <YourDayCardLane day={day} segments={segments} classificationOptions={{ fallbackCandidates: [], includeAiClassifications: true }} startOfDayMinutes={0} colorMode="category" projectBySegmentId={new Map()} appIcons={{}} onOpenMinute={onOpenMinute} phoneBlocks={phoneBlocks} historySegmentId={historySegmentId} />
+    <YourDayCardLane day={day} segments={segments} classificationOptions={{ fallbackCandidates: [], includeAiClassifications: true }} startOfDayMinutes={0} colorMode="category" projectBySegmentId={new Map()} appIcons={{}} onOpenMinute={onOpenMinute} deviceBlocks={phoneBlocks} columns={["activity", "phone", "tablet"]} historySegmentId={historySegmentId} />
   </ActivityLabelsContext.Provider></LocalizationTestProvider>);
   return { ...result, week, onOpenMinute };
 }
@@ -126,7 +126,7 @@ describe("Your Day uses the Week task ranges", () => {
   });
   it("draws an iPhone block at its own time, also while the computer was in use", () => {
     const { container, onOpenMinute } = setup([], false, [["09:00", "11:00"]], {}, [
-      { startedAt: at("09:30"), endedAt: at("10:30"), minutes: 55, label: "Picked apps" },
+      { device: "iphone", startedAt: at("09:30"), endedAt: at("10:30"), minutes: 55, label: "Picked apps" },
     ]);
     const block = container.querySelector<HTMLElement>(".your-day-phone-block")!;
     expect(parseFloat(block.style.top)).toBeCloseTo(570 / 1440 * 600);
@@ -142,8 +142,8 @@ describe("Your Day uses the Week task ranges", () => {
   });
   it("keeps short iPhone blocks apart instead of raising one over the next", () => {
     const { container } = setup([], false, [["09:00", "11:00"]], {}, [
-      { startedAt: at("13:00"), endedAt: at("13:05"), minutes: 5, label: "" },
-      { startedAt: at("13:15"), endedAt: at("13:20"), minutes: 5, label: "" },
+      { device: "iphone", startedAt: at("13:00"), endedAt: at("13:05"), minutes: 5, label: "" },
+      { device: "iphone", startedAt: at("13:15"), endedAt: at("13:20"), minutes: 5, label: "" },
     ]);
     const [first, second] = [...container.querySelectorAll<HTMLElement>(".your-day-phone-block")];
     expect(parseFloat(first.style.top) + parseFloat(first.style.height)).toBeLessThanOrEqual(parseFloat(second.style.top) + 0.001);
@@ -152,7 +152,16 @@ describe("Your Day uses the Week task ranges", () => {
     // Nothing follows the second, so it gets its one line.
     expect(second.style.height).toBe("16px");
   });
-  it("has no iPhone column without iPhone time", () => {
+  it("keeps iPhone and iPad time apart at the same hour", () => {
+    const { container } = setup([], false, [["09:00", "11:00"]], {}, [
+      { device: "iphone", startedAt: at("13:00"), endedAt: at("13:40"), minutes: 40, label: "" },
+      { device: "ipad", startedAt: at("13:00"), endedAt: at("13:30"), minutes: 30, label: "" },
+    ]);
+    const named = (column: string) => [...container.querySelectorAll(`[data-column="${column}"] .your-day-phone-block`)].map((block) => block.getAttribute("aria-label")?.split(",")[0]);
+    expect(named("phone")).toEqual(["iPhone"]);
+    expect(named("tablet")).toEqual(["iPad"]);
+  });
+  it("draws no device block without device time", () => {
     expect(setup([], false).container.querySelector(".your-day-phone-block")).toBeNull();
   });
   it("uses the chart's time scale for long and short work alike", () => {

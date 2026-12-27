@@ -1,0 +1,295 @@
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { AnchoredPresence } from "../../components/AnchoredPresence";
+import "../../components/panel-resize-edge.css";
+import { useLocalization } from "../localization/LocalizationContext";
+import type { DisplayLanguage } from "../localization/languagePreference";
+import { PHONE_TIME_DEVICE_NAME, type PhoneTimeDevice } from "../phone-time/phoneFlowCells";
+import {
+  DAY_COLUMN_MIN_REM, DEFAULT_DAY_COLUMNS, isDefaultDayColumns, moveDayColumn, placeDayColumns, resizeDayColumns, setDayColumnHidden,
+  type DayColumnId, type DayColumnPlace, type DayColumnsPreference,
+} from "./dayColumns";
+import "./your-day-columns.css";
+
+/** Pointer travel under this many pixels is a click, not a drag. */
+const DRAG_SLOP_PX = 4;
+/** Arrow keys move an edge by this share of its two columns; with Shift, three times as far. */
+const KEY_STEP = 0.04;
+
+type ColumnCopy = { readonly columns: string; readonly flow: string; readonly reset: string };
+const COPY: Record<DisplayLanguage, ColumnCopy> = {
+  en: { columns: "Columns", flow: "Flow chart", reset: "Reset" },
+  ko: { columns: "칸", flow: "활동 흐름", reset: "기본값으로" },
+  es: { columns: "Columnas", flow: "Gráfico de flujo", reset: "Restablecer" },
+  ja: { columns: "列", flow: "アクティビティ推移", reset: "リセット" },
+  "pt-BR": { columns: "Colunas", flow: "Gráfico de fluxo", reset: "Redefinir" },
+  "zh-Hans": { columns: "列", flow: "流动图", reset: "重置" },
+  fr: { columns: "Colonnes", flow: "Graphique d’activité", reset: "Réinitialiser" },
+  de: { columns: "Spalten", flow: "Verlaufsdiagramm", reset: "Zurücksetzen" },
+};
+
+export const DAY_COLUMN_DEVICE: Readonly<Partial<Record<DayColumnId, PhoneTimeDevice>>> = { phone: "iphone", tablet: "ipad" };
+export const DEVICE_DAY_COLUMN: Readonly<Record<PhoneTimeDevice, DayColumnId>> = { iphone: "phone", ipad: "tablet" };
+
+function useColumnCopy() {
+  const { effectiveLanguage, t } = useLocalization();
+  const copy = COPY[effectiveLanguage];
+  const name = (id: DayColumnId) => {
+    const device = DAY_COLUMN_DEVICE[id];
+    return device ? PHONE_TIME_DEVICE_NAME[device] : id === "flow" ? copy.flow : t("dashboard.today.laneActivity");
+  };
+  return { copy, name };
+}
+
+export type DayColumnsState = {
+  readonly preference: DayColumnsPreference;
+  /** The columns this day can show, whether hidden or not. */
+  readonly available: readonly DayColumnId[];
+  readonly shown: readonly DayColumnId[];
+  readonly onChange: (next: DayColumnsPreference) => void;
+};
+
+/** Where each shown column sits, for your-day-columns.css; the chart's own rules read the flow column's. */
+export function dayColumnVariables(places: readonly DayColumnPlace[]): Record<`--${string}`, string> {
+  const variables: Record<`--${string}`, string> = {};
+  for (const { id, start, size } of places) {
+    variables[`--day-${id}-start`] = start.toFixed(5);
+    variables[`--day-${id}-size`] = size.toFixed(5);
+    variables[`--day-${id}-lead`] = start > 0 ? "var(--day-column-gap)" : "0px";
+  }
+  // The note at the current time stands in the activity column, or the widest one without it. The
+  // time marker it belongs to spans the flow chart, or every column without it.
+  const marker = places.find(({ id }) => id === "flow") ?? { start: 0, size: 1 };
+  const host = places.find(({ id }) => id === "activity") ?? places.reduce((widest, place) => (place.size > widest.size ? place : widest));
+  variables["--day-note-start"] = ((host.start - marker.start) / marker.size).toFixed(5);
+  variables["--day-note-size"] = (host.size / marker.size).toFixed(5);
+  return variables;
+}
+
+const columnStyle = (id: DayColumnId) => ({
+  "--column-start": `var(--day-${id}-start)`, "--column-size": `var(--day-${id}-size)`, "--column-lead": `var(--day-${id}-lead)`,
+}) as CSSProperties;
+
+function setDragCursor(cursor: string | null) {
+  if (cursor) document.documentElement.dataset.panelResizing = cursor;
+  else delete document.documentElement.dataset.panelResizing;
+}
+
+/** The columns' names in the band over the rows. Dragging a name, or an arrow key on it, moves its column. */
+export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange }: DayColumnsState & {
+  readonly onMovingChange: (id: DayColumnId | null) => void;
+}) {
+  const { name } = useColumnCopy();
+  const bandRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ readonly pointerId: number; readonly startX: number; moved: boolean } | null>(null);
+  const [moving, setMoving] = useState<DayColumnId | null>(null);
+  const places = placeDayColumns(preference, shown);
+  const movable = shown.length > 1;
+  const hold = (id: DayColumnId | null) => {
+    setMoving(id);
+    onMovingChange(id);
+    setDragCursor(id ? "grabbing" : null);
+  };
+  useEffect(() => () => { if (drag.current?.moved) setDragCursor(null); }, []);
+
+  const onPointerMove = (id: DayColumnId, event: PointerEvent<HTMLButtonElement>) => {
+    const current = drag.current;
+    const band = bandRef.current?.getBoundingClientRect();
+    if (!current || event.pointerId !== current.pointerId || !band?.width) return;
+    if (!current.moved) {
+      if (Math.abs(event.clientX - current.startX) < DRAG_SLOP_PX) return;
+      current.moved = true;
+      hold(id);
+    }
+    // The column takes its place once the pointer passes a neighbour's middle. The neighbour then
+    // moves away from the pointer, so the order never flickers between two.
+    const at = (event.clientX - band.left) / band.width;
+    onChange(moveDayColumn(preference, shown, id, places.filter((place) => place.id !== id && place.start + place.size / 2 < at).length));
+  };
+  const release = (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.pointerId !== drag.current?.pointerId) return;
+    const moved = drag.current.moved;
+    drag.current = null;
+    if (moved) hold(null);
+  };
+  const onKeyDown = (id: DayColumnId, event: KeyboardEvent<HTMLButtonElement>) => {
+    const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    onChange(moveDayColumn(preference, shown, id, shown.indexOf(id) + step));
+  };
+
+  return (
+    <div ref={bandRef} className="your-day-column-heads">
+      {/* In a fixed order, so a moved head keeps its focus and its pointer. */}
+      {[...shown].sort().map((id) => (
+        <button key={id} type="button" className="your-day-column-head" style={columnStyle(id)} data-column={id}
+          aria-label={name(id)} data-moving={moving === id || undefined} disabled={!movable}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            drag.current = { pointerId: event.pointerId, startX: event.clientX, moved: false };
+          }}
+          onPointerMove={(event) => onPointerMove(id, event)}
+          onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
+          onKeyDown={(event) => onKeyDown(id, event)}>
+          {id === "flow" ? null : <span className="your-day-column-head__name">{name(id)}</span>}
+          <svg className="your-day-column-head__grip" viewBox="0 0 10 6" aria-hidden="true">
+            {[1, 5, 9].flatMap((cx) => [1, 5].map((cy) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1" />))}
+          </svg>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Over the rows: the edges between columns, which set how the width is split, and the tint of a column being moved. */
+export function YourDayColumnEdges({ preference, shown, onChange, moving }: DayColumnsState & { readonly moving: DayColumnId | null }) {
+  const { name } = useColumnCopy();
+  const places = placeDayColumns(preference, shown);
+  return <>
+    {moving ? <span className="your-day-column-shade" style={columnStyle(moving)} aria-hidden="true" /> : null}
+    {places.slice(0, -1).map((place, index) => (
+      <ColumnEdge key={`${place.id}-${places[index + 1].id}`} label={`${name(place.id)} / ${name(places[index + 1].id)}`}
+        first={place} second={places[index + 1]} preference={preference} shown={shown} onChange={onChange} />
+    ))}
+  </>;
+}
+
+function ColumnEdge({ label, first, second, preference, shown, onChange }: {
+  readonly label: string;
+  readonly first: DayColumnPlace;
+  readonly second: DayColumnPlace;
+  readonly preference: DayColumnsPreference;
+  readonly shown: readonly DayColumnId[];
+  readonly onChange: (next: DayColumnsPreference) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ readonly pointerId: number; readonly offset: number; next: DayColumnsPreference | null } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => () => { if (drag.current) setDragCursor(null); }, []);
+
+  /** The two columns' box on screen and the least share of it each can take. */
+  const measure = () => {
+    const rows = ref.current?.offsetParent?.getBoundingClientRect();
+    if (!ref.current || !rows?.width) return null;
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const rail = Number.parseFloat(getComputedStyle(ref.current).getPropertyValue("--flow-axis-gutter")) * rem || 0;
+    const plot = rows.width - rail;
+    const width = (first.size + second.size) * plot;
+    return {
+      left: rows.left + rail + first.start * plot, width,
+      firstMin: DAY_COLUMN_MIN_REM[first.id] * rem / width, secondMin: DAY_COLUMN_MIN_REM[second.id] * rem / width,
+    };
+  };
+  const resize = (share: number, box: NonNullable<ReturnType<typeof measure>>) => resizeDayColumns(preference, [first.id, second.id], share, box);
+  const release = (event: PointerEvent<HTMLDivElement>) => {
+    const current = drag.current;
+    if (event.pointerId !== current?.pointerId) return;
+    drag.current = null;
+    setDragging(false);
+    setDragCursor(null);
+    if (current.next) onChange(current.next);
+  };
+
+  return (
+    <div ref={ref} role="separator" aria-orientation="vertical" aria-label={label} tabIndex={0}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(first.size / (first.size + second.size) * 100)}
+      className="your-day-column-edge" style={columnStyle(second.id)} data-dragging={dragging || undefined}
+      onPointerDown={(event) => {
+        const box = event.button === 0 ? measure() : null;
+        if (!box) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        drag.current = { pointerId: event.pointerId, offset: event.clientX - (box.left + first.size / (first.size + second.size) * box.width), next: null };
+        setDragging(true);
+        setDragCursor("col-resize");
+      }}
+      onPointerMove={(event) => {
+        const current = drag.current;
+        const box = event.pointerId === current?.pointerId ? measure() : null;
+        if (!current || !box) return;
+        const next = resize((event.clientX - current.offset - box.left) / box.width, box);
+        current.next = next;
+        // Painted without a React render until the pointer lets go.
+        const page = event.currentTarget.closest<HTMLElement>(".your-day-rows");
+        for (const [property, value] of Object.entries(dayColumnVariables(placeDayColumns(next, shown)))) page?.style.setProperty(property, value);
+      }}
+      onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
+      onDoubleClick={() => onChange({ ...preference, weight: { ...preference.weight, [first.id]: DEFAULT_DAY_COLUMNS.weight[first.id], [second.id]: DEFAULT_DAY_COLUMNS.weight[second.id] } })}
+      onKeyDown={(event) => {
+        const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+        const box = step === 0 ? null : measure();
+        if (!box) return;
+        event.preventDefault();
+        onChange(resize(first.size / (first.size + second.size) + step * KEY_STEP * (event.shiftKey ? 3 : 1), box));
+      }}>
+      <span className="your-day-column-edge__knob" aria-hidden="true" />
+    </div>
+  );
+}
+
+/** Which columns Your Day shows, beside the time zoom. */
+export function YourDayColumnsMenu({ preference, available, shown, onChange }: DayColumnsState) {
+  const { copy, name } = useColumnCopy();
+  const menuId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    menuRef.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+    const closeOutside = (event: globalThis.PointerEvent) => {
+      if (!(event.target instanceof Node && rootRef.current?.contains(event.target))) setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!open) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const rows = [...(menuRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])];
+    const at = rows.indexOf(document.activeElement as HTMLElement);
+    rows[(at + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus({ preventScroll: true });
+  };
+
+  return (
+    <div ref={rootRef} className="seg timeline-zoom your-day-columns-menu" onKeyDown={onKeyDown}
+      onBlur={(event) => { if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+      <button ref={triggerRef} type="button" className="your-day-columns-menu__trigger" aria-label={copy.columns} title={copy.columns}
+        aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 16 12" aria-hidden="true"><rect x="0.75" y="0.75" width="14.5" height="10.5" rx="2" /><path d="M7.5 1v10M11.5 1v10" /></svg>
+      </button>
+      <AnchoredPresence>{open ? (
+        <div ref={menuRef} id={menuId} role="menu" aria-label={copy.columns} className="settings-select-control__menu your-day-columns-menu__list">
+          {preference.order.filter((id) => available.includes(id)).map((id) => {
+            const checked = shown.includes(id);
+            return (
+              <button key={id} type="button" role="menuitemcheckbox" aria-checked={checked} className="settings-select-control__option"
+                // The timeline keeps at least one column.
+                disabled={checked && shown.length === 1}
+                onClick={() => onChange(setDayColumnHidden(preference, id, checked))}>
+                <svg className="your-day-columns-menu__check" viewBox="0 0 12 12" aria-hidden="true">{checked ? <path d="M2 6.4 4.8 9 10 3.2" /> : null}</svg>
+                <span>{name(id)}</span>
+              </button>
+            );
+          })}
+          <span role="separator" className="your-day-columns-menu__rule" />
+          <button type="button" role="menuitem" className="settings-select-control__option" disabled={isDefaultDayColumns(preference)}
+            onClick={() => { onChange(DEFAULT_DAY_COLUMNS); setOpen(false); triggerRef.current?.focus({ preventScroll: true }); }}>
+            <svg className="your-day-columns-menu__check" viewBox="0 0 12 12" aria-hidden="true" />
+            <span>{copy.reset}</span>
+          </button>
+        </div>
+      ) : null}</AnchoredPresence>
+    </div>
+  );
+}

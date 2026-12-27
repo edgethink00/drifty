@@ -1,5 +1,5 @@
 import type { ActivityCategory, FlowBlock } from "@drifty/domain";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { FlowChartLegend } from "./FlowChartLegend";
 import type { FlowLegendInteraction } from "./FlowChartLegend";
 import type { FlowColorMode } from "./FlowChartTypes";
@@ -23,6 +23,8 @@ type FlowChartHeaderProps = {
   /** Whether the chart shows hatched iPhone time, which the legend then names. */
   readonly hasPhoneTime?: boolean;
   readonly timeZoom?: TimelineZoomState;
+  /** The host's own control beside the zoom. */
+  readonly headControl?: ReactNode;
   /** The day is still loading: the switch and zoom stay live, the legend waits. */
   readonly loading?: boolean;
   /** The period's seconds per category, for the group chips' cards. */
@@ -47,6 +49,7 @@ export function FlowChartHeader({
   onEditCategories,
   hasPhoneTime = false,
   timeZoom,
+  headControl,
   loading = false,
   categorySeconds,
   legendHoverSuppressed = false,
@@ -64,7 +67,7 @@ export function FlowChartHeader({
   return (
     <div className="flow-chart-head">
       <div className="flow-chart-head__actions">
-        <ChartHeadControls timeZoom={timeZoom}>
+        <ChartHeadControls timeZoom={timeZoom} extra={headControl}>
           <div className="seg flow-color-mode-control" aria-label={t("dashboard.today.flowColorMode")}>
             {colorModeOptions.map((option) => (
               <button

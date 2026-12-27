@@ -111,24 +111,51 @@ function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
   );
 }
 
-describe("Your Day device columns", () => {
+describe("Your Day columns", () => {
   const day = { yourDayRows: true, dashboardReplay: null, selectedDay: "2026-10-03", currentMinuteOfDay: 13 * 60 + 5, hasTimelineData: true, totalSeconds: 60 } as const;
+  const heads = () => [...document.querySelectorAll<HTMLElement>(".your-day-column-head")]
+    .sort((a, b) => start(a.dataset.column!) - start(b.dataset.column!)).map((head) => head.getAttribute("aria-label"));
+  const rows = () => document.querySelector<HTMLElement>(".your-day-rows")!;
+  const start = (id: string) => Number(rows().style.getPropertyValue(`--day-${id}-start`));
+  const size = (id: string) => Number(rows().style.getPropertyValue(`--day-${id}-size`));
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 9, 3, 13, 5)); window.localStorage.clear(); });
 
-  it.each([undefined, { blocks: [], column: false }])("keeps the flow chart on a day without iPhone time", (phoneTime) => {
-    vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 9, 3, 13, 5));
+  it.each([undefined, { blocks: [], devices: [] }])("keeps the settled split on a day without device time", (phoneTime) => {
     renderDashboardWithNoData({ ...day, phoneTime });
-    expect(document.querySelector(".your-day-rows--devices")).toBeNull();
-    expect(document.querySelector(".your-day-device-heads")).toBeNull();
+    expect(heads()).toEqual(["Flow chart", "Activity"]);
+    expect([size("flow"), size("activity")]).toEqual([0.65, 0.35]);
+    expect(document.querySelector(".your-day-rows--no-flow")).toBeNull();
     expect(document.querySelector(".flow-chart-now-marker__label")?.textContent).toBe("1:05 PM");
   });
 
-  it.each([["en", "1:05"], ["ko", "13:05"], ["de", "13:05"]] as const)("names both devices and puts the time in the %s hour rail", (language, time) => {
-    vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 9, 3, 13, 5));
-    renderDashboardWithNoData({ ...day, language, phoneTime: { blocks: [], column: true } });
-    expect(document.querySelector(".your-day-rows--devices")).not.toBeNull();
-    expect([...document.querySelectorAll(".your-day-device-head")].map((head) => head.textContent)).toEqual(["Mac", "iPhone"]);
-    expect(document.querySelector(".flow-chart-now-marker__label")?.textContent).toBe(time);
+  it("gives each device that sent time its own column beside the flow chart", () => {
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone", "ipad"] } });
+    expect(heads()).toEqual(["Flow chart", "Activity", "iPhone", "iPad"]);
+    expect(size("flow") + size("activity") + size("phone") + size("tablet")).toBeCloseTo(1, 3);
   });
+
+  it("moves a column with the arrow keys and remembers the order", () => {
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const phone = screen.getByRole("button", { name: "iPhone" });
+    fireEvent.keyDown(phone, { key: "ArrowLeft" });
+    expect(heads()).toEqual(["Flow chart", "iPhone", "Activity"]);
+    cleanup();
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    expect(heads()).toEqual(["Flow chart", "iPhone", "Activity"]);
+  });
+
+  it.each([["en", "Columns", "Flow chart", "1:05"], ["ko", "칸", "활동 흐름", "13:05"], ["de", "Spalten", "Verlaufsdiagramm", "13:05"]] as const)(
+    "hides the flow chart from the %s menu and puts the time in the hour rail", (language, menu, flow, time) => {
+      renderDashboardWithNoData({ ...day, language });
+      fireEvent.click(screen.getByRole("button", { name: menu }));
+      fireEvent.click(screen.getByRole("menuitemcheckbox", { name: flow }));
+      expect(document.querySelector(".your-day-rows--no-flow")).not.toBeNull();
+      expect(document.querySelector(".flow-chart-now-marker__label")?.textContent).toBe(time);
+      // The last column stays.
+      expect(screen.getAllByRole("menuitemcheckbox")[1].hasAttribute("disabled")).toBe(true);
+      fireEvent.click(screen.getByRole("menuitem"));
+      expect(document.querySelector(".your-day-rows--no-flow")).toBeNull();
+    });
 });
 
 describe("DashboardPage date navigator", () => {

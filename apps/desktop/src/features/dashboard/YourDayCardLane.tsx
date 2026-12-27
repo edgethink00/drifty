@@ -18,6 +18,8 @@ import { buildYourDayLaneEvents } from "./yourDayLaneEvents";
 import type { WeekCalendarEvent } from "./weekCalendar";
 import { WeekCalendarIdentityIcon } from "./WeekDashboard";
 import { LaneNotes, type LaneNotesProps, type LaneInteract, type LaneItem, type LaneRange } from "./yourDayLaneNotes";
+import type { DayColumnId } from "./dayColumns";
+import { DAY_COLUMN_DEVICE } from "./YourDayColumns";
 import { YourDayPhoneColumn } from "./YourDayPhoneColumn";
 import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import type { FlowBlockHoverGroup } from "../flow-chart/flowHoverGroups";
@@ -53,8 +55,10 @@ type YourDayCardLaneProps = YourDayLaneSource & {
   readonly appIcons: AppIconMap;
   readonly highlightedGroup?: FlowBlockHoverGroup | null;
   readonly legendHover?: FlowLegendInteraction | null;
-  /** The iPhone's time in a column of its own beside the cards; without it there is no such column. */
-  readonly phoneBlocks?: readonly PhoneTimeBlock[];
+  /** The iPhone's and iPad's time, each in a column of its own. */
+  readonly deviceBlocks?: readonly PhoneTimeBlock[];
+  /** The columns the person keeps on screen (dayColumns.ts). */
+  readonly columns?: readonly DayColumnId[];
   /** Opens the activity card for the cell at this minute of day, when the chart has one. */
   readonly onOpenMinute: (minuteOfDay: number, target: HTMLElement) => void;
 };
@@ -63,6 +67,8 @@ type YourDayCardLaneProps = YourDayLaneSource & {
 const CELL_MINUTES = 4;
 const DAY_MINUTES = 24 * 60;
 
+const ACTIVITY_ONLY: readonly DayColumnId[] = ["activity"];
+const NO_BLOCKS: readonly PhoneTimeBlock[] = [];
 const rangesKey = (ranges: readonly LaneRange[]) => ranges.map((range) => range.start + "-" + range.end).join(",");
 
 /** "9:30 AM–11:00 AM" as "9:30–11:00 AM", "오전 9:30–오전 11:00" as "오전 9:30–11:00": a word both ends share is written once. */
@@ -165,7 +171,7 @@ function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes,
   }, [activityLabels, colorMode, day, effectiveLanguage, events, productivityLevels, projectBySegmentId, projectLegend, startOfDayMinutes, t]);
 }
 
-export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, legendHover = null, phoneBlocks, ...source }: YourDayCardLaneProps) {
+export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, legendHover = null, deviceBlocks = NO_BLOCKS, columns = ACTIVITY_ONLY, ...source }: YourDayCardLaneProps) {
   const { effectiveLanguage, t } = useLocalization();
   const inspection = useActivityInspection();
   const items = useLaneItems(source);
@@ -273,12 +279,15 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
         return <span aria-hidden="true" className="flow-hover-group-highlight" key={segment.hourIndex + ":" + segment.rowIndex} style={style} />;
       })}
       <div ref={laneRef} className="your-day-lane your-day-lane--notes">
-        <LaneNotes {...notes} />
-        {phoneBlocks ? (
-          <YourDayPhoneColumn blocks={phoneBlocks} day={day} startOfDayMinutes={startOfDayMinutes} height={laneHeight}
-            onPin={inspection.dismissSelection} />
-        ) : null}
+        {columns.includes("activity") ? <LaneNotes {...notes} /> : null}
       </div>
+      {columns.map((column) => {
+        const device = DAY_COLUMN_DEVICE[column];
+        return device ? (
+          <YourDayPhoneColumn key={column} column={column} blocks={deviceBlocks.filter((block) => block.device === device)}
+            day={day} startOfDayMinutes={startOfDayMinutes} height={laneHeight} onPin={inspection.dismissSelection} />
+        ) : null;
+      })}
     </>
   );
 }

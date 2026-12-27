@@ -29,6 +29,7 @@ describe("iPhone time on the Mac", () => {
       "App.tsx",
       "features/dashboard/DashboardPage.tsx",
       "features/dashboard/YourDayCardLane.tsx",
+      "features/dashboard/YourDayColumns.tsx",
       "features/dashboard/YourDayPhoneColumn.tsx",
       "features/device-sync/deviceSyncApi.ts",
       "features/flow-chart/FlowChartGrid.tsx",

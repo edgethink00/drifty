@@ -4,16 +4,16 @@ import { logicalDayStartMs } from "@drifty/domain";
 import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
 import { moveFlowHoverCardToPointer } from "../flow-chart/FlowChartHoverCards";
 import { useLocalization } from "../localization/LocalizationContext";
-import { isWindowsHost } from "../onboarding/cliInstall";
-import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
+import { PHONE_TIME_DEVICE_NAME, type PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import { PhoneFlowHoverCard, type PhoneFlowHoverState } from "../phone-time/PhoneFlowHoverCard";
 import { phoneTimeDurationLabel, phoneTimeRangeLabel } from "../phone-time/phoneTimeFormat";
+import type { DayColumnId } from "./dayColumns";
 import { DAY_MINUTES, LANE_ONE_LINE_PX } from "./yourDayLaneNotes";
 
 /*
- * Your Day's device columns (owner decisions 2026-12-07): the computer's cards and the iPhone's
- * time side by side, each at its own time, in place of the flow chart on a day the iPhone sent
- * time for. The iPhone's blocks are display only, as in the chart: approximate, never an activity.
+ * An iPhone's or iPad's own column in Your Day, beside the flow chart and the activity cards on a
+ * day it sent time for. Its blocks stand at their own times and are display only: approximate,
+ * never an activity.
  */
 
 /** The least a block is drawn at, so a five-minute one can still be pointed at. */
@@ -40,20 +40,22 @@ export function phoneBlockPlaces(blocks: readonly PhoneTimeBlock[], day: string,
 
 type PhoneCardState = PhoneFlowHoverState & { readonly pinned: boolean };
 
-export function YourDayPhoneColumn({ blocks, day, startOfDayMinutes, height, onPin }: {
+export function YourDayPhoneColumn({ column, blocks, day, startOfDayMinutes, height, onPin }: {
+  readonly column: DayColumnId;
   readonly blocks: readonly PhoneTimeBlock[];
   readonly day: string;
   readonly startOfDayMinutes: number;
   /** The lane's height in pixels (0 before it is measured). */
   readonly height: number;
-  /** Keeping an iPhone card open closes the open activity, so one thing is selected at a time. */
+  /** Keeping a device card open closes the open activity, so one thing is selected at a time. */
   readonly onPin: () => void;
 }) {
   const { effectiveLanguage, t } = useLocalization();
   const places = useMemo(() => phoneBlockPlaces(blocks, day, startOfDayMinutes, height), [blocks, day, startOfDayMinutes, height]);
-  // The chart's iPhone card while pointing or focused, kept open by a click.
+  // The device card while pointing or focused, kept open by a click.
   const [card, setCard] = useState<PhoneCardState | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const laneRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (card) moveFlowHoverCardToPointer(cardRef.current, card.x, card.y);
   }, [card]);
@@ -62,7 +64,7 @@ export function YourDayPhoneColumn({ blocks, day, startOfDayMinutes, height, onP
     if (!shown) return undefined;
     const close = () => setCard(null);
     const closeOutside = (event: PointerEvent) => {
-      if (!(event.target instanceof Element && event.target.closest(".your-day-phone-block"))) close();
+      if (!(event.target instanceof Element && laneRef.current?.contains(event.target) && event.target.closest(".your-day-phone-block"))) close();
     };
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
     window.addEventListener("pointerdown", closeOutside);
@@ -82,13 +84,14 @@ export function YourDayPhoneColumn({ blocks, day, startOfDayMinutes, height, onP
     return { x: rect.left, y: rect.top };
   };
 
-  return <>
+  return <div ref={laneRef} className="your-day-lane your-day-lane--device" data-column={column}>
     {places.map(({ block, top, height: blockHeight }) => {
       const selected = Boolean(card?.pinned && card.block === block);
       return (
         <button key={block.startedAt} type="button" className="your-day-phone-block" style={{ top, height: blockHeight }}
           aria-pressed={selected}
           aria-label={t("dashboard.today.phoneTimeCell", {
+            device: PHONE_TIME_DEVICE_NAME[block.device],
             label: block.label.trim() || t("dashboard.today.phoneTimeDefaultGroup"),
             range: phoneTimeRangeLabel(block, effectiveLanguage),
             duration: phoneTimeDurationLabel(block, effectiveLanguage),
@@ -116,22 +119,5 @@ export function YourDayPhoneColumn({ blocks, day, startOfDayMinutes, height, onP
       );
     })}
     {card ? createPortal(<PhoneFlowHoverCard hover={card} cardRef={cardRef} />, document.body) : null}
-  </>;
-}
-
-/** Names the two columns in the band over the timeline. */
-export function YourDayDeviceHeads() {
-  const { t } = useLocalization();
-  return (
-    <span className="your-day-device-heads">
-      <span className="your-day-device-head">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.2" /><path d="M1 13h14" /></svg>
-        <span>{isWindowsHost() ? "PC" : "Mac"}</span>
-      </span>
-      <span className="your-day-device-head">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6" /><path d="M7 12.4h2" /></svg>
-        <span>{t("dashboard.today.phoneTime")}</span>
-      </span>
-    </span>
-  );
+  </div>;
 }
