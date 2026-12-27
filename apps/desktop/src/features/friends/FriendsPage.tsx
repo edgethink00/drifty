@@ -17,6 +17,7 @@ import { FriendsLayoutBody, RequestStrip } from "./FriendsLayouts";
 import { Avatar, formatSignedDuration, gapText, newsDetail, newsTitle, newsWhen, pendingRowLabel, ReactionControl, ReactionTotals, RowMenu, StandardLine } from "./FriendsShared";
 import { FriendsLong, FriendsMoments, FriendsThings, FriendsTower, isThingLook } from "./FriendsScene";
 import { FriendsClean, isCleanLook } from "./FriendsSceneClean";
+import { FriendsDry, isDryLook } from "./FriendsSceneDry";
 import { FriendsFields, isFieldLook } from "./FriendsSceneFields";
 import type { FriendsAddFlow, FriendsLayout } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
@@ -141,6 +142,7 @@ export function FriendsPage(props: FriendsPageProps) {
   const thingLook = isThingLook(layout) ? layout : null;
   const cleanLook = isCleanLook(layout) ? layout : null;
   const fieldLook = isFieldLook(layout) ? layout : null;
+  const dryLook = isDryLook(layout) ? layout : null;
   const Scene = towerLook ? FriendsTower : layout === "long" ? FriendsLong : layout === "moments" ? FriendsMoments : null;
   const hasFriends = friendIds.length > 0;
   const incoming = controller.requests.filter((request) => request.direction === "incoming");
@@ -271,6 +273,7 @@ export function FriendsPage(props: FriendsPageProps) {
 
       {ready && selfStanding && thingLook ? <FriendsThings look={thingLook} {...sceneProps} /> : null}
       {ready && selfStanding && cleanLook ? <FriendsClean look={cleanLook} {...sceneProps} /> : null}
+      {ready && selfStanding && dryLook ? <FriendsDry look={dryLook} {...sceneProps} /> : null}
       {ready && selfStanding && fieldLook ? <FriendsFields look={fieldLook} {...sceneProps} /> : null}
       {ready && selfStanding && Scene ? <Scene {...(towerLook ? { look: towerLook } : null)} {...sceneProps} /> : null}
 

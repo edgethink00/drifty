@@ -419,5 +419,33 @@ describe("FriendsPage", () => {
         cleanup();
       }
     });
+
+    it("dry looks: one place and one figure a person, for the chosen period only", () => {
+      for (const layout of ["panes", "cells", "names"] as const) {
+        renderPage({ layout, controller: controller({ friends: [friend("minji", "Minji", [3, 3, 3, 3, 0, 0, 0.5])] }) });
+        const people = () => [...document.querySelectorAll(".frd-rule")].map((row) => row.textContent);
+        expect(people(), layout).toEqual([expect.stringContaining("12h 30m"), expect.stringContaining("10h")]);
+        fireEvent.click(screen.getByRole("button", { name: "Today" }));
+        expect(people(), layout).toEqual([expect.stringContaining("30m"), expect.stringContaining("0m")]);
+        cleanup();
+      }
+    });
+
+    it("dry looks: no friends leaves you and the invite", () => {
+      for (const layout of ["panes", "cells", "names"] as const) {
+        renderPage({ layout, controller: controller({ friends: [] }) });
+        expect(document.querySelectorAll(".frd-rule"), layout).toHaveLength(1);
+        expect(document.querySelectorAll(".frd-invite button"), layout).toHaveLength(2);
+        cleanup();
+      }
+    });
+
+    it("dry panes: opens on a friend, and a press shows that person instead", () => {
+      renderPage({ layout: "panes", controller: controller({ friends: [friend("minji", "Minji", [3, 3, 3, 3, 0, 0, 0.5]), friend("jun", "Jun", [1, 0, 0, 0, 0, 0, 0])] }) });
+      const shown = () => document.querySelector(".frd-who b")?.textContent;
+      expect(shown()).toBe("Minji");
+      fireEvent.click(screen.getByRole("button", { name: /Jun/u }));
+      expect(shown()).toBe("Jun");
+    });
   });
 });
