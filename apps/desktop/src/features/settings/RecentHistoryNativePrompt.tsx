@@ -40,9 +40,10 @@ export function RecentHistoryNativePrompt({ id, ...props }: RecentHistoryDeleteP
       if (scope === "unavailable") return void await refuseHere();
 
       const hour = Date.parse(period.end) - Date.parse(period.start) === 60 * 60_000;
+      // The macOS alert is narrow and would split the Korean verb across lines.
       const effect = copy(
         "Activity from {{period}} will be permanently deleted.",
-        "{{period}}의 기록이 영구 삭제됩니다.",
+        "{{period}}의 기록이\n영구 삭제됩니다.",
         "La actividad de {{period}} se eliminará de forma permanente.",
       ).replace("{{period}}", formatRecentHistoryPeriod(period, language));
       const elsewhere = copy(

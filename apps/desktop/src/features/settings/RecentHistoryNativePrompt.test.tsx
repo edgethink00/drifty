@@ -23,7 +23,7 @@ describe("recent history system alert", () => {
     const model = props();
     render(<LocalizationTestProvider language="ko"><RecentHistoryNativePrompt {...model} /></LocalizationTestProvider>);
     await waitFor(() => expect(model.onClose).toHaveBeenCalledTimes(1));
-    expect(alerts()).toEqual([{ id: "selection", title: "최근 10분 기록을 삭제할까요?", body: `${formatRecentHistoryPeriod(model.window, "ko")}의 기록이 영구 삭제됩니다.`,
+    expect(alerts()).toEqual([{ id: "selection", title: "최근 10분 기록을 삭제할까요?", body: `${formatRecentHistoryPeriod(model.window, "ko")}의 기록이\n영구 삭제됩니다.`,
       confirm: "삭제", dismiss: "취소", destructive: true }]);
     expect(model.onConfirm).not.toHaveBeenCalled();
   });
