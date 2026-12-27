@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -92,7 +93,11 @@ class DaemonMaintenanceTests(unittest.TestCase):
             ingest.ingest_agent_sessions(self.db)
         before = self.db.connect().execute('SELECT active_seconds FROM agent_session_events').fetchone()[0]
         checkpoint = ingest._read_session_watermark(self.db, 'codex')
-        self.write_log(seconds=120)
+        path = self.write_log(seconds=120)
+        # Linux stamps files a few milliseconds apart at best, so this same-size
+        # rewrite can look like the file that was already read.
+        later = path.stat().st_mtime_ns + 1_000_000_000
+        os.utime(path, ns=(later, later))
         entered, release = threading.Event(), threading.Event()
         def parse(path):
             turns = parse_codex_session(path)

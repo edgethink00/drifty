@@ -12,9 +12,11 @@ import { useEffect, useSyncExternalStore } from "react";
 export const ZOOM_LEVELS = [1, 1.1, 1.2, 1.3] as const;
 
 export const UI_ZOOM_STORAGE_KEY = "drifty.uiZoom.v1";
-const BASE_MIN_WIDTH = 960;
+/** Keeps the calendar's title and legend rows on one line each. */
+const BASE_MIN_WIDTH = 1080;
 const BASE_MIN_HEIGHT = 680;
-/** The shortest page a zoomed window may leave; the sidebar scrolls below 680. */
+/** The smallest page a zoomed window may leave; the sidebar scrolls below 680. */
+const FIT_MIN_WIDTH = 960;
 const FIT_MIN_HEIGHT = 600;
 const listeners = new Set<() => void>();
 let current: number | null = null;
@@ -60,7 +62,7 @@ export function normalizeZoom(value: unknown): number {
 
 /** How far a screen of this size (CSS px at 100%) lets the page grow. */
 export function zoomLimitForArea(width: number, height: number): number {
-  return Math.max(1, Math.min(width / BASE_MIN_WIDTH, height / FIT_MIN_HEIGHT));
+  return Math.max(1, Math.min(width / FIT_MIN_WIDTH, height / FIT_MIN_HEIGHT));
 }
 
 export function levelFits(level: number, limit: number | null): boolean {

@@ -23,3 +23,22 @@ export function formatRecentHistoryWindow(window: RecentHistoryWindow, locale: s
   // Don't let formatRange elide different UTC offsets from a repeated hour.
   return `${format.format(start)} – ${format.format(end)}`;
 }
+
+/** Short form for the system alert: minutes only, and dates only past midnight. */
+export function formatRecentHistoryPeriod(window: RecentHistoryWindow, locale: string, timeZone?: string): string {
+  const start = new Date(window.start);
+  const end = new Date(window.end);
+  const offset = new Intl.DateTimeFormat("en", { timeZone, timeZoneName: "longOffset" });
+  const zoneAt = (date: Date) => offset.formatToParts(date).find((part) => part.type === "timeZoneName")?.value;
+  const time = { hour: "numeric", minute: "2-digit", timeZone } as const;
+  // formatRange would hide which side of a repeated clock hour is meant.
+  if (zoneAt(start) !== zoneAt(end)) {
+    const format = new Intl.DateTimeFormat(locale, { ...time, timeZoneName: "shortOffset" });
+    return `${format.format(start)} – ${format.format(end)}`;
+  }
+  const day = new Intl.DateTimeFormat("en", { dateStyle: "short", timeZone });
+  const crossesMidnight = day.format(start) !== day.format(end);
+  const format = new Intl.DateTimeFormat(locale, { ...time, ...(crossesMidnight ? { month: "short", day: "numeric" } : {}) });
+  // The configured TypeScript library predates formatRange; supported WebViews have it.
+  return (format as Intl.DateTimeFormat & { formatRange(start: Date, end: Date): string }).formatRange(start, end);
+}
