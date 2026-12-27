@@ -70,6 +70,7 @@ export type LaneNotesProps = {
 };
 
 type CardStyle = CSSProperties & { "--event-tone": string; "--lane-content-offset"?: string };
+type NameStyle = CSSProperties & { "--lane-name-lines": number; "--lane-name-lines-over-length": number };
 
 const DAY_MINUTES = 24 * 60;
 
@@ -81,6 +82,12 @@ function shortCardClass(height: number) {
   if (height >= 26) return "";
   return " your-day-proportional-card--compact" + (height < LANE_ONE_LINE_PX ? " your-day-proportional-card--thin" : "");
 }
+
+/** Whole 16px name lines a card of this height holds inside its padding. */
+const nameLines = (height: number) => Math.max(1, Math.floor((height - 8) / 16));
+/** In a narrow lane a card of two lines or more keeps its last one for its length (your-day-notes.css). */
+const twoLineClass = (height: number) => (nameLines(height) >= 2 ? " your-day-anchored-card--two-line" : "");
+const nameStyle = (height: number): NameStyle => ({ "--lane-name-lines": nameLines(height), "--lane-name-lines-over-length": Math.max(1, nameLines(height) - 1) });
 
 const rangeOf = (item: LaneItem): LaneRange => ({ start: item.top, end: item.bottom });
 const drawnMinutes = (item: LaneItem) => item.drawnBottom - item.drawnTop;
@@ -245,7 +252,7 @@ export function LaneNotes({ items, interact, matchesLegend, duration, height, st
       const textHeight = cardHeight - contentOffset;
       const chip = item.pending ? naming : undefined;
       return <button key={item.event.id} type="button"
-        className={"your-day-entry your-day-anchored-card" + shortCardClass(textHeight)
+        className={"your-day-entry your-day-anchored-card" + shortCardClass(textHeight) + twoLineClass(textHeight)
           + (borrowing ? " your-day-anchored-card--borrowing" : "")
           + (contentOffset > 0 ? " your-day-anchored-card--offset" : "")}
         style={{ "--event-tone": item.tone, top, height: cardHeight, ...(contentOffset > 0 ? { "--lane-content-offset": contentOffset + "px" } : {}) } as CardStyle}
@@ -262,7 +269,7 @@ export function LaneNotes({ items, interact, matchesLegend, duration, height, st
         <span className="your-day-notes__line">
           {icon(item, "your-day-icon")}
           <span className={nameClass(item)}
-            style={{ WebkitLineClamp: Math.max(1, Math.floor((textHeight - 8) / 16)) }}>
+            style={nameStyle(textHeight)}>
             {item.title}
           </span>
           {item.more ? <span className="your-day-more">+{item.more}</span> : null}
@@ -273,7 +280,7 @@ export function LaneNotes({ items, interact, matchesLegend, duration, height, st
     })}
     {runs.map((run) => (
       <button key={"run:" + run.items[0]!.event.id} type="button"
-        className={"your-day-entry your-day-anchored-card your-day-run-card" + shortCardClass(run.height)}
+        className={"your-day-entry your-day-anchored-card your-day-run-card" + shortCardClass(run.height) + twoLineClass(run.height)}
         style={{ "--event-tone": run.lead.tone, top: run.top, height: run.height } as CardStyle}
         aria-label={run.items.map((item) => item.hoverTitle).join("\n")}
         data-event-id={run.lead.event.id}
@@ -285,7 +292,7 @@ export function LaneNotes({ items, interact, matchesLegend, duration, height, st
         <span className="your-day-notes__line">
           {icon(run.lead, "your-day-icon")}
           <span className={nameClass(run.lead)}
-            style={{ WebkitLineClamp: Math.max(1, Math.floor((run.height - 8) / 16)) }}>
+            style={nameStyle(run.height)}>
             {run.lead.title}
           </span>
           <span className="your-day-more">+{run.more}</span>

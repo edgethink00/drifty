@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTIVITY_TIMELINE_CARD_PROMPT_VERSION, storedActivityTimelineCards, type ActivitySegment, type ActivityTimelineWindowRecord } from "@drifty/domain";
@@ -156,6 +157,16 @@ describe("Your Day uses the Week task ranges", () => {
     const { container } = setup([["A long work name that needs several lines at this column width", "09:00", "10:00"], ["Quick check", "10:00", "11:00"]]);
     const cards = [...container.querySelectorAll<HTMLElement>(".your-day-anchored-card")];
     expect(cards.map(card => parseFloat(card.style.height))).toEqual([25, 25]);
+  });
+  it("gives a card of two lines or more its last one for the length in a narrow lane", () => {
+    const { container } = setup([["Review checkout", "09:00", "11:00"], ["Quick check", "11:00", "12:00"]], true, [["09:00", "12:00"]]);
+    const cards = [...container.querySelectorAll<HTMLElement>(".your-day-anchored-card")];
+    // 50px holds two 16px lines, 25px one.
+    expect(cards.map(card => card.classList.contains("your-day-anchored-card--two-line"))).toEqual([true, false]);
+    const name = cards[0].querySelector<HTMLElement>(".your-day-name")!;
+    expect(name.style.getPropertyValue("--lane-name-lines")).toBe("2");
+    expect(name.style.getPropertyValue("--lane-name-lines-over-length")).toBe("1");
+    expect(readFileSync("src/features/dashboard/your-day-notes.css", "utf8")).not.toMatch(/\.your-day-length\s*\{\s*display:\s*none/);
   });
   it("keeps a repeated name in separate ranges after a real break, as Week does", () => {
     const { container, week, onOpenMinute } = setup([["Release review", "09:00", "11:00"]], true, [["09:00", "09:23"], ["09:39", "11:00"]]);

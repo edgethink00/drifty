@@ -38,16 +38,16 @@ describe("PhoneAppSettingsBlock", () => {
     const block = container.querySelector(`[data-setting-id="${PHONE_APP_SETTING_ID}"]`)!;
     expect(block.querySelector("h3")?.textContent).toBe("휴대폰");
     const [iphoneRow, androidRow] = Array.from(block.querySelectorAll(".settings-row"));
-    expect(iphoneRow.querySelector(".lbl")?.textContent).toBe("iPhone용 Drifty");
+    expect(iphoneRow.querySelector(".lbl")?.textContent).toBe("iPhone용 drifty");
     expect(iphoneRow.querySelector(".desc")?.textContent).toBe("App Store에서 무료");
-    const code = screen.getByRole("img", { name: "App Store의 Drifty로 가는 QR 코드" });
+    const code = screen.getByRole("img", { name: "App Store의 drifty로 가는 QR 코드" });
     expect(code.getAttribute("width")).toBe("90");
     // The iPhone row keeps the minimum: no app icon, steps, feature list or close button.
     expect(block.querySelectorAll("img")).toHaveLength(1);
     expect(block.querySelector("ol, ul")).toBeNull();
     expect(iphoneRow.querySelector("button")).toBeNull();
     // Android has no app yet: its row points to the waitlist instead of a code.
-    expect(androidRow.querySelector(".lbl")?.textContent).toBe("Android용 Drifty");
+    expect(androidRow.querySelector(".lbl")?.textContent).toBe("Android용 drifty");
     expect(androidRow.querySelector("button")?.textContent).toBe("대기자 명단 등록");
   });
 

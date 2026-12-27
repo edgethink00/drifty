@@ -74,7 +74,7 @@ describe("Memory page start", () => {
     expect(await screen.findByRole("heading", { name: "Keep what you saw while working, organized for you" })).toBeTruthy();
     // The start screen names no destination and offers no choices.
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByText(/Claude|Anthropic|Drifty Cloud/)).toBeNull();
+    expect(screen.queryByText(/Claude|Anthropic|drifty Cloud/)).toBeNull();
     expect((screen.getByRole("tab", { name: "Graph" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Start automatic memory" }));
     await waitFor(() => expect(calls(invoke, "memory_configure")).toHaveLength(1));
@@ -101,7 +101,7 @@ describe("Memory page start", () => {
     const allow = await screen.findByRole("button", { name: "Allow" });
     expect(order.filter((command) => command.endsWith("_install"))).toEqual(["memory_runtime_install", "memory_models_install"]);
     expect(steps()).toEqual(["done:Download the memory engine", "done:Download the search model", "wait:Allow screen recording"]);
-    expect(screen.getByText("Drifty reopens once after you allow it.")).toBeTruthy();
+    expect(screen.getByText("drifty reopens once after you allow it.")).toBeTruthy();
     expect(calls(invoke, "screen_context_request_permission")).toHaveLength(0);
     expect(calls(invoke, "memory_configure")).toHaveLength(0);
     // The steps are remembered for the reopened app.

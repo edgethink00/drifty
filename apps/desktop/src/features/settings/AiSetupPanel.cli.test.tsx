@@ -49,7 +49,7 @@ describe("AiSetupPanel CLI connections inside their providers", () => {
 
   it("lists each provider once, with Anthropic and OpenAI right after Drifty", () => {
     renderPanel();
-    expect(menuOptions(/^AI provider$/i)).toEqual(["Drifty", "Anthropic", "OpenAI", "OpenRouter", "Custom endpoint"]);
+    expect(menuOptions(/^AI provider$/i)).toEqual(["drifty", "Anthropic", "OpenAI", "OpenRouter", "Custom endpoint"]);
   });
 
   it("shows a Claude Code connection as Anthropic with only models in its model menu", () => {

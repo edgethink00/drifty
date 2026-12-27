@@ -16,7 +16,7 @@ describe("boot shell preview", () => {
     window.localStorage.clear();
     document.body.innerHTML = `
       <div id="boot-shell" hidden aria-hidden="true" data-boot-preview="false">
-        <span id="boot-status">Loading Drifty later…</span>
+        <span id="boot-status">Loading drifty later…</span>
         <span id="boot-status-visible" style="animation: old-animation">drifty still loading…</span>
       </div>
     `;
@@ -30,10 +30,10 @@ describe("boot shell preview", () => {
   });
 
   it.each([
-    { preferred: "en-US", label: "Loading Drifty", status: "Loading Drifty…" },
-    { preferred: "es-US", label: "Cargando Drifty", status: "Cargando Drifty…" },
-    { preferred: "ko-KR", label: "Drifty 불러오는 중", status: "Drifty 불러오는 중…" },
-    { preferred: "fr-ES", label: "Chargement de Drifty", status: "Chargement de Drifty…" },
+    { preferred: "en-US", label: "Loading drifty", status: "Loading drifty…" },
+    { preferred: "es-US", label: "Cargando drifty", status: "Cargando drifty…" },
+    { preferred: "ko-KR", label: "drifty 불러오는 중", status: "drifty 불러오는 중…" },
+    { preferred: "fr-ES", label: "Chargement de drifty", status: "Chargement de drifty…" },
   ])("uses the first device language on the boot shell for $preferred", ({ preferred, label, status }) => {
     const languagesSpy = vi.spyOn(window.navigator, "languages", "get").mockReturnValue([preferred]);
     try {
@@ -50,7 +50,7 @@ describe("boot shell preview", () => {
     try {
       window.localStorage.setItem(DISPLAY_LANGUAGE_STORAGE_KEY, "en");
       localizeBootShell();
-      expect(document.getElementById("boot-status")?.textContent).toBe("Loading Drifty…");
+      expect(document.getElementById("boot-status")?.textContent).toBe("Loading drifty…");
       expect(document.getElementById("boot-status-visible")?.textContent).toBe("drifty loading…");
     } finally {
       languagesSpy.mockRestore();
@@ -68,7 +68,7 @@ describe("boot shell preview", () => {
     expect(document.documentElement.dataset.bootActive).toBe("true");
     expect(BOOT_SHELL_PREVIEW_DURATION_MS).toBe(7_000);
     expect(BOOT_SHELL_PREVIEW_DURATION_SECONDS).toBe(7);
-    expect(document.getElementById("boot-status")?.textContent).toBe("Loading Drifty…");
+    expect(document.getElementById("boot-status")?.textContent).toBe("Loading drifty…");
     expect(document.getElementById("boot-status-visible")?.textContent).toBe("drifty loading…");
     expect(document.getElementById("boot-status-visible")?.style.animation).toBe("");
 

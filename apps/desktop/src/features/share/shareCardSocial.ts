@@ -4,7 +4,7 @@ export type ShareCardDestination = "linkedin" | "x";
 
 export const SHARE_CARD_IMAGE_PASTE_HINT = "Image copied — paste it here with ⌘V.";
 export const SHARE_CARD_IMAGE_PASTE_HINT_WINDOWS = "Image copied — paste it here with Ctrl+V.";
-export const SHARE_CARD_DEFAULT_CAPTION = "Here's a focus snapshot from Drifty.";
+export const SHARE_CARD_DEFAULT_CAPTION = "Here's a focus snapshot from drifty.";
 
 /** A deliberately simple social draft; the card itself carries the detail. */
 export function buildShareCardCaption(): string {

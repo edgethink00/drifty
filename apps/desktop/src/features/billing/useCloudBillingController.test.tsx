@@ -293,8 +293,8 @@ describe("useCloudBillingController", () => {
   it.each([
     ["en", "checkout_maintenance", "We're updating pricing. Please try again shortly."],
     ["ko", "checkout_maintenance", "가격 정보를 업데이트하고 있어요. 잠시 후 다시 시도해 주세요."],
-    ["en", "pricing_revision_mismatch", "Update Drifty to confirm the current price."],
-    ["ko", "pricing_revision_mismatch", "현재 가격을 확인하려면 Drifty를 업데이트해 주세요."],
+    ["en", "pricing_revision_mismatch", "Update drifty to confirm the current price."],
+    ["ko", "pricing_revision_mismatch", "현재 가격을 확인하려면 drifty를 업데이트해 주세요."],
     ["en", "checkout_in_progress", "Checkout is getting ready. Try again in a moment."],
     ["ko", "checkout_in_progress", "결제창을 준비하고 있어요. 잠시 뒤 다시 눌러 주세요."],
     ["en", "checkout_payment_pending", "Your last payment is still processing. Pro turns on when it finishes."],

@@ -15,7 +15,7 @@ const localDate = (year: number, month: number, day: number, hour = 12) => new D
 
 afterEach(() => window.localStorage.clear());
 
-describe("Drifty for iPhone sidebar card", () => {
+describe("drifty for iPhone sidebar card", () => {
   it("shows nothing during the pre-order, then the download until it retires; Settings keeps the release phase", () => {
     const at = (now: Date) => resolvePhoneAppCtaSlot({ dismissed: false, now, timeZone: "Asia/Seoul" });
 

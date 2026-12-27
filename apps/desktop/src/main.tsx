@@ -88,7 +88,7 @@ class BootstrapErrorBoundary extends React.Component<
     if (this.state.error) {
       return (
         <div className="bootstrap-error">
-          <h1>Drifty failed to render</h1>
+          <h1>drifty failed to render</h1>
           <pre>{this.state.error.message}</pre>
         </div>
       );
@@ -176,7 +176,7 @@ function BootstrapLoader() {
         const root = document.getElementById("root");
         if (!root) return;
         const message = error instanceof Error ? error.message : toSafeErrorMessage(error);
-        root.replaceChildren(createBootstrapErrorElement("Drifty startup error", message));
+        root.replaceChildren(createBootstrapErrorElement("drifty startup error", message));
       }
     };
 
@@ -297,9 +297,9 @@ function toSafeErrorMessage(error: unknown): string {
 
 function upsertLateBootstrapDiagnostic(message: string) {
   const existingDiagnostic = document.querySelector<HTMLElement>('body > .bootstrap-error[data-bootstrap-diagnostic="late-rejection"]');
-  const diagnostic = existingDiagnostic ?? createBootstrapErrorElement("Drifty background error", message);
+  const diagnostic = existingDiagnostic ?? createBootstrapErrorElement("drifty background error", message);
   diagnostic.dataset.bootstrapDiagnostic = "late-rejection";
-  setBootstrapErrorContent(diagnostic, "Drifty background error", message);
+  setBootstrapErrorContent(diagnostic, "drifty background error", message);
   if (!existingDiagnostic) document.body.append(diagnostic);
 }
 

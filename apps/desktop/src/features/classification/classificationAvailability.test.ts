@@ -31,7 +31,7 @@ describe("resolveClassificationAvailability", () => {
   it("shows a refill wait and its resume time without a connection error or upgrade prompt", () => {
     const availability = resolveClassificationAvailability(input({ cloudQuotaExceeded: true, cloudQuotaWindow: "minute", cloudQuotaPolicy: "refill", cloudQuotaRetryAtMs: 123456 }));
     expect(availability).toMatchObject({ allowAutomaticClassification: false, recoveryAction: null });
-    expect(applyClassificationAvailabilityToAiStatus({ tone: "ok", label: "Connected", providerLabel: "Drifty Cloud", memoryLabel: null, issueKind: null, activity: "classifying" }, availability)).toEqual({ tone: "neutral", label: "Classification waiting", providerLabel: "Drifty Cloud", memoryLabel: null, issueKind: null, retryAtMs: 123456 });
+    expect(applyClassificationAvailabilityToAiStatus({ tone: "ok", label: "Connected", providerLabel: "drifty Cloud", memoryLabel: null, issueKind: null, activity: "classifying" }, availability)).toEqual({ tone: "neutral", label: "Classification waiting", providerLabel: "drifty Cloud", memoryLabel: null, issueKind: null, retryAtMs: 123456 });
   });
   it("keeps configured local and BYOK-style routes independent from Cloud billing", () => {
     expect(resolveClassificationAvailability(input({
@@ -249,7 +249,7 @@ describe("applyClassificationAvailabilityToAiStatus", () => {
       : { billingEntitlementError: "Unavailable." }));
     expect(availability.allowAutomaticClassification).toBe(false);
     const status = applyClassificationAvailabilityToAiStatus({
-      tone: "error", label: "Rate limited", providerLabel: "Drifty Cloud", memoryLabel: null, issueKind: "rate_limited",
+      tone: "error", label: "Rate limited", providerLabel: "drifty Cloud", memoryLabel: null, issueKind: "rate_limited",
     }, availability);
     expect(status).toMatchObject({ label: pause === "quota" ? "Connected" : "Checking", issueKind: null });
   });

@@ -124,7 +124,7 @@ describe("FeedbackModal", () => {
     );
 
     expect(screen.getByRole("dialog", { name: "피드백 보내기" }).textContent).toContain(
-      "불편한 점, 빠진 기능, Drifty가 더 좋아질 방법을 알려주세요.",
+      "불편한 점, 빠진 기능, drifty가 더 좋아질 방법을 알려주세요.",
     );
     expect(screen.getByRole("button", { name: "보내기" })).toBeTruthy();
     expect(screen.getByText("이미지 첨부")).toBeTruthy();
