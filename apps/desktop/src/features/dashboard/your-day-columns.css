@@ -59,7 +59,7 @@
   --column-lead: var(--day-tablet-lead);
 }
 
-.your-day-rows.your-day-rows--columns :is(.your-day-lane, .your-day-column-shade, .your-day-column-landing, .your-day-column-head) {
+.your-day-rows.your-day-rows--columns :is(.your-day-lane, .your-day-column-shade, .your-day-column-head) {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -77,6 +77,7 @@
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
   opacity: 0;
   pointer-events: none;
+  transition: opacity 100ms ease-out;
 }
 
 .your-day-column-shade::before {
@@ -85,32 +86,6 @@
   inset: 0 calc(var(--column-trail) * -1) 0 -6px;
   border-radius: inherit;
   background: var(--day-column-tint);
-}
-
-/* Where the held column comes to rest, from its head down: its neighbours slide off this bed. */
-.your-day-column-landing {
-  --column-start: var(--day-landing-start, 0);
-  --column-size: var(--day-landing-size, 0);
-  --column-lead: var(--day-landing-lead, 0px);
-  z-index: -1;
-  pointer-events: none;
-}
-
-.your-day-column-landing::before {
-  content: "";
-  position: absolute;
-  inset: 0 calc(var(--day-landing-trail, 0px) * -1) 0 -6px;
-  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-  background: var(--day-column-tint);
-}
-
-.your-day-rows.your-day-rows--columns .your-day-column-heads .your-day-column-landing {
-  left: calc(100% * var(--column-start) + var(--column-lead));
-  width: calc(100% * var(--column-size) - var(--column-lead));
-}
-
-.your-day-column-heads .your-day-column-landing::before {
-  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
 }
 
 .your-day-rows--columns {
@@ -127,64 +102,87 @@
 
 /* ── A column in hand ───────────────────────────────────────────────────── */
 
-/* It passes over the others on a face of its own, outlined from its head to the end of the
-   day: that face covers them, and its content stands on the face. */
-:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving] {
-  --day-column-lifted: var(--surface);
-  --day-column-outline: color-mix(in srgb, var(--text) 18%, var(--surface));
+/* It passes over the others on a face of its own: that face covers them, and
+   its content stands on the face. */
+.your-day-rows--columns[data-column-moving] {
+  --day-column-lifted: color-mix(in srgb, var(--text) 5%, var(--surface));
 }
 
-:root:not([data-day-column-drag="step"]) .your-day-column-shade[data-moving] {
+:root[data-theme="dark"] .your-day-rows--columns[data-column-moving] {
+  --day-column-lifted: color-mix(in srgb, var(--text) 9%, var(--surface));
+}
+
+/* Let go, the face fades into the page on the way to its place. */
+.your-day-rows.your-day-rows--columns[data-column-dropping] {
+  --day-column-lifted: var(--surface);
+}
+
+.your-day-column-shade[data-moving] {
   z-index: 7;
 }
 
-:root:not([data-day-column-drag="step"]) .your-day-column-shade[data-moving]::before {
-  box-sizing: border-box;
-  border: 1px solid var(--day-column-outline);
-  border-top: 0;
+.your-day-column-shade[data-moving]::before {
   background: var(--day-column-lifted);
-  transition: border-color 160ms ease-out;
+  transition: background-color 200ms ease-out;
 }
 
-:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving="activity"] .your-day-lane:not(.your-day-lane--device),
-:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving="phone"] .your-day-lane--device[data-column="phone"],
-:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving="tablet"] .your-day-lane--device[data-column="tablet"],
-:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving="flow"] .flow-chart-row--hour {
+.your-day-rows--columns[data-column-moving="activity"] .your-day-lane:not(.your-day-lane--device),
+.your-day-rows--columns[data-column-moving="phone"] .your-day-lane--device[data-column="phone"],
+.your-day-rows--columns[data-column-moving="tablet"] .your-day-lane--device[data-column="tablet"],
+.your-day-rows--columns[data-column-moving="flow"] .flow-chart-row--hour {
   z-index: 8;
 }
 
-:root:not([data-day-column-drag="step"]) .your-day-rows--columns:is([data-column-moving="flow"], .your-day-rows--no-flow[data-column-moving]) .flow-chart-card--hours-down .flow-chart-now-marker {
+.your-day-rows--columns:is([data-column-moving="flow"], .your-day-rows--no-flow[data-column-moving]) .flow-chart-card--hours-down .flow-chart-now-marker {
   z-index: 9;
 }
 
-:root:not([data-day-column-drag="step"]) .your-day-rows--columns .your-day-column-head[data-moving] {
+.your-day-rows--columns .your-day-column-head[data-moving] {
   z-index: 2;
 }
 
-:root:not([data-day-column-drag="step"]) .your-day-rows--columns .your-day-column-head[data-moving]::before {
-  box-sizing: border-box;
-  border: 1px solid var(--day-column-outline);
-  border-bottom: 0;
+.your-day-rows--columns .your-day-column-head[data-moving]::before {
   background: var(--day-column-lifted);
-  transition: border-color 160ms ease-out;
-}
-
-/* Let go, it loses its outline and the bed on the way to its place. */
-:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-dropping] {
-  --day-column-outline: transparent;
-}
-
-.your-day-column-landing::before {
-  transition: opacity 160ms ease-out;
-}
-
-.your-day-rows--columns[data-column-dropping] .your-day-column-landing::before {
-  opacity: 0;
+  transition: background-color 200ms ease-out;
 }
 
 /* The flow chart's head is its minute scale. */
-:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving="flow"] .flow-chart-minutes__track {
+.your-day-rows--columns[data-column-moving="flow"] .flow-chart-minutes__track {
   z-index: 1;
+}
+
+/* Its shadow, drawn from the band over head and rows alike: the rows' own scroll area would
+   cut it off at the head. The box is empty, so only the shadow around it shows. */
+.your-day-rows.your-day-rows--columns .your-day-column-shadow {
+  position: absolute;
+  top: 0;
+  left: calc(100% * var(--column-start) + var(--column-lead) - 6px);
+  z-index: 3;
+  width: calc(100% * var(--column-size) - var(--column-lead) + 6px + var(--column-trail));
+  height: var(--day-held-height, 100%);
+  border-radius: var(--radius-xs) var(--radius-xs) var(--radius-sm) var(--radius-sm);
+  box-shadow: 0 1px 3px color-mix(in srgb, black 10%, transparent), 0 4px 18px color-mix(in srgb, black 11%, transparent);
+  pointer-events: none;
+  animation: your-day-column-lift 140ms ease-out;
+  transition: opacity 200ms ease-out;
+}
+
+:root[data-theme="dark"] .your-day-rows--columns .your-day-column-shadow {
+  box-shadow: 0 1px 4px color-mix(in srgb, black 45%, transparent), 0 4px 20px color-mix(in srgb, black 50%, transparent);
+}
+
+/* Rows that go on below the view take the shadow with them. */
+.your-day-rows--columns[data-column-runs-on] .your-day-column-shadow {
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  clip-path: inset(-32px -32px 0);
+}
+
+.your-day-rows--columns[data-column-dropping] .your-day-column-shadow {
+  opacity: 0;
+}
+
+@keyframes your-day-column-lift {
+  from { opacity: 0; }
 }
 
 /* ── Device time ────────────────────────────────────────────────────────── */
@@ -341,10 +339,17 @@
   inset: 0 calc(var(--column-trail) * -1) 0 -6px;
   z-index: -1;
   border-radius: var(--radius-xs);
+  transition: background-color 100ms ease-out;
 }
 
-.your-day-column-head:enabled:is(:hover, :focus-visible, [data-moving])::before {
+.your-day-column-head:enabled:not([data-moving]):is(:hover, :focus-visible)::before {
   background: var(--day-column-tint);
+}
+
+/* The held face has faded out by the time it lands, so nothing is left to fade. */
+.your-day-rows[data-column-dropped] .your-day-column-shade,
+.your-day-rows[data-column-dropped] .your-day-column-head::before {
+  transition: none;
 }
 
 /* After a drop the head under the resting pointer waits for the pointer to move. */
@@ -358,7 +363,7 @@
 
 /* Joined to the column's face below. */
 :root:not([data-day-column-hover="head"]) .your-day-column-head:enabled:is(:hover, :focus-visible)::before,
-:root:not([data-day-column-drag="step"]) .your-day-column-head[data-moving]::before {
+.your-day-column-head[data-moving]::before {
   bottom: -4px;
   border-radius: var(--radius-xs) var(--radius-xs) 0 0;
 }
@@ -416,8 +421,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.your-day-column-edge__knob, .your-day-column-head__grip),
-  :is(.your-day-column-shade, .your-day-column-head, .your-day-column-landing)::before { transition: none !important; }
+  :is(.your-day-column-edge__knob, .your-day-column-head__grip, .your-day-column-shadow) { transition: none; }
+  .your-day-column-shadow { animation: none; }
+  .your-day-column-shade,
+  :is(.your-day-column-shade, .your-day-column-head)::before { transition: none !important; }
 }
 
 /* ── The columns menu, in the time zoom's capsule and list ──────────────── */
