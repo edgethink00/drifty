@@ -619,3 +619,12 @@
 .your-day-rows.your-day-rows--no-flow .your-day-lane .your-day-anchored-card[data-flow-highlighted="true"]:not([data-lane-selected], :hover, :focus-visible) {
   background-color: color-mix(in srgb, var(--entry-tone) var(--entry-fill-amount), var(--surface));
 }
+
+/* The columns button joined a row that already filled the minimum window, and
+   pushed the legend under it. In the legend's compact band it takes only the
+   width it needs. */
+@container (max-width: 700px) {
+  .flow-chart-head__controls:has(.your-day-columns-menu) { gap: 4px; }
+  /* Outranks the shared capsule button in controls.css. */
+  .app-shell .content .flow-chart-head__controls .seg.your-day-columns-menu > .your-day-columns-menu__trigger { padding-inline: 4px; }
+}
