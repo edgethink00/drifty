@@ -288,7 +288,7 @@ describe("display language preference", () => {
       </LocalizationTestProvider>,
     );
 
-    expect(screen.queryByRole("switch", { name: "Automatically update Drifty" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Automatically update drifty" })).toBeNull();
     expect(screen.getByRole("button", { name: "Check for updates" })).toBeTruthy();
   });
 

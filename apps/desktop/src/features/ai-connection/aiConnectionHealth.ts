@@ -221,7 +221,7 @@ export function localAiProviderLabel(setup: LocalAiSetupState): string {
     case "codex_cli": return "Codex CLI";
     case "claude_cli": return "Claude Code";
     case "managed_local":
-      if (!isManagedLocalAiRoute(setup)) return "Drifty Cloud";
+      if (!isManagedLocalAiRoute(setup)) return "drifty Cloud";
       return managedLocalModelStatusLabel(setup);
     case "openrouter_byok":
       return `${openRouterModelStatusLabel(setup)} BYOK`;

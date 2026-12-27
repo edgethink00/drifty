@@ -8,7 +8,7 @@ export function AuthConfigurationGate() {
   return (
     <main className="auth-gate" aria-label={t("auth.gate.configurationAria")}>
       <div className="auth-card auth-card--blocking">
-        <div className="auth-card__brand">Drifty</div>
+        <div className="auth-card__brand">drifty</div>
         <h2>{t("auth.gate.configurationTitle")}</h2>
         <p>{t("auth.gate.configurationDetail")}</p>
       </div>
@@ -23,7 +23,7 @@ export function AuthRequiredGate({ onSignIn }: { onSignIn: () => void }) {
     <main className="auth-gate" aria-label={t("auth.gate.requiredAria")}>
       <div className="auth-card auth-card--blocking auth-card--required">
         <div className="auth-card__brand auth-card__brand--symbol">
-          <img className="auth-card__brand-logo" src={logoUrl} alt="Drifty" />
+          <img className="auth-card__brand-logo" src={logoUrl} alt="drifty" />
         </div>
         <h2>{t("auth.gate.requiredTitle")}</h2>
         <div className="auth-card__actions auth-card__actions--required">

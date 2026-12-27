@@ -388,7 +388,7 @@ function configureManagedAiMocks() {
     installedModels: [],
     baseUrl: null,
     model: null,
-    message: "Choose a local model and Drifty will download it inside the app.",
+    message: "Choose a local model and drifty will download it inside the app.",
     artifactDir: null,
     progress: null,
     errorKind: null,
@@ -940,7 +940,7 @@ describe("App onboarding", () => {
     expect(screen.queryByRole("button", { name: /drifty\.so에서 로그인/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "이메일로 계속" }));
 
-    const authDialog = (await screen.findByRole("heading", { name: "Drifty에 로그인", level: 2 })).closest("section") as HTMLElement;
+    const authDialog = (await screen.findByRole("heading", { name: "drifty에 로그인", level: 2 })).closest("section") as HTMLElement;
     expect(within(authDialog).getByLabelText("이메일")).toBeTruthy();
     expect(within(authDialog).getByLabelText("비밀번호")).toBeTruthy();
     expect(within(authDialog).getByRole("button", { name: "로그인" })).toBeTruthy();
@@ -1724,7 +1724,7 @@ describe("App onboarding", () => {
 
       await advanceToReadyStep({ activity: "Coding" });
       const readyDialog = await screen.findByRole("dialog", { name: /you're ready to go/i });
-      const choice = await within(readyDialog).findByRole("checkbox", { name: "Star Drifty on GitHub as @octocat" });
+      const choice = await within(readyDialog).findByRole("checkbox", { name: "Star drifty on GitHub as @octocat" });
       expect((choice as HTMLInputElement).checked).toBe(true);
       fireEvent.click(within(readyDialog).getByRole("button", { name: FINAL_ONBOARDING_ACTION }));
 
@@ -2270,7 +2270,7 @@ describe("App onboarding", () => {
       installedModels: [],
       baseUrl: null,
       model: null,
-      message: "Choose a local model and Drifty will download it inside the app.",
+      message: "Choose a local model and drifty will download it inside the app.",
       artifactDir: null,
       progress: null,
       errorKind: null,
@@ -2409,7 +2409,7 @@ describe("App onboarding", () => {
       installedModels: [],
       baseUrl: null,
       model: null,
-      message: "Choose a local model and Drifty will download it inside the app.",
+      message: "Choose a local model and drifty will download it inside the app.",
       artifactDir: null,
       progress: null,
       errorKind: null,
@@ -2484,7 +2484,7 @@ describe("App onboarding", () => {
     setTauriRuntime();
     let managedStatus: ManagedLocalAiStatus = {
       state: "not_installed", selectedModelId: null, installedModels: [], baseUrl: null, model: null,
-      message: "Choose a local model and Drifty will download it inside the app.",
+      message: "Choose a local model and drifty will download it inside the app.",
       artifactDir: null, progress: null, errorKind: null, memoryUsageBytes: null,
     };
     invokeMock.mockImplementation((command: string, args?: unknown) => {
@@ -2545,7 +2545,7 @@ describe("App onboarding", () => {
       installedModels: [],
       baseUrl: null,
       model: null,
-      message: "Choose a local model and Drifty will download it inside the app.",
+      message: "Choose a local model and drifty will download it inside the app.",
       artifactDir: null,
       progress: null,
       errorKind: null,

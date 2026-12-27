@@ -54,7 +54,7 @@ describe("OnboardingModal ready step when Drifty Cloud can't be used", () => {
   it("offers the other ways to classify instead of a ready check over an unavailable notice", () => {
     renderReady({ entitlement: expired });
 
-    expect(screen.getByRole("heading", { name: "Drifty Cloud isn't available" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "drifty Cloud isn't available" })).toBeTruthy();
     expect(document.querySelector(".dc-onb-ready-seal")).toBeNull();
     expect(screen.queryByText("unavailable")).toBeNull();
     const local = screen.getByRole("radio", { name: /Local AI/ });
@@ -78,7 +78,7 @@ describe("OnboardingModal ready step when Drifty Cloud can't be used", () => {
   it("says the check failed and lets the person check again", () => {
     const refresh = renderReady({ entitlement: null, error: "network" });
 
-    expect(screen.getByRole("heading", { name: "Couldn't check Drifty Cloud" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Couldn't check drifty Cloud" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
@@ -88,7 +88,7 @@ describe("OnboardingModal ready step when Drifty Cloud can't be used", () => {
 
     expect(screen.getByRole("heading", { name: "You're ready to go" })).toBeTruthy();
     expect(document.querySelector(".dc-onb-inline-status")).toBeNull();
-    expect(document.querySelector(".dc-onb-ready-line")?.textContent).toContain("Drifty Cloud checking…");
+    expect(document.querySelector(".dc-onb-ready-line")?.textContent).toContain("drifty Cloud checking…");
     expect((screen.getByRole("button", { name: "Checking Cloud access…" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

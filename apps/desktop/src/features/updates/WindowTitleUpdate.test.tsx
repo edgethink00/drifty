@@ -42,7 +42,7 @@ describe("WindowTitleUpdate", () => {
     render(<WindowTitleUpdate collapsed={false} onInstall={vi.fn()} status="available" version="1.26.0" />);
 
     expect(slot().hasAttribute("data-icon-only")).toBe(false);
-    expect(screen.getByRole("button", { name: "Install Drifty 1.26.0 update" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Install drifty 1.26.0 update" })).toBeTruthy();
   });
 
   it("folds a word wider than the gap to the icon chip, keeping the version in its name", () => {
@@ -50,7 +50,7 @@ describe("WindowTitleUpdate", () => {
     render(<WindowTitleUpdate collapsed={false} onInstall={vi.fn()} status="available" version="1.26.0" />);
 
     expect(slot().hasAttribute("data-icon-only")).toBe(true);
-    expect(screen.getByRole("button", { name: "Install Drifty 1.26.0 update" }).getAttribute("title")).toBe("Install Drifty 1.26.0 update");
+    expect(screen.getByRole("button", { name: "Install drifty 1.26.0 update" }).getAttribute("title")).toBe("Install drifty 1.26.0 update");
   });
 
   it("is the icon chip on the collapsed rail whatever the word", () => {

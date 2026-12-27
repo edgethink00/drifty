@@ -277,10 +277,10 @@ function unavailableClient(): ChatClient {
     kind: "unavailable",
     getStatus: async () => UNAVAILABLE_STATUS,
     send: async () => {
-      throw new Error("Chat needs the Drifty app.");
+      throw new Error("Chat needs the drifty app.");
     },
     cancel: async () => undefined,
-    runTool: async () => ({ text: "Chat needs the Drifty app.", isError: true }),
+    runTool: async () => ({ text: "Chat needs the drifty app.", isError: true }),
   };
 }
 

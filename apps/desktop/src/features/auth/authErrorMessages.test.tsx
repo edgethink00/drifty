@@ -37,7 +37,7 @@ describe("classifyAuthError", () => {
     expect(classifyAuthError(Object.assign(new Error("slow down"), { status: 429 }))).toBe("rateLimited");
     expect(classifyAuthError(new TypeError("Failed to fetch"))).toBe("network");
     expect(classifyAuthError(Object.assign(new Error("x"), { name: "AuthRetryableFetchError" }))).toBe("network");
-    expect(classifyAuthError(new Error("Drifty is offline. Connect to the internet and try again."))).toBe("network");
+    expect(classifyAuthError(new Error("drifty is offline. Connect to the internet and try again."))).toBe("network");
     expect(classifyAuthError(new Error("Supabase is not configured"))).toBe("unavailable");
     expect(classifyAuthError(new Error("Google sign-in expired after 5 minutes. Try again."))).toBe("expired");
     expect(classifyAuthError(new Error("Database error saving new user"))).toBeNull();
