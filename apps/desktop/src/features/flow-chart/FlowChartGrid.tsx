@@ -21,7 +21,7 @@ import { FlowChartScrollArea, type FlowChartScrollScale } from "./FlowChartScrol
 
 type FlowProjectCellStyle = CSSProperties & Record<"--flow-project-color", string>;
 type FlowMinuteLabelStyle = CSSProperties & Record<"--flow-minute", number>;
-type FlowNowMarkerStyle = CSSProperties & Record<"--flow-now-offset", string>;
+type FlowNowMarkerStyle = CSSProperties & Record<"--flow-now-offset", string> & Record<"--flow-now-minute", number>;
 
 /** Hours across or time down, with configurable display rows. */
 export type FlowChartOrientation = "hoursAcross" | "hoursDown";
@@ -263,7 +263,7 @@ export const FlowChartGrid = memo(function FlowChartGrid({
     // The Week calendar's time marker, across the rows: a line at the current
     // minute, an arrow at its end and the time beside it.
     const nowMarker = currentLogicalMinute !== null ? (() => {
-      const style: FlowNowMarkerStyle = { "--flow-now-offset": `${(currentLogicalMinute / (HOURS.length * 60)) * 100}%` };
+      const style: FlowNowMarkerStyle = { "--flow-now-offset": `${(currentLogicalMinute / (HOURS.length * 60)) * 100}%`, "--flow-now-minute": currentLogicalMinute };
       const label = formatLocalizedCalendarMinuteLabel("", currentLogicalMinute, effectiveLanguage, boundaryMinutes);
       const now = rowAside?.now;
       const timeLabel = t("dashboard.week.currentTime", { time: label });

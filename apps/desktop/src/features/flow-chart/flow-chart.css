@@ -938,6 +938,12 @@ button.flow-cell:focus-visible {
   white-space: nowrap;
 }
 
+/* In the day's first minutes the scroll area would cut the label's upper half,
+   so only the label drops, by as much as it needs to clear the edge. */
+.flow-chart-card--hours-down .flow-chart-scroll-area .flow-chart-now-marker__label {
+  transform: translateY(max(0px, calc(50% + 1px - var(--flow-scroll-hour-height) * var(--flow-now-minute) / 60)));
+}
+
 /* The hover and pinned highlight lands on the swapped axes. */
 .flow-chart-card--hours-down .flow-hover-group-highlight {
   top: calc((100% / var(--flow-time-row-count, 24)) * var(--flow-hover-hour));
