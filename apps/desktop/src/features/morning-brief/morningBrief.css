@@ -926,6 +926,7 @@
 .sb[data-fit="fillRight"] .sb-pane--today > .sb-section {
   flex: 1 1 0;
   min-height: 0;
+  align-content: start;
   padding-bottom: var(--space-6);
   overflow-y: auto;
   /* With no scroll bar, the list's lower edge fades to say there is more below. */

@@ -256,6 +256,12 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
   const recordReads = useRef(new Set<string>());
   const checkedAt = useRef(0);
   const runningRef = useRef(false);
+  // Design review: the morning an introduction leads to, held back until it is turned on.
+  const [introDay, setIntroDay] = useState<BriefDay | null>(() => {
+    if (preview !== "intro") return null;
+    const day = logicalTodayIsoDate(startOfDayMinutes);
+    return previewBriefDay(day, shiftIsoDate(day, -1), language);
+  });
   const setError = useCallback((day: string, code: BriefErrorCode | null) => {
     setErrors((current) => {
       if (code) return { ...current, [day]: code };
@@ -290,11 +296,14 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
     return () => { live = false; };
   }, [briefDaysUrl, preview]);
   useEffect(() => {
-    const url = preview && preview !== "intro" && !briefDaysUrl ? briefDataUrl : null;
+    const url = preview && !briefDaysUrl ? briefDataUrl : null;
     if (!url) return;
     let live = true;
     void fetch(url).then((response) => response.json() as Promise<BriefDay>).then((loaded) => {
-      if (live) setState((current) => ({ ...current, days: [{ ...loaded, day: logicalTodayIsoDate(startOfDayMinutes), feedback: {}, seenAt: null }] }));
+      if (!live) return;
+      // A real morning is introduced on its own date, so its day reads as yesterday.
+      if (preview === "intro") { setReviewToday(loaded.day); setIntroDay({ ...loaded, feedback: {}, seenAt: null }); return; }
+      setState((current) => ({ ...current, days: [{ ...loaded, day: logicalTodayIsoDate(startOfDayMinutes), feedback: {}, seenAt: null }] }));
     }).catch(() => undefined);
     return () => { live = false; };
   }, [briefDataUrl, briefDaysUrl, preview, startOfDayMinutes]);
@@ -302,9 +311,9 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
   // A review's records come with its mornings' files, in the app's own shape.
   const reviewRecordsByDay = useMemo(() => {
     if (!preview) return {};
-    const entries = [...state.days, ...Object.values(reviewRecords).filter((entry) => !briefForDay(state, entry.day))];
+    const entries = [...state.days, ...(introDay && !briefForDay(state, introDay.day) ? [introDay] : []), ...Object.values(reviewRecords).filter((entry) => !briefForDay(state, entry.day))];
     return Object.fromEntries(entries.map((entry) => [entry.day, { record: reviewBriefRecord(entry), threads: entry.threadCount }]));
-  }, [preview, reviewRecords, state]);
+  }, [introDay, preview, reviewRecords, state]);
 
   const readRecord = useCallback((day: string) => {
     if (preview || !allowed || recordReads.current.has(day)) return;
@@ -485,6 +494,17 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
       // Turned on inside the open briefing: Drifty Cloud makes this morning now.
       setOpenedOn(today);
       setError(today, null);
+      if (introDay) {
+        // Review only: the three steps play, then the morning is there.
+        const record = reviewBriefRecord(introDay);
+        setRunningDay(introDay.day);
+        setProgress({ day: introDay.day, progress: { stage: "record" } });
+        if (record) {
+          window.setTimeout(() => setProgress({ day: introDay.day, progress: { stage: "threads", record } }), 900);
+          window.setTimeout(() => setProgress({ day: introDay.day, progress: { stage: "writing", record, threads: introDay.threadCount } }), 2_000);
+        }
+        window.setTimeout(() => { setRunningDay(null); setProgress(null); update((current) => withBriefDay(current, { ...introDay, generatedAt: new Date().toISOString() })); }, 4_200);
+      }
       capturePostHogEvent("morning_brief", { action: "intro_enabled", ...(provider ? { provider } : {}) });
     },
     introducing,

@@ -1,240 +1,217 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { shiftIsoDate } from "@drifty/domain";
-import driftyIcon from "../../assets/drifty-icon.png";
+import { useEffect, useState } from "react";
 import codexIcon from "../../assets/agent-tools/codex_light.svg";
 import claudeIcon from "../../assets/agent-tools/claude-ai-icon.svg";
-import texFuji from "../../assets/morning-brief/tex-fuji.svg";
-import texHarbor from "../../assets/morning-brief/tex-harbor.svg";
-import texIndigo from "../../assets/morning-brief/tex-indigo.svg";
-import texKelp from "../../assets/morning-brief/tex-kelp.svg";
-import texLantern from "../../assets/morning-brief/tex-lantern.svg";
-import texMoss from "../../assets/morning-brief/tex-moss.svg";
-import texPersimmon from "../../assets/morning-brief/tex-persimmon.svg";
-import texSage from "../../assets/morning-brief/tex-sage.svg";
-import texTottori from "../../assets/morning-brief/tex-tottori.svg";
+import driftyIcon from "../../assets/drifty-icon.png";
 import { DISPLAY_LANGUAGES } from "../localization/languageCatalog";
 import { useLocalization } from "../localization/LocalizationContext";
 import { GuidePhrases } from "../onboarding/guideLineBreaks";
 import { PROVIDER_NAMES } from "./MorningBriefParts";
-import { useBriefReviewValue } from "./briefReview";
-import type { BriefProvider } from "./briefTypes";
-import "./morningBriefIntro.css";
+import { Empty, GhostRibbon, NamedRibbon, StandupHeader, UseMark, categoryColor, useClock, usePlaceName, useSpan, useStandupCopy, type AppIconLookup } from "./MorningBriefStandup";
+import type { BriefProvider, BriefRecord, BriefStretch } from "./briefTypes";
+import type { MorningBriefController } from "./useMorningBrief";
 
 /**
- * The five pictures the owner is choosing from (?briefScene=, dev server). The app shows the first
- * one; once one is chosen the others go, with their styles and gradients.
+ * Where the introduction happens; the owner is choosing (?briefIntro=, dev server). All three draw
+ * the person's own yesterday from this computer's records, with nothing sent before the choice.
+ *   place   on the briefing's own page, whose right side it holds until the list is there
+ *   window  the whole window, with yesterday running across it into today
+ *   anchor  a small card under the Calendar's briefing button, the Calendar left as it is
  */
-const INTRO_SCENES = ["recall", "dusk", "ring", "notify", "stack"] as const;
-type IntroScene = (typeof INTRO_SCENES)[number];
+export const INTRO_LAYOUTS = ["place", "window", "anchor"] as const;
+export type IntroLayout = (typeof INTRO_LAYOUTS)[number];
 
-/** Each picture's textured gradient, light and dark. */
-const GRADIENTS: Record<IntroScene, readonly [string, string]> = {
-  recall: [texFuji, texHarbor],
-  dusk: [texIndigo, texIndigo],
-  ring: [texPersimmon, texLantern],
-  notify: [texTottori, texSage],
-  stack: [texMoss, texKelp],
-};
-
-/** Yesterday on the sample's strip: [start %, width %, category]. */
-const SAMPLE_RUNS = [
-  [0, 2, "communication"], [2, 13, "workspace"], [15, 2, "utility"], [17, 11, "workspace"], [29, 2, "communication"],
-  [32, 11, "workspace"], [44, 4, "entertainment"], [48, 6, "workspace"], [77, 8, "workspace"], [85, 2, "social-media"], [87, 13, "workspace"],
-] as const;
-
-const CHECK = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.4 6.8 11 12 5.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-const ARROW = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h8.5M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-
-function useDarkTheme(): boolean {
-  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === "dark");
-  useEffect(() => {
-    const root = document.documentElement;
-    const observer = new MutationObserver(() => setDark(root.dataset.theme === "dark"));
-    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => observer.disconnect();
-  }, []);
-  return dark;
+/** What makes it and what goes there, always on screen before the choice. */
+function Maker({ provider }: { readonly provider: BriefProvider | null }) {
+  const { t } = useLocalization();
+  const name = provider ? PROVIDER_NAMES[provider] : "";
+  const copy = provider === null
+    ? { title: t("brief.intro.noneTitle"), body: t("brief.needsCli") }
+    : provider === "cloud"
+      ? { title: t("brief.intro.cloudTitle"), body: t("brief.intro.cloudBody") }
+      : { title: t("brief.intro.cliTitle", { provider: name }), body: t("brief.intro.cliBody", { provider: name }) };
+  const icon = provider === "codex" ? codexIcon : provider === "claude" ? claudeIcon : provider === "cloud" ? driftyIcon : null;
+  return (
+    <div className="mbn-maker">
+      {icon ? <img src={icon} alt="" data-agent={provider} /> : null}
+      <div><strong>{copy.title}</strong><p>{copy.body}</p></div>
+    </div>
+  );
 }
 
-/** A made-up piece of work: what got done yesterday, and what comes next today. */
-function IntroPicture({ scene, today, provider, settled }: {
-  readonly scene: IntroScene;
-  readonly today: string;
-  readonly provider: BriefProvider | null;
-  /** The second card: the same picture at rest, with the mark of what makes it. */
-  readonly settled: boolean;
-}) {
+function Actions({ on, provider, onEnable, onLater, onShow }: IntroActions & { readonly provider: BriefProvider | null }) {
+  const { t } = useLocalization();
+  return (
+    <div className="mbn-actions">
+      {provider === null ? null : (
+        <button type="button" className="app-btn app-btn--primary morning-brief__initial" onClick={on ? onShow : onEnable}>
+          {on ? t("brief.intro.show") : t("brief.intro.enable")}
+        </button>
+      )}
+      <button type="button" className={"app-btn app-btn--quiet" + (provider === null ? " morning-brief__initial" : "")} onClick={onLater}>
+        {on ? t("brief.intro.skip") : t("brief.intro.later")}
+      </button>
+    </div>
+  );
+}
+
+function Words() {
+  const { effectiveLanguage, t } = useLocalization();
+  return (
+    <div className="mbn-words">
+      <h2><GuidePhrases text={t("brief.intro.title")} language={effectiveLanguage} /></h2>
+      <p><GuidePhrases text={t("brief.intro.lead")} language={effectiveLanguage} /></p>
+    </div>
+  );
+}
+
+/** The day's first and last recorded minute, ending at the day's own end. */
+function dayEnds(record: BriefRecord): readonly [number, number] | null {
+  if (record.dayRuns.length === 0) return null;
+  const from = Math.min(...record.dayRuns.map((run) => run.from));
+  const to = Math.min(Math.max(...record.dayRuns.map((run) => run.to)), 24 * 60 + record.dayStartMinutes);
+  return [from, Math.max(from + 60, to)];
+}
+
+/** Yesterday as one flat band, left to right. */
+function DayBand({ record, ends }: { readonly record: BriefRecord; readonly ends: readonly [number, number] }) {
+  const [from, to] = ends;
+  const at = (minute: number) => ((Math.min(minute, to) - from) / (to - from)) * 100;
+  return (
+    <div className="mbn-band" aria-hidden="true">
+      {record.dayRuns.map((run, index) => (
+        <i key={index} style={{ left: at(run.from) + "%", width: Math.max(0.15, at(run.to) - at(run.from)) + "%", background: categoryColor(run.category) }} />
+      ))}
+    </div>
+  );
+}
+
+/** The longest stretches whose names fit beside each other under the band, in the order they happened. */
+export function stretchesThatFit(places: readonly { readonly at: number; readonly weight: number }[], room: number): number[] {
+  const kept: number[] = [];
+  places.map((_, index) => index).sort((a, b) => places[b].weight - places[a].weight).forEach((index) => {
+    if (kept.every((other) => Math.abs(places[other].at - places[index].at) >= room)) kept.push(index);
+  });
+  return kept.sort((a, b) => places[a].at - places[b].at);
+}
+
+/** The share of the band one name takes. */
+const NAME_ROOM = 25;
+
+/** Yesterday across the window: its long stretches named over it, the night after it, then today begun and still open. */
+function Horizon({ record, today, icons }: { readonly record: BriefRecord | null; readonly today: string; readonly icons: AppIconLookup }) {
   const { effectiveLanguage, t } = useLocalization();
   const locale = DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
-  const date = (day: string, weekday: "short" | "long") => new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", weekday }).format(new Date(day + "T12:00:00"));
-  const doneSteps = [t("brief.intro.sample.doneFirst"), t("brief.intro.sample.doneSecond")];
-  const next = t("brief.intro.sample.next");
-  const maker = settled && provider
-    ? <img className="mbi-maker" src={provider === "codex" ? codexIcon : claudeIcon} alt="" data-agent={provider === "codex" ? "codex" : "claude"} />
-    : null;
-  const yesterdayDate = <span className="mbi-date">{date(shiftIsoDate(today, -1), "short")}</span>;
-  const todayDate = <span className="mbi-date" data-today>{date(today, "short")}</span>;
-  const done = (
-    <ul className="mbi-list">
-      {doneSteps.map((label) => <li key={label}><span className="mbi-check">{CHECK}</span><span>{label}</span></li>)}
-    </ul>
-  );
-  const first = <p className="mbi-next"><span className="mbi-next__mark">{ARROW}</span><strong>{next}</strong></p>;
-  const later = <ul className="mbi-list"><li data-state="later"><span className="mbi-open" /><span>{t("brief.intro.sample.later")}</span></li></ul>;
-  const frame = (body: ReactNode) => (
-    <div className={"mbi-scene mbi-scene--" + scene} data-settled={settled || undefined} aria-hidden="true">{body}</div>
-  );
-  if (scene === "recall") {
-    return frame(
-      <div className="mbi-glass mbi-window">
-        <p className="mbi-hello">{t("brief.intro.sample.hello")}</p>
-        <p className="mbi-sub">{t("brief.intro.sample.pickUp")}</p>
-        <div className="mbi-tiles">
-          <div className="mbi-tile">
-            {yesterdayDate}
-            <div className="mbi-strip">{SAMPLE_RUNS.map(([from, width, category]) => <i key={from} style={{ left: from + "%", width: width + "%", background: "var(--category-" + category + ")" }} />)}</div>
-            {done}
-          </div>
-          <div className="mbi-tile mbi-tile--today">{todayDate}{first}{later}{maker}</div>
-        </div>
-      </div>,
-    );
-  }
-  if (scene === "dusk") {
-    return frame(<>
-      <div className="mbi-glass mbi-dusk-yesterday">{yesterdayDate}{done}</div>
-      <svg className="mbi-link" viewBox="0 0 480 440"><path pathLength={1} d="M150 218 C 150 262 176 300 220 306" /></svg>
-      <div className="mbi-glass mbi-dusk-today">{todayDate}{first}{maker}</div>
-    </>);
-  }
-  if (scene === "ring") {
-    // One piece of work as a ring: yesterday's two arcs closed, today's lighting up, the last still ahead.
-    const cx = 240, cy = 212, r = 150;
-    const point = (degrees: number) => { const angle = (degrees * Math.PI) / 180; return { left: cx + r * Math.cos(angle), top: cy + r * Math.sin(angle) }; };
-    const at = (degrees: number) => { const { left, top } = point(degrees); return left.toFixed(1) + " " + top.toFixed(1); };
-    const arc = (from: number, to: number) => "M" + at(from) + " A" + r + " " + r + " 0 0 1 " + at(to);
-    return frame(<>
-      <svg className="mbi-ring" viewBox="0 0 480 440">
-        <path data-state="later" d={arc(184, 266)} />
-        <path data-state="done" pathLength={1} d={arc(-86, -4)} />
-        <path data-state="done" data-second pathLength={1} d={arc(4, 86)} />
-        <path data-state="now" pathLength={1} d={arc(94, 176)} />
-      </svg>
-      {[-45, 45].map((degrees, index) => <span key={degrees} className="mbi-ring__check" data-index={index} style={point(degrees)}>{CHECK}</span>)}
-      <span className="mbi-ring__tag" style={{ left: 432, top: cy }}>{t("brief.intro.sample.yesterday")}</span>
-      <span className="mbi-ring__tag" data-today style={point(135)}>{t("brief.intro.sample.today")}</span>
-      <div className="mbi-glass mbi-disc">{todayDate}<strong>{next}</strong>{maker}</div>
-    </>);
-  }
-  if (scene === "notify") {
-    return frame(<>
-      <div className="mbi-clock"><span>{date(today, "long")}</span><strong>9:00</strong></div>
-      <div className="mbi-glass mbi-note">
-        <img className="mbi-note__icon" src={driftyIcon} alt="" />
-        <div className="mbi-note__body">
-          <p><b>Drifty</b>{settled ? null : <span>{t("brief.intro.sample.now")}</span>}</p>
-          <strong>{next}</strong>
-          <span>{t("brief.intro.sample.upTo", { step: doneSteps[1] })}</span>
-        </div>
-        {maker}
+  const clock = useClock();
+  const span = useSpan();
+  const name = usePlaceName();
+  const date = (day: string) => new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", weekday: "short" }).format(new Date(day + "T12:00:00"));
+  const ends = record ? dayEnds(record) : null;
+  const midnight = record ? new Date(record.sourceDay + "T00:00:00").getTime() : 0;
+  const place = (stretch: BriefStretch) => {
+    if (!ends) return 0;
+    const at = (((new Date(stretch.from).getTime() - midnight) / 60_000 - ends[0]) / (ends[1] - ends[0])) * 100;
+    // One that began near the end is named against it.
+    return Math.min(100 - NAME_ROOM, Math.max(0, at));
+  };
+  const stretches = record?.stretches ?? [];
+  const shown = stretchesThatFit(stretches.map((stretch) => ({ at: place(stretch), weight: stretch.seconds })), NAME_ROOM);
+  return (
+    <div className="mbn-horizon">
+      <div className="mbn-horizon__yesterday">
+        <p className="mbn-horizon__day">{record ? date(record.sourceDay) : null}{record && record.seconds > 0 ? <em>{span(record.seconds)}</em> : null}</p>
+        {record && ends ? <DayBand record={record} ends={ends} /> : <div className="mbn-band" aria-hidden="true" />}
+        <ul className="mbn-horizon__names">
+          {shown.map((index) => (
+            <li key={index} data-end={place(stretches[index]) === 100 - NAME_ROOM || undefined} style={{ left: place(stretches[index]) + "%", width: NAME_ROOM + "%" }}>
+              <strong><UseMark use={stretches[index]} icons={icons} />{name(stretches[index])}</strong>
+              <em>{clock(stretches[index].from)}–{clock(stretches[index].to)}</em>
+            </li>
+          ))}
+        </ul>
       </div>
-    </>);
-  }
-  return frame(<>
-    <div className="mbi-glass mbi-stack-yesterday">{yesterdayDate}{done}</div>
-    <div className="mbi-glass mbi-stack-today">{todayDate}{first}{later}{maker}</div>
-  </>);
+      <span className="mbn-horizon__night" aria-hidden="true" />
+      <div className="mbn-horizon__today">
+        <p className="mbn-horizon__day">{date(today)}</p>
+        <div className="mbn-band">
+          <p className="mbn-horizon__next">
+            <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
+            {t("brief.standup.today")}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
 }
 
-/**
- * The introduction, in the onboarding guide's card: what the briefing gives, then what makes it and
- * what is sent there. Someone whose briefing is already on (a CLI they connected in Drifty) sees it
- * once, with the briefing itself in place of the choice.
- */
-export function MorningBriefIntro({ on, provider, today, onEnable, onLater, onShow }: {
+type IntroActions = {
+  /** Already on for this person (a CLI they connected in Drifty): shown once, with the briefing in place of the choice. */
   readonly on: boolean;
-  readonly provider: BriefProvider | null;
-  readonly today: string;
   readonly onEnable: () => void;
   readonly onLater: () => void;
   /** Already on: from the introduction to the briefing. */
   readonly onShow: () => void;
+};
+
+/** The introduction: what the briefing gives, what makes it and what is sent there, over the person's own yesterday. */
+export function MorningBriefIntro({ layout, controller, icons, ...actions }: IntroActions & {
+  readonly layout: IntroLayout;
+  readonly controller: MorningBriefController;
+  readonly icons: AppIconLookup;
 }) {
-  const { effectiveLanguage, t } = useLocalization();
-  const sceneValue = useBriefReviewValue("briefScene");
-  const scene = INTRO_SCENES.find((candidate) => candidate === sceneValue) ?? INTRO_SCENES[0];
-  const gradient = GRADIENTS[scene][useDarkTheme() ? 1 : 0];
-  const [step, setStep] = useState<0 | 1>(0);
-  const [direction, setDirection] = useState<"initial" | "forward" | "backward">("initial");
-  // As in the guide, the first button's focus ring shows only once the person uses the keyboard.
+  const s = useStandupCopy();
+  const { t } = useLocalization();
+  const { provider, readRecord, today } = controller;
+  // This computer's own records only; no conversation is read and nothing is sent.
+  useEffect(() => { readRecord(today); }, [readRecord, today]);
+  const record = controller.recordFor(today);
+  // It opens on its button; the focus ring waits until the person uses the keyboard.
   const [keyboard, setKeyboard] = useState(false);
   useEffect(() => {
-    if (keyboard) return undefined;
     const mark = (event: KeyboardEvent) => { if (!event.metaKey && !event.ctrlKey) setKeyboard(true); };
     window.addEventListener("keydown", mark, true);
     return () => window.removeEventListener("keydown", mark, true);
-  }, [keyboard]);
-  const go = (next: 0 | 1) => { setDirection(next > step ? "forward" : "backward"); setStep(next); };
+  }, []);
 
-  const providerName = provider ? PROVIDER_NAMES[provider] : "";
-  const copy = step === 0
-    ? { title: t("brief.intro.title"), body: t("brief.intro.lead") }
-    : provider === null
-      ? { title: t("brief.intro.noneTitle"), body: t("brief.needsCli") }
-      : provider === "cloud"
-        ? { title: t("brief.intro.cloudTitle"), body: t("brief.intro.cloudBody") }
-        : { title: t("brief.intro.cliTitle", { provider: providerName }), body: t("brief.intro.cliBody", { provider: providerName }) };
-  const secondary = step === 1
-    ? { label: t("brief.intro.back"), run: () => go(0) }
-    : { label: on ? t("brief.intro.skip") : t("brief.intro.later"), run: onLater };
-  const primary = step === 0
-    ? { label: t("brief.intro.next"), run: () => go(1) }
-    : provider === null ? null
-      : on ? { label: t("brief.intro.show"), run: onShow } : { label: t("brief.intro.enable"), run: onEnable };
-
+  if (layout === "place") {
+    return (
+      <div className="mb-drawer mb-list sb sb--split mbn-place mbn" data-keyboard={keyboard || undefined} data-fit="fillRight">
+        <StandupHeader morning={today} />
+        <div className="sb-split">
+          <section className="sb-pane sb-pane--yesterday">
+            <h3 className="sb-pane__title">{s.yesterday}</h3>
+            {!record ? <GhostRibbon /> : record.dayRuns.length > 0 ? <NamedRibbon record={record} icons={icons} /> : <Empty>{t("brief.day.noRecord")}</Empty>}
+          </section>
+          <section className="sb-pane sb-pane--today">
+            <div className="mbn-stand">
+              <Words />
+              <Maker provider={provider} />
+              <Actions provider={provider} {...actions} />
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
+  if (layout === "window") {
+    return (
+      <div className="mbn mbn-window" data-keyboard={keyboard || undefined}>
+        <div className="mbn-window__drag" data-tauri-drag-region aria-hidden="true" />
+        <Words />
+        <Horizon key={record ? "read" : "reading"} record={record} today={today} icons={icons} />
+        <footer>
+          <Maker provider={provider} />
+          <Actions provider={provider} {...actions} />
+        </footer>
+      </div>
+    );
+  }
+  const ends = record ? dayEnds(record) : null;
   return (
-    <div
-      className="mbi"
-      data-direction={direction}
-      data-keyboard={keyboard || undefined}
-      onKeyDown={(event) => {
-        if (event.altKey || event.metaKey || event.ctrlKey) return;
-        if (event.key === "ArrowRight" && step === 0) { event.preventDefault(); go(1); }
-        else if (event.key === "ArrowLeft" && step === 1) { event.preventDefault(); go(0); }
-      }}
-    >
-      <div className="post-onboarding-sidebar-guide__left">
-        <div className="post-onboarding-sidebar-guide__header">
-          <div className="post-onboarding-sidebar-guide__dots" role="img" aria-label={t("brief.intro.progress", { current: step + 1, total: 2 })}>
-            <i aria-hidden="true" data-active={step === 0 || undefined} />
-            <i aria-hidden="true" data-active={step === 1 || undefined} />
-          </div>
-        </div>
-        <div className="post-onboarding-sidebar-guide__copy" role="status" aria-live="polite" aria-atomic="true">
-          <div className="mbi-page" key={step}>
-            <h2><GuidePhrases text={copy.title} language={effectiveLanguage} /></h2>
-            <p><GuidePhrases text={copy.body} language={effectiveLanguage} /></p>
-          </div>
-        </div>
-        <div className="post-onboarding-sidebar-guide__actions">
-          <button type="button" className="app-btn app-btn--quiet" onClick={secondary.run}>{secondary.label}</button>
-          {primary ? (
-            <button type="button" className="app-btn app-btn--primary morning-brief__initial" onClick={primary.run}>
-              {primary.label}
-              {step === 0 ? (
-                <svg className="post-onboarding-sidebar-guide__next-arrow" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              ) : null}
-            </button>
-          ) : null}
-        </div>
-      </div>
-      <div className="post-onboarding-sidebar-guide__visual mbi-visual" style={{ backgroundImage: 'url("' + gradient + '")' }}>
-        <div className="mbi-page mbi-page--visual" key={step}>
-          <IntroPicture scene={scene} today={today} provider={provider} settled={step === 1} />
-        </div>
-      </div>
+    <div className="mbn mbn-anchor" data-keyboard={keyboard || undefined}>
+      {record && ends ? <DayBand record={record} ends={ends} /> : null}
+      <Words />
+      <Maker provider={provider} />
+      <Actions provider={provider} {...actions} />
     </div>
   );
 }

@@ -35,7 +35,7 @@ function useHeight(on: boolean) {
 }
 
 /** The standup's words in the person's language. */
-function useStandupCopy() {
+export function useStandupCopy() {
   const { t } = useLocalization();
   return {
     yesterday: t("brief.standup.yesterday"),
@@ -73,13 +73,19 @@ function usePlace() {
   };
 }
 
-function useLocale() {
+/** What to call an app or site a record names. */
+export function usePlaceName() {
+  const { t } = useLocalization();
+  return (use: BriefUse) => screenPlace({ app: use.app, site: use.site, title: "", minutes: 0 }, t("brief.site.local"))?.label ?? use.app;
+}
+
+export function useLocale() {
   const { effectiveLanguage } = useLocalization();
   return DISPLAY_LANGUAGES.find((entry) => entry.value === effectiveLanguage)?.locale ?? "en-US";
 }
 
 /** A time of day as the briefing writes it everywhere: in Korean the small hours read 새벽 (새벽 3:58). */
-function useClockText() {
+export function useClockText() {
   const { effectiveLanguage } = useLocalization();
   const format = new Intl.DateTimeFormat(useLocale(), { hour: "numeric", minute: "2-digit" });
   return (date: Date) => {
@@ -89,7 +95,7 @@ function useClockText() {
   };
 }
 
-function useClock() {
+export function useClock() {
   const text = useClockText();
   return (iso: string | undefined) => (iso ? text(new Date(iso)) : null);
 }
@@ -167,7 +173,7 @@ function RemakeButton({ controller }: { readonly controller: MorningBriefControl
 }
 
 /** The page title is the morning's own date: "12월 4일 금요일 브리핑". */
-function StandupHeader({ morning }: { readonly morning: string }) {
+export function StandupHeader({ morning }: { readonly morning: string }) {
   return (
     <header className="morning-brief__hero sb-head">
       <div className="morning-brief__hero-text">
@@ -200,7 +206,7 @@ function StandupFooter({ brief, controller }: { readonly brief: BriefDay; readon
   );
 }
 
-function Empty({ children }: { readonly children: ReactNode }) {
+export function Empty({ children }: { readonly children: ReactNode }) {
   return <p className="sb-empty">{children}</p>;
 }
 
@@ -292,7 +298,7 @@ export function layOutLabels(dots: readonly number[], heights: readonly number[]
   return tops;
 }
 
-function categoryColor(category: string, strength = 80): string {
+export function categoryColor(category: string, strength = 80): string {
   return "color-mix(in srgb, " + (CATEGORY_COLORS[category as keyof typeof CATEGORY_COLORS] ?? "var(--category-unknown)") + " " + strength + "%, var(--surface))";
 }
 
@@ -455,7 +461,7 @@ const EMPTY_STATES = ["none", "running", "error", "quiet", "unavailable"] as con
 type EmptyState = (typeof EMPTY_STATES)[number];
 
 /** Yesterday's ribbon while its record is read: the rail with a few labels beside it, glinting. */
-function GhostRibbon() {
+export function GhostRibbon() {
   return (
     <div className="sb-ghost-ribbon" aria-hidden="true">
       <span className="loading-skeleton-line sb-ghost-ribbon__rail" />
@@ -467,7 +473,7 @@ function GhostRibbon() {
 }
 
 /** A day's name in the person's language, such as "December 6". */
-function useDayName() {
+export function useDayName() {
   const locale = useLocale();
   return (day: string) => {
     const [year, month, date] = day.split("-").map(Number);
@@ -475,13 +481,13 @@ function useDayName() {
   };
 }
 
-function useSpan() {
+export function useSpan() {
   const { effectiveLanguage } = useLocalization();
   return (seconds: number) => formatLocalizedShortDurationFromSeconds(seconds, effectiveLanguage);
 }
 
 /** A record's app, or its site's icon where it had a public site, at the size of the ribbon's words. */
-function UseMark({ use, icons }: { readonly use: BriefUse; readonly icons: AppIconLookup }) {
+export function UseMark({ use, icons }: { readonly use: BriefUse; readonly icons: AppIconLookup }) {
   const domain = screenPlace({ app: use.app, site: use.site, title: "", minutes: 0 }, "").domain;
   return (
     <span className="sb-mark" aria-hidden="true">
@@ -496,7 +502,7 @@ function UseMark({ use, icons }: { readonly use: BriefUse; readonly icons: AppIc
  * Yesterday's ribbon before its standup is made: the long stretches named by the app or site that
  * led them and when, lighter than done work, which takes their place once made.
  */
-function NamedRibbon({ record, icons }: { readonly record: BriefRecord; readonly icons: AppIconLookup }) {
+export function NamedRibbon({ record, icons }: { readonly record: BriefRecord; readonly icons: AppIconLookup }) {
   const clock = useClock();
   const place = usePlace();
   const [boxRef, boxHeight] = useHeight(true);
@@ -558,7 +564,7 @@ function ReadsLine({ record, provider, providerName, icons }: {
 type StepStatus = "todo" | "now" | "done";
 
 /** The three things a briefing does while it is made, each marked as it goes. */
-function ReadSteps({ record, progress, providerName, cloud = false }: { readonly record: BriefRecord | null; readonly progress: BriefProgress | null; readonly providerName: string; readonly cloud?: boolean }) {
+export function ReadSteps({ record, progress, providerName, cloud = false }: { readonly record: BriefRecord | null; readonly progress: BriefProgress | null; readonly providerName: string; readonly cloud?: boolean }) {
   const { t } = useLocalization();
   const dayName = useDayName();
   const span = useSpan();

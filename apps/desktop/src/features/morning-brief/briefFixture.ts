@@ -93,7 +93,27 @@ function withDoneTimes(done: NonNullable<BriefDay["done"]>, sourceDay: string): 
 export function previewBriefDay(today: string, sourceDay: string, language: string = "en"): BriefDay {
   const english = englishPreviewDay(today, sourceDay);
   const items = language === "ko" ? KOREAN_ITEMS : english.items;
-  return { ...english, items: withPreviewTimes(items, sourceDay), done: withDoneTimes(language === "ko" ? KOREAN_DONE : ENGLISH_DONE, sourceDay) };
+  const sample = { ...english, items: withPreviewTimes(items, sourceDay), done: withDoneTimes(language === "ko" ? KOREAN_DONE : ENGLISH_DONE, sourceDay), local: previewLocal(sourceDay) };
+  return sample;
+}
+
+/** What led the preview day's long stretches, for the ribbon before its list is made. */
+function previewLocal(sourceDay: string): ReviewLocal {
+  const time = (value: string) => new Date(sourceDay + "T" + value + ":00").toISOString();
+  const stretch = (kind: ReviewUse["kind"], name: string, app: string, from: string, to: string, minutes: number) => ({ kind, name, app, from: time(from), to: time(to), minutes });
+  return {
+    totalSeconds: (PREVIEW_DAY_RUNS ?? []).reduce((sum, run) => sum + (run.to - run.from) * 60, 0),
+    usage: [
+      { kind: "app", name: "Visual Studio Code", app: "Visual Studio Code", seconds: 14_520 },
+      { kind: "app", name: "Figma", app: "Figma", seconds: 4_020 },
+      { kind: "site", name: "youtube.com", app: "Google Chrome", seconds: 1_740 },
+    ],
+    stretches: [
+      stretch("app", "Visual Studio Code", "Visual Studio Code", "09:28", "11:04", 96),
+      stretch("app", "Figma", "Figma", "13:02", "14:28", 86),
+      stretch("app", "Visual Studio Code", "Visual Studio Code", "18:30", "21:22", 152),
+    ],
+  };
 }
 
 const PREVIEW_APPS: readonly (readonly string[])[] = [["Google Chrome", "Visual Studio Code"], ["Safari"], ["Firefox", "Mail"]];

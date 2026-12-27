@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import { previewBriefDay } from "./briefFixture";
 import { MorningBriefDialog } from "./MorningBriefDialog";
+import { stretchesThatFit } from "./MorningBriefIntro";
 import type { BriefRecord, BriefState } from "./briefTypes";
 import type { MorningBriefController } from "./useMorningBrief";
 
@@ -27,16 +28,14 @@ describe("morning brief dialog", () => {
     const onClose = vi.fn();
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={onClose} /></LocalizationTestProvider>);
     expect(screen.getByRole("heading", { name: "어제를 보고, 오늘을 이어서" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "켜기" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "다음" }));
-    expect(screen.getByRole("heading", { name: "내 Codex로 만들어요" })).toBeTruthy();
+    expect(screen.getByText("내 Codex로 만들어요")).toBeTruthy();
     // What is sent, and to whom, is on the card before the choice.
-    expect(screen.getByRole("status").textContent).toContain("어제 기록과 최근 대화 일부를 내 Codex 계정으로 보내 만들어요. 브리핑 내용은 Drifty 서버로 보내지 않아요.");
+    expect(screen.getByRole("dialog").textContent).toContain("어제 기록과 최근 대화 일부를 내 Codex 계정으로 보내 만들어요. 브리핑 내용은 Drifty 서버로 보내지 않아요.");
     fireEvent.click(screen.getByRole("button", { name: "켜기" }));
     expect(brief.enable).toHaveBeenCalledTimes(1);
   });
 
-  it("can be put off from the first step", () => {
+  it("can be put off", () => {
     const brief = controller({});
     const onClose = vi.fn();
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={onClose} /></LocalizationTestProvider>);
@@ -45,10 +44,24 @@ describe("morning brief dialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("draws the person's own yesterday, reading only this computer's records", () => {
+    const at = (time: string) => new Date("2026-12-01T" + time + ":00").toISOString();
+    const record: BriefRecord = {
+      sourceDay: "2026-12-01", seconds: 8 * 3600, dayStartMinutes: 240, uses: [],
+      dayRuns: [{ from: 540, to: 780, category: "workspace" }, { from: 840, to: 1080, category: "workspace" }],
+      stretches: [{ app: "Figma", site: "", from: at("09:00"), to: at("13:00"), seconds: 4 * 3600 }],
+    } as unknown as BriefRecord;
+    const brief = controller({}, { recordFor: () => record });
+    render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
+    expect(brief.readRecord).toHaveBeenCalledWith("2026-12-02");
+    expect(screen.getByText("Figma")).toBeTruthy();
+    expect(brief.make).not.toHaveBeenCalled();
+    expect(brief.enable).not.toHaveBeenCalled();
+  });
+
   it("says Drifty Cloud gets yesterday's records only", () => {
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={controller({}, { provider: "cloud" })} onClose={vi.fn()} /></LocalizationTestProvider>);
-    fireEvent.click(screen.getByRole("button", { name: "다음" }));
-    expect(screen.getByRole("status").textContent).toContain("어제 기록만 보내고, 대화는 읽지 않아요. 브리핑을 열 때 크레딧으로 만들어요.");
+    expect(screen.getByRole("dialog").textContent).toContain("어제 기록만 보내고, 대화는 읽지 않아요. 브리핑을 열 때 크레딧으로 만들어요.");
     expect(screen.getByRole("button", { name: "켜기" })).toBeTruthy();
   });
 
@@ -57,7 +70,6 @@ describe("morning brief dialog", () => {
     const onClose = vi.fn();
     render(<MorningBriefDialog controller={brief} onClose={onClose} />);
     expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show my briefing" }));
     expect(brief.showBrief).toHaveBeenCalledTimes(1);
@@ -67,8 +79,7 @@ describe("morning brief dialog", () => {
 
   it("asks for a signed-in CLI instead of offering to turn on without one", () => {
     render(<MorningBriefDialog controller={controller({}, { available: false, provider: null })} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByRole("status").textContent).toContain("This needs Codex or Claude Code on this computer, or Drifty Cloud with a trial or Pro.");
+    expect(screen.getByRole("dialog").textContent).toContain("This needs Codex or Claude Code on this computer, or Drifty Cloud with a trial or Pro.");
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
   });
 
@@ -126,6 +137,13 @@ describe("morning brief dialog", () => {
   });
 });
 
+
+describe("names under yesterday's band", () => {
+  it("keeps the longest that fit beside each other, in the day's order", () => {
+    expect(stretchesThatFit([{ at: 0, weight: 2 }, { at: 10, weight: 5 }, { at: 40, weight: 3 }, { at: 75, weight: 1 }], 25)).toEqual([1, 2, 3]);
+    expect(stretchesThatFit([], 25)).toEqual([]);
+  });
+});
 
 describe("morning brief dialog on by default", () => {
   it("opens straight to the list, with no note or switch of its own", () => {

@@ -9,8 +9,9 @@ import { useBriefReviewValue } from "./briefReview";
 import { BriefStandupView, StandupEmptyDay, type AppIconLookup } from "./MorningBriefStandup";
 import type { MorningBriefController } from "./useMorningBrief";
 import { previewAppIcons } from "./briefFixture";
-import { MorningBriefIntro } from "./MorningBriefIntro";
+import { INTRO_LAYOUTS, MorningBriefIntro } from "./MorningBriefIntro";
 import "./morningBrief.css";
+import "./morningBriefIntro.css";
 
 /**
  * The brief covers the Calendar's content panel: the sidebar stays visible and usable, and the
@@ -32,6 +33,25 @@ function useContentPanelRect(active: boolean): CSSProperties | undefined {
     if (observer && panel) observer.observe(panel);
     window.addEventListener("resize", measure);
     return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [active]);
+  return style;
+}
+
+/** Under the Calendar's briefing button, its right edges in line, kept inside the window. */
+function useEntryAnchor(active: boolean): CSSProperties | undefined {
+  const [style, setStyle] = useState<CSSProperties | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!active) { setStyle(undefined); return; }
+    const measure = () => {
+      const rect = document.querySelector(".morning-brief__entry")?.getBoundingClientRect();
+      if (!rect) return setStyle(undefined);
+      const width = Math.min(392, window.innerWidth - 32);
+      const left = Math.max(16, Math.min(rect.left - 24, window.innerWidth - width - 16));
+      setStyle({ top: rect.bottom + 10, left, width, maxHeight: window.innerHeight - rect.bottom - 26, transformOrigin: rect.left + rect.width / 2 - left + "px top" });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
   }, [active]);
   return style;
 }
@@ -113,11 +133,15 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
   useEffect(() => {
     if (controller.reviewDay) setPicked(controller.reviewDay === controller.today ? null : controller.reviewDay);
   }, [controller.reviewDay, controller.today]);
-  // The introduction is a dialog; the standup takes the content panel's place.
-  const frameStyle = useContentPanelRect(!intro);
+  const layoutValue = useBriefReviewValue("briefIntro");
+  const layout = INTRO_LAYOUTS.find((candidate) => candidate === layoutValue) ?? INTRO_LAYOUTS[0];
+  const frame = !intro || layout === "place" ? "cover" : layout;
+  const panelStyle = useContentPanelRect(frame === "cover");
+  const anchorStyle = useEntryAnchor(frame === "anchor");
+  const frameStyle = frame === "anchor" ? anchorStyle : panelStyle;
 
   return (
-    <div className="auth-modal__overlay" data-brief-frame={intro ? undefined : "cover"} {...overlayDismiss}>
+    <div className="auth-modal__overlay" data-brief-frame={frame} {...overlayDismiss}>
       <section
         className="auth-modal modal-shell morning-brief"
         data-modal-variant="standard"
@@ -125,7 +149,7 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
         // Tab reaches the controls. The introduction starts on its button.
         data-modal-initial-selector={intro ? ".morning-brief__initial" : ".morning-brief"}
         data-layout={intro ? "intro" : standup ? "standup" : "status"}
-        data-frame={intro ? undefined : "cover"}
+        data-frame={frame}
         style={frameStyle}
         lang={effectiveLanguage}
         role="dialog"
@@ -134,14 +158,15 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
         onClick={(event) => event.stopPropagation()}
         ref={sectionRef}
       >
-        {/* The onboarding guide's card has no close button: its quiet button and Escape leave it. */}
+        {/* The introduction has no close button: its quiet button and Escape leave it. */}
         {intro ? null : <ModalCloseButton label={t("brief.close")} onClick={onClose} />}
         <span id={titleId} className="morning-brief__sr-title">{intro ? t("brief.intro.title") : t("brief.title")}</span>
         {intro ? (
           <MorningBriefIntro
+            layout={layout}
+            icons={appIcons}
+            controller={controller}
             on={controller.defaultOn}
-            provider={controller.provider}
-            today={controller.today}
             onEnable={controller.enable}
             onLater={() => { controller.later(); onClose(); }}
             onShow={controller.showBrief}
