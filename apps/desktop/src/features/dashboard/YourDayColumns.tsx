@@ -512,7 +512,7 @@ export function YourDayColumnsMenu({ preference, available, shown, onChange }: D
       onBlur={(event) => { if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
       <button ref={triggerRef} type="button" className="your-day-columns-menu__trigger" aria-label={copy.columns} title={copy.columns}
         aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(!open)}>
-        <svg viewBox="0 0 16 12" aria-hidden="true"><rect x="0.75" y="0.75" width="14.5" height="10.5" rx="2" /><path d="M7.5 1v10M11.5 1v10" /></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 7h5M13.5 7h8M2.5 17h8M16.5 17h5" /><circle cx="10.5" cy="7" r="3" /><circle cx="13.5" cy="17" r="3" /></svg>
       </button>
       <AnchoredPresence>{open ? (
         <div ref={menuRef} id={menuId} role="menu" aria-label={copy.columns} className="settings-select-control__menu your-day-columns-menu__list">
