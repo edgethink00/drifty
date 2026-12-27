@@ -122,7 +122,7 @@ describe("LeaderboardView", () => {
     renderView({ isSupabaseEnabled: false, isSignedIn: false });
 
     expect(screen.getByText("Leaderboard isn't in this build")).toBeTruthy();
-    expect(screen.getByText(/needs Drifty accounts/)).toBeTruthy();
+    expect(screen.getByText(/needs drifty accounts/)).toBeTruthy();
     expect(screen.queryByText(/supabase/i)).toBeNull();
   });
 

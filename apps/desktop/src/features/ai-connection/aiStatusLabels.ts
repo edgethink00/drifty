@@ -43,8 +43,8 @@ export function driftyCloudStatusLabel(
   if (!hasAccount) return "Sign-in needed";
   if (loading) return "Checking cloud";
   if (canStartCloudTrial(entitlement)) return "Cloud trial available";
-  if (entitlement?.status === "locked") return "Drifty Cloud needs attention";
-  return "Drifty Cloud is connected";
+  if (entitlement?.status === "locked") return "drifty Cloud needs attention";
+  return "drifty Cloud is connected";
 }
 
 export function aiServerStatusLabelForCloud(
@@ -70,7 +70,7 @@ export function aiConnectionStatusLabel(
   if (localAiSetup.provider === "codex_cli") return "Codex CLI";
   if (localAiSetup.provider === "claude_cli") return "Claude Code";
   if (hasAccount && cloudLoading) return "AI checking";
-  if (hasAccount && entitlement?.status !== "locked") return "Drifty Cloud AI";
+  if (hasAccount && entitlement?.status !== "locked") return "drifty Cloud AI";
   switch (localAiSetup.provider) {
     case "managed_local":
       if (!isManagedLocalAiRoute(localAiSetup)) return "AI not connected";

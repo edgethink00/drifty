@@ -35,7 +35,7 @@ describe("manual AI classification run notice", () => {
       title: "AI 분류 실패",
       detail: "카테고리 설명을 줄였지만 이 활동은 여전히 온디바이스 AI가 처리할 수 있는 길이를 넘습니다. 사용자 카테고리를 일부 지우거나 설명을 줄이거나, 개인정보 및 데이터에서 선택 AI 데이터 공유를 끈 뒤 다시 시도하세요.",
     });
-    expect(buildAiClassificationRunNotice(outcome, 9, "en", en)?.detail).toMatch(/^Drifty shortened your category descriptions/);
+    expect(buildAiClassificationRunNotice(outcome, 9, "en", en)?.detail).toMatch(/^drifty shortened your category descriptions/);
   });
 
   it("explains a dropped command and a missing provider", () => {

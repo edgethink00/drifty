@@ -84,5 +84,5 @@ export function applyRejectionAction(
 
   const root = dom.getRoot();
   if (!root) return;
-  root.replaceChildren(dom.createErrorElement("Drifty startup error", message));
+  root.replaceChildren(dom.createErrorElement("drifty startup error", message));
 }

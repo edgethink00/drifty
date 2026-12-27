@@ -142,7 +142,7 @@ describe("PermissionsSettingsSection", () => {
     // Its one control is the settings shortcut button, as before.
     expect(notificationRow?.querySelectorAll(".settings-permission-control > *")).toHaveLength(1);
     expect(notificationRow?.querySelector(".settings-btn")?.textContent).toBe("Open System Settings");
-    expect(notificationRow?.textContent).toContain("Change how Drifty notifications appear in System Settings");
+    expect(notificationRow?.textContent).toContain("Change how drifty notifications appear in System Settings");
     expect(isPermissionGranted).not.toHaveBeenCalled();
     expect(requestPermission).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /^Allow notifications$/ })).toBeNull();
@@ -166,7 +166,7 @@ describe("PermissionsSettingsSection", () => {
     const allow = await within(notificationRow).findByRole("button", { name: /^Allow notifications$/ });
     expect(notificationRow.querySelector(".settings-permission-status")).toBeNull();
     expect(notificationRow.querySelectorAll(".settings-permission-control > *")).toHaveLength(1);
-    expect(notificationRow.textContent).toContain("macOS asks once before Drifty can send notifications");
+    expect(notificationRow.textContent).toContain("macOS asks once before drifty can send notifications");
     fireEvent.click(allow);
     await waitFor(() => expect(requestNativeNotificationAuthorization).toHaveBeenCalledTimes(1));
     // Allowed: the status alone, with the settings shortcut as a quiet link in the description.

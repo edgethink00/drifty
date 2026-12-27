@@ -8,22 +8,22 @@ import "./GitHubStarCard.css";
 // Korean and English copy; other display languages read the English.
 const COPY = {
   en: {
-    title: (hours: string) => `You've tracked ${hours} hours with Drifty`,
-    titleNoUsage: "Drifty is open source",
+    title: (hours: string) => `You've tracked ${hours} hours with drifty`,
+    titleNoUsage: "drifty is open source",
     // One sentence per line, so neither line ends mid-thought.
-    body: ["Drifty is open source.", "A star helps other people find it."],
-    signature: "— Max, who makes Drifty",
+    body: ["drifty is open source.", "A star helps other people find it."],
+    signature: "— Max, who makes drifty",
     star: "Star on GitHub",
     open: "Open GitHub",
     thanks: "Thanks for the star!",
     later: "Later",
-    label: "Star Drifty on GitHub",
+    label: "Star drifty on GitHub",
   },
   ko: {
-    title: (hours: string) => `지금까지 ${hours}시간을 Drifty로 기록했어요`,
-    titleNoUsage: "Drifty는 오픈소스예요",
-    body: ["Drifty는 오픈소스예요.", "별 하나가 다른 사람이 Drifty를 찾게 도와줘요."],
-    signature: "— Drifty를 만드는 Max",
+    title: (hours: string) => `지금까지 ${hours}시간을 drifty로 기록했어요`,
+    titleNoUsage: "drifty는 오픈소스예요",
+    body: ["drifty는 오픈소스예요.", "별 하나가 다른 사람이 drifty를 찾게 도와줘요."],
+    signature: "— drifty를 만드는 Max",
     star: "GitHub에 별 누르기",
     open: "GitHub 열기",
     thanks: "별 고마워요!",

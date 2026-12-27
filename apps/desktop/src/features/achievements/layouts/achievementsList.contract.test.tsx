@@ -162,7 +162,7 @@ describe("achievements list", () => {
     rowPanel(true);
     cleanup();
     const { tabpanel } = rowPanel(false);
-    expect(tabpanel.textContent).not.toMatch(/Common|Uncommon|Rare|Very rare|Legendary|of Drifty users|people have earned|users have earned/);
+    expect(tabpanel.textContent).not.toMatch(/Common|Uncommon|Rare|Very rare|Legendary|of drifty users|people have earned|users have earned/);
   });
 });
 

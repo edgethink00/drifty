@@ -259,4 +259,13 @@ describe("approved UI polish contracts", () => {
       expect(source).not.toContain("resize: vertical");
     }
   });
+
+  it("centers the Day's current-time line on the current minute", () => {
+    // The marker has no height, so a label taller than it would push the line
+    // below its time unless the row itself is centered on it as well.
+    const marker = ruleBody(flowChart, ".flow-chart-card--hours-down .flow-chart-now-marker {");
+    expect(marker).toContain("height: 0;");
+    expect(marker).toContain("align-content: center;");
+    expect(marker).toContain("align-items: center;");
+  });
 });

@@ -401,7 +401,8 @@ import {
 } from "./features/dashboard/activityDeleteStyle";
 import { usePendingActivityDeletion } from "./features/dashboard/pendingActivityDeletion";
 import { DeleteHistoryModal } from "./features/settings/DeleteHistoryModal";
-import { RecentHistoryDeleteDialog } from "./features/settings/RecentHistoryDeleteDialog";
+import { RecentHistoryDeleteDialog, type RecentHistoryDeleteProps } from "./features/settings/RecentHistoryDeleteDialog";
+import { RecentHistoryNativePrompt } from "./features/settings/RecentHistoryNativePrompt";
 import type { RecentHistoryWindow } from "./features/settings/recentHistoryWindow";
 import { PrivacySettingsSection } from "./features/settings/PrivacySettingsSection";
 import { ExportRecordsModal } from "./features/settings/ExportRecordsModal";
@@ -10593,6 +10594,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     await syncLeaderboardPublication("history_deleted", { bypassSlotGate: true });
     await refreshLeaderboardData();
   }, [clearLocalActivityCaches, forgetAchievementHistory, refreshAfterHistoryDeletion, refreshLeaderboardData, syncLeaderboardPublication]);
+  const recentHistoryDelete: RecentHistoryDeleteProps | null = recentHistorySelection && {
+    window: recentHistorySelection,
+    scope: !canReadTrayHistorySelection || deviceSyncAccountResetPending || !recentHistorySelection.target ? "unavailable"
+      : recentHistorySelection.target === "local" ? (deviceSyncEnabled ? "unavailable" : "local")
+      : recentHistorySyncAccount === recentHistorySelection.target.account ? "synced" : "unavailable",
+    onConfirm: () => whileRecentHistoryBusy(() => confirmRecentHistorySelection(recentHistorySelection)),
+    onRefresh: () => whileRecentHistoryBusy(handleHistoryRangeDeleted),
+    onClose: () => { void dismissRecentHistorySelection(recentHistorySelection.id).catch(() => undefined); },
+  };
 
   useEffect(() => {
     selectedDayRef.current = selectedDay;
@@ -12666,8 +12676,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             className="brand"
             role="button"
             tabIndex={0}
-            aria-label="Drifty"
-            title="Drifty"
+            aria-label="drifty"
+            title="drifty"
             data-capture-motion-key={brandCaptureMotionKey}
             data-capture-motion={brandCaptureMotionKey > 0 ? "capture-flip" : undefined}
             onClick={triggerBrandCaptureMotion}
@@ -13954,18 +13964,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         />
       ) : null}</ModalPresence>
 
-      <ModalPresence>{recentHistorySelection ? (
-        <RecentHistoryDeleteDialog
-          key={recentHistorySelection.id}
-          window={recentHistorySelection}
-          scope={!canReadTrayHistorySelection || deviceSyncAccountResetPending || !recentHistorySelection.target ? "unavailable"
-            : recentHistorySelection.target === "local" ? (deviceSyncEnabled ? "unavailable" : "local")
-            : recentHistorySyncAccount === recentHistorySelection.target.account ? "synced" : "unavailable"}
-          onConfirm={() => whileRecentHistoryBusy(() => confirmRecentHistorySelection(recentHistorySelection))}
-          onRefresh={() => whileRecentHistoryBusy(handleHistoryRangeDeleted)}
-          onClose={() => { void dismissRecentHistorySelection(recentHistorySelection.id).catch(() => undefined); }}
-        />
-      ) : null}</ModalPresence>
+      {hostPlatform === "macos"
+        ? recentHistorySelection && recentHistoryDelete && <RecentHistoryNativePrompt key={recentHistorySelection.id} id={recentHistorySelection.id} {...recentHistoryDelete} />
+        : <ModalPresence>{recentHistoryDelete ? <RecentHistoryDeleteDialog key={recentHistorySelection?.id} {...recentHistoryDelete} /> : null}</ModalPresence>}
 
       <ModalPresence>{deviceSyncPurgeConfirmOpen ? (
         <DeviceSyncPurgeConfirmation
