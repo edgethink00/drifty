@@ -46,6 +46,9 @@ function useColumnCopy() {
 }
 
 export type DayColumnsState = {
+  /** What the person chose. */
+  readonly chosen: DayColumnsPreference;
+  /** The choice as the window has room for it (fitDayColumns). */
   readonly preference: DayColumnsPreference;
   /** The columns this day can show, whether hidden or not. */
   readonly available: readonly DayColumnId[];
@@ -117,8 +120,10 @@ const rest = (page: HTMLElement, painter: DayColumnPainter, places: readonly Day
 };
 
 /** The columns' names in the band over the rows. Dragging a name, or an arrow key on it, moves its column. */
-export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange }: DayColumnsState & {
+export function YourDayColumnHeads({ chosen, preference, shown, onChange, onMovingChange, onRoomChange }: DayColumnsState & {
   readonly onMovingChange: (id: DayColumnId | null) => void;
+  /** The width the columns share, in rem. */
+  readonly onRoomChange: (rem: number) => void;
 }) {
   const { name } = useColumnCopy();
   const bandRef = useRef<HTMLDivElement>(null);
@@ -132,6 +137,16 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     onMovingChange(id);
     setDragCursor(id ? "grabbing" : null);
   };
+  useLayoutEffect(() => {
+    const band = bandRef.current;
+    if (!band) return undefined;
+    const measure = () => onRoomChange(band.getBoundingClientRect().width / (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16));
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(band);
+    return () => observer.disconnect();
+  }, [onRoomChange]);
   // Columns on their way are painted without React; a new order is stored once they settle.
   const glide = useRef<Glide | null>(null);
   const settle = (current: Glide) => {
@@ -200,12 +215,17 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     run(current);
   };
   // A choice made in the menu, with a key or by a reset moves the columns there too.
-  const before = useRef<{ readonly preference: DayColumnsPreference; readonly places: readonly DayColumnPlace[] } | null>(null);
+  const before = useRef<{ readonly chosen: DayColumnsPreference; readonly places: readonly DayColumnPlace[] } | null>(null);
   useLayoutEffect(() => {
     const last = before.current;
-    before.current = { preference, places };
+    before.current = { chosen, places };
     const page = bandRef.current?.closest<HTMLElement>(".your-day-rows");
-    if (!page || !last || last.preference === preference || glide.current?.id) return;
+    if (!page || !last || glide.current?.id) return;
+    if (last.chosen === chosen) {
+      // Only the room changed: the columns follow the window at once.
+      if (glide.current) Object.assign(glide.current, { next: preference, shown });
+      return;
+    }
     const from = drawn.get(page) ?? last.places;
     drawn.delete(page);
     const moving = glide.current;
@@ -475,7 +495,7 @@ function ColumnEdge({ label, first, second, preference, shown, onChange }: {
 }
 
 /** Which columns Your Day shows, beside the time zoom. */
-export function YourDayColumnsMenu({ preference, available, shown, onChange }: DayColumnsState) {
+export function YourDayColumnsMenu({ chosen, preference, available, shown, onChange }: DayColumnsState) {
   const { copy, name } = useColumnCopy();
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -529,7 +549,7 @@ export function YourDayColumnsMenu({ preference, available, shown, onChange }: D
             );
           })}
           <span role="separator" className="your-day-columns-menu__rule" />
-          <button type="button" role="menuitem" className="settings-select-control__option" disabled={isDefaultDayColumns(preference)}
+          <button type="button" role="menuitem" className="settings-select-control__option" disabled={isDefaultDayColumns(chosen)}
             onClick={() => { onChange(DEFAULT_DAY_COLUMNS); setOpen(false); triggerRef.current?.focus({ preventScroll: true }); }}>
             <svg className="your-day-columns-menu__check" viewBox="0 0 12 12" aria-hidden="true" />
             <span>{copy.reset}</span>

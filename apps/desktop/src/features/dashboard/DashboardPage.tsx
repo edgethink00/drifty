@@ -1,7 +1,7 @@
 import { formatLocalizedDuration } from "../../lib/formatting";
 import { useProFunnelExposure } from "../../lib/analytics/useProFunnelExposure";
 import { classifiedDashboardSegmentIds } from "./hasClassifiedDashboardResult";
-import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ModalPresence } from "../../components/ModalPresence";
 import type { ActivityCategory, ActivitySegment, AppIconMap, CategoryDuration, ClassificationOptions, DeviceTimelineFilter, FlowBlock, ProductivityDuration, ProductivityLabel, ProjectAssignmentRecord, ProjectWindowAssignmentRecord } from "@drifty/domain";
 import type { BillingInterval } from "../billing/billingService";
@@ -53,7 +53,7 @@ import type { FlowChartRowAside } from "../flow-chart/FlowChartGrid";
 import "./your-day-rows.css";
 import "./your-day-notes.css";
 import type { PhoneTimeDay } from "../phone-time/usePhoneTimeBlocks";
-import { shownDayColumns, placeDayColumns, useDayColumnsPreference, type DayColumnId } from "./dayColumns";
+import { fitDayColumns, shownDayColumns, placeDayColumns, useDayColumnsPreference, type DayColumnId, type DayColumnsPreference } from "./dayColumns";
 import { DEVICE_DAY_COLUMN, YourDayColumnEdges, YourDayColumnHeads, YourDayColumnsMenu, dayColumnVariables, type DayColumnsState } from "./YourDayColumns";
 import type { RecordingHealth, RecordingRecoveryAction } from "../ai-connection/recordingHealth";
 import { DashboardRecordingGuidance, isRecordingStopped, recordingNeedsGuidance } from "./DashboardRecordingGuidance";
@@ -271,12 +271,21 @@ export function DashboardPage({
   // cards, which the person can move, resize and hide (dayColumns.ts). The hours-across layout draws
   // iPhone time in the chart's empty cells instead.
   const [dayColumnsPreference, setDayColumnsPreference] = useDayColumnsPreference();
+  const [dayColumnsRoom, setDayColumnsRoom] = useState(Number.POSITIVE_INFINITY);
   const [movingColumn, setMovingColumn] = useState<DayColumnId | null>(null);
   const deviceIds = isDashboardReplayActive ? undefined : phoneTime?.devices;
   const dayColumns = useMemo<DayColumnsState>(() => {
     const available: DayColumnId[] = ["flow", "activity", ...(deviceIds ?? []).map((device) => DEVICE_DAY_COLUMN[device])];
-    return { preference: dayColumnsPreference, available, shown: shownDayColumns(dayColumnsPreference, available), onChange: setDayColumnsPreference };
-  }, [dayColumnsPreference, deviceIds, setDayColumnsPreference]);
+    const shown = shownDayColumns(dayColumnsPreference, available);
+    const preference = fitDayColumns(dayColumnsPreference, shown, dayColumnsRoom);
+    // Moving or hiding a column in a small window leaves the widths chosen in a larger one.
+    const onChange = (next: DayColumnsPreference) => setDayColumnsPreference(next.weight === preference.weight ? { ...next, weight: dayColumnsPreference.weight } : next);
+    return { chosen: dayColumnsPreference, preference, available, shown, onChange };
+  }, [dayColumnsPreference, dayColumnsRoom, deviceIds, setDayColumnsPreference]);
+  // The page renders again for a new width only while a column is held at its least.
+  const onColumnsRoomChange = useCallback((rem: number) => {
+    setDayColumnsRoom(fitDayColumns(dayColumnsPreference, dayColumns.shown, rem) === dayColumnsPreference ? Number.POSITIVE_INFINITY : rem);
+  }, [dayColumnsPreference, dayColumns.shown]);
   const flowColumnShown = dayColumns.shown.includes("flow");
   const phoneBlocks = initialDataLoading || isDashboardReplayActive ? undefined : phoneTime?.blocks;
   const flowPhoneTime = useMemo(
@@ -362,7 +371,7 @@ export function DashboardPage({
     projectLegend,
   };
   const yourDayRowAside: FlowChartRowAside | undefined = yourDayRows ? {
-    band: <YourDayColumnHeads {...dayColumns} onMovingChange={setMovingColumn} />,
+    band: <YourDayColumnHeads {...dayColumns} onMovingChange={setMovingColumn} onRoomChange={onColumnsRoomChange} />,
     nowInRail: !flowColumnShown,
     overlay: (historySegmentId, legendHover) => <>
       <YourDayCardLane

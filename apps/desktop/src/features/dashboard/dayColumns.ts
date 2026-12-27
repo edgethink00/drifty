@@ -29,7 +29,7 @@ export const DEFAULT_DAY_COLUMNS: DayColumnsPreference = {
   weight: { flow: 65, activity: 35, phone: 18, tablet: 18 },
 };
 
-/** The least width a column can be dragged to. */
+/** The least width a column keeps, whether it is dragged there or the window narrows. */
 export const DAY_COLUMN_MIN_REM: Readonly<Record<DayColumnId, number>> = { flow: 14, activity: 9, phone: 4, tablet: 4 };
 
 const isColumnId = (value: unknown): value is DayColumnId => DAY_COLUMN_IDS.some((id) => id === value);
@@ -67,6 +67,36 @@ export function placeDayColumns(preference: DayColumnsPreference, shown: readonl
     start += size;
     return place;
   });
+}
+
+/**
+ * The choice as this much room can show it. Widths are kept as shares, so a column made narrow in a
+ * wide window would shrink to a sliver in a small one: a column under its least width takes it, and
+ * the others split what is left as chosen. The same object comes back when every column has room.
+ */
+export function fitDayColumns(preference: DayColumnsPreference, shown: readonly DayColumnId[], roomRem: number): DayColumnsPreference {
+  const least = shown.reduce((sum, id) => sum + DAY_COLUMN_MIN_REM[id], 0);
+  if (!(roomRem > 0) || !Number.isFinite(roomRem)) return preference;
+  const held = new Set<DayColumnId>(least >= roomRem ? shown : []);
+  for (let grew = held.size === 0; grew;) {
+    grew = false;
+    const free = shown.filter((id) => !held.has(id));
+    const room = roomRem - [...held].reduce((sum, id) => sum + DAY_COLUMN_MIN_REM[id], 0);
+    const total = free.reduce((sum, id) => sum + preference.weight[id], 0);
+    for (const id of free) {
+      if (preference.weight[id] / total * room < DAY_COLUMN_MIN_REM[id] - 0.01) { held.add(id); grew = true; }
+    }
+  }
+  if (held.size === 0) return preference;
+  const free = shown.filter((id) => !held.has(id));
+  const room = roomRem - [...held].reduce((sum, id) => sum + DAY_COLUMN_MIN_REM[id], 0);
+  const total = free.reduce((sum, id) => sum + preference.weight[id], 0);
+  const chosen = shown.reduce((sum, id) => sum + preference.weight[id], 0);
+  // On the scale of the chosen weights, so the columns not shown keep their proportion to these.
+  const scale = chosen / (free.length > 0 ? roomRem : least);
+  const weight = { ...preference.weight };
+  for (const id of shown) weight[id] = scale * (held.has(id) ? DAY_COLUMN_MIN_REM[id] : preference.weight[id] / total * room);
+  return { ...preference, weight };
 }
 
 /** Puts a shown column at another place among the shown ones; the columns not shown keep their slots. */

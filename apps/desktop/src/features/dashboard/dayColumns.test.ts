@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DAY_COLUMNS, dayColumnIndexAt, isDefaultDayColumns, moveDayColumn, parseDayColumns, placeDayColumns, resizeDayColumns, setDayColumnHidden, shownDayColumns } from "./dayColumns";
+import { DEFAULT_DAY_COLUMNS, dayColumnIndexAt, fitDayColumns, isDefaultDayColumns, moveDayColumn, parseDayColumns, placeDayColumns, resizeDayColumns, setDayColumnHidden, shownDayColumns } from "./dayColumns";
 
 const roomy = { firstMin: 0.1, secondMin: 0.1 };
 
@@ -53,5 +53,24 @@ describe("Your Day's columns", () => {
     expect(parsed.weight).toEqual({ flow: 65, activity: 50, phone: 18, tablet: 18 });
     expect(isDefaultDayColumns(parsed)).toBe(false);
     expect(isDefaultDayColumns(DEFAULT_DAY_COLUMNS)).toBe(true);
+  });
+
+  it("keeps a column narrowed in a wide window readable in a small one, and the chosen widths for later", () => {
+    const all = ["flow", "activity", "phone", "tablet"] as const;
+    const narrowed = { ...DEFAULT_DAY_COLUMNS, weight: { ...DEFAULT_DAY_COLUMNS.weight, flow: 92, activity: 8 } };
+    expect(fitDayColumns(narrowed, all, 160)).toBe(narrowed);
+    const places = placeDayColumns(fitDayColumns(narrowed, all, 45), all);
+    expect(places.map(({ size }) => Math.round(size * 45 * 10) / 10)).toEqual([25.9, 9, 5.1, 5.1]);
+    expect(narrowed.weight.activity).toBe(8);
+  });
+
+  it("shares a window too small for every least width in proportion to them", () => {
+    const all = ["flow", "activity", "phone", "tablet"] as const;
+    const places = placeDayColumns(fitDayColumns(DEFAULT_DAY_COLUMNS, all, 20), all);
+    expect(places.map(({ size }) => Math.round(size * 31))).toEqual([14, 9, 4, 4]);
+  });
+
+  it("leaves the default widths as they are at the smallest window", () => {
+    expect(fitDayColumns(DEFAULT_DAY_COLUMNS, ["flow", "activity", "phone", "tablet"], 35.5)).toBe(DEFAULT_DAY_COLUMNS);
   });
 });
