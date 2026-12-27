@@ -64,6 +64,8 @@ li:nth-child(2n) .frt-sway { animation-delay: -2.7s; }
 .look-candles .frs-post__plot { border-bottom-color: #6d5b44; }
 .look-candles :is(.frs-bubble__text, .frs-guest small) { color: #d9cdb9; }
 .look-candles .frs-guest p { color: #f6eddd; }
+.look-candles .frs-guest .app-btn--primary { border-color: transparent; background: #f6eddd; color: #2a2521; }
+.look-candles .frs-guest .app-btn--secondary { border-color: #ffffff3d; background: transparent; color: #f6eddd; }
 .frt-dish { fill: #97805a; }
 .frt-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: frt-flicker 1.9s var(--d) ease-in-out infinite alternate; }
 @keyframes frt-flicker { 0% { transform: none; } 35% { transform: scale(0.95, 1.04) skewX(1.5deg); } 70% { transform: scale(1.03, 0.96) skewX(-1.5deg); } 100% { transform: scale(0.98, 1.03); } }
