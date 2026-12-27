@@ -55,6 +55,7 @@ export const FORCE_BROWSER_HISTORY_URL_FALLBACK_STORAGE_KEY = "drifty.dev.forceB
 export const FORCE_CHROMIUM_AX_EXTREME_NUDGE_STORAGE_KEY = "drifty.dev.forceChromiumAxExtremeNudge";
 
 export const DAILY_RECORD_PREVIEW_STORAGE_KEY = "drifty.dev.dailyRecordPreview";
+export const MORNING_BRIEF_BETA_STORAGE_KEY = "drifty.dev.morningBriefBeta";
 export const DEMO_DASHBOARD_REPLAY_PRE_ROLL_SECONDS_STORAGE_KEY = "drifty.dev.dashboardReplay.preRollSeconds";
 
 export const DEMO_DASHBOARD_REPLAY_DURATION_SECONDS_STORAGE_KEY = "drifty.dev.dashboardReplay.durationSeconds";
@@ -911,4 +912,13 @@ export function resolveInitialDailyRecordPreviewEnabled(): boolean {
 
 export function persistDailyRecordPreviewEnabled(enabled: boolean): void {
   writeStoredBoolean(DAILY_RECORD_PREVIEW_STORAGE_KEY, enabled);
+}
+
+/** Dev mode's Daily briefing beta: the morning briefing over the Calendar, off by default. */
+export function resolveInitialMorningBriefBetaEnabled(): boolean {
+  return readStoredBoolean(MORNING_BRIEF_BETA_STORAGE_KEY, false);
+}
+
+export function persistMorningBriefBetaEnabled(enabled: boolean): void {
+  writeStoredBoolean(MORNING_BRIEF_BETA_STORAGE_KEY, enabled);
 }

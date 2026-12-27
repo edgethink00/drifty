@@ -22,6 +22,8 @@ export type DateJumpPicker = {
   readonly selectedDay: string;
   /** The logical today. Later days (for weeks, later weeks) cannot be picked. */
   readonly today: string;
+  /** The earliest day that can be picked, when only so many days are kept; earlier ones are off. */
+  readonly firstDay?: string;
   readonly startOfWeek: StartOfWeek;
   readonly onPick: (day: string) => void;
 };
@@ -41,7 +43,7 @@ const DOWN_CHEVRON = (
 export function DateJumpCalendar({ label, picker }: { readonly label: string; readonly picker: DateJumpPicker }) {
   const { effectiveLanguage: language, t } = useLocalization();
   const locale = localeForDisplayLanguage(language);
-  const { unit, selectedDay, today, startOfWeek, onPick } = picker;
+  const { unit, selectedDay, today, firstDay, startOfWeek, onPick } = picker;
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(() => calendarMonthOf(selectedDay));
   const [focusDay, setFocusDay] = useState(selectedDay);
@@ -54,7 +56,7 @@ export function DateJumpCalendar({ label, picker }: { readonly label: string; re
   const pendingFocusRef = useRef(false);
   const panelId = useId();
   const lastDay = lastReachableDay(unit, today, startOfWeek);
-  const reachable = (day: string) => (day > lastDay ? lastDay : day);
+  const reachable = (day: string) => (day > lastDay ? lastDay : firstDay !== undefined && day < firstDay ? firstDay : day);
 
   useEffect(() => {
     if (!open) return;
@@ -152,6 +154,7 @@ export function DateJumpCalendar({ label, picker }: { readonly label: string; re
               type="button"
               className="app-btn app-btn--quiet app-btn--compact app-btn--icon date-jump__step"
               aria-label={t("dateNavigator.previousMonth")}
+              disabled={firstDay !== undefined && month <= calendarMonthOf(firstDay)}
               onClick={() => setMonth(shiftCalendarMonth(month, -1))}
             >
               <NavChevronIcon direction="left" />
@@ -201,7 +204,7 @@ export function DateJumpCalendar({ label, picker }: { readonly label: string; re
                         aria-current={day === today ? "date" : undefined}
                         aria-label={formatLocalizedDayLabel(day, language)}
                         tabIndex={day === tabDay ? 0 : -1}
-                        disabled={day > lastDay}
+                        disabled={day > lastDay || (firstDay !== undefined && day < firstDay)}
                         onFocus={() => setFocusDay(day)}
                         onClick={() => pick(day)}
                       >
