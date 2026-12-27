@@ -11,6 +11,30 @@
   padding-inline: var(--sidebar-inline-gutter);
 }
 
+/* The sections and links scroll as one with the sidebar, except in the macOS
+   window without a top bar: there they scroll under the window status pinned
+   at the foot (focus timer, AI connection). */
+.settings-sidebar-scroll {
+  display: contents;
+}
+
+.app-shell--sidebar-only .sidebar--settings {
+  overflow-y: hidden;
+}
+
+.app-shell--sidebar-only .settings-sidebar-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  /* Room for the rows' focus ring, as in .sidebar-scroll. */
+  margin-inline: -4px;
+  padding-inline: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 .settings-sidebar-back {
   display: inline-flex;
   align-items: center;
