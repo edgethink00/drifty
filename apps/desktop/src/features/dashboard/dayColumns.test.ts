@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DAY_COLUMNS, isDefaultDayColumns, moveDayColumn, parseDayColumns, placeDayColumns, resizeDayColumns, setDayColumnHidden, shownDayColumns } from "./dayColumns";
+import { DEFAULT_DAY_COLUMNS, dayColumnIndexAt, isDefaultDayColumns, moveDayColumn, parseDayColumns, placeDayColumns, resizeDayColumns, setDayColumnHidden, shownDayColumns } from "./dayColumns";
 
 const roomy = { firstMin: 0.1, secondMin: 0.1 };
 
@@ -21,6 +21,12 @@ describe("Your Day's columns", () => {
     expect(moved.order).toEqual(["tablet", "flow", "phone", "activity"]);
     expect(moveDayColumn(DEFAULT_DAY_COLUMNS, shown, "flow", 0)).toBe(DEFAULT_DAY_COLUMNS);
     expect(moveDayColumn(DEFAULT_DAY_COLUMNS, shown, "flow", 99).order[3]).toBe("flow");
+  });
+
+  it("gives a held column the place its own start is nearest to", () => {
+    const places = [{ id: "flow", start: 0, size: 0.6 }, { id: "activity", start: 0.6, size: 0.3 }, { id: "phone", start: 0.9, size: 0.1 }] as const;
+    expect([0.9, 0.76, 0.74, 0.31, 0.29, 0].map((start) => dayColumnIndexAt(places, "phone", start))).toEqual([2, 2, 1, 1, 0, 0]);
+    expect([0, 0.14, 0.16, 0.34, 0.36, 0.4].map((start) => dayColumnIndexAt(places, "flow", start))).toEqual([0, 0, 1, 1, 2, 2]);
   });
 
   it("resizes only the two neighbours of an edge, within their least widths", () => {

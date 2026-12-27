@@ -78,6 +78,18 @@ export function moveDayColumn(preference: DayColumnsPreference, shown: readonly 
   return { ...preference, order: preference.order.map((slot) => (shown.includes(slot) ? next[taken++] : slot)) };
 }
 
+/** The place among the others whose start is nearest to a held column's: it changes as the column covers half a neighbour. */
+export function dayColumnIndexAt(places: readonly DayColumnPlace[], id: DayColumnId, start: number): number {
+  let slot = 0;
+  let nearest = 0;
+  places.filter((place) => place.id !== id).forEach(({ size }, index) => {
+    const next = slot + size;
+    if (start > (slot + next) / 2) nearest = index + 1;
+    slot = next;
+  });
+  return nearest;
+}
+
 /**
  * Moves the edge between two neighbours: the first takes `share` of the width the two hold
  * together, within what each needs at least, so the other columns stay where they are.

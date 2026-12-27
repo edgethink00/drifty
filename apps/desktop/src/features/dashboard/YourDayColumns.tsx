@@ -5,7 +5,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import type { DisplayLanguage } from "../localization/languagePreference";
 import { PHONE_TIME_DEVICE_NAME, type PhoneTimeDevice } from "../phone-time/phoneFlowCells";
 import {
-  DAY_COLUMN_MIN_REM, DEFAULT_DAY_COLUMNS, isDefaultDayColumns, moveDayColumn, placeDayColumns, resizeDayColumns, setDayColumnHidden,
+  DAY_COLUMN_MIN_REM, DEFAULT_DAY_COLUMNS, dayColumnIndexAt, isDefaultDayColumns, moveDayColumn, placeDayColumns, resizeDayColumns, setDayColumnHidden,
   type DayColumnId, type DayColumnPlace, type DayColumnsPreference,
 } from "./dayColumns";
 import "./your-day-columns.css";
@@ -14,6 +14,8 @@ import "./your-day-columns.css";
 const DRAG_SLOP_PX = 4;
 /** Arrow keys move an edge by this share of its two columns; with Shift, three times as far. */
 const KEY_STEP = 0.04;
+/** How quickly the columns around a held one make room, and the held one settles: most of the way in three of these. */
+const GLIDE_MS = 55;
 
 type ColumnCopy = { readonly columns: string; readonly flow: string; readonly reset: string };
 const COPY: Record<DisplayLanguage, ColumnCopy> = {
@@ -55,6 +57,8 @@ export function dayColumnVariables(places: readonly DayColumnPlace[]): Record<`-
     variables[`--day-${id}-start`] = start.toFixed(5);
     variables[`--day-${id}-size`] = size.toFixed(5);
     variables[`--day-${id}-lead`] = start > 0 ? "var(--day-column-gap)" : "0px";
+    // How far the column's face reaches past it: into the gap, but not past the page's edge.
+    variables[`--day-${id}-trail`] = start + size < 0.9999 ? "6px" : "0px";
   }
   // The note at the current time stands in the activity column, or the widest one without it. The
   // time marker it belongs to spans the flow chart, or every column without it.
@@ -66,13 +70,33 @@ export function dayColumnVariables(places: readonly DayColumnPlace[]): Record<`-
 }
 
 const columnStyle = (id: DayColumnId) => ({
-  "--column-start": `var(--day-${id}-start)`, "--column-size": `var(--day-${id}-size)`, "--column-lead": `var(--day-${id}-lead)`,
+  "--column-start": `var(--day-${id}-start)`, "--column-size": `var(--day-${id}-size)`, "--column-lead": `var(--day-${id}-lead)`, "--column-trail": `var(--day-${id}-trail)`,
 }) as CSSProperties;
 
 function setDragCursor(cursor: string | null) {
   if (cursor) document.documentElement.dataset.panelResizing = cursor;
   else delete document.documentElement.dataset.panelResizing;
 }
+
+/** Review only: the earlier drag, where a column waits in place and jumps past its neighbour. */
+const dragsInSteps = () => document.documentElement.dataset.dayColumnDrag === "step";
+const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+type Glide = {
+  readonly id: DayColumnId;
+  readonly page: HTMLElement;
+  /** The band's width on screen: the columns' whole width. */
+  readonly width: number;
+  /** Where the held column started, and where the pointer has it now. */
+  readonly from: number;
+  held: number;
+  next: DayColumnsPreference;
+  shown: readonly DayColumnId[];
+  readonly starts: Map<DayColumnId, number>;
+  released: boolean;
+  frame: number;
+  time: number;
+};
 
 /** The columns' names in the band over the rows. Dragging a name, or an arrow key on it, moves its column. */
 export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange }: DayColumnsState & {
@@ -89,7 +113,52 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     onMovingChange(id);
     setDragCursor(id ? "grabbing" : null);
   };
-  useEffect(() => () => { if (drag.current?.moved) setDragCursor(null); }, []);
+  // While a column follows the pointer the page is painted without React; the order is stored once it settles.
+  const glide = useRef<Glide | null>(null);
+  const settle = (current: Glide) => {
+    cancelAnimationFrame(current.frame);
+    glide.current = null;
+    for (const [property, value] of Object.entries(dayColumnVariables(placeDayColumns(current.next, current.shown)))) current.page.style.setProperty(property, value);
+    hold(null);
+    onChange(current.next);
+  };
+  const paint = (current: Glide, now: number) => {
+    const ease = reducedMotion() ? 1 : 1 - Math.exp(-Math.min(Math.max(now - current.time, 0), 50) / GLIDE_MS);
+    current.time = now;
+    let resting = true;
+    const live = placeDayColumns(current.next, current.shown).map((place) => {
+      const at = current.starts.get(place.id) ?? place.start;
+      const follows = place.id === current.id && !current.released;
+      const target = follows ? current.held : place.start;
+      const near = follows || Math.abs(target - at) * current.width < 0.5;
+      if (!near) resting = false;
+      const start = near ? target : at + (target - at) * ease;
+      current.starts.set(place.id, start);
+      return { ...place, start };
+    });
+    const variables = dayColumnVariables(live);
+    // The gap before a column opens as it leaves the rail, instead of jumping, and its face ends likewise at the far edge.
+    for (const { id, start, size } of live) {
+      variables[`--day-${id}-lead`] = `min(var(--day-column-gap), ${(start * current.width).toFixed(2)}px)`;
+      variables[`--day-${id}-trail`] = `${Math.min(Math.max((1 - start - size) * current.width, 0), 6).toFixed(2)}px`;
+    }
+    for (const [property, value] of Object.entries(variables)) current.page.style.setProperty(property, value);
+    return resting;
+  };
+  const run = (current: Glide) => {
+    if (current.frame) return;
+    current.time = performance.now();
+    const step = (now: number) => {
+      current.frame = 0;
+      if (!paint(current, now)) current.frame = requestAnimationFrame(step);
+      else if (current.released) settle(current);
+    };
+    current.frame = requestAnimationFrame(step);
+  };
+  useEffect(() => () => {
+    if (glide.current) cancelAnimationFrame(glide.current.frame);
+    if (drag.current?.moved || glide.current) setDragCursor(null);
+  }, []);
 
   const onPointerMove = (id: DayColumnId, event: PointerEvent<HTMLButtonElement>) => {
     const current = drag.current;
@@ -99,6 +168,23 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
       if (Math.abs(event.clientX - current.startX) < DRAG_SLOP_PX) return;
       current.moved = true;
       hold(id);
+      const page = bandRef.current?.closest<HTMLElement>(".your-day-rows");
+      const from = places.find((place) => place.id === id)?.start ?? 0;
+      if (page && !dragsInSteps()) {
+        glide.current = {
+          id, page, width: band.width, from, held: from, next: preference, shown,
+          starts: new Map(places.map((place) => [place.id, place.start])), released: false, frame: 0, time: 0,
+        };
+      }
+    }
+    const held = glide.current;
+    if (held) {
+      const size = places.find((place) => place.id === id)?.size ?? 0;
+      held.held = Math.min(Math.max(held.from + (event.clientX - current.startX) / held.width, 0), 1 - size);
+      held.next = moveDayColumn(preference, shown, id, dayColumnIndexAt(places, id, held.held));
+      held.shown = held.next.order.filter((other) => shown.includes(other));
+      run(held);
+      return;
     }
     // The column takes its place once the pointer passes a neighbour's middle. The neighbour then
     // moves away from the pointer, so the order never flickers between two.
@@ -109,12 +195,17 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
     if (event.pointerId !== drag.current?.pointerId) return;
     const moved = drag.current.moved;
     drag.current = null;
-    if (moved) hold(null);
+    if (glide.current) {
+      glide.current.released = true;
+      setDragCursor(null);
+      run(glide.current);
+    } else if (moved) hold(null);
   };
   const onKeyDown = (id: DayColumnId, event: KeyboardEvent<HTMLButtonElement>) => {
     const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
     if (step === 0) return;
     event.preventDefault();
+    if (glide.current) return;
     onChange(moveDayColumn(preference, shown, id, shown.indexOf(id) + step));
   };
 
@@ -125,7 +216,9 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
         <button key={id} type="button" className="your-day-column-head" style={columnStyle(id)} data-column={id}
           aria-label={name(id)} data-moving={moving === id || undefined} disabled={!movable}
           onPointerDown={(event) => {
-            if (event.button !== 0) return;
+            if (event.button !== 0 || drag.current) return;
+            // Taken again before the last move settled: that one ends here and this press does nothing else.
+            if (glide.current) { settle(glide.current); return; }
             event.currentTarget.setPointerCapture?.(event.pointerId);
             drag.current = { pointerId: event.pointerId, startX: event.clientX, moved: false };
           }}
@@ -142,12 +235,14 @@ export function YourDayColumnHeads({ preference, shown, onChange, onMovingChange
   );
 }
 
-/** Over the rows: the edges between columns, which set how the width is split, and the tint of a column being moved. */
+/** Over the rows: the edges between columns, which set how the width is split, and each column's face while its head is pointed at or held. */
 export function YourDayColumnEdges({ preference, shown, onChange, moving }: DayColumnsState & { readonly moving: DayColumnId | null }) {
   const { name } = useColumnCopy();
   const places = placeDayColumns(preference, shown);
   return <>
-    {moving ? <span className="your-day-column-shade" style={columnStyle(moving)} aria-hidden="true" /> : null}
+    {[...shown].sort().map((id) => (
+      <span key={id} className="your-day-column-shade" style={columnStyle(id)} data-column={id} data-moving={moving === id || undefined} aria-hidden="true" />
+    ))}
     {places.slice(0, -1).map((place, index) => (
       <ColumnEdge key={`${place.id}-${places[index + 1].id}`} label={`${name(place.id)} / ${name(places[index + 1].id)}`}
         first={place} second={places[index + 1]} preference={preference} shown={shown} onChange={onChange} />

@@ -69,12 +69,75 @@
   width: calc(var(--day-plot) * var(--column-size) - var(--column-lead));
 }
 
-/* The column in hand, from its head to the end of the day. */
+/* A column's face, from its head to the end of the day, while its head is pointed at or held.
+   It takes half of the gap on each side, as the head's own face does, and lies under the
+   cells and cards, whose colours stay as they are. */
 .your-day-column-shade {
-  z-index: 5;
+  z-index: -1;
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-  background: color-mix(in srgb, var(--text) 6%, transparent);
+  opacity: 0;
   pointer-events: none;
+}
+
+.your-day-column-shade::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--column-trail) * -1) 0 -6px;
+  border-radius: inherit;
+  background: var(--day-column-tint);
+}
+
+.your-day-rows--columns {
+  --day-column-tint: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.your-day-column-shade[data-moving],
+:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving]):has(.your-day-column-head[data-column="flow"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="flow"],
+:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving]):has(.your-day-column-head[data-column="activity"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="activity"],
+:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving]):has(.your-day-column-head[data-column="phone"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="phone"],
+:root:not([data-day-column-hover="head"]) .your-day-rows--columns:not([data-column-moving]):has(.your-day-column-head[data-column="tablet"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="tablet"] {
+  opacity: 1;
+}
+
+/* ── A column in hand ───────────────────────────────────────────────────── */
+
+/* It passes over the others on a face of its own: that face covers them, and
+   its content stands on the face. */
+:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving] {
+  --day-column-lifted: color-mix(in srgb, var(--text) 4%, var(--surface));
+}
+
+:root:not([data-day-column-drag="step"]) .your-day-column-shade[data-moving] {
+  z-index: 7;
+}
+
+:root:not([data-day-column-drag="step"]) .your-day-column-shade[data-moving]::before {
+  background: var(--day-column-lifted);
+  box-shadow: 0 6px 20px color-mix(in srgb, black 14%, transparent), 0 0 0 1px var(--line);
+}
+
+:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving="activity"] .your-day-lane:not(.your-day-lane--device),
+:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving="phone"] .your-day-lane--device[data-column="phone"],
+:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving="tablet"] .your-day-lane--device[data-column="tablet"],
+:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving="flow"] .flow-chart-row--hour {
+  z-index: 8;
+}
+
+:root:not([data-day-column-drag="step"]) .your-day-rows--columns:is([data-column-moving="flow"], .your-day-rows--no-flow[data-column-moving]) .flow-chart-card--hours-down .flow-chart-now-marker {
+  z-index: 9;
+}
+
+:root:not([data-day-column-drag="step"]) .your-day-rows--columns .your-day-column-head[data-moving] {
+  z-index: 2;
+}
+
+:root:not([data-day-column-drag="step"]) .your-day-rows--columns .your-day-column-head[data-moving]::before {
+  background: var(--day-column-lifted);
+}
+
+/* The flow chart's head is its minute scale. */
+:root:not([data-day-column-drag="step"]) .your-day-rows--columns[data-column-moving="flow"] .flow-chart-minutes__track {
+  z-index: 1;
 }
 
 /* ── Device time ────────────────────────────────────────────────────────── */
@@ -178,6 +241,11 @@
   cursor: grab;
 }
 
+/* It stays on its line, without the shared button's lift. */
+.your-day-rows .your-day-column-head:enabled:is(:hover, :active) {
+  transform: none;
+}
+
 .your-day-column-head__name {
   min-width: 0;
   overflow: hidden;
@@ -200,13 +268,20 @@
 .your-day-column-head::before {
   content: "";
   position: absolute;
-  inset: 0 0 0 -6px;
+  inset: 0 calc(var(--column-trail) * -1) 0 -6px;
   z-index: -1;
   border-radius: var(--radius-xs);
 }
 
 .your-day-column-head:enabled:is(:hover, :focus-visible, [data-moving])::before {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
+  background: var(--day-column-tint);
+}
+
+/* Joined to the column's face below. */
+:root:not([data-day-column-hover="head"]) .your-day-column-head:enabled:is(:hover, :focus-visible)::before,
+:root:not([data-day-column-drag="step"]) .your-day-column-head[data-moving]::before {
+  bottom: -4px;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
 }
 
 .your-day-column-head:enabled:is(:hover, :focus-visible, [data-moving]) .your-day-column-head__grip {

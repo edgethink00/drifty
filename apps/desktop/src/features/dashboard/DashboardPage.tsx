@@ -505,6 +505,7 @@ export function DashboardPage({
         // placeholders, so nothing moves when the day arrives.
         <div
           className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows your-day-rows--columns" : ""}${yourDayRows && !flowColumnShown ? " your-day-rows--no-flow" : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          data-column-moving={yourDayRows ? movingColumn ?? undefined : undefined}
           style={yourDayRows ? dayColumnVariables(placeDayColumns(dayColumns.preference, dayColumns.shown)) as CSSProperties : undefined}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
