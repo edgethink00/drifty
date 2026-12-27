@@ -144,11 +144,11 @@ describe("approved UI polish contracts", () => {
   });
 
   it("compacts the flow-chart actions row without going under the 11px type floor", () => {
-    const start = flowChart.indexOf("@container (max-width: 640px)");
+    const start = flowChart.indexOf("@container (max-width: 700px)");
     expect(start).toBeGreaterThan(-1);
-    // The 640px band sits between the 820px label fold and the 660px stack.
+    // The 700px band sits between the 850px label fold and the 660px stack.
     expect(start).toBeGreaterThan(flowChart.indexOf("@container (max-width: 660px)"));
-    const band = atRuleBody(flowChart, "@container (max-width: 640px)");
+    const band = atRuleBody(flowChart, "@container (max-width: 700px)");
     // Both marker kinds share the row in Category mode, so both must shrink.
     expect(band).toContain(".flow-chart-legend__dot,");
     expect(band).toContain(".flow-chart-legend__tone-dot");
