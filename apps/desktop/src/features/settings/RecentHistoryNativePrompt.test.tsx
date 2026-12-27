@@ -28,6 +28,14 @@ describe("recent history system alert", () => {
     expect(model.onConfirm).not.toHaveBeenCalled();
   });
 
+  it("keeps each end of a Korean range past midnight on its own line", async () => {
+    // Local time, so the case holds in any time zone.
+    const model = { ...props(), window: recentHistoryWindow(60, new Date(2026, 11, 27, 0, 49).getTime()) };
+    render(<LocalizationTestProvider language="ko"><RecentHistoryNativePrompt {...model} /></LocalizationTestProvider>);
+    await waitFor(() => expect(model.onClose).toHaveBeenCalledTimes(1));
+    expect(alerts()[0].body).toBe("12월 26일 오후 11:49 ~\n12월 27일 오전 12:49의 기록이\n영구 삭제됩니다.");
+  });
+
   it("deletes once, refreshes and closes without another alert", async () => {
     const model = props();
     invoke.mockResolvedValue(true);

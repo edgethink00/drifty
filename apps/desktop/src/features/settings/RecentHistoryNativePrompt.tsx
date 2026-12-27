@@ -45,7 +45,9 @@ export function RecentHistoryNativePrompt({ id, ...props }: RecentHistoryDeleteP
         "Activity from {{period}} will be permanently deleted.",
         "{{period}}의 기록이\n영구 삭제됩니다.",
         "La actividad de {{period}} se eliminará de forma permanente.",
-      ).replace("{{period}}", formatRecentHistoryPeriod(period, language));
+      ).replace("{{period}}", formatRecentHistoryPeriod(period, language))
+        // A range past midnight carries both dates; keep each end on its own line.
+        .replace(/^(\d+월 .+?) ~ (?=\d+월)/, "$1 ~\n");
       const elsewhere = copy(
         "It will also be deleted from your other devices after they sync.",
         "다른 기기에서도 동기화 후 삭제됩니다.",
