@@ -152,7 +152,13 @@ export function FocusSessionRuntime({ focusSecondsToday, classificationOptions, 
       listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.startPomodoro50, startPomodoro(POMODORO_LONG)),
       listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.startPomodoroCustom, () => setCustomMode("pomodoro")),
       listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.end, () => endFocusSession({ focusSecondsNow: focusRef.current })),
-      listenToFocusSessionCardChoice("focusEnd", () => endFocusSession({ focusSecondsNow: focusRef.current })),
+      // The start card's End takes back a session that has only just begun, so
+      // there is no result for a summary card to report.
+      listenToFocusSessionCardChoice("focusEnd", () => {
+        const current = readFocusSessionState().active;
+        if (current) alreadyAnnounced(current.id + ":done");
+        endFocusSession({ focusSecondsNow: focusRef.current });
+      }),
     ];
     return () => stops.forEach((stop) => stop());
   }, []);

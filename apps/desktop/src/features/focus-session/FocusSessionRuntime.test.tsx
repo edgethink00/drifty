@@ -120,7 +120,10 @@ describe("the start card", () => {
     expect(companion.show).toHaveBeenCalledOnce();
 
     act(() => shell.handlers.get("focusEnd")?.(undefined));
-    expect(readFocusSessionState().active).toBeNull();
+    const { active, summary } = readFocusSessionState();
+    expect(active).toBeNull();
+    // Taken back seconds after it began, so the summary counts as announced.
+    expect(window.localStorage.getItem("drifty.focusSession.announced.v1")).toBe(`${summary?.id}:done`);
   });
 
   it("stays quiet for a session without rounds", () => {
