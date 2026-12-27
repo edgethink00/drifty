@@ -50,6 +50,13 @@ fn leaves_out_script_runs_subagents_and_automations() {
 }
 
 #[test]
+fn keeps_threads_typed_in_a_terminal() {
+    let lines = [META.to_string(), started("a", "user", "2026-11-19T16:01:00Z"), user("a", "Outline the interview notes", "2026-11-19T16:01:01Z"), done("a", "Five lines.", "2026-11-19T16:02:00Z")];
+    let thread = parse_codex(lines.join("\n").as_bytes(), "local").expect("thread");
+    assert_eq!(thread.turns[0].user, "Outline the interview notes");
+}
+
+#[test]
 fn skips_injected_context_and_keeps_an_unanswered_last_message() {
     let lines = [
         META.to_string(),

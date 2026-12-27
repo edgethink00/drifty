@@ -113,7 +113,7 @@ def parse_codex(data):
     if meta.get("originator") == "codex_exec" or source == "exec" or (isinstance(source, dict) and "subagent" in source):
         return None
     turns = [(t, trigger) for t, trigger in turns if t["ts"]]
-    if not any(t["user"] and trigger in (None, "composer") for t, trigger in turns):
+    if not any(t["user"] and trigger in (None, "composer", "user") for t, trigger in turns):
         return None
     if not meta.get("id"):
         return None

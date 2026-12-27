@@ -231,9 +231,10 @@ pub fn parse_codex(data: &[u8], host: &str) -> Option<Thread> {
         return None;
     }
     turns.retain(|(turn, _)| !turn.ts.is_empty());
+    // The Codex app marks a typed message "composer"; Codex in a terminal marks it "user".
     let typed = turns
         .iter()
-        .any(|(turn, trigger)| !turn.user.is_empty() && matches!(trigger.as_deref(), None | Some("composer")));
+        .any(|(turn, trigger)| !turn.user.is_empty() && matches!(trigger.as_deref(), None | Some("composer" | "user")));
     if !typed {
         return None;
     }
