@@ -15,7 +15,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { MutualLine, PendingLinkCard, sourceLine } from "./FriendsAddFlowParts";
 import { FriendsLayoutBody, RequestStrip } from "./FriendsLayouts";
 import { Avatar, formatSignedDuration, gapText, newsDetail, newsTitle, newsWhen, pendingRowLabel, ReactionControl, ReactionTotals, RowMenu, StandardLine } from "./FriendsShared";
-import { FriendsMoments, FriendsTower } from "./FriendsScene";
+import { FriendsLong, FriendsMoments, FriendsTower } from "./FriendsScene";
 import type { FriendsAddFlow, FriendsLayout } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
 import {
@@ -135,7 +135,8 @@ export function FriendsPage(props: FriendsPageProps) {
   const comparison = standings.find((entry) => entry.id === comparisonId && !entry.isSelf) ?? null;
   const selfStanding = standings.find((entry) => entry.isSelf) ?? null;
   const ready = controller.status === "ready";
-  const Scene = layout === "tower" ? FriendsTower : layout === "moments" ? FriendsMoments : null;
+  const towerLook = layout === "tower" ? "plain" : layout === "cattower" || layout === "city" || layout === "books" || layout === "balloon" ? layout : null;
+  const Scene = towerLook ? FriendsTower : layout === "long" ? FriendsLong : layout === "moments" ? FriendsMoments : null;
   const hasFriends = friendIds.length > 0;
   const incoming = controller.requests.filter((request) => request.direction === "incoming");
   const outgoing = controller.requests.filter((request) => request.direction === "outgoing");
@@ -221,7 +222,7 @@ export function FriendsPage(props: FriendsPageProps) {
         />
       ) : null}
 
-      {ready && layout !== "tower" ? incoming.map((request) => (layout === "current"
+      {ready && !towerLook ? incoming.map((request) => (layout === "current"
         ? <RequestCard key={request.id} request={request} flow={flow} onRespond={respond(request)} />
         : <RequestStrip key={request.id} request={request} onRespond={respond(request)} />)) : null}
 
@@ -250,6 +251,7 @@ export function FriendsPage(props: FriendsPageProps) {
 
       {ready && Scene && selfStanding ? (
         <Scene
+          {...(towerLook ? { look: towerLook } : null)}
           period={period}
           windowEndDay={windowEndDay}
           standings={standings}

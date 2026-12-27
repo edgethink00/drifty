@@ -34,10 +34,10 @@ export function buildFriendLinkUrl(code: string): string {
  * The app shows desk, the tab cut to what it needs (see FriendsLayouts). The
  * earlier page, current, stays reachable in the browser preview
  * (`&layout=current`) for the before/after review and goes once that is settled.
- * tower and moments are the new structures under review (2026-12-27, see
+ * The others, from tower to moments, are the structures under review (2026-12-27, see
  * FriendsScene), preview only.
  */
-export const FRIENDS_LAYOUTS = ["desk", "tower", "moments", "current"] as const;
+export const FRIENDS_LAYOUTS = ["desk", "tower", "cattower", "city", "books", "balloon", "long", "moments", "current"] as const;
 export type FriendsLayout = (typeof FRIENDS_LAYOUTS)[number];
 
 export function readFriendsLayout(search: string = typeof window === "undefined" ? "" : window.location.search): FriendsLayout {

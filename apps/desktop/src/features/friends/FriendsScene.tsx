@@ -1,20 +1,9 @@
 import { useState, type CSSProperties } from "react";
 import { formatLocalizedDuration, localeForDisplayLanguage } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
-import { getPetModeCoatSpec, type PetModeCoat } from "../pet-mode/petModeCoats";
 import { resolvePetModeCoatShown } from "../pet-mode/petModeData";
-import {
-  PET_MODE_FACE_EYES,
-  PET_MODE_FACE_EYE_RADIUS,
-  PET_MODE_FACE_MOUTH_PATH,
-  PET_MODE_SIT_BODY_PATH,
-  PET_MODE_SIT_FACE_TRANSFORM,
-  PET_MODE_SLEEP_BODY_PATH,
-  PET_MODE_SLEEP_EYE_FRONT_PATH,
-  PET_MODE_SLEEP_EYE_REAR_PATH,
-  PET_MODE_SLEEP_MOUTH_PATH,
-} from "../pet-mode/petModeVectorArt";
 import { Avatar, newsTitle, newsWhen, ReactionControl, ReactionTotals, RowMenu } from "./FriendsShared";
+import { BalloonCat, LongCat, SceneCat, SceneSupport, type SceneLook } from "./FriendsSceneLooks";
 import { EyeOffIcon, FlameIcon } from "./friendsIcons";
 import type { FriendNewsItem, FriendsPeriod, FriendStanding } from "./friendsModel";
 import { isFriendWeekStale } from "./friendsModel";
@@ -46,28 +35,6 @@ export type FriendsSceneProps = {
   readonly onRemove: (entry: FriendStanding) => void;
 };
 
-/** Pet mode's own still cat, in one coat: sitting, or asleep. */
-function SceneCat({ coat, asleep = false }: { readonly coat: PetModeCoat; readonly asleep?: boolean }) {
-  const { fur, ink } = getPetModeCoatSpec(coat);
-  return (
-    <svg className="frs-cat" viewBox="14 17 126 96" aria-hidden="true" focusable="false" style={{ color: ink }}>
-      <path d={asleep ? PET_MODE_SLEEP_BODY_PATH : PET_MODE_SIT_BODY_PATH} fill={fur} />
-      {asleep ? (
-        <g fill="none" stroke="currentColor" strokeLinecap="round">
-          <path d={PET_MODE_SLEEP_EYE_FRONT_PATH} strokeWidth="2.2" />
-          <path d={PET_MODE_SLEEP_EYE_REAR_PATH} strokeWidth="2.2" />
-          <path d={PET_MODE_SLEEP_MOUTH_PATH} strokeWidth="1.9" />
-        </g>
-      ) : (
-        <g transform={PET_MODE_SIT_FACE_TRANSFORM}>
-          {PET_MODE_FACE_EYES.map((eye) => <circle key={eye.cx} cx={eye.cx} cy={eye.cy} r={PET_MODE_FACE_EYE_RADIUS} fill="currentColor" />)}
-          <path d={PET_MODE_FACE_MOUTH_PATH} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-        </g>
-      )}
-    </svg>
-  );
-}
-
 /** Review copy, Korean and English; the chosen structure moves to the translation tables. */
 function shortNews(item: FriendNewsItem, korean: boolean): string {
   switch (item.kind) {
@@ -78,7 +45,7 @@ function shortNews(item: FriendNewsItem, korean: boolean): string {
   }
 }
 
-export function FriendsTower(props: FriendsSceneProps) {
+export function FriendsTower({ look = "plain", ...props }: FriendsSceneProps & { readonly look?: SceneLook }) {
   const { t, effectiveLanguage } = useLocalization();
   const korean = effectiveLanguage === "ko";
   const [selfCoat] = useState(resolvePetModeCoatShown);
@@ -91,23 +58,31 @@ export function FriendsTower(props: FriendsSceneProps) {
   // A long row scrolls sideways, so someone waiting for an answer comes first in it.
   const guests = props.requests.map((request) => <GuestPost key={request.id} request={request} onRespond={props.onRespond(request)} />);
   return (
-    <section className={"frs-tower is-" + density} aria-label={t(props.period === "day" ? "friends.listTitleDay" : "friends.listTitle")}>
+    <section className={"frs-tower is-" + density + " look-" + look} aria-label={t(props.period === "day" ? "friends.listTitleDay" : "friends.listTitle")}>
       <ol>
         {density === "crowd" ? guests : null}
-        {props.standings.map((entry) => {
+        {props.standings.map((entry, index) => {
           const item = fresh.get(entry.isSelf ? "self" : entry.id);
           const asleep = entry.totalSeconds < 60;
+          const coat = entry.isSelf ? selfCoat : coats.get(entry.id) ?? "grey";
+          const share = towerHeight(entry.totalSeconds, top);
+          const bubble = <NewsBubble item={item} korean={korean} onReact={props.onReact} />;
           return (
             <li key={entry.id} className={"frs-post" + (entry.isSelf ? " is-self" : "")}>
               <div className="frs-post__plot">
-                {item && (!item.isMine || item.reactions.length > 0) ? (
-                  <div className="frs-bubble" title={newsTitle(t, item)}>
-                    <span className="frs-bubble__text">{shortNews(item, korean)}</span>
-                    {item.isMine ? <ReactionTotals counts={item.reactions} /> : <ReactionControl item={item} onReact={props.onReact} />}
-                  </div>
-                ) : null}
-                <SceneCat coat={entry.isSelf ? selfCoat : coats.get(entry.id) ?? "grey"} asleep={asleep} />
-                <span className="frs-post__bar" style={{ "--h": towerHeight(entry.totalSeconds, top) } as CSSProperties} aria-hidden="true" />
+                {look === "balloon" && !asleep ? (
+                  <>
+                    <BalloonCat coat={coat} index={index} />
+                    {bubble}
+                    <span className="frs-air" style={{ "--h": share } as CSSProperties} aria-hidden="true" />
+                  </>
+                ) : (
+                  <>
+                    {bubble}
+                    <SceneCat coat={coat} asleep={asleep} />
+                    {look === "balloon" ? null : <SceneSupport look={look} seconds={entry.totalSeconds} topSeconds={top} index={index} share={share} />}
+                  </>
+                )}
               </div>
               <PersonLabel entry={entry} onHide={() => props.onHide(entry)} onMute={() => props.onMute(entry)} onRemove={() => props.onRemove(entry)} />
             </li>
@@ -125,6 +100,49 @@ export function FriendsTower(props: FriendsSceneProps) {
         ) : null}
       </ol>
     </section>
+  );
+}
+
+function NewsBubble({ item, korean, onReact }: { readonly item: FriendNewsItem | undefined; readonly korean: boolean; readonly onReact: FriendsController["react"] }) {
+  const { t } = useLocalization();
+  if (!item || (item.isMine && item.reactions.length === 0)) return null;
+  return (
+    <div className="frs-bubble" title={newsTitle(t, item)}>
+      <span className="frs-bubble__text">{shortNews(item, korean)}</span>
+      {item.isMine ? <ReactionTotals counts={item.reactions} /> : <ReactionControl item={item} onReact={onReact} />}
+    </div>
+  );
+}
+
+/** Rows of cats as long as their focus. */
+export function FriendsLong(props: FriendsSceneProps) {
+  const { t, effectiveLanguage } = useLocalization();
+  const korean = effectiveLanguage === "ko";
+  const [selfCoat] = useState(resolvePetModeCoatShown);
+  const friends = props.standings.filter((entry) => !entry.isSelf);
+  const coats = assignFriendCoats(friends.map((entry) => entry.id), selfCoat);
+  const fresh = latestNewsByPerson(props.news, props.period, props.windowEndDay);
+  const top = Math.max(0, ...props.standings.map((entry) => entry.totalSeconds));
+  return (
+    <ol className="frs-long" aria-label={t(props.period === "day" ? "friends.listTitleDay" : "friends.listTitle")}>
+      {props.standings.map((entry) => (
+        <li key={entry.id} className={entry.isSelf ? "is-self" : undefined}>
+          <PersonLabel entry={entry} onHide={() => props.onHide(entry)} onMute={() => props.onMute(entry)} onRemove={() => props.onRemove(entry)} />
+          <LongCat coat={entry.isSelf ? selfCoat : coats.get(entry.id) ?? "grey"} share={towerHeight(entry.totalSeconds, top)} asleep={entry.totalSeconds < 60}>
+            <NewsBubble item={fresh.get(entry.isSelf ? "self" : entry.id)} korean={korean} onReact={props.onReact} />
+          </LongCat>
+        </li>
+      ))}
+      {friends.length === 0 ? (
+        <li className="frs-long__open">
+          <span />
+          <div className="frs-open">
+            <button type="button" className="app-btn app-btn--primary" onClick={props.onInvite}>{t("friends.invite.row")}</button>
+            <button type="button" className="app-btn app-btn--secondary" onClick={props.onAdd}>{t("friends.invite.addById")}</button>
+          </div>
+        </li>
+      ) : null}
+    </ol>
   );
 }
 
