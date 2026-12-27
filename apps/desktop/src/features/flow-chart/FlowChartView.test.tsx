@@ -121,10 +121,21 @@ describe("FlowChartView", () => {
     expect(styles).not.toContain("@keyframes flow-cell-classifying-pulse");
   });
 
-  it("keeps the Unclassified word at every width and tightens the chips instead", () => {
-    // A chip folded to its gray dot read as a broken label at the default window size.
-    expect(styles).not.toContain(".flow-chart-legend__group--unclassified .flow-chart-legend__label");
-    expect(styles).toContain(".flow-chart-legend:has(.flow-chart-legend__group--unclassified)");
+  it("folds the Unclassified label before the head reaches its stacking breakpoint", () => {
+    // The head is only meant to stack under 660px, so the chip has to shed its
+    // long word above that to keep the row on one line in between.
+    const foldedLabelRule = cssRule(".flow-chart-legend__group--unclassified .flow-chart-legend__label");
+    expect(foldedLabelRule).toContain("width: 0;");
+    // Collapsed rather than display:none so the chip keeps the height of the
+    // Focus/Neutral/Drift chips it sits beside.
+    expect(foldedLabelRule).not.toContain("display: none;");
+    // Korean "미분류" wraps per character at width:0; keep the folded label
+    // on one line so the chip does not stretch into a tall capsule.
+    expect(foldedLabelRule).toContain("white-space: nowrap;");
+    const foldBreakpoint = styles.indexOf("@container (max-width: 850px)");
+    const stackBreakpoint = styles.indexOf("@container (max-width: 660px)");
+    expect(foldBreakpoint).toBeGreaterThan(-1);
+    expect(stackBreakpoint).toBeGreaterThan(-1);
   });
 
   it("constrains long hover identity labels inside their compact chips", () => {

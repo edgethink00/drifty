@@ -607,9 +607,9 @@ button.flow-cell:focus-visible {
 }
 
 /* After the 660px stack, the actions row is still tight on a ~500px chart
-   (1024px window with the Breakdown rail open). Compact chips, dots, and
+   (1080px window with the Breakdown rail open). Compact chips, dots, and
    segment padding keep that row on one line; narrower charts wrap as before. */
-@container (max-width: 640px) {
+@container (max-width: 700px) {
   .flow-chart-head__actions {
     gap: var(--space-1) var(--space-2);
   }
@@ -627,6 +627,10 @@ button.flow-cell:focus-visible {
   .flow-chart-legend__group--categories {
     gap: 0.25rem;
     padding: 0.1rem 0.375rem;
+  }
+
+  .flow-chart-legend__parent {
+    letter-spacing: 0.04em;
   }
 
   .flow-chart-legend__group--categories > .flow-chart-legend__parent {
@@ -653,22 +657,27 @@ button.flow-cell:focus-visible {
   }
 }
 
-/* "Unclassified" is by far the widest legend entry. Days that have it take the
-   compact chips earlier, so the row still fits beside the controls at the
-   default window size; narrower rows wrap. The word always stays: a chip with
-   only a gray dot reads as broken. */
-@container (max-width: 760px) {
-  .flow-chart-legend:has(.flow-chart-legend__group--unclassified) {
-    gap: var(--space-1);
+/* "Unclassified" is by far the widest legend entry, so on days that do have
+   unclassified time it pushed the head onto a second line well before the
+   660px stacking breakpoint above. In that in-between band the chip keeps its
+   gray dot — which is the part that maps to the cells — and drops the word;
+   the accessible name and hover copy still carry the meaning. */
+@container (max-width: 850px) {
+  .flow-chart-legend__group--unclassified .flow-chart-legend__label {
+    /* Collapsed to zero width rather than removed from flow: the text still
+       sets the line box, so the folded chip keeps the same height as the
+       Focus/Neutral/Drift chips beside it instead of shrinking. */
+    display: inline-block;
+    width: 0;
+    overflow: hidden;
+    /* Korean "미분류" wraps per character at width:0 and stretches the chip
+       into a tall capsule; English "Unclassified" does not. Keep one line. */
+    white-space: nowrap;
   }
 
-  .flow-chart-legend:has(.flow-chart-legend__group--unclassified) :is(.flow-chart-legend__parent, .flow-chart-legend__group--categories) {
-    gap: 0.25rem;
-    padding-inline: 0.375rem;
-  }
-
-  .flow-chart-legend:has(.flow-chart-legend__group--unclassified) .flow-chart-legend__group--categories > .flow-chart-legend__parent {
-    padding: 0;
+  .flow-chart-legend__group--unclassified .flow-chart-legend__parent {
+    gap: 0;
+    padding-inline: 0.3rem;
   }
 }
 
