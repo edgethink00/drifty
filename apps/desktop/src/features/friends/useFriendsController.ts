@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import type { FriendsAddFlow } from "./friendsAddFlow";
 import { buildFriendLinkUrl } from "./friendsAddFlow";
-import type { FriendCheer, FriendEntry, FriendNewsItem, FriendReaction, FriendTarget, FriendWeekDay } from "./friendsModel";
-import { applyFriendCheer, applyFriendReaction, NO_FRIEND_CHEER, parseFriendTarget } from "./friendsModel";
+import type { FriendCheer, FriendEntry, FriendReaction, FriendTarget, FriendWeekDay } from "./friendsModel";
+import { applyFriendCheer, NO_FRIEND_CHEER, parseFriendTarget } from "./friendsModel";
 import type { FriendsPreviewScenario } from "./friendsPreview";
 import {
   PREVIEW_NEXT_LINK_CODES,
@@ -19,7 +19,6 @@ import type {
   AddFriendResult,
   AddFriendStatus,
   FriendHandle,
-  FriendPreferences,
   FriendRequest,
   FriendSuggestion,
   FriendsClient,
@@ -29,17 +28,17 @@ import {
   acceptFriendSuggestion,
   addFriendByEmail,
   addFriendByHandle,
+  cheerFriend,
   dismissFriendSuggestion,
   ensureFriendHandle,
-  fetchFriendNews,
+  fetchFriendCheers,
   fetchFriendRequests,
   fetchFriendSuggestions,
   fetchFriendsWeek,
   publishFriendFocusWeek,
-  reactToFriendNews,
   removeFriend,
   respondFriendRequest,
-  setFriendPreferences,
+  setHidesMyFocus,
 } from "./friendsService";
 import { friendsLocalTimezone } from "./useFriendsBackgroundSync";
 
@@ -60,7 +59,6 @@ export type FriendsController = {
   readonly friends: readonly FriendEntry[];
   readonly suggestions: readonly FriendSuggestion[];
   readonly requests: readonly FriendRequest[];
-  readonly news: readonly FriendNewsItem[];
   /** The person's own ID (changed in Settings › Account); null until it loads. */
   readonly me: FriendHandle | null;
   /** C: the person's friend link. */
@@ -80,11 +78,11 @@ export type FriendsController = {
   readonly respondRequest: (id: string, accept: boolean) => Promise<RespondFriendResult>;
   readonly cancelRequest: (id: string) => Promise<boolean>;
   readonly remove: (friendId: string) => Promise<boolean>;
-  readonly setPreferences: (friendId: string, preferences: FriendPreferences) => Promise<boolean>;
-  /** Emoji on each person's focus (the plain list); the preview only until the server keeps them. */
+  readonly setHidesMyFocus: (friendId: string, hidden: boolean) => Promise<boolean>;
+  /** Emoji on each person's focus, by friend id and "self". */
   readonly cheers: ReadonlyMap<string, FriendCheer>;
-  readonly cheer: (friendId: string, reaction: FriendReaction | null) => void;
-  readonly react: (newsId: string, reaction: FriendReaction | null) => Promise<boolean>;
+  /** Shown at once and taken back when the server refuses; false then. */
+  readonly cheer: (friendId: string, reaction: FriendReaction | null) => Promise<boolean>;
 };
 
 export type FriendsControllerOptions = {
@@ -121,11 +119,11 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
   const [friends, setFriends] = useState<readonly FriendEntry[]>(previewBoard?.friends ?? []);
   const [suggestions, setSuggestions] = useState<readonly FriendSuggestion[]>(previewBoard?.suggestions ?? []);
   const [requests, setRequests] = useState<readonly FriendRequest[]>(previewBoard?.requests ?? []);
-  const [news, setNews] = useState<readonly FriendNewsItem[]>(previewBoard?.news ?? []);
   const [cheers, setCheers] = useState<ReadonlyMap<string, FriendCheer>>(previewBoard?.cheers ?? new Map());
   const [me, setMe] = useState<FriendHandle | null>(previewBoard?.me ?? null);
   const [friendLinkCode, setFriendLinkCode] = useState<string | null>(previewBoard?.friendLinkCode ?? null);
   const linkTurn = useRef(0);
+  const sending = useRef(new Map<string, { presses: number; kept: FriendReaction | null; last: Promise<unknown> }>());
   const pendingLinkCode = options.pendingLinkCode ?? previewBoard?.pendingLinkCode ?? null;
   const [pendingLinkSetAside, setPendingLinkSetAside] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -136,7 +134,6 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     setFriends(previewBoard.friends);
     setSuggestions(previewBoard.suggestions);
     setRequests(previewBoard.requests);
-    setNews(previewBoard.news);
     setCheers(previewBoard.cheers);
     setMe(previewBoard.me);
     setFriendLinkCode(previewBoard.friendLinkCode);
@@ -150,7 +147,7 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
       setFriends([]);
       setSuggestions([]);
       setRequests([]);
-      setNews([]);
+      setCheers(new Map());
       setMe(null);
       return;
     }
@@ -160,9 +157,9 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
       fetchFriendsWeek(client),
       fetchFriendSuggestions(client),
       fetchFriendRequests(client),
-      fetchFriendNews(client),
+      fetchFriendCheers(windowEndDay, client),
       ensureFriendHandle(client),
-    ]).then(([week, pending, asked, latest, handle]) => {
+    ]).then(([week, pending, asked, cheered, handle]) => {
       if (cancelled) return;
       if (!week.ok) {
         setStatus(week.reason === "unavailable" ? "unavailable" : week.reason === "sign_in_required" ? "signed-out" : "error");
@@ -171,14 +168,14 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
       setFriends(week.data);
       setSuggestions(pending.ok ? pending.data : []);
       setRequests(asked.ok ? asked.data : []);
-      setNews(latest.ok ? latest.data : []);
+      if (cheered.ok) setCheers(cheered.data.byPerson);
       setMe(handle.ok ? handle.data : null);
       setStatus("ready");
     });
     return () => {
       cancelled = true;
     };
-  }, [client, enabled, isSignedIn, preview, reloadKey]);
+  }, [client, enabled, isSignedIn, preview, reloadKey, windowEndDay]);
 
   // Friends see the totals the person last published; publish the week while
   // the page is open, and again as soon as the friend list changes (the server
@@ -312,44 +309,36 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
 
   const remove = useCallback(async (friendId: string): Promise<boolean> => {
     const ok = preview ? true : await removeFriend(friendId, client);
-    if (ok) {
-      setFriends((current) => current.filter((entry) => entry.id !== friendId));
-      setNews((current) => current.filter((item) => item.friendId !== friendId));
-    }
+    if (ok) setFriends((current) => current.filter((entry) => entry.id !== friendId));
     return ok;
   }, [client, preview]);
 
-  const setPreferences = useCallback(async (friendId: string, preferences: FriendPreferences): Promise<boolean> => {
-    const ok = preview ? true : await setFriendPreferences(friendId, preferences, client);
-    if (!ok) return false;
-    setFriends((current) => current.map((entry) => (entry.id === friendId
-      ? { ...entry, hidesMyFocus: preferences.hideMyFocus ?? entry.hidesMyFocus, mutesNews: preferences.muteNews ?? entry.mutesNews }
-      : entry)));
-    if (preferences.muteNews === true) setNews((current) => current.filter((item) => item.isMine || item.friendId !== friendId));
-    if (preferences.muteNews === false) {
-      if (preview) {
-        const restored = (previewBoard?.news ?? []).filter((item) => item.friendId === friendId);
-        setNews((current) => [...current.filter((item) => item.friendId !== friendId), ...restored]
-          .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
-      } else {
-        reload();
-      }
-    }
-    return true;
-  }, [client, preview, previewBoard, reload]);
-
-  const cheer = useCallback((friendId: string, reaction: FriendReaction | null) => {
-    if (preview) setCheers((current) => new Map(current).set(friendId, applyFriendCheer(current.get(friendId) ?? NO_FRIEND_CHEER, reaction)));
-  }, [preview]);
-
-  const react = useCallback(async (newsId: string, reaction: FriendReaction | null): Promise<boolean> => {
-    const before = news.find((item) => item.id === newsId);
-    if (!before || before.isMine) return false;
-    setNews((current) => current.map((item) => (item.id === newsId ? applyFriendReaction(item, reaction) : item)));
-    const ok = preview ? true : await reactToFriendNews(newsId, reaction, client);
-    if (!ok) setNews((current) => current.map((item) => (item.id === newsId ? before : item)));
+  const hideMyFocus = useCallback(async (friendId: string, hidden: boolean): Promise<boolean> => {
+    const ok = preview ? true : await setHidesMyFocus(friendId, hidden, client);
+    if (ok) setFriends((current) => current.map((entry) => (entry.id === friendId ? { ...entry, hidesMyFocus: hidden } : entry)));
     return ok;
-  }, [client, news, preview]);
+  }, [client, preview]);
+
+  // Presses on one friend go out in order, so the server ends on the last one.
+  // If that one is refused, the emoji goes back to the last one it kept.
+  const cheer = useCallback(async (friendId: string, reaction: FriendReaction | null): Promise<boolean> => {
+    const show = (value: FriendReaction | null) => setCheers((current) => new Map(current).set(friendId, applyFriendCheer(current.get(friendId) ?? NO_FRIEND_CHEER, value)));
+    show(reaction);
+    if (preview) return true;
+    const queue = sending.current.get(friendId) ?? { presses: 0, kept: cheers.get(friendId)?.myReaction ?? null, last: Promise.resolve() };
+    sending.current.set(friendId, queue);
+    queue.presses += 1;
+    const sent = queue.last.then(() => cheerFriend(friendId, windowEndDay, reaction, client));
+    queue.last = sent;
+    const ok = await sent;
+    if (ok) queue.kept = reaction;
+    queue.presses -= 1;
+    if (queue.presses === 0) {
+      sending.current.delete(friendId);
+      if (!ok) show(queue.kept);
+    }
+    return ok;
+  }, [cheers, client, preview, windowEndDay]);
 
   return {
     status: enabled || preview ? status : "unavailable",
@@ -357,7 +346,6 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     friends,
     suggestions,
     requests,
-    news,
     me,
     friendLink: friendLinkCode ? { code: friendLinkCode, url: buildFriendLinkUrl(friendLinkCode) } : null,
     pendingLink,
@@ -372,9 +360,8 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     respondRequest,
     cancelRequest,
     remove,
-    setPreferences,
+    setHidesMyFocus: hideMyFocus,
     cheers,
     cheer,
-    react,
   };
 }

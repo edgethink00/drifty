@@ -14,7 +14,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { PendingLinkCard } from "./FriendsAddFlowParts";
 import { FriendsList } from "./FriendsList";
 import { Avatar, pendingRowLabel } from "./FriendsShared";
-import type { FriendsAddFlow, FriendsLayout } from "./friendsAddFlow";
+import type { FriendsAddFlow } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
 import {
   CloseIcon,
@@ -25,7 +25,7 @@ import {
   RefreshIcon,
   UserPlusIcon,
 } from "./friendsIcons";
-import type { FriendsPeriod, FriendStanding, FriendWeekDay } from "./friendsModel";
+import type { FriendReaction, FriendsPeriod, FriendStanding, FriendWeekDay } from "./friendsModel";
 import {
   friendWeekDays,
   friendTargetLabel,
@@ -49,8 +49,6 @@ export type FriendsPageProps = {
   readonly self: { readonly displayName: string; readonly avatarUrl: string | null; readonly days: readonly FriendWeekDay[] };
   readonly windowEndDay: string;
   readonly invite: FriendsInviteLink;
-  /** The looks under review; only the browser preview changes it. */
-  readonly layout?: FriendsLayout;
   readonly onSignIn: () => void;
 };
 
@@ -79,7 +77,6 @@ export function FriendsPage(props: FriendsPageProps) {
   const locale = localeForDisplayLanguage(effectiveLanguage);
   const { controller, windowEndDay } = props;
   const flow = controller.addFlow;
-  const layout = props.layout ?? "list";
   const [period, setPeriod] = useState<FriendsPeriod>("week");
   const days = friendWeekDays(windowEndDay);
   const range = formatLocalizedDateRangeLabel(days[0] ?? windowEndDay, windowEndDay, effectiveLanguage);
@@ -120,13 +117,15 @@ export function FriendsPage(props: FriendsPageProps) {
     return true;
   };
 
-  const changePreference = async (entry: FriendStanding, change: "hide" | "mute") => {
-    const next = change === "hide" ? !entry.hidesMyFocus : !entry.mutesNews;
-    const ok = await controller.setPreferences(entry.id, change === "hide" ? { hideMyFocus: next } : { muteNews: next });
-    const key = !ok ? "friends.notice.preferenceFailed"
-      : change === "hide" ? (next ? "friends.notice.hidden" : "friends.notice.shown")
-        : next ? "friends.notice.muted" : "friends.notice.unmuted";
-    setNotice(t(key, { name: entry.displayName }), !ok ? { tone: "warn", icon: "warn" } : change === "hide" && next ? { icon: "hidden" } : {});
+  const toggleHidden = async (entry: FriendStanding) => {
+    const hidden = !entry.hidesMyFocus;
+    const ok = await controller.setHidesMyFocus(entry.id, hidden);
+    const key = !ok ? "friends.notice.preferenceFailed" : hidden ? "friends.notice.hidden" : "friends.notice.shown";
+    setNotice(t(key, { name: entry.displayName }), !ok ? { tone: "warn", icon: "warn" } : hidden ? { icon: "hidden" } : {});
+  };
+
+  const cheer = async (entry: FriendStanding, reaction: FriendReaction | null) => {
+    if (!await controller.cheer(entry.id, reaction)) setNotice(t("friends.notice.cheerFailed", { name: entry.displayName }), { tone: "warn", icon: "warn" });
   };
 
   const finishAdd = (outcome: AddFriendOutcome) => {
@@ -210,22 +209,17 @@ export function FriendsPage(props: FriendsPageProps) {
 
       {ready && selfStanding ? (
         <FriendsList
-          look={layout}
           period={period}
-          windowEndDay={windowEndDay}
           standings={standings}
-          news={controller.news}
           requests={incoming}
           inviteBody={flow === "c" ? copy("c.rowBody", { days: props.invite.durationDays })
             : props.invite.state === "unavailable" ? t("friends.invite.rowBodyNoGift") : t("friends.invite.rowBody", { days: props.invite.durationDays })}
           onRespond={respond}
-          onReact={controller.react}
           cheers={controller.cheers}
-          onCheer={controller.cheer}
+          onCheer={(entry, reaction) => void cheer(entry, reaction)}
           onInvite={() => setDialog("invite")}
           onAdd={() => setDialog("add")}
-          onHide={(entry) => void changePreference(entry, "hide")}
-          onMute={(entry) => void changePreference(entry, "mute")}
+          onHide={(entry) => void toggleHidden(entry)}
           onRemove={setRemoveTarget}
         />
       ) : null}

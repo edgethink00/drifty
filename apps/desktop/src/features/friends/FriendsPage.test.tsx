@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import type { FriendsInviteLink, FriendsPageProps } from "./FriendsPage";
 import { FriendsPage } from "./FriendsPage";
-import type { FriendEntry, FriendNewsItem } from "./friendsModel";
+import type { FriendEntry } from "./friendsModel";
 import { friendWeekDays } from "./friendsModel";
 import type { FriendsController } from "./useFriendsController";
 
@@ -19,22 +19,6 @@ function friend(id: string, name: string, hours: readonly number[], extra: Parti
   return { id, displayName: name, avatarUrl: null, days: week(hours), isSelf: false, updatedAt: null, ...extra };
 }
 
-function news(item: Partial<FriendNewsItem> & Pick<FriendNewsItem, "id" | "kind" | "value">): FriendNewsItem {
-  return {
-    friendId: "minji",
-    isMine: false,
-    displayName: "Minji",
-    avatarUrl: null,
-    detail: null,
-    eventDate: END,
-    updatedAt: "2026-12-08T09:00:00Z",
-    myReaction: null,
-    reactions: [],
-    reactors: null,
-    ...item,
-  };
-}
-
 function controller(overrides: Partial<FriendsController> = {}): FriendsController {
   return {
     status: "ready",
@@ -42,7 +26,6 @@ function controller(overrides: Partial<FriendsController> = {}): FriendsControll
     friends: [friend("minji", "Minji", [3, 3, 3, 3]), friend("seoyeon", "Seoyeon", [2, 2, 2]), friend("junho", "Junho", [1])],
     suggestions: [],
     requests: [],
-    news: [],
     me: { handle: "ari", acceptsRequests: true },
     friendLink: null,
     pendingLink: null,
@@ -57,10 +40,9 @@ function controller(overrides: Partial<FriendsController> = {}): FriendsControll
     respondRequest: vi.fn(async () => ({ kind: "done" as const, status: "added" as const, friendId: "hana", displayName: "Hana" })),
     cancelRequest: vi.fn(async () => true),
     remove: vi.fn(async () => true),
-    setPreferences: vi.fn(async () => true),
-    react: vi.fn(async () => true),
+    setHidesMyFocus: vi.fn(async () => true),
     cheers: new Map(),
-    cheer: vi.fn(),
+    cheer: vi.fn(async () => true),
     ...overrides,
   };
 }
@@ -122,16 +104,13 @@ describe("FriendsPage", () => {
     expect(await screen.findByText(/Enter an ID \(3–20 lowercase letters/u)).toBeTruthy();
   });
 
-  it("hides my focus from one friend or turns off their notifications from the row menu", async () => {
-    const setPreferences = vi.fn(async () => true);
-    renderPage({ controller: controller({ setPreferences }) });
+  it("hides my focus from one friend from the row menu", async () => {
+    const setHidesMyFocus = vi.fn(async () => true);
+    renderPage({ controller: controller({ setHidesMyFocus }) });
     fireEvent.click(screen.getByRole("button", { name: "More for Minji" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Hide my focus from Minji" }));
-    await waitFor(() => expect(setPreferences).toHaveBeenCalledWith("minji", { hideMyFocus: true }));
-    expect(await screen.findByText("Minji no longer sees your focus or news.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "More for Minji" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Turn off notifications from Minji" }));
-    await waitFor(() => expect(setPreferences).toHaveBeenCalledWith("minji", { muteNews: true }));
+    await waitFor(() => expect(setHidesMyFocus).toHaveBeenCalledWith("minji", true));
+    expect(await screen.findByText("Minji no longer sees your focus.")).toBeTruthy();
   });
 
   it("asks before removing a friend", async () => {
@@ -201,13 +180,10 @@ describe("FriendsPage", () => {
     const minji = friend("minji", "Minji", [3, 3, 3, 3, 0, 0, 0.5]);
 
     it("one row and one figure a person, for the chosen period only", () => {
-      for (const layout of ["list", "plain"] as const) {
-        renderPage({ layout, controller: controller({ friends: [minji] }) });
-        expect(people(), layout).toEqual([expect.stringMatching(/Minji.*12h 30m/u), expect.stringMatching(/You.*10h/u)]);
-        fireEvent.click(screen.getByRole("button", { name: "Today" }));
-        expect(people(), layout).toEqual([expect.stringMatching(/Minji.*30m/u), expect.stringMatching(/You.*0m/u)]);
-        cleanup();
-      }
+      renderPage({ controller: controller({ friends: [minji] }) });
+      expect(people()).toEqual([expect.stringMatching(/Minji.*12h 30m/u), expect.stringMatching(/You.*10h/u)]);
+      fireEvent.click(screen.getByRole("button", { name: "Today" }));
+      expect(people()).toEqual([expect.stringMatching(/Minji.*30m/u), expect.stringMatching(/You.*0m/u)]);
     });
 
     it("answers an incoming request in the list; sent ones wait in the add dialog", async () => {
@@ -233,35 +209,12 @@ describe("FriendsPage", () => {
       await waitFor(() => expect(cancelRequest).toHaveBeenCalledWith("out1"));
     });
 
-    it("shows a person's newest news with its reactions, and only today's news for today", () => {
-      const react = vi.fn(async () => true);
+    it("shows the streak, emoji and a figure on friends, and no streak or button on oneself", async () => {
+      const cheer = vi.fn(async () => true);
       renderPage({
-        controller: controller({
-          react,
-          news: [
-            news({ id: "old", kind: "daily_focus", value: 5, eventDate: "2026-12-06", updatedAt: "2026-12-06T09:00:00Z" }),
-            news({ id: "new", kind: "friend_streak", value: 7, eventDate: "2026-12-07", updatedAt: "2026-12-07T09:00:00Z" }),
-          ],
-        }),
-      });
-      expect(screen.getByText("7 days in a row with you")).toBeTruthy();
-      expect(screen.queryByText("5+ hours in a day")).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Send Clap" }));
-      expect(react).toHaveBeenLastCalledWith("new", "clap");
-      fireEvent.click(screen.getByRole("button", { name: "On fire" }));
-      expect(react).toHaveBeenLastCalledWith("new", "fire");
-      fireEvent.click(screen.getByRole("button", { name: "Today" }));
-      expect(screen.queryByText("7 days in a row with you")).toBeNull();
-    });
-
-    it("plain: the streak, emoji and a figure on friends, and no streak or button on oneself", () => {
-      const cheer = vi.fn();
-      renderPage({
-        layout: "plain",
         controller: controller({
           cheer,
           friends: [friend("minji", "Minji", [3, 3, 3, 3], { streakDays: 12 }), friend("junho", "Junho", [1])],
-          news: [news({ id: "n", kind: "friend_streak", value: 7 })],
           cheers: new Map([
             ["minji", { myReaction: null, day: [], week: [{ reaction: "fire", count: 2 }] }],
             ["self", { myReaction: null, day: [], week: [{ reaction: "clap", count: 3 }] }],
@@ -269,7 +222,6 @@ describe("FriendsPage", () => {
         }),
       });
       expect(people()).toEqual([expect.stringMatching(/Minji.*12.*2.*12h/u), expect.stringMatching(/You.*3.*10h/u), expect.stringMatching(/Junho.*1h/u)]);
-      expect(screen.queryByText("7 days in a row with you")).toBeNull();
       expect(document.querySelectorAll(".frl-mark")).toHaveLength(1);
       expect(screen.getByTitle("12 days in a row with Minji")).toBeTruthy();
       expect(document.querySelectorAll(".fr-react")).toHaveLength(2);
@@ -277,6 +229,9 @@ describe("FriendsPage", () => {
       expect(cheer).toHaveBeenLastCalledWith("minji", "fire");
       fireEvent.click(screen.getByRole("button", { name: "Send Clap" }));
       expect(cheer).toHaveBeenLastCalledWith("junho", "clap");
+      cheer.mockResolvedValueOnce(false);
+      fireEvent.click(screen.getByRole("button", { name: "Send Clap" }));
+      expect(await screen.findByText("Couldn't send that to Junho. Try again.")).toBeTruthy();
     });
 
     it("marks a friend the person hides from and a total that has gone stale", () => {

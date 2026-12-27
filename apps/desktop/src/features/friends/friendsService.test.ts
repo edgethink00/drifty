@@ -2,19 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 import type { FriendsClient } from "./friendsService";
 import {
   addFriendByHandle,
+  cheerFriend,
   ensureFriendHandle,
   fetchFriendsWeek,
   MAX_DAY_FOCUS_SECONDS,
-  postFriendFocusRun,
   publishFriendFocusWeek,
-  reactToFriendNews,
+  readFriendCheers,
   readFriendWeekRow,
-  readNewsRow,
   readRequestRow,
   removeFriend,
   respondFriendRequest,
-  setFriendPreferences,
   setFriendHandle,
+  setHidesMyFocus,
 } from "./friendsService";
 
 function client(result: { data: unknown; error: { message?: string; code?: string } | null }) {
@@ -80,27 +79,24 @@ describe("friendsService", () => {
 
 
 
-describe("friendsService requests, news and reactions", () => {
+describe("friendsService requests and emoji", () => {
   it("publishes only today when asked", async () => {
     const { client: rpcClient, rpc } = client({ data: true, error: null });
     await publishFriendFocusWeek([{ day: "2026-12-08", focusSeconds: 4000 }, { day: "2026-12-07", focusSeconds: 9000 }], "2026-12-08", "UTC", null, rpcClient, true);
     expect(rpc).toHaveBeenCalledWith("publish_friend_focus_week", { window_end_date: "2026-12-08", timezone: "UTC", day_focus_seconds: [4000], display_name: null });
   });
 
-  it("reads requests and news, keeping only the five reactions and who reacted on one's own news", () => {
+  it("reads requests, and emoji a person with only the five known ones", () => {
     expect(readRequestRow({ request_id: "r", direction: "incoming", display_name: "Hana" })).toEqual({ id: "r", direction: "incoming", displayName: "Hana", handle: null, avatarUrl: null, createdAt: null, source: null });
     expect(readRequestRow({ request_id: "r", direction: "sideways", display_name: "Hana" })).toBeNull();
-    const mine = readNewsRow({
-      news_id: "n", friend_id: "ignored", is_mine: true, display_name: "Ari", kind: "focus_run", value: 96, detail: 7,
-      event_date: "2026-12-08", updated_at: "2026-12-08T09:00:00Z", my_reaction: null,
-      reactions: [{ reaction: "clap", count: 2 }, { reaction: "skull", count: 1 }],
-      reactors: [{ friend_id: "f", name: "Minji", reaction: "fire", at: "2026-12-08T09:00:00Z" }, { name: "x", reaction: "skull" }],
-    });
-    expect(mine).toMatchObject({ friendId: null, isMine: true, kind: "focus_run", value: 96, detail: 7, reactions: [{ reaction: "clap", count: 2 }] });
-    expect(mine?.reactors).toEqual([{ friendId: "f", name: "Minji", reaction: "fire", at: "2026-12-08T09:00:00Z" }]);
-    const theirs = readNewsRow({ news_id: "n", friend_id: "f", is_mine: false, display_name: "Minji", kind: "weekly_top", value: 4, event_date: "2026-12-07", updated_at: "2026-12-08T09:00:00Z", my_reaction: "heart", reactors: [{ name: "x", reaction: "clap" }] });
-    expect(theirs).toMatchObject({ friendId: "f", myReaction: "heart", reactors: null, detail: null });
-    expect(readNewsRow({ news_id: "n", display_name: "x", kind: "apps", value: 1, event_date: "2026-12-08", updated_at: "x" })).toBeNull();
+    const { byPerson, latestOwnAt } = readFriendCheers([
+      { friend_id: null, my_reaction: "clap", day_reactions: [], week_reactions: [{ reaction: "clap", count: 2 }, { reaction: "skull", count: 9 }], latest_at: "2026-12-08T09:00:00Z" },
+      { friend_id: "f", my_reaction: "fire", day_reactions: [{ reaction: "fire", count: 1 }], week_reactions: [{ reaction: "fire", count: 1 }, { reaction: "heart", count: 2 }], latest_at: null },
+    ]);
+    expect(byPerson.get("self")).toEqual({ myReaction: null, day: [], week: [{ reaction: "clap", count: 2 }] });
+    expect(byPerson.get("f")).toEqual({ myReaction: "fire", day: [{ reaction: "fire", count: 1 }], week: [{ reaction: "heart", count: 2 }, { reaction: "fire", count: 1 }] });
+    expect(latestOwnAt).toBe(Date.parse("2026-12-08T09:00:00Z"));
+    expect(readFriendCheers(null)).toEqual({ byPerson: new Map(), latestOwnAt: null });
   });
 
   it("asks by ID and reads the person's own ID", async () => {
@@ -119,16 +115,16 @@ describe("friendsService requests, news and reactions", () => {
     expect(await setFriendHandle("ari.k", odd.client)).toEqual({ kind: "done", status: "limited", handle: null, availableAt: null });
   });
 
-  it("sends preferences, reactions and record runs as the server expects", async () => {
+  it("sends hiding and emoji as the server expects", async () => {
     const { client: rpcClient, rpc } = client({ data: true, error: null });
-    await setFriendPreferences("f", { hideMyFocus: true }, rpcClient);
-    await reactToFriendNews("n", null, rpcClient);
-    await postFriendFocusRun("2026-12-08", 134.9, 14, rpcClient);
-    expect(await postFriendFocusRun("2026-12-08", 10, 7, rpcClient)).toBe(false);
+    await setHidesMyFocus("f", true, rpcClient);
+    await cheerFriend("f", "2026-12-08", "fire", rpcClient);
+    await cheerFriend("f", "2026-12-08", null, rpcClient);
+    expect(await cheerFriend("f", "today", "fire", rpcClient)).toBe(false);
     expect(rpc.mock.calls).toEqual([
-      ["set_friend_preferences", { friend_id: "f", hide_my_focus: true, mute_news: null }],
-      ["react_to_friend_news", { news_id: "n", reaction: null }],
-      ["post_friend_focus_run", { run_date: "2026-12-08", run_minutes: 134, record_days: 14 }],
+      ["set_friend_preferences", { friend_id: "f", hide_my_focus: true }],
+      ["cheer_friend", { friend_id: "f", cheer_date: "2026-12-08", reaction: "fire" }],
+      ["cheer_friend", { friend_id: "f", cheer_date: "2026-12-08", reaction: null }],
     ]);
   });
 

@@ -9015,8 +9015,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     translate: companionTranslate,
   });
 
-  // Friends beta: keep today's total, streaks and news current for friends
-  // while the app is open, and raise one in-app dot a day for requests and reactions.
+  // Friends beta: keep today's total and streaks current for friends while the
+  // app is open, and raise one in-app dot a day for requests and new emoji.
   const friendsSync = useFriendsBackgroundSync({
     enabled: canOpenFriendsBeta && friendsPreviewScenario === null && isSupabaseConfigured && isCloudOnline && isPolicySignedIn && hasRequiredAccountAuth,
     day: todayDay,
@@ -9032,7 +9032,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     classificationOptions: companionFocusRecordClassificationOptions,
     announcementsEnabled: companionAchievementAnnouncementsEnabled,
     translate: companionTranslate,
-    onRecordRun: friendsSync.reportRecordRun,
   });
 
   const publishWeeklyLeaderboardCheckpoint = useCallback(async (period: "weekly", day: string) => (

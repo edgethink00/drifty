@@ -29,19 +29,3 @@ export const FRIEND_LINK_ORIGIN = "https://drifty.so";
 export function buildFriendLinkUrl(code: string): string {
   return FRIEND_LINK_ORIGIN + "/f/" + encodeURIComponent(code);
 }
-
-/**
- * Looks of the Friends list under review (2026-12-27, see FriendsList). The app
- * shows list; the browser preview opens the other with `&layout=`.
- *
- *  list   the latest news and its reaction in a chip
- *  plain  no news: the streak, and emoji on the person's focus itself
- */
-export const FRIENDS_LAYOUTS = ["list", "plain"] as const;
-export type FriendsLayout = (typeof FRIENDS_LAYOUTS)[number];
-
-export function readFriendsLayout(search: string = typeof window === "undefined" ? "" : window.location.search): FriendsLayout {
-  if (!shouldUsePreviewData()) return "list";
-  const value = new URLSearchParams(search).get("layout")?.trim().toLowerCase() ?? "";
-  return (FRIENDS_LAYOUTS as readonly string[]).includes(value) ? value as FriendsLayout : "list";
-}

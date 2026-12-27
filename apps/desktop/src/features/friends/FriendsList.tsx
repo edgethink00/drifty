@@ -1,49 +1,39 @@
 import { useState, type ReactNode } from "react";
 import { formatLocalizedDuration, localeForDisplayLanguage } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
-import { Avatar, Cheer, newsTitle, newsWhen, ReactionControl, ReactionTotals, RowMenu, shortNews } from "./FriendsShared";
-import type { FriendsLayout } from "./friendsAddFlow";
+import { Avatar, Cheer, RowMenu } from "./FriendsShared";
 import { EyeOffIcon, FlameIcon, LinkIcon, UserPlusIcon } from "./friendsIcons";
-import type { FriendCheer, FriendNewsItem, FriendsPeriod, FriendStanding } from "./friendsModel";
-import { isFriendWeekStale, latestNewsByPerson, NO_FRIEND_CHEER } from "./friendsModel";
+import type { FriendCheer, FriendsPeriod, FriendStanding } from "./friendsModel";
+import { isFriendWeekStale, NO_FRIEND_CHEER } from "./friendsModel";
 import type { FriendRequest } from "./friendsService";
-import type { FriendsController } from "./useFriendsController";
 import "./friendsList.css";
 
 /**
- * The Friends list, at the sizes of the list the owner pointed at (Capy,
- * 2026-12-27): 36px group bars, 44px rows, 13px text, 20px avatars, 24px chips.
+ * The Friends list (owner decision 2026-12-28): one line a person with a name,
+ * the days in a row together, emoji and a figure. Sizes follow the list the
+ * owner pointed at (Capy): 36px group bars, 44px rows, 13px text, 20px avatars.
  * Rows never stretch to fill the window; what is left below stays empty.
- *
- *  list   one line a person, with their latest news as a chip
- *  plain  a name, the days in a row together, emoji and a figure; no news and no chip
  */
 export type FriendsListProps = {
-  readonly look: FriendsLayout;
   readonly period: FriendsPeriod;
-  readonly windowEndDay: string;
   readonly standings: readonly FriendStanding[];
-  readonly news: readonly FriendNewsItem[];
   readonly requests: readonly FriendRequest[];
   readonly inviteBody: string;
   readonly onRespond: (request: FriendRequest) => (accept: boolean) => Promise<boolean>;
-  readonly onReact: FriendsController["react"];
   readonly cheers: ReadonlyMap<string, FriendCheer>;
-  readonly onCheer: FriendsController["cheer"];
+  readonly onCheer: (entry: FriendStanding, reaction: FriendCheer["myReaction"]) => void;
   readonly onInvite: () => void;
   readonly onAdd: () => void;
   readonly onHide: (entry: FriendStanding) => void;
-  readonly onMute: (entry: FriendStanding) => void;
   readonly onRemove: (entry: FriendStanding) => void;
 };
 
 export function FriendsList(props: FriendsListProps) {
   const { t } = useLocalization();
-  const { look, period, windowEndDay, standings, requests } = props;
-  const latest = latestNewsByPerson(props.news, period, windowEndDay);
+  const { period, standings, requests } = props;
   const alone = !standings.some((entry) => !entry.isSelf);
   return (
-    <div className={"frl is-" + look}>
+    <div className="frl">
       {requests.length > 0 ? (
         <Group title={t("friends.list.requests")} count={requests.length}>
           {requests.map((request) => <RequestRow key={request.id} request={request} onRespond={props.onRespond(request)} />)}
@@ -54,14 +44,10 @@ export function FriendsList(props: FriendsListProps) {
           <PersonRow
             key={entry.id}
             entry={entry}
-            item={latest.get(entry.isSelf ? "self" : entry.id)}
-            cheer={look === "plain" ? props.cheers.get(entry.id) ?? NO_FRIEND_CHEER : null}
+            cheer={props.cheers.get(entry.id) ?? NO_FRIEND_CHEER}
             period={period}
-            windowEndDay={windowEndDay}
-            onReact={props.onReact}
-            onCheer={(reaction) => props.onCheer(entry.id, reaction)}
+            onCheer={(reaction) => props.onCheer(entry, reaction)}
             onHide={() => props.onHide(entry)}
-            onMute={() => props.onMute(entry)}
             onRemove={() => props.onRemove(entry)}
           />
         ))}
@@ -85,17 +71,12 @@ function Group({ title, count, children }: { readonly title: string; readonly co
   );
 }
 
-function PersonRow({ entry, item, cheer, period, windowEndDay, onReact, onCheer, onHide, onMute, onRemove }: {
+function PersonRow({ entry, cheer, period, onCheer, onHide, onRemove }: {
   readonly entry: FriendStanding;
-  readonly item: FriendNewsItem | undefined;
-  /** Set in the plain list, which shows no news. */
-  readonly cheer: FriendCheer | null;
+  readonly cheer: FriendCheer;
   readonly period: FriendsPeriod;
-  readonly windowEndDay: string;
-  readonly onReact: FriendsController["react"];
   readonly onCheer: (reaction: FriendCheer["myReaction"]) => void;
   readonly onHide: () => void;
-  readonly onMute: () => void;
   readonly onRemove: () => void;
 }) {
   const { t, effectiveLanguage } = useLocalization();
@@ -103,10 +84,8 @@ function PersonRow({ entry, item, cheer, period, windowEndDay, onReact, onCheer,
   const stale = isFriendWeekStale(entry.updatedAt) && entry.updatedAt
     ? t("friends.updated", { date: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(entry.updatedAt)) })
     : null;
-  // A streak in the news already names its days; do not say it twice.
-  const streak = !entry.isSelf && (cheer || item?.kind !== "friend_streak") && (entry.streakDays ?? 0) >= 2 ? entry.streakDays ?? 0 : 0;
+  const streak = !entry.isSelf && (entry.streakDays ?? 0) >= 2 ? entry.streakDays ?? 0 : 0;
   const name = entry.isSelf ? t("friends.you") : entry.displayName;
-  const reactions = item ? (item.isMine ? (item.reactions.length > 0 ? <ReactionTotals counts={item.reactions} /> : null) : <ReactionControl item={item} onReact={onReact} />) : null;
   return (
     <li className="frl-row frl-person">
       <Avatar name={entry.displayName} src={entry.avatarUrl} size={20} />
@@ -115,16 +94,10 @@ function PersonRow({ entry, item, cheer, period, windowEndDay, onReact, onCheer,
         {streak ? <Mark label={t("friends.streakBadge", { count: streak, name: entry.displayName })}><FlameIcon />{streak}</Mark> : null}
         {entry.hidesMyFocus ? <Mark label={t("friends.hiddenByMe")}><EyeOffIcon /></Mark> : null}
       </span>
-      {item && !cheer ? (
-        <span className="frl-chip">
-          <span title={newsTitle(t, item) + " · " + newsWhen(t, item, windowEndDay, locale)}>{shortNews(t, item)}</span>
-          {reactions}
-        </span>
-      ) : null}
       <span className="frl-menu">
-        {entry.isSelf ? null : <RowMenu name={entry.displayName} idLabel={entry.handle ? "@" + entry.handle : null} hidden={entry.hidesMyFocus === true} muted={entry.mutesNews === true} onHide={onHide} onMute={onMute} onRemove={onRemove} />}
+        {entry.isSelf ? null : <RowMenu name={entry.displayName} idLabel={entry.handle ? "@" + entry.handle : null} hidden={entry.hidesMyFocus === true} onHide={onHide} onRemove={onRemove} />}
       </span>
-      {cheer ? <Cheer counts={cheer[period]} mine={cheer.myReaction} onCheer={entry.isSelf ? null : onCheer} /> : null}
+      <Cheer counts={cheer[period]} mine={cheer.myReaction} onCheer={entry.isSelf ? null : onCheer} />
       <span className={"frl-time" + (stale ? " is-stale" : "")} title={stale ?? undefined}>
         {formatLocalizedDuration(entry.totalSeconds, effectiveLanguage)}
         {stale ? <span className="sr-only">{stale}</span> : null}

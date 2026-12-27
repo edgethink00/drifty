@@ -1,8 +1,7 @@
-import { shiftIsoDate } from "@drifty/domain";
 import { shouldUsePreviewData } from "../../lib/api/previewData";
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import type { FriendsAddFlow } from "./friendsAddFlow";
-import type { FriendCheer, FriendEntry, FriendNewsItem, FriendReaction, FriendReactor, FriendTarget, FriendWeekDay } from "./friendsModel";
+import type { FriendCheer, FriendEntry, FriendReaction, FriendTarget, FriendWeekDay } from "./friendsModel";
 import { friendTargetLabel, friendWeekDays } from "./friendsModel";
 import type { FriendHandle, FriendRequest, FriendSuggestion } from "./friendsService";
 
@@ -10,7 +9,7 @@ import type { FriendHandle, FriendRequest, FriendSuggestion } from "./friendsSer
  * Browser-preview review data for the Friends beta (`?driftyPreview=1&friends=review`).
  * Every name, ID, address and number is invented; nothing reads tracker or
  * account data. Scenarios: review (three friends, you second, a request each
- * way, news and reactions), one, empty, first (you lead), suggest (a new
+ * way, streaks and emoji), one, empty, first (you lead), suggest (a new
  * account that came through Ari's invite) and receive (Hana, already on
  * Drifty, on the receiving end of Ari's request or link) and many (twelve
  * friends with worst-case names, zeros and stale weeks). The add flow
@@ -33,7 +32,6 @@ export type FriendsPreviewBoard = {
   readonly friends: FriendEntry[];
   readonly suggestions: FriendSuggestion[];
   readonly requests: FriendRequest[];
-  readonly news: FriendNewsItem[];
   /** Emoji on each person's focus, by friend id and "self". */
   readonly cheers: ReadonlyMap<string, FriendCheer>;
   /** C: the person's own friend link code. */
@@ -100,15 +98,11 @@ function week(hours: readonly number[], windowEndDay: string): FriendWeekDay[] {
 }
 
 function friend(id: string, name: string, handle: string | null, hours: readonly number[], windowEndDay: string, updatedAt: string, streak: { days: number; today: boolean } = { days: 0, today: false }): FriendEntry {
-  return { id, displayName: name, handle: handle || null, avatarUrl: null, days: week(hours, windowEndDay), isSelf: false, updatedAt, hidesMyFocus: false, mutesNews: false, streakDays: streak.days, streakToday: streak.today };
+  return { id, displayName: name, handle: handle || null, avatarUrl: null, days: week(hours, windowEndDay), isSelf: false, updatedAt, hidesMyFocus: false, streakDays: streak.days, streakToday: streak.today };
 }
 
 function ago(now: Date, minutes: number): string {
   return new Date(now.getTime() - minutes * 60 * 1000).toISOString();
-}
-
-function news(item: Omit<FriendNewsItem, "avatarUrl" | "detail" | "myReaction" | "reactions" | "reactors"> & Partial<Pick<FriendNewsItem, "detail" | "myReaction" | "reactions" | "reactors">>): FriendNewsItem {
-  return { avatarUrl: null, detail: null, myReaction: null, reactions: [], reactors: item.isMine ? [] : null, ...item };
 }
 
 type CheerCounts = Partial<Record<FriendReaction, number>>;
@@ -122,22 +116,6 @@ const REVIEW_CHEERS: readonly (readonly [string, FriendCheer])[] = [
   ["self", cheer({ clap: 2, fire: 1 }, { clap: 1 })],
   ["preview-seoyeon", cheer({ clap: 1 }, { clap: 1 }, "clap")],
 ];
-
-function reviewNews(windowEndDay: string, selfName: string, names: Record<PreviewName, string>, now: Date): FriendNewsItem[] {
-  const yesterday = shiftIsoDate(windowEndDay, -1);
-  const reactors: FriendReactor[] = [
-    { friendId: "preview-minji", name: names.minji, reaction: "fire", at: ago(now, 50) },
-    { friendId: "preview-seoyeon", name: names.seoyeon, reaction: "clap", at: ago(now, 180) },
-    { friendId: "preview-junho", name: names.junho, reaction: "clap", at: ago(now, 600) },
-  ];
-  return [
-    news({ id: "preview-news-streak", friendId: "preview-seoyeon", isMine: false, displayName: names.seoyeon, kind: "friend_streak", value: 7, eventDate: windowEndDay, updatedAt: ago(now, 40), reactions: [{ reaction: "fire", count: 1 }] }),
-    news({ id: "preview-news-run", friendId: "preview-seoyeon", isMine: false, displayName: names.seoyeon, kind: "focus_run", value: 134, detail: 14, eventDate: windowEndDay, updatedAt: ago(now, 150), myReaction: "clap", reactions: [{ reaction: "clap", count: 1 }] }),
-    news({ id: "preview-news-mine", friendId: null, isMine: true, displayName: selfName, kind: "focus_run", value: 96, detail: 7, eventDate: yesterday, updatedAt: ago(now, 15 * 60), reactions: [{ reaction: "clap", count: 2 }, { reaction: "fire", count: 1 }], reactors }),
-    news({ id: "preview-news-minji-day", friendId: "preview-minji", isMine: false, displayName: names.minji, kind: "daily_focus", value: 3, eventDate: yesterday, updatedAt: ago(now, 17 * 60), reactions: [{ reaction: "muscle", count: 1 }, { reaction: "clap", count: 1 }] }),
-    news({ id: "preview-news-minji-top", friendId: "preview-minji", isMine: false, displayName: names.minji, kind: "weekly_top", value: 4, eventDate: shiftIsoDate(windowEndDay, -2), updatedAt: ago(now, 40 * 60) }),
-  ];
-}
 
 function receiveRequests(flow: FriendsAddFlow, names: Record<PreviewName, string>, now: Date): FriendRequest[] {
   const jay: FriendRequest = { id: "preview-request-jay", direction: "incoming", displayName: names.jay, handle: HANDLES.jay, avatarUrl: null, createdAt: ago(now, 95), source: "handle" };
@@ -163,20 +141,19 @@ export function previewFriendsBoard(scenario: FriendsPreviewScenario, windowEndD
   const minji = friend("preview-minji", names.minji, HANDLES.minji, HOURS.minji, windowEndDay, fresh, { days: 12, today: false });
   const seoyeon = friend("preview-seoyeon", names.seoyeon, HANDLES.seoyeon, HOURS.seoyeon, windowEndDay, fresh, { days: 7, today: true });
   const junho = friend("preview-junho", names.junho, HANDLES.junho, HOURS.junho, windowEndDay, stale);
-  const empty = { suggestions: [], requests: [], news: [], cheers: new Map(REVIEW_CHEERS), me: meFor(ARI.handle), friendLinkCode: ARI_LINK_CODE, pendingLinkCode: null };
+  const empty = { suggestions: [], requests: [], cheers: new Map(REVIEW_CHEERS), me: meFor(ARI.handle), friendLinkCode: ARI_LINK_CODE, pendingLinkCode: null };
   switch (scenario) {
     case "one":
-      return { ...empty, selfName: "Ari", selfDays: week(HOURS.self, windowEndDay), friends: [minji], news: reviewNews(windowEndDay, "Ari", names, now).filter((item) => item.friendId === "preview-minji") };
+      return { ...empty, selfName: "Ari", selfDays: week(HOURS.self, windowEndDay), friends: [minji] };
     case "empty":
       return { ...empty, cheers: new Map(), selfName: "Ari", selfDays: week(HOURS.self, windowEndDay), friends: [] };
     case "first":
-      return { ...empty, selfName: "Ari", selfDays: week(HOURS.selfLead, windowEndDay), friends: [minji, seoyeon, junho], news: reviewNews(windowEndDay, "Ari", names, now) };
+      return { ...empty, selfName: "Ari", selfDays: week(HOURS.selfLead, windowEndDay), friends: [minji, seoyeon, junho] };
     case "many": {
       const crowd = CROWD.map((person, index) => ({
         ...friend("preview-many-" + index, person.name, person.handle, person.hours, windowEndDay, person.stale ? stale : fresh, { days: person.streak, today: true }),
         hidesMyFocus: person.hides === true,
       }));
-      const [long, unbroken, , emoji] = crowd;
       return {
         ...empty,
         cheers: new Map([
@@ -190,14 +167,6 @@ export function previewFriendsBoard(scenario: FriendsPreviewScenario, windowEndD
         selfDays: week(HOURS.self, windowEndDay),
         friends: [...crowd, minji, seoyeon, junho],
         requests: [{ id: "preview-request-long", direction: "incoming", displayName: CROWD[0]?.name ?? "", handle: "alexandria.montgomery", avatarUrl: null, createdAt: ago(now, 180), source: "handle" }],
-        news: [
-          ...[long, unbroken, emoji].flatMap((person, index) => (person ? [
-            news({ id: "preview-many-run-" + index, friendId: person.id, isMine: false, displayName: person.displayName, kind: "focus_run", value: 134, detail: 30, eventDate: windowEndDay, updatedAt: ago(now, 30 + index), reactions: [{ reaction: "clap", count: 12 }] }),
-            news({ id: "preview-many-streak-" + index, friendId: person.id, isMine: false, displayName: person.displayName, kind: "friend_streak", value: 30, eventDate: windowEndDay, updatedAt: ago(now, 60 + index) }),
-          ] : [])),
-          news({ id: "preview-many-mine", friendId: null, isMine: true, displayName: "Ari", kind: "daily_focus", value: 8, eventDate: windowEndDay, updatedAt: ago(now, 90), reactions: [{ reaction: "clap", count: 5 }, { reaction: "fire", count: 4 }, { reaction: "muscle", count: 3 }, { reaction: "party", count: 2 }, { reaction: "heart", count: 1 }], reactors: [] }),
-          ...reviewNews(windowEndDay, "Ari", names, now),
-        ],
       };
     }
     case "suggest":
@@ -234,7 +203,6 @@ export function previewFriendsBoard(scenario: FriendsPreviewScenario, windowEndD
           { id: "preview-request-doyun", direction: "outgoing", displayName: "@" + HANDLES.doyun, handle: HANDLES.doyun, avatarUrl: null, createdAt: ago(now, 26 * 60), source: "handle" },
           { id: "preview-request-email", direction: "outgoing", displayName: "seo.jun@example.com", handle: null, avatarUrl: null, createdAt: ago(now, 30 * 60), source: "email" },
         ],
-        news: reviewNews(windowEndDay, "Ari", names, now),
       };
   }
 }

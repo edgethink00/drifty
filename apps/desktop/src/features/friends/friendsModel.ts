@@ -22,10 +22,8 @@ export type FriendEntry = {
   readonly isSelf: boolean;
   /** When the friend last published; null for the signed-in person. */
   readonly updatedAt: string | null;
-  /** The signed-in person hides their own totals and news from this friend. */
+  /** The signed-in person hides their own totals from this friend. */
   readonly hidesMyFocus?: boolean;
-  /** The signed-in person does not see this friend's news. */
-  readonly mutesNews?: boolean;
   /** Days in a row both reached an hour of focus, as the server last counted. */
   readonly streakDays?: number;
   /** Whether that count already includes today. */
@@ -125,40 +123,11 @@ export function isFriendReaction(value: unknown): value is FriendReaction {
   return typeof value === "string" && (FRIEND_REACTIONS as readonly string[]).includes(value);
 }
 
-/**
- * News appears only at moments Drifty already celebrates: 3, 5 or 8 hours in
- * a day, a new longest focus run, 7 or 30 days in a row with a friend and
- * first place among friends over the week.
- */
-export type FriendNewsKind = "daily_focus" | "focus_run" | "friend_streak" | "weekly_top";
-export const FRIEND_NEWS_KINDS: readonly FriendNewsKind[] = ["daily_focus", "focus_run", "friend_streak", "weekly_top"];
-
 export type FriendReactionCount = { readonly reaction: FriendReaction; readonly count: number };
-export type FriendReactor = { readonly friendId: string | null; readonly name: string; readonly reaction: FriendReaction; readonly at: string | null };
-
-export type FriendNewsItem = {
-  readonly id: string;
-  /** The friendship the item came through; null for the person's own news. */
-  readonly friendId: string | null;
-  readonly isMine: boolean;
-  readonly displayName: string;
-  readonly avatarUrl: string | null;
-  readonly kind: FriendNewsKind;
-  /** Hours for daily_focus, minutes for focus_run, days for friend_streak, people compared for weekly_top. */
-  readonly value: number;
-  /** For focus_run, the 7, 14 or 30 days the run beat. */
-  readonly detail: number | null;
-  readonly eventDate: string;
-  readonly updatedAt: string;
-  readonly myReaction: FriendReaction | null;
-  readonly reactions: readonly FriendReactionCount[];
-  /** Who reacted, on the person's own news only. */
-  readonly reactors: readonly FriendReactor[] | null;
-};
 
 /**
- * Emoji on a person's focus itself (the plain list, under review): one from
- * each friend a day. The week shows what the seven days gathered.
+ * Emoji on a person's focus: one from each friend a day. The week shows what
+ * the seven days gathered.
  */
 export type FriendCheer = {
   /** The person's own pick today. */
@@ -173,11 +142,6 @@ export function applyFriendCheer(cheer: FriendCheer, reaction: FriendReaction | 
   return { myReaction: reaction, day: change(cheer.day), week: change(cheer.week) };
 }
 
-/** Count a reaction change locally so the press answers at once. */
-export function applyFriendReaction(item: FriendNewsItem, reaction: FriendReaction | null): FriendNewsItem {
-  return { ...item, myReaction: reaction, reactions: moveReaction(item.reactions, item.myReaction, reaction) };
-}
-
 function moveReaction(before: readonly FriendReactionCount[], from: FriendReaction | null, to: FriendReaction | null): FriendReactionCount[] {
   const counts = new Map(before.map((entry) => [entry.reaction, entry.count]));
   if (from) counts.set(from, Math.max(0, (counts.get(from) ?? 0) - 1));
@@ -186,43 +150,6 @@ function moveReaction(before: readonly FriendReactionCount[], from: FriendReacti
     .map((key) => ({ reaction: key, count: counts.get(key) ?? 0 }))
     .filter((entry) => entry.count > 0)
     .sort((a, b) => b.count - a.count || FRIEND_REACTIONS.indexOf(a.reaction) - FRIEND_REACTIONS.indexOf(b.reaction));
-}
-
-/**
- * Reactions to the person's own news since they last looked, bundled into one
- * line: counts by reaction and who sent them, newest first. Muted friends are
- * left out. Null when there is nothing new.
- */
-export type FriendReactionDigest = {
-  readonly total: number;
-  readonly counts: readonly FriendReactionCount[];
-  readonly names: readonly string[];
-};
-
-export function friendReactionDigest(news: readonly FriendNewsItem[], sinceMs: number | null, mutedFriendIds: ReadonlySet<string> = new Set()): FriendReactionDigest | null {
-  const fresh: FriendReactor[] = [];
-  for (const item of news) {
-    if (!item.isMine || !item.reactors) continue;
-    for (const reactor of item.reactors) {
-      if (reactor.friendId && mutedFriendIds.has(reactor.friendId)) continue;
-      const at = reactor.at ? Date.parse(reactor.at) : Number.NaN;
-      if (sinceMs !== null && (!Number.isFinite(at) || at <= sinceMs)) continue;
-      fresh.push(reactor);
-    }
-  }
-  if (fresh.length === 0) return null;
-  fresh.sort((a, b) => (Date.parse(b.at ?? "") || 0) - (Date.parse(a.at ?? "") || 0));
-  const counts = new Map<FriendReaction, number>();
-  const names: string[] = [];
-  for (const reactor of fresh) {
-    counts.set(reactor.reaction, (counts.get(reactor.reaction) ?? 0) + 1);
-    if (!names.includes(reactor.name)) names.push(reactor.name);
-  }
-  return {
-    total: fresh.length,
-    counts: FRIEND_REACTIONS.filter((key) => counts.has(key)).map((key) => ({ reaction: key, count: counts.get(key) ?? 0 })),
-    names,
-  };
 }
 
 /**
@@ -261,21 +188,4 @@ export function parseFriendTarget(input: string): FriendTarget | null {
 /** How a sent request names its target: "@minji.k" or the email typed. */
 export function friendTargetLabel(target: FriendTarget): string {
   return target.kind === "handle" ? "@" + target.handle : target.email;
-}
-
-
-/**
- * Each person's newest news in the chosen period, by friend id and "self" for
- * one's own. Leading the week is left out: the list already puts them first.
- */
-export function latestNewsByPerson(news: readonly FriendNewsItem[], period: FriendsPeriod, windowEndDay: string): Map<string, FriendNewsItem> {
-  const latest = new Map<string, FriendNewsItem>();
-  for (const item of news) {
-    if (item.kind === "weekly_top" || (period === "day" && item.eventDate !== windowEndDay)) continue;
-    const key = item.isMine ? "self" : item.friendId;
-    if (!key) continue;
-    const current = latest.get(key);
-    if (!current || Date.parse(item.updatedAt) > Date.parse(current.updatedAt)) latest.set(key, item);
-  }
-  return latest;
 }

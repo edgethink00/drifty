@@ -1,12 +1,12 @@
 import { isSupabaseEnabled, supabase } from "../../lib/supabase/client";
-import type { FriendEntry, FriendNewsItem, FriendNewsKind, FriendReaction, FriendReactionCount, FriendReactor, FriendWeekDay } from "./friendsModel";
-import { FRIEND_NEWS_KINDS, FRIEND_WEEK_DAYS, friendWeekDays, isFriendReaction } from "./friendsModel";
+import type { FriendCheer, FriendEntry, FriendReaction, FriendReactionCount, FriendWeekDay } from "./friendsModel";
+import { FRIEND_REACTIONS, FRIEND_WEEK_DAYS, friendWeekDays, isFriendReaction } from "./friendsModel";
 
 /**
  * Friends beta server contract. Every call is an authenticated RPC that acts
  * for auth.uid() only. A friend's week carries seven daily focus totals and
- * nothing about apps, sites or windows; news carries a kind, a number and a
- * day; reactions are one of five fixed words.
+ * nothing about apps, sites or windows; an emoji on it is one of five fixed
+ * words and a day.
  */
 type RpcError = { readonly message?: string; readonly code?: string } | null;
 export type FriendsClient = {
@@ -75,7 +75,6 @@ type FriendWeekRow = {
   readonly day_focus_seconds?: unknown;
   readonly updated_at?: unknown;
   readonly hides_my_focus?: unknown;
-  readonly mutes_news?: unknown;
   readonly streak_days?: unknown;
   readonly streak_today?: unknown;
 };
@@ -103,20 +102,12 @@ type RequestRow = {
   readonly source?: unknown;
 };
 
-type NewsRow = {
-  readonly news_id?: unknown;
+type CheerRow = {
   readonly friend_id?: unknown;
-  readonly is_mine?: unknown;
-  readonly display_name?: unknown;
-  readonly avatar_url?: unknown;
-  readonly kind?: unknown;
-  readonly value?: unknown;
-  readonly detail?: unknown;
-  readonly event_date?: unknown;
-  readonly updated_at?: unknown;
   readonly my_reaction?: unknown;
-  readonly reactions?: unknown;
-  readonly reactors?: unknown;
+  readonly day_reactions?: unknown;
+  readonly week_reactions?: unknown;
+  readonly latest_at?: unknown;
 };
 
 const ADD_STATUSES: readonly AddFriendStatus[] = ["requested", "already_requested", "added", "already_friends", "own_handle", "own_email", "not_found", "rate_limited"];
@@ -174,7 +165,6 @@ export function readFriendWeekRow(value: unknown): FriendEntry | null {
     isSelf: false,
     updatedAt: updatedAt && Number.isFinite(Date.parse(updatedAt)) ? updatedAt : null,
     hidesMyFocus: row.hides_my_focus === true,
-    mutesNews: row.mutes_news === true,
     streakDays: Number.isFinite(streakDays) && streakDays > 0 ? Math.round(streakDays) : 0,
     streakToday: row.streak_today === true,
   };
@@ -215,46 +205,28 @@ function readReactionCounts(value: unknown): FriendReactionCount[] {
     const { reaction, count } = entry as { reaction?: unknown; count?: unknown };
     const n = Number(count);
     return isFriendReaction(reaction) && Number.isFinite(n) && n > 0 ? [{ reaction, count: Math.round(n) }] : [];
-  });
+  }).sort((a, b) => b.count - a.count || FRIEND_REACTIONS.indexOf(a.reaction) - FRIEND_REACTIONS.indexOf(b.reaction));
 }
 
-function readReactors(value: unknown): FriendReactor[] | null {
-  if (!Array.isArray(value)) return null;
-  return value.flatMap((entry) => {
-    if (!entry || typeof entry !== "object") return [];
-    const row = entry as { friend_id?: unknown; name?: unknown; reaction?: unknown; at?: unknown };
-    const name = text(row.name);
-    return name && isFriendReaction(row.reaction) ? [{ friendId: text(row.friend_id), name, reaction: row.reaction, at: text(row.at) }] : [];
-  });
-}
+/** Emoji by friend id, with the person's own under "self", and when they last got one. */
+export type FriendCheers = { readonly byPerson: ReadonlyMap<string, FriendCheer>; readonly latestOwnAt: number | null };
 
-export function readNewsRow(value: unknown): FriendNewsItem | null {
-  if (!value || typeof value !== "object") return null;
-  const row = value as NewsRow;
-  const id = text(row.news_id);
-  const displayName = text(row.display_name);
-  const kind = FRIEND_NEWS_KINDS.includes(row.kind as FriendNewsKind) ? row.kind as FriendNewsKind : null;
-  const eventDate = text(row.event_date);
-  const updatedAt = text(row.updated_at);
-  const amount = Number(row.value);
-  if (!id || !displayName || !kind || !eventDate || !ISO_DAY.test(eventDate) || !updatedAt || !Number.isFinite(amount) || amount <= 0) return null;
-  const detail = Number(row.detail);
-  const isMine = row.is_mine === true;
-  return {
-    id,
-    friendId: isMine ? null : text(row.friend_id),
-    isMine,
-    displayName,
-    avatarUrl: text(row.avatar_url),
-    kind,
-    value: Math.round(amount),
-    detail: row.detail !== null && row.detail !== undefined && Number.isFinite(detail) ? Math.round(detail) : null,
-    eventDate,
-    updatedAt,
-    myReaction: isFriendReaction(row.my_reaction) ? row.my_reaction : null,
-    reactions: readReactionCounts(row.reactions),
-    reactors: isMine ? readReactors(row.reactors) ?? [] : null,
-  };
+export function readFriendCheers(data: unknown): FriendCheers {
+  const byPerson = new Map<string, FriendCheer>();
+  let latestOwnAt: number | null = null;
+  for (const value of rows(data)) {
+    if (!value || typeof value !== "object") continue;
+    const row = value as CheerRow;
+    const friendId = text(row.friend_id);
+    byPerson.set(friendId ?? "self", {
+      myReaction: friendId && isFriendReaction(row.my_reaction) ? row.my_reaction : null,
+      day: readReactionCounts(row.day_reactions),
+      week: readReactionCounts(row.week_reactions),
+    });
+    const at = friendId ? Number.NaN : Date.parse(text(row.latest_at) ?? "");
+    if (Number.isFinite(at)) latestOwnAt = at;
+  }
+  return { byPerson, latestOwnAt };
 }
 
 export async function fetchFriendsWeek(client?: FriendsClient | null): Promise<FriendsResult<FriendEntry[]>> {
@@ -297,8 +269,17 @@ export function fetchFriendRequests(client?: FriendsClient | null): Promise<Frie
   return fetchRows("get_friend_requests", readRequestRow, client);
 }
 
-export function fetchFriendNews(client?: FriendsClient | null): Promise<FriendsResult<FriendNewsItem[]>> {
-  return fetchRows("get_friend_news", readNewsRow, client);
+/** Emoji on the person's and their friends' focus over the seven days ending windowEndDay. */
+export async function fetchFriendCheers(windowEndDay: string, client?: FriendsClient | null): Promise<FriendsResult<FriendCheers>> {
+  const resolved = resolveClient(client);
+  if (!resolved || !ISO_DAY.test(windowEndDay)) return { ok: false, reason: "unavailable" };
+  try {
+    const { data, error } = await resolved.rpc("get_friend_cheers", { window_end_date: windowEndDay });
+    if (error) return { ok: false, reason: failureReason(error) };
+    return { ok: true, data: readFriendCheers(data) };
+  } catch {
+    return { ok: false, reason: "error" };
+  }
 }
 
 /**
@@ -425,23 +406,12 @@ export function setFriendRequestsAllowed(allowed: boolean, client?: FriendsClien
   return runBooleanRpc("set_friend_requests_allowed", { allowed }, client);
 }
 
-export type FriendPreferences = { readonly hideMyFocus?: boolean; readonly muteNews?: boolean };
-
-export function setFriendPreferences(friendId: string, preferences: FriendPreferences, client?: FriendsClient | null): Promise<boolean> {
-  return runBooleanRpc("set_friend_preferences", {
-    friend_id: friendId,
-    hide_my_focus: preferences.hideMyFocus ?? null,
-    mute_news: preferences.muteNews ?? null,
-  }, client);
+export function setHidesMyFocus(friendId: string, hidden: boolean, client?: FriendsClient | null): Promise<boolean> {
+  return runBooleanRpc("set_friend_preferences", { friend_id: friendId, hide_my_focus: hidden }, client);
 }
 
-export function reactToFriendNews(newsId: string, reaction: FriendReaction | null, client?: FriendsClient | null): Promise<boolean> {
-  return runBooleanRpc("react_to_friend_news", { news_id: newsId, reaction }, client);
+/** Send one emoji on a friend's focus for a day, change it, or take it back with null. */
+export function cheerFriend(friendId: string, day: string, reaction: FriendReaction | null, client?: FriendsClient | null): Promise<boolean> {
+  if (!ISO_DAY.test(day)) return Promise.resolve(false);
+  return runBooleanRpc("cheer_friend", { friend_id: friendId, cheer_date: day, reaction }, client);
 }
-
-/** A new longest focus run, in whole minutes, and the 7, 14 or 30 days it beat. */
-export function postFriendFocusRun(day: string, runMinutes: number, recordDays: 7 | 14 | 30, client?: FriendsClient | null): Promise<boolean> {
-  if (!ISO_DAY.test(day) || runMinutes < 25) return Promise.resolve(false);
-  return runBooleanRpc("post_friend_focus_run", { run_date: day, run_minutes: Math.min(1440, Math.floor(runMinutes)), record_days: recordDays }, client);
-}
-

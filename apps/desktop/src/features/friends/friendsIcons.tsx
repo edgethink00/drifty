@@ -5,8 +5,6 @@ export function UserPlusIcon() { return <svg {...iconProps} width="16" height="1
 export function UserRemoveIcon() { return <svg {...iconProps} width="15" height="15"><path d="M15 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1" /><circle cx="8.5" cy="8" r="3.5" /><path d="m17 8 4 4m0-4-4 4" /></svg>; }
 export function EyeIcon() { return <svg {...iconProps} width="14" height="14"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>; }
 export function EyeOffIcon() { return <svg {...iconProps} width="15" height="15"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a16 16 0 0 1-3 3.6M6.6 6.6C3.9 8.3 2.5 12 2.5 12S6 18 12 18c1.6 0 3-.4 4.2-1" /><path d="M9.9 10a3 3 0 0 0 4.1 4.1" /></svg>; }
-export function BellIcon() { return <svg {...iconProps} width="15" height="15"><path d="M6 9a6 6 0 0 1 12 0c0 3 .8 5.2 2 6.5H4c1.2-1.3 2-3.5 2-6.5Z" /><path d="M10.3 19.5a2 2 0 0 0 3.4 0" /></svg>; }
-export function BellOffIcon() { return <svg {...iconProps} width="15" height="15"><path d="M3 3l18 18M17.7 12.7c.2 1.2.7 2.2 1.8 2.8H8M6.3 8.2A6 6 0 0 1 16.6 6.4" /><path d="M6 9v.5c0 2.6-.7 4.6-2 6h4M10.3 19.5a2 2 0 0 0 3.4 0" /></svg>; }
 export function DotsIcon() { return <svg {...iconProps} width="16" height="16"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg>; }
 export function CopyIcon() { return <svg {...iconProps} width="14" height="14"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>; }
 export function CloseIcon() { return <svg {...iconProps} width="16" height="16"><path d="M6 6l12 12M18 6 6 18" /></svg>; }

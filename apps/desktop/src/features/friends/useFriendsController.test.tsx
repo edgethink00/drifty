@@ -46,15 +46,16 @@ describe("useFriendsController", () => {
     expect(friendly.rpc.mock.calls.filter(([name]) => name === "publish_friend_focus_week")).toHaveLength(1);
   });
 
-  it("loads requests and news with the board, and drops an answered request", async () => {
+  it("loads requests and emoji with the list, and drops an answered request", async () => {
     const { client, rpc } = fakeClient([minjiRow], {
       get_friend_requests: [{ request_id: "r1", direction: "incoming", display_name: "Hana", avatar_url: null, created_at: null }],
-      get_friend_news: [{ news_id: "n1", friend_id: "f1", is_mine: false, display_name: "Minji", kind: "daily_focus", value: 3, event_date: END, updated_at: END + "T09:00:00Z", reactions: [] }],
+      get_friend_cheers: [{ friend_id: "f1", my_reaction: null, day_reactions: [], week_reactions: [{ reaction: "fire", count: 1 }], latest_at: null }],
       respond_friend_request: [{ status: "declined", friend_id: null, display_name: "Hana" }],
     });
     const view = renderHook(() => useFriendsController(options(client)));
     await waitFor(() => expect(view.result.current.requests).toHaveLength(1));
-    expect(view.result.current.news.map((item) => item.id)).toEqual(["n1"]);
+    expect(view.result.current.cheers.get("f1")?.week).toEqual([{ reaction: "fire", count: 1 }]);
+    expect(rpc).toHaveBeenCalledWith("get_friend_cheers", { window_end_date: END });
     await act(async () => {
       expect(await view.result.current.respondRequest("r1", false)).toMatchObject({ kind: "done", status: "declined" });
     });
@@ -62,37 +63,49 @@ describe("useFriendsController", () => {
     expect(view.result.current.requests).toEqual([]);
   });
 
-  it("counts a reaction at once and takes it back if the server refuses", async () => {
-    const news = [{ news_id: "n1", friend_id: "f1", is_mine: false, display_name: "Minji", kind: "daily_focus", value: 3, event_date: END, updated_at: END + "T09:00:00Z", reactions: [{ reaction: "fire", count: 1 }] }];
-    const { client } = fakeClient([minjiRow], { get_friend_news: news, react_to_friend_news: false });
+  it("shows an emoji at once and takes it back if the server refuses", async () => {
+    const { client, rpc } = fakeClient([minjiRow], { get_friend_cheers: [{ friend_id: "f1", my_reaction: null, day_reactions: [], week_reactions: [{ reaction: "fire", count: 1 }] }], cheer_friend: false });
     const view = renderHook(() => useFriendsController(options(client)));
-    await waitFor(() => expect(view.result.current.news).toHaveLength(1));
+    await waitFor(() => expect(view.result.current.cheers.size).toBe(1));
     let pending: Promise<boolean> | null = null;
     act(() => {
-      pending = view.result.current.react("n1", "clap");
+      pending = view.result.current.cheer("f1", "clap");
     });
-    expect(view.result.current.news[0]?.reactions).toEqual([{ reaction: "clap", count: 1 }, { reaction: "fire", count: 1 }]);
+    expect(view.result.current.cheers.get("f1")).toEqual({ myReaction: "clap", day: [{ reaction: "clap", count: 1 }], week: [{ reaction: "clap", count: 1 }, { reaction: "fire", count: 1 }] });
     await act(async () => {
       expect(await pending).toBe(false);
     });
-    expect(view.result.current.news[0]?.reactions).toEqual([{ reaction: "fire", count: 1 }]);
-    expect(view.result.current.news[0]?.myReaction).toBeNull();
+    expect(rpc).toHaveBeenCalledWith("cheer_friend", { friend_id: "f1", cheer_date: END, reaction: "clap" });
+    expect(view.result.current.cheers.get("f1")).toEqual({ myReaction: null, day: [], week: [{ reaction: "fire", count: 1 }] });
   });
 
-  it("muting a friend drops their news here at once", async () => {
-    const news = [
-      { news_id: "n1", friend_id: "f1", is_mine: false, display_name: "Minji", kind: "daily_focus", value: 3, event_date: END, updated_at: END + "T09:00:00Z" },
-      { news_id: "n2", friend_id: null, is_mine: true, display_name: "Ari", kind: "daily_focus", value: 5, event_date: END, updated_at: END + "T08:00:00Z", reactors: [] },
-    ];
-    const { client, rpc } = fakeClient([minjiRow], { get_friend_news: news });
+  it("sends quick presses on one friend in order and falls back to the last one kept", async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    const rpc = vi.fn((name: string) => name === "cheer_friend"
+      ? new Promise((resolve) => { answers.push(resolve); })
+      : Promise.resolve({ data: name === "get_friends_week" ? [minjiRow] : name.startsWith("get_") ? [] : true, error: null }));
+    const client = { rpc } as unknown as FriendsClient;
     const view = renderHook(() => useFriendsController(options(client)));
-    await waitFor(() => expect(view.result.current.news).toHaveLength(2));
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    act(() => void view.result.current.cheer("f1", "clap"));
+    act(() => void view.result.current.cheer("f1", "heart"));
+    expect(view.result.current.cheers.get("f1")?.myReaction).toBe("heart");
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => answers[0]?.({ data: true, error: null }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]?.({ data: false, error: null }));
+    expect(view.result.current.cheers.get("f1")?.myReaction).toBe("clap");
+  });
+
+  it("hides my focus from one friend", async () => {
+    const { client, rpc } = fakeClient([minjiRow]);
+    const view = renderHook(() => useFriendsController(options(client)));
+    await waitFor(() => expect(view.result.current.friends).toHaveLength(1));
     await act(async () => {
-      await view.result.current.setPreferences("f1", { muteNews: true });
+      await view.result.current.setHidesMyFocus("f1", true);
     });
-    expect(rpc).toHaveBeenCalledWith("set_friend_preferences", { friend_id: "f1", hide_my_focus: null, mute_news: true });
-    expect(view.result.current.news.map((item) => item.id)).toEqual(["n2"]);
-    expect(view.result.current.friends[0]?.mutesNews).toBe(true);
+    expect(rpc).toHaveBeenCalledWith("set_friend_preferences", { friend_id: "f1", hide_my_focus: true });
+    expect(view.result.current.friends[0]?.hidesMyFocus).toBe(true);
   });
 
   it("loads the person's ID and asks by a typed ID or email", async () => {

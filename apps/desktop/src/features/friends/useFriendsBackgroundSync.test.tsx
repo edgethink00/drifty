@@ -27,7 +27,7 @@ function publishes(rpc: ReturnType<typeof vi.fn>) {
 describe("useFriendsBackgroundSync", () => {
   afterEach(() => window.localStorage.clear());
 
-  it("publishes today alone, at once on crossing an hour step and otherwise at most every 15 minutes", async () => {
+  it("publishes today alone, at once on reaching the streak hour and otherwise at most every 15 minutes", async () => {
     let now = 1_000_000;
     const { client, rpc } = fakeClient(true);
     const view = renderHook((props: { seconds: number }) => useFriendsBackgroundSync({ enabled: true, day: DAY, focusSecondsToday: props.seconds, displayName: "Ari", client, now: () => now }), { initialProps: { seconds: 1200 } });
@@ -57,16 +57,11 @@ describe("useFriendsBackgroundSync", () => {
     expect(publishes(rpc)).toHaveLength(1);
   });
 
-  it("posts a record run once and again only after ten more minutes", async () => {
-    const { client, rpc } = fakeClient(true);
+  it("raises the dot for emoji newer than the last visit", async () => {
+    const { client, rpc } = fakeClient(true, { get_friend_cheers: [{ friend_id: null, my_reaction: null, day_reactions: [], week_reactions: [{ reaction: "clap", count: 1 }], latest_at: DAY + "T09:00:00Z" }] });
     const view = renderHook(() => useFriendsBackgroundSync({ enabled: true, day: DAY, focusSecondsToday: null, displayName: null, client }));
-    view.result.current.reportRecordRun({ day: DAY, runSeconds: 30 * 60, recordDays: 7 });
-    view.result.current.reportRecordRun({ day: DAY, runSeconds: 35 * 60, recordDays: 7 });
-    view.result.current.reportRecordRun({ day: DAY, runSeconds: 41 * 60, recordDays: 14 });
-    expect(callsOf(rpc, "post_friend_focus_run")).toEqual([
-      { run_date: DAY, run_minutes: 30, record_days: 7 },
-      { run_date: DAY, run_minutes: 41, record_days: 14 },
-    ]);
+    await waitFor(() => expect(view.result.current.attention).toBe(true));
+    expect(callsOf(rpc, "get_friend_cheers")).toEqual([{ window_end_date: DAY }]);
   });
 
   it("raises one dot for waiting requests until Friends is opened that day", async () => {

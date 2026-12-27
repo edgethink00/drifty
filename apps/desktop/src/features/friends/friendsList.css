@@ -1,5 +1,5 @@
 /* The Friends list (see FriendsList). Sizes follow the list the owner pointed
-   at: 36px group bars, 44px rows, 13px text, 24px chips. Greys only. */
+   at: 36px group bars, 44px rows, 13px text. Greys only. */
 
 .frl { --frl-hair: color-mix(in srgb, var(--text) 10%, transparent); display: grid; align-content: start; min-width: 0; }
 .frl-group { min-width: 0; }
@@ -27,24 +27,7 @@
 .frl-menu .fr-iconbtn:focus-visible,
 .frl-menu .fr-iconbtn[aria-expanded="true"] { opacity: 1; }
 
-/* News and its reaction in one outlined chip, like a filter chip. */
-.frl-chip { display: inline-flex; flex: none; align-items: center; height: 24px; border: 1px solid var(--frl-hair); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; }
-.frl-chip > span:first-child { padding: 0 10px; }
-.frl-chip > .fr-kudos,
-.frl-chip > .fr-react { height: 100%; border-left: 1px solid var(--frl-hair); }
-.frl .fr-kudos { flex: none; flex-wrap: nowrap; gap: 0; padding: 0 4px; }
-.frl .fr-kudo.fr-kudo,
-:root[data-theme="dark"] .frl .fr-kudo.is-on { gap: 4px; box-sizing: border-box; height: 24px; padding: 0 9px; border: 1px solid var(--frl-hair); background: var(--surface); color: var(--text-muted); font-size: var(--text-xs); }
-.frl .fr-kudo b { overflow: visible; color: inherit; font-weight: 400; }
-.frl .fr-kudo > span[aria-hidden] { filter: grayscale(1); opacity: 0.7; }
-.frl .fr-react__main.is-on > span[aria-hidden] { filter: none; opacity: 1; }
-.frl .fr-kudos .fr-kudo.is-on,
-:root[data-theme="dark"] .frl .fr-kudos .fr-kudo.is-on { padding: 0 5px; border: 0; background: transparent; }
-.frl .frl-chip .fr-react__main.fr-kudo,
-:root[data-theme="dark"] .frl .frl-chip .fr-react__main.fr-kudo { height: 100%; border: 0; border-radius: 0 var(--radius-pill) var(--radius-pill) 0; background: transparent; }
-.frl .fr-react__main.fr-kudo:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
-
-/* The five reactions open above the chip, so they never cover a name. */
+/* The five emoji open above the button, so they never cover a name. */
 .frl .fr-react__picker { top: auto; right: 0; bottom: calc(100% + 4px); transform: translateY(4px); }
 .frl .fr-react:hover .fr-react__picker,
 .frl .fr-react:focus-within .fr-react__picker { transform: none; }
@@ -77,6 +60,5 @@ button.fr-cheer:hover > svg { opacity: 1; }
 button.fr-cheer:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
 @container friends (max-width: 700px) {
-  .frl-chip > span:first-child { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
   .frl-request { padding-block: 8px; }
 }
