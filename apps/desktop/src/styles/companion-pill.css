@@ -1185,7 +1185,18 @@ html[data-surface="companion"] #root {
 /* The break lengths take the whole row; the other choices step aside. */
 .companion-pill-surface .view--drift .brk { position: static; flex: 0 0 auto; }
 .companion-pill-surface .view--drift .brk__opts { gap: 6px; }
-.companion-pill-surface .view--drift .brk__opt { font-size: var(--text-xs); }
+.companion-pill-surface .view--drift .brk__opt {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text-soft);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.companion-pill-surface .view--drift .brk__opt:hover {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+  color: var(--text);
+}
 .companion-pill-surface .view--drift .card__actions:has(.brk.is-open) > .act { opacity: 0; pointer-events: none; }
 
 /* ---------- EOD ---------- */

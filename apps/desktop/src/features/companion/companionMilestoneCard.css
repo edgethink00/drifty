@@ -107,6 +107,8 @@
   -webkit-line-clamp: 2;
   font-variant-numeric: tabular-nums;
 }
+/* A second line starts at a figure, not halfway through one. */
+.companion-pill-surface .mcard__line > span { display: inline-block; }
 .companion-pill-surface .view--mcard:is([data-card="breakCard"], [data-card="noteCard"]) .mcard__line { -webkit-line-clamp: 1; }
 .companion-pill-surface .mcard__dots { display: inline-flex; flex: none; gap: 3px; }
 .companion-pill-surface .mcard__dots i {

@@ -163,7 +163,7 @@ export const BRAZILIAN_PORTUGUESE_PART_10 = {
   "companion.milestone.day3hTitle": "3 horas de foco hoje",
   "companion.milestone.day5hTitle": "5 horas de foco hoje",
   "companion.milestone.day8hTitle": "8 horas de foco hoje",
-  "companion.milestone.recordTitle": "Maior período de foco em {{days}} d",
+  "companion.milestone.recordTitle": "Maior foco em {{days}} dias",
   "companion.milestone.recordSubtitle": "{{run}} · recorde anterior: {{previousBest}}",
   "companion.milestone.recordFirstSubtitle": "Seu primeiro recorde expressivo de foco",
   "companion.milestone.leaderboardTitle": "#{{rank}} em foco na semana passada",

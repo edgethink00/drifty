@@ -1,4 +1,4 @@
-import type { CSSProperties, DOMAttributes } from "react";
+import { Fragment, type CSSProperties, type DOMAttributes } from "react";
 import type { CompanionMilestoneChoice, CompanionPillMilestoneEvent } from "./CompanionPillMoment";
 import { PillDismissIcon, PillOpenArrowIcon } from "./CompanionPillIcons";
 import { CompanionMomentArtView, companionArtTone } from "./CompanionMomentArtView";
@@ -47,6 +47,7 @@ export function CompanionMilestoneCardView({
 }) {
   const { t } = useLocalization();
   const progress = event.progress;
+  const figures = event.subtitle.split(" · ").map((figure, index, all) => index < all.length - 1 ? `${figure} ·` : figure);
   const choices = event.choices && onChoose ? event.choices : [];
   return (
     <div
@@ -70,7 +71,7 @@ export function CompanionMilestoneCardView({
                 {Array.from({ length: progress.total }, (_unused, index) => <i key={index} data-on={index < progress.done || undefined} />)}
               </span>
             ) : null}
-            <span className="mcard__line">{event.subtitle}</span>
+            <span className="mcard__line">{figures.map((figure, index) => <Fragment key={index}>{index > 0 ? " " : null}<span>{figure}</span></Fragment>)}</span>
           </span>
         </div>
         {choices.length > 0 || destination ? (
