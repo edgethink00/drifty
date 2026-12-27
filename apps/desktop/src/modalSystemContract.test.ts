@@ -35,6 +35,7 @@ const animatedModalPanelFiles = [
   "./features/leaderboard/LeaderboardScreen.tsx",
   "./features/leaderboard/RankEmbedsModal.tsx",
   "./features/memory/MemoryOriginalText.tsx",
+  "./features/morning-brief/MorningBriefDialog.tsx",
   "./features/onboarding/AutomaticCloseConfirmDialog.tsx",
   "./features/personal-api/PersonalApiKeyDeleteDialog.tsx",
   "./features/personal-api/PersonalApiKeyDialog.tsx",
@@ -128,6 +129,7 @@ const sharedModalSurfaces = [
   ["Category editor", "./features/categories/CategoryEditorSheet.tsx", /className="auth-modal modal-shell category-editor"\s+data-modal-variant="workspace"/],
   ["Windows update", "./features/updates/AvailableUpdateDialog.tsx", /className="auth-modal modal-shell windows-update-prompt"\s+data-modal-variant="compact"/],
   ["What's new", "./features/whats-new/WhatsNewDialog.tsx", /className="auth-modal modal-shell whats-new"\s+data-modal-variant="standard"/],
+  ["Morning brief", "./features/morning-brief/MorningBriefDialog.tsx", /className="auth-modal modal-shell morning-brief"\s+data-modal-variant="standard"/],
   ["iPhone app QR", "./features/sidebar/PhoneAppQrDialog.tsx", /className="auth-modal modal-shell phone-app-qr"\s+data-modal-variant="compact"/],
   ["New API key", "./features/personal-api/PersonalApiKeyDialog.tsx", /className="auth-modal modal-shell personal-api-dialog"\s+data-modal-variant="standard"/],
   ["Delete API key", "./features/personal-api/PersonalApiKeyDeleteDialog.tsx", /className="auth-modal modal-shell personal-api-delete"\s+data-modal-variant="compact"/],
@@ -223,7 +225,7 @@ describe("modal system v2 contract", () => {
   });
 
   it("classifies every shared production modal surface under one explicit variant", () => {
-    expect(sharedModalSurfaces).toHaveLength(50);
+    expect(sharedModalSurfaces).toHaveLength(51);
 
     for (const [name, path, pattern] of sharedModalSurfaces) {
       expect(read(path), `${name} should use its modal-shell variant`).toMatch(pattern);

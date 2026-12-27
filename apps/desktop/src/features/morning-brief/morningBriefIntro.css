@@ -1,0 +1,459 @@
+/* The introduction: a card in the middle of the app, as Drifty's introduction after setup, that
+   grows out of the Calendar's briefing button and goes back into it (see MorningBriefIntro.tsx). */
+
+.auth-modal__overlay[data-brief-frame="card"] {
+  padding: 20px;
+  background: transparent;
+  --mbn-shade: color-mix(in srgb, var(--text) 24%, transparent);
+}
+
+:root[data-theme="dark"] .auth-modal__overlay[data-brief-frame="card"] {
+  --mbn-shade: color-mix(in srgb, #000 52%, transparent); /* token-exempt: a shade over the whole window, black in dark mode */
+}
+
+/* The window dims around the button, so the button stays lit. */
+.mbn-dim {
+  position: fixed;
+  inset: 0;
+  background: var(--mbn-shade);
+  pointer-events: none;
+}
+
+.auth-modal__overlay[data-brief-frame="card"] > .morning-brief[data-frame="card"] {
+  width: min(760px, 100%);
+  height: 384px;
+  max-height: calc(100dvh - 40px);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  --mbn-paper: color-mix(in srgb, var(--text) 5%, var(--canvas));
+  --mbn-sheet: var(--surface);
+}
+
+:root[data-theme="dark"] .auth-modal__overlay[data-brief-frame="card"] > .morning-brief[data-frame="card"] {
+  --mbn-paper: color-mix(in srgb, var(--text) 9%, var(--canvas));
+  --mbn-sheet: color-mix(in srgb, var(--text) 16%, var(--canvas));
+}
+
+.mbn {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: 43% 57%;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  padding: 8px;
+}
+
+.mbn-left {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 14px 22px 14px 18px;
+}
+
+.mbn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  margin-bottom: 20px;
+}
+
+/* The name beside the button's own mark. */
+.mbn-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-soft);
+  font-size: var(--text-md);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mbn-dots {
+  display: flex;
+}
+
+.mbn-dots button {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+
+.mbn-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+  transition: width 160ms var(--ease-out-quart), background-color 160ms var(--ease-out-quart);
+}
+
+.mbn-dots button:hover i {
+  background: color-mix(in srgb, var(--text) 36%, transparent);
+}
+
+.mbn-dots button[aria-current] i {
+  width: 20px;
+  background: var(--accent);
+}
+
+.mbn-words {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  animation: mbn-page 260ms var(--ease-out-quart) backwards;
+}
+
+.mbn-words h2,
+.mbn-words p {
+  margin: 0;
+  word-break: keep-all;
+}
+
+.mbn-words .guide-keep { white-space: nowrap; }
+
+/* Japanese and Chinese have no spaces to break at: a kept phrase there is a whole sentence. */
+.mbn-words :is(h2, p):is(:lang(ja), :lang(zh)) { word-break: normal; }
+.mbn-words p:is(:lang(ja), :lang(zh)) .guide-keep { white-space: normal; }
+
+.mbn-words h2 {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.5rem; /* token-exempt: the introduction's title, one step above the app's scale */
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.28;
+  text-wrap: balance;
+}
+
+.mbn-words p {
+  margin-top: 10px;
+  color: var(--text-soft);
+  font-size: 1rem; /* token-exempt: the introduction reads larger than the app around it */
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.mbn-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mbn-actions .app-btn {
+  --btn-h: 40px;
+  min-width: 112px;
+  padding-inline: var(--space-4);
+  border-radius: var(--modal-action-radius);
+}
+
+.mbn-actions .app-btn--quiet {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+.mbn-actions .app-btn--quiet:hover {
+  background: color-mix(in srgb, var(--text) 9%, var(--bg-2));
+}
+
+.mbn:not([data-keyboard]) .morning-brief__initial {
+  outline: none;
+  box-shadow: none;
+}
+
+/* ---- the picture ---- */
+
+.mbn-stage {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: calc(var(--modal-radius-standard) - 8px);
+  background: var(--mbn-paper);
+}
+
+.mbn-stage__art {
+  position: relative;
+  flex: none;
+  width: 424px;
+  height: 366px;
+}
+
+.mbn-button,
+.mbn-work,
+.mbn-by {
+  position: absolute;
+  transition: transform 520ms cubic-bezier(.3, .9, .25, 1), opacity 220ms ease-out;
+}
+
+/* The Calendar's own button, larger, with what is left on it. */
+.mbn-button {
+  top: 32px;
+  left: 73px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 13px;
+  border-radius: var(--block-radius);
+  background: var(--mbn-sheet);
+  color: var(--text);
+  font-size: 1rem; /* token-exempt: drawn larger than the real button it stands for */
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transform-origin: 0 100%;
+}
+
+/* Yesterday's ribbon and its notes stand in the middle; as today's list the notes move under the button. */
+.mbn-work {
+  top: 57px;
+  left: 40px;
+  width: 344px;
+}
+
+.mbn-stage:not([data-page="0"]) .mbn-work { transform: translate(-33px, 27px); }
+
+/* The day, as the briefing's ribbon draws it. */
+.mbn-day { transition: opacity 200ms ease-out; }
+
+.mbn-track {
+  position: absolute;
+  left: 26px;
+  width: 12px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  animation: mbn-day 900ms cubic-bezier(.45, .05, .35, 1) 240ms backwards;
+}
+
+.mbn-track i {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
+.mbn-links {
+  position: absolute;
+  top: 0;
+  left: 38px;
+  overflow: visible;
+}
+
+.mbn-links path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.4;
+}
+
+.mbn-job {
+  position: absolute;
+  top: calc(17px + var(--mbn-row) * var(--mbn-i));
+  right: 0;
+  left: 66px;
+  height: calc(var(--mbn-row) - 10px);
+  border-radius: 16px; /* token-exempt: a drawn note, scaled up with the picture */
+  background: var(--mbn-sheet);
+}
+
+/* A dot on the day, then the circle of a thing to do. */
+.mbn-mark {
+  position: absolute;
+  top: 11px;
+  left: 16px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid color-mix(in srgb, var(--text) 32%, transparent);
+  border-radius: 50%;
+  transition: transform 320ms cubic-bezier(.3, .9, .25, 1), border-color 200ms ease-out;
+  /* After the line it moves over has gone. */
+  transition-delay: calc(var(--mbn-i) * 70ms + 130ms);
+}
+
+.mbn-mark i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--mbn-paper);
+  transition: opacity 160ms ease-out, transform 280ms cubic-bezier(.3, .9, .25, 1);
+  transition-delay: calc(var(--mbn-i) * 70ms + 130ms);
+}
+
+.mbn-stage[data-page="0"] .mbn-mark { border-color: transparent; transform: translate(-61px, var(--mbn-dot)); }
+.mbn-stage:not([data-page="0"]) .mbn-mark i { opacity: 0; transform: scale(.4); }
+
+.mbn-job p {
+  position: absolute;
+  top: 11px;
+  right: 16px;
+  left: 18px;
+  display: grid;
+  gap: 3px;
+  margin: 0;
+}
+
+.mbn-job :is(strong, em) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mbn-job strong {
+  color: var(--text);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 22px;
+}
+
+.mbn-job em {
+  color: var(--text-soft);
+  font-size: var(--text-md);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+
+.mbn-job [data-side="next"] { left: 52px; }
+
+.mbn-job em svg {
+  margin-right: 6px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -2px;
+}
+
+.mbn-job p {
+  transition: opacity 90ms ease-out, transform 280ms cubic-bezier(.3, .9, .25, 1);
+  transition-delay: calc(var(--mbn-i) * 70ms + 30ms);
+}
+
+/* The line coming in waits for the one it replaces, so the two are never read at once. */
+.mbn-stage[data-page="0"] [data-side="done"],
+.mbn-stage:not([data-page="0"]) [data-side="next"] {
+  transition-duration: 180ms, 280ms;
+  transition-delay: calc(var(--mbn-i) * 70ms + 170ms);
+}
+
+.mbn-stage[data-page="0"] [data-side="next"] { opacity: 0; transform: translateY(8px); }
+.mbn-stage:not([data-page="0"]) [data-side="done"] { opacity: 0; transform: translateY(-8px); }
+.mbn-stage:not([data-page="0"]) .mbn-day { opacity: 0; }
+
+/* The day fills from morning to evening, and each work is named as the day gets to it. */
+.mbn-links path,
+.mbn-mark i,
+.mbn-job [data-side="done"] {
+  animation: mbn-named 260ms ease-out calc(var(--mbn-i) * 290ms + 420ms) backwards;
+}
+
+@keyframes mbn-day { from { clip-path: inset(0 0 100% 0); } }
+@keyframes mbn-named { from { opacity: 0; } }
+
+.mbn-words > .mbn-new { margin-bottom: 10px; }
+
+.mbn-by {
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.mbn-by span {
+  display: grid;
+  place-items: center;
+  width: 116px;
+  height: 116px;
+  border-radius: 30px; /* token-exempt: a drawn app tile, rounded in proportion to its 116px */
+  background: var(--mbn-sheet);
+}
+
+.mbn-by img {
+  width: 64px;
+  height: 64px;
+}
+
+:root[data-theme="dark"] .mbn img[data-agent="codex"] {
+  filter: invert(1);
+}
+
+.mbn-stage:not([data-page="1"]) .mbn-button,
+.mbn-stage[data-page="2"] .mbn-work,
+.mbn-stage:not([data-page="2"]) .mbn-by {
+  opacity: 0;
+}
+
+.mbn-stage[data-page="0"] .mbn-button { transform: scale(.7); }
+.mbn-stage[data-page="1"] .mbn-button { transition-delay: 160ms; }
+.mbn-stage[data-page="2"] :is(.mbn-button, .mbn-work) { transition-duration: 520ms, 120ms; }
+.mbn-stage[data-page="2"] .mbn-by { transition-delay: 100ms; }
+.mbn-stage:not([data-page="2"]) .mbn-by { transform: scale(.92); }
+
+@keyframes mbn-page {
+  from { opacity: 0; transform: translateX(14px); }
+}
+
+/* ---- out of the button, and back into it ---- */
+
+/* The dim fades by itself, so the card stays solid while it moves. */
+[data-modal-presence] > .auth-modal__overlay[data-brief-frame="card"] {
+  opacity: 1;
+  transition: none;
+}
+
+.mbn-dim {
+  transition: opacity 260ms ease-out;
+}
+
+:is([data-modal-presence="entering"], [data-modal-presence="exiting"]) .mbn-dim {
+  opacity: 0;
+}
+
+[data-modal-presence] .morning-brief[data-frame="card"] {
+  transform-origin: var(--mbn-from, center);
+  transition: transform 480ms cubic-bezier(.22, 1, .36, 1), opacity 100ms ease-out;
+}
+
+[data-modal-presence="entering"] .morning-brief[data-frame="card"][style],
+[data-modal-presence="exiting"] .morning-brief[data-frame="card"][style] {
+  transform: scale(.05);
+}
+
+/* It starts at the button, not on the way there. */
+[data-modal-presence="entering"] .morning-brief[data-frame="card"] {
+  transition: none;
+}
+
+[data-modal-presence="exiting"] .morning-brief[data-frame="card"] {
+  transition: transform 300ms cubic-bezier(.4, 0, .8, .4), opacity 90ms ease-in 210ms;
+}
+
+/* Turned on, the Calendar waits for the briefing to grow over it. */
+.app-shell:has([data-modal-presence]:not([data-modal-presence="exiting"]) .morning-brief[data-frame="cover"][data-opening]) .content {
+  transition: opacity 100ms linear 320ms;
+}
+
+/* Turned off: its button goes too, so it only fades. */
+[data-modal-presence="exiting"] > [data-leaves="off"] > .morning-brief[data-frame="card"][style] {
+  transform: scale(.97);
+  transition: transform 180ms ease-in, opacity 160ms ease-in;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mbn,
+  .mbn *,
+  .morning-brief[data-frame="card"] {
+    animation: none;
+    transition: none;
+  }
+}
