@@ -38,7 +38,7 @@ export type FriendsSceneProps = {
 };
 
 /** Review copy, Korean and English; the chosen structure moves to the translation tables. */
-function shortNews(item: FriendNewsItem, korean: boolean): string {
+export function shortNews(item: FriendNewsItem, korean: boolean): string {
   switch (item.kind) {
     case "daily_focus": return korean ? "하루 " + item.value + "시간 넘김" : item.value + "+ hours in a day";
     case "focus_run": return korean ? (item.detail ?? 7) + "일 중 가장 긴 집중" : "Longest focus in " + (item.detail ?? 7) + " days";

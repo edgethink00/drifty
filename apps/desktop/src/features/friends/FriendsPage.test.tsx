@@ -382,5 +382,22 @@ describe("FriendsPage", () => {
       renderPage({ controller: controller({ friends: [] }) });
       expect(screen.getByText("No friends yet")).toBeTruthy();
     });
+
+    it("quiet looks: one mark and one figure a person, for the chosen period only", () => {
+      for (const layout of ["panels", "orbs", "bars", "ticks", "dots"] as const) {
+        renderPage({ layout, controller: controller({ friends: [friend("minji", "Minji", [3, 3, 3, 3, 0, 0, 0.5])] }) });
+        const people = () => [...document.querySelectorAll(".frc > li")].map((row) => row.textContent);
+        expect(people(), layout).toEqual([expect.stringContaining("12h 30m"), expect.stringContaining("10h")]);
+        fireEvent.click(screen.getByRole("button", { name: "Today" }));
+        expect(people(), layout).toEqual([expect.stringContaining("30m"), expect.stringContaining("0m")]);
+        cleanup();
+      }
+    });
+
+    it("quiet looks: no friends leaves an empty place with the invite in it", () => {
+      renderPage({ layout: "orbs", controller: controller({ friends: [] }) });
+      expect(document.querySelectorAll(".frc > li")).toHaveLength(2);
+      expect(document.querySelector(".frc-open button")).toBeTruthy();
+    });
   });
 });
