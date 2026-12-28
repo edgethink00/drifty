@@ -160,7 +160,8 @@ describe("work memory page", () => {
     expect(screen.queryByRole("region", { name: "Evidence" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show evidence 2" }));
     expect(screen.getByRole("button", { name: /^Signed off on the Juniper release\./ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Evidence 3" }));
+    // jsdom can join the adjacent label and count spans without the app CSS.
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence ?3$/ }));
     expect(within(screen.getByRole("region", { name: "Evidence" })).getAllByRole("button")).toHaveLength(3);
     fireEvent.click(screen.getAllByRole("button", { name: "Mira" })[0]);
     expect(await screen.findByRole("heading", { name: "Mira" })).toBeTruthy();
@@ -315,7 +316,7 @@ describe("work memory page", () => {
     expect(screen.getByRole("button", { name: "Show evidence 1" }).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("button", { name: /^Target date is Monday/ }).getAttribute("aria-expanded")).toBe("true");
     expect(within(screen.getByRole("region", { name: "Newly remembered" })).getByText("Smoke test passed 18/18.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Evidence 1" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Evidence ?1$/ }));
     expect(within(screen.getByRole("region", { name: "Evidence" })).queryByText("Smoke test passed 18/18.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Mira" }));
     expect(await screen.findByRole("heading", { name: "Mira" })).toBeTruthy();
