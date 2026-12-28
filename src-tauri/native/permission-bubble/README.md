@@ -31,6 +31,9 @@ source available; the app ships the notice as
   - The first step points at the first row of the app list and names the plus in its text.
     Upstream points at the plus where it sits under an empty list; each app beyond the first
     moves it down.
+  - Coming back to the list from the picker or the chosen-apps editor without access shows a
+    second text: use ⓘ if Drifty is already listed, otherwise the plus. macOS keeps an entry
+    with no apps when someone clicks Done without adding one, and the plus no longer offers it.
   - The icon and app name are Drifty's.
 - `Seams.swift`: Drifty's answers for the AltTab app types those files use. It polls the
   public window list instead of AltTab's private WindowServer events.
@@ -62,5 +65,5 @@ xcrun swift build -c release --package-path src-tauri/native/permission-bubble -
 
 The bubble recognizes each step from the size and order of System Settings windows, so check
 it on every macOS update: all apps, chosen apps, `--widen` with both choices, a list with
-several apps, and Cancel. If a step is not recognized the bubble hides and System Settings
+several apps, Cancel, and Done without adding an app. If a step is not recognized the bubble hides and System Settings
 stays usable.
