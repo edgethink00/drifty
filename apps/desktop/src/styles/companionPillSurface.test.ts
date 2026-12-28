@@ -269,11 +269,17 @@ describe("companion pill surface", () => {
     expect(pillStyles).not.toContain('.view[data-auto="running"] .card__close-ring circle');
   });
 
-  it("gives every short reading moment the same solid backing as the drift nudge", () => {
-    expect(pillStyles).toContain(
-      '.companion-pill-surface .pill[data-state="milestone"],\n' +
-      '.companion-pill-surface .pill[data-state="nudge"] { --pill-alpha: .93; }',
-    );
+  it("puts every card on one neutral ground", () => {
+    const cards = '.companion-pill-surface .pill:is([data-state="drift"], [data-state="nudge"], [data-state="breakCard"], [data-state="noteCard"])';
+    const ground = cssRule(cards);
+
+    expect(ground).toContain("--mood-color: var(--card-ring);");
+    expect(ground).toContain("background: rgba(var(--card-rgb), var(--pill-alpha));");
+    expect(pillStyles).not.toMatch(/\.pill\[data-state="(?:drift|nudge)"\][^{]*\{[^}]*(?:--p-drift|--warn|--category-learning)/u);
+  });
+
+  it("gives a milestone a solid backing to read on", () => {
+    expect(pillStyles).toContain('.companion-pill-surface .pill[data-state="milestone"] { --pill-alpha: .93; }');
     expect(pillStyles).toContain(
       '.companion-pill-surface .pill[data-state="milestone"] { --mood-color: var(--p-focus); ' +
       'background: color-mix(in srgb, var(--p-focus) 5%, rgba(var(--pill-rgb), var(--pill-alpha, .82))); }',
@@ -284,8 +290,8 @@ describe("companion pill surface", () => {
      trophy or star beside it, on the light pill. Those take a darker gold on
      light (about 5.6:1) and keep the halo gold on dark (about 5.2:1). */
   it("keeps tier-3 milestone words and their mark readable on the light pill", () => {
-    const lightRoot = pillStyles.match(/\n\.companion-pill-surface \{[^}]*--trophy-halo[^}]*\}/u)?.[0].match(/--trophy-tier-text:[^;]*;/u)?.[0];
-    const darkRoot = pillStyles.match(/:root\[data-theme="dark"\] \.companion-pill-surface \{[^}]*--trophy-card-bg[^}]*\}/u)?.[0] ?? "";
+    const lightRoot = pillStyles.match(/\n\.companion-pill-surface \{[^}]*--trophy-tier-text[^}]*\}/u)?.[0].match(/--trophy-tier-text:[^;]*;/u)?.[0];
+    const darkRoot = pillStyles.match(/:root\[data-theme="dark"\] \.companion-pill-surface \{[^}]*--trophy-tier-text[^}]*\}/u)?.[0] ?? "";
 
     expect(pillStyles).toContain('.companion-pill-surface .pill[data-tier="3"] .mile__title { color: var(--trophy-tier-text); }');
     expect(pillStyles).toContain('.companion-pill-surface .pill[data-tier="3"] .mile__stat { color: var(--trophy-tier-text); }');

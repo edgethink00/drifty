@@ -411,12 +411,8 @@ fn sizes_each_companion_pill_state_to_its_interactive_surface() {
         (410.0, 54.0)
     );
     assert_eq!(
-        companion_pill_capsule_size("milestoneCard").unwrap(),
-        (300.0, 143.0)
-    );
-    assert_eq!(
         companion_pill_capsule_size("drift").unwrap(),
-        (352.0, 130.0)
+        (396.0, 130.0)
     );
     assert_eq!(
         companion_pill_capsule_size("nudge").unwrap(),
@@ -424,11 +420,11 @@ fn sizes_each_companion_pill_state_to_its_interactive_surface() {
     );
     assert_eq!(
         companion_pill_capsule_size("breakCard").unwrap(),
-        (352.0, 100.0)
+        (352.0, 130.0)
     );
     assert_eq!(
         companion_pill_capsule_size("noteCard").unwrap(),
-        (352.0, 68.0)
+        (352.0, 76.0)
     );
     assert_eq!(companion_pill_capsule_size("eod").unwrap(), (331.0, 480.0));
     assert_eq!(
@@ -460,12 +456,12 @@ fn sizes_each_companion_pill_state_to_its_interactive_surface() {
             54.0 + COMPANION_PILL_GUTTER_Y * 2.0
         )
     );
-    /* The trophy card stays inside the same canvas; only the height grows. */
+    /* A card stays inside the same canvas; only the height grows. */
     assert_eq!(
-        companion_pill_dimensions("milestoneCard").unwrap(),
+        companion_pill_dimensions("breakCard").unwrap(),
         (
             COMPANION_PILL_CANVAS_WIDTH + COMPANION_PILL_GUTTER_X * 2.0,
-            143.0 + COMPANION_PILL_GUTTER_Y * 2.0
+            130.0 + COMPANION_PILL_GUTTER_Y * 2.0
         )
     );
     assert_eq!(
@@ -506,25 +502,41 @@ fn sizes_standalone_milestone_for_the_capsule_and_confetti_gutter() {
         watcher_window_dimensions_for_payload(&payload),
         (
             STANDALONE_MILESTONE_WINDOW_WIDTH,
-            STANDALONE_MILESTONE_WINDOW_HEIGHT,
+            54.0 + COMPANION_PILL_GUTTER_Y * 2.0,
         )
     );
 }
 
 #[test]
-fn sizes_standalone_weekly_first_place_for_the_trophy_card() {
-    let card = serde_json::json!({"kind": "milestone", "presentation": "trophyCard"});
-    let other_kind = serde_json::json!({"kind": "watcherPeek", "presentation": "trophyCard"});
-
-    assert_eq!(
-        watcher_window_dimensions_for_payload(&card),
+fn sizes_a_standalone_card_by_what_it_draws() {
+    let card = |extra: serde_json::Value| {
+        let mut payload = serde_json::json!({"kind": "milestone", "frame": "card"});
+        for (key, value) in extra.as_object().unwrap() {
+            payload[key] = value.clone();
+        }
+        payload
+    };
+    for (extra, height) in [
+        (serde_json::json!({"destination": "dashboard"}), 130.0),
         (
-            STANDALONE_MILESTONE_WINDOW_WIDTH,
-            143.0 + COMPANION_PILL_GUTTER_Y * 2.0,
-        )
-    );
-    assert!(!should_ignore_cursor_events_for_payload(&card));
-    assert!(!is_trophy_card_payload(&other_kind));
+            serde_json::json!({"choices": [{"id": "focusSkipBreak"}]}),
+            130.0,
+        ),
+        (
+            serde_json::json!({"destination": null, "choices": []}),
+            76.0,
+        ),
+    ] {
+        let payload = card(extra);
+        assert_eq!(
+            watcher_window_dimensions_for_payload(&payload),
+            (
+                STANDALONE_MILESTONE_WINDOW_WIDTH,
+                height + COMPANION_PILL_GUTTER_Y * 2.0,
+            )
+        );
+        assert!(!should_ignore_cursor_events_for_payload(&payload));
+    }
 }
 
 #[test]

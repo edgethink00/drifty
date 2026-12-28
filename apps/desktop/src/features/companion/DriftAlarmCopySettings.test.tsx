@@ -78,13 +78,13 @@ describe("DriftAlarmCopySettings", () => {
     const dialog = screen.getByRole("dialog", { name: "Edit alert wording" });
 
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "" } });
-    expect(within(dialog).getByRole("complementary", { name: "Alert wording preview" }).textContent).toContain("Let's get you back in flow.");
+    expect(within(dialog).getByRole("complementary", { name: "Alert wording preview" }).textContent).toContain("Let's get you back in flow");
 
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Back from {context}" } });
     expect(within(dialog).getByRole("complementary", { name: "Alert wording preview" }).textContent).toContain("Back from youtube.com");
     fireEvent.click(within(dialog).getByRole("button", { name: "Reset wording" }));
     expect(onChange).not.toHaveBeenCalled();
-    expect(within(dialog).getByRole("complementary", { name: "Alert wording preview" }).textContent).toContain("Let's get you back in flow.");
+    expect(within(dialog).getByRole("complementary", { name: "Alert wording preview" }).textContent).toContain("Let's get you back in flow");
 
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Back from {context}" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -92,7 +92,7 @@ describe("DriftAlarmCopySettings", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Edit alert wording" }));
     const reopenedDialog = screen.getByRole("dialog", { name: "Edit alert wording" });
-    expect(within(reopenedDialog).getByRole("complementary", { name: "Alert wording preview" }).textContent).toContain("Let's get you back in flow.");
+    expect(within(reopenedDialog).getByRole("complementary", { name: "Alert wording preview" }).textContent).toContain("Let's get you back in flow");
   });
 
   it("shows Korean defaults in the preview and keeps a user edit across languages", () => {
@@ -102,11 +102,11 @@ describe("DriftAlarmCopySettings", () => {
     const dialog = screen.getByRole("dialog", { name: "알림 문구 편집" });
     const preview = within(dialog).getByRole("complementary", { name: "알림 문구 미리보기" });
     expect(preview.textContent).toContain("Back from youtube.com");
-    expect(preview.textContent).toContain("집중 흐름에서 벗어난 것 같아요.");
-    expect(preview.textContent).toContain("집중으로 돌아가기");
+    expect(preview.textContent).toContain("youtube.com에서 5분째예요.");
+    expect(preview.textContent).toContain("Xcode로 돌아가기");
     expect(preview.textContent).toContain("휴식하기");
     expect(preview.textContent).toContain("딴짓 아님");
-    expect((within(dialog).getByLabelText("설명") as HTMLInputElement).placeholder).toBe("집중 흐름에서 벗어난 것 같아요.");
+    expect((within(dialog).getByLabelText("설명") as HTMLInputElement).placeholder).toBe("{context}에서 {driftDuration}째예요.");
 
     fireEvent.click(within(dialog).getByRole("tab", { name: "macOS 알림" }));
     expect(within(dialog).getByRole("complementary", { name: "알림 문구 미리보기" }).textContent).toContain("youtube.com에서 5분째예요");

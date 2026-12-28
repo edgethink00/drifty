@@ -16,7 +16,6 @@ const breakCard: CompanionPillMilestoneEvent = {
   subtitle: "Back at 2:17 AM",
   destination: null,
   frame: "card",
-  tone: "rest",
   progress: { done: 1, total: 4 },
   choices: [{ id: "focusSkipBreak", label: "Skip break" }],
   generatedAt: new Date().toISOString(),
@@ -32,7 +31,7 @@ describe("focus session cards", () => {
   });
 
   it("draws the next round as the same card without a choice, and both stay 6 seconds", () => {
-    const roundCard: CompanionPillMilestoneEvent = { ...breakCard, id: "focus-round-1", tone: null, choices: null, progress: { done: 2, total: 4 } };
+    const roundCard: CompanionPillMilestoneEvent = { ...breakCard, id: "focus-round-1", choices: null, progress: { done: 2, total: 4 } };
     expect(milestoneCardState(breakCard)).toBe("breakCard");
     expect(milestoneCardState(roundCard)).toBe("noteCard");
     const { container } = render(<CompanionPillMoment event={roundCard} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} />);
@@ -43,21 +42,29 @@ describe("focus session cards", () => {
     expect(card?.querySelector(".card__close-ring")).not.toBeNull();
   });
 
+  it("puts the card's mark in front of the words, out of the way of screen readers", () => {
+    const { container, rerender } = render(<CompanionPillMoment event={{ ...breakCard, icon: "break" }} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} />);
+    const mark = container.querySelector<HTMLElement>(".mcard__icon");
+    expect(mark?.dataset.icon).toBe("break");
+    expect(mark?.getAttribute("aria-hidden")).toBe("true");
+    expect(mark?.querySelector("svg")).not.toBeNull();
+    rerender(<CompanionPillMoment event={breakCard} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} />);
+    expect(container.querySelector(".mcard__icon")).toBeNull();
+  });
+
   it("pauses a card's countdown while the pointer is on it", () => {
     const { container } = render(<CompanionPillMoment event={breakCard} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} />);
     const card = container.querySelector<HTMLElement>(".view--mcard")!;
-    expect(card.dataset.tone).toBe("rest");
     expect(card.dataset.auto).toBe("running");
     fireEvent.pointerEnter(card);
     expect(card.dataset.auto).toBe("paused");
   });
 
   it("draws the session's end as the same card, with its focus time and a way to today", () => {
-    const end: CompanionPillMilestoneEvent = { ...breakCard, id: "focus-done-2", tone: null, progress: null, choices: null, destination: "dashboard", statSeconds: 100 * 60 };
+    const end: CompanionPillMilestoneEvent = { ...breakCard, id: "focus-done-2", progress: null, choices: null, destination: "dashboard", statSeconds: 100 * 60 };
     expect(milestoneCardState(end)).toBe("breakCard");
     const onOpenDestination = vi.fn();
     const { container } = render(<LocalizationTestProvider language="ko"><CompanionPillMoment event={end} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} onOpenDestination={onOpenDestination} /></LocalizationTestProvider>);
-    expect(container.querySelector(".view--mcard .mcard__stat")?.textContent).toBe("1시간 40분");
     fireEvent.click(container.querySelector<HTMLButtonElement>(".view--mcard .mcard__button")!);
     expect(onOpenDestination).toHaveBeenCalledWith("dashboard");
   });

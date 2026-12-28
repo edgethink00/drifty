@@ -1,6 +1,6 @@
 import type { DisplayLanguage } from "../localization/languagePreference";
 import { translateFor } from "../localization/translate";
-import { petNameAsSubject } from "../pet-mode/petName";
+import { directionParticle, petNameAsSubject } from "../pet-mode/petName";
 
 export type DriftAlarmCopySettingsValue = {
   readonly driftTitle: string;
@@ -141,7 +141,6 @@ export function buildDefaultDriftAlarmCopy(language: DisplayLanguage = "en"): Dr
 export function buildDriftAlarmCopy(settings: DriftAlarmCopySettingsValue, context: DriftAlarmCopyContext): DriftAlarmRenderedCopy {
   const defaults = buildDefaultDriftAlarmCopy();
   const sharedCopy = {
-    returnToFocusLabel: fallbackText(settings.returnToFocusLabel, defaults.returnToFocusLabel),
     noFocusTargetLabel: fallbackText(settings.noFocusTargetLabel, defaults.noFocusTargetLabel),
     backToDashboardLabel: fallbackText(settings.backToDashboardLabel, defaults.backToDashboardLabel),
     manualCorrectionLabel: fallbackText(settings.manualCorrectionLabel, defaults.manualCorrectionLabel),
@@ -162,6 +161,7 @@ export function buildDriftAlarmCopy(settings: DriftAlarmCopySettingsValue, conte
 
       return {
         ...sharedCopy,
+        returnToFocusLabel: renderTemplate(settings.returnToFocusLabel, defaults.returnToFocusLabel, values),
         title: intercepted
           ? renderTemplate(settings.petInterceptTitle, defaults.petInterceptTitle, values)
           : renderTemplate(settings.driftTitle, defaults.driftTitle, values),
@@ -180,10 +180,12 @@ export function buildDriftAlarmCopy(settings: DriftAlarmCopySettingsValue, conte
         breakDuration: context.breakDurationLabel,
         pausedFrom: context.pausedFromLabel,
         nextFocus: context.nextFocusLabel,
+        latestFocus: context.nextFocusLabel,
       } satisfies TemplateValues;
 
       return {
         ...sharedCopy,
+        returnToFocusLabel: renderTemplate(settings.returnToFocusLabel, defaults.returnToFocusLabel, values),
         title: renderTemplate(settings.breakReturnTitle, defaults.breakReturnTitle, values),
         summary: renderTemplate(settings.breakReturnSummary, defaults.breakReturnSummary, values),
         contextPills: [
@@ -233,9 +235,10 @@ export function buildExtremeNudgeToastCopy(settings: DriftAlarmCopySettingsValue
 }
 
 function renderTemplate(template: string, fallback: string, values: TemplateValues): string {
-  return fallbackText(template, fallback).replace(/\{([a-zA-Z]+)\}/g, (_match, token: string) => {
-    const value = values[token] ?? "";
-    return value.trim();
+  // "{latestFocus}(으)로" takes the Korean particle that fits the name put in it.
+  return fallbackText(template, fallback).replace(/\{([a-zA-Z]+)\}(\(으\)로)?/g, (_match, token: string, particle?: string) => {
+    const value = (values[token] ?? "").trim();
+    return particle ? value + directionParticle(value) : value;
   }).replace(/\s+/g, " ").trim();
 }
 

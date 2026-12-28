@@ -22,7 +22,7 @@ const DRIFT_COPY_SECTION = {
   fields: [
     { key: "driftTitle", labelKey: "settings.alarmCopy.field.title", placeholders: ["{context}", "{driftDuration}"] },
     { key: "driftSummary", labelKey: "settings.alarmCopy.field.summary", placeholders: ["{context}", "{driftDuration}"] },
-    { key: "returnToFocusLabel", labelKey: "settings.alarmCopy.field.returnToFocus", placeholders: [] },
+    { key: "returnToFocusLabel", labelKey: "settings.alarmCopy.field.returnToFocus", placeholders: ["{latestFocus}"] },
     { key: "takeBreakLabel", labelKey: "settings.alarmCopy.field.takeBreak", placeholders: [] },
     { key: "manualCorrectionLabel", labelKey: "settings.alarmCopy.field.manualCorrection", placeholders: [] },
     { key: "petInterceptTitle", labelKey: "settings.alarmCopy.field.petInterceptTitle", placeholders: ["{context}"] },

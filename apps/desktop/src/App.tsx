@@ -2,6 +2,7 @@ import { isAdditionalDisplayLanguage } from "./features/localization/supplementa
 import { useAppTheme } from "./features/settings/useAppTheme";
 import type { DeleteHistoryRangeResult } from "@drifty/domain";
 import { setShareCardRankAccountScope } from "./features/share/shareCardRankCache";
+import { WeeklyResultShareCard, type WeeklyResult } from "./features/leaderboard/WeeklyResultShareCard";
 import { canOfferPromoCode, canStartCloudTrial } from "./features/billing/billingEligibility";
 import { localizeUpdateMessage } from "./features/localization/settingsMessageTranslations";
 import { SettingsSearchNavigatorBridge, SettingsSearchProvider, SettingsSearchDestination } from "./features/settings/SettingsSearchContext";
@@ -1867,6 +1868,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     openCompanionNotificationSettings();
   }, [openCompanionNotificationSettings]);
 
+  /** The weekly place the Companion last announced, kept so its card can share exactly that. */
+  const announcedWeeklyResultRef = useRef<WeeklyResult | null>(null);
+  const [sharedWeeklyResult, setSharedWeeklyResult] = useState<WeeklyResult | null>(null);
   const openEndOfDayReviewDashboard = useCallback(() => {
     const reviewDay = presentedEndOfDayReviewDayRef.current;
     setEndOfDayReviewEvent(null);
@@ -1894,6 +1898,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
     if (action === "openLeaderboard") {
       navigateToTab("leaderboard");
+      return;
+    }
+
+    if (action === "shareWeeklyResult") {
+      // A reload since the card was shown forgets the result; the rank page can still share.
+      navigateToTab("leaderboard");
+      if (announcedWeeklyResultRef.current) setSharedWeeklyResult(announcedWeeklyResultRef.current);
       return;
     }
 
@@ -4362,11 +4373,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [clearDriftAlarmEvent, recordDriftAlarmShown]);
 
   const previewCompanionMilestone = useCallback((previewId: CompanionMilestonePreviewId) => {
-    void showNativeCompanionMilestone(buildCompanionMilestonePreview(previewId, Date.now(), companionTranslate))
+    void showNativeCompanionMilestone(buildCompanionMilestonePreview(previewId, Date.now(), companionLanguage))
       .catch((error: unknown) => {
         console.warn("Failed to preview companion milestone", toErrorMessage(error));
       });
-  }, [companionTranslate]);
+  }, [companionLanguage]);
 
   /* The decision cards could not be reviewed without waiting for real drift, so
      they are fired through the same native path the tracker uses. */
@@ -9016,9 +9027,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     ready: classificationAssessmentReady && companionDailyFocusEvaluable,
     day: todayDay,
     focusSecondsToday: companionTodaySnapshot.focusSecondsToday,
+    startOfDayMinutes,
+    classificationOptions: companionFocusRecordClassificationOptions,
     /* Visibility controls only the resident capsule. A milestone is an alert,
        so a running tracker may announce it through the standalone surface. */
     announcementsEnabled: companionAchievementAnnouncementsEnabled,
+    language: companionLanguage,
     translate: companionTranslate,
   });
 
@@ -9038,12 +9052,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     currentRunSeconds: companionTodaySnapshot.focusStrikeSeconds ?? 0,
     classificationOptions: companionFocusRecordClassificationOptions,
     announcementsEnabled: companionAchievementAnnouncementsEnabled,
+    language: companionLanguage,
     translate: companionTranslate,
   });
 
   const publishWeeklyLeaderboardCheckpoint = useCallback(async (period: "weekly", day: string) => (
     (await publishLeaderboardCheckpoint(period, day)) === "published"
   ), [publishLeaderboardCheckpoint]);
+  // A weekly result belongs to the account it was announced for.
+  useEffect(() => () => {
+    announcedWeeklyResultRef.current = null;
+    setSharedWeeklyResult(null);
+  }, [user?.id]);
   useCompanionLeaderboardMilestones({
     ready: classificationAssessmentReady && isSupabaseConfigured && isPolicySignedIn && !shouldUsePreviewData(),
     recoveryPending: classificationAvailabilityGateEnabled && (
@@ -9057,6 +9077,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
        gate it because a skipped evaluation is consumed, not deferred. */
     announcementsEnabled: celebrationsEnabled,
     publishCheckpoint: publishWeeklyLeaderboardCheckpoint,
+    onAnnounce: (result) => { announcedWeeklyResultRef.current = result; },
+    language: companionLanguage,
     translate: companionTranslate,
   });
 
@@ -13979,6 +14001,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           onRetry={whatsNewChangelog.retry}
           onClose={() => setWhatsNewOpen(false)}
         />
+      ) : null}</ModalPresence>
+      <ModalPresence>{sharedWeeklyResult ? (
+        <WeeklyResultShareCard result={sharedWeeklyResult} theme={theme} onClose={() => setSharedWeeklyResult(null)} />
       ) : null}</ModalPresence>
       <ModalPresence>{achievementDialog ? (
         <AchievementUnlockDialog

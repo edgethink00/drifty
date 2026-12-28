@@ -380,6 +380,19 @@ describe("renderShareWeekCardSvg", () => {
     expect(svg).toContain("TOP 12%");
   });
 
+  it("calls a finished week last week, in every card language", () => {
+    const render = (language: "en" | "ko" | "es" | "de") => renderShareWeekCardSvg({
+      communityModels: MODELS, data: WEEK, format: "landscape", theme: "light", language, story: "WR4",
+      liveRanks: { daily: null, weekly: { rank: 1, participantCount: 14, topPercent: 7.1, windowStartDay: WEEK.startDay, windowEndDay: WEEK.endDay, isFinal: true } },
+    });
+
+    expect(render("en")).toContain("Last week's focus rank");
+    expect(render("en")).not.toContain("this week");
+    expect(render("ko")).toContain("지난주 집중 순위");
+    expect(render("es")).toContain("Puesto de la semana pasada");
+    expect(render("de")).toContain("Fokusrang der letzten Woche");
+  });
+
   it("renders the weekly unified percentile curve card", () => {
     const svg = renderShareWeekCardSvg({ communityModels: MODELS, data: WEEK, format: "landscape", theme: "dark", story: "WR1" });
     expect(svg).toContain(`viewBox="0 0 ${SHARE_CARD_UNIFIED_SIZE.width} ${SHARE_CARD_UNIFIED_SIZE.height}"`);

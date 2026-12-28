@@ -15,6 +15,7 @@ import {
   SHARE_CARD_UNIFIED_SIZE,
   UNIFIED_STORY_OPTIONS,
   renderLockedShareRankSvg,
+  type ShareCardLiveRank,
   type ShareCardLiveRanks,
   type UnifiedShareStoryId,
 } from "./shareCardUnifiedSvg";
@@ -48,6 +49,8 @@ type ShareCardModalProps = {
   readonly storyIds?: readonly UnifiedShareStoryId[];
   /** A live public profile URL. Adds a "Copy profile link" action and joins the post caption. */
   readonly profileLinkUrl?: string | null;
+  /** A finished week's placement, shown instead of the live one. */
+  readonly finalWeeklyRank?: ShareCardLiveRank | null;
   readonly onClose: () => void;
 };
 
@@ -134,7 +137,7 @@ function rankGateForStory(
   return { detail: t("share.rankUnavailable"), action: null };
 }
 
-export function ShareCardModal({ card, defaultTheme, accountScope = null, comparisonWindowKey = "", onJoinLeaderboard, storyIds, profileLinkUrl = null, onClose }: ShareCardModalProps) {
+export function ShareCardModal({ card, defaultTheme, accountScope = null, comparisonWindowKey = "", onJoinLeaderboard, storyIds, profileLinkUrl = null, finalWeeklyRank = null, onClose }: ShareCardModalProps) {
   const { effectiveLanguage, t } = useLocalization();
   const hostPlatform = useMemo(() => detectHostPlatform(), []);
   const [selectedStoryId, setSelectedStoryId] = useState<UnifiedShareStoryId | null>(null);
@@ -150,13 +153,17 @@ export function ShareCardModal({ card, defaultTheme, accountScope = null, compar
     return () => { exportGenerationRef.current += 1; };
   }, [exportTarget]);
   const storyOptions = useMemo(() => storyOptionsForCard(card, storyIds), [card, storyIds]);
+  const hasSeveralStories = storyOptions.length > 1;
   const storyOption = storyOptions.find((option) => option.value === selectedStoryId) ?? storyOptions[0] ?? STORY_OPTIONS[0];
   const storyIndex = Math.max(0, storyOptions.findIndex((option) => option.value === storyOption.value));
   const rankStoryPeriod = EXACT_RANK_STORY_PERIOD[storyOption.value];
   const liveRankStoryPeriod = LIVE_RANK_STORY_PERIOD[storyOption.value];
   // Rank stories prefer an opted-in aggregate leaderboard fact for the exact
   // matching window. Estimates use the same model as achievement alerts.
-  const { state: liveRankState, refresh: refreshLiveRanks } = useShareCardLiveRanks(Boolean(onJoinLeaderboard), accountScope, comparisonWindowKey);
+  const { state: loadedRankState, refresh: refreshLiveRanks } = useShareCardLiveRanks(Boolean(onJoinLeaderboard), accountScope, comparisonWindowKey);
+  const liveRankState = useMemo<ShareCardLiveRanksState>(() => (
+    finalWeeklyRank ? { ...loadedRankState, weekly: { availability: "ready", rank: finalWeeklyRank } } : loadedRankState
+  ), [finalWeeklyRank, loadedRankState]);
   const { models: communityModels, loading: communityModelsLoading } = useShareCardCommunityModels();
   const rankGate = rankGateForStory(card, storyOption.value, liveRankState, t);
   const lockedRankPeriod = rankGate && rankStoryPeriod ? rankStoryPeriod : null;
@@ -311,15 +318,17 @@ export function ShareCardModal({ card, defaultTheme, accountScope = null, compar
 
           <div className="share-card-modal__body">
             <div className={`share-card-stage share-card-stage--${defaultTheme} share-card-stage--landscape`}>
-              <button
-                type="button"
-                className="share-card-stage__arrow share-card-stage__arrow--previous"
-                aria-label={t("share.previous")}
-                disabled={working}
-                onClick={() => selectStory(storyIndex - 1)}
-              >
-                <ChevronIcon direction="previous" />
-              </button>
+              {hasSeveralStories ? (
+                <button
+                  type="button"
+                  className="share-card-stage__arrow share-card-stage__arrow--previous"
+                  aria-label={t("share.previous")}
+                  disabled={working}
+                  onClick={() => selectStory(storyIndex - 1)}
+                >
+                  <ChevronIcon direction="previous" />
+                </button>
+              ) : null}
               {preview.src ? (
                 <img
                   className="share-card-stage__preview"
@@ -331,33 +340,37 @@ export function ShareCardModal({ card, defaultTheme, accountScope = null, compar
               {!preview.src && !preview.failed ? (
                 <div className="share-card-stage__loading" role="status">{t("share.loadingComparison")}</div>
               ) : null}
-              <button
-                type="button"
-                className="share-card-stage__arrow share-card-stage__arrow--next"
-                aria-label={t("share.next")}
-                disabled={working}
-                onClick={() => selectStory(storyIndex + 1)}
-              >
-                <ChevronIcon direction="next" />
-              </button>
+              {hasSeveralStories ? (
+                <button
+                  type="button"
+                  className="share-card-stage__arrow share-card-stage__arrow--next"
+                  aria-label={t("share.next")}
+                  disabled={working}
+                  onClick={() => selectStory(storyIndex + 1)}
+                >
+                  <ChevronIcon direction="next" />
+                </button>
+              ) : null}
             </div>
 
-            <div className="share-card-gallery-meta">
-              <div className="share-card-gallery-dots" role="radiogroup" aria-label={t("share.storyAria")}>
-                {storyOptions.map((option, index) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={index === storyIndex ? "is-active" : ""}
-                    role="radio"
-                    aria-checked={index === storyIndex}
-                    aria-label={storyLabel(index, option.label)}
-                    disabled={working}
-                    onClick={() => selectStory(index)}
-                  />
-                ))}
+            {hasSeveralStories ? (
+              <div className="share-card-gallery-meta">
+                <div className="share-card-gallery-dots" role="radiogroup" aria-label={t("share.storyAria")}>
+                  {storyOptions.map((option, index) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className={index === storyIndex ? "is-active" : ""}
+                      role="radio"
+                      aria-checked={index === storyIndex}
+                      aria-label={storyLabel(index, option.label)}
+                      disabled={working}
+                      onClick={() => selectStory(index)}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
 
             {rankGate && onJoinLeaderboard && !comparisonLoading ? (
               <div className="share-card-rank-gate" role="status">

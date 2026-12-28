@@ -52,6 +52,15 @@ export function diffDriftAlarmCopyOverrides(
   return overrides;
 }
 
+/** v1 stored these as they read then; the card has since been reworded. */
+const V1_ENGLISH_DEFAULTS: DriftAlarmCopyOverrides = {
+  driftTitle: "Let's get you back in flow.",
+  driftSummary: "This seems outside your focus flow.",
+  returnToFocusLabel: "Return to focus",
+  breakReturnTitle: "{breakDuration} break finished",
+  breakReturnSummary: "Break · {breakDuration} complete",
+};
+
 /**
  * The legacy object always carried every field, and only four titles were
  * ever user-editable. Keeping the fields that differ from the English defaults
@@ -59,7 +68,7 @@ export function diffDriftAlarmCopyOverrides(
  */
 function migrateLegacyDriftAlarmCopy(value: unknown): DriftAlarmCopyOverrides {
   if (!value || typeof value !== "object") return {};
-  const englishDefaults = buildDefaultDriftAlarmCopy("en");
+  const englishDefaults = { ...buildDefaultDriftAlarmCopy("en"), ...V1_ENGLISH_DEFAULTS };
   const overrides: Partial<Record<DriftAlarmCopyField, string>> = {};
   for (const field of DRIFT_ALARM_COPY_FIELDS) {
     const raw = (value as Record<string, unknown>)[field];

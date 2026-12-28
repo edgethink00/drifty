@@ -459,6 +459,7 @@ export function CompanionPill({
         ? renderedMomentEvent.assessment?.state
         : undefined}
       data-mood={mood}
+      data-drift-mode={renderedMomentEvent?.kind === "driftAlarm" ? renderedMomentEvent.mode : undefined}
       data-collapsed-kind={collapsedState.kind}
       data-tier={tier ? String(tier) : undefined}
       data-mile-kind={milestoneKind}
@@ -505,10 +506,9 @@ export function CompanionPill({
       {/* Confetti sits outside `.pill__clip` so it can fly past the capsule's
           rounded edge, exactly as the prototype lays it out. The surrounding
           panel grows by a transparent gutter for the milestone state so the
-          burst has somewhere to land. The weekly first-place card plays its
-          own trophy entrance instead. */}
+          burst has somewhere to land. A card draws its own picture instead. */}
       {renderedMomentEvent?.kind === "milestone"
-        && renderedMomentEvent.presentation !== "trophyCard"
+        && renderedMomentEvent.frame !== "card"
         && isMomentActive ? (
         <span className="sparks" aria-hidden="true">
           {buildMilestoneSparks(renderedMomentEvent.tier, renderedMomentEvent.id).map(

@@ -17,6 +17,7 @@
     "allow-watcher-peek-end-of-day-review-dropped",
     "allow-companion-informational-moments-suppressed",
     "allow-watcher-peek-extreme-nudge-action",
+    "allow-watcher-peek-respond",
     "allow-watcher-companion-set-state",
     "allow-watcher-companion-present-prepared",
     "allow-watcher-companion-set-click-through",
