@@ -2,10 +2,11 @@
 
 Mac release builds bundle `permission-guide/drifty-permission-guide`, a small
 AppKit helper that shows a floating panel beside the System Settings window with
-Drifty's app icon, so the person can drag Drifty into a privacy list (the
-Codex Computer Use pattern). `src-tauri/src/commands/permission_guide.rs` starts
-it for Accessibility (macOS 27: Device Control and Data Access) and Screen
-Recording while that permission is still off, and falls back to opening System
+Drifty's app icon for drag-to-grant. `src-tauri/src/commands/permission_guide.rs`
+starts it for Accessibility (27.0–27.2: Device Control and Data Access) and
+Screen Recording while that permission is still off. On macOS 27.3 and later
+Accessibility uses `../permission-bubble` instead; this helper's own picker
+instructions are the fallback when that one is missing. Drifty falls back to opening System
 Settings when the helper or an installed app bundle is missing (development
 builds, Windows, a Gatekeeper-translocated copy). Full Disk Access opens
 without it until a drop is checked on that page. The helper itself accepts all
@@ -15,7 +16,7 @@ three panes.
 
 - `PermissionFlow/`: the `SystemSettingsKit` and `PermissionFlow` sources and
   translations of [jaywcjlove/PermissionFlow](https://github.com/jaywcjlove/PermissionFlow)
-  v2.11.4 (commit `65434c9ae04dba97cf52c1dffbe3e4e62b547c82`), MIT, copied
+  v3.1.0 (commit `64ccfc2acb9585681cdb30281d9dd057f39e027f`), MIT, copied
   unchanged except two Drifty patches: `SettingsNavigator` activates System
   Settings after its asynchronous launch completes, so a cold launch does not
   leave the privacy page behind Drifty; `PermissionFlowConfiguration.panelTitleTemplate`
@@ -41,7 +42,8 @@ drifty-permission-guide --pane <accessibility|fullDiskAccess|screenRecording> --
   closes, when System Settings quits, when its stdin reaches end-of-file (Drifty
   stopped it or exited), or after 15 minutes. Exit 64 means bad arguments.
 - It never prompts for a permission and reads no permission state; Drifty
-  decides when the permission is granted and stops the helper.
+  decides when to stop the helper. On macOS 27.3 and later, a known selected-apps
+  grant does not close the guide while the user is changing its scope.
 
 ## Build and check
 
@@ -61,7 +63,7 @@ process (Drifty itself, Terminal, or a `launchctl bootstrap gui/$UID` agent).
 
 Copy `Sources/PermissionFlow`, `Sources/SystemSettingsKit` and `LICENSE` from
 the new upstream tag over `PermissionFlow/`, keep Drifty's `Package.swift`, update
-the version and commit above and in the third-party notice, rebuild, and repeat
-the drag QA on the oldest supported macOS and the newest macOS. Check upstream
+the version and commit above and in the third-party notice, rebuild, and check
+drag-to-grant on an older macOS and the app picker on macOS 27.3 or later. Check upstream
 changes to `PermissionFlowController.authorize`, `PermissionFlowConfiguration`
 and the panel's close behavior, which the helper depends on.

@@ -1,7 +1,8 @@
 /* Stroke icons for the Friends page, drawn on the app 24px grid. */
 
 export const iconProps = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
-export function UserPlusIcon() { return <svg {...iconProps} width="16" height="16"><path d="M15 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1" /><circle cx="8.5" cy="8" r="3.5" /><path d="M19 8v6M22 11h-6" /></svg>; }
+/** Drawn on 16px, so it fills its box as the other page-header icons do. */
+export function UserPlusIcon() { return <svg {...iconProps} viewBox="0 0 16 16" strokeWidth={1.2} width="16" height="16"><circle cx="6.2" cy="5" r="2.7" /><path d="M1.4 13.6c.3-2.7 2.2-4.2 4.8-4.2s4.5 1.5 4.8 4.2" /><path d="M12.9 4.6v4.4M10.7 6.8h4.4" /></svg>; }
 export function UserRemoveIcon() { return <svg {...iconProps} width="15" height="15"><path d="M15 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1" /><circle cx="8.5" cy="8" r="3.5" /><path d="m17 8 4 4m0-4-4 4" /></svg>; }
 export function EyeIcon() { return <svg {...iconProps} width="14" height="14"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>; }
 export function EyeOffIcon() { return <svg {...iconProps} width="15" height="15"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a16 16 0 0 1-3 3.6M6.6 6.6C3.9 8.3 2.5 12 2.5 12S6 18 12 18c1.6 0 3-.4 4.2-1" /><path d="M9.9 10a3 3 0 0 0 4.1 4.1" /></svg>; }

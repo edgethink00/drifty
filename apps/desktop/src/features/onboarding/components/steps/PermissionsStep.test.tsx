@@ -120,6 +120,17 @@ describe("PermissionsStep buttons", () => {
 describe("PermissionsStep on macOS 27", () => {
   afterEach(() => resetReportedMacosMajorVersion());
 
+  it("shows a recovery action instead of calling a scoped grant fully allowed", () => {
+    rememberMacosMajorVersion(27, 3, true);
+    const flow = permissionFlow(true);
+    render(<LocalizationTestProvider language="en"><PermissionsStep flow={flow} /></LocalizationTestProvider>);
+    expect(screen.getByText("System & App Protection Override")).toBeTruthy();
+    expect(screen.getByText("Selected apps only")).toBeTruthy();
+    expect(screen.queryByText("Allowed")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open System Settings" }));
+    expect(flow.handleRequestAccessibilityClick).toHaveBeenCalledOnce();
+  });
+
   it("points to Device Control and Data Access, the page's macOS 27 name", () => {
     rememberMacosMajorVersion(27);
     render(

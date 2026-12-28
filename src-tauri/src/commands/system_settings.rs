@@ -86,7 +86,7 @@ impl SystemSettingsPane {
         match self {
             Self::Accessibility => Some((
                 GuidePane::Accessibility,
-                Some(super::accessibility::accessibility_trusted_now as fn() -> bool),
+                Some(super::accessibility::accessibility_guide_completed as fn() -> bool),
             )),
             Self::ScreenRecording => Some((
                 GuidePane::ScreenRecording,

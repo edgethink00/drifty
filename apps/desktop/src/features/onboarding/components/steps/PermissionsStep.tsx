@@ -4,7 +4,7 @@ import type { OnboardingFlow } from "../../useOnboardingFlow";
 import { useLocalization } from "../../../localization/LocalizationContext";
 import { ActionLabel } from "../../../../components/ActionLabel";
 import { openSystemSettingsPane } from "../../../../lib/api/systemSettingsClient";
-import { useAccessibilityPaneIsDeviceControl } from "../../../../lib/api/accessibilityPaneName";
+import { accessibilityPaneTitleKey, accessibilityRecoveryKey, useAccessibilityLimitedToSelectedApps, useAccessibilityPane } from "../../../../lib/api/accessibilityPaneName";
 import { ScreenRecordingOnboardingContext, type ScreenRecordingOnboardingChoice } from "../../../screen-context/ScreenRecordingOnboardingContext";
 import { isMacScreenRecording, replayAppNames, requestScreenRecordingPermission, useScreenRecording } from "../../../screen-context/useScreenRecording";
 
@@ -14,7 +14,9 @@ export function PermissionsStep({ flow }: { readonly flow: OnboardingFlow }) {
   const notificationsEnabled = flow.notificationsReady;
   const safariHistory = flow.safariHistoryPermission;
   const screenRecording = useContext(ScreenRecordingOnboardingContext);
-  const deviceControl = useAccessibilityPaneIsDeviceControl();
+  const pane = useAccessibilityPane();
+  const limitedToSelectedApps = useAccessibilityLimitedToSelectedApps();
+  const limited = flow.accessibilityGranted && limitedToSelectedApps;
   // Live proof the permission works: show what tracking sees right now.
   const livePreview = useLiveTrackingPreview(accessibilityEnabled);
 
@@ -35,12 +37,12 @@ export function PermissionsStep({ flow }: { readonly flow: OnboardingFlow }) {
       <ul className="dc-onb-row-list">
         {flow.accessibilityRequired ? (
           <PermissionRow
-            title={t(deviceControl ? "settings.permissions.deviceControl" : "settings.permissions.accessibility")}
-            description={t("onboarding.permissions.accessibilityDescription")}
+            title={t(accessibilityPaneTitleKey[pane])}
+            description={t(limited ? "settings.permissions.selectedAppsOnly" : "onboarding.permissions.accessibilityDescription")}
             icon="accessibility"
             priority="required"
-            done={accessibilityEnabled}
-            actionLabel={t("onboarding.permissions.allowInSettings")}
+            done={accessibilityEnabled && !limited}
+            actionLabel={t(limited ? "settings.permissions.openSystemSettings" : "onboarding.permissions.allowInSettings")}
             disabled={false}
             onClick={() => void flow.handleRequestAccessibilityClick()}
           />
@@ -77,10 +79,10 @@ export function PermissionsStep({ flow }: { readonly flow: OnboardingFlow }) {
         ) : null}
         {screenRecording ? <ScreenRecordingRow choice={screenRecording} /> : null}
       </ul>
-      {flow.accessibilityRequired && !accessibilityEnabled ? (
+      {flow.accessibilityRequired && (!accessibilityEnabled || limited) ? (
         <div className="dc-onb-permission-path">
           <strong>{t("onboarding.permissions.accessibilityRecoveryTitle")}</strong>
-          <p>{t(deviceControl ? "onboarding.permissions.deviceControlRecoveryBody" : "onboarding.permissions.accessibilityRecoveryBody")}</p>
+          <p>{t(limited ? "settings.permissions.selectedAppsRecovery" : accessibilityRecoveryKey[pane])}</p>
         </div>
       ) : null}
     </>
@@ -96,10 +98,11 @@ function ScreenRecordingRow({ choice }: { readonly choice: ScreenRecordingOnboar
   const { t } = useLocalization();
   const { current, busy, error, run } = useScreenRecording(choice.client);
   const [denied, setDenied] = useState(false);
+  const picker = useAccessibilityPane() === "protectionOverride";
   if (!current?.helperInstalled) return null;
   const mac = isMacScreenRecording(current);
   const apps = replayAppNames(current);
-  // Only reached while Screen Recording is still off, so the drag-to-grant guide applies.
+  // The native guide selects the add or drag instructions for the running OS.
   const openSettings = () => { void openSystemSettingsPane("screenRecording", { guide: true }).catch(() => undefined); };
   const allow = () => void run(async () => {
     const granted = await requestScreenRecordingPermission(choice.client);
@@ -110,7 +113,7 @@ function ScreenRecordingRow({ choice }: { readonly choice: ScreenRecordingOnboar
     <PermissionRow
       icon="screen"
       title={t("screenRecording.switch")}
-      description={denied ? t("screenRecording.setup.permissionDenied")
+      description={denied ? t(picker ? "settings.permissions.screenRecordingPicker" : "screenRecording.setup.permissionDenied")
         : error ? t("screenRecording.error")
         : mac ? [
           t(current.generalCaptureSupported ? "screenRecording.onboarding.descGeneral" : "screenRecording.onboarding.descMac", { apps }),

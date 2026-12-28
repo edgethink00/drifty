@@ -131,6 +131,7 @@ describe("device sync API purge", () => {
           trialActivation: "explicit-v1",
           from: "2026-10-16T15:00:00.000Z",
           to: "2026-10-17T15:00:00.000Z",
+          includesTablet: true,
         },
       }),
     });
