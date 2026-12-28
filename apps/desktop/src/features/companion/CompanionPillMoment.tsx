@@ -17,6 +17,7 @@ import { useLocalization, type LocalizationController } from "../localization/Lo
 import type { TranslationKey } from "../localization/translations";
 import { EXTREME_NUDGE_TOAST_VISIBLE_MS } from "./extremeNudgeTiming";
 import {
+  type CompanionCardIconName,
   PillDismissIcon,
   PillFeedbackCheckIcon,
   PillMilestoneKindIcon,
@@ -68,6 +69,8 @@ export type CompanionPillMilestoneEvent = {
   progress?: { readonly done: number; readonly total: number } | null;
   /** "card" draws the moment as a card (CompanionMilestoneCard) instead of the capsule. */
   frame?: "card" | null;
+  /** The small mark in front of a card's words. */
+  icon?: CompanionCardIconName | null;
   /** When the win was earned; drives staleness so a celebration cannot
       survive a sleep cycle and greet the user about yesterday. */
   generatedAt?: string;

@@ -158,6 +158,7 @@ function buildWeeklyLeaderboardResultEvent(
         participants: celebration.participantCount,
       }),
       frame: "card" as const,
+      icon: "first" as const,
       choices: [{ id: "shareWeeklyResult" as const, label: translate("leaderboard.share") }],
     } : {}),
   };

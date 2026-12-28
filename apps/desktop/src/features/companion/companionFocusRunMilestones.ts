@@ -231,6 +231,7 @@ function buildFocusRecordEvent(
       : translate("companion.milestone.recordFirstSubtitle"),
     destination: "insights",
     frame: "card",
+    icon: "record",
     statSeconds: currentRunSeconds,
     generatedAt: new Date().toISOString(),
   };

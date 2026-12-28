@@ -29,7 +29,27 @@
 }
 /* Words at the top and actions at the bottom, on the decision cards' lines. */
 .companion-pill-surface .view--mcard[data-card="breakCard"] .mcard__body { justify-content: space-between; }
-.companion-pill-surface .mcard__text { display: grid; gap: 4px; min-width: 0; margin-top: 2px; }
+.companion-pill-surface .mcard__head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* The one mark: the capsule's icon chip, green for focus and gold for a record. */
+.companion-pill-surface .mcard__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent-strong);
+}
+.companion-pill-surface .mcard__icon svg { display: block; width: 16px; height: 16px; }
+/* These two are drawn on a 20-unit grid; the larger box evens their weight. */
+.companion-pill-surface .mcard__icon[data-icon="done"] svg { width: 20px; height: 20px; }
+.companion-pill-surface .mcard__icon[data-icon="record"] svg { width: 18px; height: 18px; }
+.companion-pill-surface .mcard__icon:is([data-icon="record"], [data-icon="first"]) {
+  background: color-mix(in srgb, #c9a24f 20%, transparent); /* token-exempt: the capsule's record gold */
+  color: var(--trophy-tier-text);
+}
+.companion-pill-surface .mcard__text { flex: 1 1 0; display: grid; gap: 4px; min-width: 0; margin-top: 2px; }
 .companion-pill-surface .view--mcard[data-card="noteCard"] .mcard__text { margin-top: 0; }
 /* Only what shares a line with the close button makes room for it. */
 .companion-pill-surface .mcard__title,

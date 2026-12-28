@@ -42,6 +42,16 @@ describe("focus session cards", () => {
     expect(card?.querySelector(".card__close-ring")).not.toBeNull();
   });
 
+  it("puts the card's mark in front of the words, out of the way of screen readers", () => {
+    const { container, rerender } = render(<CompanionPillMoment event={{ ...breakCard, icon: "break" }} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} />);
+    const mark = container.querySelector<HTMLElement>(".mcard__icon");
+    expect(mark?.dataset.icon).toBe("break");
+    expect(mark?.getAttribute("aria-hidden")).toBe("true");
+    expect(mark?.querySelector("svg")).not.toBeNull();
+    rerender(<CompanionPillMoment event={breakCard} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} />);
+    expect(container.querySelector(".mcard__icon")).toBeNull();
+  });
+
   it("pauses a card's countdown while the pointer is on it", () => {
     const { container } = render(<CompanionPillMoment event={breakCard} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} />);
     const card = container.querySelector<HTMLElement>(".view--mcard")!;

@@ -1,13 +1,14 @@
 import type { CSSProperties, DOMAttributes } from "react";
 import type { CompanionMilestoneChoice, CompanionPillMilestoneEvent } from "./CompanionPillMoment";
-import { PillDismissIcon, PillOpenArrowIcon } from "./CompanionPillIcons";
+import { PillCardIcon, PillDismissIcon, PillOpenArrowIcon } from "./CompanionPillIcons";
 import { useLocalization } from "../localization/LocalizationContext";
 import "./companionMilestoneCard.css";
 
 /**
  * The Companion's result and session cards. They share the decision cards'
- * format: a title, one line, and the actions under it, with no picture (owner
- * review 2026-12-28). The close button's ring counts down.
+ * format: a title, one line, and the actions under it (owner review
+ * 2026-12-28). A small mark in front of the words is the only decoration. The
+ * close button's ring counts down.
  *
  * Each kind has one native size (companionPillLayout.ts, watcher.rs):
  * "breakCard" with an action, "noteCard" with words only.
@@ -55,16 +56,19 @@ export function CompanionMilestoneCardView({
     >
       <button className="mcard__close" type="button" title={t("companion.card.dismiss")} onClick={onDismiss}><PillDismissIcon /></button>
       <div className="mcard__body">
-        <div className="mcard__text">
-          <strong className="mcard__title">{event.title}</strong>
-          <span className="mcard__sub">
-            {progress ? (
-              <span className="mcard__dots" aria-hidden="true">
-                {Array.from({ length: progress.total }, (_unused, index) => <i key={index} data-on={index < progress.done || undefined} />)}
-              </span>
-            ) : null}
-            <span className="mcard__line">{event.subtitle}</span>
-          </span>
+        <div className="mcard__head">
+          {event.icon ? <span className="mcard__icon" data-icon={event.icon} aria-hidden="true"><PillCardIcon name={event.icon} /></span> : null}
+          <div className="mcard__text">
+            <strong className="mcard__title">{event.title}</strong>
+            <span className="mcard__sub">
+              {progress ? (
+                <span className="mcard__dots" aria-hidden="true">
+                  {Array.from({ length: progress.total }, (_unused, index) => <i key={index} data-on={index < progress.done || undefined} />)}
+                </span>
+              ) : null}
+              <span className="mcard__line">{event.subtitle}</span>
+            </span>
+          </div>
         </div>
         {choices.length > 0 || destination ? (
           <div className="mcard__actions">

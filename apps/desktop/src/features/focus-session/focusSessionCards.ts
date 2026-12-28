@@ -34,6 +34,7 @@ export function buildFocusStartCard(options: {
     }),
     destination: null,
     frame: "card",
+    icon: "focus",
     choices: [{ id: "focusEnd", label: options.translate("focus.card.choiceEnd") }],
     generatedAt: new Date(now).toISOString(),
   };
@@ -66,6 +67,7 @@ export function buildFocusBreakCard(options: {
     subtitle: options.translate("focus.card.breakBody", { time: clockLabel(options.endsAt, options.language) }),
     destination: null,
     frame: "card",
+    icon: "break",
     progress: { done: options.round, total: options.rounds },
     choices: [{ id: "focusSkipBreak", label: options.translate("focus.card.choiceSkip") }],
     generatedAt: new Date(now).toISOString(),
@@ -91,6 +93,7 @@ export function buildFocusRoundCard(options: {
     subtitle: options.translate("focus.card.roundBody", { round: options.round, rounds: options.rounds, time: clockLabel(options.endsAt, options.language) }),
     destination: null,
     frame: "card",
+    icon: "focus",
     progress: { done: options.round, total: options.rounds },
     generatedAt: new Date(now).toISOString(),
   };
@@ -112,6 +115,8 @@ export function buildFocusSummaryCard(done: FocusSessionSummary, language: Displ
       : translate("focus.card.doneSingle", { total }));
   if (done.alerts > 0) parts.push(translate("focus.card.doneAlerts", { count: done.alerts }));
   if (done.closes > 0) parts.push(translate("focus.card.doneCloses", { count: done.closes }));
+  // One line holds three facts beside the card's mark; the plan's length goes first.
+  if (parts.length > 3) parts.splice(1, 1);
   return {
     kind: "milestone",
     id: "focus-done-" + done.id,
@@ -121,6 +126,7 @@ export function buildFocusSummaryCard(done: FocusSessionSummary, language: Displ
     subtitle: parts.join(" · "),
     destination: "dashboard",
     frame: "card",
+    icon: "done",
     statSeconds: done.focusSeconds,
     generatedAt: new Date(now).toISOString(),
   };

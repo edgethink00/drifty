@@ -22,7 +22,11 @@ describe("focus session cards", () => {
 
   it("says a finished session in one line, with a way to today", () => {
     expect(buildFocusSummaryCard(done(), "en", t)).toMatchObject({
-      subtitle: "1h 40m · 4 rounds · 2 drift alerts", destination: "dashboard", frame: "card",
+      subtitle: "1h 40m · 4 rounds · 2 drift alerts", destination: "dashboard", frame: "card", icon: "done",
     });
+  });
+
+  it("drops the plan's length before a finished session's line runs out of room", () => {
+    expect(buildFocusSummaryCard(done({ closes: 1 }), "en", t).subtitle).toBe("1h 40m · 2 drift alerts · 1 closed by the cat");
   });
 });

@@ -221,7 +221,7 @@ export const FOCUS_SESSION_DE: Record<FocusSessionKey, string> = {
   "focus.card.doneTitle": "Fokus-Sitzung beendet",
   "focus.card.doneRounds": "{{rounds}} Runden",
   "focus.card.doneSingle": "{{total}}-Sitzung",
-  "focus.card.doneAlerts": "{{count}} Ablenkungshinweise",
+  "focus.card.doneAlerts": "{{count}} Ablenkungen",
   "focus.card.doneCloses": "{{count}} von der Katze geschlossen",
   "focus.card.endedEarly": "Nach {{elapsed}} beendet",
   "focus.card.statLabel": "Fokus",
