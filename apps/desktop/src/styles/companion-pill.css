@@ -1231,15 +1231,14 @@ html[data-surface="companion"] #root {
    the day review stays constant; milestones are always focus-green */
 .companion-pill-surface .pill[data-state="eod"] { background: rgba(var(--pill-rgb), var(--pill-alpha, .82)); }
 /* Every card shares one quiet surface (owner review 2026-12-28): neutral
-   ground, title and countdown, so the only color on a card is its picture's
-   light. In dark it is lifted off the app window and edged. */
-.companion-pill-surface .pill:is([data-state="drift"], [data-state="nudge"], [data-state="artCard"], [data-state="breakCard"], [data-state="noteCard"]) {
+   ground, title and countdown. In dark it is lifted off the app window and edged. */
+.companion-pill-surface .pill:is([data-state="drift"], [data-state="nudge"], [data-state="breakCard"], [data-state="noteCard"]) {
   --mood-color: var(--card-ring);
   --pill-alpha: .96;
   background: rgba(var(--card-rgb), var(--pill-alpha));
 }
-.companion-pill-surface .pill[data-direct-entry="true"]:is([data-state="drift"], [data-state="nudge"], [data-state="artCard"], [data-state="breakCard"], [data-state="noteCard"])::before { background: rgba(var(--card-rgb), var(--pill-alpha)); }
-:root[data-theme="dark"] .companion-pill-surface .pill:is([data-state="drift"], [data-state="nudge"], [data-state="artCard"], [data-state="breakCard"], [data-state="noteCard"]) { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09), var(--pill-shadow); } /* token-exempt: a hairline edge on the dark card */
+.companion-pill-surface .pill[data-direct-entry="true"]:is([data-state="drift"], [data-state="nudge"], [data-state="breakCard"], [data-state="noteCard"])::before { background: rgba(var(--card-rgb), var(--pill-alpha)); }
+:root[data-theme="dark"] .companion-pill-surface .pill:is([data-state="drift"], [data-state="nudge"], [data-state="breakCard"], [data-state="noteCard"]) { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09), var(--pill-shadow); } /* token-exempt: a hairline edge on the dark card */
 .companion-pill-surface .pill[data-state="eod"] .card__close-ring circle { stroke: color-mix(in srgb, var(--text) 42%, transparent); }
 /* Milestones keep a green cast so a celebration is recognisable before it is
    read, but the tint is light: at 8% it was thinning the backing the headline

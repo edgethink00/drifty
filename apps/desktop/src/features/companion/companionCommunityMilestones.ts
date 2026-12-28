@@ -68,7 +68,6 @@ export function evaluateCompanionCommunityMilestone({
       subtitle: (translate ?? translateFor("en"))("companion.milestone.communitySubtitle", { sampleSize: estimate.sampleSize }),
       destination: "dashboard",
       frame: "card",
-      art: { kind: "standing" },
       statSeconds: Math.max(0, Math.floor(focusSeconds)),
       statLabel: (translate ?? translateFor("en"))("companion.milestone.statToday"),
       generatedAt: new Date().toISOString(),

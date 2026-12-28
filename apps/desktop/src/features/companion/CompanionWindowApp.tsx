@@ -893,7 +893,7 @@ function buildFocusSessionPreview(preview: "focus-start" | "focus-break" | "focu
     focusSeconds: 100 * 60,
     alerts: 2,
     closes: 0,
-  }, language, translate, [.94, 1, .82, .96], now);
+  }, language, translate, now);
 }
 
 function resolveDevelopmentCorrectionStatus() {

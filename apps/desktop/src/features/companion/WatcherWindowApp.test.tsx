@@ -141,13 +141,11 @@ describe("WatcherWindowApp", () => {
       id: "weekly-final-rank-1",
       title: "#1 in focus last week",
       frame: "card",
-      art: { kind: "first" },
       choices: [{ id: "shareWeeklyResult", label: "Share" }],
     }));
 
-    expect(container.querySelector(".companion-pill-surface")?.getAttribute("data-state")).toBe("artCard");
-    expect(container.querySelector(".pill")?.getAttribute("data-state")).toBe("artCard");
-    expect(container.querySelector('.mart[data-art="first"]')).not.toBeNull();
+    expect(container.querySelector(".companion-pill-surface")?.getAttribute("data-state")).toBe("breakCard");
+    expect(container.querySelector(".pill")?.getAttribute("data-state")).toBe("breakCard");
     expect(container.querySelector(".sparks")).toBeNull();
     expect(screen.getByText("#1 in focus last week")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open leaderboard" })).toBeTruthy();

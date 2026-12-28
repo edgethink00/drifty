@@ -201,7 +201,6 @@ describe("Companion focus-run records", () => {
     expect(events[0]).toMatchObject({
       frame: "card",
       subtitle: "1h 21m · previous best 58m",
-      art: { kind: "record", previousBest: 58 * 60, current: 81 * 60 },
     });
   });
 });

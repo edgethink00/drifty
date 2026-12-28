@@ -103,9 +103,8 @@ describe("companion pill geometry", () => {
     expect(COMPANION_PILL_SIZES.milestone).toEqual({ width: 410, height: 54 });
   });
 
-  it("draws every card with a picture inside the milestone canvas", () => {
-    expect(COMPANION_PILL_SIZES.artCard).toEqual({ width: 384, height: 138 });
-    expect(COMPANION_PILL_SIZES.artCard.width).toBeLessThanOrEqual(COMPANION_PILL_SIZES.milestone.width);
+  it("keeps a card with an action the size of the automatic-close card", () => {
+    expect(COMPANION_PILL_SIZES.breakCard).toEqual(COMPANION_PILL_SIZES.nudge);
   });
 
   it("keeps the resting capsule the smallest state", () => {

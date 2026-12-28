@@ -66,14 +66,9 @@ const COMPANION_PILL_MILESTONE_HEIGHT: f64 = 54.0;
 /// figure is part of the product treatment rather than a user preference.
 const COMPANION_PILL_MILESTONE_STAT_WIDTH: f64 = 62.0;
 /// Result and session cards (CompanionMilestoneCard.tsx). Must match the sizes
-/// in companionPillLayout.ts. Words and their actions beside a picture: a
-/// pomodoro's start, a day's focus, a finished session, a record, the top 10%,
-/// a weekly first place.
-const COMPANION_PILL_ART_CARD_WIDTH: f64 = 384.0;
-const COMPANION_PILL_ART_CARD_HEIGHT: f64 = 138.0;
-/// A pomodoro break with its Skip break, and the next round without a choice.
-const COMPANION_PILL_SMALL_CARD_WIDTH: f64 = 300.0;
-const COMPANION_PILL_BREAK_CARD_HEIGHT: f64 = 122.0;
+/// in companionPillLayout.ts. A card with an action, and one with words only.
+const COMPANION_PILL_SMALL_CARD_WIDTH: f64 = 352.0;
+const COMPANION_PILL_BREAK_CARD_HEIGHT: f64 = 130.0;
 const COMPANION_PILL_NOTE_CARD_HEIGHT: f64 = 76.0;
 /// A drift decision: three choices in one row, the last one naming the app.
 const COMPANION_PILL_DRIFT_WIDTH: f64 = 396.0;
@@ -1127,7 +1122,7 @@ fn watcher_surface_window_label(use_companion: bool) -> &'static str {
 
 fn validate_companion_pill_state(state: &str) -> Result<(), String> {
     match state {
-        "collapsed" | "peek" | "milestone" | "artCard" | "breakCard" | "noteCard" | "drift" | "nudge"
+        "collapsed" | "peek" | "milestone" | "breakCard" | "noteCard" | "drift" | "nudge"
         | "eod" | "eodPending" | "eodCompact" | "eodMinimal" => Ok(()),
         _ => Err(format!("unknown companion pill state: {state}")),
     }
@@ -1232,10 +1227,6 @@ pub(super) fn companion_pill_capsule_size(state: &str) -> Result<(f64, f64), Str
         "milestone" => (
             COMPANION_PILL_MILESTONE_WIDTH + COMPANION_PILL_MILESTONE_STAT_WIDTH,
             COMPANION_PILL_MILESTONE_HEIGHT,
-        ),
-        "artCard" => (
-            COMPANION_PILL_ART_CARD_WIDTH,
-            COMPANION_PILL_ART_CARD_HEIGHT,
         ),
         "breakCard" => (
             COMPANION_PILL_SMALL_CARD_WIDTH,
@@ -1849,27 +1840,18 @@ fn milestone_payload_state(payload: &Value) -> &'static str {
     if payload.get("frame").and_then(Value::as_str) != Some("card") {
         return "milestone";
     }
-    match payload
-        .get("art")
-        .and_then(|art| art.get("kind"))
+    let has_choice = payload
+        .get("choices")
+        .and_then(Value::as_array)
+        .is_some_and(|choices| !choices.is_empty());
+    let has_destination = payload
+        .get("destination")
         .and_then(Value::as_str)
-    {
-        Some(_) => "artCard",
-        None => {
-            let has_choice = payload
-                .get("choices")
-                .and_then(Value::as_array)
-                .is_some_and(|choices| !choices.is_empty());
-            let has_destination = payload
-                .get("destination")
-                .and_then(Value::as_str)
-                .is_some();
-            if has_choice || has_destination {
-                "breakCard"
-            } else {
-                "noteCard"
-            }
-        }
+        .is_some();
+    if has_choice || has_destination {
+        "breakCard"
+    } else {
+        "noteCard"
     }
 }
 

@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ModalPresence } from "../../components/ModalPresence";
 import { invoke } from "@tauri-apps/api/core";
-import type { ClassificationOptions } from "@drifty/domain";
-import { trackerClient } from "../../lib/api/trackerClient";
-import { formatLocalDateTime } from "../../lib/formatting";
-import { companionFocusShares } from "../companion/companionMomentArt";
 import { isTauriRuntime, showNativeCompanionMilestone } from "../companion/watcherBridge";
 import { FocusStartOfferDialog, type PendingFocusStart } from "./FocusStartOfferDialog";
 import { useLocalization } from "../localization/LocalizationContext";
@@ -26,7 +22,7 @@ import {
   type FocusSessionSummary,
   type PomodoroPlan,
 } from "./focusSession";
-import { buildFocusBreakCard, buildFocusRoundCard, buildFocusStartCard, buildFocusSummaryCard, focusSummaryRanges } from "./focusSessionCards";
+import { buildFocusBreakCard, buildFocusRoundCard, buildFocusStartCard, buildFocusSummaryCard } from "./focusSessionCards";
 import { FocusSessionCustomDialog } from "./FocusSessionCustomDialog";
 import { FOCUS_SESSION_TRAY_EVENTS, listenToFocusSessionCardChoice, listenToShellEvent, publishNativeFocusSession } from "./focusSessionBridge";
 
@@ -60,9 +56,8 @@ function alreadyAnnounced(key: string): boolean {
  * Automatic close is off, the first session picked from the menu bar opens a
  * start dialog that offers it for sessions (owner review 2026-11-20).
  */
-export function FocusSessionRuntime({ focusSecondsToday, classificationOptions, automaticCloseMode, onAutomaticCloseModeChange }: {
+export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onAutomaticCloseModeChange }: {
   readonly focusSecondsToday: number | null;
-  readonly classificationOptions?: ClassificationOptions;
   readonly automaticCloseMode: AutoCloseMode;
   readonly onAutomaticCloseModeChange: (mode: AutoCloseMode) => void;
 }) {
@@ -70,8 +65,6 @@ export function FocusSessionRuntime({ focusSecondsToday, classificationOptions, 
   const { active, summary } = useFocusSessionState();
   const focusRef = useRef(focusSecondsToday);
   focusRef.current = focusSecondsToday;
-  const classificationRef = useRef(classificationOptions);
-  classificationRef.current = classificationOptions;
   const copyRef = useRef({ language: effectiveLanguage, t });
   copyRef.current = { language: effectiveLanguage, t };
   const [customMode, setCustomMode] = useState<FocusSessionMode | null>(null);
@@ -122,7 +115,7 @@ export function FocusSessionRuntime({ focusSecondsToday, classificationOptions, 
   useEffect(() => {
     if (!summary || Date.now() - summary.endedAt > ANNOUNCE_WINDOW_MS) return;
     if (alreadyAnnounced(summary.id + ":done")) return;
-    void announceSummary(summary);
+    announceSummary(summary);
   }, [summary]);
 
   // Menu bar choices.
@@ -194,18 +187,9 @@ export function FocusSessionRuntime({ focusSecondsToday, classificationOptions, 
     });
   }
 
-  async function announceSummary(done: FocusSessionSummary) {
-    if (!isTauriRuntime()) return;
-    // The flames are the session's own record; without it the card still says the result.
-    const focusShares = await trackerClient
-      .getTimeline({ start: formatLocalDateTime(done.startedAt), end: formatLocalDateTime(done.endedAt) })
-      .then((segments) => companionFocusShares(segments, focusSummaryRanges(done), classificationRef.current))
-      .catch((error: unknown) => {
-        console.warn("Could not read the focus session's record", error);
-        return null;
-      });
+  function announceSummary(done: FocusSessionSummary) {
     const { language, t: translate } = copyRef.current;
-    await showNativeCompanionMilestone(buildFocusSummaryCard(done, language, translate, focusShares)).catch((error: unknown) => {
+    void showNativeCompanionMilestone(buildFocusSummaryCard(done, language, translate)).catch((error: unknown) => {
       console.warn("Could not show the focus session summary", error);
     });
   }

@@ -519,10 +519,10 @@ describe("CompanionPill native interactions", () => {
     );
     const pill = container.querySelector<HTMLElement>(".pill");
 
-    expect(pill?.dataset.state).toBe("artCard");
-    expect(pill?.dataset.cardState).toBe("artCard");
-    expect(onStateChange).toHaveBeenCalledWith("artCard");
-    expect(container.querySelector('.view--mcard.is-active .mart[data-art="first"]')).not.toBeNull();
+    expect(pill?.dataset.state).toBe("breakCard");
+    expect(pill?.dataset.cardState).toBe("breakCard");
+    expect(onStateChange).toHaveBeenCalledWith("breakCard");
+    expect(container.querySelector(".view--mcard.is-active")).not.toBeNull();
     expect(container.querySelector(".sparks")).toBeNull();
     expect(container.querySelector(".mcard__actions")?.textContent).toContain("View rank");
     expect(container.querySelector(".mcard__close")).not.toBeNull();

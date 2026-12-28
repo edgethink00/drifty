@@ -19,7 +19,7 @@ vi.mock("./focusSessionBridge", async (original) => ({
   }),
 }));
 
-const companion = vi.hoisted(() => ({ show: vi.fn(async (_event: { title: string; art?: unknown }) => undefined) }));
+const companion = vi.hoisted(() => ({ show: vi.fn(async (_event: { title: string }) => undefined) }));
 vi.mock("../companion/watcherBridge", async (original) => ({
   ...(await original<typeof import("../companion/watcherBridge")>()),
   showNativeCompanionMilestone: companion.show,
@@ -113,7 +113,7 @@ describe("the start card", () => {
     renderRuntime("session");
     act(() => shell.handlers.get(FOCUS_SESSION_TRAY_EVENTS.startPomodoro)?.(undefined));
     expect(companion.show).toHaveBeenCalledOnce();
-    expect(companion.show.mock.calls[0][0]).toMatchObject({ title: "Pomodoro started", art: { kind: "match", rounds: 4 } });
+    expect(companion.show.mock.calls[0][0]).toMatchObject({ title: "Pomodoro started" });
 
     cleanup();
     renderRuntime("session");

@@ -117,7 +117,7 @@ describe("Companion leaderboard celebration policy", () => {
       announce: true,
     }).event;
 
-    expect(celebrate(1)).toMatchObject({ title: "#1 in focus last week", frame: "card", art: { kind: "first" }, choices: [{ id: "shareWeeklyResult" }] });
+    expect(celebrate(1)).toMatchObject({ title: "#1 in focus last week", frame: "card", choices: [{ id: "shareWeeklyResult" }] });
     expect(celebrate(2)).not.toBeNull();
     expect(celebrate(2)?.frame).toBeUndefined();
     expect(celebrate(3)?.frame).toBeUndefined();

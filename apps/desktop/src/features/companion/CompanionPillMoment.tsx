@@ -24,7 +24,6 @@ import {
   PillTrophyIcon,
 } from "./CompanionPillIcons";
 import { CompanionPillDayReview } from "./CompanionPillDayReview";
-import type { CompanionMomentArt } from "./companionMomentArt";
 import { isCompanionMomentStale } from "./companionMomentFreshness";
 import { CompanionMilestoneCardView } from "./CompanionMilestoneCard";
 import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
@@ -72,8 +71,6 @@ export type CompanionPillMilestoneEvent = {
   /** When the win was earned; drives staleness so a celebration cannot
       survive a sleep cycle and greet the user about yesterday. */
   generatedAt?: string;
-  /** A card's picture, drawn from the user's own record. Left out when there is none to draw. */
-  art?: CompanionMomentArt | null;
 };
 
 /** What a focus session card can answer: skip the break, or end the session that just started. */

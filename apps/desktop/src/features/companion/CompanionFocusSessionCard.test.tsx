@@ -53,11 +53,8 @@ describe("focus session cards", () => {
   it("draws the session's end as the same card, with its focus time and a way to today", () => {
     const end: CompanionPillMilestoneEvent = { ...breakCard, id: "focus-done-2", progress: null, choices: null, destination: "dashboard", statSeconds: 100 * 60 };
     expect(milestoneCardState(end)).toBe("breakCard");
-    const drawn: CompanionPillMilestoneEvent = { ...end, art: { kind: "session", rounds: [.5, 1] } };
-    expect(milestoneCardState(drawn)).toBe("artCard");
     const onOpenDestination = vi.fn();
-    const { container } = render(<LocalizationTestProvider language="ko"><CompanionPillMoment event={drawn} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} onOpenDestination={onOpenDestination} /></LocalizationTestProvider>);
-    expect(container.querySelectorAll('[data-match="burned"]')).toHaveLength(2);
+    const { container } = render(<LocalizationTestProvider language="ko"><CompanionPillMoment event={end} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} onOpenDestination={onOpenDestination} /></LocalizationTestProvider>);
     fireEvent.click(container.querySelector<HTMLButtonElement>(".view--mcard .mcard__button")!);
     expect(onOpenDestination).toHaveBeenCalledWith("dashboard");
   });

@@ -12680,7 +12680,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       ) : null}
       {!onboardingOpen ? (
         <FocusSessionRuntime focusSecondsToday={companionTodaySnapshot.focusSecondsToday}
-          classificationOptions={companionFocusRecordClassificationOptions}
           automaticCloseMode={automaticCloseMode} onAutomaticCloseModeChange={handleAutomaticCloseModeChange} />
       ) : null}
       {cloudTrialStartedNotice && !onboardingOpen && !isDashboardDemoReplayActive ? (

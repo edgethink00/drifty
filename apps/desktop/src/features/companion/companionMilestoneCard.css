@@ -1,36 +1,14 @@
 /* The Companion's result and session cards (CompanionMilestoneCard.tsx, owner
    review 2026-12-27). Sizes must match companionPillLayout.ts and the
    COMPANION_PILL_*_CARD_* constants in src-tauri/src/commands/watcher.rs. */
-/* One amber for every picture: the match fires, the sun and the star. The
-   neutrals around it are the card's own warm grays. */
-.companion-pill-surface {
-  --mart-hi: #ffb648; --mart-lo: #f0701a; --mart-halo: #ff9d42; /* token-exempt: card art palette */
-  --mart-light: color-mix(in srgb, #ffb469 42%, transparent); /* token-exempt: card art palette */
-  --mart-dawn: radial-gradient(62% 150% at 75% 40%, #ffd9ae, transparent 78%); --mart-tail: #fbf1e5; /* token-exempt: card art palette */
-  --mart-flame-top: #f0701a; --mart-flame-base: #ffc458; --mart-glow: #ff9d42; --mart-glow-core: .3; --mart-glow-mid: .09; /* token-exempt: card art palette */
-  --mart-ink: #1c1c19; --mart-stick: #b0a48f; --mart-head: #78736a; /* token-exempt: card art palette */
-  --mart-rock: #6d6a64; --mart-rock-base: rgba(120, 116, 108, .08); --mart-far: .3; /* token-exempt: card art palette */
-  --mart-ridge: #6d6a64; --mart-ridge-base: #c9c5bc; --mart-sun: #f4781f; --mart-ray: #ff9f45; /* token-exempt: card art palette */
-}
-:root[data-theme="dark"] .companion-pill-surface {
-  --mart-hi: #ffc873; --mart-lo: #f27a22; --mart-halo: #ff8f2e; /* token-exempt: card art palette */
-  --mart-light: color-mix(in srgb, #ff8f2e 9%, transparent); /* token-exempt: card art palette */
-  --mart-dawn: radial-gradient(75% 135% at 84% 46%, color-mix(in srgb, #ff8f2e 14%, transparent), transparent 76%); --mart-tail: #573d27; /* token-exempt: card art palette */
-  --mart-flame-top: #ff8a2b; --mart-flame-base: #ffe0a0; --mart-glow: #ff8f2e; --mart-glow-core: .36; --mart-glow-mid: .1; /* token-exempt: card art palette */
-  --mart-ink: #fff; --mart-stick: #d8d5cd; --mart-head: #56544e; /* token-exempt: card art palette */
-  --mart-rock: #4a4945; --mart-rock-base: rgba(60, 59, 56, .05); --mart-far: .6; /* token-exempt: card art palette */
-  --mart-ridge: #55534d; --mart-ridge-base: #2f2e2b; --mart-sun: #ffc069; --mart-ray: #ffa64d; /* token-exempt: card art palette */
-}
 
 /* ---------- frame ---------- */
-.companion-pill-surface .pill:is([data-state="artCard"], [data-state="breakCard"], [data-state="noteCard"]) {
+.companion-pill-surface .pill:is([data-state="breakCard"], [data-state="noteCard"]) {
   border-radius: 17px; /* token-exempt: the corner every Companion card shares */
 }
-.companion-pill-surface .pill[data-state="artCard"] { width: 384px; }
-.companion-pill-surface .pill:is([data-state="breakCard"], [data-state="noteCard"]) { width: 300px; }
-.companion-pill-surface .pill[data-card-state="artCard"] { --pill-card-width: 384px; --pill-card-height: 138px; }
-.companion-pill-surface .pill[data-card-state="breakCard"] { --pill-card-width: 300px; --pill-card-height: 122px; }
-.companion-pill-surface .pill[data-card-state="noteCard"] { --pill-card-width: 300px; --pill-card-height: 76px; }
+.companion-pill-surface .pill:is([data-state="breakCard"], [data-state="noteCard"]) { width: 352px; }
+.companion-pill-surface .pill[data-card-state="breakCard"] { --pill-card-width: 352px; --pill-card-height: 130px; }
+.companion-pill-surface .pill[data-card-state="noteCard"] { --pill-card-width: 352px; --pill-card-height: 76px; }
 
 .companion-pill-surface .view--mcard {
   align-items: stretch;
@@ -40,15 +18,6 @@
   padding: 18px;
   color: var(--text);
 }
-/* The picture's light spreads into the card; there is no panel behind it. */
-.companion-pill-surface .view--mcard[data-card="artCard"] {
-  padding: 10px;
-  background: radial-gradient(75% 135% at 84% 46%, var(--mart-light), transparent 76%);
-}
-/* First place runs its picture under the whole card, words over its quiet side. */
-.companion-pill-surface .view--mcard:has(.mart[data-art="first"]) { background: none; }
-/* The tail to the menu bar icon takes the picture's color at the card's top edge. */
-.companion-pill-surface .pill[data-direct-entry="true"]:has(.mart[data-art="first"])::before { background: var(--mart-tail); }
 
 /* ---------- words and action ---------- */
 .companion-pill-surface .mcard__body {
@@ -56,13 +25,15 @@
   flex: 1 1 0;
   flex-direction: column;
   justify-content: center;
-  gap: 14px;
   min-width: 0;
 }
-.companion-pill-surface .view--mcard[data-card="artCard"] .mcard__body { order: -1; padding-left: var(--space-2); }
-.companion-pill-surface .mcard__text { display: grid; gap: 4px; min-width: 0; }
-.companion-pill-surface .mart[data-art="first"] + .mcard__body .mcard__title { max-width: 212px; }
-.companion-pill-surface .view--mcard:is([data-card="breakCard"], [data-card="noteCard"]) .mcard__text { padding-right: 34px; }
+/* Words at the top and actions at the bottom, on the decision cards' lines. */
+.companion-pill-surface .view--mcard[data-card="breakCard"] .mcard__body { justify-content: space-between; }
+.companion-pill-surface .mcard__text { display: grid; gap: 4px; min-width: 0; margin-top: 2px; }
+.companion-pill-surface .view--mcard[data-card="noteCard"] .mcard__text { margin-top: 0; }
+/* Only what shares a line with the close button makes room for it. */
+.companion-pill-surface .mcard__title,
+.companion-pill-surface .view--mcard[data-card="noteCard"] .mcard__text { padding-right: 34px; }
 .companion-pill-surface .mcard__title {
   display: -webkit-box;
   overflow: hidden;
@@ -71,7 +42,7 @@
   color: var(--text);
   font-size: var(--text-lg);
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.2;
   letter-spacing: -.015em;
   text-wrap: balance;
 }
@@ -81,23 +52,17 @@
   gap: 7px;
   min-width: 0;
   color: var(--text-soft);
-  font-size: 12.5px; /* token-exempt: between xs and sm, so a figure and its comparison fit beside the art */
+  font-size: 12.5px; /* token-exempt: the second line every Companion card shares */
   line-height: 1.4;
 }
-/* No line clamp here: the system WebKit adds "…" after inline-blocks that exactly fill the clamp. */
 .companion-pill-surface .mcard__line {
   flex: 1 1 0;
   min-width: 0;
-  font-variant-numeric: tabular-nums;
-}
-/* A second line starts at a figure, not halfway through one. */
-.companion-pill-surface .mcard__line > span { display: inline-block; }
-.companion-pill-surface .view--mcard:is([data-card="breakCard"], [data-card="noteCard"]) .mcard__line {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.companion-pill-surface .view--mcard:is([data-card="breakCard"], [data-card="noteCard"]) .mcard__line > span { display: inline; }
 .companion-pill-surface .mcard__dots { display: inline-flex; flex: none; gap: 3px; }
 .companion-pill-surface .mcard__dots i {
   width: 7px;
@@ -134,85 +99,22 @@
 /* ---------- close ---------- */
 .companion-pill-surface .mcard__close {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  top: 14px;
+  right: 14px;
   z-index: 2;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border: 0;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text-soft);
   transition: background .14s ease, color .14s ease;
 }
-.companion-pill-surface .view--mcard[data-card="noteCard"] .mcard__close { top: 26px; }
+.companion-pill-surface .view--mcard[data-card="noteCard"] .mcard__close { top: 24px; }
 .companion-pill-surface .mcard__close:hover { background: color-mix(in srgb, var(--text) 17%, transparent); color: var(--text); }
 .companion-pill-surface .mcard__close:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
 .companion-pill-surface .mcard__close svg { width: 9px; height: 9px; }
 .companion-pill-surface .mcard__close .card__close-ring svg { width: 100%; height: 100%; }
 .companion-pill-surface .view--mcard .card__close-ring circle { stroke-width: 1.4; }
-
-/* ---------- art ---------- */
-.companion-pill-surface .mart {
-  position: relative;
-  flex: none;
-  width: 150px;
-  height: 118px;
-}
-.companion-pill-surface .mart[data-art="first"] {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  width: auto;
-  height: auto;
-  overflow: hidden;
-  border-radius: inherit;
-  background: var(--mart-dawn);
-}
-.companion-pill-surface .mart__svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.companion-pill-surface .mart__stick { stop-color: var(--mart-stick); }
-.companion-pill-surface .mart__glow { stop-color: var(--mart-glow); }
-.companion-pill-surface .mart__glow--core { stop-opacity: var(--mart-glow-core); }
-.companion-pill-surface .mart__glow--mid { stop-opacity: var(--mart-glow-mid); }
-.companion-pill-surface .mart__flame-top { stop-color: var(--mart-flame-top); }
-.companion-pill-surface .mart__flame-base { stop-color: var(--mart-flame-base); }
-.companion-pill-surface .mart__head { fill: var(--mart-head); stroke: #fff; stroke-width: .8; } /* token-exempt: a fixed light edge on the match head */
-
-.companion-pill-surface .mart__halo { stop-color: var(--mart-halo); }
-.companion-pill-surface .mart__hi { stop-color: var(--mart-hi); }
-.companion-pill-surface .mart__lo { stop-color: var(--mart-lo); }
-.companion-pill-surface .mart__rock { stop-color: var(--mart-rock); }
-.companion-pill-surface .mart__far { opacity: var(--mart-far); }
-.companion-pill-surface .mart__rock-base { stop-color: var(--mart-rock-base); }
-.companion-pill-surface .mart__ink-stop { stop-color: var(--mart-ink); }
-.companion-pill-surface .mart__ink-fill { fill: var(--mart-ink); }
-.companion-pill-surface .mart__hi-fill { fill: var(--mart-hi); }
-/* The sun reddens as the hours add up; its ripples take the darker edge in light. */
-.companion-pill-surface .mart__svg[data-hours="3"] { --mart-hi: #ffcd6e; --mart-lo: #ff9a38; --mart-halo: #ff9d42; } /* token-exempt: card art palette */
-.companion-pill-surface .mart__svg[data-hours="5"] { --mart-hi: #ffc163; --mart-lo: #fb8429; --mart-halo: #ff9038; } /* token-exempt: card art palette */
-.companion-pill-surface .mart__svg[data-hours="8"] { --mart-hi: #ffb052; --mart-lo: #ee5d1b; --mart-halo: #ff7d2c; } /* token-exempt: card art palette */
-.companion-pill-surface .mart__ripple { fill: var(--mart-lo); }
-:root[data-theme="dark"] .companion-pill-surface .mart__ripple { fill: var(--mart-hi); }
-
-.companion-pill-surface .mart__ridge { stop-color: var(--mart-ridge); }
-.companion-pill-surface .mart__ridge-base { stop-color: var(--mart-ridge-base); }
-.companion-pill-surface .mart__sun { fill: var(--mart-sun); }
-.companion-pill-surface .mart__ray { fill: var(--mart-ray); }
-
-/* ---------- entrance ----------
-   Keyed to the active view so the picture draws when the card is shown, not
-   when it mounts behind the resting pill. The last frame is the still
-   picture, so reduced motion loses nothing. */
-@media (prefers-reduced-motion: no-preference) {
-  .companion-pill-surface .view--mcard.is-active .mart__fade { animation: martFade .8s both .15s; }
-  .companion-pill-surface .view--mcard.is-active .mart__flame { animation: martLight .6s var(--ease-out) both .3s; }
-  .companion-pill-surface .view--mcard.is-active .mart__pop { animation: martLight .55s var(--ease-out) both .35s; }
-  .companion-pill-surface .view--mcard.is-active .mart__rise { animation: martRise .9s var(--ease-out) both .1s; }
-  .companion-pill-surface .view--mcard.is-active .mart__comet { animation: martComet .8s var(--ease-out) both .15s; }
-}
-@keyframes martFade { from { opacity: 0; } }
-@keyframes martLight { from { opacity: 0; transform: scale(.2); } }
-@keyframes martRise { from { transform: translateY(30px); } }
-@keyframes martComet { from { opacity: 0; transform: translate(-46px, 33px); } }

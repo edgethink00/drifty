@@ -1,6 +1,5 @@
 import { formatLocalizedCompactDurationFromSeconds, formatStartOfDayOptionLabel, localeForDisplayLanguage } from "../../lib/formatting";
 import type { CompanionPillMilestoneEvent } from "../companion/CompanionPillMoment";
-import type { CompanionMomentRange } from "../companion/companionMomentArt";
 import type { DisplayLanguage } from "../localization/languagePreference";
 import type { Translate } from "../localization/translate";
 import { sessionPhases, type FocusSessionSummary } from "./focusSession";
@@ -11,8 +10,8 @@ function clockLabel(timestamp: number, language: DisplayLanguage): string {
 }
 
 /**
- * A pomodoro has started (owner review 2026-12-27): one match per round with
- * the first one lit, when it all ends, and End for a start by mistake.
+ * A pomodoro has started (owner review 2026-12-27): its rounds, when it all
+ * ends, and End for a start by mistake.
  */
 export function buildFocusStartCard(options: {
   readonly focusMinutes: number;
@@ -35,7 +34,6 @@ export function buildFocusStartCard(options: {
     }),
     destination: null,
     frame: "card",
-    art: { kind: "match", rounds: options.rounds },
     choices: [{ id: "focusEnd", label: options.translate("focus.card.choiceEnd") }],
     generatedAt: new Date(now).toISOString(),
   };
@@ -99,11 +97,9 @@ export function buildFocusRoundCard(options: {
 }
 
 /**
- * One line of result, the session as one burning match per round (one for a
- * session without rounds), and "오늘 보기" as its one action. focusShares is
- * null when the record could not be read; the card then goes without its art.
+ * One line of result, and "오늘 보기" as its one action.
  */
-export function buildFocusSummaryCard(done: FocusSessionSummary, language: DisplayLanguage, translate: Translate, focusShares: readonly number[] | null = null, now = Date.now()): CompanionPillMilestoneEvent {
+export function buildFocusSummaryCard(done: FocusSessionSummary, language: DisplayLanguage, translate: Translate, now = Date.now()): CompanionPillMilestoneEvent {
   const duration = (seconds: number) => formatLocalizedCompactDurationFromSeconds(Math.max(60, seconds), language);
   const elapsed = (done.endedAt - done.startedAt) / 1000;
   const total = duration(done.endedEarly ? elapsed : done.plannedSeconds);
@@ -125,7 +121,6 @@ export function buildFocusSummaryCard(done: FocusSessionSummary, language: Displ
     subtitle: parts.join(" · "),
     destination: "dashboard",
     frame: "card",
-    art: focusShares?.some((share) => share > 0) ? { kind: "session", rounds: focusShares } : null,
     statSeconds: done.focusSeconds,
     generatedAt: new Date(now).toISOString(),
   };
@@ -134,10 +129,4 @@ export function buildFocusSummaryCard(done: FocusSessionSummary, language: Displ
 function focusRounds(done: FocusSessionSummary) {
   return sessionPhases(done.mode, done.anchorAt ?? done.startedAt, done.startedAt + done.plannedSeconds * 1000, done.endedAt, done.plan)
     .filter((phase) => phase.kind === "focus");
-}
-
-/** The parts the summary card draws: a pomodoro's focus rounds, or a single session whole. */
-export function focusSummaryRanges(done: FocusSessionSummary): CompanionMomentRange[] {
-  if (done.mode !== "pomodoro") return [{ start: done.startedAt, end: done.endedAt }];
-  return focusRounds(done).map((phase) => ({ start: Math.max(phase.start, done.startedAt), end: Math.min(phase.end, done.endedAt) }));
 }

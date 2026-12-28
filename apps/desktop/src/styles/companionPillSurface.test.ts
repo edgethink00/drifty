@@ -269,8 +269,8 @@ describe("companion pill surface", () => {
     expect(pillStyles).not.toContain('.view[data-auto="running"] .card__close-ring circle');
   });
 
-  it("puts every card on one neutral ground, so only its picture has color", () => {
-    const cards = '.companion-pill-surface .pill:is([data-state="drift"], [data-state="nudge"], [data-state="artCard"], [data-state="breakCard"], [data-state="noteCard"])';
+  it("puts every card on one neutral ground", () => {
+    const cards = '.companion-pill-surface .pill:is([data-state="drift"], [data-state="nudge"], [data-state="breakCard"], [data-state="noteCard"])';
     const ground = cssRule(cards);
 
     expect(ground).toContain("--mood-color: var(--card-ring);");

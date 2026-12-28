@@ -211,7 +211,6 @@ function buildDailyFocusMilestoneEvent(
     subtitle: formatLocalizedCompactDurationFromSeconds(focusSecondsToday, language),
     destination: "dashboard",
     frame: "card",
-    art: { kind: "sun", hours: milestone.hours },
     statSeconds: focusSecondsToday,
     generatedAt: new Date().toISOString(),
   };

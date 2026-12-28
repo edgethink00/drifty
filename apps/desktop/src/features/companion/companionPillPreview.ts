@@ -143,7 +143,6 @@ export function buildCompanionMilestonePreview(
           : translate("companion.milestone.dayMoreThanYesterday", { total, more: duration(62) }),
         destination: "dashboard",
         frame: "card",
-        art: { kind: "sun", hours: eight ? 8 : 3 },
         /* A preview states the figure it was drawn against, so the headline and
            the number never contradict each other the way live demo data would. */
         statSeconds: eight ? 484 * 60 : 192 * 60,
@@ -158,7 +157,6 @@ export function buildCompanionMilestonePreview(
         subtitle: translate("companion.milestone.communitySubtitle", { sampleSize: 318 }),
         destination: "dashboard",
         frame: "card",
-        art: { kind: "standing" },
         statSeconds: 6 * 3600,
       };
     case "record-30d":
@@ -170,7 +168,6 @@ export function buildCompanionMilestonePreview(
         subtitle: translate("companion.milestone.recordSubtitle", { run: duration(81), previousBest: duration(58) }),
         destination: "insights",
         frame: "card",
-        art: { kind: "record", previousBest: 58 * 60, current: 81 * 60 },
         statSeconds: 81 * 60,
       };
     case "weekly-final-rank-1":
@@ -189,7 +186,6 @@ export function buildCompanionMilestonePreview(
         ...(rank === 1 ? {
           subtitle: translate("companion.milestone.firstPlaceSubtitle", { total: duration(15 * 60 + 12), participants: 14 }),
           frame: "card" as const,
-          art: { kind: "first" as const },
           choices: [{ id: "shareWeeklyResult" as const, label: translate("leaderboard.share") }],
         } : {}),
       };

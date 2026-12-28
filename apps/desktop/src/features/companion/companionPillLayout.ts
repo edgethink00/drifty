@@ -8,7 +8,6 @@ export type CompanionPillState =
   | "collapsed"
   | "peek"
   | "milestone"
-  | "artCard"
   | "breakCard"
   | "noteCard"
   | "drift"
@@ -28,14 +27,11 @@ export const COMPANION_PILL_SIZES: Record<CompanionPillState, CompanionPillSize>
   /* Kept for bridge compatibility; the resident UI no longer enters hover peek. */
   peek: { width: 220, height: 28.9 },
   milestone: { width: 410, height: 54 },
-  /* Words and one action beside a picture: a pomodoro's start, today's 3, 5
-     and 8 hours, a finished session, a record, the top 10%, a weekly
-     first place. */
-  artCard: { width: 384, height: 138 },
-  /* A pomodoro's break with its Skip break, or a result with no picture. */
-  breakCard: { width: 300, height: 122 },
+  /* Words and their actions: a pomodoro's start and break, a finished session,
+     today's 3, 5 and 8 hours, a record, the top 10%, a weekly first place. */
+  breakCard: { width: 352, height: 130 },
   /* The next pomodoro round: words only. */
-  noteCard: { width: 300, height: 76 },
+  noteCard: { width: 352, height: 76 },
   drift: { width: 396, height: 130 },
   nudge: { width: 352, height: 130 },
   /* The clean 72px productivity ring removes 16px of unused outer-disc

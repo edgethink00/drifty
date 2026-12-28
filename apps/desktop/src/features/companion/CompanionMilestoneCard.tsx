@@ -1,24 +1,19 @@
-import { Fragment, type CSSProperties, type DOMAttributes } from "react";
+import type { CSSProperties, DOMAttributes } from "react";
 import type { CompanionMilestoneChoice, CompanionPillMilestoneEvent } from "./CompanionPillMoment";
 import { PillDismissIcon, PillOpenArrowIcon } from "./CompanionPillIcons";
-import { CompanionMomentArtView } from "./CompanionMomentArtView";
 import { useLocalization } from "../localization/LocalizationContext";
 import "./companionMilestoneCard.css";
 
 /**
- * The Companion's result and session cards (owner review 2026-12-27). A card
- * with art puts its words and one action beside a picture of what happened: a
- * pomodoro's start, today's 3, 5 and 8 hours, a finished session, a record, a
- * place in the top 10%. A weekly first place runs its art under the whole card.
- * A pomodoro's break and next round stay small, words only.
+ * The Companion's result and session cards. They share the decision cards'
+ * format: a title, one line, and the actions under it, with no picture (owner
+ * review 2026-12-28). The close button's ring counts down.
  *
  * Each kind has one native size (companionPillLayout.ts, watcher.rs):
- * "artCard" with art, "breakCard" with an action and no art, "noteCard" with
- * neither. The close button's ring counts down.
+ * "breakCard" with an action, "noteCard" with words only.
  */
-export function milestoneCardState(event: CompanionPillMilestoneEvent): "milestone" | "artCard" | "breakCard" | "noteCard" {
+export function milestoneCardState(event: CompanionPillMilestoneEvent): "milestone" | "breakCard" | "noteCard" {
   if (event.frame !== "card") return "milestone";
-  if (event.art) return "artCard";
   return event.choices?.length || event.destination ? "breakCard" : "noteCard";
 }
 
@@ -47,7 +42,6 @@ export function CompanionMilestoneCardView({
 }) {
   const { t } = useLocalization();
   const progress = event.progress;
-  const figures = event.subtitle.split(" · ").map((figure, index, all) => index < all.length - 1 ? `${figure} ·` : figure);
   const choices = event.choices && onChoose ? event.choices : [];
   return (
     <div
@@ -60,7 +54,6 @@ export function CompanionMilestoneCardView({
       {...holdHandlers}
     >
       <button className="mcard__close" type="button" title={t("companion.card.dismiss")} onClick={onDismiss}><PillDismissIcon /></button>
-      {event.art ? <CompanionMomentArtView art={event.art} /> : null}
       <div className="mcard__body">
         <div className="mcard__text">
           <strong className="mcard__title">{event.title}</strong>
@@ -70,7 +63,7 @@ export function CompanionMilestoneCardView({
                 {Array.from({ length: progress.total }, (_unused, index) => <i key={index} data-on={index < progress.done || undefined} />)}
               </span>
             ) : null}
-            <span className="mcard__line">{figures.map((figure, index) => <Fragment key={index}>{index > 0 ? " " : null}<span>{figure}</span></Fragment>)}</span>
+            <span className="mcard__line">{event.subtitle}</span>
           </span>
         </div>
         {choices.length > 0 || destination ? (

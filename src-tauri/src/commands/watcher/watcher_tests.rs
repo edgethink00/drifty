@@ -419,16 +419,12 @@ fn sizes_each_companion_pill_state_to_its_interactive_surface() {
         (352.0, 130.0)
     );
     assert_eq!(
-        companion_pill_capsule_size("artCard").unwrap(),
-        (384.0, 138.0)
-    );
-    assert_eq!(
         companion_pill_capsule_size("breakCard").unwrap(),
-        (300.0, 122.0)
+        (352.0, 130.0)
     );
     assert_eq!(
         companion_pill_capsule_size("noteCard").unwrap(),
-        (300.0, 76.0)
+        (352.0, 76.0)
     );
     assert_eq!(companion_pill_capsule_size("eod").unwrap(), (331.0, 480.0));
     assert_eq!(
@@ -462,10 +458,10 @@ fn sizes_each_companion_pill_state_to_its_interactive_surface() {
     );
     /* A card stays inside the same canvas; only the height grows. */
     assert_eq!(
-        companion_pill_dimensions("artCard").unwrap(),
+        companion_pill_dimensions("breakCard").unwrap(),
         (
             COMPANION_PILL_CANVAS_WIDTH + COMPANION_PILL_GUTTER_X * 2.0,
-            138.0 + COMPANION_PILL_GUTTER_Y * 2.0
+            130.0 + COMPANION_PILL_GUTTER_Y * 2.0
         )
     );
     assert_eq!(
@@ -521,18 +517,10 @@ fn sizes_a_standalone_card_by_what_it_draws() {
         payload
     };
     for (extra, height) in [
-        (serde_json::json!({"art": {"kind": "first"}}), 138.0),
-        (
-            serde_json::json!({"art": {"kind": "match", "rounds": 4}}),
-            138.0,
-        ),
-        (
-            serde_json::json!({"art": null, "destination": "dashboard"}),
-            122.0,
-        ),
+        (serde_json::json!({"destination": "dashboard"}), 130.0),
         (
             serde_json::json!({"choices": [{"id": "focusSkipBreak"}]}),
-            122.0,
+            130.0,
         ),
         (
             serde_json::json!({"destination": null, "choices": []}),
