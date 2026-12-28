@@ -15,7 +15,7 @@
 :root[data-theme="dark"] .companion-pill-surface {
   --mart-hi: #ffc873; --mart-lo: #f27a22; --mart-halo: #ff8f2e; /* token-exempt: card art palette */
   --mart-light: color-mix(in srgb, #ff8f2e 9%, transparent); /* token-exempt: card art palette */
-  --mart-dawn: radial-gradient(75% 135% at 84% 46%, color-mix(in srgb, #ff8f2e 14%, transparent), transparent 76%); --mart-tail: #2c2720; /* token-exempt: card art palette */
+  --mart-dawn: radial-gradient(75% 135% at 84% 46%, color-mix(in srgb, #ff8f2e 14%, transparent), transparent 76%); --mart-tail: #573d27; /* token-exempt: card art palette */
   --mart-flame-top: #ff8a2b; --mart-flame-base: #ffe0a0; --mart-glow: #ff8f2e; --mart-glow-core: .36; --mart-glow-mid: .1; /* token-exempt: card art palette */
   --mart-ink: #fff; --mart-stick: #d8d5cd; --mart-head: #56544e; /* token-exempt: card art palette */
   --mart-rock: #4a4945; --mart-rock-base: rgba(60, 59, 56, .05); --mart-far: .6; /* token-exempt: card art palette */
