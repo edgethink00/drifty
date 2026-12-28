@@ -1,0 +1,285 @@
+/* My time: the week a person checks and sends, and who has sent it. */
+.team-week {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.team-week__card {
+  display: grid;
+  gap: 0.9rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.team-week__head,
+.team-week__people-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+}
+
+.team-week__copy {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.team-week h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--type-setting-label-size);
+  font-weight: 600;
+}
+
+.team-week p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--type-setting-desc-size);
+  line-height: 1.45;
+}
+
+.team-week__scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.team-week__table {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.team-week__table th,
+.team-week__table td {
+  padding: 0.3rem 0.25rem;
+  border-top: 1px solid var(--line);
+  font-weight: 500;
+  text-align: right;
+}
+
+.team-week__table thead th {
+  border-top: 0;
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+/* Day names end where the hours under them end: the cell's padding, the field's and its border. */
+.team-week__table thead th:not(:first-child):not(:last-child),
+.team-week__table tfoot td:not(:last-child) {
+  padding-right: calc(0.7rem + 1px);
+}
+
+.team-week__table thead th.is-today {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.team-week__table th:first-child {
+  width: 32%;
+  padding-left: 0;
+  text-align: left;
+}
+
+.team-week__table th:last-child,
+.team-week__table td:last-child {
+  padding-right: 0;
+}
+
+.team-week__table tfoot th,
+.team-week__table tfoot td {
+  padding-block: 0.6rem;
+  font-weight: 600;
+}
+
+.team-week__table td.is-over {
+  color: var(--warn);
+}
+
+.team-week__sum {
+  font-weight: 600;
+}
+
+.team-week__project {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.team-week__project .pt-swatch,
+.team-week__project .chip {
+  flex: none;
+}
+
+.team-week__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-week__input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 0.45rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+}
+
+.team-week__input::placeholder {
+  color: var(--text-faint);
+}
+
+.team-week__input:hover:not(:disabled) {
+  border-color: var(--field-line);
+}
+
+.team-week__input:focus-visible {
+  border-color: var(--field-focus-border);
+  outline: none;
+  background: var(--field-bg);
+  box-shadow: var(--field-focus-shadow);
+}
+
+.team-week__input[aria-invalid] {
+  border-color: var(--warn);
+}
+
+.team-week__input:disabled {
+  color: var(--text-soft);
+}
+
+.team-week__private,
+.team-week__newer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+}
+
+.team-week__private strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.team-week__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.team-week__status {
+  margin-right: auto;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.team-week__status.is-error {
+  color: var(--warn);
+}
+
+.team-week__empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.team-week__people-head span,
+.team-week__people .is-waiting {
+  color: var(--text-soft);
+}
+
+.team-week__people-head span {
+  font-size: var(--text-sm);
+}
+
+.team-week__people {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.team-week__people li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.team-week__people li > span:last-child {
+  flex: none;
+}
+
+/* Who sees the time: two plain choices, as the Settings cards are. */
+.team-reach {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.team-reach__options {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.team-reach__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.team-reach__option.is-selected {
+  border-color: var(--line-strong);
+  background: var(--surface-strong);
+}
+
+.team-reach__option.is-disabled {
+  cursor: default;
+}
+
+.team-reach__option input {
+  flex: none;
+  margin: 0.2rem 0 0;
+  accent-color: var(--accent);
+}
+
+.team-reach__copy {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.team-reach__copy strong {
+  color: var(--text);
+  font-size: var(--type-setting-label-size);
+  font-weight: 600;
+}
+
+.team-reach__copy > span {
+  color: var(--text-soft);
+  font-size: var(--type-setting-desc-size);
+  line-height: 1.45;
+}

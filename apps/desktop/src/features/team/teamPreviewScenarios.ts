@@ -59,6 +59,8 @@ export type TeamPreviewScenario = {
   readonly managerReach?: TeamPreviewManagerReach;
   /** Candidate E: whether the organization admin lets this manager narrow sharing; they may by default. */
   readonly managerSharing?: TeamManagerSharing;
+  /** People confirm their time before it is sent; otherwise the team shares automatically. */
+  readonly confirmed?: boolean;
 };
 
 export const DEFAULT_TEAM_PREVIEW_SCENARIO: TeamPreviewScenario = {
@@ -444,6 +446,7 @@ export function parseTeamPreviewScenario(value: unknown): TeamPreviewScenario | 
     ...(managerAccess ? { managerAccess } : {}),
     ...(managerReach ? { managerReach } : {}),
     ...(managerSharing ? { managerSharing } : {}),
+    ...(record.confirmed === true ? { confirmed: true } : {}),
   };
 }
 

@@ -49,5 +49,6 @@ export async function previewTeamInvite(inviteKey: string, client?: TeamClient |
     policy: { projects: policy.projects, tasks: policy.tasks, focus: policy.focus, memberSummary: policy.memberSummary },
     schedule: schedule ? { days: schedule.days, start_minute: schedule.start_minute, end_minute: schedule.end_minute, timezone: schedule.timezone } as TeamInvitePreview["schedule"] : null,
     ...recipient,
+    ...(value.shareMode === "confirmed" ? { shareMode: "confirmed" as const } : {}),
   });
 }

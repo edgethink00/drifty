@@ -74,7 +74,11 @@ import { TeamGroupsSettings } from "./TeamGroupsSettings";
 import { TeamSubnavStrip } from "./TeamSubnav";
 import { TeamSharingNotice } from "./TeamSharingNotice";
 import { applyTeamGroupEdits } from "./teamGroupEdits";
+import { TeamConfirmedCreate } from "./TeamConfirmedCreate";
+import { TeamConfirmedReachForm, TeamConfirmedRules, TeamConfirmedSummary } from "./TeamConfirmedReach";
 import { TeamCreateWizard } from "./TeamCreateWizard";
+import { TeamWeekView } from "./TeamWeekView";
+import { liveTeamWeekSource, previewTeamWeekSource, type TeamWeekSource } from "./teamWeekSource";
 import { TeamPolicySummary } from "./TeamPolicySummary";
 import { TeamRoster, managerTeamsLabel } from "./TeamRoster";
 import { LockIcon, SHARE_FIELD_KEYS, TeamSharingPolicyEditor, TeamSharingWindowEditor, ToggleRow } from "./TeamSharingPolicyEditor";
@@ -178,6 +182,8 @@ function TeamBadgeIcon(): JSX.Element {
 type PendingTeamConfirm =
   | { readonly kind: "leave" }
   | { readonly kind: "delete" }
+  /** An earlier team starts receiving time only after each person confirms it. */
+  | { readonly kind: "confirmFirst" }
   | { readonly kind: "remove"; readonly memberKey: string; readonly name: string }
   /** Handing the team to one of its organization admins. */
   | { readonly kind: "transfer"; readonly memberKey: string }
@@ -222,10 +228,12 @@ export function TeamWorkspace({
   // The Dashboard tab (draft): its own state beside the routed Overview and Projects, like Settings.
   const [boardTab, setBoardTab] = useState(false);
   const [memberFromBoard, setMemberFromBoard] = useState(false);
+  // My time, where a team receives time only after each person confirms it.
+  const [weekTab, setWeekTab] = useState(false);
   // Leaving, removing someone and deleting the team ask first in a small dialog over settings.
   const [pendingConfirm, setPendingConfirm] = useState<PendingTeamConfirm | null>(null);
   /** Leaving Settings with sharing or hours edits waiting: where the page was going, held until they are saved or dropped. */
-  const [pendingLeave, setPendingLeave] = useState<TeamProjectsSubView | "self" | "board" | null>(null);
+  const [pendingLeave, setPendingLeave] = useState<TeamProjectsSubView | "self" | "board" | "week" | null>(null);
   const [leaveSaving, setLeaveSaving] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmFailed, setConfirmFailed] = useState(false);
@@ -329,6 +337,7 @@ export function TeamWorkspace({
   const preview = useTeamPreviewData({ fixture: previewFixture, period, windowOffset, startOfDayMinutes });
   const projects = qaMock ? preview.projects : realProjects;
   const groupPolicies = teamPolicy ? selectedTeam?.group_sharing_policies ?? null : null;
+  const confirmsFirst = selectedTeam?.share_mode === "confirmed";
   const trackingPolicy = selectedTeam?.tracking_policy ?? "free";
   const viewerRole = selectedTeam?.membership_role ?? "member";
   const viewerAssignment = controller.viewerAssignment ?? null;
@@ -627,6 +636,8 @@ export function TeamWorkspace({
           ? await (controller.handleTransferOwnership?.({ organization_id, member_key: target.memberKey }) ?? Promise.resolve(false))
           : target.kind === "deleteGroup"
             ? await (controller.handleDeleteGroup?.({ group_id: target.groupId, move_to: target.moveTo === NO_GROUP ? null : target.moveTo }) ?? Promise.resolve(false))
+            : target.kind === "confirmFirst"
+              ? await (controller.handleSetConfirmedSharing?.({ organization_id, reach: teamPolicy?.projects === "team" ? "team" : "member_daily", memberSummary: teamPolicy?.memberSummary ?? true }) ?? Promise.resolve(false))
             : target.kind === "deleteFormer"
               ? await (controller.handleDeleteFormerRecords?.({ organization_id, member_key: target.memberKey }) ?? Promise.resolve(false))
             // The server compares the same way: case and surrounding spaces do not matter.
@@ -813,7 +824,8 @@ export function TeamWorkspace({
   const settingsPageOpen = settingsOpen && selectedTeam !== null;
   // Candidate D: the member's own records first, where their team shares anything per person; the
   // Overview keeps the team's totals and goes when the team keeps them from members.
-  const selfTabShown = isPopulated && selfPageShown && selfView === "tab" && selfPersonal;
+  // A confirm-first team has My time instead of the read-only page of one's own records.
+  const selfTabShown = isPopulated && !confirmsFirst && selfPageShown && selfView === "tab" && selfPersonal;
   const selfTabOpen = selfTabShown && (selfTab || (teamSummaryHidden && subView === "dashboards"));
   // E: a member whose team keeps its summary has nothing on the Overview, so the team page opens on Projects.
   // F: with the summary kept from members and nothing shared per person, the Overview would hold nothing at all.
@@ -842,9 +854,28 @@ export function TeamWorkspace({
     summarySeat: viewerAssignment?.access === "summary",
     hasTeams: overviewModel.groupCards.length > 0,
   } : null;
-  const viewTabs: readonly { readonly id: TeamProjectsSubView | "settings" | "self" | "board"; readonly label: string }[] = [
+  const weekShown = isPopulated && confirmsFirst && selectedTeam !== null;
+  // A member whose team keeps its totals opens on their own week; everyone else picks the tab.
+  const weekOpen = weekShown && !settingsPageOpen && !boardOpen && (weekTab || (viewerRole === "member" && teamSummaryHidden && subView === "dashboards"));
+  const weekAccountKey = user?.id ?? null;
+  const weekSource = useMemo<TeamWeekSource | null>(() => {
+    if (!selectedTeam || !confirmsFirst) return null;
+    const seesPeople = viewerRole !== "member" && viewerAssignment?.access !== "summary" && teamPolicy !== null && shareLevelRank(teamPolicy.projects) >= 2;
+    if (qaMock) return previewTeamWeekSource({ organizationId: selectedTeam.organization_id, dataset: preview.dataset, today: clock.today, seesPeople });
+    if (!weekAccountKey) return null;
+    return liveTeamWeekSource({
+      accountKey: weekAccountKey,
+      organizationId: selectedTeam.organization_id,
+      displayName: selectedTeam.member_display_name.trim() || "Drifty member",
+      sharedFrom: selectedTeam.shared_from ?? null,
+      startOfDayMinutes,
+      seesPeople,
+    });
+  }, [clock.today, confirmsFirst, preview.dataset, qaMock, selectedTeam, startOfDayMinutes, teamPolicy, viewerAssignment?.access, viewerRole, weekAccountKey]);
+  const viewTabs: readonly { readonly id: TeamProjectsSubView | "settings" | "self" | "board" | "week"; readonly label: string }[] = [
     ...(selfTabShown ? [{ id: "self" as const, label: t("team.tab.self") }] : []),
-    ...(overviewDropped ? [] : [{ id: "dashboards" as const, label: t("team.tab.overview") }]),
+    ...(weekShown ? [{ id: "week" as const, label: t("team.confirmed.tab") }] : []),
+    ...(overviewDropped || (weekShown && viewerRole === "member" && teamSummaryHidden) ? [] : [{ id: "dashboards" as const, label: t("team.tab.overview") }]),
     ...(boardShown ? [{ id: "board" as const, label: t("team.tab.board") }] : []),
     { id: "projects", label: t("team.tab.projects") },
     ...(selectedTeam ? [{ id: "settings" as const, label: t("team.tab.settings") }] : []),
@@ -852,8 +883,8 @@ export function TeamWorkspace({
   useEffect(() => {
     if (overviewDropped && !selfTabShown && subView === "dashboards") onSubViewChange("projects");
   }, [onSubViewChange, overviewDropped, selfTabShown, subView]);
-  const activeViewTab: TeamProjectsSubView | "settings" | "self" | "board" = settingsPageOpen ? "settings" : selfTabOpen ? "self" : boardOpen ? "board" : subView;
-  const handleViewTabChange = (next: TeamProjectsSubView | "settings" | "self" | "board") => {
+  const activeViewTab: TeamProjectsSubView | "settings" | "self" | "board" | "week" = settingsPageOpen ? "settings" : weekOpen ? "week" : selfTabOpen ? "self" : boardOpen ? "board" : subView;
+  const handleViewTabChange = (next: TeamProjectsSubView | "settings" | "self" | "board" | "week") => {
     // Edits that would otherwise wait unseen in Settings are saved or dropped first (2026-10-25), as the category editor asks.
     if (next !== "settings" && settingsPageOpen && settingsDirty && pendingLeave === null) {
       setPendingLeave(next);
@@ -861,12 +892,19 @@ export function TeamWorkspace({
     }
     goToView(next);
   };
-  const goToView = (next: TeamProjectsSubView | "settings" | "self" | "board") => {
+  const goToView = (next: TeamProjectsSubView | "settings" | "self" | "board" | "week") => {
     if (next !== "board") {
       setMemberFromBoard(false);
     }
     if (next === "settings") {
       setSettingsOpen(true);
+      return;
+    }
+    setWeekTab(next === "week");
+    if (next === "week") {
+      setSettingsOpen(false);
+      setSelectedMemberKey(null);
+      setBoardTab(false);
       return;
     }
     if (next === "board") {
@@ -1286,7 +1324,7 @@ export function TeamWorkspace({
             panelId="team-workspace-panel"
           />
           {/* Settings reads no period; the controls keep their height there, so the tabs stay put. */}
-          {settingsPageOpen ? rangeControlsFor(true) : rangeControls}
+          {settingsPageOpen || weekOpen ? rangeControlsFor(true) : rangeControls}
         </div>
       ) : null}
 
@@ -1413,7 +1451,18 @@ export function TeamWorkspace({
 
     return (
       <>
-        {boardOpen && overviewModel && boardAccess && selectedTeam ? (
+        {weekOpen && weekSource ? (
+          <TeamWeekView
+            source={weekSource}
+            projects={projects.projects}
+            projectsLoading={!projects.hasLoaded && projects.loading}
+            today={clock.today}
+            onAddProject={() => {
+              setProjectCreateSignal((count) => count + 1);
+              goToView("projects");
+            }}
+          />
+        ) : boardOpen && overviewModel && boardAccess && selectedTeam ? (
           <TeamBoardView
             organizationId={selectedTeam.organization_id}
             model={overviewModel}
@@ -1556,6 +1605,7 @@ export function TeamWorkspace({
             onCreate={onCreateProject}
             onUpdate={(input) => void projects.updateProject(input)}
             onArchive={(projectId, archived) => void projects.archiveProject(projectId, archived)}
+            onSetBillable={projects.setProjectBillable ? (projectId, billable) => void projects.setProjectBillable?.(projectId, billable) : undefined}
           />
         )}
 
@@ -2131,6 +2181,18 @@ export function TeamWorkspace({
         />
       );
     }
+    if (pendingConfirm.kind === "confirmFirst") {
+      return (
+        <TeamConfirmDialog
+          {...common}
+          tone="primary"
+          title={t("team.confirmed.settings.move")}
+          items={[t("team.confirmed.settings.moveHint")]}
+          confirmLabel={t("team.confirmed.settings.moveAction")}
+          busyLabel={t("team.confirmed.settings.moveAction")}
+        />
+      );
+    }
     if (pendingConfirm.kind === "remove") {
       return (
         <TeamConfirmDialog
@@ -2286,7 +2348,7 @@ export function TeamWorkspace({
   /** Whether members may keep a Your Day block from the team (2026-11-08); organization admins change it at once. */
   function renderBlockExclusionSetting() {
     const setAllowed = controller.handleSetMembersMayExclude;
-    if (!selectedTeam || !isTeamAdminViewer || !setAllowed || qaMock) return null;
+    if (!selectedTeam || !isTeamAdminViewer || !setAllowed || qaMock || confirmsFirst) return null;
     const organizationId = selectedTeam.organization_id;
     return (
       <div className="team-policy__members team-policy__toggles team-policy__exclusion">
@@ -2304,7 +2366,7 @@ export function TeamWorkspace({
 
   /** The viewer's own sharing with this team; only a team that stores its sharing shares automatically. */
   function renderMyShareStatus() {
-    if (qaMock || !selectedTeam || !teamPolicy) return null;
+    if (qaMock || !selectedTeam || !teamPolicy || confirmsFirst) return null;
     return (
       <TeamMyShareStatus
         accountKey={user?.id ?? null}
@@ -2479,7 +2541,44 @@ export function TeamWorkspace({
     );
   }
 
+  /** Who sees what people send, for a confirm-first team; a change applies at once. */
+  function renderConfirmedSharingTab() {
+    if (!selectedTeam || !teamPolicy) return null;
+    const organizationId = selectedTeam.organization_id;
+    const choice = { reach: teamPolicy.projects === "team" ? "team" as const : "member_daily" as const, memberSummary: teamPolicy.memberSummary };
+    const save = controller.handleSetConfirmedSharing;
+    return (
+      <div className="team-set-section">
+        <span className="label-mono">{t("team.confirmed.create.reach")}</span>
+        {isTeamAdminViewer && save ? (
+          <>
+            <TeamConfirmedReachForm value={choice} onChange={(next) => void save({ organization_id: organizationId, ...next })} disabled={teamActionLoading} idPrefix="team-settings" />
+            <TeamConfirmedRules />
+          </>
+        ) : <TeamConfirmedSummary {...choice} />}
+        {displayTeamActionError ? <p className="team-message team-message--error" role="alert">{displayTeamActionError}</p> : null}
+      </div>
+    );
+  }
+
+  /** Moving an earlier team to confirming first, offered to its admins. */
+  function renderConfirmedMove() {
+    if (!teamPolicy || confirmsFirst || !isTeamAdminViewer || !controller.handleSetConfirmedSharing) return null;
+    return (
+      <div className="team-policy__members team-policy__toggles team-policy__exclusion">
+        <div className="team-policy__toggle-row">
+          <div className="team-policy__members-copy">
+            <span className="team-set-permission__title">{t("team.confirmed.settings.move")}</span>
+            <p className="team-modal__hint">{t("team.confirmed.settings.moveHint")}</p>
+          </div>
+          <button type="button" className="app-btn app-btn--secondary app-btn--compact" disabled={teamActionLoading} onClick={() => askToConfirm({ kind: "confirmFirst" })}>{t("team.confirmed.settings.moveAction")}</button>
+        </div>
+      </div>
+    );
+  }
+
   function renderPolicySharingTab() {
+    if (confirmsFirst) return renderConfirmedSharingTab();
     const edit = policyEdit();
     if (!edit || !teamPolicy) return null;
     if (!isTeamAdminViewer) {
@@ -2776,6 +2875,8 @@ export function TeamWorkspace({
     const names = {
       projectName: (projectId: string | null) => (projectId === null ? t("team.focus.unassigned") : projectList.find((project) => project.id === projectId)?.name ?? t("team.focus.unassigned")),
       focusLabel: t("team.export.focusRow"),
+      // Only a server that keeps which projects are billed adds the column.
+      ...(projectList.some((project) => project.billable !== undefined) ? { isBillable: (projectId: string | null) => projectList.some((project) => project.id === projectId && project.billable === true) } : {}),
     };
     const people = teamBoardWidgetLock("peopleProjectTable", access) === null;
     const cut = {
@@ -2806,7 +2907,8 @@ export function TeamWorkspace({
       ? [
           { id: "general", label: t("team.settings.tab.general") },
           { id: "sharing", label: t("team.settings.tab.sharing") },
-          { id: "hours", label: t("team.settings.tab.hours") },
+          // Hours decide what is shared automatically; a confirm-first team has none.
+          ...(confirmsFirst ? [] : [{ id: "hours" as const, label: t("team.settings.tab.hours") }]),
           // An organization of teams keeps its teams beside its people, as Rize and RescueTime do.
           ...(allGroups.length > 0 || (!qaMock && controller.handleCreateGroup) ? [{ id: "teams" as const, label: t("team.settings.tab.teams") }] : []),
           { id: "members", label: t("team.settings.tab.members") },
@@ -2862,6 +2964,7 @@ export function TeamWorkspace({
         {tab === "general" ? renderGeneralTab() : null}
         {tab === "sharing" ? renderPolicySharingTab() : null}
         {tab === "sharing" ? renderBlockExclusionSetting() : null}
+        {tab === "sharing" ? renderConfirmedMove() : null}
         {tab === "hours" ? renderPolicyHoursTab() : null}
         {tab === "teams" ? renderTeamsTab() : null}
         {tab === "members" ? renderPolicyMembersTab() : null}
@@ -2902,7 +3005,9 @@ export function TeamWorkspace({
               : t("team.join.otherAccountUnknown", { invited: otherAccount })}
           </p>
         ) : null}
-        <TeamPolicySummary policy={invite.policy} window={invite.schedule} tracking={invite.trackingPolicy} showZone detailed />
+        {(qaMock ? confirmsFirst : invitePreview.preview?.shareMode === "confirmed")
+          ? <TeamConfirmedSummary reach={invite.policy.projects === "team" ? "team" : "member_daily"} memberSummary={invite.policy.memberSummary} />
+          : <TeamPolicySummary policy={invite.policy} window={invite.schedule} tracking={invite.trackingPolicy} showZone detailed />}
       </div>
     );
   }
@@ -2976,7 +3081,23 @@ export function TeamWorkspace({
                 <span>{t("team.add.joinTab")}</span>
               </button>
             </div>
-            {wizard ? (
+            {wizard && controller.handleCreateConfirmedTeam ? (
+              <TeamConfirmedCreate
+                key={wizardKey}
+                name={teamName}
+                onNameChange={setTeamName}
+                busy={teamActionLoading}
+                error={displayTeamActionError}
+                onCancel={() => setAddOpen(false)}
+                escapeHint={<KeyHint shortcut="escape" />}
+                onCreate={(input) => controller.handleCreateConfirmedTeam?.(input) ?? Promise.resolve(false)}
+                onCreated={() => setInviteAfterCreate(true)}
+                onDone={() => {
+                  setAddOpen(false);
+                  setTeamName("");
+                }}
+              />
+            ) : wizard ? (
               <TeamCreateWizard
                 key={wizardKey}
                 name={teamName}

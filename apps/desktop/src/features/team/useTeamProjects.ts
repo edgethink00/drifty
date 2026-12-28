@@ -8,6 +8,7 @@ import { notifyTeamProjectMirrorChanged, subscribeTeamTimeShared } from "../../l
 import { readCategoryProductivityPreferences, readDeletedCategoryCutoffs } from "../settings/categoryCustomizationStore";
 import { getTeamFocusWindow } from "./teamAggregate";
 import { teamActivitySince } from "./teamActivitySince";
+import { fetchBillableTeamProjects, setTeamProjectBillable } from "./teamConfirmedTime";
 import { teamFocusDayTotals, type TeamFocusClassification } from "./teamFocusPublish";
 import { aggregateTeamProjectDayTotals } from "./teamProjectTime";
 import { sharedFocusNote, sharedProjectTimeNote } from "./teamPublishNote";
@@ -81,6 +82,8 @@ export type UseTeamProjectsResult = {
   readonly createProject: (fields: CreateTeamProjectFields) => Promise<boolean>;
   readonly updateProject: (input: UpdateTeamProjectInput) => Promise<boolean>;
   readonly archiveProject: (projectId: string, archived: boolean) => Promise<boolean>;
+  /** Marks whether a project's time is billed to a client. */
+  readonly setProjectBillable?: (projectId: string, billable: boolean) => Promise<boolean>;
   readonly publishMyTime: () => Promise<void>;
   readonly stopSharing: () => Promise<void>;
 };
@@ -179,7 +182,7 @@ export function useTeamProjects(input: UseTeamProjectsInput): UseTeamProjectsRes
     setLoading(true);
     setError(null);
     try {
-      const [projectsResult, mixResult, membersResult, totalsResult, workResult] = await Promise.all([
+      const [projectsResult, mixResult, membersResult, totalsResult, workResult, billableResult] = await Promise.all([
         fetchTeamProjects({ organization_id: organizationId }),
         fetchTeamProjectMix({ organization_id: organizationId, start_date: window.start_date, end_date: window.end_date }),
         fetchTeamProjectMemberBreakdown({ organization_id: organizationId, start_date: window.start_date, end_date: window.end_date }),
@@ -187,6 +190,8 @@ export function useTeamProjects(input: UseTeamProjectsInput): UseTeamProjectsRes
         readsTotals ? fetchTeamTotals({ organization_id: organizationId, start_date: window.start_date, end_date: window.end_date }) : null,
         // Names and times of day; a server without them yet leaves the page as it was.
         readsWork ? fetchTeamWorkBlocks({ organization_id: organizationId, start_date: window.start_date, end_date: window.end_date }).catch(() => null) : null,
+        // Which projects are billed; a server that does not keep it leaves projects without the mark.
+        readsTotals ? fetchBillableTeamProjects({ organization_id: organizationId }).catch(() => null) : null,
       ]);
       if (!isCurrentScope() || requestRef.current !== requestId) return;
 
@@ -194,7 +199,8 @@ export function useTeamProjects(input: UseTeamProjectsInput): UseTeamProjectsRes
         setError(projectsResult.error ?? "Unable to load team projects.");
         return;
       }
-      const loadedProjects = [...(projectsResult.data ?? [])];
+      const billable = billableResult?.success ? new Set(billableResult.data) : null;
+      const loadedProjects = (projectsResult.data ?? []).map((project) => (billable ? { ...project, billable: billable.has(project.id) } : project));
       setProjects(loadedProjects);
       // A partial read failure must not erase this scope's last known totals.
       // A changed scope has already reset/masked its previous owner's data.
@@ -286,6 +292,24 @@ export function useTeamProjects(input: UseTeamProjectsInput): UseTeamProjectsRes
       if (!isCurrentScope()) return false;
       if (!result.success) {
         setActionError(result.error ?? "Unable to archive the project.");
+        return false;
+      }
+      await refresh();
+      return true;
+    } finally {
+      if (isCurrentScope()) setActionLoading(false);
+    }
+  }, [isCurrentScope, refresh]);
+
+  const setProjectBillable = useCallback(async (projectId: string, billable: boolean): Promise<boolean> => {
+    if (!isCurrentScope()) return false;
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      const result = await setTeamProjectBillable({ project_id: projectId, billable });
+      if (!isCurrentScope()) return false;
+      if (!result.success) {
+        setActionError(result.error ?? "Unable to update the project.");
         return false;
       }
       await refresh();
@@ -408,6 +432,7 @@ export function useTeamProjects(input: UseTeamProjectsInput): UseTeamProjectsRes
     createProject,
     updateProject,
     archiveProject,
+    setProjectBillable,
     publishMyTime,
     stopSharing,
   };

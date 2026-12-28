@@ -6,6 +6,7 @@ import { trackerClient } from "../../lib/api/trackerClient";
 import { notifyTeamProjectMirrorChanged, notifyTeamTimeShared } from "../../lib/teamProjectMirrorEvents";
 import { shareOwnTeamTime, type TeamAutoShareResult } from "./teamAutoShare";
 import type { TeamFocusClassification } from "./teamFocusPublish";
+import { fetchTeamTimeSharing } from "./teamConfirmedTime";
 import { fetchTeamBlockExclusion } from "./teamGroupsService";
 import { fetchOwnTeams, fetchTeamProjects } from "./teamService";
 import { fetchTeamServerPolicy } from "./teamSharingService";
@@ -57,6 +58,10 @@ export async function shareToTeamsOnce(input: {
     // A team without stored sharing keeps its Share button and is never sent anything automatically.
     if (!stored.success || !stored.data?.policy) continue;
     await mirrorTeamProjects(team.organization_id).catch(() => undefined);
+    if (input.isCurrent && !input.isCurrent()) break;
+    // A team whose people confirm first is never sent anything from here; when that cannot be read, nothing goes either.
+    const sharing = await fetchTeamTimeSharing({ organization_id: team.organization_id }).catch(() => null);
+    if (!sharing?.success || sharing.data.share_mode === "confirmed") continue;
     if (input.isCurrent && !input.isCurrent()) break;
     // A team whose admin turned off keeping blocks receives them; a failed read keeps them home.
     const exclusion = await fetchTeamBlockExclusion({ organization_id: team.organization_id }).catch(() => null);

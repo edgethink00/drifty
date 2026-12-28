@@ -2,6 +2,7 @@ import { CLI_JA } from "../cliTranslations";
 import { SCREEN_CONTEXT_JA } from "../screenContextTranslations";
 import { TEAM_POLICY_JA } from "../teamPolicyTranslations";
 import { TEAM_EMAIL_INVITE_JA } from "../teamEmailInviteTranslations";
+import { TEAM_CONFIRMED_JA } from "../teamConfirmedTranslations";
 import { PET_SKIN_JA } from "../petSkinTranslations";
 import { PET_NAME_JA } from "../petNameTranslations";
 import { FEEDBACK_REQUESTS_JA } from "../feedbackRequestTranslations";
@@ -49,6 +50,7 @@ export const JAPANESE_TRANSLATIONS = {
   ...SCREEN_CONTEXT_JA,
   ...TEAM_POLICY_JA,
   ...TEAM_EMAIL_INVITE_JA,
+  ...TEAM_CONFIRMED_JA,
   ...FEEDBACK_REQUESTS_JA,
   ...FOCUS_SESSION_JA,
   ...FRIENDS_JA,

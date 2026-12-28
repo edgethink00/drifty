@@ -2,6 +2,7 @@ import { CLI_ES } from "./cliTranslations";
 import { SCREEN_CONTEXT_ES } from "./screenContextTranslations";
 import { TEAM_POLICY_ES } from "./teamPolicyTranslations";
 import { TEAM_EMAIL_INVITE_ES } from "./teamEmailInviteTranslations";
+import { TEAM_CONFIRMED_ES } from "./teamConfirmedTranslations";
 import { PET_SKIN_ES } from "./petSkinTranslations";
 import { PET_NAME_ES } from "./petNameTranslations";
 import { FEEDBACK_REQUESTS_ES } from "./feedbackRequestTranslations";
@@ -38,6 +39,7 @@ export const SPANISH_TRANSLATIONS = {
   ...SCREEN_CONTEXT_ES,
   ...TEAM_POLICY_ES,
   ...TEAM_EMAIL_INVITE_ES,
+  ...TEAM_CONFIRMED_ES,
   ...FEEDBACK_REQUESTS_ES,
   ...FOCUS_SESSION_ES,
   ...FRIENDS_ES,
