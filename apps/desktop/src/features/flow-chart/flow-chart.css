@@ -607,9 +607,9 @@ button.flow-cell:focus-visible {
 }
 
 /* After the 660px stack, the actions row is still tight on a ~500px chart
-   (1024px window with the Breakdown rail open). Compact chips, dots, and
+   (1080px window with the Breakdown rail open). Compact chips, dots, and
    segment padding keep that row on one line; narrower charts wrap as before. */
-@container (max-width: 640px) {
+@container (max-width: 700px) {
   .flow-chart-head__actions {
     gap: var(--space-1) var(--space-2);
   }
@@ -662,7 +662,7 @@ button.flow-cell:focus-visible {
    660px stacking breakpoint above. In that in-between band the chip keeps its
    gray dot — which is the part that maps to the cells — and drops the word;
    the accessible name and hover copy still carry the meaning. */
-@container (max-width: 820px) {
+@container (max-width: 850px) {
   .flow-chart-legend__group--unclassified .flow-chart-legend__label {
     /* Collapsed to zero width rather than removed from flow: the text still
        sets the line box, so the folded chip keeps the same height as the

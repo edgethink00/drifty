@@ -18,6 +18,12 @@ export const END_OF_DAY_REVIEW_NOTIFICATIONS_ENABLED = END_OF_DAY_REVIEW_AUTOMAT
 // setting in petModeDriftHunt.ts.
 export const PET_MODE_DRIFT_REACTION_ENABLED = true;
 
+/**
+ * The daily briefing's drifty Cloud route. Closed until the brief-cloud Edge Function is deployed:
+ * without it, the briefing is offered only to people with a signed-in Codex or Claude Code.
+ */
+export const MORNING_BRIEF_CLOUD_ENABLED = false;
+
 const RAW_DEV_SKIP_ONBOARDING = typeof __DRIFTY_DEV_SKIP_ONBOARDING__ === "boolean" ? __DRIFTY_DEV_SKIP_ONBOARDING__ : false;
 const RAW_DEV_SKIP_ONBOARDING_AUTH = typeof __DRIFTY_DEV_SKIP_ONBOARDING_AUTH__ === "boolean" ? __DRIFTY_DEV_SKIP_ONBOARDING_AUTH__ : false;
 const RAW_DEV_FORCE_ONBOARDING = typeof __DRIFTY_DEV_FORCE_ONBOARDING__ === "boolean" ? __DRIFTY_DEV_FORCE_ONBOARDING__ : false;

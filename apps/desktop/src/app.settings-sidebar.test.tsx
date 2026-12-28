@@ -381,39 +381,41 @@ describe("App settings sidebar", () => {
     expect(within(restoredRange).getByRole("button", { name: /^Week$/i }).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("keeps the macOS top bar by default even with the corner AI beta enabled", async () => {
-    window.localStorage.setItem("drifty.dev.mode", "1");
-    window.localStorage.setItem("drifty.dev.aiNoticeBeta", "1");
+  it("opens the macOS window without a top bar, also where the old beta flag was saved as off", async () => {
+    window.localStorage.setItem("drifty.dev.mode", "0");
+    window.localStorage.setItem("drifty.dev.sidebarOnlyLayoutBeta", "0");
 
     const { container } = render(<App />);
 
-    expect(await screen.findByRole("button", { name: "Toggle theme" })).toBeTruthy();
-    expect(container.querySelector(".window-chrome-actions")).toBeTruthy();
-    expect(container.querySelector(".app-shell--sidebar-only")).toBeNull();
+    await waitFor(() => expect(container.querySelector(".app-shell--sidebar-only .sidebar-status")).toBeTruthy());
+    expect(container.querySelector(".window-chrome-actions")).toBeNull();
+    // The default is not saved as a choice.
+    expect(window.localStorage.getItem("drifty.macTopBar.v1")).toBeNull();
   });
 
-  it("restores the sidebar-only layout from its own flag and clears it when Dev mode is off", async () => {
-    const layoutKey = "drifty.dev.sidebarOnlyLayoutBeta";
-    window.localStorage.setItem("drifty.dev.mode", "1");
-    window.localStorage.setItem(layoutKey, "1");
-
-    const first = render(<App />);
-    await waitFor(() => expect(first.container.querySelector(".sidebar-status")).toBeTruthy());
-    expect(first.container.querySelector(".window-chrome-actions")).toBeNull();
-    expect(window.localStorage.getItem("drifty.dev.aiNoticeBeta")).toBe("0");
-    first.unmount();
-
+  it("brings the macOS top bar back from its own setting, with Dev mode off too", async () => {
     window.localStorage.setItem("drifty.dev.mode", "0");
-    const second = render(<App />);
-    await waitFor(() => expect(second.container.querySelector(".window-chrome-actions")).toBeTruthy());
-    expect(second.container.querySelector(".sidebar-status")).toBeNull();
-    expect(window.localStorage.getItem(layoutKey)).toBe("0");
+    window.localStorage.setItem("drifty.macTopBar.v1", "1");
+
+    const { container } = render(<App />);
+
+    await waitFor(() => expect(container.querySelector(".window-chrome-actions")).toBeTruthy());
+    expect(container.querySelector(".app-shell--sidebar-only")).toBeNull();
+    expect(container.querySelector(".sidebar-status")).toBeNull();
+    expect(window.localStorage.getItem("drifty.macTopBar.v1")).toBe("1");
+  });
+
+  it("keeps the window status at the foot of the Settings sidebar", async () => {
+    const { container } = render(<App />);
+    await waitFor(() => expect(container.querySelector(".app-shell--sidebar-only")).toBeTruthy());
+
+    fireEvent.click(await screen.findByRole("button", { name: /^alex$/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^settings$/i }));
+    await waitFor(() => expect(container.querySelector(".sidebar--settings")).toBeTruthy());
+    expect(container.querySelector(".sidebar--settings > .sidebar-status:last-child")).toBeTruthy();
   });
 
   it("leaves back and forward to ⌘[ and ⌘] in the sidebar-only layout", async () => {
-    window.localStorage.setItem("drifty.dev.mode", "1");
-    window.localStorage.setItem("drifty.dev.sidebarOnlyLayoutBeta", "1");
-
     const { container } = render(<App />);
     await waitFor(() => expect(container.querySelector(".app-shell--sidebar-only")).toBeTruthy());
     // The row beside the traffic lights keeps only the sidebar toggle (and an update when one is ready).
@@ -430,7 +432,8 @@ describe("App settings sidebar", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /^History$/ }).getAttribute("aria-current")).toBe("page"));
   });
 
-  it("keeps back and forward beside the traffic lights in the default macOS layout", async () => {
+  it("keeps back and forward beside the traffic lights with the macOS top bar on", async () => {
+    window.localStorage.setItem("drifty.macTopBar.v1", "1");
     const { container } = render(<App />);
 
     expect(await screen.findByRole("button", { name: "Go back" })).toBeTruthy();
@@ -438,11 +441,8 @@ describe("App settings sidebar", () => {
     expect(container.querySelectorAll(".window-nav-controls .window-nav-button")).toHaveLength(2);
   });
 
-  it("keeps the Windows title bar even with a saved macOS layout flag", async () => {
+  it("keeps the Windows title bar", async () => {
     accessibilityClient.detectHostPlatform.mockReturnValue("windows");
-    window.localStorage.setItem("drifty.dev.mode", "1");
-    window.localStorage.setItem("drifty.dev.sidebarOnlyLayoutBeta", "1");
-
     const { container } = render(<App />);
 
     expect(await screen.findByRole("banner", { name: "Window titlebar" })).toBeTruthy();

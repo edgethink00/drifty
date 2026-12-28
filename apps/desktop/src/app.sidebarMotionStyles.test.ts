@@ -475,10 +475,10 @@ describe("sidebar motion styles", () => {
     const styles = readStyles();
     const root = cssBlock(styles, ":root:has(.app-shell--sidebar-only)");
 
-    expect(root).toContain("--window-control-center-y: 17px;");
+    expect(root).toContain("--window-control-center-y: calc(17px / var(--ui-zoom, 1));");
     expect(root).toContain("--window-control-size: 24px;");
     expect(root).toContain("--sidebar-collapsed-width: 5rem;");
-    expect(root).toContain("--window-title-update-left: 80px;");
+    expect(root).toContain("--window-title-update-left: calc(80px / var(--ui-zoom, 1));");
     expect(root).toContain("--window-sidebar-toggle-expanded-left: calc(var(--sidebar-expanded-width) - 6px - var(--window-control-size));");
     expect(cssBlock(styles, ".app-shell--sidebar-only:not(.app-shell--sidebar-collapsed) .window-sidebar-toggle--chrome"))
       .toContain("--window-sidebar-toggle-shift: calc(var(--window-sidebar-toggle-expanded-left) - var(--window-rail-toggle-x));");
@@ -494,21 +494,6 @@ describe("sidebar motion styles", () => {
     expect(cssBlock(styles, ".app-shell--sidebar-collapsed .window-title-update"))
       .toContain("left: calc(var(--window-rail-toggle-x) - var(--window-rail-pair-gap) - var(--window-control-size));");
     expect(cssBlock(styles, ".window-title-update[data-icon-only] .topbar-update-button__label")).toContain("visibility: hidden;");
-  });
-
-  it("shows the sidebar AI connection as a tinted row that folds into a rail chip", () => {
-    const styles = readStyles();
-    const rowBlock = cssBlock(styles, ".sidebar-status .ai-connection-status");
-    const chipBlock = cssBlock(styles, ".sidebar--collapsed .sidebar-status .ai-connection-status");
-
-    expect(rowBlock).toContain("min-height: var(--nav-item-height);");
-    expect(rowBlock).toContain("background: color-mix(in srgb, var(--ai-connection-dot) 9%, transparent);");
-    expect(rowBlock).toContain("animation: sidebar-status-in 220ms ease-out both;");
-    expect(cssBlock(styles, ".sidebar-status .ai-connection-status::after")).toContain("mask: var(--sidebar-status-chevron)");
-    expect(cssBlock(styles, ".sidebar-status .ai-connection-status__provider")).toContain("display: none;");
-    expect(chipBlock).toContain("width: var(--sidebar-collapsed-chip-size);");
-    expect(chipBlock).toContain("border-radius: var(--sidebar-collapsed-chip-radius);");
-    expect(styles).not.toContain(".sidebar-status .window-theme-toggle");
   });
 
   it("lays the focus timer out as a rail row when the sidebar is collapsed", () => {

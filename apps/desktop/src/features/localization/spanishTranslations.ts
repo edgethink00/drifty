@@ -11,6 +11,7 @@ import { PERSONAL_API_ES } from "./personalApiTranslations";
 import { DATE_NAVIGATOR_ES } from "./dateNavigatorTranslations";
 import { AGENTS_VIEW_ES } from "./agentsViewTranslations";
 import { CUSTOM_ENDPOINT_ES } from "./customEndpointTranslations";
+import { MORNING_BRIEF_ES } from "./morningBriefTranslations";
 import type { TranslationKey } from "./translations";
 import { SPANISH_PART_1 } from "./spanishPart1";
 import { SPANISH_PART_2 } from "./spanishPart2";
@@ -43,6 +44,7 @@ export const SPANISH_TRANSLATIONS = {
   ...DATE_NAVIGATOR_ES,
   ...AGENTS_VIEW_ES,
   ...CUSTOM_ENDPOINT_ES,
+  ...MORNING_BRIEF_ES,
   ...SPANISH_PART_1,
   ...SPANISH_PART_2,
   ...SPANISH_PART_3,

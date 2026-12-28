@@ -16,7 +16,7 @@
         "title": "drifty",
         "width": 1209,
         "height": 800,
-        "minWidth": 960,
+        "minWidth": 1080,
         "minHeight": 680,
         "resizable": true,
         "decorations": true,
