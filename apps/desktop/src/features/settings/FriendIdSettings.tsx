@@ -145,7 +145,13 @@ function FriendIdField({ inputId, handle, onSave }: {
   const typed = draft.trim().replace(/^[@\uFF20]+/u, "").toLowerCase();
   const dirty = typed !== handle;
 
-  useEffect(() => setDraft(handle), [handle]);
+  // Follow a new saved ID while rendering: an effect could run after the first
+  // keystroke and put the old ID back over it.
+  const [shownHandle, setShownHandle] = useState(handle);
+  if (shownHandle !== handle) {
+    setShownHandle(handle);
+    setDraft(handle);
+  }
   useEffect(() => {
     if (!copied && !(message && !message.error)) return;
     const timer = window.setTimeout(() => { setCopied(false); setMessage((current) => (current?.error ? current : null)); }, 2000);
