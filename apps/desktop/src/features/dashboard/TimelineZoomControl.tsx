@@ -43,13 +43,16 @@ export function TimelineZoomControl({ percent, onChange }: TimelineZoomState) {
  * The Day and Week chart heads' controls: the colour switch (children), then the time zoom at the
  * right edge, so the zoom stays put when the switch gains or loses its Project option.
  */
-export function ChartHeadControls({ children, timeZoom }: {
+export function ChartHeadControls({ children, extra, timeZoom }: {
   readonly children: ReactNode;
+  /** A view's own control, between the colour switch and the zoom. */
+  readonly extra?: ReactNode;
   readonly timeZoom?: TimelineZoomState | null;
 }) {
   return (
     <div className="flow-chart-head__controls">
       {children}
+      {extra}
       {timeZoom ? <TimelineZoomControl percent={timeZoom.percent} onChange={timeZoom.onChange} /> : null}
     </div>
   );

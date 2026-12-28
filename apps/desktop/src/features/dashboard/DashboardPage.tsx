@@ -1,7 +1,7 @@
 import { formatLocalizedDuration } from "../../lib/formatting";
 import { useProFunnelExposure } from "../../lib/analytics/useProFunnelExposure";
 import { classifiedDashboardSegmentIds } from "./hasClassifiedDashboardResult";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ModalPresence } from "../../components/ModalPresence";
 import type { ActivityCategory, ActivitySegment, AppIconMap, CategoryDuration, ClassificationOptions, DeviceTimelineFilter, FlowBlock, ProductivityDuration, ProductivityLabel, ProjectAssignmentRecord, ProjectWindowAssignmentRecord } from "@drifty/domain";
 import type { BillingInterval } from "../billing/billingService";
@@ -45,14 +45,16 @@ import type { GoogleCalendarWeekEvent } from "../calendar/googleCalendarWeek";
 import type { GoogleCalendarWeekStatus } from "../calendar/useGoogleCalendarWeek";
 import type { IndividualPricingQuote } from "../billing/individualPricing";
 import type { CategoryEditorTarget } from "../categories/categoryEditorModel";
-import { YourDayCardLane, YourDayLaneTitle, type YourDayLaneSource } from "./YourDayCardLane";
+import { YourDayCardLane, type YourDayLaneSource } from "./YourDayCardLane";
 import { logicalMinuteOfDay } from "@drifty/domain";
 import { YourDayUsageSummary } from "./YourDayUsageSummary";
 import { FocusSessionDayList } from "../focus-session/FocusSessionDayList";
 import type { FlowChartRowAside } from "../flow-chart/FlowChartGrid";
 import "./your-day-rows.css";
 import "./your-day-notes.css";
-import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
+import type { PhoneTimeDay } from "../phone-time/usePhoneTimeBlocks";
+import { fitDayColumns, shownDayColumns, placeDayColumns, useDayColumnsPreference, type DayColumnId, type DayColumnsPreference } from "./dayColumns";
+import { DEVICE_DAY_COLUMN, YourDayColumnEdges, YourDayColumnHeads, YourDayColumnsMenu, dayColumnVariables, type DayColumnsState } from "./YourDayColumns";
 import type { RecordingHealth, RecordingRecoveryAction } from "../ai-connection/recordingHealth";
 import { DashboardRecordingGuidance, isRecordingStopped, recordingNeedsGuidance } from "./DashboardRecordingGuidance";
 
@@ -147,7 +149,7 @@ type DashboardPageProps = {
   /** Hours down unless the person chose the previous layout in Settings (dashboardLayout.ts). */
   readonly yourDayRows?: boolean;
   /** Approximate iPhone time for the selected day, shown on the Day chart and its activity lane. */
-  readonly phoneTimeBlocks?: readonly PhoneTimeBlock[];
+  readonly phoneTime?: PhoneTimeDay;
 };
 
 export function DashboardPage({
@@ -223,7 +225,7 @@ export function DashboardPage({
   selectRevealedProjectRecord = false,
   onRevealSettled,
   yourDayRows = true,
-  phoneTimeBlocks,
+  phoneTime,
 }: DashboardPageProps) {
   const { effectiveLanguage, t } = useLocalization();
   // The hours-down layout brings its settled activity details unless a caller chooses others.
@@ -265,9 +267,33 @@ export function DashboardPage({
     initialDataLoading ? "page--loading-skeleton" : null,
   ].filter(Boolean).join(" ");
   const isDashboardReplayActive = dashboardReplay !== null;
+  // A day an iPhone or iPad sent time for gives it a column of its own beside the flow chart and the
+  // cards, which the person can move, resize and hide (dayColumns.ts). The hours-across layout draws
+  // iPhone time in the chart's empty cells instead.
+  const [dayColumnsPreference, setDayColumnsPreference] = useDayColumnsPreference();
+  const [dayColumnsRoom, setDayColumnsRoom] = useState(Number.POSITIVE_INFINITY);
+  const [movingColumn, setMovingColumn] = useState<DayColumnId | null>(null);
+  const deviceIds = isDashboardReplayActive ? undefined : phoneTime?.devices;
+  const dayColumns = useMemo<DayColumnsState>(() => {
+    const available: DayColumnId[] = ["flow", "activity", ...(deviceIds ?? []).map((device) => DEVICE_DAY_COLUMN[device])];
+    const shown = shownDayColumns(dayColumnsPreference, available);
+    const preference = fitDayColumns(dayColumnsPreference, shown, dayColumnsRoom);
+    // Moving or hiding a column in a small window leaves the widths chosen in a larger one.
+    const onChange = (next: DayColumnsPreference) => setDayColumnsPreference(next.weight === preference.weight ? { ...next, weight: dayColumnsPreference.weight } : next);
+    return { chosen: dayColumnsPreference, preference, available, shown, onChange };
+  }, [dayColumnsPreference, dayColumnsRoom, deviceIds, setDayColumnsPreference]);
+  // The page renders again for a new width only while a column is held at its least.
+  const onColumnsRoomChange = useCallback((rem: number) => {
+    setDayColumnsRoom(fitDayColumns(dayColumnsPreference, dayColumns.shown, rem) === dayColumnsPreference ? Number.POSITIVE_INFINITY : rem);
+  }, [dayColumnsPreference, dayColumns.shown]);
+  const flowColumnShown = dayColumns.shown.includes("flow");
+  const phoneBlocks = initialDataLoading || isDashboardReplayActive ? undefined : phoneTime?.blocks;
   const flowPhoneTime = useMemo(
-    () => (phoneTimeBlocks && phoneTimeBlocks.length > 0 && !isDashboardReplayActive ? { day: selectedDay, blocks: phoneTimeBlocks } : undefined),
-    [isDashboardReplayActive, phoneTimeBlocks, selectedDay],
+    () => {
+      const blocks = yourDayRows ? [] : (phoneBlocks ?? []).filter((block) => block.device === "iphone");
+      return blocks.length > 0 ? { day: selectedDay, blocks } : undefined;
+    },
+    [phoneBlocks, selectedDay, yourDayRows],
   );
   const hasMeasuredActivity = totalSeconds > 0 || hasTimelineData || isDashboardReplayActive;
   const logicalToday = logicalTodayIsoDate(startOfDayMinutes);
@@ -345,18 +371,21 @@ export function DashboardPage({
     projectLegend,
   };
   const yourDayRowAside: FlowChartRowAside | undefined = yourDayRows ? {
-    header: <YourDayLaneTitle />,
-    overlay: (phoneCellsByMinute, historySegmentId, legendHover) => (
+    band: <YourDayColumnHeads {...dayColumns} onMovingChange={setMovingColumn} onRoomChange={onColumnsRoomChange} />,
+    nowInRail: !flowColumnShown,
+    overlay: (historySegmentId, legendHover) => <>
       <YourDayCardLane
         {...yourDayLaneSource}
         appIcons={appIcons}
         highlightedGroup={yourDayHoveredGroup}
-        phoneCellsByMinute={phoneCellsByMinute}
+        deviceBlocks={phoneBlocks}
+        columns={dayColumns.shown}
         legendHover={legendHover}
         historySegmentId={historySegmentId}
         onOpenMinute={openYourDayMinute}
       />
-    ),
+      <YourDayColumnEdges {...dayColumns} moving={movingColumn} />
+    </>,
     // Earlier records do not change whether this computer is recording now.
     now: guidanceAtNow || todayRecordingStopped || databaseUnavailable ? {
       recording: todayRecordingStopped ? "off" : databaseUnavailable ? "unknown" : null,
@@ -487,7 +516,9 @@ export function DashboardPage({
         // A loading Day draws this same chart frame and Breakdown rail with
         // placeholders, so nothing moves when the day arrives.
         <div
-          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows" : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          className={`week-v2-grid week-v2-grid--calendar week-v2-grid--day${breakdownOpen ? " week-v2-grid--side-open" : ""}${yourDayRows ? " your-day-rows your-day-rows--columns" : ""}${yourDayRows && !flowColumnShown ? " your-day-rows--no-flow" : ""}${initialDataLoading ? " dashboard-loading-skeleton dashboard-loading-skeleton--today" : ""}`}
+          data-column-moving={yourDayRows ? movingColumn ?? undefined : undefined}
+          style={yourDayRows ? dayColumnVariables(placeDayColumns(dayColumns.preference, dayColumns.shown)) as CSSProperties : undefined}
           data-time-zoom-percent={yourDayRows ? yourDayZoomPercent : undefined}
           data-day={selectedDay}
           data-day-navigation={dayNavigationState}
@@ -541,6 +572,7 @@ export function DashboardPage({
                   revealSegmentId={revealSegmentId}
                   onRevealSettled={onRevealSettled}
                   timeZoom={yourDayRows ? dayZoom : undefined}
+                  headControl={yourDayRows ? <YourDayColumnsMenu {...dayColumns} /> : undefined}
                   orientation={yourDayRows ? "hoursDown" : "hoursAcross"}
                   rowAside={yourDayRowAside}
                   scrollScale={yourDayRows && yourDayZoomPercent > 100 ? {
@@ -562,7 +594,7 @@ export function DashboardPage({
                     nowMinute: todayLogicalMinute,
                   } : undefined}
                   onHoverGroupChange={yourDayRows ? setYourDayHoveredGroup : undefined}
-                  phoneTime={initialDataLoading ? undefined : flowPhoneTime}
+                  phoneTime={flowPhoneTime}
                 />
               </div>
             </div>
