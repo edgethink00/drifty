@@ -23,6 +23,9 @@ pub(crate) const FRAME_FILE_NAME: &str = "main-window-frame.json";
 const FRAME_FILE_VERSION: u32 = 1;
 /// A dimension outside this range is a corrupt or foreign value, not a window.
 const MAX_LOGICAL_EXTENT: f64 = 20_000.0;
+/// AppKit calls a window zoomed once its frame is within about 10 points of the
+/// visible screen on each axis. Slightly wider, so its edge cannot be missed.
+const ZOOM_TOLERANCE: f64 = 12.0;
 /// How long the window must stay still before a move or resize is written.
 #[cfg(target_os = "macos")]
 const SAVE_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(400);
@@ -81,18 +84,60 @@ pub(crate) fn parse_saved_frame(contents: &str) -> Option<SavedFrame> {
     valid.then_some(frame)
 }
 
-/// Where a remembered frame should open on the displays available now.
+/// How a remembered window should be put back on screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RestorePlan {
+    /// Outer origin and inner size to apply.
+    pub frame: Rect,
+    /// Whether to ask the system to zoom the window afterwards.
+    pub zoom: bool,
+}
+
+/// Decide the frame and whether to zoom it.
 ///
-/// `frame_extra` is the outer frame's extra size over the content (zero for
-/// Drifty's overlay title bar, but measured rather than assumed). Returns the
-/// outer origin and inner size to apply, or `None` when no display shows any
-/// part of the remembered frame.
-pub(crate) fn resolve_restored_frame(
+/// AppKit's `zoom:` is a toggle: on a window that already fills the display it
+/// goes *back* to the un-zoomed size. A remembered size that is as large as the
+/// display (1209 wide on a 1024-point screen) already fills it once it is
+/// shrunk to fit, so zooming would reopen the window wider than the screen.
+/// Such a window opens at exactly the display's work area instead.
+pub(crate) fn plan_restore(
     saved: &SavedFrame,
     frame_extra: (f64, f64),
     work_areas: &[Rect],
     minimum_inner: (f64, f64),
-) -> Option<Rect> {
+) -> Option<RestorePlan> {
+    let (frame, area) = resolve_frame_and_area(saved, frame_extra, work_areas, minimum_inner)?;
+    let fills = area.width - (frame.width + frame_extra.0) <= ZOOM_TOLERANCE
+        && area.height - (frame.height + frame_extra.1) <= ZOOM_TOLERANCE;
+    if !(saved.maximized && fills) {
+        return Some(RestorePlan {
+            frame,
+            zoom: saved.maximized,
+        });
+    }
+    Some(RestorePlan {
+        frame: Rect {
+            x: area.x,
+            y: area.y,
+            width: (area.width - frame_extra.0).max(1.0),
+            height: (area.height - frame_extra.1).max(1.0),
+        },
+        zoom: false,
+    })
+}
+
+/// Where a remembered frame should open on the displays available now.
+///
+/// `frame_extra` is the outer frame's extra size over the content (zero for
+/// Drifty's overlay title bar, but measured rather than assumed). Returns the
+/// outer origin and inner size to apply with the work area they land on, or
+/// `None` when no display shows any part of the remembered frame.
+fn resolve_frame_and_area(
+    saved: &SavedFrame,
+    frame_extra: (f64, f64),
+    work_areas: &[Rect],
+    minimum_inner: (f64, f64),
+) -> Option<(Rect, Rect)> {
     let outer = Rect {
         x: saved.x,
         y: saved.y,
@@ -121,12 +166,15 @@ pub(crate) fn resolve_restored_frame(
     let outer_height = height + frame_extra.1;
     let x = saved.x.clamp(area.x, area.x + area.width - outer_width);
     let y = saved.y.clamp(area.y, area.y + area.height - outer_height);
-    Some(Rect {
-        x,
-        y,
-        width,
-        height,
-    })
+    Some((
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        },
+        area,
+    ))
 }
 
 #[cfg(target_os = "macos")]
@@ -137,7 +185,7 @@ mod native {
     use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewWindow};
 
     use super::{
-        parse_saved_frame, resolve_restored_frame, Rect, SavedFrame, FRAME_FILE_NAME,
+        parse_saved_frame, plan_restore, Rect, RestorePlan, SavedFrame, FRAME_FILE_NAME,
         FRAME_FILE_VERSION, ONBOARDING_CARD_ACTIVE, SAVE_DEBOUNCE, SAVE_GENERATION,
     };
     use crate::MAIN_WINDOW_LABEL;
@@ -210,7 +258,11 @@ mod native {
                 }
             })
             .collect();
-        let Some(target) = resolve_restored_frame(&saved, extra, &work_areas, minimum_inner) else {
+        let Some(RestorePlan {
+            frame: target,
+            zoom,
+        }) = plan_restore(&saved, extra, &work_areas, minimum_inner)
+        else {
             return Ok(false);
         };
         window
@@ -219,7 +271,7 @@ mod native {
         window
             .set_position(LogicalPosition::new(target.x, target.y))
             .map_err(|error| error.to_string())?;
-        if saved.maximized {
+        if zoom {
             window.maximize().map_err(|error| error.to_string())?;
         }
         Ok(true)
@@ -317,6 +369,15 @@ mod tests {
     };
     const MINIMUM: (f64, f64) = (1080.0, 680.0);
 
+    fn resolve_restored_frame(
+        saved: &SavedFrame,
+        frame_extra: (f64, f64),
+        work_areas: &[Rect],
+        minimum_inner: (f64, f64),
+    ) -> Option<Rect> {
+        plan_restore(saved, frame_extra, work_areas, minimum_inner).map(|plan| plan.frame)
+    }
+
     fn saved(x: f64, y: f64, width: f64, height: f64) -> SavedFrame {
         SavedFrame {
             version: FRAME_FILE_VERSION,
@@ -368,6 +429,58 @@ mod tests {
                 height: 1073.0
             })
         );
+    }
+
+    #[test]
+    fn a_maximized_frame_wider_than_the_display_opens_full_without_toggling_zoom() {
+        let display = Rect {
+            x: 0.0,
+            y: 25.0,
+            width: 1024.0,
+            height: 688.0,
+        };
+        for (width, height) in [(1209.0, 809.0), (1209.0, 688.0), (1024.0, 680.0)] {
+            let frame = SavedFrame {
+                maximized: true,
+                ..saved(0.0, 25.0, width, height)
+            };
+            assert_eq!(
+                plan_restore(&frame, (0.0, 0.0), &[display], MINIMUM),
+                Some(RestorePlan {
+                    frame: display,
+                    zoom: false
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn a_maximized_frame_smaller_than_the_display_still_zooms() {
+        let frame = SavedFrame {
+            maximized: true,
+            ..saved(291.0, 133.0, 1209.0, 809.0)
+        };
+        let plan = plan_restore(&frame, (0.0, 0.0), &[AIR_15], MINIMUM).unwrap();
+        assert!(plan.zoom);
+        assert_eq!((plan.frame.width, plan.frame.height), (1209.0, 809.0));
+        // Filling one axis is not a zoomed window.
+        let wide = SavedFrame {
+            maximized: true,
+            ..saved(0.0, 34.0, 1710.0, 800.0)
+        };
+        assert!(
+            plan_restore(&wide, (0.0, 0.0), &[AIR_15], MINIMUM)
+                .unwrap()
+                .zoom
+        );
+    }
+
+    #[test]
+    fn a_frame_that_was_not_maximized_never_zooms() {
+        let frame = saved(0.0, 34.0, 1705.0, 1070.0);
+        let plan = plan_restore(&frame, (0.0, 0.0), &[AIR_15], MINIMUM).unwrap();
+        assert!(!plan.zoom);
+        assert_eq!((plan.frame.width, plan.frame.height), (1705.0, 1070.0));
     }
 
     #[test]

@@ -87,6 +87,7 @@ import type { HistoryRecordSurface } from "./features/history/HistoryRowMenu";
 import { AiConnectionStatusBar, resolveAiConnectionStatus, type AiConnectionStatus } from "./features/ai-connection/AiConnectionStatusBar";
 import { aiConnectionNoticeIssue, aiIssueKindOrNull, readAiNoticePreview } from "./features/ai-connection/aiConnectionNoticeIssue";
 import { AiConnectionNotice } from "./features/ai-connection/AiConnectionNotice";
+import { useCaptureStartupGrace } from "./features/ai-connection/useCaptureStartupGrace";
 import { isUnpausedTrackerStop, resolveRecordingHealth, type RecordingRecoveryAction } from "./features/ai-connection/recordingHealth";
 import { isTrackerStorageFull, isTrackerStorageLow } from "./lib/trackerStorage";
 import { openSystemSettingsPane } from "./lib/api/systemSettingsClient";
@@ -9183,7 +9184,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const isTrackerUnavailable = !status || trackerModeLabel === "unavailable";
   const isTrackerDegraded = trackerModeLabel === "degraded";
   const isTrackerDatabaseUnverified = status?.statusIssue === "databaseUnavailable";
-  const isCaptureUnverified = status?.running === true && status.trackingPaused !== true
+  const isCaptureStarting = useCaptureStartupGrace(
+    status?.running === true && status.trackingPaused !== true && status.captureHealth === "starting"
+      && !isPreviewSurface && !shouldBlockLocalTrackerAccess,
+    () => { void refreshLiveTailRef.current(selectedDay); },
+  );
+  const isCaptureUnverified = status?.running === true && status.trackingPaused !== true && !isCaptureStarting
     && status.captureHealth !== undefined && !["recording", "idle", "suppressed"].includes(status.captureHealth);
   const storageStatus = status && { ...status, storageFreeBytes: recordingStorageFreeBytes };
   const isTrackerStorageFullNow = !trackerPausePending && isTrackerStorageFull(storageStatus);
@@ -9202,7 +9208,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const isTrackerStartAttention = status?.trackingPaused !== true
     && (isTrackerDegraded || (isTauriRuntime() && !isDemoMode && isUnpausedTrackerStop(status)));
   const isTrackerIdle = status?.running === true && trackerModeLabel === "idle";
-  const trackerStateLabel = isBootstrappingTracker
+  const trackerStateLabel = isBootstrappingTracker || isCaptureStarting
     ? localization.t("tracker.loading")
     : isTrackerDatabaseUnverified
       ? localization.t("ai.recovery.recording.databaseUnavailable")
@@ -12328,6 +12334,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     pausePending: trackerPausePending,
     accessibilityRequired,
     captureGap: liveCaptureGapExpired,
+    captureStarting: isCaptureStarting,
     now: recordingCheckedNow,
   });
   // The daily notice waits for other notices, alerts and dialogs, and shows on today's dashboard only.
