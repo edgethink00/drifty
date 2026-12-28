@@ -343,8 +343,13 @@ final class PermissionGuide {
         // list. Someone who came to widen a limited grant first sees both ways to do that, and is
         // done once they have been in the editor of chosen apps.
         if stage == .limited { GuideSession.widening = false }
+        // Back on the list without access after choosing an app: Drifty may already be listed with
+        // no apps, where + no longer offers it, or the entry may be gone. Cover both.
+        if stage == .limited || stage == .picker { GuideSession.triedAt = Date() }
+        if stage == .scope || stage == .review { GuideSession.triedAt = nil }
         if stage == .list, AccessibilityPermission.finishesOnList { GuideSession.finish(); return }
-        let page: PermissionGuideStages.Stage = stage == .list && AccessibilityPermission.hasPartialAccess ? .existingEntry : stage
+        let page: PermissionGuideStages.Stage = stage != .list ? stage
+            : AccessibilityPermission.hasPartialAccess ? .existingEntry : GuideSession.retrying ? .retry : .list
         displayedStage = page
         guard !Self.dismissed.contains(page) else { panel.orderOut(nil); return }
         let guide = instruction(page)
@@ -383,6 +388,8 @@ final class PermissionGuide {
             return .init(text: NSLocalizedString("Select %1$@ then click %2$@", comment: "Permission guide: AltTab, Add button"), location: .trailingButton, controls: [.appEntry, .add])
         case .existingEntry:
             return .init(text: NSLocalizedString("%1$@ adds more apps, %2$@ removes the limit", comment: "Permission guide: info button, minus button"), location: .existingEntry, controls: [.info, .minus])
+        case .retry:
+            return .init(text: NSLocalizedString("%1$@ if listed, otherwise %2$@", comment: "Permission guide: info button, plus button"), location: .existingEntry, controls: [.info, .plus])
         case .list:
             return .init(text: NSLocalizedString("Click %1$@ below the app list, then choose %2$@", comment: "Permission guide: plus button, AltTab"), location: .add, controls: [.plus, .appEntry])
         case .limited:

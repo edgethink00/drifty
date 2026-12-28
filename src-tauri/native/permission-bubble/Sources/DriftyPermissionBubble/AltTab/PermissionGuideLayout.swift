@@ -66,7 +66,7 @@ enum PermissionGuideLayout {
 }
 
 struct PermissionGuideStages {
-    enum Stage { case list, existingEntry, picker, scope, limited, review, recording, later }
+    enum Stage { case list, existingEntry, retry, picker, scope, limited, review, recording, later }
 
     private var choiceID: UInt32?
     private var choiceSize: CGSize?

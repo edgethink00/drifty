@@ -22,6 +22,10 @@ enum GuideSession {
     static var text = GuideText.table(for: nil)
     /// Drifty already had access to chosen apps and the person came to allow all apps.
     static var widening = false
+    /// Last moment the app picker or the editor of chosen apps was open.
+    static var triedAt: Date?
+    /// The short wait keeps the bubble still while the picker hands over to the next sheet.
+    static var retrying: Bool { triedAt.map { Date().timeIntervalSince($0) > 1 } ?? false }
 
     static func finish() {
         PermissionGuide.stop()
