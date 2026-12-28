@@ -6,7 +6,7 @@
   --mart-panel: transparent;
   --mart-ink: #1c1c19; --mart-rock: #5d5544; --mart-rock-base: rgba(93, 85, 68, .16); /* token-exempt: card art palette */
   --mart-hi: #e0a526; --mart-lo: #a8740d; --mart-halo: #f0b63c; /* token-exempt: card art palette */
-  --mart-dawn: radial-gradient(70% 150% at 75% 45%, #f3c558, #f7e2a6 55%, transparent 100%); --mart-sun: #fffbe6; --mart-ray: #fff6d2; --mart-ridge: #6b5f45; --mart-ridge-base: #b3a582; /* token-exempt: card art palette */
+  --mart-dawn: radial-gradient(70% 150% at 75% 45%, #f3c558, #f7e2a6 55%, transparent 100%); --mart-tail: #f6dc97; --mart-sun: #fffbe6; --mart-ray: #fff6d2; --mart-ridge: #6b5f45; --mart-ridge-base: #b3a582; /* token-exempt: card art palette */
   --mart-gold-top: #d39a22; /* token-exempt: card art palette */
   --mart-stick: #a58d63; --mart-head: #6b6657; --mart-flame-top: #f26d14; --mart-flame-base: #ffc64d; /* token-exempt: card art palette */
   --mart-glow: #ff9a3c; --mart-glow-core: .34; --mart-glow-mid: .1; /* token-exempt: card art palette */
@@ -18,7 +18,7 @@
   --mart-panel: #0c0d0f; /* token-exempt: card art palette */
   --mart-ink: #fff; --mart-rock: #33353a; --mart-rock-base: #0f1012; /* token-exempt: card art palette */
   --mart-hi: #ffe3a0; --mart-lo: #d6982a; --mart-halo: #f2ad35; /* token-exempt: card art palette */
-  --mart-dawn: var(--mart-panel); --mart-sun: #ffe9b4; --mart-ray: #ffe3a0; --mart-ridge: #26282d; --mart-ridge-base: #15161a; /* token-exempt: card art palette */
+  --mart-dawn: var(--mart-panel); --mart-tail: var(--mart-panel); --mart-sun: #ffe9b4; --mart-ray: #ffe3a0; --mart-ridge: #26282d; --mart-ridge-base: #15161a; /* token-exempt: card art palette */
   --mart-gold-top: #f0bd4e; /* token-exempt: card art palette */
   --mart-stick: #fff; --mart-head: #4a4d54; --mart-flame-top: #ff9d3a; --mart-flame-base: #fff0c4; /* token-exempt: card art palette */
   --mart-glow-core: .4; --mart-glow-mid: .11;
@@ -63,6 +63,8 @@
   --mcard-title: color-mix(in srgb, var(--mcard-gold) 80%, var(--text));
   background: none;
 }
+/* The tail to the menu bar icon takes the picture's color at the card's top edge. */
+.companion-pill-surface .pill[data-direct-entry="true"]:has(.mart[data-art="first"])::before { background: var(--mart-tail); }
 
 /* ---------- words and action ---------- */
 .companion-pill-surface .mcard__body {
@@ -98,17 +100,20 @@
   font-size: 12.5px; /* token-exempt: between xs and sm, so a figure and its comparison fit beside the art */
   line-height: 1.4;
 }
+/* No line clamp here: the system WebKit adds "…" after inline-blocks that exactly fill the clamp. */
 .companion-pill-surface .mcard__line {
-  display: -webkit-box;
+  flex: 1 1 0;
   min-width: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   font-variant-numeric: tabular-nums;
 }
 /* A second line starts at a figure, not halfway through one. */
 .companion-pill-surface .mcard__line > span { display: inline-block; }
-.companion-pill-surface .view--mcard:is([data-card="breakCard"], [data-card="noteCard"]) .mcard__line { -webkit-line-clamp: 1; }
+.companion-pill-surface .view--mcard:is([data-card="breakCard"], [data-card="noteCard"]) .mcard__line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.companion-pill-surface .view--mcard:is([data-card="breakCard"], [data-card="noteCard"]) .mcard__line > span { display: inline; }
 .companion-pill-surface .mcard__dots { display: inline-flex; flex: none; gap: 3px; }
 .companion-pill-surface .mcard__dots i {
   width: 7px;
