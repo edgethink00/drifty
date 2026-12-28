@@ -28,6 +28,9 @@ export const PERMISSION_GUIDE_DESTINATION = "permission-guide/drifty-permission-
 // PermissionFlow finds its translations in this bundle beside the helper.
 export const PERMISSION_GUIDE_STRINGS_DESTINATION = "permission-guide/PermissionFlow_PermissionFlow.bundle";
 const PERMISSION_GUIDE_PACKAGE = "src-tauri/native/permission-guide";
+// Separate GPL-3.0 program for the macOS 27.3 Accessibility pane; never linked into the app.
+export const PERMISSION_BUBBLE_DESTINATION = "permission-guide/drifty-permission-bubble";
+const PERMISSION_BUBBLE_PACKAGE = "src-tauri/native/permission-bubble";
 
 /** One build-owned selector for native, renderer and package inventory. */
 export function screenContextMode(value) {
@@ -69,6 +72,7 @@ export function bundleConfig(output, mode = screenContextMode(process.env.DRIFTY
     } : {}),
     [resolve(output, PERMISSION_GUIDE_DESTINATION)]: PERMISSION_GUIDE_DESTINATION,
     [resolve(output, PERMISSION_GUIDE_STRINGS_DESTINATION)]: PERMISSION_GUIDE_STRINGS_DESTINATION,
+    [resolve(output, PERMISSION_BUBBLE_DESTINATION)]: PERMISSION_BUBBLE_DESTINATION,
   } } };
 }
 
@@ -85,11 +89,19 @@ export function swiftPackageArch(arch) {
   return cpu;
 }
 
-export function permissionGuideBuildArgs(output, arch) {
+function swiftBuildArgs(packagePath, scratchPath, arch) {
   return ["swift", "build", "-c", "release",
-    "--package-path", resolve(root, PERMISSION_GUIDE_PACKAGE),
-    "--scratch-path", resolve(output, "permission-guide-build"),
+    "--package-path", resolve(root, packagePath),
+    "--scratch-path", scratchPath,
     "--arch", swiftPackageArch(arch)];
+}
+
+export function permissionGuideBuildArgs(output, arch) {
+  return swiftBuildArgs(PERMISSION_GUIDE_PACKAGE, resolve(output, "permission-guide-build"), arch);
+}
+
+export function permissionBubbleBuildArgs(output, arch) {
+  return swiftBuildArgs(PERMISSION_BUBBLE_PACKAGE, resolve(output, "permission-bubble-build"), arch);
 }
 
 function run(command, args) {
@@ -98,16 +110,22 @@ function run(command, args) {
   if (result.status !== 0) throw Error(command + " failed with status " + result.status);
 }
 
-function buildPermissionGuide(output) {
-  const args = permissionGuideBuildArgs(output, process.arch);
+function buildSwiftHelper(args, product, helper) {
   run("xcrun", args);
   const located = spawnSync("xcrun", [...args, "--show-bin-path"], { cwd: root, encoding: "utf8" });
-  if (located.status !== 0) throw Error("Could not locate the permission guide build: " + located.stderr);
+  if (located.status !== 0) throw Error("Could not locate the " + product + " build: " + located.stderr);
   const products = located.stdout.trim().split("\n").pop();
-  const helper = resolve(output, PERMISSION_GUIDE_DESTINATION);
   mkdirSync(dirname(helper), { recursive: true, mode: 0o700 });
-  copyFileSync(resolve(products, "drifty-permission-guide"), helper);
+  copyFileSync(resolve(products, product), helper);
   chmodSync(helper, 0o755);
+  return products;
+}
+
+function buildPermissionGuide(output) {
+  const products = buildSwiftHelper(permissionGuideBuildArgs(output, process.arch),
+    "drifty-permission-guide", resolve(output, PERMISSION_GUIDE_DESTINATION));
+  buildSwiftHelper(permissionBubbleBuildArgs(output, process.arch),
+    "drifty-permission-bubble", resolve(output, PERMISSION_BUBBLE_DESTINATION));
   cpSync(resolve(products, "PermissionFlow_PermissionFlow.bundle"), resolve(output, PERMISSION_GUIDE_STRINGS_DESTINATION), { recursive: true });
 }
 

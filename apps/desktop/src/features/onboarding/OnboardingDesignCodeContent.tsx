@@ -17,7 +17,7 @@ import { ReadyStep } from "./components/steps/ReadyStep";
 import { useLocalization } from "../localization/LocalizationContext";
 import { useScrollOverflowEdges } from "./useScrollOverflowEdges";
 import { ActionLabel } from "../../components/ActionLabel";
-import { useAccessibilityPaneIsDeviceControl } from "../../lib/api/accessibilityPaneName";
+import { accessibilityRecoveryKey, useAccessibilityLimitedToSelectedApps, useAccessibilityPane } from "../../lib/api/accessibilityPaneName";
 
 type OnboardingDesignCodeContentProps = {
   readonly flow: OnboardingFlow;
@@ -51,7 +51,8 @@ function OnboardingSetupStepContent({
   readonly providerCredentials?: ProviderCredentialRecoveries;
 }) {
   const { t } = useLocalization();
-  const accessibilityDeviceControl = useAccessibilityPaneIsDeviceControl();
+  const accessibilityPane = useAccessibilityPane();
+  const accessibilityLimited = useAccessibilityLimitedToSelectedApps();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [blockedContinueStep, setBlockedContinueStep] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -163,9 +164,11 @@ function OnboardingSetupStepContent({
         {showPermissionsPreview ? (
           <aside className="onb-ax-aside">
             <AccessibilitySettingsPreview granted={flow.accessibilityGranted} />
-            {flow.accessibilityGranted ? null : (
-              <p className="onb-ax-aside__caption">{t(accessibilityDeviceControl ? "onboarding.permissions.deviceControlRecoveryBody" : "onboarding.permissions.accessibilityRecoveryBody")}</p>
-            )}
+            {!flow.accessibilityGranted ? (
+              <p className="onb-ax-aside__caption">{t(accessibilityRecoveryKey[accessibilityPane])}</p>
+            ) : accessibilityLimited ? (
+              <p className="onb-ax-aside__caption">{t("settings.permissions.selectedAppsRecovery")}</p>
+            ) : null}
           </aside>
         ) : null}
 

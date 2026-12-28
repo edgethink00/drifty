@@ -1,6 +1,6 @@
 PermissionFlow (the floating System Settings permission guide in src-tauri/native/permission-guide)
 Source: https://github.com/jaywcjlove/PermissionFlow
-Version: v2.11.4 (commit 65434c9ae04dba97cf52c1dffbe3e4e62b547c82)
+Version: v3.1.0 (commit 64ccfc2acb9585681cdb30281d9dd057f39e027f)
 
 MIT License
 
