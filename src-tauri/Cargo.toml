@@ -14,8 +14,8 @@ windows-updater-qa = []
 
 [workspace]
 resolver = "2"
-members = ["crates/screen-context-core", "crates/screen-activity-helper"]
-default-members = [".", "crates/screen-context-core", "crates/screen-activity-helper"]
+members = ["crates/screen-context-core", "crates/screen-activity-helper", "crates/agent-threads"]
+default-members = [".", "crates/screen-context-core", "crates/screen-activity-helper", "crates/agent-threads"]
 
 [lib]
 name = "drifty_lib"
@@ -28,6 +28,7 @@ cc = "1.2"
 
 [dependencies]
 drifty-screen-context-core = { path = "crates/screen-context-core", features = ["native-key-store"] }
+drifty-agent-threads = { path = "crates/agent-threads" }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 serde = { version = "1", features = ["derive"] }

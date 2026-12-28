@@ -215,6 +215,9 @@ export function useUiZoomRuntime(): void {
 
   useEffect(() => {
     document.documentElement.dataset.uiZoom = String(zoom);
+    // The native traffic lights keep their size and place at every step, so the
+    // row beside them is placed in unzoomed points (app-shell.css).
+    document.documentElement.style.setProperty("--ui-zoom", String(zoom));
     if (isTauri()) {
       void applyNativeZoom(zoom).catch((error: unknown) => {
         console.warn("Could not apply the window size", error);

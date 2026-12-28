@@ -930,8 +930,8 @@ describe("App AI classification controls", () => {
     vi.setSystemTime(new Date("2026-06-16T10:00:00+09:00"));
     const today = "2026-06-16";
     disableAiAvailabilityGateForSchedulerTest();
-    if (layout === "sidebar-only") {
-      window.localStorage.setItem("drifty.dev.sidebarOnlyLayoutBeta", "1");
+    if (layout === "top bar") {
+      window.localStorage.setItem("drifty.macTopBar.v1", "1");
     }
     setRendererFocus(false);
     trackerClient.getUnclassifiedSegments.mockResolvedValue(createUnclassifiedSegments(AI_CLASSIFICATION_BACKGROUND_THRESHOLD, today));
