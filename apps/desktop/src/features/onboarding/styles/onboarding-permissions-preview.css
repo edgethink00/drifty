@@ -85,7 +85,7 @@
 
 .onb-ax-preview[data-picker="true"][data-granted="false"] .onb-ax-preview__footer span:first-child {
   color: var(--dc-onb-text);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .onb-ax-preview__scope {
