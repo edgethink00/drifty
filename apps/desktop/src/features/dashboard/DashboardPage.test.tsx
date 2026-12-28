@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ActivitySegment, FlowBlock } from "@drifty/domain";
@@ -52,6 +52,7 @@ type DashboardPageFixtureOptions = {
   readonly language?: DisplayLanguage;
   readonly onPeriodChange?: ComponentProps<typeof DashboardPage>["onPeriodChange"];
   readonly onSelectDay?: ComponentProps<typeof DashboardPage>["onSelectDay"];
+  readonly phoneTime?: ComponentProps<typeof DashboardPage>["phoneTime"];
 };
 
 function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
@@ -104,10 +105,110 @@ function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
       onSelectBillingPlan={noop}
       onPeriodChange={options.onPeriodChange ?? noop}
       onSelectDay={options.onSelectDay ?? noop}
+      phoneTime={options.phoneTime}
     />
     </LocalizationTestProvider>,
   );
 }
+
+describe("Your Day columns", () => {
+  const day = { yourDayRows: true, dashboardReplay: null, selectedDay: "2026-10-03", currentMinuteOfDay: 13 * 60 + 5, hasTimelineData: true, totalSeconds: 60 } as const;
+  const heads = () => [...document.querySelectorAll<HTMLElement>(".your-day-column-head")]
+    .sort((a, b) => start(a.dataset.column!) - start(b.dataset.column!)).map((head) => head.getAttribute("aria-label"));
+  const rows = () => document.querySelector<HTMLElement>(".your-day-rows")!;
+  const start = (id: string) => Number(rows().style.getPropertyValue(`--day-${id}-start`));
+  const size = (id: string) => Number(rows().style.getPropertyValue(`--day-${id}-size`));
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 9, 3, 13, 5)); window.localStorage.clear(); });
+
+  it.each([undefined, { blocks: [], devices: [] }])("keeps the settled split on a day without device time", (phoneTime) => {
+    renderDashboardWithNoData({ ...day, phoneTime });
+    expect(heads()).toEqual(["Flow chart", "Activity"]);
+    expect([size("flow"), size("activity")]).toEqual([0.65, 0.35]);
+    expect(document.querySelector(".your-day-rows--no-flow")).toBeNull();
+    expect(document.querySelector(".flow-chart-now-marker__label")?.textContent).toBe("1:05 PM");
+  });
+
+  it("gives each device that sent time its own column beside the flow chart", () => {
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone", "ipad"] } });
+    expect(heads()).toEqual(["Flow chart", "Activity", "iPhone", "iPad"]);
+    expect(size("flow") + size("activity") + size("phone") + size("tablet")).toBeCloseTo(1, 3);
+  });
+
+  it("moves a column with the arrow keys and remembers the order", () => {
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const phone = screen.getByRole("button", { name: "iPhone" });
+    fireEvent.keyDown(phone, { key: "ArrowLeft" });
+    expect(heads()).toEqual(["Flow chart", "iPhone", "Activity"]);
+    cleanup();
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    expect(heads()).toEqual(["Flow chart", "iPhone", "Activity"]);
+  });
+
+  it("ends a column's face where its rows leave the view", () => {
+    const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(480);
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const faces = [...document.querySelectorAll<HTMLElement>(".your-day-column-shade")];
+    expect(faces.map((face) => face.style.getPropertyValue("--day-view-height"))).toEqual(["480px", "480px", "480px"]);
+    height.mockRestore();
+  });
+
+  it("shows a column's grip from anywhere in it", () => {
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const view = document.querySelector(".flow-chart-scroll-area")!;
+    const pointed = () => heads().filter((name) => screen.getByRole("button", { name: name! }).hasAttribute("data-pointed"));
+    const point = (target: Element, clientX: number) => { fireEvent(target, new MouseEvent("pointermove", { bubbles: true, clientX })); return pointed(); };
+    expect([point(view, 40), point(view, 700), point(view, 960)]).toEqual([["Flow chart"], ["Activity"], ["iPhone"]]);
+    // The hour rail and the page around the columns belong to none.
+    expect([point(view, -10), point(rows(), 40)]).toEqual([[], []]);
+    point(view, 40);
+    fireEvent(rows(), new MouseEvent("pointerleave"));
+    expect(pointed()).toEqual([]);
+    // A quick pull crosses the next column before the held one starts to move.
+    point(view, 960);
+    fireEvent(screen.getByRole("button", { name: "iPhone" }), new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 960 }));
+    expect(point(view, 700)).toEqual(["iPhone"]);
+    box.mockRestore();
+  });
+
+  it("puts a held column back on Escape, without storing a new order", () => {
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const phone = screen.getByRole("button", { name: "iPhone" });
+    const pointer = (type: string, clientX: number) => fireEvent(phone, new MouseEvent(type, { bubbles: true, button: 0, clientX }));
+    pointer("pointerdown", 900);
+    pointer("pointermove", 100);
+    act(() => { vi.advanceTimersByTime(1000); });
+    // On their way the columns are drawn one by one; the page's own places wait for the drop.
+    const left = (name: string) => Number.parseFloat(screen.getByRole("button", { name }).style.left);
+    expect(left("iPhone")).toBeLessThan(left("Flow chart"));
+    expect(left("Flow chart")).toBeLessThan(left("Activity"));
+    fireEvent.keyDown(phone, { key: "Escape" });
+    pointer("pointermove", 100);
+    pointer("pointerup", 100);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(heads()).toEqual(["Flow chart", "Activity", "iPhone"]);
+    expect(rows().dataset.columnMoving).toBeUndefined();
+    expect(phone.style.left).toBe("");
+    box.mockRestore();
+    cleanup();
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    expect(heads()).toEqual(["Flow chart", "Activity", "iPhone"]);
+  });
+
+  it.each([["en", "Columns", "Flow chart", "1:05"], ["ko", "칸", "활동 흐름", "13:05"], ["de", "Spalten", "Verlaufsdiagramm", "13:05"]] as const)(
+    "hides the flow chart from the %s menu and puts the time in the hour rail", (language, menu, flow, time) => {
+      renderDashboardWithNoData({ ...day, language });
+      fireEvent.click(screen.getByRole("button", { name: menu }));
+      fireEvent.click(screen.getByRole("menuitemcheckbox", { name: flow }));
+      expect(document.querySelector(".your-day-rows--no-flow")).not.toBeNull();
+      expect(document.querySelector(".flow-chart-now-marker__label")?.textContent).toBe(time);
+      // The last column stays.
+      expect(screen.getAllByRole("menuitemcheckbox")[1].hasAttribute("disabled")).toBe(true);
+      fireEvent.click(screen.getByRole("menuitem"));
+      expect(document.querySelector(".your-day-rows--no-flow")).toBeNull();
+    });
+});
 
 describe("DashboardPage date navigator", () => {
   it.each([

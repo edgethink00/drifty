@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { hoversWhileSelected, useActivityInspection, type ActivityLaneSelection } from "../dashboard/ActivityInspectionContext";
 import {
@@ -81,6 +81,7 @@ export function FlowChartView({
   rowAside,
   scrollScale,
   timeZoom,
+  headControl,
   onHoverGroupChange,
   phoneTime,
   loading = false,
@@ -123,6 +124,7 @@ export function FlowChartView({
   /** The hours-down Day: one scroller, zoomed relative to the fit view. */
   scrollScale?: FlowChartScrollScale;
   timeZoom?: TimelineZoomState;
+  headControl?: ReactNode;
   onHoverGroupChange?: (group: FlowBlockHoverGroup | null) => void;
   /** Called once the card opens, or when the day holds no such record. */
   onRevealSettled?: () => void;
@@ -460,6 +462,7 @@ export function FlowChartView({
         onEditCategories={onEditCategories}
         hasPhoneTime={phoneCellsByMinute.size > 0}
         timeZoom={timeZoom}
+        headControl={headControl}
         loading={loading}
         categorySeconds={categorySeconds}
         legendHoverSuppressed={Boolean(activityInspector)}

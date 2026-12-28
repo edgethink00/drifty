@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { canOfferPromoCode, canStartCloudTrial } from "../billing/billingEligibility";
 import { formatOrganizationSeatAccessCopy } from "../billing/billingAccessCopy";
 import {
@@ -65,6 +65,8 @@ export type AccountSettingsSectionProps = {
   /** Reads the account's friend invite. Without it the gift row is not offered. */
   readonly loadFriendInvite?: () => Promise<FriendInviteResult>;
   readonly userEmail: string | null;
+  /** Friends beta: the person's own friend ID and request setting (Dev mode). */
+  readonly friendsSettings?: ReactNode;
   readonly authUserId?: string | null;
   readonly onDeleteAccount?: () => void;
   readonly onManageCloudBilling: () => void | Promise<void>;
@@ -99,6 +101,7 @@ export function AccountSettingsSection({
   isSupabaseConfigured,
   loadFriendInvite,
   userEmail,
+  friendsSettings = null,
   authUserId,
   onDeleteAccount,
   onManageCloudBilling,
@@ -431,6 +434,8 @@ export function AccountSettingsSection({
 
       {/* Plan and account controls come first; the account menu and settings
           search land on the invite card wherever it sits. */}
+      {friendsSettings}
+
       {loadFriendInvite && isSignedIn && isSupabaseConfigured && (hasAuthenticatedSession ?? isSignedIn) ? (
         <FriendInviteCard
           accountKey={friendInviteAccountKey(trimmedUserEmail, authUserId)}

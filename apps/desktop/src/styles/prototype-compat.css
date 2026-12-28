@@ -64,6 +64,27 @@
   display: none;
 }
 
+/* Something is waiting on that page (Friends: requests or reactions, at most once a day). */
+.nav-item > .nav-item__dot {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: var(--space-1);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.nav-item > .nav-item__dot + .nav-item__badge {
+  margin-inline-start: auto;
+}
+
+.sidebar--collapsed .nav-item > .nav-item__dot {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  margin: 0;
+}
+
 .nav-item__hover-label {
   position: absolute;
   top: 50%;

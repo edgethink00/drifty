@@ -6,12 +6,18 @@ import {
   type FlowIntervalMinutes,
 } from "@drifty/domain";
 
+/** The devices that send approximate time. A row without one is an iPhone's: only it sent any before. */
+export const PHONE_TIME_DEVICES = ["iphone", "ipad"] as const;
+export type PhoneTimeDevice = typeof PHONE_TIME_DEVICES[number];
+export const PHONE_TIME_DEVICE_NAME: Readonly<Record<PhoneTimeDevice, string>> = { iphone: "iPhone", ipad: "iPad" };
+
 /**
- * An approximate span of iPhone use that the phone sent to the account: when
- * it started and ended, about how many minutes, and the name of the app group
- * it was counted for. Nothing in it names the apps themselves.
+ * An approximate span of iPhone or iPad use that the device sent to the
+ * account: when it started and ended, about how many minutes, and the name of
+ * the app group it was counted for. Nothing in it names the apps themselves.
  */
 export type PhoneTimeBlock = {
+  readonly device: PhoneTimeDevice;
   readonly startedAt: string;
   readonly endedAt: string;
   readonly minutes: number;
@@ -89,17 +95,23 @@ export function buildPhoneFlowCells(
   }]));
 }
 
-/** Sample phone time for the browser preview, which has no account. */
-export function previewPhoneTimeBlocks(day: string, startOfDayMinutes: number): PhoneTimeBlock[] {
+/** Sample device time for the browser preview, which has no account. */
+export function previewPhoneTimeBlocks(day: string, startOfDayMinutes: number, device: PhoneTimeDevice = "iphone"): PhoneTimeBlock[] {
   const dayStart = logicalDayStartMs(day, startOfDayMinutes);
   const at = (hour: number, minute: number) => {
     const [year, month, date] = day.split("-").map(Number);
     const time = new Date(year, month - 1, date, hour, minute).getTime();
     return new Date(time < dayStart ? time + 24 * 60 * 60_000 : time).toISOString();
   };
-  return [
-    { startedAt: at(7, 35), endedAt: at(8, 5), minutes: 30, label: "Distracting apps" },
-    { startedAt: at(12, 40), endedAt: at(13, 5), minutes: 25, label: "Distracting apps" },
-    { startedAt: at(22, 10), endedAt: at(22, 55), minutes: 45, label: "Distracting apps" },
-  ];
+  const label = "Distracting apps";
+  return device === "ipad"
+    ? [
+        { device, startedAt: at(6, 50), endedAt: at(7, 25), minutes: 35, label },
+        { device, startedAt: at(20, 30), endedAt: at(21, 50), minutes: 80, label },
+      ]
+    : [
+        { device, startedAt: at(7, 35), endedAt: at(8, 5), minutes: 30, label },
+        { device, startedAt: at(12, 40), endedAt: at(13, 5), minutes: 25, label },
+        { device, startedAt: at(22, 10), endedAt: at(22, 55), minutes: 45, label },
+      ];
 }
