@@ -50,6 +50,33 @@ describe("My time", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "Send changes" }) as HTMLButtonElement).disabled).toBe(true));
   });
 
+  it("sends what the field shows even while the person is still in it", async () => {
+    const live = source();
+    await open(live);
+    fireEvent.change(cell(/Client site/), { target: { value: "2:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send week" }));
+    await waitFor(() => expect(live.send).toHaveBeenCalled());
+    const entries = (live.send as unknown as { mock: { calls: [string, readonly { project_id: string; seconds: number }[]][] } }).mock.calls[0]![1];
+    expect(entries.find((entry) => entry.project_id === "site")?.seconds).toBe(9000);
+  });
+
+  it("holds Send while a field has a wrong value, and puts the earlier time back on leaving or Escape", async () => {
+    await open(source());
+    const field = cell(/Client site/);
+    const earlier = field.value;
+    const send = () => screen.getByRole("button", { name: "Send week" }) as HTMLButtonElement;
+    fireEvent.change(field, { target: { value: "2" } });
+    fireEvent.change(field, { target: { value: "2x" } });
+    expect(send().disabled).toBe(true);
+    fireEvent.blur(field);
+    expect(cell(/Client site/).value).toBe(earlier);
+    expect(send().disabled).toBe(false);
+    field.focus();
+    fireEvent.change(field, { target: { value: "3" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(cell(/Client site/).value).toBe(earlier);
+  });
+
   it("adds up billable time apart from the total, following an edit", async () => {
     await open(source());
     type(cell(/Mobile app/), "45m");

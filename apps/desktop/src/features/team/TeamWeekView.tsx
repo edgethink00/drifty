@@ -11,19 +11,43 @@ import type { TeamWeekSource } from "./teamWeekSource";
 import { useTeamWeek } from "./useTeamWeek";
 import "./team-week.css";
 
-/** One cell: shows 1:30, takes 1:30, 1.5, 90m or nothing, and keeps the last good value over a wrong one. */
-function HoursCell({ seconds, label, disabled, onChange }: { readonly seconds: number; readonly label: string; readonly disabled: boolean; readonly onChange: (seconds: number) => void }): JSX.Element {
+/**
+ * One cell: shows 1:30, takes 1:30, 1.5, 90m or nothing. Each valid keystroke counts at once, so Send
+ * never sends less than the field shows; a wrong value left behind gives way to the one before it.
+ */
+function HoursCell({ seconds, label, disabled, onChange, onEditing }: {
+  readonly seconds: number;
+  readonly label: string;
+  readonly disabled: boolean;
+  readonly onChange: (seconds: number) => void;
+  /** Null once the person leaves the field. */
+  readonly onEditing: (state: "valid" | "invalid" | null) => void;
+}): JSX.Element {
   const { t } = useLocalization();
   const shown = seconds > 0 ? formatTeamWeekHours(seconds) : "";
   const [typed, setTyped] = useState<string | null>(null);
   const invalid = typed !== null && parseTeamWeekHours(typed) === null;
+  const before = useRef(seconds);
   const cancelled = useRef(false);
-  const commit = () => {
-    const parsed = typed === null || cancelled.current ? null : parseTeamWeekHours(typed);
-    cancelled.current = false;
-    setTyped(null);
+  const type = (value: string) => {
+    if (typed === null) before.current = seconds;
+    const parsed = parseTeamWeekHours(value);
+    setTyped(value);
+    onEditing(parsed === null ? "invalid" : "valid");
     if (parsed !== null && parsed !== seconds) onChange(parsed);
   };
+  const leave = () => {
+    if (typed !== null && (invalid || cancelled.current) && before.current !== seconds) onChange(before.current);
+    cancelled.current = false;
+    setTyped(null);
+    onEditing(null);
+  };
+  // A field turned off while in use (the week is being sent) may never report that the person left it.
+  useEffect(() => {
+    if (!disabled || typed === null) return;
+    setTyped(null);
+    onEditing(null);
+  }, [disabled, onEditing, typed]);
   return (
     <input
       className="team-week__input"
@@ -35,8 +59,8 @@ function HoursCell({ seconds, label, disabled, onChange }: { readonly seconds: n
       aria-invalid={invalid || undefined}
       title={invalid ? t("team.confirmed.invalidHours") : undefined}
       onFocus={(event) => event.currentTarget.select()}
-      onChange={(event) => setTyped(event.target.value)}
-      onBlur={commit}
+      onChange={(event) => type(event.target.value)}
+      onBlur={leave}
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();
         if (event.key === "Escape" && typed !== null) {
@@ -70,6 +94,8 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
   const projectIds = useMemo(() => projects.map((project) => project.id), [projects]);
   const week = useTeamWeek(source, weekStart, projectIds);
   const { data, cells } = week;
+  const [editing, setEditing] = useState<"valid" | "invalid" | null>(null);
+  useEffect(() => setEditing(null), [source.key, weekStart]);
   const days = teamWeekDays(weekStart);
   const openDays = new Set(data?.openDays ?? []);
   const rows = projects.filter((project) => project.status === "active" || days.some((day) => (cells[teamWeekCellKey(project.id, day)] ?? 0) > 0));
@@ -149,6 +175,7 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
                               label={t("team.confirmed.cellAria", { project: project.name, day: formatLocalizedDayLabel(day, language) })}
                               disabled={!openDays.has(day) || week.busy}
                               onChange={(seconds) => week.setCell(key, seconds)}
+                              onEditing={setEditing}
                             />
                           </td>
                         );
@@ -183,7 +210,7 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
                 <span>{t("team.confirmed.unassignedHint")}</span>
               </p>
             ) : null}
-            {week.hasNewer ? (
+            {week.hasNewer && editing === null ? (
               <p className="team-week__newer">
                 <span>{t("team.confirmed.newer")}</span>
                 <button type="button" className="app-btn app-btn--quiet app-btn--compact" disabled={week.busy} onClick={week.takeNewer}>{t("team.confirmed.takeNewer")}</button>
@@ -202,7 +229,7 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
               <button
                 type="button"
                 className="app-btn app-btn--primary"
-                disabled={!data || data.openDays.length === 0 || week.busy || !week.changed || overfull !== null || (!sent && week.entries.length === 0)}
+                disabled={!data || data.openDays.length === 0 || week.busy || !week.changed || overfull !== null || editing === "invalid" || (!sent && week.entries.length === 0)}
                 aria-busy={week.busy || undefined}
                 onClick={() => void week.send()}
               >
