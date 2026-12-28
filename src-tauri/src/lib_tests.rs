@@ -86,6 +86,18 @@ fn team_invite_deep_link_filter_accepts_only_team_invite_links() {
 }
 
 #[test]
+fn friend_link_deep_link_filter_accepts_only_friend_links() {
+    assert!(is_friend_link_deep_link("drifty://friend?code=7K2PQ9"));
+    assert!(is_friend_link_deep_link("drifty://friend/?code=7K2PQ9"));
+    assert!(!is_friend_link_deep_link("drifty://friend"));
+    assert!(!is_friend_link_deep_link("drifty://friends?code=7K2PQ9"));
+    assert!(!is_friend_link_deep_link(
+        "drifty://friend.evil.example?code=7K2PQ9"
+    ));
+    assert!(!is_friend_link_deep_link("https://drifty.so/f/7K2PQ9"));
+}
+
+#[test]
 fn command_w_main_window_close_hides_instead_of_closing() {
     assert!(should_hide_instead_of_close("main"));
     assert!(!should_hide_instead_of_close("watcher-peek"));

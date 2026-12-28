@@ -33,6 +33,9 @@ export function NavIcon({ type }: { type: NavIconType }) {
       return (<svg {...props}><circle cx="12" cy="8" r="3.4" /><path d="M5 20v-.6a5.5 5.5 0 0 1 5.5-5.5h3a5.5 5.5 0 0 1 5.5 5.5v.6" /></svg>);
     case "social":
       return (<svg {...props}><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="m8.2 10.8 7.6-4.6M8.2 13.2l7.6 4.6" /></svg>);
+    case "friends":
+      // Two people side by side, the same size: peers rather than a team.
+      return (<svg {...props}><circle cx="8" cy="9" r="3" /><circle cx="16" cy="9" r="3" /><path d="M2.5 19.5a5.5 5.5 0 0 1 11 0" /><path d="M13.6 15.2a5.5 5.5 0 0 1 7.9 4.3" /></svg>);
     case "team":
       return (<svg {...props}><path d="M17 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1" /><circle cx="9.5" cy="8" r="3.2" /><path d="M22 20v-1a4 4 0 0 0-3-3.87" /><path d="M15.5 4.8a3.2 3.2 0 0 1 0 6.2" /></svg>);
     case "settings":

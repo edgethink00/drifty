@@ -58,7 +58,7 @@ export const MORNING_BRIEF_PROVIDERS = ["codex", "claude", "cloud"] as const;
 export const MORNING_BRIEF_POSITIONS = ["1", "2", "3", "4", "5", "6"] as const;
 export const MORNING_BRIEF_ERRORS = ["no_threads", "not_installed", "authentication", "rate_limited", "timeout", "invalid_response", "unavailable", "credits", "plan"] as const;
 
-export const APP_SURFACES = ["dashboard", "agents", "classification", "projects", "history", "trends", "leaderboard", "profile", "team", "settings", "onboarding", "billing", "auth"] as const;
+export const APP_SURFACES = ["dashboard", "agents", "classification", "projects", "history", "trends", "leaderboard", "profile", "friends", "team", "settings", "onboarding", "billing", "auth"] as const;
 export const DASHBOARD_PERIODS = ["day", "week", "month"] as const;
 export const DASHBOARD_LAYOUTS = ["hours_down", "previous"] as const;
 export const SETTINGS_SECTIONS = [
