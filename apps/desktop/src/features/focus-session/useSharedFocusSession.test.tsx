@@ -96,6 +96,23 @@ describe("sharing a focus session", () => {
     expect(readFocusSessionState().active?.sharedId).toBe(SHARED_ID);
   });
 
+  it("ends a session the account replaced while this computer was away, even when the new one is over", () => {
+    expect(adoptSharedFocusSession(fromSharedWire(phoneSession(now() - 5 * MINUTE, 11))!)).toBe(true);
+    const later = { id: "82222222-2222-4222-8222-222222222222", endedAt: new Date().toISOString() };
+    // An older revision says nothing about the session running here.
+    expect(adoptSharedFocusSession(fromSharedWire(phoneSession(now() - 9 * MINUTE, 10, later))!)).toBe(false);
+    expect(readFocusSessionState().active?.sharedId).toBe(SHARED_ID);
+    expect(adoptSharedFocusSession(fromSharedWire(phoneSession(now() - 2 * MINUTE, 15, later))!)).toBe(true);
+    expect(readFocusSessionState().active).toBeNull();
+  });
+
+  it("follows the account's running session once it replaced the one known here", () => {
+    expect(adoptSharedFocusSession(fromSharedWire(phoneSession(now() - 5 * MINUTE, 11))!)).toBe(true);
+    const next = "82222222-2222-4222-8222-222222222222";
+    expect(adoptSharedFocusSession(fromSharedWire(phoneSession(now() - 6 * MINUTE, 14, { id: next }))!)).toBe(true);
+    expect(readFocusSessionState().active).toMatchObject({ sharedId: next, sharedRevision: 14 });
+  });
+
   it("applies the account's session on the first read and reports it applied", async () => {
     vi.mocked(fetchSharedFocusSession).mockResolvedValue({ session: phoneSession(now() - 5 * MINUTE, 2), receipts: [] });
     renderHook(() => useSharedFocusSession({ active: true, accountId: "a", deviceKind: "mac" }));
