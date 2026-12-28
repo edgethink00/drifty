@@ -173,7 +173,12 @@ export async function fetchPhoneTimeBlocks(
   from: string,
   to: string,
 ): Promise<PhoneTimeBlock[]> {
-  const response = await postSyncAction<{ readonly rows?: readonly PhoneTimeRow[] }>("phone-range", expectedAccountId, { from, to });
+  const response = await postSyncAction<{ readonly rows?: readonly PhoneTimeRow[] }>("phone-range", expectedAccountId, {
+    from,
+    to,
+    // The server leaves an iPad's rows out otherwise: desktops up to 1.25.9 draw every row as the iPhone's.
+    includesTablet: true,
+  });
   return (response.rows ?? []).flatMap((row) => {
     const startMs = Date.parse(row.started_at);
     const endMs = Date.parse(row.ended_at);
