@@ -139,8 +139,8 @@ function RequestRow({ request, onRespond }: { readonly request: FriendRequest; r
       <Avatar name={request.displayName} src={request.avatarUrl} size={20} />
       <b title={[request.handle ? "@" + request.handle : null, request.source === "email" ? t("friends.request.viaEmail") : null].filter(Boolean).join(" · ") || undefined}>{request.displayName}</b>
       <span className="frl-note">{failed ? <span className="fr-error" role="alert">{t("friends.request.failed")}</span> : t("friends.request.body")}</span>
-      <button type="button" className="frl-btn" disabled={busy !== null} aria-busy={busy === "decline"} onClick={() => void run(false)}>{t("friends.request.decline")}</button>
-      <button type="button" className="frl-btn is-strong" disabled={busy !== null} aria-busy={busy === "accept"} onClick={() => void run(true)}>{t("friends.request.accept")}</button>
+      <button type="button" className="app-btn app-btn--quiet app-btn--compact fr-pill" disabled={busy !== null} aria-busy={busy === "decline"} onClick={() => void run(false)}>{t("friends.request.decline")}</button>
+      <button type="button" className="app-btn app-btn--secondary app-btn--compact fr-pill" disabled={busy !== null} aria-busy={busy === "accept"} onClick={() => void run(true)}>{t("friends.request.accept")}</button>
     </li>
   );
 }

@@ -47,7 +47,7 @@ export function PendingLinkCard({ link, onAccept, onDismiss }: {
         <div className="fr-suggest__actions">
           <button
             type="button"
-            className="app-btn app-btn--primary"
+            className="app-btn app-btn--secondary app-btn--compact fr-pill"
             disabled={busy}
             aria-busy={busy}
             onClick={() => {
@@ -61,7 +61,7 @@ export function PendingLinkCard({ link, onAccept, onDismiss }: {
           >
             {copy("c.link.accept")}
           </button>
-          <button type="button" className="app-btn app-btn--secondary" disabled={busy} onClick={onDismiss}>{copy("c.link.dismiss")}</button>
+          <button type="button" className="app-btn app-btn--quiet app-btn--compact fr-pill" disabled={busy} onClick={onDismiss}>{copy("c.link.dismiss")}</button>
         </div>
       </div>
     </section>

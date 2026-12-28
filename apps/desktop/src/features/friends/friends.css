@@ -11,12 +11,14 @@
   color: var(--text);
 }
 .friends-page > .pg-head.fr-head { margin-bottom: calc(var(--page-header-gap) - var(--space-3)); }
-.fr-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-width: 0; }
+.fr-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-width: 0; min-height: 2rem; }
 .fr-head__lead { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
 .fr-head h1 { flex: none; }
 .fr-head p { min-width: 0; margin: 0; overflow: hidden; color: var(--text-soft); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .fr-head__actions { display: flex; flex: none; align-items: center; gap: var(--space-2); }
-.fr-add svg { flex: none; }
+.fr-add svg { flex: none; stroke-width: 1.4; }
+/* Accept and decline follow the header button: an outlined pill and plain text. */
+.app-btn.fr-pill { flex: none; border-radius: var(--radius-pill); }
 .friends-page :where(button:not(.app-btn):not(.modal-btn)) { font: inherit; }
 
 .fr-card {
