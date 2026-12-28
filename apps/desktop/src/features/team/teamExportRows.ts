@@ -94,20 +94,21 @@ export function teamExportRowsFromDataset(
   // Team totals: each team the seat sees, summed by day and project.
   const shown = new Map(cut.teams.map((team) => [team.id, team.name] as const));
   const sums = new Map<string, TeamExportRow>();
-  const add = (date: string, memberKey: string, project: string, seconds: number, order: 0 | 1 | 2) => {
+  const add = (date: string, memberKey: string, project: string, seconds: number, order: 0 | 1 | 2, billable: { readonly billable?: boolean }) => {
     const team = teamOf(memberKey);
     const name = shown.get(team.id) ?? (team.id !== null ? undefined : shown.get(null));
     if (name === undefined || seconds <= 0) return;
-    const key = date + "\n" + name + "\n" + project;
+    // Two projects can share a name, one billed and one not.
+    const key = date + "\n" + name + "\n" + project + "\n" + String(billable.billable ?? "");
     const previous = sums.get(key);
-    sums.set(key, { date, team: name, person: null, project, seconds: (previous?.seconds ?? 0) + seconds, order });
+    sums.set(key, { date, team: name, person: null, project, seconds: (previous?.seconds ?? 0) + seconds, order, ...billable });
   };
   for (const day of dataset.projectDays) {
-    if (members.has(day.member_key) && inWindow(day.activity_date)) add(day.activity_date, day.member_key, projectName(day.organization_project_id), day.seconds, day.organization_project_id === null ? 1 : 0);
+    if (members.has(day.member_key) && inWindow(day.activity_date)) add(day.activity_date, day.member_key, projectName(day.organization_project_id), day.seconds, day.organization_project_id === null ? 1 : 0, billed(day.organization_project_id));
   }
   if (cut.teamFocus) {
     for (const day of dataset.focusDays) {
-      if (members.has(day.member_key) && inWindow(day.activity_date)) add(day.activity_date, day.member_key, focusLabel, day.focus_seconds, 2);
+      if (members.has(day.member_key) && inWindow(day.activity_date)) add(day.activity_date, day.member_key, focusLabel, day.focus_seconds, 2, billed(null));
     }
   }
   return [...sums.values()].sort(compareRows);

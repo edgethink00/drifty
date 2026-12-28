@@ -101,6 +101,12 @@
   font-weight: 600;
 }
 
+.team-week__table .team-week__billable th,
+.team-week__table .team-week__billable td {
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
 .team-week__table td.is-over {
   color: var(--warn);
 }

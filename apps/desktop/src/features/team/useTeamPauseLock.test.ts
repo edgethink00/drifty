@@ -73,6 +73,15 @@ describe("useTeamPauseLock", () => {
     expect(window.localStorage.getItem("drifty.team.pauseLockSent")).toBe("1");
   });
 
+  it("lifts the lock when the team moves to confirming time before it is sent", async () => {
+    const { result, rerender } = renderHook((props: { teamsKey: string }) => useTeamPauseLock({ enabled: true, accountKey: "u1", teamsKey: props.teamsKey }), { initialProps: { teamsKey: "managed" } });
+    await waitFor(() => expect(result.current.lock?.teamName).toBe("Sales"));
+    mocks.fetchTeamServerPolicy.mockResolvedValue({ success: true, error: null, data: { ...policy, tracking_policy: "free" } });
+    rerender({ teamsKey: "free" });
+    await waitFor(() => expect(result.current).toEqual({ lock: null, teamsInHours: [] }));
+    expect(mocks.setTeamPauseLock).toHaveBeenLastCalledWith([]);
+  });
+
   it("leaves leaders free and keeps the last lock when the teams cannot be read", async () => {
     window.localStorage.setItem("drifty.team.pauseLockSent", "1");
     mocks.fetchTeamServerPolicy.mockResolvedValue({ success: true, error: null, data: { ...policy, seat: "manager" } });

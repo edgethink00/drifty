@@ -50,6 +50,16 @@ describe("My time", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "Send changes" }) as HTMLButtonElement).disabled).toBe(true));
   });
 
+  it("adds up billable time apart from the total, following an edit", async () => {
+    await open(source());
+    type(cell(/Mobile app/), "45m");
+    const sum = (name: string) => within(screen.getByRole("rowheader", { name }).closest("tr")!).getAllByRole("cell").slice(-1)[0]?.textContent;
+    expect(sum("Billable")).toBe("1:30");
+    expect(sum("Total")).toBe("2:15");
+    type(cell(/Client site/), "2");
+    expect(sum("Billable")).toBe("2:00");
+  });
+
   it("shows time outside projects to the person and never sends it", async () => {
     const from = source({ recorded: {} });
     await open(from);

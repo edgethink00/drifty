@@ -62,14 +62,14 @@ describe("Settings › Export (owner decision 2026-10-22: Dayflow's start and en
   it("writes each team's totals where people are not shared, and no focus where the team keeps it", async () => {
     openExport(fixture({ scale: "team", sharing: "project_totals" }));
     await exportCsv();
-    expect(lines(0)[0]).toBe("Date,Team,Project,Hours");
+    expect(lines(0)[0]).toBe("Date,Team,Project,Billable,Hours");
     expect(lines(0).some((line) => line.includes("Focus time"))).toBe(false);
   });
 
   it("writes a row per team across an organization's teams", async () => {
     openExport(fixture({}));
     await exportCsv();
-    expect(lines(0)[0]).toBe("Date,Team,Project,Hours");
+    expect(lines(0)[0]).toBe("Date,Team,Project,Billable,Hours");
     expect(new Set(lines(0).slice(1).map((line) => line.split(",")[1])).size).toBeGreaterThan(1);
   });
 

@@ -74,6 +74,7 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
   const openDays = new Set(data?.openDays ?? []);
   const rows = projects.filter((project) => project.status === "active" || days.some((day) => (cells[teamWeekCellKey(project.id, day)] ?? 0) > 0));
   const rowIds = rows.map((project) => project.id);
+  const billableIds = rows.filter((project) => project.billable).map((project) => project.id);
   const total = days.reduce((sum, day) => sum + teamWeekDayTotal(cells, rowIds, day), 0);
   const unassigned = Object.values(data?.unassigned ?? {}).reduce((sum, seconds) => sum + seconds, 0);
   const overfull = teamWeekOverfullDay(cells, rowIds, days);
@@ -157,6 +158,13 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
                   ))}
                 </tbody>
                 <tfoot>
+                  {billableIds.length > 0 ? (
+                    <tr className="team-week__billable">
+                      <th scope="row">{t("team.confirmed.billable")}</th>
+                      {days.map((day) => <td key={day}>{hours(teamWeekDayTotal(cells, billableIds, day))}</td>)}
+                      <td className="team-week__sum">{hours(days.reduce((sum, day) => sum + teamWeekDayTotal(cells, billableIds, day), 0))}</td>
+                    </tr>
+                  ) : null}
                   <tr>
                     <th scope="row">{t("team.confirmed.total")}</th>
                     {days.map((day) => <td key={day} className={day === overfull ? "is-over" : undefined}>{hours(teamWeekDayTotal(cells, rowIds, day))}</td>)}
