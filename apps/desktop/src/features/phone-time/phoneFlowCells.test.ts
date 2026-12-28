@@ -7,7 +7,7 @@ const local = (day: string, hour: number, minute: number) => {
 };
 
 function block(day: string, from: [number, number], to: [number, number], endDay = day): PhoneTimeBlock {
-  return { startedAt: local(day, ...from), endedAt: local(endDay, ...to), minutes: 0, label: "SNS" };
+  return { device: "iphone", startedAt: local(day, ...from), endedAt: local(endDay, ...to), minutes: 0, label: "SNS" };
 }
 
 describe("buildPhoneFlowCells", () => {
