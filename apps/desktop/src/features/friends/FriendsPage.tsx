@@ -157,13 +157,13 @@ export function FriendsPage(props: FriendsPageProps) {
                   <UserPlusIcon />
                   {t("friends.invite.addById")}
                 </button>
-                <button type="button" className="app-btn app-btn--primary app-btn--header-action fr-add" onClick={() => setDialog("invite")}>
+                <button type="button" className="app-btn app-btn--secondary app-btn--header-action fr-add" onClick={() => setDialog("invite")}>
                   <LinkIcon />
                   {copy("c.headerInvite")}
                 </button>
               </>
             ) : hasFriends ? (
-              <button type="button" className="app-btn app-btn--primary app-btn--header-action fr-add" onClick={() => setDialog("add")}>
+              <button type="button" className="app-btn app-btn--secondary app-btn--header-action fr-add" onClick={() => setDialog("add")}>
                 <UserPlusIcon />
                 {t("friends.add")}
               </button>
@@ -350,8 +350,8 @@ function SuggestionCard({ title, name, avatarUrl, onAccept, onDismiss }: { reado
         <p>{t("friends.suggestion.body")}</p>
         {failed ? <p className="fr-error" role="alert">{t("friends.suggestion.failed")}</p> : null}
         <div className="fr-suggest__actions">
-          <button type="button" className="app-btn app-btn--primary" disabled={busy !== null} aria-busy={busy === "accept"} onClick={() => void run("accept")}>{t("friends.suggestion.accept")}</button>
-          <button type="button" className="app-btn app-btn--secondary" disabled={busy !== null} onClick={() => void run("dismiss")}>{t("friends.suggestion.dismiss")}</button>
+          <button type="button" className="app-btn app-btn--secondary app-btn--compact fr-pill" disabled={busy !== null} aria-busy={busy === "accept"} onClick={() => void run("accept")}>{t("friends.suggestion.accept")}</button>
+          <button type="button" className="app-btn app-btn--quiet app-btn--compact fr-pill" disabled={busy !== null} onClick={() => void run("dismiss")}>{t("friends.suggestion.dismiss")}</button>
         </div>
       </div>
     </section>
