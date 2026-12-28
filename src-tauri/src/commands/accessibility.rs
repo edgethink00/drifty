@@ -62,7 +62,7 @@ fn macos_version() -> (Option<u32>, Option<u32>) {
 }
 
 #[cfg(target_os = "macos")]
-fn uses_protection_override() -> bool {
+pub(crate) fn uses_protection_override() -> bool {
     let (major, minor) = macos_version();
     matches!((major, minor), (Some(27), Some(3..)) | (Some(28..), _))
 }
@@ -159,7 +159,7 @@ pub(crate) fn accessibility_guide_completed() -> bool {
 }
 
 #[cfg(target_os = "macos")]
-fn accessibility_trusted(prompt: bool) -> bool {
+pub(crate) fn accessibility_trusted(prompt: bool) -> bool {
     use core_foundation::{
         base::TCFType,
         boolean::CFBoolean,

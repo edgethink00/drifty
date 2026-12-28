@@ -55,7 +55,11 @@ async function invokeAccessibilityStatus(command: string): Promise<Accessibility
   if (!isTauriRuntime()) return { granted: false, required: true, platform: "macos" };
   const status = await invoke<Record<string, unknown>>(command);
   const normalized = normalizeStatus(status);
-  rememberMacosMajorVersion(normalized.macosMajorVersion, normalized.macosMinorVersion, normalized.limitedToSelectedApps);
+  rememberMacosMajorVersion(
+    normalized.macosMajorVersion,
+    normalized.macosMinorVersion,
+    normalized.granted ? normalized.limitedToSelectedApps === true : undefined,
+  );
   return normalized;
 }
 

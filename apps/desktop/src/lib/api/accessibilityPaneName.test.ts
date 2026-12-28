@@ -32,4 +32,11 @@ describe("the System Settings permission pane", () => {
     act(() => rememberMacosMajorVersion(27, 3, false));
     expect(result.current).toEqual(["protectionOverride", false]);
   });
+
+  it("keeps the limit while access is missing, so a late tracker report is not shown as all apps", () => {
+    const { result } = renderHook(() => useAccessibilityLimitedToSelectedApps());
+    act(() => rememberMacosMajorVersion(27, 3, true));
+    act(() => rememberMacosMajorVersion(27, 3));
+    expect(result.current).toBe(true);
+  });
 });

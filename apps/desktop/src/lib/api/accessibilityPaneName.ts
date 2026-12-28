@@ -25,9 +25,11 @@ export function accessibilityPaneForVersion(major?: number | null, minor?: numbe
   return "deviceControl";
 }
 
-export function rememberMacosMajorVersion(major?: number | null, minor?: number | null, limited = false): void {
+/** Leave `limited` out when access is missing: the tracker can still report the old grant for a
+ * moment, and dropping the limit then would look like access to all apps. */
+export function rememberMacosMajorVersion(major?: number | null, minor?: number | null, limited?: boolean): void {
   const pane = accessibilityPaneForVersion(major, minor);
-  const partial = pane === "protectionOverride" && limited;
+  const partial = pane === "protectionOverride" && (limited ?? limitedToSelectedApps);
   if (pane === reportedPane && partial === limitedToSelectedApps) return;
   reportedPane = pane;
   limitedToSelectedApps = partial;

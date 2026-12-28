@@ -2,11 +2,11 @@
 
 Mac release builds bundle `permission-guide/drifty-permission-guide`, a small
 AppKit helper that shows a floating panel beside the System Settings window with
-Drifty's app icon for drag-to-grant on macOS 27.2 and older, or instructions
-for adding Drifty with the System Settings app picker on macOS 27.3 and later. `src-tauri/src/commands/permission_guide.rs` starts
-it for Accessibility (27.0–27.2: Device Control and Data Access; 27.3 and
-later: System & App Protection Override) and Screen
-Recording while that permission is still off, and falls back to opening System
+Drifty's app icon for drag-to-grant. `src-tauri/src/commands/permission_guide.rs`
+starts it for Accessibility (27.0–27.2: Device Control and Data Access) and
+Screen Recording while that permission is still off. On macOS 27.3 and later
+Accessibility uses `../permission-bubble` instead; this helper's own picker
+instructions are the fallback when that one is missing. Drifty falls back to opening System
 Settings when the helper or an installed app bundle is missing (development
 builds, Windows, a Gatekeeper-translocated copy). Full Disk Access opens
 without it until a drop is checked on that page. The helper itself accepts all
