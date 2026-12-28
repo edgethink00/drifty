@@ -16,7 +16,6 @@ const breakCard: CompanionPillMilestoneEvent = {
   subtitle: "Back at 2:17 AM",
   destination: null,
   frame: "card",
-  tone: "rest",
   progress: { done: 1, total: 4 },
   choices: [{ id: "focusSkipBreak", label: "Skip break" }],
   generatedAt: new Date().toISOString(),
@@ -32,7 +31,7 @@ describe("focus session cards", () => {
   });
 
   it("draws the next round as the same card without a choice, and both stay 6 seconds", () => {
-    const roundCard: CompanionPillMilestoneEvent = { ...breakCard, id: "focus-round-1", tone: null, choices: null, progress: { done: 2, total: 4 } };
+    const roundCard: CompanionPillMilestoneEvent = { ...breakCard, id: "focus-round-1", choices: null, progress: { done: 2, total: 4 } };
     expect(milestoneCardState(breakCard)).toBe("breakCard");
     expect(milestoneCardState(roundCard)).toBe("noteCard");
     const { container } = render(<CompanionPillMoment event={roundCard} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} />);
@@ -46,14 +45,13 @@ describe("focus session cards", () => {
   it("pauses a card's countdown while the pointer is on it", () => {
     const { container } = render(<CompanionPillMoment event={breakCard} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} />);
     const card = container.querySelector<HTMLElement>(".view--mcard")!;
-    expect(card.dataset.tone).toBe("rest");
     expect(card.dataset.auto).toBe("running");
     fireEvent.pointerEnter(card);
     expect(card.dataset.auto).toBe("paused");
   });
 
   it("draws the session's end as the same card, with its focus time and a way to today", () => {
-    const end: CompanionPillMilestoneEvent = { ...breakCard, id: "focus-done-2", tone: null, progress: null, choices: null, destination: "dashboard", statSeconds: 100 * 60 };
+    const end: CompanionPillMilestoneEvent = { ...breakCard, id: "focus-done-2", progress: null, choices: null, destination: "dashboard", statSeconds: 100 * 60 };
     expect(milestoneCardState(end)).toBe("breakCard");
     const drawn: CompanionPillMilestoneEvent = { ...end, art: { kind: "session", rounds: [.5, 1] } };
     expect(milestoneCardState(drawn)).toBe("artCard");

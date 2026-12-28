@@ -42,6 +42,8 @@ html[data-surface="companion"] #root {
   --p-unclassified: #6f6c65;
   --p-drift: #a34139;
   --pill-rgb: 252, 252, 250;
+  --card-rgb: 252, 252, 250;
+  --card-ring: color-mix(in srgb, var(--text) 38%, transparent);
 }
 :root[data-theme="dark"] .companion-pill-surface {
   --p-focus: #b7d96b;
@@ -49,6 +51,8 @@ html[data-surface="companion"] #root {
   --p-unclassified: #aaa69c;
   --p-drift: #e87568;
   --pill-rgb: 28, 29, 26;
+  --card-rgb: 36, 35, 32;
+  --card-ring: color-mix(in srgb, var(--text) 45%, transparent);
 }
 
 /* ============================================================
@@ -468,13 +472,6 @@ html[data-surface="companion"] #root {
 /* the day review is the largest surface, so a slightly tighter corner keeps it
    from reading as a rounded widget */
 .companion-pill-surface .pill[data-state="eod"] { border-radius: 15.3px; }
-/* state reads through a tinted halo instead of an outline */
-.companion-pill-surface .pill[data-state="drift"]:not([data-drift-mode="break_return"]) {
-  box-shadow: var(--pill-shadow), 0 0 28px color-mix(in srgb, var(--p-drift) 20%, transparent);
-}
-.companion-pill-surface .pill[data-state="nudge"] {
-  box-shadow: var(--pill-shadow), 0 0 32px color-mix(in srgb, var(--warn) 30%, transparent);
-}
 .companion-pill-surface .pill.is-fullscreen-hidden { transform: translateY(90px); opacity: 0; pointer-events: none; }
 
 /* ---------- the gutter is not part of the pill ----------
@@ -1131,9 +1128,6 @@ html[data-surface="companion"] #root {
 /* The drift decision (owner review 2026-12-27): the place and how long on one
    line with its icon, then the choices, ending on the app to go back to. The
    automatic-close card alternates with it, so it takes the same type and buttons. */
-/* The card says which decision it is: red for a drift, teal for a break ending. */
-.companion-pill-surface .pill[data-state="drift"] { --mood-color: var(--p-drift); --pill-alpha: .935; }
-.companion-pill-surface .pill[data-state="drift"][data-drift-mode="break_return"] { --mood-color: var(--category-learning); }
 .companion-pill-surface :is(.view--drift, .view--nudge):not(.view--drift-feedback) {
   --card-pad: 18px;
   --card-gap: 8px; /* a two-line title still leaves the buttons their margin */
@@ -1142,7 +1136,8 @@ html[data-surface="companion"] #root {
   gap: 4px;
   margin-top: 2px;
 }
-.companion-pill-surface :is(.view--drift, .view--nudge) .card__title { font-weight: 600; }
+.companion-pill-surface :is(.view--drift, .view--nudge) .card__title { color: var(--text); font-weight: 600; }
+.companion-pill-surface :is(.view--drift, .view--nudge) .card__close:not(:hover) { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .companion-pill-surface :is(.view--drift, .view--nudge) .card__sub {
   display: flex;
   align-items: center;
@@ -1233,8 +1228,18 @@ html[data-surface="companion"] #root {
 .companion-pill-surface .view--eod .act { font-size: 12.5px; padding: 8px 10px; }
 
 /* moments with their own identity don't inherit the live mood tint:
-   the day review and the nudge report stay constant; milestones are always focus-green */
-.companion-pill-surface .pill[data-state="eod"], .companion-pill-surface .pill[data-state="nudge"] { background: rgba(var(--pill-rgb), var(--pill-alpha, .82)); }
+   the day review stays constant; milestones are always focus-green */
+.companion-pill-surface .pill[data-state="eod"] { background: rgba(var(--pill-rgb), var(--pill-alpha, .82)); }
+/* Every card shares one quiet surface (owner review 2026-12-28): neutral
+   ground, title and countdown, so the only color on a card is its picture's
+   light. In dark it is lifted off the app window and edged. */
+.companion-pill-surface .pill:is([data-state="drift"], [data-state="nudge"], [data-state="artCard"], [data-state="breakCard"], [data-state="noteCard"]) {
+  --mood-color: var(--card-ring);
+  --pill-alpha: .96;
+  background: rgba(var(--card-rgb), var(--pill-alpha));
+}
+.companion-pill-surface .pill[data-direct-entry="true"]:is([data-state="drift"], [data-state="nudge"], [data-state="artCard"], [data-state="breakCard"], [data-state="noteCard"])::before { background: rgba(var(--card-rgb), var(--pill-alpha)); }
+:root[data-theme="dark"] .companion-pill-surface .pill:is([data-state="drift"], [data-state="nudge"], [data-state="artCard"], [data-state="breakCard"], [data-state="noteCard"]) { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09), var(--pill-shadow); } /* token-exempt: a hairline edge on the dark card */
 .companion-pill-surface .pill[data-state="eod"] .card__close-ring circle { stroke: color-mix(in srgb, var(--text) 42%, transparent); }
 /* Milestones keep a green cast so a celebration is recognisable before it is
    read, but the tint is light: at 8% it was thinning the backing the headline
@@ -1247,13 +1252,10 @@ html[data-surface="companion"] #root {
 .pill[data-state="dot"],
 .pill[data-state="collapsed"],
 .companion-pill-surface .pill[data-state="peek"] { --pill-alpha: .82; }
-.pill[data-state="drift"],
 /* A milestone was graded lighter as a passing celebration, but it carries a
    headline and a figure to read and only stays for four seconds, so the
-   desktop behind it was showing through the text. It sits with the drift
-   alarm: a moment that asks to be read gets the same backing. */
-.companion-pill-surface .pill[data-state="milestone"],
-.companion-pill-surface .pill[data-state="nudge"] { --pill-alpha: .93; }
+   desktop behind it was showing through the text. */
+.companion-pill-surface .pill[data-state="milestone"] { --pill-alpha: .93; }
 .companion-pill-surface .pill[data-state="eod"] { --pill-alpha: .95; }
 
 /* ---------- day review: the block layout that won ---------- */
@@ -1566,12 +1568,7 @@ html[data-surface="companion"] #root {
   to { stroke-dashoffset: 78.54px; }
 }
 
-.companion-pill-surface .view--nudge[data-auto="running"] .card__close-ring circle {
-  stroke: color-mix(in srgb, var(--warn) 62%, transparent);
-}
-
-/* loss-framing tone carries a touch more visual weight than neutral */
-.companion-pill-surface .view--drift[data-tone="loss"] .card__title { color: color-mix(in srgb, var(--p-drift) 82%, var(--text)); }
+.companion-pill-surface :is(.view--drift, .view--nudge, .view--mcard):not([data-auto="paused"]) .card__close-ring circle { stroke: var(--card-ring); }
 
 
 

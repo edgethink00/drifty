@@ -69,8 +69,6 @@ export type CompanionPillMilestoneEvent = {
   progress?: { readonly done: number; readonly total: number } | null;
   /** "card" draws the moment as a card (CompanionMilestoneCard) instead of the capsule. */
   frame?: "card" | null;
-  /** A card's tone: "rest" for a break (teal); a focus round keeps the accent. */
-  tone?: "rest" | null;
   /** When the win was earned; drives staleness so a celebration cannot
       survive a sleep cycle and greet the user about yesterday. */
   generatedAt?: string;

@@ -68,7 +68,6 @@ export function buildFocusBreakCard(options: {
     subtitle: options.translate("focus.card.breakBody", { time: clockLabel(options.endsAt, options.language) }),
     destination: null,
     frame: "card",
-    tone: "rest",
     progress: { done: options.round, total: options.rounds },
     choices: [{ id: "focusSkipBreak", label: options.translate("focus.card.choiceSkip") }],
     generatedAt: new Date(now).toISOString(),

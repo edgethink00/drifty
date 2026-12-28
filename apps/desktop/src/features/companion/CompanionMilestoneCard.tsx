@@ -1,7 +1,7 @@
 import { Fragment, type CSSProperties, type DOMAttributes } from "react";
 import type { CompanionMilestoneChoice, CompanionPillMilestoneEvent } from "./CompanionPillMoment";
 import { PillDismissIcon, PillOpenArrowIcon } from "./CompanionPillIcons";
-import { CompanionMomentArtView, companionArtTone } from "./CompanionMomentArtView";
+import { CompanionMomentArtView } from "./CompanionMomentArtView";
 import { useLocalization } from "../localization/LocalizationContext";
 import "./companionMilestoneCard.css";
 
@@ -53,7 +53,6 @@ export function CompanionMilestoneCardView({
     <div
       className={"view view--mcard mcard" + (isActive ? " is-active" : "")}
       data-view="mcard"
-      data-tone={event.tone ?? (event.art ? companionArtTone(event.art) : undefined)}
       data-card={milestoneCardState(event)}
       data-auto={autoDismissState}
       aria-hidden={!isActive}

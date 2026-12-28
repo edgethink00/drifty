@@ -1,16 +1,11 @@
 import { useId } from "react";
 import type { CompanionMomentArt } from "./companionMomentArt";
 
-/** What the card's color means: a fire or a sun is warm, a record or a place is gold. */
-export function companionArtTone(art: CompanionMomentArt): "warm" | "gold" {
-  return art.kind === "match" || art.kind === "session" || art.kind === "sun" ? "warm" : "gold";
-}
-
 /**
  * The picture on a Companion card (owner review 2026-12-28): one lit object
- * per card, drawn in code. In light it sits straight on the card's tinted
- * ground; in dark it has its own near-black panel. A weekly first place fills
- * the card instead.
+ * per card, drawn in code, in the same amber. It sits straight on the card and
+ * its light spreads into the ground. A weekly first place fills the card
+ * instead.
  */
 export function CompanionMomentArtView({ art }: { readonly art: CompanionMomentArt }) {
   return <div className="mart" data-art={art.kind} aria-hidden="true">{renderArt(art)}</div>;
@@ -153,7 +148,6 @@ function SunArt({ hours }: { readonly hours: 3 | 5 | 8 }) {
       <g clipPath={`url(#${id}-above)`}>
         <circle className="mart__rise" cx="70" cy={at(HORIZON - radius * 0.32)} r={radius} fill={`url(#${id}-orb)`} />
       </g>
-      <path className="mart__ink" d={`M0 ${HORIZON}H150`} strokeOpacity=".2" strokeWidth=".8" />
       {Array.from({ length: hours }, (_unused, index) => {
         const width = radius * 2.05 * (1 - 0.62 * Math.pow(index / hours, 0.9)) + (index % 2 ? 5 : 0);
         return (
@@ -166,7 +160,6 @@ function SunArt({ hours }: { readonly hours: 3 | 5 | 8 }) {
   );
 }
 
-const STARS = [[22, 20], [52, 34], [88, 16], [138, 58], [112, 104], [40, 56], [74, 98], [14, 44]] as const;
 const TAIL_X = Math.cos(Math.PI * 0.8);
 const TAIL_Y = Math.sin(Math.PI * 0.8);
 
@@ -201,7 +194,6 @@ function RecordArt({ previousBest, current }: { readonly previousBest: number; r
         <stop offset=".35" className="mart__ink-stop" stopOpacity=".28" />
         <stop offset="1" className="mart__ink-stop" stopOpacity="0" />
       </linearGradient>
-      {STARS.map(([x, y], index) => <circle className="mart__ink-fill" key={index} cx={x} cy={y} r={0.6 + (index % 3) * 0.25} opacity={0.22 + (index % 3) * 0.12} />)}
       <circle className="mart__fade" cx="106" cy="49" r="44" fill={`url(#${id}-halo)`} />
       <g className="mart__comet" data-star="now">
         <path d={mine.d} fill={`url(#${id}-mine)`} />
@@ -217,15 +209,15 @@ function RecordArt({ previousBest, current }: { readonly previousBest: number; r
   );
 }
 
-/** Ten peaks, one of them far above the rest. */
-const PEAKS = [16, 25, 18, 29, 20, 31, 60, 30, 17, 24].map((height, index) => ({ x: at(10 + index * 13.2), y: 108 - height }));
-const TALLEST = 6;
+/** A low range with one peak far above it. */
+const PEAKS = [25, 18, 29, 20, 31, 60, 30, 17].map((height, index) => ({ x: at(23.2 + index * 13.2), y: 108 - height }));
+const TALLEST = 5;
 
 function StandingArt() {
   const id = useId();
   const { x, y } = PEAKS[TALLEST];
-  const peak = (index: number, width: number, opacity: number) => (
-    <path key={index} d={`M${at(PEAKS[index].x - width)} 124L${PEAKS[index].x} ${PEAKS[index].y}L${at(PEAKS[index].x + width)} 124Z`} fill={`url(#${id}-rock)`} opacity={opacity} />
+  const peak = (index: number, width: number) => (
+    <path key={index} d={`M${at(PEAKS[index].x - width)} 124L${PEAKS[index].x} ${PEAKS[index].y}L${at(PEAKS[index].x + width)} 124Z`} className={index === TALLEST ? undefined : "mart__far"} fill={`url(#${id}-rock)`} />
   );
   return (
     <svg className="mart__svg" viewBox="0 0 150 118">
@@ -246,8 +238,8 @@ function StandingArt() {
       <mask id={`${id}-mask`} maskUnits="userSpaceOnUse" width="150" height="118"><rect width="150" height="118" fill={`url(#${id}-ground)`} /></mask>
       <circle className="mart__fade" cx={x} cy={y - 8} r="50" fill={`url(#${id}-halo)`} />
       <g mask={`url(#${id}-mask)`}>
-        {PEAKS.map((_unused, index) => index === TALLEST ? null : peak(index, 21 + PEAKS[index].x % 5, 0.62))}
-        {peak(TALLEST, 40, 1)}
+        {PEAKS.map((_unused, index) => index === TALLEST ? null : peak(index, 21 + PEAKS[index].x % 5))}
+        {peak(TALLEST, 40)}
         <path d={`M${x} ${y}L${x + 40} 124H${x + 14}L${x + 5} ${y + 34}L${x + 7} ${y + 20}Z`} fill={`url(#${id}-face)`} />
       </g>
       <circle className="mart__pop" cx={x} cy={y - 10} r="5.5" fill={`url(#${id}-orb)`} style={{ transformOrigin: `${x}px ${y - 10}px` }} />

@@ -269,11 +269,17 @@ describe("companion pill surface", () => {
     expect(pillStyles).not.toContain('.view[data-auto="running"] .card__close-ring circle');
   });
 
-  it("gives every short reading moment the same solid backing as the drift nudge", () => {
-    expect(pillStyles).toContain(
-      '.companion-pill-surface .pill[data-state="milestone"],\n' +
-      '.companion-pill-surface .pill[data-state="nudge"] { --pill-alpha: .93; }',
-    );
+  it("puts every card on one neutral ground, so only its picture has color", () => {
+    const cards = '.companion-pill-surface .pill:is([data-state="drift"], [data-state="nudge"], [data-state="artCard"], [data-state="breakCard"], [data-state="noteCard"])';
+    const ground = cssRule(cards);
+
+    expect(ground).toContain("--mood-color: var(--card-ring);");
+    expect(ground).toContain("background: rgba(var(--card-rgb), var(--pill-alpha));");
+    expect(pillStyles).not.toMatch(/\.pill\[data-state="(?:drift|nudge)"\][^{]*\{[^}]*(?:--p-drift|--warn|--category-learning)/u);
+  });
+
+  it("gives a milestone a solid backing to read on", () => {
+    expect(pillStyles).toContain('.companion-pill-surface .pill[data-state="milestone"] { --pill-alpha: .93; }');
     expect(pillStyles).toContain(
       '.companion-pill-surface .pill[data-state="milestone"] { --mood-color: var(--p-focus); ' +
       'background: color-mix(in srgb, var(--p-focus) 5%, rgba(var(--pill-rgb), var(--pill-alpha, .82))); }',
