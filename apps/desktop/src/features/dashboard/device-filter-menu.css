@@ -151,6 +151,7 @@
 
 /* ═══ Review only: the same list, met three ways ═══ */
 .device-filter:not(.device-filter--now):not([data-keyboard]) .settings-select-control__option:focus-visible { outline: none; }
+.device-filter:not(.device-filter--now)[data-keyboard] .settings-select-control__option:focus { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .device-filter:not(.device-filter--now) .settings-select-control__option { border: 0; }
 .device-filter:not(.device-filter--now) .settings-select-control__option:hover { background: color-mix(in srgb, var(--bg-2) 72%, transparent); }
 .device-filter:not(.device-filter--now) .device-filter__list { transform-origin: top left; top: calc(100% + 8px); max-height: 20rem; }
