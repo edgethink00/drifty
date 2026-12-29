@@ -11,7 +11,16 @@ import {
   skipFocusBreak,
   startFocusSession,
 } from "./focusSession";
-import { SHARED_FOCUS_RECHECK_MS, fromSharedWire, toSharedWire, useSharedFocusDevices, useSharedFocusSession } from "./useSharedFocusSession";
+import {
+  SHARED_FOCUS_IDLE_POLL_MS,
+  SHARED_FOCUS_POLL_MS,
+  SHARED_FOCUS_RECHECK_MS,
+  fromSharedWire,
+  sharedFocusPollDelay,
+  toSharedWire,
+  useSharedFocusDevices,
+  useSharedFocusSession,
+} from "./useSharedFocusSession";
 
 vi.mock("../../lib/api/previewData", () => ({ shouldUsePreviewData: () => false }));
 vi.mock("../device-sync/deviceSyncApi", () => ({
@@ -85,6 +94,23 @@ describe("sharing a focus session", () => {
     expect(readFocusSessionState().active?.sharedId).toBe(mine.sharedId);
     expect(adoptSharedFocusSession(fromSharedWire({ ...phoneSession(now() + 1000, 1) })!)).toBe(true);
     expect(readFocusSessionState().active?.sharedId).toBe(SHARED_ID);
+  });
+
+  it("ends a session the account replaced while this computer was away, even when the new one is over", () => {
+    expect(adoptSharedFocusSession(fromSharedWire(phoneSession(now() - 5 * MINUTE, 11))!)).toBe(true);
+    const later = { id: "82222222-2222-4222-8222-222222222222", endedAt: new Date().toISOString() };
+    // An older revision says nothing about the session running here.
+    expect(adoptSharedFocusSession(fromSharedWire(phoneSession(now() - 9 * MINUTE, 10, later))!)).toBe(false);
+    expect(readFocusSessionState().active?.sharedId).toBe(SHARED_ID);
+    expect(adoptSharedFocusSession(fromSharedWire(phoneSession(now() - 2 * MINUTE, 15, later))!)).toBe(true);
+    expect(readFocusSessionState().active).toBeNull();
+  });
+
+  it("follows the account's running session once it replaced the one known here", () => {
+    expect(adoptSharedFocusSession(fromSharedWire(phoneSession(now() - 5 * MINUTE, 11))!)).toBe(true);
+    const next = "82222222-2222-4222-8222-222222222222";
+    expect(adoptSharedFocusSession(fromSharedWire(phoneSession(now() - 6 * MINUTE, 14, { id: next }))!)).toBe(true);
+    expect(readFocusSessionState().active).toMatchObject({ sharedId: next, sharedRevision: 14 });
   });
 
   it("applies the account's session on the first read and reports it applied", async () => {
@@ -163,5 +189,79 @@ describe("sharing a focus session", () => {
     await act(async () => {});
     expect(fetchSharedFocusSession).not.toHaveBeenCalled();
     expect(putSharedFocusSession).not.toHaveBeenCalled();
+  });
+
+  it("looks every half minute only while a session runs or Drifty is in front", () => {
+    expect(sharedFocusPollDelay(true, false)).toBe(SHARED_FOCUS_POLL_MS);
+    expect(sharedFocusPollDelay(false, true)).toBe(SHARED_FOCUS_POLL_MS);
+    expect(sharedFocusPollDelay(false, false)).toBe(SHARED_FOCUS_IDLE_POLL_MS);
+  });
+
+  it("waits two minutes in the background without a session and looks at once on coming forward", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      renderHook(() => useSharedFocusSession({ active: true, accountId: "a", deviceKind: "mac" }));
+      await waitFor(() => expect(fetchSharedFocusSession).toHaveBeenCalledTimes(1));
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_POLL_MS + 1_000); });
+      expect(fetchSharedFocusSession).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_IDLE_POLL_MS - SHARED_FOCUS_POLL_MS); });
+      expect(fetchSharedFocusSession).toHaveBeenCalledTimes(2);
+
+      hasFocus.mockReturnValue(true);
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await waitFor(() => expect(fetchSharedFocusSession).toHaveBeenCalledTimes(3));
+      // In front, it looks again after half a minute.
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_POLL_MS + 100); });
+      expect(fetchSharedFocusSession).toHaveBeenCalledTimes(4);
+    } finally {
+      hasFocus.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("switches the next background poll to match a session just applied or ended", async () => {
+    vi.useFakeTimers();
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      const fetch = vi.mocked(fetchSharedFocusSession);
+      renderHook(() => useSharedFocusSession({ active: true, accountId: "a", deviceKind: "mac" }));
+      await act(async () => {});
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      const session = phoneSession(now(), 1);
+      fetch.mockResolvedValue({ session, receipts: [] });
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_IDLE_POLL_MS); });
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(readFocusSessionState().active?.sharedId).toBe(SHARED_ID);
+
+      fetch.mockResolvedValue({ session: { ...session, revision: 2, endedAt: new Date().toISOString() }, receipts: [] });
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_POLL_MS); });
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(readFocusSessionState().active).toBeNull();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_IDLE_POLL_MS - 1); });
+      expect(fetch).toHaveBeenCalledTimes(3);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(fetch).toHaveBeenCalledTimes(4);
+    } finally {
+      hasFocus.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the half-minute look while a session runs here in the background", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      startFocusSession({ mode: "pomodoro", minutes: 25, plan, now: now() });
+      renderHook(() => useSharedFocusSession({ active: true, accountId: "a", deviceKind: "mac" }));
+      await waitFor(() => expect(fetchSharedFocusSession).toHaveBeenCalledTimes(1));
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHARED_FOCUS_POLL_MS + 1_000); });
+      expect(vi.mocked(fetchSharedFocusSession).mock.calls.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      hasFocus.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

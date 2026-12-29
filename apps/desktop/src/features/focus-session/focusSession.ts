@@ -437,9 +437,15 @@ export function adoptSharedFocusSession(shared: SharedFocusSession, now = Date.n
   const current = read();
   const active = current.active;
   const isCurrent = active?.sharedId?.toLowerCase() === shared.id.toLowerCase();
+  // Revisions grow across an account's sessions, so a later one for another
+  // session means the account ended or replaced the one running here while
+  // this computer was out of reach.
+  const replaced = !isCurrent && active !== null && now < active.endsAt
+    && active.sharedRevision !== undefined && active.sharedRevision < shared.revision;
   if (shared.endedAt !== undefined || shared.endsAt <= now) {
     if (isCurrent) write(finishedState(current, Math.min(now, shared.endedAt ?? now), null));
-    return isCurrent;
+    else if (replaced) write(finishedState(current, now, null));
+    return isCurrent || replaced;
   }
   const plan = shared.mode === "pomodoro" ? (shared.plan && validPomodoroPlan(shared.plan)) ?? undefined : undefined;
   if (shared.mode === "pomodoro" && !plan) return false;
@@ -450,7 +456,7 @@ export function adoptSharedFocusSession(shared: SharedFocusSession, now = Date.n
   }
   // A session that started earlier never replaces one running here, as on
   // the account; this one goes up instead.
-  if (active && now < active.endsAt && shared.startedAt < active.startedAt) return false;
+  if (!replaced && active && now < active.endsAt && shared.startedAt < active.startedAt) return false;
   const finished = active ? finishedState(current, now, null) : current;
   const session: FocusSession = {
     id: `focus-${shared.startedAt.toString(36)}`,
