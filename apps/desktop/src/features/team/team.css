@@ -291,7 +291,7 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-2);
 }
 
 .content--team .team-header-actions .team-header-actions__icon {
@@ -1688,6 +1688,11 @@
   font-family: var(--font-display);
   font-size: var(--text-3xl);
   line-height: 1.15;
+}
+
+/* Under a page title of its own, what the page says reads one step below it. */
+.content--team .team-page-head:has(> h1) ~ .team-page-layout :is(.team-focus__headline, .team-member-detail__name) {
+  font-size: var(--text-xl);
 }
 
 .content--team .team-focus__sub {

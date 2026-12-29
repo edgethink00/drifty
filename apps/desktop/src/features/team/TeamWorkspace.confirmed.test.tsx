@@ -7,13 +7,15 @@ import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import { TeamWorkspace } from "./TeamWorkspace";
 import { useTeamPreviewController } from "./teamPreview";
 import { buildTeamPreviewFixture, type TeamPreviewScenario } from "./teamPreviewScenarios";
+import type { TeamView } from "./useTeamNavigation";
 import type { TeamProjectsSubView } from "./useTeamProjects";
 
-function Harness({ scenario }: { readonly scenario: Partial<TeamPreviewScenario> }) {
+function Harness({ scenario, page }: { readonly scenario: Partial<TeamPreviewScenario>; /** Opens as a page of the sidebar, without the tab strip. */ readonly page?: TeamView }) {
   const [preview] = useState(() => buildTeamPreviewFixture({ scenario: { scale: "team", scope: "focus_blocks", viewer: "owner", policy: "managed", ...scenario }, today: "2026-10-16", nowMs: Date.parse("2026-10-16T05:10:00Z"), nowMinuteOfDay: 850 }));
   const controller = useTeamPreviewController(preview);
   const [view, setView] = useState<TeamProjectsSubView>("dashboards");
-  return <LocalizationTestProvider language="en"><TeamWorkspace controller={controller} previewFixture={preview} isSupabaseEnabled={false} hasRequiredAccountAuth={false} isSignedIn={false} user={null} startOfDayMinutes={0} subView={view} onSubViewChange={setView} onSignIn={vi.fn()} onCopyInvite={vi.fn()} onAcceptPendingInvite={vi.fn()} /></LocalizationTestProvider>;
+  const [navigation] = useState(() => (page ? { initialView: page, request: null, onRequestHandled: vi.fn(), onViewShown: vi.fn() } : undefined));
+  return <LocalizationTestProvider language="en"><TeamWorkspace controller={controller} previewFixture={preview} isSupabaseEnabled={false} hasRequiredAccountAuth={false} isSignedIn={false} user={null} startOfDayMinutes={0} subView={view} onSubViewChange={setView} onSignIn={vi.fn()} onCopyInvite={vi.fn()} onAcceptPendingInvite={vi.fn()} navigation={navigation} /></LocalizationTestProvider>;
 }
 const settle = () => act(async () => { for (let step = 0; step < 5; step += 1) await Promise.resolve(); });
 
@@ -30,6 +32,23 @@ describe("a team whose people confirm first (2026-12-28)", () => {
     await settle();
     expect(screen.getByText(/\d+ of \d+ sent/)).toBeTruthy();
     expect(screen.getAllByText("Not sent yet").length).toBeGreaterThan(0);
+  });
+
+  it("keeps the period beside the title on every page of its own", async () => {
+    render(<Harness scenario={{ confirmed: true }} page="dashboards" />);
+    await settle();
+    const head = () => within(document.querySelector<HTMLElement>(".team-page-head")!);
+    expect(head().getByRole("heading", { level: 1, name: "Overview" })).toBeTruthy();
+    expect(head().getByRole("radio", { name: "Week" })).toBeTruthy();
+    fireEvent.click(document.querySelector<HTMLElement>(".team-tile")!);
+    await settle();
+    expect(head().getByRole("radio", { name: "Week" })).toBeTruthy();
+    expect(document.querySelectorAll(".day-nav")).toHaveLength(1);
+    cleanup();
+    render(<Harness scenario={{ confirmed: true }} page="week" />);
+    await settle();
+    expect(document.querySelectorAll(".day-nav")).toHaveLength(1);
+    expect(document.querySelector(".team-page-head .day-nav")).toBeTruthy();
   });
 
   it("shows a member no one else's status", async () => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { shiftIsoDate, type AppIconMap } from "@drifty/domain";
 import { ActionLabel } from "../../components/ActionLabel";
@@ -88,8 +89,10 @@ const shownWeeks = new Map<string, string>();
  * and time outside the team's projects, is read on this computer and shown to
  * them only.
  */
-export function TeamWeekView({ source, projects, projectsLoading = false, today, appIcons = NO_ICONS, onAddProject, onOpenDay, onShowSources }: {
+export function TeamWeekView({ source, rangeSlot, projects, projectsLoading = false, today, appIcons = NO_ICONS, onAddProject, onOpenDay, onShowSources }: {
   readonly source: TeamWeekSource;
+  /** Where the page title keeps its dates; null until it is there. Without one, the week sits above the content. */
+  readonly rangeSlot?: HTMLElement | null;
   readonly projects: readonly TeamProject[];
   /** The team's projects are still on their way, so none yet does not mean none. */
   readonly projectsLoading?: boolean;
@@ -198,24 +201,24 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
         : week.error === "assign" ? t("team.confirmed.error.assign")
           : null;
 
+  const navigator = (
+    <DateNavigator
+      ariaLabel={t("team.confirmed.title")}
+      label={range}
+      todayLabel={t("common.today")}
+      isTodayDisabled={weekStart === thisWeek}
+      isNextDisabled={weekStart >= thisWeek}
+      onPrevious={() => setWeekStart(shiftIsoDate(weekStart, -7))}
+      onNext={() => setWeekStart(shiftIsoDate(weekStart, 7))}
+      onToday={() => setWeekStart(thisWeek)}
+      previousLabel={t("team.confirmed.prevWeek")}
+      nextLabel={t("team.confirmed.nextWeek")}
+    />
+  );
+
   return (
     <div className="team-week">
-      <div className="page-toolbar team-toolbar">
-        <div className="trends-range-controls">
-          <DateNavigator
-            ariaLabel={t("team.confirmed.title")}
-            label={range}
-            todayLabel={t("common.today")}
-            isTodayDisabled={weekStart === thisWeek}
-            isNextDisabled={weekStart >= thisWeek}
-            onPrevious={() => setWeekStart(shiftIsoDate(weekStart, -7))}
-            onNext={() => setWeekStart(shiftIsoDate(weekStart, 7))}
-            onToday={() => setWeekStart(thisWeek)}
-            previousLabel={t("team.confirmed.prevWeek")}
-            nextLabel={t("team.confirmed.nextWeek")}
-          />
-        </div>
-      </div>
+      {rangeSlot === undefined ? navigator : rangeSlot ? createPortal(navigator, rangeSlot) : null}
       {ready ? <Unplaced key={source.key + weekStart} items={activities} projects={active} dayLabel={dayLabel} suggest={suggest} appIcons={appIcons} disabled={locked} onMove={(ids, id) => void move(ids, id)} /> : null}
       <section className="team-week__card" aria-label={t("team.confirmed.title")}>
         {week.error === "load" ? (

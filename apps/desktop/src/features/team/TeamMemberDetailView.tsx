@@ -40,6 +40,8 @@ export type TeamMemberDetailViewProps = {
   readonly onNext: () => void;
   /** The workspace's date controls, attached to this page while a member is open. */
   readonly rangeControls?: ReactNode;
+  /** The page title already shows the period and its dates. */
+  readonly rangeInTitle?: boolean;
   readonly contextLabel?: string | null;
   /** The right-hand "what they worked on" card, the same choice as the Overview's. */
   readonly projectPanel?: TeamProjectPanelVariant;
@@ -125,6 +127,7 @@ export function TeamMemberDetailView({
   onPrevious,
   onNext,
   rangeControls,
+  rangeInTitle = false,
   contextLabel,
   projectPanel = "donut",
   layout = "complete",
@@ -174,7 +177,7 @@ export function TeamMemberDetailView({
   // The head: who, in what role, over which window, and mostly on what. No figure.
   const subline = [
     displayRoleLabel(member.role_label, t),
-    rangeControls ? null : rangeLabel,
+    rangeControls || rangeInTitle ? null : rangeLabel,
     model.mainProject?.projectId ? t("team.focus.sub.mostly", { project: model.mainProject.name ?? "" }) : null,
     sparse ? t("team.focus.trackedDays", { tracked, expected: trackedExpected.length }) : null,
   ].filter(Boolean).join(" · ");

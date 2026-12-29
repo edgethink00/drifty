@@ -227,6 +227,8 @@ export function TeamWorkspace({
 }: TeamWorkspaceProps) {
   const { effectiveLanguage, t } = useLocalization();
   const pageHeadRef = useRef<HTMLDivElement>(null);
+  // My time keeps its own week; its navigator shows here, where every page keeps its dates.
+  const [headRange, setHeadRange] = useState<HTMLDivElement | null>(null);
   const wasMemberDetailOpenRef = useRef(false);
   const [period, setPeriod] = useState<TeamPeriod>("weekly");
   const [chosenOffset, setChosenOffset] = useState<number | null>(null);
@@ -1393,22 +1395,24 @@ export function TeamWorkspace({
                 {t("team.nav.inviteTeammate")}
               </button>
             ) : null}
+            {navigation && !settingsPageOpen ? (weekOpen ? <div className="classification-range-controls" ref={setHeadRange} /> : rangeControls) : null}
           </div>
         ) : null}
       </div>
 
       {/* Both views read the same window (chart + the table's Team time column),
-          so the range sits on the tab rule like Insights. */}
-      {isPopulated && (!memberDetailOpen || settingsPageOpen) && !(navigation && (weekOpen || settingsPageOpen)) ? (
-        <div className={"page-toolbar team-toolbar" + (navigation ? " team-toolbar--range" : "")}>
-          {navigation ? null : <PageTabs
+          so the range sits on the tab rule like Insights. A page of its own in the sidebar has no
+          tabs, and keeps the range beside its title like the Calendar and Classification. */}
+      {tabbed ? (
+        <div className="page-toolbar team-toolbar">
+          <PageTabs
             tabs={viewTabs}
             activeTab={activeViewTab}
             onChange={handleViewTabChange}
             ariaLabel={t("team.tabs.aria")}
             idPrefix="team-view"
             panelId="team-workspace-panel"
-          />}
+          />
           {/* Settings reads no period; the controls keep their height there, so the tabs stay put. */}
           {settingsPageOpen || weekOpen ? rangeControlsFor(true) : rangeControls}
         </div>
@@ -1521,6 +1525,7 @@ export function TeamWorkspace({
         {weekOpen && weekSource ? (
           <TeamWeekView
             source={weekSource}
+            rangeSlot={headRange}
             projects={projects.projects}
             projectsLoading={!projects.hasLoaded && projects.loading}
             today={clock.today}
@@ -1557,7 +1562,8 @@ export function TeamWorkspace({
         ) : selfTabOpen ? selfPage : subView === "dashboards" && focusDashboards && overviewModel && memberDetailModel && selectedTeam ? (
           <TeamMemberDetailView
             teamName={[selectedTeam.organization_name, ...containerPath.map((group) => group.name)].join(" / ")}
-            rangeControls={rangeControls}
+            rangeControls={navigation ? undefined : rangeControls}
+            rangeInTitle={navigation !== undefined}
             contextLabel={containerPath.length > 0 && !pathInTitle ? containerPath.map((group) => group.name).join(" / ") : null}
             model={memberDetailModel}
             projects={projects.projects}
