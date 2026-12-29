@@ -12,19 +12,21 @@ const GAP_COPY = {
 
 type GapProps = {
   readonly gap: TeamProjectGap;
+  /** The team receives only what people send. */
+  readonly confirmsFirst?: boolean;
   readonly onCreate?: () => void;
   readonly onOpenProjects?: () => void;
 };
 
 /** Why the panels are empty and the one thing to do, in the left-aligned empty state Classification uses. */
-function GapWords({ gap, onCreate, onOpenProjects }: GapProps): JSX.Element {
+function GapWords({ gap, confirmsFirst = false, onCreate, onOpenProjects }: GapProps): JSX.Element {
   const { t } = useLocalization();
   const copy = GAP_COPY[gap];
   const run = gap === "noProjects" ? onCreate : onOpenProjects;
   return (
     <div className="team-no-projects__body">
       <strong>{t(copy.title)}</strong>
-      <p>{t(copy.body)}</p>
+      <p>{t(!confirmsFirst ? copy.body : gap === "noProjects" ? "team.confirmed.empty.noProjects" : "team.confirmed.empty.noTime")}</p>
       {run ? <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={run}>{t(copy.action)}</button> : null}
     </div>
   );

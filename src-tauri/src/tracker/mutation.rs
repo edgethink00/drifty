@@ -481,12 +481,13 @@ impl TrackerController {
         &self,
         app: &AppHandle,
         assignments: Value,
+        edit: Option<Value>,
     ) -> Result<Value, TrackerError> {
-        self.invoke::<Value>(
-            app,
-            "save_team_project_assignments",
-            json!({ "assignments": assignments }),
-        )
+        let payload = match edit {
+            Some(edit) => json!({ "edit": edit }),
+            None => json!({ "assignments": assignments }),
+        };
+        self.invoke::<Value>(app, "save_team_project_assignments", payload)
     }
 
     pub fn record_project_pass(

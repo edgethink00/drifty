@@ -2,6 +2,7 @@ import { CLI_PT_BR } from "../cliTranslations";
 import { SCREEN_CONTEXT_PTBR } from "../screenContextTranslations";
 import { TEAM_POLICY_PTBR } from "../teamPolicyTranslations";
 import { TEAM_EMAIL_INVITE_PTBR } from "../teamEmailInviteTranslations";
+import { TEAM_CONFIRMED_PTBR } from "../teamConfirmedTranslations";
 import { PET_SKIN_PTBR } from "../petSkinTranslations";
 import { PET_NAME_PTBR } from "../petNameTranslations";
 import { FEEDBACK_REQUESTS_PTBR } from "../feedbackRequestTranslations";
@@ -49,6 +50,7 @@ export const BRAZILIAN_PORTUGUESE_TRANSLATIONS = {
   ...SCREEN_CONTEXT_PTBR,
   ...TEAM_POLICY_PTBR,
   ...TEAM_EMAIL_INVITE_PTBR,
+  ...TEAM_CONFIRMED_PTBR,
   ...FEEDBACK_REQUESTS_PTBR,
   ...FOCUS_SESSION_PTBR,
   ...FRIENDS_PTBR,

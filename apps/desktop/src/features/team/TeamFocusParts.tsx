@@ -55,6 +55,19 @@ export function dayNumberLabel(day: string, language: DisplayLanguage): string {
   return new Intl.DateTimeFormat(localeForDisplayLanguage(language), { day: "numeric" }).format(parsed);
 }
 
+/** "Mon 21" in every language: how a day of a week reads over a column, on every team page. */
+export function teamDayLabel(day: string, language: DisplayLanguage): string {
+  const parsed = parseLocalIsoDay(day);
+  return parsed ? weekdayShortLabel(day, language) + " " + parsed.getDate() : day;
+}
+
+/** Consecutive days, a week of them at most, are named by weekday; longer spans keep their dates. */
+export function isTeamWeekOfDays(days: readonly string[]): boolean {
+  const first = parseLocalIsoDay(days[0] ?? "");
+  const last = parseLocalIsoDay(days[days.length - 1] ?? "");
+  return first !== null && last !== null && days.length > 1 && days.length <= 7 && Math.round((last.getTime() - first.getTime()) / 86_400_000) === days.length - 1;
+}
+
 export function isWeekend(day: string): boolean {
   const parsed = parseLocalIsoDay(day);
   const weekday = parsed ? parsed.getDay() : 1;
@@ -185,6 +198,7 @@ export function TeamTrendChart({
   unassignedLabel,
   columnLabels,
   onSelectColumn,
+  columnButtons,
 }: {
   readonly days: readonly TeamTrendDay[];
   /** Bottom to top: biggest project first, unassigned last. */
@@ -196,6 +210,7 @@ export function TeamTrendChart({
   readonly columnLabels?: ReadonlyMap<string, string>;
   /** Opens what a column stands for (a person's page); the columns become clickable. */
   readonly onSelectColumn?: (key: string) => void;
+  readonly columnButtons?: boolean;
 }): JSX.Element {
   const [hover, setHover] = useState<TrendHover | null>(null);
   const hoverRef = useAnchoredHoverCard(hover?.anchor ?? null);
@@ -210,14 +225,21 @@ export function TeamTrendChart({
       }
     }
     const geometry = buildTrendGeometry({ dayList: days.map((entry) => entry.day), series, secondsFor: (day, key) => seconds.get(day + " " + key) ?? 0 });
-    if (!columnLabels) return geometry;
+    if (!columnLabels) {
+      if (!isTeamWeekOfDays(days.map((entry) => entry.day))) return geometry;
+      return {
+        ...geometry,
+        columns: geometry.columns.map((column) => ({ ...column, label: teamDayLabel(column.day, language) })),
+        axisTicks: geometry.columns.map((column) => ({ id: "ptc-axis-" + column.day, label: teamDayLabel(column.day, language), x: column.x })),
+      };
+    }
     const nameOf = (key: string) => columnLabels.get(key) ?? key;
     return {
       ...geometry,
       columns: geometry.columns.map((column) => ({ ...column, label: nameOf(column.day), hoverLabel: nameOf(column.day) })),
       axisTicks: geometry.columns.map((column) => ({ id: "ptc-axis-" + column.day, label: nameOf(column.day), x: column.x })),
     };
-  }, [days, order, unassignedLabel, columnLabels]);
+  }, [days, order, unassignedLabel, columnLabels, language]);
   const duration = (value: number) => formatLocalizedCompactDurationFromSeconds(value, language);
   const showHover = (column: ProjectTrendColumn, event: MouseEvent<Element>) => {
     const labelByKey = new Map(view.series.map((item) => [item.key, item.label]));
@@ -230,7 +252,7 @@ export function TeamTrendChart({
   };
   return (
     <>
-      <ProjectTrendBars view={view} ariaLabel={ariaLabel} onHover={showHover} onLeave={() => setHover(null)} onSelect={onSelectColumn ? (column) => { setHover(null); onSelectColumn(column.day); } : undefined} />
+      <ProjectTrendBars view={view} columnButtons={columnButtons} ariaLabel={ariaLabel} onHover={showHover} onLeave={() => setHover(null)} onSelect={onSelectColumn ? (column) => { setHover(null); onSelectColumn(column.day); } : undefined} />
       {hover ? (
         <div ref={hoverRef} className="ptc-tooltip" style={{ width: "max-content" }} role="presentation">
           <div className="ptc-tooltip__head">

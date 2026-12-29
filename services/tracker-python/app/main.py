@@ -2330,6 +2330,11 @@ def get_team_projects(payload: dict):
 
 
 def save_team_project_assignments(payload: dict):
+    if "edit" in payload:
+        try:
+            return response(True, database().edit_team_project_assignments(payload["edit"]))
+        except ValueError as exc:
+            return response(False, error=str(exc))
     assignments = payload.get("assignments", [])
     if not isinstance(assignments, list):
         return response(False, error="assignments must be a list")

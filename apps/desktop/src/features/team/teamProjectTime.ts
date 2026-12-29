@@ -11,6 +11,11 @@ import {
 } from "@drifty/domain";
 import type { TeamProjectTotalsEntry } from "./teamTypes";
 
+/** Activity a team's project time may count: recorded on this computer, in front, and not excluded. */
+export function isTeamTimeSegment(segment: ActivitySegment): boolean {
+  return !isRemoteDeviceSegment(segment) && !isPassiveSupportedSegment(segment) && !isExcludedSegment(segment) && !isFailedForegroundCaptureSegment(segment);
+}
+
 // Aggregate a member's locally-stored team-project assignments into publish-ready
 // per-project, per-day second totals.
 //
@@ -26,12 +31,7 @@ export function aggregateTeamProjectDayTotals(
   startOfDayMinutes = 0,
   windowAssignments: readonly ProjectWindowAssignmentRecord[] = [],
 ): TeamProjectTotalsEntry[] {
-  const localSegments = segments.filter(
-    (segment) => !isRemoteDeviceSegment(segment)
-      && !isPassiveSupportedSegment(segment)
-      && !isExcludedSegment(segment)
-      && !isFailedForegroundCaptureSegment(segment),
-  );
+  const localSegments = segments.filter(isTeamTimeSegment);
   const projection = buildTeamProjectSliceProjection(localSegments, windowAssignments, assignments);
 
   const totals = new Map<string, number>();

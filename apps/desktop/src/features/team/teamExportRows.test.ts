@@ -55,4 +55,17 @@ describe("teamExportRows", () => {
     ], { ...names, scopeName: "Sales" });
     expect(withPeople).toEqual([{ date: "2026-10-20", team: "Sales", person: "Ana", project: "Proposal prep", seconds: 3600, order: 0 }]);
   });
+
+  it("says which time is billable, for people's rows and team totals alike, and never for focus or unassigned time", () => {
+    const base = { member_key: null, member_display_name: null, is_self: false, activity_date: "2026-10-20", seconds: 3600 };
+    const isBillable = (id: string | null) => id === "p1";
+    const header = { date: "Date", team: "Team", person: "Person", project: "Project", hours: "Hours", billable: { label: "Billable", yes: "Yes", no: "No" } };
+    const people = teamExportRowsFromTotals([
+      { ...base, row_kind: "member_project", organization_project_id: "p1", member_key: "k", member_display_name: "Ana" },
+      { ...base, row_kind: "member_focus", organization_project_id: null, member_key: "k", member_display_name: "Ana" },
+    ], { ...names, isBillable, scopeName: "Sales" });
+    expect(teamExportCsv(people, header).split("\r\n")).toEqual(["Date,Team,Person,Project,Billable,Hours", "2026-10-20,Sales,Ana,Proposal prep,Yes,1", "2026-10-20,Sales,Ana,Focus time,No,1"]);
+    const totals = teamExportRowsFromTotals([{ ...base, row_kind: "team_project", organization_project_id: "p1" }], { ...names, isBillable, scopeName: "Sales" });
+    expect(teamExportCsv(totals, header).split("\r\n")[1]).toBe("2026-10-20,Sales,Proposal prep,Yes,1");
+  });
 });

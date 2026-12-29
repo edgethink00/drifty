@@ -39,6 +39,8 @@ import type {
   ProjectAnchor,
   ProjectAnchorKind,
   ProjectAssignmentCorrection,
+  TeamProjectAssignmentEdit,
+  TeamProjectAssignmentsSaveResult,
   ProjectAssignmentRecord,
   ProjectAssignmentsSaveResult,
   ProjectInput,
@@ -643,8 +645,12 @@ export const trackerClient: TrackerApi = {
     const result = await safeInvoke("tracker_upsert_team_projects", { query: { organizationId, projects } });
     return result ?? [];
   },
-  async saveTeamProjectAssignments(assignments: TeamProjectAssignmentRecord[]) {
+  async saveTeamProjectAssignments(assignments: TeamProjectAssignmentRecord[]): Promise<Pick<TeamProjectAssignmentsSaveResult, "saved" | "skippedManual">> {
     const result = await safeInvoke("tracker_save_team_project_assignments", { query: { assignments } });
+    return result ?? { saved: 0, skippedManual: 0 };
+  },
+  async editTeamProjectAssignments(edit: TeamProjectAssignmentEdit): Promise<TeamProjectAssignmentsSaveResult> {
+    const result = await safeInvoke("tracker_save_team_project_assignments", { query: { edit } });
     return result ?? { saved: 0, skippedManual: 0 };
   },
   async getTeamProjectAssignments(query: TimelineQuery) {

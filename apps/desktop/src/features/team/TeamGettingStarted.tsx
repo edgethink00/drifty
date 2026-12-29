@@ -5,6 +5,8 @@ const CHECK = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeW
 
 export type TeamGettingStartedProps = {
   readonly projectCount: number;
+  /** The team receives only what people send. */
+  readonly confirmsFirst?: boolean;
   readonly onInvite: () => void;
   readonly onProjects: () => void;
 };
@@ -15,7 +17,7 @@ export type TeamGettingStartedProps = {
  * of a zero headline and empty charts (2026-10-25). The usual Overview returns
  * as soon as someone joins.
  */
-export function TeamGettingStarted({ projectCount, onInvite, onProjects }: TeamGettingStartedProps): JSX.Element {
+export function TeamGettingStarted({ projectCount, confirmsFirst = false, onInvite, onProjects }: TeamGettingStartedProps): JSX.Element {
   const { t } = useLocalization();
   const projectsDone = projectCount > 0;
   return (
@@ -25,7 +27,7 @@ export function TeamGettingStarted({ projectCount, onInvite, onProjects }: TeamG
           <span className="team-start__mark" aria-hidden="true">1</span>
           <span className="team-start__copy">
             <strong>{t("team.start.invite")}</strong>
-            <span>{t("team.start.inviteBody")}</span>
+            <span>{t(confirmsFirst ? "team.confirmed.start.invite" : "team.start.inviteBody")}</span>
           </span>
           <button type="button" className="app-btn app-btn--primary app-btn--compact" onClick={onInvite}>{t("team.nav.inviteTeammate")}</button>
         </li>
@@ -33,7 +35,7 @@ export function TeamGettingStarted({ projectCount, onInvite, onProjects }: TeamG
           <span className="team-start__mark" aria-hidden="true">{projectsDone ? CHECK : "2"}</span>
           <span className="team-start__copy">
             <strong>{t("team.start.projects")}</strong>
-            <span>{projectsDone ? t("team.start.projectsDone", { count: projectCount }) : t("team.start.projectsBody")}</span>
+            <span>{projectsDone ? t("team.start.projectsDone", { count: projectCount }) : t(confirmsFirst ? "team.confirmed.start.projects" : "team.start.projectsBody")}</span>
           </span>
           <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={onProjects}>
             {projectsDone ? t("team.start.projectsOpen") : t("team.start.projectsAction")}

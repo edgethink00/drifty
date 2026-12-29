@@ -70,9 +70,11 @@ import type { SocialSection } from "./features/social/SocialPage";
 import { useFocusCard } from "./features/share/useFocusCard";
 import { useAccountStatsPublisher } from "./features/account-stats/useAccountStatsPublisher";
 import { useDailyProductivitySeries, type DailyProductivityPoint } from "./features/share/dailyProductivity";
-import { isTeamQaMockEnabled, isTeamReviewLink, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture } from "./features/team/teamPreview";
+import { isTeamQaMockEnabled, isTeamReviewLink, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture, useTeamReviewSwitch } from "./features/team/teamPreview";
 import type { TeamPreviewScenario } from "./features/team/teamPreviewScenarios";
 import { useTeamController } from "./features/team/useTeamController";
+import { useTeamNavigation } from "./features/team/useTeamNavigation";
+import type { DetailSourceRef } from "./features/projects/projectDetailModel";
 import { useTeamPauseLock } from "./features/team/useTeamPauseLock";
 import { useTeamAutoShare } from "./features/team/useTeamAutoShare";
 import { TeamBlockExclusionContext } from "./features/team/teamBlockExclusions";
@@ -856,7 +858,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           // Leaderboard review links (?lbFixture=review) open straight onto the board.
           : import.meta.env.DEV && ["review", "live"].includes(new URLSearchParams(window.location.search).get("lbFixture") ?? "") ? "leaderboard"
             // Team review links (?team=<scenario>) open on Team.
-            : import.meta.env.DEV && isTeamReviewLink(window.location.search) ? "team"
+            : import.meta.env.DEV && isTeamReviewLink(window.location.search) && new URLSearchParams(window.location.search).get("team") !== "none" ? "team"
               // Friends review links (?driftyPreview=1&friends=<scenario>) open on Friends.
               : readFriendsPreviewScenario() ? "friends" : "dashboard",
       dashPeriod: resolveInitialDashboardPeriod(),
@@ -1056,6 +1058,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [friendsAddFlow] = useState(readFriendsAddFlow);
   // Dev-mode team preview scenario; null shows live team data.
   const [teamPreviewScenario, setTeamPreviewScenario] = useState<TeamPreviewScenario | null>(resolveInitialTeamPreviewScenario);
+  useTeamReviewSwitch(setTeamPreviewScenario);
   const [profileBetaEnabled, setProfileBetaEnabled] = useState(resolveInitialProfileBetaEnabled);
   const [agentsBetaEnabled, setAgentsBetaEnabled] = useState(resolveInitialAgentsBetaEnabled);
   const [memoryBetaEnabled, setMemoryBetaEnabled] = useState(resolveInitialMemoryBetaEnabled);
@@ -3043,11 +3046,20 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     isSupabaseConfigured,
     user,
     onAuthRequired: requestTeamAuth,
+    namesTeams: canOpenTeamsBeta,
   });
   // Dev-mode preview fixtures; both hooks always run to keep hook order stable.
   const teamPreviewFixture = useTeamPreviewFixture(effectiveTeamPreviewScenario, startOfDayMinutes);
   const teamPreviewController = useTeamPreviewController(teamPreviewFixture);
   const teamController = teamPreviewFixture ? teamPreviewController : realTeamController;
+  const openTeamPage = useCallback(() => {
+    setDayNotePageOpen(false);
+    setDayRecordOpen(false);
+    setChatOpen(false);
+    setMemoryOpen(false);
+    navigateToTab("team");
+  }, [navigateToTab]);
+  const teamNavigation = useTeamNavigation({ controller: teamController, t: localization.t, onOpenTeam: openTeamPage });
   // Managed tracking (owner decision 2026-10-17): during a managed team's hours its members cannot
   // pause. The native side refuses a pause from any menu; the app greys its Pause and explains.
   const teamHoursEnabled = canOpenTeamsBeta && !teamPreviewFixture && isSupabaseConfigured;
@@ -3689,6 +3701,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const loadMissingSiteIcons = useCallback((segmentsToInspect: readonly ActivitySegment[], options?: { readonly cachedOnly?: boolean }) => {
     loadMissingSiteIconDomains(collectMissingSiteIconRequests(segmentsToInspect, siteIconsRef.current), options);
   }, [loadMissingSiteIconDomains]);
+
+  // My time names apps and sites from weeks no other page has open. Site icons come from the cache only,
+  // so opening a week makes no request a page of the person's own did not already make.
+  const loadSourceIcons = useCallback((sources: readonly DetailSourceRef[]) => {
+    loadMissingAppIcons({ segments: sources, failureMessage: "Unable to load app icons for My time" });
+    const domains = sources.flatMap((source) => (source.domain ? [normalizeSiteIconDomain(source.domain)] : [])).filter((domain): domain is string => domain !== null && !Object.prototype.hasOwnProperty.call(siteIconsRef.current, domain));
+    if (domains.length > 0) loadMissingSiteIconDomains([...new Set(domains)], { cachedOnly: true });
+  }, [loadMissingAppIcons, loadMissingSiteIconDomains]);
 
   // Saved classification rules name domains directly rather than through
   // tracked segments, so their icons need their own resolve pass.
@@ -12800,6 +12820,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             friendsAttention={friendsSync.attention && activeTab !== "friends"}
             canOpenProfileBeta={canOpenProfileBeta}
             canOpenTeamsBeta={canOpenTeamsBeta}
+            team={canOpenTeamsBeta ? teamNavigation.navigation : undefined}
             isCollapsed={isSidebarVisuallyCollapsed}
             projectClassificationFeatureEnabled={projectClassificationFeatureEnabled}
             socialSection={socialSection}
@@ -13415,6 +13436,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             onAuthRequired={requestTeamAuth}
             onPendingInviteClear={() => setPendingTeamInvite(null)}
             focusClassification={teamFocusClassification}
+            navigation={{ initialView: teamNavigation.navigation.view, request: teamNavigation.request, onRequestHandled: teamNavigation.onRequestHandled, onViewShown: teamNavigation.onViewShown }}
+            appIcons={appIcons}
+            onOpenDay={(day) => { selectDay(day); navigateToTab("dashboard", "Today"); }}
+            onShowSources={loadSourceIcons}
           />
         ) : null}
 

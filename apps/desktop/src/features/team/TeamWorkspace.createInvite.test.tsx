@@ -36,11 +36,43 @@ async function createTeamThroughWizard() {
   await act(async () => { fireEvent.click(within(wizard).getByRole("button", { name: "Create team" })); });
 }
 
+describe("a new team on a server that keeps confirming first (2026-12-28)", () => {
+  async function createConfirmed() {
+    fireEvent.click(screen.getByRole("button", { name: /^Switch team/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Create or join a team" }));
+    const dialog = screen.getByRole("dialog", { name: "Create a team" });
+    fireEvent.change(within(dialog).getByLabelText("Team name"), { target: { value: "Design" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Create team" })); });
+  }
+
+  it("is made confirm-first, never with automatic sharing, and opens its invite", async () => {
+    const automatic = vi.fn(async () => true);
+    const confirmed = vi.fn(async () => true);
+    render(<Harness overrides={{ handleCreateTeamWithPolicy: automatic, handleCreateConfirmedTeam: confirmed }} />);
+    await createConfirmed();
+    expect(confirmed).toHaveBeenCalledWith({ organizationName: "Design", reach: "member_daily", memberSummary: true });
+    expect(automatic).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /^Invite to/ })).toBeTruthy());
+  });
+
+  it("stays with the reason when its sharing was not saved, and is not made twice", async () => {
+    const confirmed = vi.fn(async () => true);
+    render(<Harness overrides={{ handleCreateConfirmedTeam: confirmed, teamActionError: "The team was made, but its sharing was not saved. Set it in Settings before inviting anyone." }} />);
+    await createConfirmed();
+    const dialog = screen.getByRole("dialog", { name: "Create a team" });
+    expect(within(dialog).queryByRole("button", { name: "Create team" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog", { name: "Create a team" })).toBeNull();
+    expect(confirmed).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("a new team's first invite (2026-10-29)", () => {
   it("opens the email invite dialog once the team exists, which also makes its link", async () => {
     const makeLink = vi.fn().mockResolvedValue(undefined);
     const createTeam = vi.fn(async () => true);
-    render(<Harness overrides={{ invites: [], handleCreateInvite: makeLink, handleCreateTeamWithPolicy: createTeam }} />);
+    render(<Harness overrides={{ invites: [], handleCreateInvite: makeLink, handleCreateConfirmedTeam: undefined, handleCreateTeamWithPolicy: createTeam }} />);
     await createTeamThroughWizard();
     expect(createTeam).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Create a team" })).toBeNull());
@@ -52,7 +84,7 @@ describe("a new team's first invite (2026-10-29)", () => {
 
   it("stays in the wizard with the reason when the team was made but its sharing was not saved", async () => {
     const createTeam = vi.fn(async () => true);
-    render(<Harness overrides={{ handleCreateTeamWithPolicy: createTeam, teamActionError: "The team was made, but its sharing was not saved. Set it in Settings before inviting anyone." }} />);
+    render(<Harness overrides={{ handleCreateConfirmedTeam: undefined, handleCreateTeamWithPolicy: createTeam, teamActionError: "The team was made, but its sharing was not saved. Set it in Settings before inviting anyone." }} />);
     await createTeamThroughWizard();
     const wizard = screen.getByRole("dialog", { name: "Create a team" });
     expect(within(wizard).getByRole("button", { name: "Done" })).toBeTruthy();

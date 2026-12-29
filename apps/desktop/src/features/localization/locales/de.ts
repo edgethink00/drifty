@@ -2,6 +2,7 @@ import { CLI_DE } from "../cliTranslations";
 import { SCREEN_CONTEXT_DE } from "../screenContextTranslations";
 import { TEAM_POLICY_DE } from "../teamPolicyTranslations";
 import { TEAM_EMAIL_INVITE_DE } from "../teamEmailInviteTranslations";
+import { TEAM_CONFIRMED_DE } from "../teamConfirmedTranslations";
 import { PET_SKIN_DE } from "../petSkinTranslations";
 import { PET_NAME_DE } from "../petNameTranslations";
 import { FEEDBACK_REQUESTS_DE } from "../feedbackRequestTranslations";
@@ -49,6 +50,7 @@ export const GERMAN_TRANSLATIONS = {
   ...SCREEN_CONTEXT_DE,
   ...TEAM_POLICY_DE,
   ...TEAM_EMAIL_INVITE_DE,
+  ...TEAM_CONFIRMED_DE,
   ...FEEDBACK_REQUESTS_DE,
   ...FOCUS_SESSION_DE,
   ...FRIENDS_DE,

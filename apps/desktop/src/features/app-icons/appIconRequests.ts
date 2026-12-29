@@ -1,6 +1,8 @@
 import { isExcludedSegment, type ActivitySegment, type AppIconMap, type AppIdentity } from "@drifty/domain";
 
-export function collectMissingAppIconRequests(segments: readonly ActivitySegment[], currentIcons: AppIconMap): AppIdentity[] {
+export type AppIconSubject = Pick<ActivitySegment, "appName" | "bundleId" | "exclusionSource">;
+
+export function collectMissingAppIconRequests(segments: readonly AppIconSubject[], currentIcons: AppIconMap): AppIdentity[] {
   const requests = new Map<string, AppIdentity>();
 
   for (const segment of segments) {
@@ -35,7 +37,7 @@ export function mergeAppIconResults(currentIcons: AppIconMap, identities: readon
   return changed ? nextIcons : currentIcons;
 }
 
-function segmentToAppIdentity(segment: ActivitySegment): AppIdentity {
+function segmentToAppIdentity(segment: AppIconSubject): AppIdentity {
   const bundleId = segment.bundleId?.trim();
   return { appName: segment.appName, bundleId: bundleId ? bundleId : null };
 }
@@ -50,7 +52,7 @@ function hasIconEntry(appIcons: AppIconMap, key: string): boolean {
 }
 
 export type AppIconLoadRequest = {
-  readonly segments: readonly ActivitySegment[];
+  readonly segments: readonly AppIconSubject[];
   readonly shouldReportFailure?: () => boolean;
   readonly failureMessage: string;
 };

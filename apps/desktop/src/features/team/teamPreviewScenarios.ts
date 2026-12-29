@@ -34,7 +34,7 @@ import type {
  * is active.
  */
 
-export const TEAM_PREVIEW_SCALES = ["fresh", "unstarted", "quiet", "trio", "team", "company", "enterprise"] as const;
+export const TEAM_PREVIEW_SCALES = ["none", "fresh", "unstarted", "quiet", "trio", "team", "company", "enterprise"] as const;
 export type TeamPreviewScale = typeof TEAM_PREVIEW_SCALES[number];
 
 /** Organization admin (the owner), a team manager, or a member: the three seats a team has. */
@@ -59,6 +59,8 @@ export type TeamPreviewScenario = {
   readonly managerReach?: TeamPreviewManagerReach;
   /** Candidate E: whether the organization admin lets this manager narrow sharing; they may by default. */
   readonly managerSharing?: TeamManagerSharing;
+  /** People confirm their time before it is sent; otherwise the team shares automatically. */
+  readonly confirmed?: boolean;
 };
 
 export const DEFAULT_TEAM_PREVIEW_SCENARIO: TeamPreviewScenario = {
@@ -71,6 +73,7 @@ export const DEFAULT_TEAM_PREVIEW_SCENARIO: TeamPreviewScenario = {
 export type TeamPreviewOption<T extends string> = { readonly id: T; readonly label: string; readonly detail: string };
 
 export const TEAM_PREVIEW_SCALE_OPTIONS: readonly TeamPreviewOption<TeamPreviewScale>[] = [
+  { id: "none", label: "No team · personal use", detail: "Drifty for one person: no team made or joined" },
   { id: "fresh", label: "New team · only you", detail: "Just made: nobody invited yet, no projects, nothing shared" },
   { id: "unstarted", label: "Small team · no projects yet", detail: "Three people joined, but nobody has made a team project" },
   { id: "quiet", label: "Small team · projects, no project time yet", detail: "Two projects made a moment ago; nobody's time is in one yet" },
@@ -444,6 +447,7 @@ export function parseTeamPreviewScenario(value: unknown): TeamPreviewScenario | 
     ...(managerAccess ? { managerAccess } : {}),
     ...(managerReach ? { managerReach } : {}),
     ...(managerSharing ? { managerSharing } : {}),
+    ...(record.confirmed === true ? { confirmed: true } : {}),
   };
 }
 
@@ -514,7 +518,7 @@ const PROJECT_SEEDS: readonly ProjectSeed[] = [
   { id: "qa-project-support", name: "Support queue", color: "#6d5b8f", description: "Tickets and escalations." },
 ];
 
-const SCALE_PROJECT_COUNT: Readonly<Record<TeamPreviewScale, number>> = { fresh: 0, unstarted: 0, quiet: 2, trio: 3, team: 4, company: 7, enterprise: 10 };
+const SCALE_PROJECT_COUNT: Readonly<Record<TeamPreviewScale, number>> = { none: 0, fresh: 0, unstarted: 0, quiet: 2, trio: 3, team: 4, company: 7, enterprise: 10 };
 
 type GroupSeed = { readonly id: string; readonly name: string; readonly parent: string | null; readonly size: number };
 
@@ -552,7 +556,7 @@ const ENTERPRISE_GROUPS: readonly GroupSeed[] = [
 ];
 
 const SCALE_GROUPS: Readonly<Record<TeamPreviewScale, readonly GroupSeed[]>> = {
-  fresh: [],
+  none: [], fresh: [],
   unstarted: [],
   quiet: [],
   trio: [],
@@ -567,7 +571,7 @@ const SCALE_GROUPS: Readonly<Record<TeamPreviewScale, readonly GroupSeed[]>> = {
  * without focus, one only project totals.
  */
 const SCALE_GROUP_SHARING: Readonly<Record<TeamPreviewScale, Readonly<Record<string, TeamSharingPresetId>>>> = {
-  fresh: {},
+  none: {}, fresh: {},
   unstarted: {},
   quiet: {},
   trio: {},
@@ -577,7 +581,7 @@ const SCALE_GROUP_SHARING: Readonly<Record<TeamPreviewScale, Readonly<Record<str
 };
 
 const SCALE_ORG_NAME: Readonly<Record<TeamPreviewScale, string>> = {
-  fresh: "New Team",
+  none: "New Team", fresh: "New Team",
   unstarted: "Design Studio",
   quiet: "Design Studio",
   trio: "Design Studio",
@@ -587,7 +591,7 @@ const SCALE_ORG_NAME: Readonly<Record<TeamPreviewScale, string>> = {
 };
 
 /** People in a flat team: the viewer and everyone else. */
-const FLAT_SCALE_SIZE: Readonly<Record<TeamPreviewScale, number>> = { fresh: 1, unstarted: 3, quiet: 3, trio: 3, team: 8, company: 0, enterprise: 0 };
+const FLAT_SCALE_SIZE: Readonly<Record<TeamPreviewScale, number>> = { none: 1, fresh: 1, unstarted: 3, quiet: 3, trio: 3, team: 8, company: 0, enterprise: 0 };
 const SELF_NAME = "Minseok Park";
 const PREVIEW_ORG_ID_PREFIX = "qa-preview-";
 
@@ -737,7 +741,7 @@ export function buildTeamPreviewFixture(input: TeamPreviewFixtureInput): TeamPre
     const trackingNow = memberRandom() < 0.68;
 
     // A team made a moment ago has nothing shared yet.
-    for (let day = firstDay; scenario.scale !== "fresh" && day <= today; day = shiftIsoDate(day, 1)) {
+    for (let day = firstDay; scenario.scale !== "fresh" && scenario.scale !== "none" && day <= today; day = shiftIsoDate(day, 1)) {
       const weekday = isoWeekday(day);
       const dayRandom = makeRandom(organizationId + ":" + member.member_key + ":" + day);
       const isToday = day === today;

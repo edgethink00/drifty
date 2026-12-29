@@ -57,6 +57,10 @@ export type OwnTeam = {
   readonly group_sharing_admin_policies?: TeamGroupSharingPolicies | null;
   /** The hours whose records the team shares, under either tracking policy. */
   readonly sharing_window?: TeamSharingWindow | null;
+  /** "confirmed": people check and send their own weeks, nothing goes automatically. Absent from an older server (automatic). */
+  readonly share_mode?: "automatic" | "confirmed" | null;
+  /** The first day a team takes time for. */
+  readonly shared_from?: string | null;
   /** Groups (departments or teams) inside the organization; 0 or absent for a flat team. */
   readonly group_count?: number;
   /** The viewer's own group, when the organization has groups. */
@@ -262,6 +266,8 @@ export type TeamProject = {
   readonly can_manage: boolean;
   readonly created_at: string;
   readonly updated_at: string;
+  /** Whether the project's time is billed to a client; absent on a server that does not keep it. */
+  readonly billable?: boolean;
 };
 
 export type TeamProjectMixRow = {
@@ -382,6 +388,8 @@ export type TeamInvitePreview = {
    */
   readonly invitedEmail?: string;
   readonly invitedEmailMatches?: boolean;
+  /** Present when people in the team confirm their time before it is sent. */
+  readonly shareMode?: "confirmed";
 };
 export type RevokeTeamInviteInput = { readonly invite_id: string };
 
@@ -441,7 +449,15 @@ export type RpcProcedure =
   | "set_organization_member_group"
   | "set_organization_manager_groups"
   | "get_organization_block_exclusion"
-  | "set_organization_block_exclusion";
+  | "set_organization_block_exclusion"
+  | "get_organization_time_sharing"
+  | "set_organization_confirmed_sharing"
+  | "submit_organization_week"
+  | "withdraw_organization_week"
+  | "get_own_organization_week"
+  | "get_organization_week_submissions"
+  | "get_organization_billable_projects"
+  | "set_organization_project_billable";
 
 export type RpcResponse = {
   readonly data: readonly unknown[] | null;

@@ -1,6 +1,7 @@
 import { SCREEN_CONTEXT_EN, SCREEN_CONTEXT_KO } from "./screenContextTranslations";
 import { TEAM_POLICY_EN, TEAM_POLICY_KO } from "./teamPolicyTranslations";
 import { TEAM_EMAIL_INVITE_EN, TEAM_EMAIL_INVITE_KO } from "./teamEmailInviteTranslations";
+import { TEAM_CONFIRMED_EN, TEAM_CONFIRMED_KO } from "./teamConfirmedTranslations";
 import { PET_SKIN_EN, PET_SKIN_KO } from "./petSkinTranslations";
 import { PET_NAME_EN, PET_NAME_KO } from "./petNameTranslations";
 import { FEEDBACK_REQUESTS_EN, FEEDBACK_REQUESTS_KO } from "./feedbackRequestTranslations";
@@ -37,6 +38,7 @@ export const ENGLISH_TRANSLATIONS = {
   ...SCREEN_CONTEXT_EN,
   ...TEAM_POLICY_EN,
   ...TEAM_EMAIL_INVITE_EN,
+  ...TEAM_CONFIRMED_EN,
   ...FEEDBACK_REQUESTS_EN,
   ...FOCUS_SESSION_EN,
   ...FRIENDS_EN,
@@ -4009,6 +4011,7 @@ export const KOREAN_TRANSLATIONS: Record<TranslationKey, string> = {
   ...SCREEN_CONTEXT_KO,
   ...TEAM_POLICY_KO,
   ...TEAM_EMAIL_INVITE_KO,
+  ...TEAM_CONFIRMED_KO,
   ...FEEDBACK_REQUESTS_KO,
   ...FOCUS_SESSION_KO,
   ...FRIENDS_KO,

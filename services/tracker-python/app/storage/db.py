@@ -23,6 +23,7 @@ from app.fs_safety import ensure_directory
 from app.storage.compact_timeline import CompactTimelineBuilder
 from app.storage.activity_segment_serialization import serialize_youtube_metadata
 from app.storage.project_assignment_correction import correct_project_assignment, project_assignment_from_row
+from app.storage.team_assignment_edits import edit_team_assignments
 from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
     EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge,
@@ -5428,6 +5429,10 @@ class TrackerDatabase:
                     if current is not None and current["source"] == "manual":
                         skipped_manual += 1
         return {"saved": saved, "skippedManual": skipped_manual}
+
+    def edit_team_project_assignments(self, edit: Any) -> dict[str, Any]:
+        with self.connect() as conn:
+            return edit_team_assignments(conn, edit)
 
     def get_team_project_assignments(
         self, start: str | None = None, end: str | None = None

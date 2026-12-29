@@ -56,6 +56,8 @@ export type TeamProjectsViewProps = {
     readonly anchors?: readonly TeamProjectAnchor[] | null;
   }) => void;
   readonly onArchive: (projectId: string, archived: boolean) => void;
+  /** Marks a project billed to a client; absent where that is not kept. */
+  readonly onSetBillable?: (projectId: string, billable: boolean) => void;
 };
 
 type StatusFilter = "all" | "active" | "archived";
@@ -181,6 +183,7 @@ export function TeamProjectsView({
   onCreate,
   onUpdate,
   onArchive,
+  onSetBillable,
 }: TeamProjectsViewProps) {
   const { effectiveLanguage, t } = useLocalization();
   const [query, setQuery] = useState("");
@@ -390,7 +393,7 @@ export function TeamProjectsView({
                   {isArchived ? (
                     <span className="chip gray">{t("team.projects.archived")}</span>
                   ) : (
-                    <span className="pt-status">{t("team.projects.active")}</span>
+                    <span className="pt-status">{t("team.projects.active")}{project.billable ? " · " + t("team.confirmed.billable") : ""}</span>
                   )}
                   <div className="pt-total">
                     {/* The window is in the toolbar above; each row only carries its total. */}
@@ -428,6 +431,23 @@ export function TeamProjectsView({
                           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M11.2 2.8a1.4 1.4 0 0 1 2 2L5.5 12.5l-2.7.7.7-2.7 7.7-7.7Z" /></svg>
                           {t("team.projects.edit")}
                         </button>
+                        {onSetBillable && project.billable !== undefined ? (
+                          <button
+                            type="button"
+                            role="menuitemcheckbox"
+                            aria-checked={project.billable}
+                            disabled={actionLoading}
+                            title={t("team.confirmed.billableHint")}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setMenuFor(null);
+                              onSetBillable(project.id, !project.billable);
+                            }}
+                          >
+                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">{project.billable ? <path d="m3.5 8.5 3 3 6-7" /> : <rect x="3" y="3" width="10" height="10" rx="2" />}</svg>
+                            {t("team.confirmed.billable")}
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           role="menuitem"

@@ -56,6 +56,7 @@ export function TeamExportPanel({ scopeName, today, earliest, readRows }: TeamEx
       person: t("team.export.col.person"),
       project: t("team.export.col.project"),
       hours: t("team.export.col.hours"),
+      billable: { label: t("team.confirmed.export.billable"), yes: t("team.confirmed.export.yes"), no: t("team.confirmed.export.no") },
     }));
     setStatus({ tone: "done", rows: rows.length });
   };

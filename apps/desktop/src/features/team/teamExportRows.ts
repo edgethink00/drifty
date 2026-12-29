@@ -19,6 +19,8 @@ export type TeamExportRow = {
   readonly seconds: number;
   /** Where the row sits among a person's or team's day: projects, then unassigned time, then focus. */
   readonly order: 0 | 1 | 2;
+  /** Whether the project is billed to a client; absent where the server does not keep it. */
+  readonly billable?: boolean;
 };
 
 /** What a seat may export, as the Dashboard decides it. */
@@ -33,6 +35,7 @@ export type TeamExportCut = {
 export type TeamExportNames = {
   readonly projectName: (projectId: string | null) => string;
   readonly focusLabel: string;
+  readonly isBillable?: (projectId: string | null) => boolean;
 };
 
 function compareRows(left: TeamExportRow, right: TeamExportRow): number {
@@ -63,7 +66,8 @@ export function teamExportRowsFromDataset(
     readonly cut: TeamExportCut;
   },
 ): TeamExportRow[] {
-  const { window, groupId, scopeName, cut, projectName, focusLabel } = input;
+  const { window, groupId, scopeName, cut, projectName, focusLabel, isBillable } = input;
+  const billed = (projectId: string | null) => (isBillable ? { billable: isBillable(projectId) } : {});
   const members = new Map(membersInContainer(dataset.members, dataset.groups, groupId).map((member) => [member.member_key, member] as const));
   const inWindow = (day: string) => day >= window.start_date && day <= window.end_date;
   const teamOf = (memberKey: string) => {
@@ -76,7 +80,7 @@ export function teamExportRowsFromDataset(
     for (const day of dataset.projectDays) {
       const member = members.get(day.member_key);
       if (!member || !inWindow(day.activity_date) || day.seconds <= 0) continue;
-      rows.push({ date: day.activity_date, team: teamOf(day.member_key).name, person: member.display_name, project: projectName(day.organization_project_id), seconds: day.seconds, order: day.organization_project_id === null ? 1 : 0 });
+      rows.push({ date: day.activity_date, team: teamOf(day.member_key).name, person: member.display_name, project: projectName(day.organization_project_id), seconds: day.seconds, order: day.organization_project_id === null ? 1 : 0, ...billed(day.organization_project_id) });
     }
     if (cut.personFocus) {
       for (const day of dataset.focusDays) {
@@ -90,20 +94,21 @@ export function teamExportRowsFromDataset(
   // Team totals: each team the seat sees, summed by day and project.
   const shown = new Map(cut.teams.map((team) => [team.id, team.name] as const));
   const sums = new Map<string, TeamExportRow>();
-  const add = (date: string, memberKey: string, project: string, seconds: number, order: 0 | 1 | 2) => {
+  const add = (date: string, memberKey: string, project: string, seconds: number, order: 0 | 1 | 2, billable: { readonly billable?: boolean }) => {
     const team = teamOf(memberKey);
     const name = shown.get(team.id) ?? (team.id !== null ? undefined : shown.get(null));
     if (name === undefined || seconds <= 0) return;
-    const key = date + "\n" + name + "\n" + project;
+    // Two projects can share a name, one billed and one not.
+    const key = date + "\n" + name + "\n" + project + "\n" + String(billable.billable ?? "");
     const previous = sums.get(key);
-    sums.set(key, { date, team: name, person: null, project, seconds: (previous?.seconds ?? 0) + seconds, order });
+    sums.set(key, { date, team: name, person: null, project, seconds: (previous?.seconds ?? 0) + seconds, order, ...billable });
   };
   for (const day of dataset.projectDays) {
-    if (members.has(day.member_key) && inWindow(day.activity_date)) add(day.activity_date, day.member_key, projectName(day.organization_project_id), day.seconds, day.organization_project_id === null ? 1 : 0);
+    if (members.has(day.member_key) && inWindow(day.activity_date)) add(day.activity_date, day.member_key, projectName(day.organization_project_id), day.seconds, day.organization_project_id === null ? 1 : 0, billed(day.organization_project_id));
   }
   if (cut.teamFocus) {
     for (const day of dataset.focusDays) {
-      if (members.has(day.member_key) && inWindow(day.activity_date)) add(day.activity_date, day.member_key, focusLabel, day.focus_seconds, 2);
+      if (members.has(day.member_key) && inWindow(day.activity_date)) add(day.activity_date, day.member_key, focusLabel, day.focus_seconds, 2, billed(null));
     }
   }
   return [...sums.values()].sort(compareRows);
@@ -111,7 +116,7 @@ export function teamExportRowsFromDataset(
 
 /** Rows from the server's figures, already cut to the seat: people's where it sent them, the team's otherwise. */
 export function teamExportRowsFromTotals(totals: readonly TeamTotalsRow[], input: TeamExportNames & { readonly scopeName: string }): TeamExportRow[] {
-  const { scopeName, projectName, focusLabel } = input;
+  const { scopeName, projectName, focusLabel, isBillable } = input;
   const hasPeople = totals.some((row) => row.row_kind === "member_project");
   const hasPeopleFocus = totals.some((row) => row.row_kind === "member_focus");
   const rows: TeamExportRow[] = [];
@@ -120,21 +125,27 @@ export function teamExportRowsFromTotals(totals: readonly TeamTotalsRow[], input
     const focus = row.row_kind === "team_focus" || row.row_kind === "member_focus";
     const project = focus ? focusLabel : projectName(row.organization_project_id);
     const order = focus ? 2 : row.organization_project_id === null ? 1 : 0;
+    const billable = isBillable ? { billable: !focus && isBillable(row.organization_project_id) } : {};
     if (row.row_kind === "member_project" || row.row_kind === "member_focus") {
-      rows.push({ date: row.activity_date, team: scopeName, person: row.member_display_name ?? "", project, seconds: row.seconds, order });
+      rows.push({ date: row.activity_date, team: scopeName, person: row.member_display_name ?? "", project, seconds: row.seconds, order, ...billable });
     } else if ((row.row_kind === "team_project" && !hasPeople) || (row.row_kind === "team_focus" && !hasPeopleFocus)) {
-      rows.push({ date: row.activity_date, team: scopeName, person: null, project, seconds: row.seconds, order });
+      rows.push({ date: row.activity_date, team: scopeName, person: null, project, seconds: row.seconds, order, ...billable });
     }
   }
   return rows.sort(compareRows);
 }
 
-/** The file: a header and a row each; the person column only where there are people's rows. */
-export function teamExportCsv(rows: readonly TeamExportRow[], header: { readonly date: string; readonly team: string; readonly person: string; readonly project: string; readonly hours: string }): string {
+/** The file: a header and a row each; the person column only where there are people's rows, billable only where it is kept. */
+export function teamExportCsv(rows: readonly TeamExportRow[], header: {
+  readonly date: string; readonly team: string; readonly person: string; readonly project: string; readonly hours: string;
+  readonly billable?: { readonly label: string; readonly yes: string; readonly no: string };
+}): string {
   const people = rows.some((row) => row.person !== null);
-  const head = people ? [header.date, header.team, header.person, header.project, header.hours] : [header.date, header.team, header.project, header.hours];
-  const body = rows.map((row) => (people
-    ? [row.date, row.team, row.person ?? "", row.project, teamBoardCsvHours(row.seconds)]
-    : [row.date, row.team, row.project, teamBoardCsvHours(row.seconds)]));
+  const billable = header.billable && rows.some((row) => row.billable !== undefined) ? header.billable : null;
+  const head = [header.date, header.team, ...(people ? [header.person] : []), header.project, ...(billable ? [billable.label] : []), header.hours];
+  const body = rows.map((row) => [
+    row.date, row.team, ...(people ? [row.person ?? ""] : []), row.project,
+    ...(billable ? [row.billable ? billable.yes : billable.no] : []), teamBoardCsvHours(row.seconds),
+  ]);
   return [head, ...body].map((cells) => cells.map(teamBoardCsvCell).join(",")).join("\r\n");
 }
