@@ -14,7 +14,7 @@ import type { FlowBlockHoverGroup } from "../flow-chart/flowHoverGroups";
 import type { FlowColorMode } from "../flow-chart/FlowChartTypes";
 import type { ProjectLegendEntry } from "../flow-chart/projectFlowView";
 import { CATEGORY_COLORS } from "../../lib/activityLabels";
-import { formatLocalizedCompactDurationFromSeconds, formatLocalizedDayLabel, logicalTodayIsoDate } from "../../lib/formatting";
+import { formatLocalizedCompactDurationFromSeconds, formatLocalizedDayLabel, formatLocalizedHoursAndMinutes, logicalTodayIsoDate } from "../../lib/formatting";
 import { CompactRingChart } from "./CompactRingChart";
 import { CompactClassificationBar } from "./CompactClassificationBar";
 import { buildActiveCategoryEntries, buildProductivityCenterPercent, buildProductivityRingEntries } from "./FlowCompactSplitChart";
@@ -427,7 +427,7 @@ export function DashboardPage({
         ],
         value: deviceTimelineFilter,
         onChange: onDeviceTimelineFilterChange,
-        focusFor: deviceFocusSeconds && ((filter) => formatLocalizedCompactDurationFromSeconds(deviceFocusSeconds(filter), effectiveLanguage)),
+        focusFor: deviceFocusSeconds && ((filter) => formatLocalizedHoursAndMinutes(deviceFocusSeconds(filter), effectiveLanguage)),
       } : undefined}
       periodToggle={dashPeriod !== "Month" ? (
         <DayWeekToggle

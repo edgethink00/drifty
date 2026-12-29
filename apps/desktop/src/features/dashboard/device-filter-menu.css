@@ -1,5 +1,10 @@
 /* The headline of Day and Week, which opens the choice of one computer. */
 .device-filter {
+  /* How far the shapes reach past the words, so the list's names start under the
+     headline's first letter: the list's border, its pad and its rows' pad. Week
+     clips its column 12px left of the headline, so 12 is also the most that shows. */
+  --device-filter-row-pad: 6px;
+  --device-filter-reach: calc(1px + var(--menu-pad) + var(--device-filter-row-pad));
   position: relative;
   display: inline-flex;
   min-width: 0;
@@ -9,12 +14,12 @@
   display: grid;
   grid-auto-flow: column;
   grid-template-columns: auto;
-  align-items: center;
+  align-items: baseline;
   gap: 0.3em;
   min-width: 0;
-  /* The hover shape reaches past the words, which keep the page's left edge. */
-  margin: -4px -8px;
-  padding: 4px 8px;
+  /* The press area reaches past the words, which keep the page's left edge. */
+  margin: -4px calc(-1 * var(--device-filter-reach));
+  padding: 4px var(--device-filter-reach);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -23,13 +28,16 @@
   letter-spacing: inherit;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.15s;
 }
 
 .device-filter__trigger:hover,
 .device-filter__trigger[aria-expanded="true"] {
-  background: var(--bg-2);
+  background: transparent;
   transform: none;
+}
+
+.device-filter__trigger:is(:hover, [aria-expanded="true"]) .device-filter__caret {
+  stroke: var(--text);
 }
 
 .device-filter__trigger:focus-visible {
@@ -44,6 +52,7 @@
 }
 
 .device-filter__scope {
+  margin-left: 2px;
   max-width: 11rem;
   overflow: hidden;
   color: var(--text-soft);
@@ -55,7 +64,7 @@
 }
 
 /* In a narrow window the name gives way first, so the dates stay beside the headline. */
-.device-filter__trigger:has(.device-filter__scope) {
+.device-filter__trigger:has(.device-filter__scope:not([data-short])) {
   grid-template-columns: auto minmax(3rem, max-content);
 }
 
@@ -65,6 +74,7 @@
 }
 
 .device-filter__caret {
+  align-self: center;
   width: 1rem;
   height: 1rem;
   fill: none;
@@ -72,7 +82,7 @@
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform 0.15s;
+  transition: stroke 0.15s, transform 0.15s;
 }
 
 .device-filter__trigger[aria-expanded="true"] .device-filter__caret {
@@ -82,68 +92,84 @@
 .device-filter .device-filter__list {
   position: absolute;
   z-index: var(--z-settings-popover);
-  top: calc(100% + 10px);
-  left: -8px;
+  top: calc(100% + 8px);
+  left: calc(-1 * var(--device-filter-reach));
   right: auto;
   display: grid;
+  /* Name, hours and minutes: every row's units stand under each other. */
+  grid-template-columns: fit-content(12.5rem) auto auto;
   width: max-content;
-  min-width: 11rem;
-  max-width: 18rem;
+  max-height: 20rem;
   font-family: var(--font-sans);
   letter-spacing: normal;
 }
 
 .device-filter .device-filter__list .settings-select-control__option {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--space-2);
-  width: 100%;
+  gap: 0;
   min-width: 0;
+  min-height: 1.75rem;
+  padding: 0 var(--device-filter-row-pad);
+  border: 0;
+  font-size: var(--text-md);
   white-space: nowrap;
 }
 
-.device-filter .settings-select-control__option:focus-visible {
+.device-filter .device-filter__list .settings-select-control__option:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.device-filter .device-filter__list .settings-select-control__option[aria-checked="true"] {
+  background: var(--bg-2);
+  font-weight: 600;
+}
+
+:root[data-theme="dark"] .device-filter .device-filter__list .settings-select-control__option[aria-checked="true"] {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.device-filter .settings-select-control__option:focus {
+  outline: none;
+}
+
+.device-filter[data-keyboard] .settings-select-control__option:focus {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
-.device-filter__check {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.5;
-  visibility: hidden;
-}
-
-[aria-checked="true"] > .device-filter__check {
-  visibility: visible;
-}
-
 .device-filter__name {
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.device-filter__focus {
-  flex: none;
-  padding-inline-start: var(--space-4);
+.device-filter__time {
   color: var(--text-soft);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.device-filter__name + .device-filter__time {
+  padding-left: calc(var(--space-3) * 2);
+}
+
+.device-filter__time + .device-filter__time {
+  padding-left: 0.3em;
+}
+
+[aria-checked="true"] > .device-filter__time {
+  color: var(--text);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .device-filter__trigger,
   .device-filter__caret { transition: none; }
 }
 
 /* Week's frame clips at its left edge, where the headline starts. The frame begins a little
-   earlier so the headline's hover shape and list are whole; its content keeps its place. */
+   earlier so the headline's list is whole; its content keeps its place. */
 .page.page--week-dashboard .week-v2-grid .week-v2-calendar.week-v2-calendar--flat:has(.device-filter) {
   margin-left: -12px;
   padding-left: 12px;
