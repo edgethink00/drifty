@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { clampHoverCoordinate, HOVER_CARD_VIEWPORT_PADDING, type FixedHoverPosition } from "./hoverCardPosition";
+import { clampHoverCoordinate, getViewportSafeHoverPosition, HOVER_CARD_VIEWPORT_PADDING, type FixedHoverPosition } from "./hoverCardPosition";
 
 export const HOVER_CARD_ANCHOR_GAP = 8;
 
@@ -14,9 +14,10 @@ export type HoverCardAnchor = {
    * "below-start" lines up left edges, for an element whose cards differ in width.
    */
   readonly placement: "beside" | "below" | "below-start";
-  /** The chart around a small cell: the card lines up with the cell but stays below the whole chart. */
-  readonly clear?: Element | null;
 };
+
+/** A card that still follows the pointer, as over the small cells of a rhythm grid. */
+export type HoverCardPointer = { readonly x: number; readonly y: number };
 
 type AnchorRect = Pick<DOMRectReadOnly, "left" | "top" | "right" | "bottom">;
 
@@ -48,18 +49,17 @@ export function getAnchoredHoverPosition(
 }
 
 /** Places a fixed hover card by its anchor, and again when the page scrolls or resizes under it. */
-export function useAnchoredHoverCard(anchor: HoverCardAnchor | null): RefObject<HTMLDivElement> {
+export function useAnchoredHoverCard(anchor: HoverCardAnchor | HoverCardPointer | null): RefObject<HTMLDivElement> {
   const cardRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const card = cardRef.current;
     if (!card || !anchor) return undefined;
     const place = () => {
-      if (!anchor.element.isConnected) return;
-      const target = anchor.element.getBoundingClientRect();
-      const around = anchor.clear?.getBoundingClientRect() ?? target;
-      const rect = { left: target.left, right: target.right, top: around.top, bottom: around.bottom };
+      if ("element" in anchor && !anchor.element.isConnected) return;
       // The offset size ignores the entrance animation's scale.
-      const { left, top } = getAnchoredHoverPosition(rect, anchor.placement, card.offsetWidth, card.offsetHeight);
+      const { left, top } = "element" in anchor
+        ? getAnchoredHoverPosition(anchor.element.getBoundingClientRect(), anchor.placement, card.offsetWidth, card.offsetHeight)
+        : getViewportSafeHoverPosition(anchor.x, anchor.y, card.offsetWidth, card.offsetHeight);
       card.style.left = `${left}px`;
       card.style.top = `${top}px`;
     };

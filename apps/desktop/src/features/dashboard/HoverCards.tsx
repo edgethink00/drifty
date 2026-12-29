@@ -8,7 +8,7 @@ import { useLocalization, type DisplayLanguage } from "../localization/Localizat
 import { secondsToLabel } from "@drifty/domain";
 import type { AppIconMap, DayRibbonSegment } from "@drifty/domain";
 import { ClassificationSourceBadge } from "../classification/ClassificationSourceBadge";
-import { useAnchoredHoverCard, type HoverCardAnchor } from "../../components/hoverCardAnchor";
+import { useAnchoredHoverCard, type HoverCardAnchor, type HoverCardPointer } from "../../components/hoverCardAnchor";
 import { createPortal } from "react-dom";
 
 export type TimelineHoverState = {
@@ -35,7 +35,7 @@ export type CompactClassificationHoverState = {
   dotClassName: string;
   color: string;
   appBreakdown: CompactClassificationBreakdownRow[];
-  anchor: HoverCardAnchor;
+  anchor: HoverCardAnchor | HoverCardPointer;
 };
 
 export type CompactClassificationHoverPayload = Omit<CompactClassificationHoverState, "anchor">;

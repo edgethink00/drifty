@@ -350,7 +350,7 @@ export function AttentionRhythmCard({
     ));
   }, [cells, effectiveLanguage]);
 
-  function showCellHover(cell: AttentionRhythmCell, element: Element) {
+  function showCellHover(cell: AttentionRhythmCell, x: number, y: number) {
     if (cell.intensity <= 0 || cell.state === "neutral") return;
     const matchingSegments = segments.filter((segment) => {
       const started = new Date(segment.startedAt);
@@ -368,8 +368,12 @@ export function AttentionRhythmCard({
       dotClassName: `productivity-dot--${cell.state}`,
       color: PRODUCTIVITY_COLORS[cell.state],
       appBreakdown: buildCompactActivityBreakdown(matchingSegments),
-      anchor: { element, placement: "below", clear: element.parentElement },
+      anchor: { x, y },
     });
+  }
+
+  function moveCellHover(x: number, y: number) {
+    setHoveredSegment((current) => current ? { ...current, anchor: { x, y } } : current);
   }
 
   return (
@@ -405,7 +409,8 @@ export function AttentionRhythmCard({
                     key={`${cell.weekdayIndex}-${cell.hour}`}
                     className={`productivity-rhythm-card__cell productivity-rhythm-card__cell--${variant}`}
                     style={parts.length > 0 ? { boxShadow: parts.join(", ") } : undefined}
-                    onMouseEnter={(event: MouseEvent<HTMLSpanElement>) => showCellHover(cell, event.currentTarget)}
+                    onMouseEnter={(event: MouseEvent<HTMLSpanElement>) => showCellHover(cell, event.clientX, event.clientY)}
+                    onMouseMove={(event: MouseEvent<HTMLSpanElement>) => moveCellHover(event.clientX, event.clientY)}
                     onMouseLeave={() => setHoveredSegment(null)}
                   />
                 );
