@@ -656,6 +656,9 @@ import { buildClassificationSourceDeleteScope, movedSourceProductivity, type Cla
 import type { ClassificationSourceDeleteChoice } from "./features/classification/ClassificationSourceDeleteDialog";
 import type { ClassificationSourceChange } from "./features/classification/ClassificationSourceMenu";
 import { classificationRulePreviewInput } from "./features/classification/classificationRulePreview";
+import { correctionRuleAskVariant } from "./features/classification/correctionRuleAsk";
+import { CorrectionRuleAskNotice, CorrectionRuleAskPanelContext } from "./features/classification/CorrectionRuleAskCard";
+import { useCorrectionRuleAsk } from "./features/classification/useCorrectionRuleAsk";
 import { captureCorrectionEvidence } from "./features/classification/correctionEvidence";
 import { learnLivingSoulFromFeedback, type SoulLearningProvider } from "./features/classification/soulLearning";
 import type { MemorySuggestionProvider } from "./features/classification/memorySuggestionJob";
@@ -1548,6 +1551,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     t: localization.t,
     onRefreshSelectedDay: () => refresh(selectedDay),
   });
+  const [correctionAskVariant] = useState(correctionRuleAskVariant);
+  const correctionRuleAsk = useCorrectionRuleAsk({
+    enabled: correctionAskVariant !== null,
+    rules: classificationRules,
+    saveRule: saveClassificationRule,
+    removeRule: handleDeleteClassificationRule,
+  });
+  const offerCorrectionRule = correctionRuleAsk.offer;
+  const clearCorrectionRuleAsk = correctionRuleAsk.clear;
   const [dashboardAiUnavailablePreviewCase, setDashboardAiUnavailablePreviewCase] = useState<DashboardAiUnavailablePreviewCase>("cloud-plan");
   const [dashboardAiUnavailablePreview, setDashboardAiUnavailablePreview] = useState<DashboardAiUnavailablePreviewState | null>(null);
   const [sidebarCtaPreviewCase, setSidebarCtaPreviewCase] = useState<SidebarCtaPreviewCase | null>(null);
@@ -10394,7 +10406,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const handleSaveDashboardActivityValues = useCallback(async (
     field: ActivityInspectorAttribute,
     targetValues: readonly ActivityInspectorSegmentValues[],
-    options?: { readonly singleProjectRecord: true },
+    options?: { readonly singleProjectRecord?: true; readonly undo?: true },
   ) => {
     if (targetValues.length === 0) throw new Error("No source activity records are available.");
     if (isDashboardDemoReplayActive || (!isPreviewSurface && shouldBlockLocalTrackerAccess)) {
@@ -10486,16 +10498,20 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       if (result.saved !== classifications.length) {
         throw new Error(`Only ${result.saved} of ${classifications.length} activity classifications were saved.`);
       }
+      if (options?.undo) clearCorrectionRuleAsk();
+      else offerCorrectionRule(targetValues);
     } catch (caught) {
       setError(toErrorMessage(caught));
       throw caught;
     }
   }, [
+    clearCorrectionRuleAsk,
     clearLocalActivityCaches,
     dashboardProjectRangeKey,
     dashboardProjectRange,
     isDashboardDemoReplayActive,
     isPreviewSurface,
+    offerCorrectionRule,
     projectClassification.reload,
     refresh,
     shouldBlockLocalTrackerAccess,
@@ -13034,6 +13050,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           <TeamBlockExclusionContext.Provider value={teamHoursEnabled && Boolean(user) && teamExclusionOffered}>
           <ActivityDeleteStyleContext.Provider value={activityDeleteStyle}>
           <ScreenEvidenceContext.Provider value={screenContextClient.isDesktop() ? screenContextClient : null}>
+          <CorrectionRuleAskPanelContext.Provider value={correctionAskVariant === "panel" ? correctionRuleAsk.controller : null}>
           <DashboardPage
             funnelEnabled={funnelEnabled}
             funnelResultEnabled={!loading && !upgradePlanModalOpen && !onboardingOpen && !preparingFirstDay}
@@ -13093,6 +13110,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             onRevealSettled={clearCalendarRecordReveal}
             {...dayPresentation.value.props}
           />
+          </CorrectionRuleAskPanelContext.Provider>
           </ScreenEvidenceContext.Provider>
           </ActivityDeleteStyleContext.Provider>
           </TeamBlockExclusionContext.Provider>
@@ -13185,6 +13203,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         ) : null}
 
         {classificationRunNotice ? <AiClassificationRunNotice key={classificationRunNotice.key} notice={classificationRunNotice} onDismiss={() => setClassificationRunNoticeState(null)} /> : null}
+        {correctionAskVariant === "notice" && correctionRuleAsk.controller.state ? (
+          <CorrectionRuleAskNotice key={correctionRuleAsk.controller.state.id} controller={correctionRuleAsk.controller} state={correctionRuleAsk.controller.state} />
+        ) : null}
         {pendingActivityDeletion.notice ? (
           <ActivityDeletionUndoNotice
             key={pendingActivityDeletion.notice.id}

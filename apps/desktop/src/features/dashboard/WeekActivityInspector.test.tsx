@@ -350,7 +350,7 @@ describe("activity inspector panel", () => {
     await act(async () => { finishSave(); });
     fireEvent.click(screen.getByRole("button", { name: "Undo Category change" }));
     await waitFor(() => expect(onSaveValues).toHaveBeenCalledTimes(2));
-    expect(onSaveValues.mock.calls[1]).toEqual(["category", [expect.objectContaining({ segment, category: "workspace", productivity: "focus" })]]);
+    expect(onSaveValues.mock.calls[1]).toEqual(["category", [expect.objectContaining({ segment, category: "workspace", productivity: "focus" })], { undo: true }]);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Undo Category change" })).toBeNull());
     expect(onRequestOpen).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Summary tab" }));

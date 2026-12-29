@@ -82,6 +82,7 @@ import {
   previewAppIcons,
   previewCorrectProjectAssignment,
   previewClassificationRule,
+  previewDeleteClassificationRule,
   previewDeleteExcludedAppHistory,
   previewExcludedAppHistoryCount,
   previewGetClassificationRules,
@@ -402,6 +403,7 @@ export const trackerClient: TrackerApi = {
     };
   },
   async deleteClassificationRule(id: string) {
+    if (shouldUsePreviewData()) return previewDeleteClassificationRule(id);
     const result = await safeInvoke("tracker_delete_classification_rule", { query: { id } });
     return result ?? { deleted: 0 };
   },

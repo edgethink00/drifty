@@ -49,6 +49,7 @@ import { ScreenEvidenceContext } from "../screen-context/ScreenEvidenceContext";
 import { ActivityScreenEvidenceModal } from "../screen-context/ActivityScreenEvidenceModal";
 import { ActivityScreenPreview, type ScreenReplaySeek, type ScreenReplayState } from "../screen-context/ActivityScreenPreview";
 import { SCREEN_PREVIEW_MODE } from "../screen-context/screenRecordingVariant";
+import { CorrectionRuleAskPanel } from "../classification/CorrectionRuleAskCard";
 import { useActivityInspection, type ActivityLogStretch } from "./ActivityInspectionContext";
 import { ActivityPanelFooter } from "./ActivityPanelFooter";
 import { useActivityDeleteStyle } from "./activityDeleteStyle";
@@ -73,7 +74,7 @@ export type ActivityInspectorSegmentValues = {
 export type ActivityInspectorSaveHandler = (
   field: ActivityInspectorAttribute,
   values: readonly ActivityInspectorSegmentValues[],
-  options?: { readonly singleProjectRecord: true },
+  options?: { readonly singleProjectRecord?: true; readonly undo?: true },
 ) => Promise<void | (() => Promise<void>)>;
 
 export type ActivityInspectorProjectOption = {
@@ -1130,6 +1131,8 @@ function ActivityInspectorBody({
         </div>
       ) : null}
 
+      {savedChange?.sourceChanged ? <CorrectionRuleAskPanel segmentIds={savedChange.changedSegmentIds} /> : null}
+
       {breakdown === undefined
         ? <ActivityBreakdown event={event} appIcons={appIcons} segments={segments} deviceLabelById={deviceLabelById} />
         : breakdown}
@@ -1668,8 +1671,10 @@ export function WeekActivityInspector({
     field: ActivityInspectorAttribute,
     nextSegmentValues: readonly SegmentInspectorValues[],
     singleProjectRecord = false,
+    undo = false,
   ) => {
     if (onSaveValues) {
+      if (undo && field !== "project") return onSaveValues(field, nextSegmentValues, { undo: true });
       return singleProjectRecord
         ? onSaveValues(field, nextSegmentValues, { singleProjectRecord: true })
         : onSaveValues(field, nextSegmentValues);
@@ -1798,7 +1803,7 @@ export function WeekActivityInspector({
         await change.restoreAssignment();
       } else {
         const changedSegmentIds = new Set(change.changedSegmentIds);
-        await persistSegmentValues(change.field, change.previousSegmentValues.filter((item) => changedSegmentIds.has(item.segment.id)));
+        await persistSegmentValues(change.field, change.previousSegmentValues.filter((item) => changedSegmentIds.has(item.segment.id)), false, true);
       }
       setValues(change.previousValues);
       setSegmentValues(change.previousSegmentValues);

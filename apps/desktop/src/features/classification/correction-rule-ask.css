@@ -1,0 +1,58 @@
+/* The rule question under a saved correction in the activity panel. Buttons are
+   the app notice's own (NoticeCard.css). */
+.correction-rule-ask {
+  /* token-exempt: NoticeCard's button size and weight, so both placements share one button */
+  --notice-detail-size: 0.78rem; --notice-action-weight: 620;
+  animation: correction-rule-ask-in 220ms var(--ease-out-quart) both;
+  background: var(--bg-2);
+  border-radius: var(--radius-sm);
+  margin: 0 7px 10px;
+  padding: 11px 12px 12px;
+}
+
+.correction-rule-ask strong {
+  color: var(--text);
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  word-break: keep-all;
+}
+
+.correction-rule-ask p {
+  color: var(--text-soft);
+  font-size: var(--notice-detail-size);
+  line-height: 1.4;
+  margin: 3px 0 0;
+  word-break: keep-all;
+}
+
+.correction-rule-ask__actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.correction-rule-ask .notice-card__action:not(.notice-card__action--primary) { background: color-mix(in srgb, var(--text) 9%, var(--bg-2)); }
+
+/* The saved line and the question read as one card; once the rule is on, only
+   the rule's own Undo stays. */
+.week-activity-inspector__save-feedback:has(+ .correction-rule-ask) {
+  background: var(--bg-2);
+  border: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  margin-bottom: 0;
+  padding: 10px 12px 8px;
+}
+
+.week-activity-inspector__save-feedback:has(+ .correction-rule-ask) button { border: 0; color: var(--text-soft); font-weight: 500; }
+.week-activity-inspector__save-feedback:has(+ .correction-rule-ask[data-phase="done"]) { display: none; }
+.week-activity-inspector__save-feedback + .correction-rule-ask:not([data-phase="done"]) {
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  border-top: 1px solid var(--line);
+}
+
+@keyframes correction-rule-ask-in {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .correction-rule-ask { animation: none; }
+}

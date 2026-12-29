@@ -336,6 +336,23 @@ function historySegments(today: string): PreviewActivitySegment[] {
   return segments;
 }
 
+/** ?correctionAsk= review: an in-house app whose window title never says what it is for. */
+function correctionAskSegments(today: string): PreviewActivitySegment[] {
+  if (typeof window === "undefined" || !new URLSearchParams(window.location.search).has("correctionAsk")) return [];
+  const hub = (id: string, day: string, from: readonly [number, number], to: readonly [number, number]) =>
+    makeSegment(`preview-hub-${id}`, day, from[0], from[1], to[0], to[1], "Hub", "unknown", "neutral", { windowTitle: "Hub" });
+  return [
+    hub("t1", today, [12, 0], [12, 40]),
+    hub("t2", today, [15, 40], [16, 32]),
+    hub("t3", today, [16, 44], [17, 28]),
+    hub("t4", today, [17, 40], [18, 28]),
+    ...[1, 2, 3, 4].flatMap((offset) => {
+      const day = shiftDay(today, -offset);
+      return [hub(`w${offset}a`, day, [18, 20], [19, 4]), hub(`w${offset}b`, day, [19, 16], [20, 8])];
+    }),
+  ];
+}
+
 function basePreviewProjectId(segment: ActivitySegment): string | null {
   if (
     segment.siteDomain === "docs.rs"
@@ -377,7 +394,7 @@ function applyPreviewOverrides(segment: PreviewActivitySegment): PreviewActivity
 }
 
 function previewSegments(today = todayIsoDate()) {
-  return [...todaySegments(today), ...weekSegments(today), ...historySegments(today)]
+  return [...todaySegments(today), ...weekSegments(today), ...historySegments(today), ...correctionAskSegments(today)]
     .filter((segment) => !previewDeletedSegmentIds.has(segment.id))
     .map(applyPreviewOverrides);
 }
@@ -610,6 +627,13 @@ let previewClassificationRuleSequence = 0;
 
 export function previewGetClassificationRules(): ClassificationRule[] {
   return [...previewClassificationRules];
+}
+
+export function previewDeleteClassificationRule(id: string): { deleted: number } {
+  const kept = previewClassificationRules.filter((rule) => rule.id !== id);
+  const deleted = previewClassificationRules.length - kept.length;
+  previewClassificationRules = kept;
+  return { deleted };
 }
 
 export function previewSaveClassificationRule(input: ClassificationRuleInput): ClassificationRule {
