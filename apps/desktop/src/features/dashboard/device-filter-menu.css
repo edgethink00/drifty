@@ -119,7 +119,7 @@
   visibility: hidden;
 }
 
-[aria-checked="true"] > .device-filter__check {
+[aria-checked="true"] .device-filter__check {
   visibility: visible;
 }
 
@@ -145,6 +145,85 @@
 /* Week's frame clips at its left edge, where the headline starts. The frame begins a little
    earlier so the headline's hover shape and list are whole; its content keeps its place. */
 .page.page--week-dashboard .week-v2-grid .week-v2-calendar.week-v2-calendar--flat:has(.device-filter) {
+  margin-top: -12px;
   margin-left: -12px;
+  padding-top: 12px;
   padding-left: 12px;
 }
+
+.device-filter:not(.device-filter--label) .device-filter__anchor { display: contents; }
+
+.device-filter__who { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; }
+
+/* ═══ Review only: four ways to open the list ═══ */
+.device-filter:not(.device-filter--now):not([data-keyboard]) .settings-select-control__option:focus-visible { outline: none; }
+.device-filter:not(.device-filter--now) .device-filter__list { transform-origin: top left; }
+.device-filter:not(.device-filter--now) .settings-select-control__option:hover { background: color-mix(in srgb, var(--bg-2) 72%, transparent); }
+
+/* Shared by the three whose list is as wide as the headline: names start under its first letter. */
+:is(.device-filter--one, .device-filter--bars) .device-filter__list {
+  width: max-content;
+  min-width: calc(100% + 16px);
+  max-width: 24rem;
+  max-height: 20rem;
+}
+:is(.device-filter--one, .device-filter--bars) .device-filter__list .settings-select-control__option {
+  min-height: 1.875rem;
+  gap: 6px;
+  /* menu border and pad take 6px of the headline's 8px inset */
+  padding: 0 8px 0 2px;
+  border: 0;
+  font-size: var(--text-sm);
+}
+:is(.device-filter--one, .device-filter--bars) .device-filter__name { flex: 0 1 auto; }
+:is(.device-filter--one, .device-filter--bars) .device-filter__focus { margin-left: auto; }
+:is(.device-filter--one, .device-filter--bars) [aria-checked="true"] :is(.device-filter__name, .device-filter__focus) { color: var(--text); font-weight: 600; }
+
+
+/* One surface: the headline's own shape grows down and holds the list. */
+:is(.device-filter--one, .device-filter--bars) .device-filter__trigger { position: relative; z-index: calc(var(--z-settings-popover) + 1); }
+:is(.device-filter--one, .device-filter--bars) .device-filter__trigger[aria-expanded="true"] { background: transparent; }
+:is(.device-filter--one, .device-filter--bars) .device-filter__list {
+  top: -5px;
+  left: -9px;
+  min-width: calc(100% + 18px);
+  padding: 2.625rem 0 5px;
+  border-radius: 12px;
+}
+:is(.device-filter--one, .device-filter--bars) .device-filter__list .settings-select-control__option {
+  width: auto;
+  margin: 0 4px;
+  padding: 0 5px;
+}
+:is(.device-filter--one, .device-filter--bars) [data-anchored-presence] > .device-filter__list {
+  clip-path: inset(-3rem);
+  opacity: 1;
+  transform: none;
+  transition: clip-path 180ms var(--ease-out-quart);
+}
+:is(.device-filter--one, .device-filter--bars) [data-anchored-presence="exiting"] > .device-filter__list {
+  opacity: 0;
+  transition: clip-path 110ms cubic-bezier(.4, 0, 1, 1), opacity 60ms linear 60ms;
+}
+:is(.device-filter--one, .device-filter--bars) :is([data-anchored-presence="entering"], [data-anchored-presence="exiting"]) > .device-filter__list {
+  clip-path: inset(-3rem -3rem calc(100% - 2.625rem) -3rem);
+}
+
+/* The bar fills the space between a name and its time, on one line. */
+.device-filter--bars .device-filter__list { grid-template-columns: fit-content(12rem) minmax(3.5rem, 1fr) auto; }
+.device-filter--bars .device-filter__list .settings-select-control__option { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 0; }
+.device-filter__bar { grid-column: 2; height: 4px; margin: 0 12px; border-radius: 2px; background: var(--bg-2); overflow: hidden; }
+.device-filter__bar > span { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--productivity-focus) 40%, var(--bg-2)); }
+.device-filter--bars [aria-checked="true"] .device-filter__bar > span { background: var(--productivity-focus); }
+.device-filter--bars .device-filter__focus { grid-column: 3; padding: 0; text-align: right; }
+
+/* Only the device's name opens the list; the headline stays words. */
+.device-filter--label { align-items: center; gap: 10px; white-space: nowrap; }
+.device-filter--label .device-filter__trigger { grid-template-columns: fit-content(8rem); gap: 3px; height: 28px; margin: 0; padding: 0 5px 0 8px; }
+.device-filter--label .device-filter__trigger .device-filter__caret { width: 0.75rem; height: 0.75rem; }
+.device-filter--label .device-filter__scope { font-size: var(--day-nav-label-size, var(--type-button-size)); }
+.device-filter--label .device-filter__list { top: calc(100% + 6px); min-width: 12rem; }
+.device-filter--label .device-filter__anchor { position: relative; display: inline-flex; flex: none; }
+.dashboard-page-head__primary:has(.device-filter--label) { flex: 0 1 auto; min-width: min-content; }
+.device-filter--label .device-filter__list { left: 0; }
+.device-filter--label .device-filter__list .settings-select-control__option { min-height: 1.75rem; }

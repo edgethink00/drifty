@@ -428,6 +428,7 @@ export function DashboardPage({
         value: deviceTimelineFilter,
         onChange: onDeviceTimelineFilterChange,
         focusFor: deviceFocusSeconds && ((filter) => formatLocalizedCompactDurationFromSeconds(deviceFocusSeconds(filter), effectiveLanguage)),
+        shareFor: deviceFocusSeconds && ((filter) => deviceFocusSeconds(filter) / Math.max(1, deviceFocusSeconds("all"))),
       } : undefined}
       periodToggle={dashPeriod !== "Month" ? (
         <DayWeekToggle
