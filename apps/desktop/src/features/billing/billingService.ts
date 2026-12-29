@@ -9,6 +9,7 @@ import { resolveInitialDisplayLanguage } from "../localization/languagePreferenc
 import type { CloudDeviceAccess, CloudDeviceRecord } from "../cloud-devices/cloudDeviceService";
 import {
   INDIVIDUAL_PRICING,
+  STANDARD_PRICING_CURRENCIES,
   readIndividualPricingQuote,
   resolveIndividualPricingDeviceContext,
   type IndividualPricingDeviceContext,
@@ -325,6 +326,10 @@ export async function createIndividualCheckout(
         pricingRevision: INDIVIDUAL_PRICING.revision,
         trialActivation: "explicit-v1",
         ...(pricingQuote?.assignmentId ? { pricingAssignmentId: pricingQuote.assignmentId } : {}),
+        // The server charges this currency or refuses; omitting it means USD.
+        ...(pricingQuote?.variant === "standard" && pricingQuote.currency !== "USD"
+          ? { currency: pricingQuote.currency }
+          : {}),
         ...(options.offerId ? { offerId: options.offerId } : {}),
       },
     });
@@ -367,6 +372,7 @@ export async function fetchIndividualPricingQuote(
         trialActivation: "explicit-v1",
         deviceRegion: deviceContext.deviceRegion,
         deviceTimeZone: deviceContext.deviceTimeZone,
+        supportedCurrencies: STANDARD_PRICING_CURRENCIES,
       },
     });
     if (error) return { success: false, error: await readFunctionError(error, "Unable to confirm current pricing.") };
