@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { calendarTeamWindow } from "./teamPeriods";
 import { shiftIsoDate } from "@drifty/domain";
@@ -57,10 +57,8 @@ export function isTeamReviewLink(search: string): boolean {
   return isTeamQaMockEnabled() && new URLSearchParams(search).has("team");
 }
 
-export function applyTeamReviewLink(search: string): void {
-  if (!isTeamReviewLink(search)) return;
-  const params = new URLSearchParams(search);
-  const scenario = parseTeamPreviewScenario({
+function teamReviewScenario(params: URLSearchParams): TeamPreviewScenario | null {
+  return parseTeamPreviewScenario({
     ...DEFAULT_TEAM_PREVIEW_SCENARIO,
     scale: params.get("team"),
     scope: params.get("teamScope") ?? DEFAULT_TEAM_PREVIEW_SCENARIO.scope,
@@ -68,6 +66,26 @@ export function applyTeamReviewLink(search: string): void {
     // ?teamConfirm=1: a team whose people confirm their time before it is sent.
     ...(params.get("teamConfirm") === "1" ? { confirmed: true, policy: "free" } : {}),
   });
+}
+
+/** The review frame around the app switches team size and seat in place, with the same words a review link uses. */
+export function useTeamReviewSwitch(onScenario: (scenario: TeamPreviewScenario) => void): void {
+  useEffect(() => {
+    if (!isTeamQaMockEnabled()) return;
+    const receive = (event: MessageEvent<unknown>) => {
+      const search = event.origin === window.location.origin && event.data && typeof event.data === "object" ? (event.data as { readonly teamReview?: unknown }).teamReview : null;
+      const scenario = typeof search === "string" ? teamReviewScenario(new URLSearchParams(search)) : null;
+      if (scenario) onScenario(scenario);
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [onScenario]);
+}
+
+export function applyTeamReviewLink(search: string): void {
+  if (!isTeamReviewLink(search)) return;
+  const params = new URLSearchParams(search);
+  const scenario = teamReviewScenario(params);
   if (scenario) persistTeamPreviewScenario(scenario);
   try {
     const theme = params.get("theme");
@@ -173,7 +191,7 @@ export function useTeamPreviewController(fixture: TeamPreviewFixture | null): Us
     : null;
   const active = overrides && overrides.key === scenarioKey ? overrides : null;
   const team = useMemo<OwnTeam | null>(() => {
-    if (!fixture) return null;
+    if (!fixture || (fixture.scenario.scale === "none" && !active?.created)) return null;
     const policy = active?.policy ?? fixture.team.tracking_policy ?? "free";
     const memberSummary = fixture.scenario.memberSummary ?? true;
     const scenarioSharing = fixture.scenario.sharing
@@ -302,6 +320,12 @@ export function useTeamPreviewController(fixture: TeamPreviewFixture | null): Us
     setOverrides((current) => ({ ...(current?.key === scenarioKey ? current : {}), key: scenarioKey, confirmed: true, sharing: { projects: input.reach, tasks: "off", focus: "off", memberSummary: input.memberSummary } }));
     return true;
   }, [scenarioKey]);
+  // Someone with no team gets the one they make; a scenario that has a team keeps it.
+  const handleCreateConfirmedTeam = useCallback<NonNullable<UseTeamControllerResult["handleCreateConfirmedTeam"]>>(async (input) => {
+    if (!scenarioKey || fixture?.scenario.scale !== "none") return true;
+    setOverrides({ key: scenarioKey, created: true, confirmed: true, name: input.organizationName.trim(), sharing: { projects: input.reach, tasks: "off", focus: "off", memberSummary: input.memberSummary } });
+    return true;
+  }, [fixture, scenarioKey]);
   const handleSetSharingWindow = useCallback(async (input: { readonly organization_id: string; readonly window: TeamSharingWindow; readonly tracking_policy: TeamTrackingPolicy }) => {
     if (scenarioKey) setOverrides((current) => ({ ...(current?.key === scenarioKey ? current : {}), key: scenarioKey, window: input.window, policy: input.tracking_policy }));
   }, [scenarioKey]);
@@ -381,6 +405,7 @@ export function useTeamPreviewController(fixture: TeamPreviewFixture | null): Us
     teamActionLoading: false,
     teamError: null,
     teamLoading: false,
+    teamsKnown: true,
     teamStatusMessage: null,
     teamStatusTone: "neutral",
     teams,
@@ -407,7 +432,7 @@ export function useTeamPreviewController(fixture: TeamPreviewFixture | null): Us
     viewerAssignment,
     // The preview never creates a team; the wizard shows the invite step against the scenario's invite.
     handleCreateTeamWithPolicy: ok,
-    handleCreateConfirmedTeam: ok,
+    handleCreateConfirmedTeam,
     handleSetConfirmedSharing,
     handleSetSharingPolicy,
     handleSetGroupSharingPolicy,
@@ -432,6 +457,8 @@ export function useTeamPreviewController(fixture: TeamPreviewFixture | null): Us
 
 type PreviewOverrides = {
   readonly key: string;
+  /** A team made by someone who had none. */
+  readonly created?: boolean;
   /** The team's name as renamed in Settings › General. */
   readonly name?: string;
   /** People made organization admins (or members again) in the preview. */

@@ -69,7 +69,7 @@ import type { SocialSection } from "./features/social/SocialPage";
 import { useFocusCard } from "./features/share/useFocusCard";
 import { useAccountStatsPublisher } from "./features/account-stats/useAccountStatsPublisher";
 import { useDailyProductivitySeries, type DailyProductivityPoint } from "./features/share/dailyProductivity";
-import { isTeamQaMockEnabled, isTeamReviewLink, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture } from "./features/team/teamPreview";
+import { isTeamQaMockEnabled, isTeamReviewLink, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture, useTeamReviewSwitch } from "./features/team/teamPreview";
 import type { TeamPreviewScenario } from "./features/team/teamPreviewScenarios";
 import { useTeamController } from "./features/team/useTeamController";
 import { useTeamNavigation } from "./features/team/useTeamNavigation";
@@ -855,7 +855,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           // Leaderboard review links (?lbFixture=review) open straight onto the board.
           : import.meta.env.DEV && ["review", "live"].includes(new URLSearchParams(window.location.search).get("lbFixture") ?? "") ? "leaderboard"
             // Team review links (?team=<scenario>) open on Team.
-            : import.meta.env.DEV && isTeamReviewLink(window.location.search) ? "team"
+            : import.meta.env.DEV && isTeamReviewLink(window.location.search) && new URLSearchParams(window.location.search).get("team") !== "none" ? "team"
               // Friends review links (?driftyPreview=1&friends=<scenario>) open on Friends.
               : readFriendsPreviewScenario() ? "friends" : "dashboard",
       dashPeriod: resolveInitialDashboardPeriod(),
@@ -1055,6 +1055,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [friendsAddFlow] = useState(readFriendsAddFlow);
   // Dev-mode team preview scenario; null shows live team data.
   const [teamPreviewScenario, setTeamPreviewScenario] = useState<TeamPreviewScenario | null>(resolveInitialTeamPreviewScenario);
+  useTeamReviewSwitch(setTeamPreviewScenario);
   const [profileBetaEnabled, setProfileBetaEnabled] = useState(resolveInitialProfileBetaEnabled);
   const [agentsBetaEnabled, setAgentsBetaEnabled] = useState(resolveInitialAgentsBetaEnabled);
   const [memoryBetaEnabled, setMemoryBetaEnabled] = useState(resolveInitialMemoryBetaEnabled);

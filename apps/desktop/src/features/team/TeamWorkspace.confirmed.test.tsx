@@ -62,4 +62,30 @@ describe("a team whose people confirm first (2026-12-28)", () => {
     await settle();
     expect(screen.getByRole("tab", { name: "My time" })).toBeTruthy();
   });
+
+  it("marks who has not sent instead of a zero or a drop, in a company's team too", async () => {
+    const { container } = render(<Harness scenario={{ confirmed: true, scale: "company", viewer: "manager" }} />);
+    await settle();
+    expect(screen.getByText(/^\d+ of \d+ sent$/)).toBeTruthy();
+    expect(screen.queryByText(/below last time/)).toBeNull();
+    const figures = [...container.querySelectorAll(".team-tile__figure")].map((figure) => figure.textContent);
+    expect(figures).toContain("Not sent yet");
+    expect(figures).not.toContain("0m");
+  });
+
+  it("says time arrives when people send it, before there is any", async () => {
+    render(<Harness scenario={{ confirmed: true, scale: "unstarted" }} />);
+    await settle();
+    expect(screen.getByText("Make one, and people can send their time by project.")).toBeTruthy();
+    cleanup();
+    render(<Harness scenario={{ confirmed: true, scale: "fresh" }} />);
+    await settle();
+    expect(screen.getByText("Nothing arrives until each person confirms and sends their week.")).toBeTruthy();
+  });
+
+  it("starts someone with no team at making one", async () => {
+    render(<Harness scenario={{ confirmed: true, scale: "none" }} />);
+    expect(screen.queryByRole("tab", { name: "My time" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Create a team" })).toBeTruthy();
+  });
 });

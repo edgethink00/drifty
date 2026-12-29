@@ -49,6 +49,8 @@ export type TeamOverviewViewProps = {
   readonly memberProjectFigure?: boolean;
   /** Set on a live Day view, or null while the selected day is loading. */
   readonly dayRecords?: ReadonlySet<string> | null;
+  /** Set for a team that receives only sent time: who has not sent the period, and how it stands in words, which may already say how many people there are. */
+  readonly sent?: { readonly unsent: ReadonlySet<string>; readonly line: string | null; readonly namesCount: boolean };
   /** No one else's cards: a manager with team totals, or a team that shares nothing per person. Teams still show; with none, the section goes. */
   readonly peopleHidden?: boolean;
   /** For a manager, which teams they manage and how far they see. */
@@ -114,6 +116,7 @@ export function TeamOverviewView({
   summaryHidden = false,
   projectsShared = true,
   memberProjectFigure: memberProjectFigureProp = true,
+  sent,
   dayRecords,
   peopleHidden = false,
   scopeLine = null,
@@ -209,9 +212,9 @@ export function TeamOverviewView({
   const teamsInView = acrossTeams ? leafTeamsUnder(groups, container?.id ?? null) : 0;
   const subline = [
     teamsInView > 0 ? t("team.overview.sub.teams", { count: teamsInView }) : null,
-    t("team.settings.memberCount", { count: model.memberCount }),
+    sent?.namesCount ? null : t("team.settings.memberCount", { count: model.memberCount }),
     teamFocus && model.avgPerMemberPerDaySeconds > 0 ? t("team.focus.sub.avgPerDay", { duration: duration(model.avgPerMemberPerDaySeconds) }) : null,
-    describeDelta(model.deltaPct, t),
+    sent ? sent.line : describeDelta(model.deltaPct, t),
     focusNote,
   ].filter(Boolean).join(" · ");
   const scopeNote = describeScope(scope, t);
@@ -237,6 +240,7 @@ export function TeamOverviewView({
     showProjectFigure: memberProjectFigure,
     showGroupProjects: projectsShared,
     dayRecords,
+    unsent: sent?.unsent,
     figureLabel,
     groupColumnLabel,
     peopleColumnLabel: t("team.focus.members"),
@@ -257,7 +261,7 @@ export function TeamOverviewView({
 
   // The panels keep their places: the share panel its ring, the day chart's panel its slot. The first empty
   // panel says why; with shared focus the day chart shows focus, as when a team shares no project time.
-  const gapWords = projectGap ? { gap: projectGap, onCreate: onCreateProject, onOpenProjects } : null;
+  const gapWords = projectGap ? { gap: projectGap, confirmsFirst: sent !== undefined, onCreate: onCreateProject, onOpenProjects } : null;
   const gapPanels = gapWords ? (
     <div className="team-focus__panels">
       {teamFocus

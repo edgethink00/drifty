@@ -141,6 +141,7 @@ function previewSentAt(dataset: TeamFocusDataset, organizationId: string, member
   const index = dataset.members.findIndex((member) => member.member_key === memberKey);
   const own = dataset.members[index]?.is_self ? previewSent.get(previewKey(organizationId) + "/" + weekStart) : undefined;
   if (own !== undefined) return own?.submitted_at ?? null;
+  if (!dataset.projectDays.some((row) => row.organization_project_id !== null)) return null;
   return weekStart < last || (weekStart === last && !dataset.members[index]?.is_self && index % 3 !== 0) ? fridayOf(weekStart) : null;
 }
 

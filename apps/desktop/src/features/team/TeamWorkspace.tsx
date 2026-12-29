@@ -80,6 +80,7 @@ import { TeamCreateWizard } from "./TeamCreateWizard";
 import { TeamWeekView } from "./TeamWeekView";
 import { TeamConfirmedOverview } from "./TeamConfirmedOverview";
 import { calendarTeamAnchor, calendarTeamOffset, firstTeamOffset } from "./teamPeriods";
+import { sentInView } from "./teamSentInView";
 import { useTeamSentWeek } from "./useTeamSentWeek";
 import type { TeamView, TeamViewRequest, TeamViewTab } from "./useTeamNavigation";
 import { subscribeTeamTimeShared } from "../../lib/teamProjectMirrorEvents";
@@ -1543,6 +1544,8 @@ export function TeamWorkspace({
       );
     }
 
+    // In an organization of teams the people waited for are the ones in view.
+    const sentOverview = confirmsFirst ? sentInView({ status: sentWeek, dataset: focusDataset, groupId: effectiveGroupId, period, t }) : undefined;
     const soloTeam = canInvite && viewerRole !== "member" && (selectedTeam?.member_count ?? 0) <= 1;
 
     return (
@@ -1581,6 +1584,7 @@ export function TeamWorkspace({
             remote={boardRemote}
             ownerNames={boardOwnerNames}
             previewSharedFrom={previewBoardLeader}
+            sentBefore={confirmsFirst ? (effectiveGroupId === null ? sentWeek.previousSeconds : null) : undefined}
           />
         ) : selfTabOpen ? selfPage : subView === "dashboards" && focusDashboards && overviewModel && memberDetailModel && selectedTeam ? (
           <TeamMemberDetailView
@@ -1621,6 +1625,7 @@ export function TeamWorkspace({
           // A team of only the person who made it opens on the two steps that start it (2026-10-25).
           <TeamGettingStarted
             projectCount={projects.projects.length}
+            confirmsFirst={confirmsFirst}
             onInvite={() => setInviteOpen(true)}
             onProjects={() => {
               if (projects.projects.length === 0) setProjectCreateSignal((count) => count + 1);
@@ -1671,8 +1676,9 @@ export function TeamWorkspace({
             memberPolicy={viewerRole === "member" ? activePolicy : null}
             selfView={selfView}
             selfPage={selfView === "page" ? selfPage : null}
+            sent={sentOverview}
             offHoursNote={offHoursNote}
-            quietNote={quietNote}
+            quietNote={confirmsFirst ? null : quietNote}
             focusNote={focusNote}
             privacyNoteShown={!teamPolicy}
             crumbsInTitle={pathInTitle}
