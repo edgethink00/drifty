@@ -376,8 +376,47 @@ function applyPreviewOverrides(segment: PreviewActivitySegment): PreviewActivity
   };
 }
 
+/**
+ * ?previewComputers=1|2|shift (browser preview only) adds records synced from other computers:
+ * "1" a PC used beside this Mac, "2" a MacBook as well, "shift" the same PC only when this Mac rests.
+ */
+const PREVIEW_COMPUTERS = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("previewComputers") : null;
+
+export function previewDeviceLabels(): ReadonlyMap<string, string> | null {
+  if (!PREVIEW_COMPUTERS || !shouldUsePreviewData()) return null;
+  return new Map([["preview-pc", "집 PC"], ...(PREVIEW_COMPUTERS === "2" ? [["preview-air", "MacBook Air"] as const] : [])]);
+}
+
+function computerSegments(today: string): PreviewActivitySegment[] {
+  if (!PREVIEW_COMPUTERS) return [];
+  const beside: readonly PreviewSegmentSpec[] = [
+    ["sheet", 9, 50, 10, 38, "Excel", "workspace", "focus", { windowTitle: "Launch budget.xlsx" }],
+    ["video", 10, 38, 10, 58, "Edge", "entertainment", "drift", { browserName: "Edge", siteDomain: "youtube.com", siteTitle: "Keyboard review" }],
+    ["render", 13, 6, 13, 46, "Blender", "workspace", "focus", { windowTitle: "Cat walk.blend" }],
+  ];
+  const alone: readonly PreviewSegmentSpec[] = [
+    ["build", 16, 0, 17, 34, "Visual Studio Code", "workspace", "focus", { windowTitle: "Windows build" }],
+    ["chat", 17, 34, 18, 4, "Discord", "communication", "neutral", { windowTitle: "#windows-testers" }],
+    ["game", 21, 0, 22, 24, "Steam", "entertainment", "drift", { windowTitle: "Stardew Valley" }],
+  ];
+  const air: readonly PreviewSegmentSpec[] = [
+    ["reading", 8, 14, 8, 58, "Safari", "learning", "focus", { browserName: "Safari", siteDomain: "developer.apple.com", siteTitle: "Window management" }],
+    ["notes", 11, 18, 11, 50, "Notion", "workspace", "focus", { windowTitle: "Interview notes" }],
+    ["outline", 16, 24, 17, 6, "Notion", "workspace", "focus", { windowTitle: "Talk outline" }],
+  ];
+  return [0, 1, 2, 3, 4, 5, 6].flatMap((offset) => {
+    const day = shiftDay(today, -offset);
+    const make = (device: string, platform: "macos" | "windows", specs: readonly PreviewSegmentSpec[]) => specs.map(([id, startHour, startMinute, endHour, endMinute, appName, category, productivity, overrides]) =>
+      makeSegment(`${device}-${offset}-${id}`, day, startHour, startMinute, endHour, endMinute, appName, category, productivity, { ...overrides, deviceId: device, platform }));
+    return [
+      ...make("preview-pc", "windows", PREVIEW_COMPUTERS === "shift" ? alone : [...beside, ...alone]),
+      ...(PREVIEW_COMPUTERS === "2" ? make("preview-air", "macos", air) : []),
+    ];
+  });
+}
+
 function previewSegments(today = todayIsoDate()) {
-  return [...todaySegments(today), ...weekSegments(today), ...historySegments(today)]
+  return [...todaySegments(today), ...weekSegments(today), ...historySegments(today), ...computerSegments(today)]
     .filter((segment) => !previewDeletedSegmentIds.has(segment.id))
     .map(applyPreviewOverrides);
 }

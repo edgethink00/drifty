@@ -114,6 +114,7 @@
 }
 
 .your-day-column-shade[data-moving],
+.your-day-rows--columns:not([data-column-moving], [data-column-dropped]) .your-day-column-shade[data-lit],
 .your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="flow"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="flow"],
 .your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="activity"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="activity"],
 .your-day-rows--columns:not([data-column-moving], [data-column-dropped]):has(.your-day-column-head[data-column="phone"]:enabled:is(:hover, :focus-visible)) .your-day-column-shade[data-column="phone"],
@@ -152,6 +153,7 @@
 }
 
 .your-day-rows--columns[data-column-moving="activity"] .your-day-lane:not(.your-day-lane--device),
+.your-day-rows--columns .your-day-lane--computer[data-moving],
 .your-day-rows--columns[data-column-moving="phone"] .your-day-lane--device[data-column="phone"],
 .your-day-rows--columns[data-column-moving="tablet"] .your-day-lane--device[data-column="tablet"],
 .your-day-rows--columns[data-column-moving="flow"] .flow-chart-row--hour {
@@ -207,6 +209,7 @@
 /* A column shown again comes up while the others make room. */
 .your-day-rows--columns[data-column-entering~="flow"] :is(.flow-chart-row--hour > .flow-cell, .flow-chart-minutes__track, .your-day-column-bed),
 .your-day-rows--columns[data-column-entering~="activity"] :is(.your-day-lane:not(.your-day-lane--device), .your-day-column-head[data-column="activity"]),
+.your-day-rows--columns :is(.your-day-lane, .your-day-column-head)[data-entering],
 .your-day-rows--columns[data-column-entering~="phone"] :is(.your-day-lane--device[data-column="phone"], .your-day-column-head[data-column="phone"]),
 .your-day-rows--columns[data-column-entering~="tablet"] :is(.your-day-lane--device[data-column="tablet"], .your-day-column-head[data-column="tablet"]) {
   animation: your-day-column-lift 260ms ease-out 90ms backwards;
@@ -286,6 +289,56 @@
 .your-day-phone-block:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
+}
+
+/* ── Other computers ────────────────────────────────────────────────────── */
+
+/* With every computer's cards in one column, a card that holds another one's
+   time says whose: its name on a line of its own where the card has one to
+   spare, and the mark alone beside the length otherwise. */
+.your-day-source {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  line-height: 14px;
+}
+
+.your-day-source .week-activity-inspector__device-icon {
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+}
+
+.your-day-source__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.your-day-notes__line > .your-day-source {
+  flex: none;
+  height: 14px;
+  margin: 1px -2px 0 auto;
+}
+
+.your-day-notes__line > .your-day-source + .your-day-length {
+  margin-left: 0;
+}
+
+.your-day-proportional-card--compact .your-day-notes__line > .your-day-source {
+  margin-top: 0;
+}
+
+/* Split columns are narrow, so a one-line name is cut at its end and not at its last word. */
+.your-day-lane[data-split] .your-day-anchored-card:not(.your-day-anchored-card--two-line) .your-day-name {
+  word-break: break-all;
 }
 
 /* ── Heads ──────────────────────────────────────────────────────────────── */

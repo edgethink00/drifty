@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { laneCardPlaces, type LaneItem } from "./yourDayLaneNotes";
+import { laneCardPlaces, laneComputersLabel, type LaneItem } from "./yourDayLaneNotes";
 import type { WeekCalendarEvent } from "./weekCalendar";
 
 // A 600px lane is 25px an hour: one 16px line needs 38.4 minutes.
@@ -32,5 +32,17 @@ describe("Your Day lane card places", () => {
     expect(named(run)).toEqual(["long-a", "s2", "long-b"]);
     const minute = laneCardPlaces([item("long-a", 540, 600), item("blip", 600, 601, 1), item("long-b", 601, 700)], H);
     expect(named(minute)).toEqual(["long-a", "long-b"]);
+  });
+});
+
+describe("Your Day card computers", () => {
+  const own = { ...item("own", 540, 550), computers: { names: ["This Mac"], synced: false } };
+  const other = { ...item("other", 550, 560), computers: { names: ["Home PC"], synced: true } };
+  it("names every computer of a card that stands for several short activities", () => {
+    expect(laneComputersLabel([own, other, own])).toBe("This Mac · Home PC");
+  });
+  it("leaves a card of this computer's records unmarked", () => {
+    expect(laneComputersLabel([own])).toBeUndefined();
+    expect(laneComputersLabel([item("alone", 540, 550)])).toBeUndefined();
   });
 });

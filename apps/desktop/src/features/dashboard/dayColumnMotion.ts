@@ -36,9 +36,13 @@ export function dayColumnPainter(page: HTMLElement) {
   const beds = all(".your-day-column-bed");
   const marker = page.querySelector<HTMLElement>(".flow-chart-now-marker");
   const note = page.querySelector<HTMLElement>(".flow-chart-now-marker__note");
-  const lanes: Record<DayColumnId, HTMLElement[]> = {
-    flow: [], activity: all(".your-day-lane:not(.your-day-lane--device)"),
-    phone: all('.your-day-lane--device[data-column="phone"]'), tablet: all('.your-day-lane--device[data-column="tablet"]'),
+  const found = new Map<DayColumnId, HTMLElement[]>();
+  const lanesOf = (id: DayColumnId) => {
+    const known = found.get(id);
+    if (known) return known;
+    const lanes = id === "flow" ? [] : all(id === "activity" ? ".your-day-lane:not(.your-day-lane--device)" : `.your-day-lane--device[data-column="${id}"]`);
+    found.set(id, lanes);
+    return lanes;
   };
   /** What each box was given, and what its own style said before. */
   const touched = new Map<HTMLElement, Map<string, { readonly own: string; value: string }>>();
@@ -68,7 +72,7 @@ export function dayColumnPainter(page: HTMLElement) {
       }));
       for (const { id, start } of places) {
         const { left, size, trail } = boxes.get(id)!;
-        for (const lane of lanes[id]) box(lane, rail + left, size);
+        for (const lane of lanesOf(id)) box(lane, rail + left, size);
         for (const head of all(`.your-day-column-head[data-column="${id}"]`)) { box(head, left, size); set(head, "--column-trail", `${trail.toFixed(2)}px`); }
         for (const shade of all(`.your-day-column-shade[data-column="${id}"]`)) { box(shade, rail + left, size); set(shade, "--column-trail", `${trail.toFixed(2)}px`); }
         for (const shadow of all(`.your-day-column-shadow[data-column="${id}"]`)) box(shadow, left - FACE_REACH_PX, size + FACE_REACH_PX + trail);

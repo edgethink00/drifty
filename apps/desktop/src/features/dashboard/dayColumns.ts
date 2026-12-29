@@ -7,12 +7,21 @@ import { useCallback, useEffect, useState } from "react";
  * computer and follows other app windows.
  */
 export const DAY_COLUMN_IDS = ["flow", "activity", "phone", "tablet"] as const;
-export type DayColumnId = typeof DAY_COLUMN_IDS[number];
+type FixedDayColumnId = typeof DAY_COLUMN_IDS[number];
+/** Another computer's activity cards, while the day is split by computer. This one's stay in "activity". */
+export type ComputerColumnId = `pc-${string}`;
+export type DayColumnId = FixedDayColumnId | ComputerColumnId;
+
+/** A synced computer's column, by its device id: safe in a CSS property name and a selector. */
+export const computerColumnId = (deviceId: string): ComputerColumnId => `pc-${deviceId.replace(/[^\w-]/g, "_")}`;
+export const isComputerColumn = (id: string): id is ComputerColumnId => /^pc-[\w-]+$/.test(id);
 
 export type DayColumnsPreference = {
   /** Every column, left to right, including hidden ones and devices without time today. */
   readonly order: readonly DayColumnId[];
   readonly hidden: readonly DayColumnId[];
+  /** Each computer's activity cards in a column of its own instead of one column for all. */
+  readonly split?: boolean;
   /** Relative widths; the columns shown on a day share the whole width in these proportions. */
   readonly weight: Readonly<Record<DayColumnId, number>>;
 };
@@ -30,23 +39,36 @@ export const DEFAULT_DAY_COLUMNS: DayColumnsPreference = {
 };
 
 /** The least width a column keeps, whether it is dragged there or the window narrows. */
-export const DAY_COLUMN_MIN_REM: Readonly<Record<DayColumnId, number>> = { flow: 14, activity: 9, phone: 4, tablet: 4 };
+const MIN_REM: Readonly<Record<FixedDayColumnId, number>> = { flow: 14, activity: 9, phone: 4, tablet: 4 };
+export const dayColumnMinRem = (id: DayColumnId): number => (isComputerColumn(id) ? MIN_REM.activity : MIN_REM[id]);
+export const dayColumnDefaultWeight = (id: DayColumnId): number => DEFAULT_DAY_COLUMNS.weight[isComputerColumn(id) ? "activity" : id];
 
-const isColumnId = (value: unknown): value is DayColumnId => DAY_COLUMN_IDS.some((id) => id === value);
+const isColumnId = (value: unknown): value is DayColumnId => DAY_COLUMN_IDS.some((id) => id === value) || (typeof value === "string" && isComputerColumn(value));
+
+/** The choice with a place for these computers: one not placed before stands after the activity cards. */
+export function withComputerColumns(preference: DayColumnsPreference, ids: readonly ComputerColumnId[]): DayColumnsPreference {
+  const missing = ids.filter((id) => !preference.order.includes(id));
+  if (missing.length === 0) return preference;
+  const order = [...preference.order];
+  const after = order.reduce((last, id, index) => (id === "activity" || isComputerColumn(id) ? index : last), -1);
+  order.splice(after + 1, 0, ...missing);
+  return { ...preference, order, weight: { ...preference.weight, ...Object.fromEntries(missing.map((id) => [id, dayColumnDefaultWeight(id)])) } };
+}
 
 /** A stored choice made whole: unknown or repeated columns dropped, missing ones added at the end. */
 export function parseDayColumns(raw: string | null): DayColumnsPreference {
   if (!raw) return DEFAULT_DAY_COLUMNS;
   try {
-    const stored = JSON.parse(raw) as { order?: unknown; hidden?: unknown; weight?: Record<string, unknown> } | null;
+    const stored = JSON.parse(raw) as { order?: unknown; hidden?: unknown; split?: unknown; weight?: Record<string, unknown> } | null;
     const known = (value: unknown) => (Array.isArray(value) ? [...new Set(value.filter(isColumnId))] : []);
     const order = known(stored?.order);
     const weight = { ...DEFAULT_DAY_COLUMNS.weight };
-    for (const id of DAY_COLUMN_IDS) {
+    for (const id of new Set<DayColumnId>([...DAY_COLUMN_IDS, ...order])) {
+      if (isComputerColumn(id)) weight[id] = dayColumnDefaultWeight(id);
       const value = stored?.weight?.[id];
       if (typeof value === "number" && Number.isFinite(value) && value > 0) weight[id] = value;
     }
-    return { order: [...order, ...DAY_COLUMN_IDS.filter((id) => !order.includes(id))], hidden: known(stored?.hidden), weight };
+    return { order: [...order, ...DAY_COLUMN_IDS.filter((id) => !order.includes(id))], hidden: known(stored?.hidden), weight, ...(stored?.split === true ? { split: true } : {}) };
   } catch {
     return DEFAULT_DAY_COLUMNS;
   }
@@ -75,27 +97,27 @@ export function placeDayColumns(preference: DayColumnsPreference, shown: readonl
  * the others split what is left as chosen. The same object comes back when every column has room.
  */
 export function fitDayColumns(preference: DayColumnsPreference, shown: readonly DayColumnId[], roomRem: number): DayColumnsPreference {
-  const least = shown.reduce((sum, id) => sum + DAY_COLUMN_MIN_REM[id], 0);
+  const least = shown.reduce((sum, id) => sum + dayColumnMinRem(id), 0);
   if (!(roomRem > 0) || !Number.isFinite(roomRem)) return preference;
   const held = new Set<DayColumnId>(least >= roomRem ? shown : []);
   for (let grew = held.size === 0; grew;) {
     grew = false;
     const free = shown.filter((id) => !held.has(id));
-    const room = roomRem - [...held].reduce((sum, id) => sum + DAY_COLUMN_MIN_REM[id], 0);
+    const room = roomRem - [...held].reduce((sum, id) => sum + dayColumnMinRem(id), 0);
     const total = free.reduce((sum, id) => sum + preference.weight[id], 0);
     for (const id of free) {
-      if (preference.weight[id] / total * room < DAY_COLUMN_MIN_REM[id] - 0.01) { held.add(id); grew = true; }
+      if (preference.weight[id] / total * room < dayColumnMinRem(id) - 0.01) { held.add(id); grew = true; }
     }
   }
   if (held.size === 0) return preference;
   const free = shown.filter((id) => !held.has(id));
-  const room = roomRem - [...held].reduce((sum, id) => sum + DAY_COLUMN_MIN_REM[id], 0);
+  const room = roomRem - [...held].reduce((sum, id) => sum + dayColumnMinRem(id), 0);
   const total = free.reduce((sum, id) => sum + preference.weight[id], 0);
   const chosen = shown.reduce((sum, id) => sum + preference.weight[id], 0);
   // On the scale of the chosen weights, so the columns not shown keep their proportion to these.
   const scale = chosen / (free.length > 0 ? roomRem : least);
   const weight = { ...preference.weight };
-  for (const id of shown) weight[id] = scale * (held.has(id) ? DAY_COLUMN_MIN_REM[id] : preference.weight[id] / total * room);
+  for (const id of shown) weight[id] = scale * (held.has(id) ? dayColumnMinRem(id) : preference.weight[id] / total * room);
   return { ...preference, weight };
 }
 
@@ -141,9 +163,17 @@ export function setDayColumnHidden(preference: DayColumnsPreference, id: DayColu
   return { ...preference, hidden: hidden ? [...others, id] : others };
 }
 
+/** Shows each computer's cards apart, or all of them in one column. */
+export function setDaySplit(preference: DayColumnsPreference, split: boolean): DayColumnsPreference {
+  const { split: _, ...rest } = preference;
+  // The shared column always comes back, whichever computers were hidden.
+  return split ? { ...rest, split } : { ...rest, hidden: rest.hidden.filter((id) => id !== "activity") };
+}
+
 export function isDefaultDayColumns(preference: DayColumnsPreference): boolean {
-  return preference.hidden.length === 0
-    && DAY_COLUMN_IDS.every((id, index) => preference.order[index] === id && preference.weight[id] === DEFAULT_DAY_COLUMNS.weight[id]);
+  const usual = withComputerColumns(DEFAULT_DAY_COLUMNS, preference.order.filter(isComputerColumn));
+  return !preference.split && preference.hidden.length === 0
+    && usual.order.every((id, index) => preference.order[index] === id && preference.weight[id] === usual.weight[id]);
 }
 
 function readDayColumns(): DayColumnsPreference {
