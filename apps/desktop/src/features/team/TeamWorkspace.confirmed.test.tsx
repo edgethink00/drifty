@@ -92,6 +92,38 @@ describe("a team whose people confirm first (2026-12-28)", () => {
     expect(figures).not.toContain("0m");
   });
 
+  it("splits and narrows the Overview from its two select boxes, the filter's list opening on hover", async () => {
+    render(<Harness scenario={{ confirmed: true }} page="dashboards" />);
+    await settle();
+    const total = () => document.querySelector(".team-picks__sum strong")!.textContent;
+    const whole = total();
+    fireEvent.click(screen.getByRole("button", { name: "By project" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "By person" }));
+    expect(screen.getByRole("button", { name: "By person" })).toBeTruthy();
+    expect(total()).toBe(whole);
+    const cards = document.querySelectorAll(".team-tile").length;
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.pointerMove(screen.getByRole("menuitem", { name: "Person" }), { clientX: 40, clientY: 40 });
+    const list = screen.getByRole("menu", { name: "Person" });
+    expect(screen.getByRole("menu", { name: "Filter" })).toBeTruthy();
+    fireEvent.click(within(list).getAllByRole("menuitemcheckbox")[0]!);
+    expect(document.querySelectorAll(".team-tile")).toHaveLength(1);
+    expect(screen.queryByText(/\d+ of \d+ sent/)).toBeNull();
+    fireEvent.keyDown(list, { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: "Person" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Person" }));
+    expect(document.querySelectorAll(".team-tile")).toHaveLength(cards);
+    expect(total()).toBe(whole);
+  });
+
+  it("splits a company by team, never by person across teams", async () => {
+    render(<Harness scenario={{ confirmed: true, scale: "company" }} page="dashboards" />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "By project" }));
+    expect(screen.getByRole("menuitemradio", { name: "By team" })).toBeTruthy();
+    expect(screen.queryByRole("menuitemradio", { name: "By person" })).toBeNull();
+  });
+
   it("says time arrives when people send it, before there is any", async () => {
     render(<Harness scenario={{ confirmed: true, scale: "unstarted" }} />);
     await settle();

@@ -282,7 +282,6 @@
 .team-week-move:focus-visible,
 .team-week-field:focus-visible,
 .team-week-more:focus-visible,
-.team-sent__chip:focus-visible,
 .team-sent__row:focus-visible,
 .team-sent .ptc-bars__column:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
@@ -317,14 +316,9 @@
 @keyframes team-week-in { from { opacity: 0; transform: scale(0.98) translateY(-3px); } }
 
 /* The Overview of what was sent */
-.team-sent__headline { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.75rem; min-height: 26px; }
-.team-sent__chip { display: inline-flex; align-items: center; gap: 0.4rem; max-width: 16rem; height: 26px; padding: 0 0.55rem; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: var(--text-xs); font-weight: 500; cursor: pointer; }
-.team-sent__chip > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.team-sent__chip svg { flex: none; color: var(--text-soft); }
-.team-sent__chip:hover { background: var(--bg-2); }
 .team-sent__rows { display: grid; align-content: space-evenly; gap: 0.2rem; flex: 1; min-height: 9rem; }
 .team-sent__row { display: grid; grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr) 5.2rem; align-items: center; gap: 0.8rem; min-height: 1.75rem; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; transition: opacity var(--transition-fast); }
-.team-sent__rows.has-selection .team-sent__row:not(.is-selected) { opacity: 0.32; }
+.team-sent__row:disabled { cursor: default; }
 .team-sent__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-sent__track > span { display: block; height: 1rem; min-width: 3px; }
 .team-sent__time { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }

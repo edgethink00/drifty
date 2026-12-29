@@ -1517,7 +1517,7 @@ export function TeamWorkspace({
     }
 
     // In an organization of teams the people waited for are the ones in view.
-    const sentOverview = confirmsFirst ? sentInView({ status: sentWeek, dataset: focusDataset, groupId: effectiveGroupId, period, t }) : undefined;
+    const sentOverview = confirmsFirst ? { ...sentInView({ status: sentWeek, dataset: focusDataset, groupId: effectiveGroupId, period, t }), period, onOpenDay: (day: string) => openWindow("daily", day), onOpenWeek: (day: string) => openWindow("weekly", day) } : undefined;
     const soloTeam = canInvite && viewerRole !== "member" && (selectedTeam?.member_count ?? 0) <= 1;
 
     return (
