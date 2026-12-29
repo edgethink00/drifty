@@ -598,7 +598,8 @@ fn tray_menu_rows(plan: &TrayMenuPlan) -> Vec<MenuRow> {
         MenuRow::submenu(
             tray_menu_id::DELETE_HISTORY_SUBMENU,
             lang.pick("Delete Recent History", "최근 기록 삭제", "Eliminar historial reciente"),
-            true,
+            // A build without screen history refuses exact cuts (recent_history.rs).
+            cfg!(not(drifty_screen_context_excluded)),
             vec![
                 MenuRow::item(tray_menu_id::DELETE_LAST_TEN_MINUTES, lang.pick("Last 10 Minutes…", "최근 10분…", "Últimos 10 minutos…"), true, true),
                 MenuRow::item(tray_menu_id::DELETE_LAST_HOUR, lang.pick("Last 1 Hour…", "최근 1시간…", "Última hora…"), true, true),
