@@ -38,13 +38,13 @@ describe("individual pricing", () => {
   it("shows the standard plan in whole won", () => {
     const quote = readIndividualPricingQuote({
       assignmentId: null, pricingRevision: "pro-regional-pilot-2026-09", market: null, variant: "standard",
-      currency: "KRW", monthlyAmountMinor: 9_900, yearlyAmountMinor: 85_000,
+      currency: "KRW", monthlyAmountMinor: 8_900, yearlyAmountMinor: 72_000,
     });
     expect(quote).not.toBeNull();
-    expect(formatIndividualPrice(individualMonthlyDisplayAmount("monthly", quote ?? undefined), "KRW")).toBe("₩9,900");
-    expect(formatIndividualPrice(individualMonthlyDisplayAmount("yearly", quote ?? undefined), "KRW")).toBe("₩7,083");
-    expect(formatIndividualPrice(individualYearlyDisplayAmount(quote ?? undefined), "KRW")).toBe("₩85,000");
-    expect(individualYearlySavingsPercent(quote ?? undefined)).toBe(28);
+    expect(formatIndividualPrice(individualMonthlyDisplayAmount("monthly", quote ?? undefined), "KRW")).toBe("₩8,900");
+    expect(formatIndividualPrice(individualMonthlyDisplayAmount("yearly", quote ?? undefined), "KRW")).toBe("₩6,000");
+    expect(formatIndividualPrice(individualYearlyDisplayAmount(quote ?? undefined), "KRW")).toBe("₩72,000");
+    expect(individualYearlySavingsPercent(quote ?? undefined)).toBe(32);
   });
 
   it("accepts a coherent regional quote and derives its displayed savings", () => {

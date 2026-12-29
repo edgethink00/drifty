@@ -88,7 +88,7 @@ describe("billingService", () => {
   it("asks checkout to charge the won price it showed", async () => {
     const quote = {
       assignmentId: null, pricingRevision: "pro-regional-pilot-2026-09", market: null, variant: "standard",
-      currency: "KRW", monthlyAmountMinor: 9_900, yearlyAmountMinor: 85_000,
+      currency: "KRW", monthlyAmountMinor: 8_900, yearlyAmountMinor: 72_000,
     } as const;
     const invoke = vi.fn().mockResolvedValue({ data: { url: "https://checkout.example.test" }, error: null });
     await createIndividualCheckout("yearly", quote, { functions: { invoke } });

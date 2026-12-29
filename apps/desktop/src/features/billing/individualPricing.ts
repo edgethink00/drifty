@@ -52,7 +52,7 @@ const CURRENCY_FORMAT_LOCALE: Readonly<Record<IndividualPricingCurrency, string>
 /** The currencies this app can show for the standard plan; the server quotes only these. */
 export const STANDARD_PRICING_CURRENCIES = ["USD", "KRW"] as const;
 
-/** Won has no minor unit, so 9900 is ₩9,900; every other currency here uses hundredths. */
+/** Won has no minor unit, so 8900 is ₩8,900; every other currency here uses hundredths. */
 function minorUnitsPerUnit(currency: IndividualPricingCurrency): number {
   return currency === "KRW" ? 1 : 100;
 }
