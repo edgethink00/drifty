@@ -1,8 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { logicalDayStartMs } from "@drifty/domain";
 import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
-import { moveFlowHoverCardToPointer } from "../flow-chart/FlowChartHoverCards";
 import { useLocalization } from "../localization/LocalizationContext";
 import { PHONE_TIME_DEVICE_NAME, type PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import { PhoneFlowHoverCard, type PhoneFlowHoverState } from "../phone-time/PhoneFlowHoverCard";
@@ -54,11 +53,7 @@ export function YourDayPhoneColumn({ column, blocks, day, startOfDayMinutes, hei
   const places = useMemo(() => phoneBlockPlaces(blocks, day, startOfDayMinutes, height), [blocks, day, startOfDayMinutes, height]);
   // The device card while pointing or focused, kept open by a click.
   const [card, setCard] = useState<PhoneCardState | null>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
   const laneRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (card) moveFlowHoverCardToPointer(cardRef.current, card.x, card.y);
-  }, [card]);
   const shown = card !== null;
   useEffect(() => {
     if (!shown) return undefined;
@@ -77,12 +72,9 @@ export function YourDayPhoneColumn({ column, blocks, day, startOfDayMinutes, hei
       window.removeEventListener("scroll", close, true);
     };
   }, [shown]);
-  const follow = (block: PhoneTimeBlock, x: number, y: number) => setCard((current) => (current?.pinned ? current : { block, x, y, pinned: false }));
+  // The card belongs to its block, so moving inside the block or clicking it never moves the card.
+  const point = (block: PhoneTimeBlock, element: Element) => setCard((current) => (current?.pinned ? current : { block, anchor: { element, placement: "beside" }, pinned: false }));
   const leave = () => setCard((current) => (current?.pinned ? current : null));
-  const beside = (target: HTMLElement) => {
-    const rect = target.getBoundingClientRect();
-    return { x: rect.left, y: rect.top };
-  };
 
   return <div ref={laneRef} className="your-day-lane your-day-lane--device" data-column={column}>
     {places.map(({ block, top, height: blockHeight }) => {
@@ -96,21 +88,16 @@ export function YourDayPhoneColumn({ column, blocks, day, startOfDayMinutes, hei
             range: phoneTimeRangeLabel(block, effectiveLanguage),
             duration: phoneTimeDurationLabel(block, effectiveLanguage),
           })}
-          onMouseEnter={(event) => follow(block, event.clientX, event.clientY)}
-          onMouseMove={(event) => follow(block, event.clientX, event.clientY)}
+          onMouseEnter={(event) => point(block, event.currentTarget)}
           onMouseLeave={leave}
           onFocus={(event) => {
-            if (!event.currentTarget.matches(":focus-visible")) return;
-            const { x, y } = beside(event.currentTarget);
-            follow(block, x, y);
+            if (event.currentTarget.matches(":focus-visible")) point(block, event.currentTarget);
           }}
           onBlur={() => setCard(null)}
           onClick={(event) => {
             if (selected) { setCard(null); return; }
             onPin();
-            // A key press has no pointer position.
-            const { x, y } = event.detail === 0 ? beside(event.currentTarget) : { x: event.clientX, y: event.clientY };
-            setCard({ block, x, y, pinned: true });
+            setCard({ block, anchor: { element: event.currentTarget, placement: "beside" }, pinned: true });
           }}>
           {blockHeight >= LANE_ONE_LINE_PX
             ? <span className="your-day-length">{formatLocalizedCompactDurationFromSeconds(block.minutes * 60, effectiveLanguage)}</span>
@@ -118,6 +105,6 @@ export function YourDayPhoneColumn({ column, blocks, day, startOfDayMinutes, hei
         </button>
       );
     })}
-    {card ? createPortal(<PhoneFlowHoverCard hover={card} cardRef={cardRef} />, document.body) : null}
+    {card ? createPortal(<PhoneFlowHoverCard hover={card} />, document.body) : null}
   </div>;
 }

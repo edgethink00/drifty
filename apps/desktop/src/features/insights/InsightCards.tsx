@@ -222,13 +222,7 @@ export function WeeklyCategoryRow({
     return entries;
   }, [classificationOptions, effectiveLanguage, effectiveMode, hoverSegments, levels, productivityTotals, railProductivityEntries, railProjectEntries, projectMeta, projectBySegmentId, railCategoryEntries, t]);
 
-  function showAggregateHover(key: string, x: number, y: number) {
-    const payload = hoverPayloads.get(key);
-    if (!payload) return;
-    setHoveredSegment({ ...payload, appBreakdown: payload.appBreakdown(), x, y });
-  }
-
-  function showWeeklySegmentHover(segment: WeeklyChartSegment, weekdayIndex: number, columnSeconds: number, x: number, y: number) {
+  function showWeeklySegmentHover(segment: WeeklyChartSegment, weekdayIndex: number, columnSeconds: number, element: Element) {
     const payload = hoverPayloads.get(segment.key);
     if (!payload) return;
     const weekdayDates = new Set<string>();
@@ -252,13 +246,8 @@ export function WeeklyCategoryRow({
       durationLabel: formatLocalizedCompactDurationFromSeconds(segment.seconds, effectiveLanguage),
       shareLabel: `${Math.round((segment.seconds / Math.max(columnSeconds, 1)) * 100)}%`,
       appBreakdown: buildCompactActivityBreakdown(bucketSegments, occurrences),
-      x,
-      y,
+      anchor: { element, placement: "below" },
     });
-  }
-
-  function moveSegmentHover(x: number, y: number) {
-    setHoveredSegment((current) => current ? { ...current, x, y } : current);
   }
 
   return (
@@ -271,7 +260,6 @@ export function WeeklyCategoryRow({
         projectModeAvailable={projectModeAvailable}
         onHideSegmentHover={() => setHoveredSegment(null)}
         onModeChange={onModeChange}
-        onMoveSegmentHover={moveSegmentHover}
         onShowSegmentHover={showWeeklySegmentHover}
       />}
       {parts === "chart" ? null : <section className="editorial-panel editorial-panel--soft insight-section od-cat-rebuilt weekly-summary-rail weekly-breakdown-analytical is-linked" aria-label={t("trends.weeklySummariesAria")}>
@@ -362,7 +350,7 @@ export function AttentionRhythmCard({
     ));
   }, [cells, effectiveLanguage]);
 
-  function showCellHover(cell: AttentionRhythmCell, x: number, y: number) {
+  function showCellHover(cell: AttentionRhythmCell, element: Element) {
     if (cell.intensity <= 0 || cell.state === "neutral") return;
     const matchingSegments = segments.filter((segment) => {
       const started = new Date(segment.startedAt);
@@ -380,13 +368,8 @@ export function AttentionRhythmCard({
       dotClassName: `productivity-dot--${cell.state}`,
       color: PRODUCTIVITY_COLORS[cell.state],
       appBreakdown: buildCompactActivityBreakdown(matchingSegments),
-      x,
-      y,
+      anchor: { element, placement: "below", clear: element.parentElement },
     });
-  }
-
-  function moveCellHover(x: number, y: number) {
-    setHoveredSegment((current) => current ? { ...current, x, y } : current);
   }
 
   return (
@@ -422,8 +405,7 @@ export function AttentionRhythmCard({
                     key={`${cell.weekdayIndex}-${cell.hour}`}
                     className={`productivity-rhythm-card__cell productivity-rhythm-card__cell--${variant}`}
                     style={parts.length > 0 ? { boxShadow: parts.join(", ") } : undefined}
-                    onMouseEnter={(event: MouseEvent<HTMLSpanElement>) => showCellHover(cell, event.clientX, event.clientY)}
-                    onMouseMove={(event: MouseEvent<HTMLSpanElement>) => moveCellHover(event.clientX, event.clientY)}
+                    onMouseEnter={(event: MouseEvent<HTMLSpanElement>) => showCellHover(cell, event.currentTarget)}
                     onMouseLeave={() => setHoveredSegment(null)}
                   />
                 );

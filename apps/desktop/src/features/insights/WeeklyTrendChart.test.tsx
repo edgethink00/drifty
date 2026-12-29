@@ -42,7 +42,7 @@ describe("WeeklyTrendChart", () => {
     const { container } = render(
       <LocalizationProvider controller={controller}>
         <WeeklyTrendChart chart={{ ...residualCapChart, gridlines: [{ label: "1.5h", topPct: 50 }] }} hasData mode="productivity"
-          onHideSegmentHover={vi.fn()} onModeChange={vi.fn()} onMoveSegmentHover={vi.fn()} onShowSegmentHover={vi.fn()} />
+          onHideSegmentHover={vi.fn()} onModeChange={vi.fn()} onShowSegmentHover={vi.fn()} />
       </LocalizationProvider>,
     );
     const weekday = container.querySelector(".wt-daylabel")?.textContent;
@@ -65,7 +65,6 @@ describe("WeeklyTrendChart", () => {
         projectModeAvailable
         onHideSegmentHover={vi.fn()}
         onModeChange={onModeChange}
-        onMoveSegmentHover={vi.fn()}
         onShowSegmentHover={vi.fn()}
       />,
     );
@@ -91,7 +90,6 @@ describe("WeeklyTrendChart", () => {
         mode="productivity"
         onHideSegmentHover={vi.fn()}
         onModeChange={vi.fn()}
-        onMoveSegmentHover={vi.fn()}
         onShowSegmentHover={vi.fn()}
       />,
     );
@@ -108,10 +106,10 @@ describe("WeeklyTrendChart", () => {
 
 describe("weekly detail keyboard and pointer ownership", () => {
   function mount() {
-    const show = vi.fn(), hide = vi.fn(), move = vi.fn();
-    const view = render(<WeeklyTrendChart chart={residualCapChart} hasData mode="productivity" segmentLabel={(key) => ({focus:"Focus", drift:"Drift", neutral:"Neutral"}[key] ?? key)} onHideSegmentHover={hide} onModeChange={vi.fn()} onMoveSegmentHover={move} onShowSegmentHover={show}/>);
+    const show = vi.fn(), hide = vi.fn();
+    const view = render(<WeeklyTrendChart chart={residualCapChart} hasData mode="productivity" segmentLabel={(key) => ({focus:"Focus", drift:"Drift", neutral:"Neutral"}[key] ?? key)} onHideSegmentHover={hide} onModeChange={vi.fn()} onShowSegmentHover={show}/>);
     const cells = [...view.container.querySelectorAll<HTMLDivElement>(".wt-seg")];
-    return { ...view, cells, show, hide, move };
+    return { ...view, cells, show, hide };
   }
   it("uses one Tab stop and arrows/Home/End to open named details", () => {
     const {cells,show,hide} = mount();
@@ -131,14 +129,17 @@ describe("weekly detail keyboard and pointer ownership", () => {
     expect(hide).toHaveBeenCalled();
   });
   it("keeps focused detail over pointer and restores pointer detail on blur", () => {
-    const {cells,show,hide,move} = mount();
+    const {cells,show,hide} = mount();
     act(() => cells[0].focus());
     fireEvent.mouseEnter(cells[1], {clientX:10,clientY:20});
     expect(show.mock.lastCall?.[0].key).toBe("focus");
-    fireEvent.mouseMove(cells[1], {clientX:15,clientY:25});
-    expect(move).not.toHaveBeenCalled();
     act(() => cells[0].blur());
     expect(show.mock.lastCall?.[0].key).toBe("drift");
+    // Every segment of a day shows its card at the day's column.
+    expect(show.mock.lastCall?.[3]).toBe(cells[1].closest(".wt-col"));
+    show.mockClear();
+    fireEvent.mouseMove(cells[1], {clientX:15,clientY:25});
+    expect(show).not.toHaveBeenCalled();
     fireEvent.mouseLeave(cells[1]);
     expect(hide).toHaveBeenCalled();
     act(() => cells[0].focus());

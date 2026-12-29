@@ -5,6 +5,7 @@ import { DONUT_CIRCUMFERENCE } from "../insights/insightData";
 import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
 import { useLocalization, type DisplayLanguage } from "../localization/LocalizationContext";
 import { buildDonutArcSegments } from "../../lib/donutArcPath";
+import type { HoverCardAnchor } from "../../components/hoverCardAnchor";
 import { CompactClassificationHoverCard } from "./HoverCards";
 import type { CompactClassificationBreakdownRow, CompactClassificationHoverState } from "./HoverCards";
 import { buildCompactClassificationBreakdown } from "./compactChartBreakdown";
@@ -83,7 +84,7 @@ export function CompactRingChart({
     gap / DONUT_CIRCUMFERENCE,
   );
 
-  function showSegmentHover(entry: CompactRingEntry, x: number, y: number) {
+  function showSegmentHover(entry: CompactRingEntry, anchor: HoverCardAnchor) {
     setHoveredSegment({
       label: entry.label,
       durationLabel: formatLocalizedCompactDurationFromSeconds(entry.totalSeconds, language),
@@ -91,8 +92,7 @@ export function CompactRingChart({
       dotClassName: entry.dotClassName ?? "",
       color: entry.color,
       appBreakdown: getAppBreakdown?.(entry) ?? buildCompactClassificationBreakdown(flowBlocks, entry.matchesBlock),
-      x,
-      y,
+      anchor,
     });
   }
 
@@ -112,8 +112,7 @@ export function CompactRingChart({
                 d={pathData}
                 key={entry.key}
                 stroke={entry.color}
-                onMouseEnter={(event: MouseEvent<SVGPathElement>) => showSegmentHover(entry, event.clientX, event.clientY)}
-                onMouseMove={(event: MouseEvent<SVGPathElement>) => showSegmentHover(entry, event.clientX, event.clientY)}
+                onMouseEnter={(event: MouseEvent<SVGPathElement>) => showSegmentHover(entry, { element: event.currentTarget.ownerSVGElement ?? event.currentTarget, placement: "below" })}
                 onMouseLeave={() => setHoveredSegment(null)}
               />
             ))}
