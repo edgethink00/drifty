@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTimeLabelFormatters, formatCompactDurationFromSeconds, formatDateRangeLabel, formatIntlRange, formatLocalizedDateRangeLabel, formatLocalizedDayLabel, formatLocalizedHourLabel, formatLocalizedCompactHourLabel, localeForDisplayLanguage, formatDeviceTimeZone, formatLocalizedCompactTimeRange, formatLocalizedDuration, formatLocalizedShortDurationFromSeconds, formatRelativeTime } from "./formatting";
+import { createTimeLabelFormatters, formatCompactDurationFromSeconds, formatDateRangeLabel, formatIntlRange, formatLocalizedDateRangeLabel, formatLocalizedDayLabel, formatLocalizedHourLabel, formatLocalizedCompactHourLabel, localeForDisplayLanguage, formatDeviceTimeZone, formatLocalizedCompactTimeRange, formatLocalizedDuration, formatLocalizedHoursAndMinutes, formatLocalizedShortDurationFromSeconds, formatRelativeTime } from "./formatting";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -168,5 +168,17 @@ describe("compact chart hours", () => {
     expect(labels).toEqual(language === "de"
       ? ["0", "1", "13", "23", "0", "23"]
       : ["0时", "1时", "13时", "23时", "0时", "23时"]);
+  });
+});
+
+describe("formatLocalizedHoursAndMinutes", () => {
+  it.each([
+    ["ko", ["3시간", "2분"], ["2시간", ""], ["", "45분"], ["", "0분"]],
+    ["en", ["3h", "2m"], ["2h", ""], ["", "45m"], ["", "0"]],
+    ["de", ["3 Std.", "2 Min."], ["2 Std.", ""], ["", "45 Min."], ["", "0 Min."]],
+  ] as const)("splits a duration into its hours and minutes in %s", (language, both, hours, minutes, none) => {
+    // 59m 40s rounds up to a whole hour, never to "60m".
+    expect([10920, 7200, 2700, 0].map((seconds) => formatLocalizedHoursAndMinutes(seconds, language))).toEqual([both, hours, minutes, none]);
+    expect(formatLocalizedHoursAndMinutes(3580, language)[1]).toBe("");
   });
 });

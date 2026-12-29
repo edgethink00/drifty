@@ -136,6 +136,17 @@ export function formatLocalizedCompactDurationFromSeconds(totalSeconds: number, 
   return formatLocalizedDuration(totalSeconds, language, durationUnit);
 }
 
+/** The same duration in two parts, for lists that line hours up with hours. A part the whole leaves out is empty. */
+export function formatLocalizedHoursAndMinutes(totalSeconds: number, language: DisplayLanguage): readonly [hours: string, minutes: string] {
+  const totalMinutes = Math.max(0, Math.round(totalSeconds / 60));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return [
+    hours > 0 ? formatLocalizedCompactDurationFromSeconds(hours * 3600, language) : "",
+    minutes > 0 || hours === 0 ? formatLocalizedCompactDurationFromSeconds(minutes * 60, language) : "",
+  ];
+}
+
 export function formatTimeLabel(value: string | Date): string {
   return uiTimeFormatter.format(typeof value === "string" ? new Date(value) : value);
 }

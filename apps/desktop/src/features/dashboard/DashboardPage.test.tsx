@@ -774,7 +774,7 @@ describe("dashboard device selection", () => {
     // Each choice costs a pass over the period, so a closed list asks for none.
     expect(focus).not.toHaveBeenCalled();
     fireEvent.click(trigger);
-    expect(screen.getAllByRole("menuitemradio").map((option) => option.textContent)).toEqual(["All devices2h", "This device1h", "Windows PC30m"]);
+    expect(screen.getAllByRole("menuitemradio").map((option) => option.textContent)).toEqual(["All devices 2h ", "This device 1h ", "Windows PC  30m"]);
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Windows PC/ }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith("windows-pc");
     expect(document.activeElement).toBe(trigger);
@@ -795,6 +795,19 @@ describe("dashboard device selection", () => {
     fireEvent.click(trigger);
     fireEvent.pointerDown(document.body);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("rings the focused choice only for someone using the keys", () => {
+    renderDashboardWithNoData({ dashPeriod: "Today", deviceLabelById: new Map([["windows-pc", "Windows PC"]]), onDeviceTimelineFilterChange: vi.fn() });
+    const trigger = headline()!;
+    const ringed = () => trigger.closest(".device-filter")!.hasAttribute("data-keyboard");
+    fireEvent.click(trigger, { detail: 1 });
+    expect(ringed()).toBe(false);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(ringed()).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    fireEvent.click(trigger, { detail: 1 });
+    expect(ringed()).toBe(false);
   });
 });
 

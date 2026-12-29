@@ -8,11 +8,10 @@ export type DeviceFilter = {
   readonly options: readonly { readonly value: DeviceTimelineFilter; readonly label: string; readonly title?: string }[];
   readonly value: DeviceTimelineFilter;
   readonly onChange: (value: DeviceTimelineFilter) => void;
-  /** One choice's own focus for the period. Asked only while the list is open. */
-  readonly focusFor?: (value: DeviceTimelineFilter) => string;
+  /** One choice's own focus for the period, as hours and minutes. Asked only while the list is open. */
+  readonly focusFor?: (value: DeviceTimelineFilter) => readonly [hours: string, minutes: string];
 };
 
-const CHECK = <svg className="device-filter__check" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.4 4.8 9 10 3.2" /></svg>;
 const CARET = <svg className="device-filter__caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" /></svg>;
 
 /** Day and Week's headline, which opens the choice of one computer and then states its time. */
@@ -26,6 +25,8 @@ export function DeviceFilterMenu({ options, value, onChange, focusFor, headline,
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  // The list takes focus as it opens; its ring shows only to someone using the keys.
+  const [byKeyboard, setByKeyboard] = useState(false);
   useEffect(() => {
     if (!open) return undefined;
     menuRef.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus({ preventScroll: true });
@@ -41,6 +42,7 @@ export function DeviceFilterMenu({ options, value, onChange, focusFor, headline,
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!open) return;
+    setByKeyboard(true);
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -55,24 +57,24 @@ export function DeviceFilterMenu({ options, value, onChange, focusFor, headline,
   };
   const selected = options.find((option) => option.value === value) ?? options[0];
   return (
-    <div ref={rootRef} className="device-filter" onKeyDown={onKeyDown}
+    <div ref={rootRef} className="device-filter" data-keyboard={byKeyboard || undefined} onKeyDown={onKeyDown}
       onBlur={(event) => { if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
       <button ref={triggerRef} type="button" className="device-filter__trigger" aria-label={`${headline}. ${t("dashboard.deviceFilter")}: ${selected?.label}`}
-        aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(!open)}>
+        aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={(event) => { setByKeyboard(event.detail === 0); setOpen(!open); }}>
         <span className="device-filter__headline">{children}</span>
-        {value === "all" ? null : <span className="device-filter__scope" title={selected?.label}>{selected?.label}</span>}
+        {value === "all" ? null : <span className="device-filter__scope" data-short={(selected?.label.length ?? 0) <= 8 || undefined} title={selected?.label}>{selected?.label}</span>}
         {CARET}
       </button>
       <AnchoredPresence>{open ? (
         <div ref={menuRef} id={menuId} role="menu" aria-label={t("dashboard.deviceFilter")} className="settings-select-control__menu device-filter__list">
-          {options.map((option) => (
-            <button key={option.value} type="button" role="menuitemradio" aria-checked={option.value === value} className="settings-select-control__option"
+          {options.map((option) => {
+            const [hours, minutes] = focusFor?.(option.value) ?? [];
+            return <button key={option.value} type="button" role="menuitemradio" aria-checked={option.value === value} className="settings-select-control__option"
               onClick={() => { onChange(option.value); close(); }}>
-              {CHECK}
               <span className="device-filter__name" title={option.title ?? option.label}>{option.label}</span>
-              {focusFor ? <span className="device-filter__focus">{focusFor(option.value)}</span> : null}
-            </button>
-          ))}
+              {focusFor ? <> <span className="device-filter__time">{hours}</span> <span className="device-filter__time">{minutes}</span></> : null}
+            </button>;
+          })}
         </div>
       ) : null}</AnchoredPresence>
     </div>
