@@ -10240,6 +10240,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const classificationTopApp = useMemo(() => buildAppUsageSummaries(classificationSegments, { limit: 1, groupBy: "activity" })[0] ?? null, [classificationSegments]);
   const classificationTopAppLabel = classificationTopApp?.appName ?? localization.t("common.noActivity");
   const dashboardProductivityTotals = useMemo(() => buildProductivityDurations(effectiveDashboardSegments, dashboardClassificationOptions), [dashboardClassificationOptions, effectiveDashboardSegments]);
+  // What the headline would read for one choice of the device filter.
+  const dashboardDeviceFocusSeconds = useCallback((filter: DeviceTimelineFilter) => {
+    const bounds = { start: Date.parse(effectiveDashboardRange.start), end: logicalDayEndExclusiveMs(effectiveDashboardRange.endDay, startOfDayMinutes) };
+    const segments = aggregateDeviceElapsedTime(filterSegmentsByDevice(unfilteredEffectiveDashboardSegments, filter)
+      .filter((segment) => !isFailedForegroundCaptureSegment(segment) && !hiddenActivityIds.has(segment.id)))
+      .map((segment) => clipDeviceElapsedTimeSegment(segment, bounds));
+    return buildProductivityDurations(segments, dashboardClassificationOptions).find((entry) => entry.productivity === "focus")?.totalSeconds ?? 0;
+  }, [dashboardClassificationOptions, effectiveDashboardRange.endDay, effectiveDashboardRange.start, hiddenActivityIds, startOfDayMinutes, unfilteredEffectiveDashboardSegments]);
   // Same segments and options as the Breakdown productivity ring, so the Breakdown's Longest
   // streak tile and the Dev preview's pattern tiles agree with its Focus and Drift totals.
   const dayPatternMetrics = useMemo(
@@ -13052,6 +13060,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             dashPeriod={dashPeriod}
             deviceLabelById={remoteDeviceLabelById}
             deviceTimelineFilter={deviceTimelineFilter}
+            deviceFocusSeconds={dashboardDeviceFocusSeconds}
             onDeviceTimelineFilterChange={setDeviceTimelineFilter}
             focusDriftSection={focusDriftSection}
             yourDayRows={yourDayRowsEnabled}

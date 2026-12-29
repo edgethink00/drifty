@@ -808,34 +808,6 @@ span.flow-hover-card__identity-pill {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 78%, transparent);
 }
 
-.dashboard-device-select {
-  min-width: 0;
-  width: 7.5rem;
-}
-
-.dashboard-device-select .settings-select-control__dot {
-  display: none;
-}
-
-.dashboard-device-select .settings-select-control__menu {
-  min-width: 11rem;
-  right: 0;
-  left: auto;
-}
-
-.dashboard-page-head__side--device-select {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-.dashboard-page-head--today:has(.dashboard-device-select) .dashboard-page-head__row {
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-}
-
 
 .flow-hover-card__device-pill {
   display: inline-flex;
