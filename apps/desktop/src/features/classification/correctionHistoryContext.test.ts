@@ -30,7 +30,7 @@ describe("calendar corrections in the classification request", () => {
       { surface: "Orbit", category: "workspace", productivity: "focus", count: 4, lastCorrectedAt: "2026-04-06T08:00:00.000Z" },
     ]);
     const context = await build();
-    const sentence = "The user corrected Orbit to workspace, focus on 4 records. Do the same unless its title clearly shows another purpose.";
+    const sentence = "The user corrected Orbit to workspace, focus 4 times. Do the same unless its title clearly shows another purpose.";
     expect(memoryContextForItems(context, ["orbit"]).soul?.learnedWorkSupport.map((item) => item.summary)).toEqual([sentence]);
     expect(memoryContextForItems(context, ["notes"]).soul?.learnedWorkSupport).toEqual([]);
   });

@@ -6108,6 +6108,8 @@ class TrackerDatabase:
         value, and undoing or deleting it removes it here too. A single edit of
         a mixed block touches every app in it, so only the app or site that
         fills at least half of that edit counts as what the person meant.
+        The count is the number of edits, not records: one edit of a long block
+        says the same thing once, however many records the block holds.
         """
         with self.connect() as conn:
             rows = conn.execute(
@@ -6130,7 +6132,7 @@ class TrackerDatabase:
             for key, items in surfaces.items():
                 if not key or sum(row["duration_seconds"] for row in items) * 2 < total:
                     continue
-                for row in items:
+                for row in {(row["category"], row["productivity"]): row for row in items}.values():
                     group = groups.setdefault((key, row["category"], row["productivity"]), {
                         "surface": (row["site_domain"] or "").strip() or row["app_name"].strip(), "category": row["category"], "productivity": row["productivity"],
                         "count": 0, "lastCorrectedAt": classified_at,

@@ -45,6 +45,12 @@ class ClassificationCorrectionsTests(unittest.TestCase):
 
     def test_a_mixed_block_counts_only_for_the_app_that_fills_it(self) -> None:
         self.correct([0, 1, 2], "2026-04-06T15:00:00.000Z")
+        self.assertEqual(self.summary(), [("orbit", "workspace", "focus", 1)])
+
+    def test_counts_edits_not_the_records_in_them(self) -> None:
+        self.correct([0, 1], "2026-04-06T15:00:00.000Z")
+        self.assertEqual(self.summary(), [("orbit", "workspace", "focus", 1)])
+        self.correct([1], "2026-04-06T15:01:00.000Z")
         self.assertEqual(self.summary(), [("orbit", "workspace", "focus", 2)])
 
     def test_names_the_site_and_the_latest_correction_first(self) -> None:

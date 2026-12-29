@@ -13,7 +13,7 @@ import type { ActivitySegment, ClassificationCorrectionSummary, LivingSoulPrompt
 const FOCUS_FLOW_RELATED = " when it follows a related work or research flow";
 const FOCUS_FLOW_SURROUNDING = " when surrounding intent supports it";
 const SURFACE_PATTERNS: readonly RegExp[] = [
-  /^The user corrected (.+) to [a-z0-9_]+, (?:focus|neutral|drift) on \d+ records?\. /,
+  /^The user corrected (.+) to [a-z0-9_]+, (?:focus|neutral|drift) \d+ times?\. /,
   /^Using (.+) can support work when (?:it follows a related work or research flow|surrounding intent supports it)\.$/,
   /^Using (.+) can be drift when the surrounding sequence is leisure\.$/,
   /^(.+) is not always drift; classify it from the surrounding sequence\.$/,
@@ -64,7 +64,7 @@ export function withCorrectionHistory(
     const count = Math.min(99, lead.count);
     // Batches shorten every pattern to 120 characters, so the instruction stays short.
     return [{
-      summary: `The user corrected ${lead.surface} to ${lead.category}, ${lead.productivity} on ${count} ${count === 1 ? "record" : "records"}. Do the same unless its title clearly shows another purpose.`,
+      summary: `The user corrected ${lead.surface} to ${lead.category}, ${lead.productivity} ${count} ${count === 1 ? "time" : "times"}. Do the same unless its title clearly shows another purpose.`,
       confidence: count >= 3 ? "high" : "low",
       evidenceCount: count,
     }];

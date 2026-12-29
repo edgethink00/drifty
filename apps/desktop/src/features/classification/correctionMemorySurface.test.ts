@@ -33,7 +33,7 @@ describe("correction history", () => {
   it("tells the classifier what the person corrected this app to, ahead of inferred patterns", () => {
     const soul = withCorrectionHistory(soulWith(), [correction("Orbit", "workspace", "focus", 17), correction("Atlas", "game", "drift", 3)], { a: "orbit" })!;
     expect(soul.learnedWorkSupport[0]).toMatchObject({ confidence: "high", evidenceCount: 17 });
-    expect(soul.learnedWorkSupport[0]!.summary).toContain("The user corrected Orbit to workspace, focus on 17 records.");
+    expect(soul.learnedWorkSupport[0]!.summary).toContain("The user corrected Orbit to workspace, focus 17 times.");
     expect(soul.learnedWorkSupport).toHaveLength(3);
     // The sentence is about one app, so a request without that app never carries it.
     expect(correctionMemorySurfaceOfSummary(soul.learnedWorkSupport[0]!.summary)).toBe("Orbit");
