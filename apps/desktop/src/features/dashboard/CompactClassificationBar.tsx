@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { MouseEvent } from "react";
 import type { AppIconMap } from "@drifty/domain";
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedShortDurationFromSeconds } from "../../lib/formatting";
@@ -102,17 +102,19 @@ export function CompactClassificationBar<TEntry extends CompactClassificationEnt
       </div>
       <div className="flow-compact-split-chart__legend" aria-hidden="true">
         {listedEntries.map((entry) => (
-          <span className="flow-compact-split-chart__legend-item" key={getKey(entry)}>
+          <span className="flow-compact-split-chart__legend-item" key={getKey(entry)} style={{ "--share": entry.ratio, "--share-color": getColor(entry) } as CSSProperties}>
             <span className="flow-compact-split-chart__swatch" style={{ background: getColor(entry) }} />
             <span className="flow-compact-split-chart__legend-label">{getLabel(entry)}</span>
             <span className="flow-compact-split-chart__legend-value">{formatLocalizedShortDurationFromSeconds(entry.totalSeconds, language)}</span>
+            <span className="bd-share">{Math.round(entry.ratio * 100)}%</span>
           </span>
         ))}
         {restSeconds > 0 ? (
-          <span className="flow-compact-split-chart__legend-item flow-compact-split-chart__legend-item--others">
+          <span className="flow-compact-split-chart__legend-item flow-compact-split-chart__legend-item--others" style={{ "--share": restSeconds / Math.max(1, totalSeconds) } as CSSProperties}>
             <span className="flow-compact-split-chart__swatch" />
             <span className="flow-compact-split-chart__legend-label">{t("dashboard.today.legendOthers", { count: restEntries.length })}</span>
             <span className="flow-compact-split-chart__legend-value">{formatLocalizedShortDurationFromSeconds(restSeconds, language)}</span>
+            <span className="bd-share">{Math.round((restSeconds / Math.max(1, totalSeconds)) * 100)}%</span>
           </span>
         ) : null}
       </div>

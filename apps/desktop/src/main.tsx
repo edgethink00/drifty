@@ -1,3 +1,4 @@
+import "./breakdownLab";
 import React from "react";
 import ReactDOM from "react-dom/client";
 
@@ -30,6 +31,7 @@ import "./features/profile/profile-page.css";
 import "./styles/chartHoverMotion.css";
 import "./styles/popover-motion.css";
 import "./styles/modal-chrome.css";
+import "./features/dashboard/breakdown-lab.css";
 import {
   hideBootShell,
   localizeBootShell,

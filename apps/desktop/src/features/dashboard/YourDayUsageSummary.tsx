@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { AppGlyph } from "../../components/AppGlyph";
 import { SiteFavicon } from "../../components/SiteFavicon";
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedShortDurationFromSeconds } from "../../lib/formatting";
@@ -19,12 +20,12 @@ export function YourDayUsageSummary({ items, appIcons, totalSeconds }: Pick<AppU
         <strong>{formatLocalizedCompactDurationFromSeconds(totalSeconds, effectiveLanguage)}</strong>
       </div>
       {ranked.length ? (
-        <ol className="your-day-usage__list">
+        <ol className="your-day-usage__list" style={{ "--share-top": (ranked[0]?.totalSeconds ?? 1) / Math.max(1, totalSeconds) } as CSSProperties}>
           {ranked.map((item) => {
             const name = item.usageKind === "site" ? item.siteDomain ?? item.appName : item.appName;
             const icon = appIcons[item.bundleId ?? item.appName] ?? appIcons[item.appName] ?? null;
             return (
-              <li key={item.rank + "-" + name}>
+              <li key={item.rank + "-" + name} style={{ "--share": item.totalSeconds / Math.max(1, totalSeconds) } as CSSProperties}>
                 <span className="your-day-usage__icon">
                   {item.usageKind === "site"
                     ? <SiteFavicon domain={item.siteDomain ?? name} size={20} fallbackIconSrc={icon} />

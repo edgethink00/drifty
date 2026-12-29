@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { MouseEvent } from "react";
 import type { AppIconMap, FlowBlock } from "@drifty/domain";
 import { DONUT_CIRCUMFERENCE } from "../insights/insightData";
@@ -123,10 +123,11 @@ export function CompactRingChart({
         </div>
         <div className="flow-compact-split-chart__legend" aria-hidden="true" data-layout={legendLayout} ref={legendRef}>
           {summaryEntries.map((entry) => (
-            <span className="flow-compact-split-chart__legend-item" key={entry.key}>
+            <span className="flow-compact-split-chart__legend-item" key={entry.key} style={{ "--share": entry.ratio, "--share-color": entry.color } as CSSProperties}>
               <span className="flow-compact-split-chart__swatch" style={{ background: entry.color }} />
               <span className="flow-compact-split-chart__legend-label">{entry.label}</span>
               <span className="flow-compact-split-chart__legend-value">{formatCompactRingLegendHours(entry.totalSeconds, language)}</span>
+              <span className="bd-share">{Math.round((entry.totalSeconds / Math.max(1, classifiedSeconds)) * 100)}%</span>
             </span>
           ))}
         </div>
