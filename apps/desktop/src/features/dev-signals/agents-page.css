@@ -514,16 +514,11 @@
   min-height: 0;
 }
 
-.page--agents-empty-day .week-v2-grid--side-open > .week-v2-side {
-  padding-inline: 6px;
-}
-
 .page--agents-empty-day .week-v2-grid--side-open .week-v2-side__content {
   position: static;
   height: 100%;
   min-height: 0;
   max-height: 100%;
-  padding-inline: 6px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--text-soft) 34%, transparent) transparent;
