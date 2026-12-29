@@ -36,6 +36,8 @@ type BreakdownSidePanelProps = {
   readonly showLabel?: string;
   readonly collapseLabel?: string;
   readonly children: ReactNode;
+  /** Stands over the summary, under the head. */
+  readonly lead?: ReactNode;
   readonly interactionDisabled?: boolean;
 };
 
@@ -51,6 +53,7 @@ export function BreakdownSidePanel({
   showLabel = `Show ${toggleSubject}`,
   collapseLabel = `Collapse ${toggleSubject}`,
   children,
+  lead,
   interactionDisabled = false,
 }: BreakdownSidePanelProps) {
   const inspection = useActivityInspection();
@@ -99,6 +102,7 @@ export function BreakdownSidePanel({
           <strong className="week-v2-side__title">{title}</strong>
         </button>
         <div className="activity-detail-slot" ref={inspection.registerPanel} hidden={!active} />
+        {active ? null : lead}
         {children}
       </div>
     </aside>

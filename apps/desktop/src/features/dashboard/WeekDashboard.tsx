@@ -256,6 +256,7 @@ type WeekDashboardProps = {
   /** Page header (title + date navigator) rendered inside the calendar block
    *  for the 2026-07 dashboard redesign. */
   readonly header?: ReactNode;
+  readonly breakdownLead?: ReactNode;
   readonly initialDataLoading?: boolean;
   readonly rows: WeekDayRow[];
   readonly calendarEvents: Map<string, WeekCalendarEvent[]>;
@@ -356,6 +357,7 @@ export function WeekDashboard({
   classifiedResultIds,
   funnelResultRef,
   header,
+  breakdownLead,
   initialDataLoading = false,
   rows,
   calendarEvents,
@@ -1322,6 +1324,7 @@ export function WeekDashboard({
           title={t("dashboard.today.breakdown")}
           showLabel={t("dashboard.week.showBreakdown")}
           collapseLabel={t("dashboard.week.collapseBreakdown")}
+          lead={breakdownLead}
         >
           {initialDataLoading ? (
             <BreakdownLoadingRail period="week" />

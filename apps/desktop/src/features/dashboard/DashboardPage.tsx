@@ -23,6 +23,7 @@ import { useProductivityLevels } from "../settings/categoryCustomizationStore";
 import { buildCompactClassificationBreakdown } from "./compactChartBreakdown";
 import { ActivityInspectionProvider, YOUR_DAY_ROWS_INSPECTION } from "./ActivityInspectionContext";
 import { BreakdownSidePanel } from "./BreakdownSidePanelChrome";
+import { DeviceFilterMenu, type DeviceFilterOption, type DeviceFilterPlacement } from "./DeviceFilterMenu";
 import type { CompactRingEntry } from "./CompactRingChart";
 import { HistoryCalendarPanel } from "./HistoryCalendarPanel";
 import { WeekDashboard } from "./WeekDashboard";
@@ -61,6 +62,8 @@ import { DashboardRecordingGuidance, isRecordingStopped, recordingNeedsGuidance 
 const EMPTY_ACTIVITY_INSPECTOR_PROJECT_OPTIONS: readonly ActivityInspectorProjectOption[] = [];
 const EMPTY_PROJECT_BY_SEGMENT_ID: ReadonlyMap<string, string | null> = new Map();
 
+const DEVICE_FILTER_DESIGN = (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("deviceFilter")) ?? "title";
+
 type DashboardPageProps = {
   readonly funnelEnabled?: boolean;
   readonly funnelResultEnabled?: boolean;
@@ -96,6 +99,8 @@ type DashboardPageProps = {
   readonly activityInspectorProjectBySegmentId?: ReadonlyMap<string, string | null>;
   readonly deviceLabelById?: ReadonlyMap<string, string>;
   readonly deviceTimelineFilter?: DeviceTimelineFilter;
+  /** Focus for the period under each choice of the device filter. */
+  readonly deviceFocusSeconds?: ReadonlyMap<DeviceTimelineFilter, number>;
   readonly onDeviceTimelineFilterChange?: (filter: DeviceTimelineFilter) => void;
   readonly flowProjectRingEntries?: readonly CompactRingEntry[];
   readonly flowProjectCenterPercent?: number;
@@ -183,6 +188,7 @@ export function DashboardPage({
   weekProjectWindowAssignments,
   deviceLabelById,
   deviceTimelineFilter = "all",
+  deviceFocusSeconds,
   onDeviceTimelineFilterChange,
   flowProjectRingEntries,
   flowProjectCenterPercent,
@@ -411,13 +417,27 @@ export function DashboardPage({
   // has arrived, so loading never moves it. It stays interactive during loading
   // so view changes never wait on tracker data.
   const headInsideBlock = dashPeriod === "Week" || dashPeriod === "Today";
+  // Review only: ?deviceFilter=now|title|bar|panel picks where the choice of one computer stands.
+  const deviceDesign = DEVICE_FILTER_DESIGN;
+  const deviceOptions: readonly DeviceFilterOption[] | null = onDeviceTimelineFilterChange && deviceLabelById && deviceLabelById.size > 0
+    ? [["all", t("dashboard.allDevices")], ["local", t("dashboard.thisMac")], ...deviceLabelById].map(([value, label]) => ({
+      value: value!, label: label!,
+      focus: deviceFocusSeconds?.has(value!) ? formatLocalizedCompactDurationFromSeconds(deviceFocusSeconds.get(value!)!, effectiveLanguage) : undefined,
+    })) : null;
+  const deviceMenu = (placement: DeviceFilterPlacement) => deviceOptions ? (
+    <DeviceFilterMenu placement={placement} ariaLabel={t("dashboard.deviceFilter")} options={deviceOptions} value={deviceTimelineFilter} onChange={onDeviceTimelineFilterChange!}>
+      <span className="device-filter__label">{deviceOptions.find((option) => option.value === deviceTimelineFilter)?.label}</span>
+    </DeviceFilterMenu>
+  ) : null;
+  const breakdownDevices = deviceDesign === "panel" ? deviceMenu("panel") : null;
   const pageHead = (
     <DashboardPageHeader
       dashPeriod={dashPeriod}
       initialDataLoading={initialDataLoading}
       dateNavigator={dashboardDateNavigator}
       briefButton={dashboardBriefButton}
-      deviceSelect={onDeviceTimelineFilterChange && deviceLabelById && deviceLabelById.size > 0 ? (
+      titleDevices={deviceOptions && deviceDesign === "title" ? { options: deviceOptions, value: deviceTimelineFilter, onChange: onDeviceTimelineFilterChange! } : undefined}
+      deviceSelect={deviceOptions && deviceDesign === "bar" ? deviceMenu("bar") : deviceOptions && deviceDesign === "now" && onDeviceTimelineFilterChange && deviceLabelById ? (
         <div title={deviceTimelineFilter === "all" ? t("dashboard.deviceElapsedTime") : undefined}>
           <SettingsSelect<DeviceTimelineFilter> ariaLabel={t("dashboard.deviceFilter")}
             className="dashboard-device-select" triggerVariant="header-action" value={deviceTimelineFilter}
@@ -481,6 +501,7 @@ export function DashboardPage({
           funnelResultRef={resultRef}
           classifiedResultIds={classifiedResultIds}
           header={headInsideBlock ? pageHead : null}
+          breakdownLead={breakdownDevices}
           initialDataLoading={initialDataLoading}
           rows={weekRows}
           calendarEvents={weekCalendarEvents}
@@ -649,6 +670,7 @@ export function DashboardPage({
             title={t("dashboard.today.breakdown")}
             showLabel={t("dashboard.today.showBreakdown")}
             collapseLabel={t("dashboard.today.collapseBreakdown")}
+            lead={breakdownDevices}
           >
             {initialDataLoading ? (
               <BreakdownLoadingRail period="day" showApps={yourDayRows} />

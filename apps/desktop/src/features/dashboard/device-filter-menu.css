@@ -1,0 +1,204 @@
+/* One computer or all of them. Its text and height follow the row it stands in. */
+.device-filter {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.device-filter__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.device-filter__trigger:hover,
+.device-filter__trigger[aria-expanded="true"] {
+  background: var(--bg-2);
+  transform: none;
+}
+
+.device-filter__trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.device-filter__caret {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: none;
+  stroke: var(--text-soft);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s;
+}
+
+.device-filter__trigger[aria-expanded="true"] .device-filter__caret {
+  transform: rotate(180deg);
+}
+
+.device-filter .device-filter__list {
+  position: absolute;
+  z-index: var(--z-settings-popover);
+  top: calc(100% + 6px);
+  left: 0;
+  right: auto;
+  display: grid;
+  width: max-content;
+  min-width: 11rem;
+  max-width: 18rem;
+  font-family: var(--font-sans);
+  letter-spacing: normal;
+}
+
+.device-filter .device-filter__list .settings-select-control__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.device-filter .settings-select-control__option:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.device-filter__check {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+  visibility: hidden;
+}
+
+[aria-checked="true"] > .device-filter__check {
+  visibility: visible;
+}
+
+.device-filter__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.device-filter__focus {
+  flex: none;
+  padding-inline-start: var(--space-4);
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── In the headline ────────────────────────────────────────────────────── */
+
+.dashboard-page-head__title--device {
+  display: flex;
+  min-width: 0;
+}
+
+.device-filter--title .device-filter__trigger {
+  gap: 0.3em;
+  /* The hover shape reaches past the words, which keep the page's left edge. */
+  margin: -4px -8px;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.device-filter--title .device-filter__caret {
+  width: 1rem;
+  height: 1rem;
+}
+
+.device-filter--title .device-filter__list {
+  top: calc(100% + 10px);
+  left: -8px;
+}
+
+.device-filter__scope {
+  max-width: 11rem;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-family: var(--font-sans);
+  font-size: var(--type-button-size);
+  font-weight: 500;
+  letter-spacing: normal;
+  text-overflow: ellipsis;
+}
+
+/* ── Beside the date ────────────────────────────────────────────────────── */
+
+.device-filter--bar .device-filter__trigger {
+  height: var(--day-nav-control-h, 1.75rem);
+  padding: 0 5px 0 8px;
+  font-size: var(--day-nav-label-size);
+}
+
+.device-filter--bar .device-filter__label {
+  max-width: 9rem;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-filter--bar .device-filter__list {
+  right: 0;
+  left: auto;
+}
+
+/* ── At the top of the Breakdown ────────────────────────────────────────── */
+
+.device-filter--panel {
+  display: flex;
+  margin: calc(-1 * var(--space-1)) 0 var(--space-3);
+}
+
+.device-filter--panel .device-filter__trigger {
+  justify-content: space-between;
+  width: 100%;
+  min-height: 1.75rem;
+  padding: 0 6px 0 8px;
+  background: var(--bg-2);
+  font-size: var(--type-button-size);
+  font-weight: 500;
+}
+
+.device-filter--panel .device-filter__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-filter--panel .device-filter__list {
+  right: 0;
+  width: auto;
+  max-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .device-filter__trigger,
+  .device-filter__caret { transition: none; }
+}
+
+/* Week's frame clips at its left edge, where the headline starts. The frame begins a little
+   earlier so the headline's hover shape and list are whole; its content keeps its place. */
+.page.page--week-dashboard .week-v2-grid .week-v2-calendar.week-v2-calendar--flat:has(.device-filter--title) {
+  margin-left: -12px;
+  padding-left: 12px;
+}
