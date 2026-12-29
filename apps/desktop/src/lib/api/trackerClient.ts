@@ -380,6 +380,11 @@ export const trackerClient: TrackerApi = {
     const result = await safeInvoke("tracker_get_reusable_ai_classifications", { query: { inputFingerprints } });
     return result ?? {};
   },
+  async getClassificationCorrections(since: string) {
+    if (shouldUsePreviewData()) return [];
+    const result = await safeInvoke("tracker_get_classification_corrections", { query: { since } });
+    return result ?? [];
+  },
   async getClassificationRules() {
     if (shouldUsePreviewData()) return previewGetClassificationRules();
     const result = await safeInvoke("tracker_get_classification_rules");

@@ -120,11 +120,13 @@ export function buildClassificationCorrectionRecord({
   classifiedAt,
   productivity,
   segment,
+  undo = false,
 }: {
   readonly category: ActivityCategory;
   readonly classifiedAt: string;
   readonly productivity: ProductivityLabel;
   readonly segment: ActivitySegment;
+  readonly undo?: boolean;
 }): ActivityClassificationRecord {
   return {
     segmentId: segment.id,
@@ -132,7 +134,8 @@ export function buildClassificationCorrectionRecord({
     productivity,
     source: "manual",
     confidence: 1,
-    reason: "Manual classification correction.",
+    // The tracker learns from the first reason only: putting a value back is not a correction.
+    reason: undo ? "Classification correction undone." : "Manual classification correction.",
     inputFingerprint: `manual:classification-correction:${segment.id}:${segment.endedAt}`,
     aiResult: false,
     stale: false,

@@ -637,6 +637,7 @@ import { buildDashboardProjectBySegmentId } from "./features/dashboard/dashboard
 import type {
   ActivityInspectorAttribute,
   ActivityInspectorProjectOption,
+  ActivityInspectorSaveOptions,
   ActivityInspectorSegmentValues,
 } from "./features/dashboard/WeekActivityInspector";
 import { useStickyDuringLoad } from "./features/dashboard/useStickyDuringLoad";
@@ -10394,7 +10395,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const handleSaveDashboardActivityValues = useCallback(async (
     field: ActivityInspectorAttribute,
     targetValues: readonly ActivityInspectorSegmentValues[],
-    options?: { readonly singleProjectRecord: true },
+    options?: ActivityInspectorSaveOptions,
   ) => {
     if (targetValues.length === 0) throw new Error("No source activity records are available.");
     if (isDashboardDemoReplayActive || (!isPreviewSurface && shouldBlockLocalTrackerAccess)) {
@@ -10479,6 +10480,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         classifiedAt,
         productivity,
         segment,
+        undo: options?.undo,
       }));
       const result = await trackerClient.saveClassifications(classifications);
       clearLocalActivityCaches();

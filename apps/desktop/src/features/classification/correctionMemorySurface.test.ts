@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LivingSoulPromptContext } from "@drifty/domain";
+import type { ClassificationCorrectionSummary, LivingSoulPromptContext } from "@drifty/domain";
 
 import {
   correctionMemorySummary,
@@ -7,6 +7,7 @@ import {
   correctionMemorySurfaceOfSummary,
   correctionMemorySurfacesForSegments,
   scopeSoulToCorrectionSurfaces,
+  withCorrectionHistory,
 } from "./correctionMemorySurface";
 
 const pattern = (summary: string) => ({ summary, confidence: "low" as const, evidenceCount: 1 });
@@ -23,6 +24,36 @@ function soulWith(): LivingSoulPromptContext {
     ambiguities: [pattern(correctionMemorySummary("youtube.com", "neutral", false))],
   };
 }
+
+describe("correction history", () => {
+  const correction = (surface: string, category: string, productivity: string, count: number) => (
+    { surface, category, productivity, count, lastCorrectedAt: "2026-04-06T10:00:00.000Z" } as ClassificationCorrectionSummary
+  );
+
+  it("tells the classifier what the person corrected this app to, ahead of inferred patterns", () => {
+    const soul = withCorrectionHistory(soulWith(), [correction("Orbit", "workspace", "focus", 17), correction("Atlas", "game", "drift", 3)], { a: "orbit" })!;
+    expect(soul.learnedWorkSupport[0]).toMatchObject({ confidence: "high", evidenceCount: 17 });
+    expect(soul.learnedWorkSupport[0]!.summary).toContain("The user corrected Orbit to workspace, focus 17 times.");
+    expect(soul.learnedWorkSupport).toHaveLength(3);
+    // The sentence is about one app, so a request without that app never carries it.
+    expect(correctionMemorySurfaceOfSummary(soul.learnedWorkSupport[0]!.summary)).toBe("Orbit");
+    expect(scopeSoulToCorrectionSurfaces(soul, { b: "Notes" }, ["b"])!.learnedWorkSupport).toHaveLength(1);
+  });
+
+  it("leaves the choice to the classifier when the corrections disagree", () => {
+    const soul = soulWith();
+    expect(withCorrectionHistory(soul, [correction("Orbit", "workspace", "focus", 3), correction("Orbit", "entertainment", "drift", 2)], { a: "Orbit" })).toBe(soul);
+    expect(withCorrectionHistory(soul, [correction("Orbit", "unknown", "neutral", 4)], { a: "Orbit" })).toBe(soul);
+    expect(withCorrectionHistory(null, [correction("Orbit", "workspace", "focus", 3)], { a: "Orbit" })).toBeNull();
+  });
+
+  it("stays within the six patterns the server accepts", () => {
+    const names = Array.from({ length: 9 }, (_, index) => `App ${index}`);
+    const soul = withCorrectionHistory(soulWith(), names.map((name) => correction(name, "workspace", "focus", 1)), Object.fromEntries(names.map((name) => [name, name])))!;
+    expect(soul.learnedWorkSupport).toHaveLength(6);
+    expect(soul.learnedWorkSupport[0]).toMatchObject({ confidence: "low", evidenceCount: 1 });
+  });
+});
 
 describe("deterministic correction memory surfaces", () => {
   it("reads back the app or site of every deterministic sentence", () => {

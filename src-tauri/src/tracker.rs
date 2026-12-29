@@ -723,6 +723,18 @@ impl TrackerController {
         self.invoke::<Value>(app, "get_classification_rules", json!({}))
     }
 
+    pub fn get_classification_corrections(
+        &self,
+        app: &AppHandle,
+        since: String,
+    ) -> Result<Value, TrackerError> {
+        self.invoke::<Value>(
+            app,
+            "get_classification_corrections",
+            json!({ "since": since }),
+        )
+    }
+
     pub fn get_excluded_apps(
         &self,
         app: &AppHandle,
@@ -1497,6 +1509,7 @@ fn sidecar_command_retry_safety(command: &str) -> SidecarCommandRetrySafety {
         | "get_unclassified_segments"
         | "get_reusable_ai_classifications"
         | "get_classification_rules"
+        | "get_classification_corrections"
         | "get_excluded_apps"
         | "get_excluded_app_history_count"
         | "get_recent_apps"
@@ -3039,6 +3052,7 @@ mod tests {
             "get_unclassified_segments",
             "get_reusable_ai_classifications",
             "get_classification_rules",
+            "get_classification_corrections",
             "get_excluded_apps",
             "get_excluded_app_history_count",
             "get_recent_apps",

@@ -108,6 +108,7 @@
     "allow-tracker-clear-icon-caches",
     "allow-tracker-get-unclassified-segments",
     "allow-tracker-get-reusable-ai-classifications",
+    "allow-tracker-get-classification-corrections",
     "allow-tracker-get-classification-rules",
     "allow-tracker-save-classification-rule",
     "allow-tracker-delete-classification-rule",
