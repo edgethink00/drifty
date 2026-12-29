@@ -9,11 +9,20 @@ const shell = vi.hoisted(() => ({ handlers: new Map<string, (payload: unknown) =
 vi.mock("./focusSessionBridge", async (original) => ({
   ...(await original<typeof import("./focusSessionBridge")>()),
   publishNativeFocusSession: vi.fn(async () => undefined),
-  listenToFocusSessionCardChoice: vi.fn(() => () => undefined),
+  listenToFocusSessionCardChoice: vi.fn((choice: string, onChoose: () => void) => {
+    shell.handlers.set(choice, onChoose);
+    return () => shell.handlers.delete(choice);
+  }),
   listenToShellEvent: vi.fn((event: string, handler: (payload: unknown) => void) => {
     shell.handlers.set(event, handler);
     return () => shell.handlers.delete(event);
   }),
+}));
+
+const companion = vi.hoisted(() => ({ show: vi.fn(async (_event: { title: string }) => undefined) }));
+vi.mock("../companion/watcherBridge", async (original) => ({
+  ...(await original<typeof import("../companion/watcherBridge")>()),
+  showNativeCompanionMilestone: companion.show,
 }));
 
 import { FocusSessionRuntime } from "./FocusSessionRuntime";
@@ -88,5 +97,39 @@ describe("the first session's start dialog", () => {
     pick30();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(readFocusSessionState().active).not.toBeNull();
+  });
+});
+
+describe("the start card", () => {
+  const clear = () => {
+    window.localStorage.clear();
+    resetFocusSessionForTests();
+    companion.show.mockClear();
+  };
+  beforeEach(clear);
+  afterEach(() => { cleanup(); clear(); });
+
+  it("announces a pomodoro once, even after the window reloads, and End ends it", () => {
+    renderRuntime("session");
+    act(() => shell.handlers.get(FOCUS_SESSION_TRAY_EVENTS.startPomodoro)?.(undefined));
+    expect(companion.show).toHaveBeenCalledOnce();
+    expect(companion.show.mock.calls[0][0]).toMatchObject({ title: "Pomodoro started" });
+
+    cleanup();
+    renderRuntime("session");
+    expect(companion.show).toHaveBeenCalledOnce();
+
+    act(() => shell.handlers.get("focusEnd")?.(undefined));
+    const { active, summary } = readFocusSessionState();
+    expect(active).toBeNull();
+    // Taken back seconds after it began, so the summary counts as announced.
+    expect(window.localStorage.getItem("drifty.focusSession.announced.v1")).toBe(`${summary?.id}:done`);
+  });
+
+  it("stays quiet for a session without rounds", () => {
+    renderRuntime("session");
+    pick30();
+    expect(readFocusSessionState().active).not.toBeNull();
+    expect(companion.show).not.toHaveBeenCalled();
   });
 });

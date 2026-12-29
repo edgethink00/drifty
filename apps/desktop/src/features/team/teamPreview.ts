@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { calendarTeamWindow } from "./teamPeriods";
 import { shiftIsoDate } from "@drifty/domain";
 
 import { logicalTodayIsoDate } from "../../lib/formatting";
@@ -56,15 +57,35 @@ export function isTeamReviewLink(search: string): boolean {
   return isTeamQaMockEnabled() && new URLSearchParams(search).has("team");
 }
 
-export function applyTeamReviewLink(search: string): void {
-  if (!isTeamReviewLink(search)) return;
-  const params = new URLSearchParams(search);
-  const scenario = parseTeamPreviewScenario({
+function teamReviewScenario(params: URLSearchParams): TeamPreviewScenario | null {
+  return parseTeamPreviewScenario({
     ...DEFAULT_TEAM_PREVIEW_SCENARIO,
     scale: params.get("team"),
     scope: params.get("teamScope") ?? DEFAULT_TEAM_PREVIEW_SCENARIO.scope,
     viewer: params.get("teamViewer") ?? DEFAULT_TEAM_PREVIEW_SCENARIO.viewer,
+    // ?teamConfirm=1: a team whose people confirm their time before it is sent.
+    ...(params.get("teamConfirm") === "1" ? { confirmed: true, policy: "free" } : {}),
   });
+}
+
+/** The review frame around the app switches team size and seat in place, with the same words a review link uses. */
+export function useTeamReviewSwitch(onScenario: (scenario: TeamPreviewScenario) => void): void {
+  useEffect(() => {
+    if (!isTeamQaMockEnabled()) return;
+    const receive = (event: MessageEvent<unknown>) => {
+      const search = event.origin === window.location.origin && event.data && typeof event.data === "object" ? (event.data as { readonly teamReview?: unknown }).teamReview : null;
+      const scenario = typeof search === "string" ? teamReviewScenario(new URLSearchParams(search)) : null;
+      if (scenario) onScenario(scenario);
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [onScenario]);
+}
+
+export function applyTeamReviewLink(search: string): void {
+  if (!isTeamReviewLink(search)) return;
+  const params = new URLSearchParams(search);
+  const scenario = teamReviewScenario(params);
   if (scenario) persistTeamPreviewScenario(scenario);
   try {
     const theme = params.get("theme");
@@ -166,17 +187,20 @@ export function useTeamPreviewController(fixture: TeamPreviewFixture | null): Us
   // Settings belong to the organization, so switching who is looking keeps them: an admin's
   // change previews at once from a member's seat. Picking another combination in Dev starts over.
   const scenarioKey = fixture
-    ? [fixture.scenario.scale, fixture.scenario.scope, fixture.scenario.policy, fixture.scenario.sharing ?? "", String(fixture.scenario.memberSummary ?? true)].join("/")
+    ? [fixture.scenario.scale, fixture.scenario.scope, fixture.scenario.policy, fixture.scenario.sharing ?? "", String(fixture.scenario.memberSummary ?? true), String(fixture.scenario.confirmed ?? false)].join("/")
     : null;
   const active = overrides && overrides.key === scenarioKey ? overrides : null;
   const team = useMemo<OwnTeam | null>(() => {
-    if (!fixture) return null;
+    if (!fixture || (fixture.scenario.scale === "none" && !active?.created)) return null;
     const policy = active?.policy ?? fixture.team.tracking_policy ?? "free";
     const memberSummary = fixture.scenario.memberSummary ?? true;
     const scenarioSharing = fixture.scenario.sharing
       ? policyForPreset(fixture.scenario.sharing, memberSummary)
       : { ...policyForLegacyScope(active?.scope ?? fixture.team.sharing_scope ?? fixture.scenario.scope), memberSummary };
-    const sharing = active?.sharing ?? scenarioSharing;
+    const confirmed = active?.confirmed ?? fixture.scenario.confirmed ?? false;
+    const chosen = active?.sharing ?? scenarioSharing;
+    // Confirming first holds project time only, whatever the scenario shares.
+    const sharing: TeamSharingPolicy = confirmed ? { projects: chosen.projects === "team" ? "team" : "member_daily", tasks: "off", focus: "off", memberSummary: chosen.memberSummary } : chosen;
     const window = active?.window ?? fixture.team.recording_schedule ?? DEFAULT_TEAM_RECORDING_SCHEDULE;
     // Teams on their own sharing: the scenario's starting ones, then any an admin changed in settings
     // (null puts one back on the default), then any a manager narrowed under a decision candidate.
@@ -194,12 +218,13 @@ export function useTeamPreviewController(fixture: TeamPreviewFixture | null): Us
       // Handing the team over leaves the previous owner an organization admin.
       membership_role: active?.owner && fixture.team.membership_role === "owner" ? "admin" : fixture.team.membership_role,
       members_can_invite: membersCanInvite,
-      sharing_scope: active?.sharing || fixture.scenario.sharing ? legacyScopeForPolicy(sharing) : active?.scope ?? fixture.team.sharing_scope ?? null,
+      sharing_scope: confirmed || active?.sharing || fixture.scenario.sharing ? legacyScopeForPolicy(sharing) : active?.scope ?? fixture.team.sharing_scope ?? null,
       sharing_policy: sharing,
-      group_sharing_policies: groupPolicies as TeamGroupSharingPolicies,
+      share_mode: confirmed ? "confirmed" : "automatic",
+      group_sharing_policies: (confirmed ? {} : groupPolicies) as TeamGroupSharingPolicies,
       group_sharing_admin_policies: adminGroupPolicies as TeamGroupSharingPolicies,
       sharing_window: window,
-      tracking_policy: policy,
+      tracking_policy: confirmed ? "free" : policy,
       // The team's hours apply under either tracking policy; the dashboards read them for expected days.
       recording_schedule: window,
     };
@@ -290,6 +315,17 @@ export function useTeamPreviewController(fixture: TeamPreviewFixture | null): Us
       };
     });
   }, [scenarioKey]);
+  const handleSetConfirmedSharing = useCallback(async (input: { readonly reach: "team" | "member_daily"; readonly memberSummary: boolean }) => {
+    if (!scenarioKey) return false;
+    setOverrides((current) => ({ ...(current?.key === scenarioKey ? current : {}), key: scenarioKey, confirmed: true, sharing: { projects: input.reach, tasks: "off", focus: "off", memberSummary: input.memberSummary } }));
+    return true;
+  }, [scenarioKey]);
+  // Someone with no team gets the one they make; a scenario that has a team keeps it.
+  const handleCreateConfirmedTeam = useCallback<NonNullable<UseTeamControllerResult["handleCreateConfirmedTeam"]>>(async (input) => {
+    if (!scenarioKey || fixture?.scenario.scale !== "none") return true;
+    setOverrides({ key: scenarioKey, created: true, confirmed: true, name: input.organizationName.trim(), sharing: { projects: input.reach, tasks: "off", focus: "off", memberSummary: input.memberSummary } });
+    return true;
+  }, [fixture, scenarioKey]);
   const handleSetSharingWindow = useCallback(async (input: { readonly organization_id: string; readonly window: TeamSharingWindow; readonly tracking_policy: TeamTrackingPolicy }) => {
     if (scenarioKey) setOverrides((current) => ({ ...(current?.key === scenarioKey ? current : {}), key: scenarioKey, window: input.window, policy: input.tracking_policy }));
   }, [scenarioKey]);
@@ -369,6 +405,7 @@ export function useTeamPreviewController(fixture: TeamPreviewFixture | null): Us
     teamActionLoading: false,
     teamError: null,
     teamLoading: false,
+    teamsKnown: true,
     teamStatusMessage: null,
     teamStatusTone: "neutral",
     teams,
@@ -395,6 +432,8 @@ export function useTeamPreviewController(fixture: TeamPreviewFixture | null): Us
     viewerAssignment,
     // The preview never creates a team; the wizard shows the invite step against the scenario's invite.
     handleCreateTeamWithPolicy: ok,
+    handleCreateConfirmedTeam,
+    handleSetConfirmedSharing,
     handleSetSharingPolicy,
     handleSetGroupSharingPolicy,
     handleSetSharingWindow,
@@ -418,6 +457,8 @@ export function useTeamPreviewController(fixture: TeamPreviewFixture | null): Us
 
 type PreviewOverrides = {
   readonly key: string;
+  /** A team made by someone who had none. */
+  readonly created?: boolean;
   /** The team's name as renamed in Settings › General. */
   readonly name?: string;
   /** People made organization admins (or members again) in the preview. */
@@ -436,6 +477,8 @@ type PreviewOverrides = {
   readonly scope?: TeamSharingScope;
   readonly policy?: TeamTrackingPolicy;
   readonly sharing?: TeamSharingPolicy;
+  /** Moved to confirming first in the preview. */
+  readonly confirmed?: boolean;
   readonly window?: TeamSharingWindow;
   /** Per-team changes made in settings; null puts a team back on the organization's default. */
   readonly groupSharing?: Readonly<Record<string, TeamSharingPolicy | null>>;
@@ -504,6 +547,7 @@ export type UseTeamPreviewDataInput = {
   readonly fixture: TeamPreviewFixture | null;
   readonly period: TeamPeriod;
   readonly windowOffset: number;
+  readonly calendarWindows?: boolean;
   readonly startOfDayMinutes: number;
 };
 
@@ -583,8 +627,8 @@ export function teamProjectRowsFromDataset(
 }
 
 export function useTeamPreviewData(input: UseTeamPreviewDataInput): TeamPreviewData {
-  const { fixture, period, windowOffset, startOfDayMinutes } = input;
-  const window = useMemo(() => resolveTeamWindow(period, windowOffset, startOfDayMinutes), [period, startOfDayMinutes, windowOffset]);
+  const { fixture, period, windowOffset, startOfDayMinutes, calendarWindows = false } = input;
+  const window = useMemo(() => (calendarWindows ? calendarTeamWindow(period, windowOffset, logicalTodayIsoDate(startOfDayMinutes)) : resolveTeamWindow(period, windowOffset, startOfDayMinutes)), [calendarWindows, period, startOfDayMinutes, windowOffset]);
 
   // The project tab and the project-totals dashboard read the same shape the
   // server returns, derived from the fixture's per-member project days.
@@ -596,8 +640,11 @@ export function useTeamPreviewData(input: UseTeamPreviewDataInput): TeamPreviewD
 
   const noop = useCallback(async () => undefined, []);
   const ok = useCallback(async () => true, []);
+  // Every other project starts billed to a client, so both states show; marks last until the page reloads.
+  const [billable, setBillable] = useState<Readonly<Record<string, boolean>>>({});
+  const previewProjects = useMemo(() => (fixture?.projects ?? []).map((project, index) => ({ ...project, billable: billable[project.id] ?? index % 2 === 0 })), [billable, fixture]);
   const projects: UseTeamProjectsResult = {
-    projects: fixture?.projects ?? [],
+    projects: previewProjects,
     mix,
     members,
     totals: null,
@@ -614,6 +661,7 @@ export function useTeamPreviewData(input: UseTeamPreviewDataInput): TeamPreviewD
     createProject: ok,
     updateProject: ok,
     archiveProject: ok,
+    setProjectBillable: async (projectId, value) => { setBillable((current) => ({ ...current, [projectId]: value })); return true; },
     publishMyTime: noop,
     stopSharing: noop,
   };

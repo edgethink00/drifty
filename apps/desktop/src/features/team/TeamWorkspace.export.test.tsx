@@ -52,7 +52,9 @@ describe("Settings › Export (owner decision 2026-10-22: Dayflow's start and en
     openExport(fixture({ scale: "team" }));
     await exportCsv();
     expect(downloads[0]!.name).toBe("Sales Team 2026-10-12–2026-10-17.csv");
-    expect(lines(0)[0]).toBe("Date,Team,Person,Project,Hours");
+    expect(lines(0)[0]).toBe("Date,Team,Person,Project,Billable,Hours");
+    expect(new Set(lines(0).slice(1).map((line) => line.split(",").slice(-2)[0]))).toEqual(new Set(["Yes", "No"]));
+    expect(lines(0).filter((line) => line.includes(",Focus time,")).every((line) => line.includes(",Focus time,No,"))).toBe(true);
     expect(lines(0).slice(1).every((line) => line >= "2026-10-12" && line < "2026-10-18")).toBe(true);
     expect(lines(0).some((line) => line.includes(",Focus time,"))).toBe(true);
   });
@@ -60,14 +62,14 @@ describe("Settings › Export (owner decision 2026-10-22: Dayflow's start and en
   it("writes each team's totals where people are not shared, and no focus where the team keeps it", async () => {
     openExport(fixture({ scale: "team", sharing: "project_totals" }));
     await exportCsv();
-    expect(lines(0)[0]).toBe("Date,Team,Project,Hours");
+    expect(lines(0)[0]).toBe("Date,Team,Project,Billable,Hours");
     expect(lines(0).some((line) => line.includes("Focus time"))).toBe(false);
   });
 
   it("writes a row per team across an organization's teams", async () => {
     openExport(fixture({}));
     await exportCsv();
-    expect(lines(0)[0]).toBe("Date,Team,Project,Hours");
+    expect(lines(0)[0]).toBe("Date,Team,Project,Billable,Hours");
     expect(new Set(lines(0).slice(1).map((line) => line.split(",")[1])).size).toBeGreaterThan(1);
   });
 

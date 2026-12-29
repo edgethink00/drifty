@@ -23,6 +23,7 @@ from app.fs_safety import ensure_directory
 from app.storage.compact_timeline import CompactTimelineBuilder
 from app.storage.activity_segment_serialization import serialize_youtube_metadata
 from app.storage.project_assignment_correction import correct_project_assignment, project_assignment_from_row
+from app.storage.team_assignment_edits import edit_team_assignments
 from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
     EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge,
@@ -257,6 +258,10 @@ def _request_file_identity(path: Path) -> tuple[int, int] | None:
     if not stat.S_ISREG(metadata.st_mode) or not metadata.st_ino:
         raise TrackerRequestFileUnavailable(TRACKER_REQUEST_FILE_UNAVAILABLE)
     return (metadata.st_dev, metadata.st_ino)
+
+
+# Written by the calendar and Classification editors; undo writes another reason.
+MANUAL_CORRECTION_REASON = "Manual classification correction."
 
 
 class TrackerDatabase:
@@ -5425,6 +5430,10 @@ class TrackerDatabase:
                         skipped_manual += 1
         return {"saved": saved, "skippedManual": skipped_manual}
 
+    def edit_team_project_assignments(self, edit: Any) -> dict[str, Any]:
+        with self.connect() as conn:
+            return edit_team_assignments(conn, edit)
+
     def get_team_project_assignments(
         self, start: str | None = None, end: str | None = None
     ) -> list[dict[str, Any]]:
@@ -6096,6 +6105,46 @@ class TrackerDatabase:
             deleted = cursor.rowcount
         self.apply_classification_rules(start, end)
         return deleted
+
+    def get_classification_corrections(self, since: str) -> list[dict[str, Any]]:
+        """Corrections made by hand since the given time, grouped by app or site.
+
+        The current rows are the record: correcting a record again replaces its
+        value, and undoing or deleting it removes it here too. A single edit of
+        a mixed block touches every app in it, so only the app or site that
+        fills at least half of that edit counts as what the person meant.
+        The count is the number of edits, not records: one edit of a long block
+        says the same thing once, however many records the block holds.
+        """
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT s.app_name, s.site_domain, s.duration_seconds,
+                       c.category, c.productivity, c.classified_at
+                FROM activity_classifications AS c
+                JOIN activity_segments AS s ON s.id = c.segment_id
+                WHERE c.source = 'manual' AND c.reason = ? AND c.classified_at >= ?
+                """,
+                (MANUAL_CORRECTION_REASON, since),
+            ).fetchall()
+        edits: dict[str, dict[str, list[sqlite3.Row]]] = {}
+        for row in rows:
+            surface = (row["site_domain"] or "").strip() or (row["app_name"] or "").strip()
+            edits.setdefault(row["classified_at"], {}).setdefault(surface.lower(), []).append(row)
+        groups: dict[tuple[str, str, str], dict[str, Any]] = {}
+        for classified_at, surfaces in edits.items():
+            total = sum(row["duration_seconds"] for items in surfaces.values() for row in items)
+            for key, items in surfaces.items():
+                if not key or sum(row["duration_seconds"] for row in items) * 2 < total:
+                    continue
+                for row in {(row["category"], row["productivity"]): row for row in items}.values():
+                    group = groups.setdefault((key, row["category"], row["productivity"]), {
+                        "surface": (row["site_domain"] or "").strip() or row["app_name"].strip(), "category": row["category"], "productivity": row["productivity"],
+                        "count": 0, "lastCorrectedAt": classified_at,
+                    })
+                    group["count"] += 1
+                    group["lastCorrectedAt"] = max(group["lastCorrectedAt"], classified_at)
+        return sorted(groups.values(), key=lambda group: group["lastCorrectedAt"], reverse=True)
 
     def classification_metrics(self, start: str | None = None, end: str | None = None) -> dict[str, int]:
         query = """

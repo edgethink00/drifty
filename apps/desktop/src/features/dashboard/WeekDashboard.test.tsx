@@ -992,7 +992,7 @@ describe("WeekDashboard activity inspector", () => {
     expect(onSaveActivityValues).toHaveBeenNthCalledWith(2, "category", [
       expect.objectContaining({ segment: weekSegments[0], category: "workspace", productivity: "focus" }),
       expect.objectContaining({ segment: weekSegments[1], category: "workspace", productivity: "drift" }),
-    ]);
+    ], { undo: true });
   });
 
   it("keeps the original edit and undo scope when one week group becomes two blocks", async () => {
@@ -2064,6 +2064,22 @@ describe("WeekDashboard breakdown panel", () => {
     expect(eyebrowRule).toContain("overflow-wrap: anywhere;");
     expect(eyebrowRule).toContain("word-break: keep-all;");
     expect(eyebrowRule).toContain("text-wrap: balance;");
+  });
+
+  it("starts and ends every Breakdown row on one text edge at any width", () => {
+    const rule = (selector: string) => {
+      const at = styles.indexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThan(-1);
+      return styles.slice(at, styles.indexOf("}", at));
+    };
+
+    // The dial keeps its size and side, so only the hours follow a wider panel.
+    expect(rule(".week-v2-side__content .flow-compact-productivity-circle")).toContain("grid-template-columns: 5.35rem minmax(0, 1fr);");
+    expect(rule(".week-v2-side__content .flow-compact-productivity-circle__dial-shell")).toContain("justify-self: start;");
+    // The KPI card reaches 8px out: its 1px border and 7px here bring the text back.
+    expect(rule(".week-v2-grid--day .week-v2-side__content .kpi-row--insights .metric-tile")).toContain("padding: 6px 7px 7px;");
+    expect(rule(".page--week-dashboard .week-v2-side__content > .kpi-row--insights .metric-tile")).toContain("padding: 6px 7px 7px;");
+    expect(rule(".week-v2-side__content .wt-grid")).toContain("left: 0;");
   });
 
   it("keeps the Korean productivity breakdown accessible name in Korean", () => {

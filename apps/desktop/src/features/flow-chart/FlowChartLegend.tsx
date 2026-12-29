@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type MouseEvent, type RefObject, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type MouseEvent, type SetStateAction } from "react";
 import { customCategoryIds, orderCategories, orderById, type ActivityCategory, type CustomProductivityLevel, type FlowBlock, type ProductivityLabel, type ProductivityLevel } from "@drifty/domain";
 import { CATEGORY_COLORS, PRODUCTIVITY_COLORS } from "../../lib/activityLabels";
 import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
-import { buildLegendActivityBreakdown, moveFlowHoverCardToPointer, type FlowLegendHoverState } from "./FlowChartHoverCards";
+import { buildLegendActivityBreakdown, type FlowLegendHoverState } from "./FlowChartHoverCards";
 import type { FlowColorMode } from "./FlowChartTypes";
 import type { ProjectLegendEntry } from "./projectFlowView";
 import { useLocalization } from "../localization/LocalizationContext";
@@ -18,7 +18,6 @@ type FlowCategoryGroup = {
 
 type FlowChartLegendBaseProps = {
   readonly colorMode: FlowColorMode;
-  readonly hoveredLegendCardRef: RefObject<HTMLDivElement | null>;
   readonly setHoveredLegend: Dispatch<SetStateAction<FlowLegendInteraction | null>>;
   readonly projectLegend?: readonly ProjectLegendEntry[];
   readonly ariaLabel?: string;
@@ -89,7 +88,6 @@ export function legendBlockMatcher(hover: FlowLegendInteraction | null, mode: Fl
 export function FlowChartLegend({
   blocks = [],
   colorMode,
-  hoveredLegendCardRef,
   setHoveredLegend,
   projectLegend,
   ariaLabel,
@@ -198,8 +196,7 @@ export function FlowChartLegend({
       detailLabel,
       swatch,
       appBreakdown: getAppBreakdown?.(request) ?? buildLegendActivityBreakdown(blocks, blockMatchesRequest(request, levels)),
-      x: event.clientX,
-      y: event.clientY,
+      anchor: { element: event.currentTarget.closest(".flow-chart-legend__group") ?? event.currentTarget, placement: "below-start" },
     },
   }, mark);
   const unclassifiedToneStyle: FlowLegendToneStyle = { "--flow-legend-tone": CATEGORY_COLORS.unknown };
@@ -224,8 +221,7 @@ export function FlowChartLegend({
         swatch: color,
         appBreakdown: [],
         categoryBreakdown,
-        x: event.clientX,
-        y: event.clientY,
+        anchor: { element: event.currentTarget.closest(".flow-chart-legend__group") ?? event.currentTarget, placement: "below-start" },
       },
     }, mark);
   };
@@ -267,7 +263,6 @@ export function FlowChartLegend({
     const mark = target === "group" ? `lane:${group.key}` : `category:${target}`;
     if (mark === activeMark) {
       window.clearTimeout(leaveTimer.current);
-      moveFlowHoverCardToPointer(hoveredLegendCardRef.current, event.clientX, event.clientY);
     } else if (target === "group") {
       showGroupHover(event, group.label, group.color, group.categories, mark);
     } else {
@@ -286,7 +281,6 @@ export function FlowChartLegend({
         className="flow-chart-legend__parent flow-chart-legend__parent--tone"
         aria-label={categoryText("unknown")}
         onMouseEnter={(event) => showLegendHover(event, categoryText("unknown"), t("dashboard.today.flowUnclassifiedDetail"), { kind: "category", category: "unknown" }, CATEGORY_COLORS.unknown, "category:unknown")}
-        onMouseMove={(event) => moveFlowHoverCardToPointer(hoveredLegendCardRef.current, event.clientX, event.clientY)}
         onMouseLeave={leaveLegend}
         title={t("dashboard.today.flowUnclassifiedBlocks")}
       >
@@ -338,7 +332,6 @@ export function FlowChartLegend({
               <span
                 className="flow-chart-legend__parent flow-chart-legend__parent--tone"
                 onMouseEnter={(event) => showLegendHover(event, lane.label, t("dashboard.today.flowProductivityColor"), request, lane.color, `lane:${lane.key}`)}
-                onMouseMove={(event) => moveFlowHoverCardToPointer(hoveredLegendCardRef.current, event.clientX, event.clientY)}
                 onMouseLeave={leaveLegend}
                 title={t("dashboard.today.flowBlocks", { label: lane.label })}
               >
@@ -356,7 +349,6 @@ export function FlowChartLegend({
             <span
               className="flow-chart-legend__parent flow-chart-legend__parent--tone"
               onMouseEnter={(event) => showLegendHover(event, categoryText(category), t("dashboard.today.flowCategoryColor"), { kind: "category", category }, CATEGORY_COLORS[category], `category:${category}`)}
-              onMouseMove={(event) => moveFlowHoverCardToPointer(hoveredLegendCardRef.current, event.clientX, event.clientY)}
               onMouseLeave={leaveLegend}
               title={categoryText(category)}
             >

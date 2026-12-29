@@ -201,3 +201,25 @@ export function buildAttentionRhythm(
   }
   return cells;
 }
+
+/**
+ * The records behind one cell, cut to that hour, so a card's time matches the cell's color:
+ * a record from 9:40 to 11:10 counts 20 minutes at 9, an hour at 10 and 10 minutes at 11.
+ */
+export function buildAttentionRhythmCellRecords(
+  segments: ActivitySegment[],
+  options?: ClassificationOptions,
+): (cell: AttentionRhythmCell) => readonly ActivitySegment[] {
+  const records = new Map<string, ActivitySegment[]>();
+  for (const segment of aggregateDeviceElapsedTime(segments)) {
+    const { category, productivity } = classifyActivity(segment, options);
+    if (category === "unknown") continue;
+    for (const { weekdayIndex, hour, seconds } of segmentHourOverlaps(segment, null)) {
+      const key = `${weekdayIndex}-${hour}-${productivity}`;
+      const list = records.get(key) ?? [];
+      list.push({ ...segment, durationSeconds: seconds });
+      records.set(key, list);
+    }
+  }
+  return (cell) => records.get(`${cell.weekdayIndex}-${cell.hour}-${cell.state}`) ?? [];
+}

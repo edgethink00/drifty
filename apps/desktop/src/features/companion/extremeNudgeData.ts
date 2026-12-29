@@ -12,6 +12,8 @@ export type ExtremeNudgeToastEvent = {
   title: string;
   closedLabel: string;
   focusLabel: string | null;
+  /** The app or site focus went back to, drawn before its name. */
+  focusIconSrc?: string | null;
   breakOptions?: readonly number[];
   /** Button wording from the user's alert copy; the card falls back to defaults when absent. */
   breakLabel?: string;
@@ -80,6 +82,7 @@ export function buildExtremeNudgeToastEvent(
     title: copy.title,
     closedLabel,
     focusLabel: focusTarget?.label ?? null,
+    focusIconSrc: focusTarget?.iconSrc ?? null,
     breakOptions,
     breakLabel: copySettings.takeBreakLabel,
     correctionLabel: copySettings.manualCorrectionLabel,

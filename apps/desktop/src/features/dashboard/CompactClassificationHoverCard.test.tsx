@@ -11,8 +11,7 @@ const hover: CompactClassificationHoverState = {
   dotClassName: "",
   color: "#9ca3af",
   appBreakdown: [{ appName: "Arc", siteDomain: "x.com", totalSeconds: 38 * 60 }],
-  x: 10,
-  y: 10,
+  anchor: { element: document.createElement("span"), placement: "below" },
 };
 
 describe("CompactClassificationHoverCard", () => {

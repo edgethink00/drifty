@@ -11,7 +11,7 @@ export const INDIVIDUAL_PRICING = {
 } as const;
 
 export type VisibleBillingInterval = "monthly" | "yearly";
-export type IndividualPricingCurrency = "USD" | "INR" | "IDR" | "PHP" | "ZAR";
+export type IndividualPricingCurrency = "USD" | "KRW" | "INR" | "IDR" | "PHP" | "ZAR";
 export type IndividualPricingMarket = "IN" | "ID" | "PH" | "ZA";
 export type IndividualPricingVariant = "standard" | "regional" | "usd_holdout" | "usd_fallback";
 
@@ -42,11 +42,20 @@ export const STANDARD_INDIVIDUAL_PRICING_QUOTE: IndividualPricingQuote = {
 
 const CURRENCY_FORMAT_LOCALE: Readonly<Record<IndividualPricingCurrency, string>> = {
   USD: "en-US",
+  KRW: "ko-KR",
   INR: "en-IN",
   IDR: "id-ID",
   PHP: "en-PH",
   ZAR: "en-ZA",
 };
+
+/** The currencies this app can show for the standard plan; the server quotes only these. */
+export const STANDARD_PRICING_CURRENCIES = ["USD", "KRW"] as const;
+
+/** Won has no minor unit, so 8900 is ₩8,900; every other currency here uses hundredths. */
+function minorUnitsPerUnit(currency: IndividualPricingCurrency): number {
+  return currency === "KRW" ? 1 : 100;
+}
 
 // Kept for existing call sites and tests; quote-aware surfaces pass their
 // server-confirmed quote so the visible value and checkout assignment agree.
@@ -56,15 +65,16 @@ export function individualMonthlyDisplayAmount(
   interval: VisibleBillingInterval,
   quote: IndividualPricingQuote = STANDARD_INDIVIDUAL_PRICING_QUOTE,
 ): number {
+  const units = minorUnitsPerUnit(quote.currency);
   return interval === "monthly"
-    ? quote.monthlyAmountMinor / 100
-    : quote.yearlyAmountMinor / 1_200;
+    ? quote.monthlyAmountMinor / units
+    : quote.yearlyAmountMinor / (units * 12);
 }
 
 export function individualYearlyDisplayAmount(
   quote: IndividualPricingQuote = STANDARD_INDIVIDUAL_PRICING_QUOTE,
 ): number {
-  return quote.yearlyAmountMinor / 100;
+  return quote.yearlyAmountMinor / minorUnitsPerUnit(quote.currency);
 }
 
 // Round down so the badge never overstates the annual discount.
@@ -78,7 +88,7 @@ export function formatIndividualPrice(
   amount: number,
   currency: IndividualPricingCurrency,
 ): string {
-  const hasFraction = Math.abs(amount - Math.round(amount)) > Number.EPSILON;
+  const hasFraction = currency !== "KRW" && Math.abs(amount - Math.round(amount)) > Number.EPSILON;
   return new Intl.NumberFormat(CURRENCY_FORMAT_LOCALE[currency], {
     style: "currency",
     currency,
@@ -128,7 +138,7 @@ export function readIndividualPricingQuote(value: unknown): IndividualPricingQuo
     return null;
   }
   if (quote.variant === "standard") {
-    if (quote.assignmentId !== null || quote.market !== null || quote.currency !== "USD") return null;
+    if (quote.assignmentId !== null || quote.market !== null || !isStandardCurrency(quote.currency)) return null;
   } else {
     if (quote.assignmentId === null || quote.market === null) return null;
     if ((quote.variant === "usd_holdout" || quote.variant === "usd_fallback") && quote.currency !== "USD") return null;
@@ -151,7 +161,11 @@ function isVariant(value: unknown): value is IndividualPricingVariant {
 }
 
 function isCurrency(value: unknown): value is IndividualPricingCurrency {
-  return value === "USD" || value === "INR" || value === "IDR" || value === "PHP" || value === "ZAR";
+  return isStandardCurrency(value) || value === "INR" || value === "IDR" || value === "PHP" || value === "ZAR";
+}
+
+function isStandardCurrency(value: unknown): value is (typeof STANDARD_PRICING_CURRENCIES)[number] {
+  return value === "USD" || value === "KRW";
 }
 
 function isPositiveInteger(value: unknown): value is number {

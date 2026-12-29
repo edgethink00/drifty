@@ -19,6 +19,11 @@ import {
 import { DISPLAY_LANGUAGE_STORAGE_KEY } from "../localization/languagePreference";
 import { BUILD_INFO } from "../../buildInfo";
 
+// jsdom 27 treats the adjacent, unstyled label spans as inline. The test
+// still requires both localized words, regardless of the computed separator.
+const englishLanguageItemName = /^Language ?English$/;
+const koreanLanguageItemName = /^언어 ?한국어$/;
+
 type RenderAccountMenuOptions = {
   readonly userAvatarUrl?: string | null;
   readonly userEmail?: string | null;
@@ -163,7 +168,7 @@ describe("AccountMenu", () => {
     expect(screen.getByRole("menu", { name: /account menu/i })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: /^AI settings$/ })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: /^Settings$/ })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: /^Drifty Cloud$/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^drifty Cloud$/ })).toBeNull();
   });
 
   it("ignores profile artwork while signed out", () => {
@@ -233,7 +238,7 @@ describe("AccountMenu", () => {
 
     render(<LanguageHarness />);
     fireEvent.click(screen.getByRole("button", { name: /^unknown$/i }));
-    const languageItem = screen.getByRole("menuitem", { name: /^Language English$/ });
+    const languageItem = screen.getByRole("menuitem", { name: englishLanguageItemName });
     fireEvent.keyDown(languageItem, { key: "ArrowRight" });
 
     const englishOption = screen.getByRole("menuitemradio", { name: "English" });
@@ -252,7 +257,7 @@ describe("AccountMenu", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "게스트" })).toBeTruthy());
     expect(window.localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY)).toBe("ko");
     fireEvent.click(screen.getByRole("button", { name: "게스트" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "언어 한국어" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: koreanLanguageItemName }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "스페인어" }));
     await waitFor(() => expect(window.localStorage.getItem(DISPLAY_LANGUAGE_STORAGE_KEY)).toBe("es"));
     expect(document.documentElement.lang).toBe("es");
@@ -330,7 +335,7 @@ describe("AccountMenu", () => {
     expect(screen.getByText(`v${BUILD_INFO.version}`)).toBeTruthy();
     expect(screen.queryByText("로그인하지 않음")).toBeNull();
     expect(screen.getByRole("menuitem", { name: "설정" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "언어 한국어" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: koreanLanguageItemName })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "AI 설정" })).toBeTruthy();
     expect(screen.getByRole("menuitemcheckbox", { name: "다크 모드" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "로그인" })).toBeTruthy();

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { cleanupTauriEventListener } from "../../lib/tauriEventCleanup";
+import type { CompanionMilestoneChoice } from "../companion/CompanionPillMoment";
 import { MILESTONE_CHOICE_RESPONSE_PREFIX, isTauriRuntime } from "../companion/watcherBridge";
 import { activeSessionPhases, type FocusSession, type FocusSessionMode } from "./focusSession";
 
@@ -71,10 +72,10 @@ export async function readNativeFocusSession(): Promise<NativeFocusSession | nul
   return await invoke<NativeFocusSession | null>("focus_session_get");
 }
 
-/** The break card's "Skip break", answered from the Companion (respondNativeMilestoneChoice). */
-export function listenToFocusSessionCardChoice(onSkipBreak: () => void): () => void {
+/** A session card's "Skip break" or "End", answered from the Companion (respondNativeMilestoneChoice). */
+export function listenToFocusSessionCardChoice(choice: CompanionMilestoneChoice, onChoose: () => void): () => void {
   return listenToShellEvent<{ readonly response?: unknown }>("watcher-peek-response", (payload) => {
-    if (payload?.response === MILESTONE_CHOICE_RESPONSE_PREFIX + "focusSkipBreak") onSkipBreak();
+    if (payload?.response === MILESTONE_CHOICE_RESPONSE_PREFIX + choice) onChoose();
   });
 }
 

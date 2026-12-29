@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   fetchOwnTeams: vi.fn(), fetchTeamProjects: vi.fn(), fetchTeamServerPolicy: vi.fn(),
-  upsertTeamProjects: vi.fn(), shareOwnTeamTime: vi.fn(), fetchTeamBlockExclusion: vi.fn(),
+  upsertTeamProjects: vi.fn(), shareOwnTeamTime: vi.fn(), fetchTeamBlockExclusion: vi.fn(), fetchTeamTimeSharing: vi.fn(),
 }));
+vi.mock("./teamConfirmedTime", () => ({ fetchTeamTimeSharing: mocks.fetchTeamTimeSharing }));
 vi.mock("./teamGroupsService", () => ({ fetchTeamBlockExclusion: mocks.fetchTeamBlockExclusion }));
 vi.mock("./teamService", () => ({ fetchOwnTeams: mocks.fetchOwnTeams, fetchTeamProjects: mocks.fetchTeamProjects }));
 vi.mock("./teamSharingService", () => ({ fetchTeamServerPolicy: mocks.fetchTeamServerPolicy }));
@@ -33,6 +34,7 @@ beforeEach(() => {
   mocks.upsertTeamProjects.mockResolvedValue([]);
   mocks.shareOwnTeamTime.mockResolvedValue({ status: "shared", projectDays: 1, focusDays: 0 });
   mocks.fetchTeamBlockExclusion.mockResolvedValue(ok(true));
+  mocks.fetchTeamTimeSharing.mockResolvedValue(ok({ share_mode: "automatic", shared_from: null, supported: true }));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -53,6 +55,17 @@ describe("shareToTeamsOnce", () => {
     expect(mocks.upsertTeamProjects).toHaveBeenCalledWith("with-policy", [{ id: "project-a" }]);
     expect([...outcomes.keys()]).toEqual(["with-policy"]);
     expect(shared).toEqual(["with-policy"]);
+  });
+
+  it("sends nothing to a team whose people confirm first, nor when that cannot be read, but still copies its projects", async () => {
+    mocks.fetchTeamTimeSharing.mockResolvedValueOnce(ok({ share_mode: "confirmed", shared_from: "2026-01-05", supported: true }));
+    await shareToTeamsOnce({ startOfDayMinutes: 0, focusClassification: null });
+    mocks.fetchTeamTimeSharing.mockResolvedValueOnce({ success: false, error: "offline", reason: "remote_error" });
+    await shareToTeamsOnce({ startOfDayMinutes: 0, focusClassification: null });
+    mocks.fetchTeamTimeSharing.mockRejectedValueOnce(new Error("offline"));
+    await shareToTeamsOnce({ startOfDayMinutes: 0, focusClassification: null });
+    expect(mocks.shareOwnTeamTime).not.toHaveBeenCalled();
+    expect(mocks.upsertTeamProjects).toHaveBeenCalledTimes(3);
   });
 
   it("keeps the local copy when the team's projects read empty, and tells no page when nothing went up", async () => {

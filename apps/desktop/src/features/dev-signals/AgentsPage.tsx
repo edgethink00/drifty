@@ -228,6 +228,7 @@ export function AgentsPage({
 
   const breakdownPanel = (
     <BreakdownSidePanel
+      resizable
       open={breakdownOpen}
       onToggle={() => setBreakdown(!breakdownOpen)}
       ariaLabel={t("agents.breakdown.aria")}

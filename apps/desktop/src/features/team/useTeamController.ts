@@ -3,10 +3,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { trackerClient } from "../../lib/api/trackerClient";
 import { notifyTeamProjectMirrorChanged } from "../../lib/teamProjectMirrorEvents";
 import type { AuthState } from "../auth/AuthContext";
+import { fetchTeamTimeSharing, saveTeamConfirmedSharing, type TeamConfirmedReach } from "./teamConfirmedTime";
 import { createTeam, fetchOwnTeams, isTeamErrorMessage, messageFromTeamError, type OwnTeam } from "./teamService";
 import { deleteFormerMemberRecords, fetchScheduledTeamDeletions, fetchTeamFormerMembers, fetchTeamManagers, fetchTeamServerPolicy, renameTeam, restoreTeam, saveTeamServerPolicy, setTeamMemberRole, transferTeamOwnership, type TeamFormerMember, type TeamScheduledDeletion, type TeamServerManager, type TeamServerPolicy } from "./teamSharingService";
 import type { TeamManagerAssignment, TeamSharingPolicy, TeamSharingWindow } from "./teamSharingPolicy";
-import { defaultTeamRecordingSchedule, type TeamTrackingPolicy } from "./teamSharingScope";
+import { computerTimeZone, defaultTeamRecordingSchedule, type TeamTrackingPolicy } from "./teamSharingScope";
 import { canInviteToTeam, isTeamAdmin, isTeamOwner, type TeamGroup } from "./teamTypes";
 import { useTeamGroupActions } from "./useTeamGroupActions";
 import { useTeamInviteActions } from "./useTeamInviteActions";
@@ -20,10 +21,14 @@ export type UseTeamControllerInput = {
   readonly isSupabaseConfigured: boolean;
   readonly user: AuthState["user"];
   readonly onAuthRequired: () => void;
+  /** The sidebar names the person's team, so their teams are read once before the page is opened. */
+  readonly namesTeams?: boolean;
 };
 
 export type UseTeamControllerResult = {
   readonly selectedTeam: OwnTeam | null; readonly teamActionError: string | null; readonly teamActionLoading: boolean;
+  /** Whether the teams have been read at least once; absent on the preview, which has them at hand. */
+  readonly teamsKnown?: boolean;
   readonly teamError: string | null; readonly teamLoading: boolean; readonly teamStatusMessage: string | null;
   readonly teamStatusTone: "error" | "neutral"; readonly teams: readonly OwnTeam[]; readonly invites: TeamInviteActions["invites"];
   /** Which team's links \`invites\` holds; a live controller provides it so the dialog waits for the list before making a link. */
@@ -94,6 +99,9 @@ export type UseTeamControllerResult = {
   readonly memberGroups?: ReadonlyMap<string, string>;
   /** Whether members may keep a Your Day block from the team (owner decision 2026-11-08). */
   readonly membersMayExclude?: boolean;
+  /** New teams are made confirm-first, and an earlier team can move to it; only a server that keeps the choice provides these. */
+  readonly handleCreateConfirmedTeam?: (input: { readonly organizationName: string; readonly reach: TeamConfirmedReach; readonly memberSummary: boolean }) => Promise<boolean>;
+  readonly handleSetConfirmedSharing?: (input: { readonly organization_id: string; readonly reach: TeamConfirmedReach; readonly memberSummary: boolean }) => Promise<boolean>;
   readonly handleSetMembersMayExclude?: (input: { readonly organization_id: string; readonly allowed: boolean }) => Promise<boolean>;
 };
 
@@ -132,11 +140,13 @@ function managerAssignment(manager: TeamServerManager): TeamManagerAssignment {
 }
 
 export function useTeamController(input: UseTeamControllerInput): UseTeamControllerResult {
-  const { activeTab, hasRequiredAccountAuth, isEffectiveAuthRequired, isSupabaseConfigured, user, onAuthRequired } = input;
+  const { activeTab, hasRequiredAccountAuth, isEffectiveAuthRequired, isSupabaseConfigured, user, onAuthRequired, namesTeams = false } = input;
   const [teams, setTeams] = useState<OwnTeam[]>([]);
   /** Whether the server stores teams' sharing; until it does, the beta's settings stay. */
   const [serverSharing, setServerSharing] = useState(false);
   const serverSharingRef = useRef(false);
+  /** Whether the server keeps teams whose people confirm their time before it is sent. */
+  const [serverConfirms, setServerConfirms] = useState(false);
   /** The viewer's own deleted teams, kept for them to restore (a server that stores sharing). */
   const [scheduledDeletions, setScheduledDeletions] = useState<readonly TeamScheduledDeletion[]>([]);
   /** Each team's stored sharing and the viewer's seat in it, as the server reported them. */
@@ -183,6 +193,7 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
     setTeams([]); teamsRef.current = []; setSelectedTeamId(null);
     selectedTeamIdRef.current = null;
     setServerSharing(false);
+    setServerConfirms(false);
     serverPoliciesRef.current = new Map(); setServerPolicies(new Map());
     managerStateRef.current = null; setManagerState(null);
     setTeamRefreshing(false); setTeamError(null);
@@ -205,7 +216,7 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
     if (!canUseTeamServices) {
       clearTeamState(); return null;
     }
-    if (activeTab !== "team") return null;
+    if (activeTab !== "team" && !namesTeams) return null;
 
     setTeamRefreshing(true);
     setTeamError(null);
@@ -238,6 +249,12 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
       }
       setServerSharing(stored);
       serverSharingRef.current = stored;
+      // How each team receives time; without a team, asking about none tells whether the server keeps the choice.
+      const timeSharing = stored
+        ? await Promise.all((nextTeams.length > 0 ? nextTeams.map((team) => team.organization_id) : [PROBE_ORGANIZATION_ID]).map((id) => fetchTeamTimeSharing({ organization_id: id })))
+        : [];
+      if (!isCurrentRequest()) return null;
+      setServerConfirms(timeSharing.some((result) => (result.success ? result.data.supported : nextTeams.length === 0 && result.reason === "forbidden")));
       if (stored) {
         const scheduled = await fetchScheduledTeamDeletions();
         if (!isCurrentRequest()) return null;
@@ -255,6 +272,8 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
             sharing_window: server.schedule ? { days: server.schedule.days, start_minute: server.schedule.start_minute, end_minute: server.schedule.end_minute, timezone: server.schedule.timezone } : defaultTeamRecordingSchedule(),
             tracking_policy: server.tracking_policy,
           };
+          const sharing = timeSharing[index];
+          if (sharing?.success) nextTeams[index] = { ...nextTeams[index]!, share_mode: sharing.data.share_mode, shared_from: sharing.data.shared_from };
         }
       }
       serverPoliciesRef.current = nextPolicies;
@@ -294,7 +313,7 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
     } finally {
       if (isCurrentRequest()) setTeamRefreshing(false);
     }
-  }, [activeTab, canUseTeamServices, clearTeamState, teamAccessKey, userId]);
+  }, [activeTab, canUseTeamServices, clearTeamState, namesTeams, teamAccessKey, userId]);
 
   const requireTeamActionAccess = useCallback(() => {
     if (!isSupabaseConfigured) {
@@ -351,7 +370,8 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
     }
 
     if (activeTab === "team") void refreshTeamData();
-  }, [activeTab, clearTeamState, hasRequiredAccountAuth, isSupabaseConfigured, refreshInvites, refreshTeamData, teamAccessKey, user]);
+    else if (namesTeams && !hasLoadedOnceRef.current) void refreshTeamDataCore();
+  }, [activeTab, clearTeamState, hasRequiredAccountAuth, isSupabaseConfigured, namesTeams, refreshInvites, refreshTeamData, refreshTeamDataCore, teamAccessKey, user]);
 
   const selectTeam = useCallback((organizationId: string) => {
     selectedTeamIdRef.current = organizationId;
@@ -500,6 +520,31 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
     }
   }, [refreshTeamData, requireTeamActionAccess]);
 
+  /** One call makes the team confirm-first, so it never passes through automatic sharing on the way. */
+  const handleCreateConfirmedTeam = useCallback(async (input: { readonly organizationName: string; readonly reach: TeamConfirmedReach; readonly memberSummary: boolean }): Promise<boolean> => {
+    if (!requireTeamActionAccess()) return false;
+    setTeamActionLoading(true);
+    setTeamActionError(null);
+    try {
+      const created = await createTeam({ organizationName: input.organizationName });
+      if (!created.success || !created.data) {
+        setTeamActionError((!created.success && created.error) || "Unable to create team.");
+        return false;
+      }
+      const organizationId = created.data.organization_id;
+      const saved = await saveTeamConfirmedSharing({ organization_id: organizationId, reach: input.reach, member_summary: input.memberSummary, timezone: computerTimeZone() });
+      await refreshTeamData(organizationId);
+      if (!saved.success) setTeamActionError("The team was made, but its sharing was not saved. Set it in Settings before inviting anyone.");
+      return true;
+    } finally {
+      setTeamActionLoading(false);
+    }
+  }, [refreshTeamData, requireTeamActionAccess]);
+
+  const handleSetConfirmedSharing = useCallback((input: { readonly organization_id: string; readonly reach: TeamConfirmedReach; readonly memberSummary: boolean }) => (
+    runTeamChange(input.organization_id, () => saveTeamConfirmedSharing({ organization_id: input.organization_id, reach: input.reach, member_summary: input.memberSummary, timezone: computerTimeZone() }), "Unable to save the team's sharing.")
+  ), [runTeamChange]);
+
   /** Makes, changes and unmakes managers by what changed against the server's list. */
   const handleSetManagers = useCallback(async (input: { readonly organization_id: string; readonly managers: readonly TeamManagerAssignment[] }) => {
     if (!requireTeamActionAccess()) return;
@@ -585,7 +630,7 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
 
   return {
     selectedTeam: shownTeam, teamActionError, teamActionLoading, teamError: teamBlockingError,
-    teamLoading: teamBlockingLoading, teamStatusMessage, teamStatusTone, teams, invites, invitesLoadedFor, handleCreateTeam, handleAcceptInvite, handleCreateInvite, handleRevokeInvite, handleSetMemberInvites,
+    teamsKnown: teamHasLoadedOnce, teamLoading: teamBlockingLoading, teamStatusMessage, teamStatusTone, teams, invites, invitesLoadedFor, handleCreateTeam, handleAcceptInvite, handleCreateInvite, handleRevokeInvite, handleSetMemberInvites,
     handleSetSharingScope, handleSetTrackingPolicy,
     members, refreshMembers, handleRemoveMember, handleLeaveTeam, handleDeleteTeam,
     refreshTeamData, selectTeam,
@@ -594,6 +639,7 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
     ...(emailInvitesSupported !== false ? { emailInvites, handleSendEmailInvites, handleCancelEmailInvite } : {}),
     // Only a server that stores sharing gets the per-item editor, hours, managers and the create flow with sharing.
     ...(serverSharing ? { managers, viewerAssignment, handleCreateTeamWithPolicy, handleSetSharingPolicy, handleSetSharingWindow, handleSetManagers, handleRenameTeam, handleSetMemberRole, handleTransferOwnership, scheduledDeletions, handleRestoreTeam, formerMembers, handleDeleteFormerRecords } : {}),
+    ...(serverSharing && serverConfirms ? { handleCreateConfirmedTeam, handleSetConfirmedSharing } : {}),
     // Teams inside the organization, on a server that keeps them; changing them is for organization admins.
     ...(groupsSupported ? {
       createdGroups: groupActions.groups,

@@ -41,6 +41,25 @@ function props(): TeamProjectsViewProps {
 }
 
 describe("TeamProjectsView", () => {
+  it("marks a project billable from its menu, only for those who manage it and where it is kept", () => {
+    const onSetBillable = vi.fn();
+    const managed = { ...project, can_manage: true, billable: false };
+    const view = (projects: readonly TeamProject[]) => <LocalizationTestProvider language="en"><TeamProjectsView {...props()} projects={projects} onSetBillable={onSetBillable} /></LocalizationTestProvider>;
+    const { rerender, unmount } = render(view([managed]));
+    fireEvent.click(screen.getByRole("button", { name: /options/i }));
+    const item = screen.getByRole("menuitemcheckbox", { name: "Billable" });
+    expect(item.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(item);
+    expect(onSetBillable).toHaveBeenCalledWith("project-1", true);
+    rerender(view([{ ...managed, billable: true }]));
+    expect(screen.getByText("Active · Billable")).toBeTruthy();
+    // A server that does not keep it offers nothing.
+    rerender(view([{ ...project, can_manage: true }]));
+    fireEvent.click(screen.getByRole("button", { name: /options/i }));
+    expect(screen.queryByRole("menuitemcheckbox", { name: "Billable" })).toBeNull();
+    unmount();
+  });
+
   it("keeps the shared project options menu on screen through its exit", async () => {
     render(
       <LocalizationTestProvider language="en">

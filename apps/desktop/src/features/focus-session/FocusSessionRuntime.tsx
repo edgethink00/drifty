@@ -22,7 +22,7 @@ import {
   type FocusSessionSummary,
   type PomodoroPlan,
 } from "./focusSession";
-import { buildFocusBreakCard, buildFocusRoundCard, buildFocusSummaryCard } from "./focusSessionCards";
+import { buildFocusBreakCard, buildFocusRoundCard, buildFocusStartCard, buildFocusSummaryCard } from "./focusSessionCards";
 import { FocusSessionCustomDialog } from "./FocusSessionCustomDialog";
 import { FOCUS_SESSION_TRAY_EVENTS, listenToFocusSessionCardChoice, listenToShellEvent, publishNativeFocusSession } from "./focusSessionBridge";
 
@@ -51,7 +51,7 @@ function alreadyAnnounced(key: string): boolean {
 
 /**
  * The running session's side effects, mounted once in the main window: the
- * focus baseline, the end on time, the break and round cards, the summary
+ * focus baseline, the end on time, the start, break and round cards, the summary
  * card, the menu bar's copy and the menu bar's start and end choices. While
  * Automatic close is off, the first session picked from the menu bar opens a
  * start dialog that offers it for sessions (owner review 2026-11-20).
@@ -85,7 +85,7 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
     });
   }, [active]);
 
-  // End on time, and announce each pomodoro boundary as it passes.
+  // End on time, and announce a pomodoro's start and each pomodoro boundary as it passes.
   useEffect(() => {
     if (!active) return undefined;
     let timer: number | undefined;
@@ -96,6 +96,9 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
       if (now >= current.endsAt) {
         endFocusSession({ now, focusSecondsNow: focusRef.current });
         return;
+      }
+      if (current.mode === "pomodoro" && now - current.startedAt < ANNOUNCE_WINDOW_MS && !alreadyAnnounced(current.id + ":start")) {
+        announceStart(current.plan ?? POMODORO, current.endsAt);
       }
       const phase = focusPhaseAt(current, now);
       if (phase && current.mode === "pomodoro" && now - phase.start < ANNOUNCE_WINDOW_MS && phase.start > current.startedAt) {
@@ -142,6 +145,13 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
       listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.startPomodoro50, startPomodoro(POMODORO_LONG)),
       listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.startPomodoroCustom, () => setCustomMode("pomodoro")),
       listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.end, () => endFocusSession({ focusSecondsNow: focusRef.current })),
+      // The start card's End takes back a session that has only just begun, so
+      // there is no result for a summary card to report.
+      listenToFocusSessionCardChoice("focusEnd", () => {
+        const current = readFocusSessionState().active;
+        if (current) alreadyAnnounced(current.id + ":done");
+        endFocusSession({ focusSecondsNow: focusRef.current });
+      }),
     ];
     return () => stops.forEach((stop) => stop());
   }, []);
@@ -154,9 +164,17 @@ export function FocusSessionRuntime({ focusSecondsToday, automaticCloseMode, onA
       const current = readFocusSessionState().active;
       if (round !== null && current) alreadyAnnounced(current.id + ":focus:" + round);
     };
-    const stops = [listenToFocusSessionCardChoice(skip), listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.skipBreak, skip)];
+    const stops = [listenToFocusSessionCardChoice("focusSkipBreak", skip), listenToShellEvent(FOCUS_SESSION_TRAY_EVENTS.skipBreak, skip)];
     return () => stops.forEach((stop) => stop());
   }, []);
+
+  function announceStart(plan: PomodoroPlan, endsAt: number) {
+    const { language, t: translate } = copyRef.current;
+    void showNativeCompanionMilestone(buildFocusStartCard({ focusMinutes: plan.focusMinutes, rounds: plan.rounds, endsAt, language, translate }))
+      .catch((error: unknown) => {
+        console.warn("Could not show the focus session start", error);
+      });
+  }
 
   /** A break or the next round; endsAt is when that phase ends (focusSessionCards.ts). */
   function announcePhase(kind: "focus" | "break", round: number, rounds: number, endsAt: number, plan: PomodoroPlan) {

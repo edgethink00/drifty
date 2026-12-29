@@ -363,7 +363,9 @@ pub struct TeamProjectsUpsertQuery {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamProjectAssignmentsSaveQuery {
+    #[serde(default)]
     pub assignments: serde_json::Value,
+    pub edit: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -995,6 +997,27 @@ pub async fn tracker_get_reusable_ai_classifications(
     .map_err(|error| error.to_string())?
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ClassificationCorrectionsQuery {
+    since: String,
+}
+
+#[tauri::command]
+pub async fn tracker_get_classification_corrections(
+    app: AppHandle,
+    controller: State<'_, TrackerController>,
+    query: ClassificationCorrectionsQuery,
+) -> Result<serde_json::Value, String> {
+    let controller = *controller.inner();
+    async_runtime::spawn_blocking(move || {
+        controller
+            .get_classification_corrections(&app, query.since)
+            .map_err(crate::tracker::storage_health::activity_read_error)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub async fn tracker_get_classification_rules(
     app: AppHandle,
@@ -1534,7 +1557,7 @@ pub async fn tracker_save_team_project_assignments(
     let controller = *controller.inner();
     async_runtime::spawn_blocking(move || {
         controller
-            .save_team_project_assignments(&app, query.assignments)
+            .save_team_project_assignments(&app, query.assignments, query.edit)
             .map_err(|error| error.to_string())
     })
     .await

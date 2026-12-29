@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { PET_NAME_STORAGE_KEY, clipPetName, normalizePetName, petNameAsSubject, readPetName, usePetName, writePetName } from "./petName";
+import { PET_NAME_STORAGE_KEY, clipPetName, directionParticle, normalizePetName, petNameAsSubject, readPetName, usePetName, writePetName } from "./petName";
 
 afterEach(() => window.localStorage.clear());
 
@@ -36,5 +36,9 @@ describe("desktop cat name", () => {
     expect(window.localStorage.getItem(PET_NAME_STORAGE_KEY)).toBeNull();
     expect(readPetName()).toBe("");
     expect(result.current[0]).toBe("");
+  });
+
+  it("picks the Korean direction particle, which stays 로 after ㄹ", () => {
+    expect(["메모장", "피그마", "엑셀", "Xcode", "Final Cut", "Terminal"].map(directionParticle)).toEqual(["으로", "로", "로", "로", "으로", "로"]);
   });
 });

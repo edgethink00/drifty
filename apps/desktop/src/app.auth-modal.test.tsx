@@ -726,7 +726,7 @@ describe("App auth modal", () => {
 
     authState.callbackStatus = {
       phase: "waiting",
-      message: "Browser opened. Waiting for sign-in to return to Drifty.",
+      message: "Browser opened. Waiting for sign-in to return to drifty.",
       method: "google",
       googleAction: "reopen",
     };

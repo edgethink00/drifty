@@ -2,31 +2,41 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  accessibilityPaneIsDeviceControl,
+  accessibilityPaneForVersion,
   rememberMacosMajorVersion,
   resetReportedMacosMajorVersion,
-  useAccessibilityPaneIsDeviceControl,
+  useAccessibilityLimitedToSelectedApps,
+  useAccessibilityPane,
 } from "./accessibilityPaneName";
 
-afterEach(() => resetReportedMacosMajorVersion());
+afterEach(resetReportedMacosMajorVersion);
 
-describe("the System Settings name of the Accessibility page", () => {
-  it("is Device Control and Data Access from macOS 27", () => {
-    expect(accessibilityPaneIsDeviceControl(26)).toBe(false);
-    expect(accessibilityPaneIsDeviceControl(27)).toBe(true);
-    expect(accessibilityPaneIsDeviceControl(28)).toBe(true);
-    // Unknown, Windows and older native builds keep the long-standing name.
-    expect(accessibilityPaneIsDeviceControl(null)).toBe(false);
-    expect(accessibilityPaneIsDeviceControl(undefined)).toBe(false);
+describe("the System Settings permission pane", () => {
+  it.each([
+    [undefined, undefined, "accessibility"],
+    [26, 6, "accessibility"],
+    [27, undefined, "deviceControl"],
+    [27, 0, "deviceControl"],
+    [27, 2, "deviceControl"],
+    [27, 3, "protectionOverride"],
+    [28, 0, "protectionOverride"],
+  ] as const)("maps macOS %s.%s to %s", (major, minor, pane) => {
+    expect(accessibilityPaneForVersion(major, minor)).toBe(pane);
   });
 
-  it("follows the version the native status reports", () => {
-    const { result } = renderHook(() => useAccessibilityPaneIsDeviceControl());
-    expect(result.current).toBe(false);
-    act(() => rememberMacosMajorVersion(27));
-    expect(result.current).toBe(true);
-    // A later status without a version keeps what was learned.
-    act(() => rememberMacosMajorVersion(null));
+  it("updates limited scope without changing the pane and clears it when upgraded", () => {
+    const { result } = renderHook(() => [useAccessibilityPane(), useAccessibilityLimitedToSelectedApps()]);
+    expect(result.current).toEqual(["accessibility", false]);
+    act(() => rememberMacosMajorVersion(27, 3, true));
+    expect(result.current).toEqual(["protectionOverride", true]);
+    act(() => rememberMacosMajorVersion(27, 3, false));
+    expect(result.current).toEqual(["protectionOverride", false]);
+  });
+
+  it("keeps the limit while access is missing, so a late tracker report is not shown as all apps", () => {
+    const { result } = renderHook(() => useAccessibilityLimitedToSelectedApps());
+    act(() => rememberMacosMajorVersion(27, 3, true));
+    act(() => rememberMacosMajorVersion(27, 3));
     expect(result.current).toBe(true);
   });
 });

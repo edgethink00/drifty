@@ -112,7 +112,7 @@ describe("localAiProviderLabel", () => {
       ...DEFAULT_LOCAL_AI_SETUP,
       provider: "managed_local",
       driftyRoute: "cloud",
-    })).toBe("Drifty Cloud");
+    })).toBe("drifty Cloud");
   });
 
   it("uses the custom endpoint model for self-hosted local routing", () => {

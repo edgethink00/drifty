@@ -51,6 +51,8 @@ export type PeopleProps = {
   /** Whether project time is shared at all, so a team's card can show its projects. */
   readonly showGroupProjects?: boolean;
   readonly dayRecords?: ReadonlySet<string> | null;
+  /** People whose week has not been sent, for a team that receives only sent time. */
+  readonly unsent?: ReadonlySet<string>;
   /** What the one figure is ("Focus time", "Time on team projects"); null when people carry no figure. */
   readonly figureLabel: string | null;
   /** The list's first column heads, named for what each table lists ("Teams", "Divisions", "Members"). */
@@ -60,10 +62,11 @@ export type PeopleProps = {
   readonly onOpenGroup: (groupId: string) => void;
 };
 
-function PersonDuration({ card, showFocus, dayRecords, language }: Pick<PeopleProps, "showFocus" | "dayRecords" | "language"> & {
+function PersonDuration({ card, showFocus, dayRecords, unsent, language }: Pick<PeopleProps, "showFocus" | "dayRecords" | "unsent" | "language"> & {
   readonly card: TeamMemberCardModel;
 }): JSX.Element {
   const { t } = useLocalization();
+  if (unsent?.has(card.member.member_key) && memberFigureSeconds(card, showFocus) <= 0) return <span className="team-sent__waiting">{t("team.confirmed.notSentYet")}</span>;
   const missing = dayRecords != null && !dayRecords.has(card.member.member_key);
   const label = missing ? t("team.overview.noSharedRecordForDay") : undefined;
   if (missing || dayRecords === null) {
@@ -174,7 +177,7 @@ function GroupTracking({ card }: { readonly card: TeamGroupCardModel }): JSX.Ele
  * people follow them (an organization admin outside any team), they get their
  * own run of tiles under a small head, as the list gives them their own table.
  */
-export function TeamPeopleGrid({ language, cards, groupCards, groups, sort, showFocus, showTeamFocus, showProjectFigure = true, showGroupProjects = true, dayRecords, figureLabel, peopleColumnLabel, onOpenMember, onOpenGroup }: PeopleProps): JSX.Element {
+export function TeamPeopleGrid({ language, cards, groupCards, groups, sort, showFocus, showTeamFocus, showProjectFigure = true, showGroupProjects = true, dayRecords, unsent, figureLabel, peopleColumnLabel, onOpenMember, onOpenGroup }: PeopleProps): JSX.Element {
   const { t } = useLocalization();
   const figure = (card: TeamMemberCardModel) => memberFigureSeconds(card, showFocus);
   const sorted = sortMembers(cards, sort, groups, figure);
@@ -201,7 +204,7 @@ export function TeamPeopleGrid({ language, cards, groupCards, groups, sort, show
             <span className="team-tile__head"><TeamAvatar name={card.member.display_name} size="md" /><PersonName card={card} /></span>
             {showFigure ? (
               <span className="team-tile__figure">
-                <strong><PersonDuration card={card} showFocus={showFocus} dayRecords={dayRecords} language={language} /></strong>
+                <strong><PersonDuration card={card} showFocus={showFocus} dayRecords={dayRecords} unsent={unsent} language={language} /></strong>
                 {note ? <small>{note}</small> : null}
               </span>
             ) : null}
@@ -226,7 +229,7 @@ export function TeamPeopleGrid({ language, cards, groupCards, groups, sort, show
  * (a project split against one figure), so each gets its own table with its
  * own heads; an organization admin's own row sits under the teams.
  */
-export function TeamPeopleList({ language, cards, groupCards, groups, sort, showFocus, showTeamFocus, showProjectFigure = true, showGroupProjects = true, dayRecords, figureLabel, groupColumnLabel, peopleColumnLabel, onOpenMember, onOpenGroup }: PeopleProps): JSX.Element {
+export function TeamPeopleList({ language, cards, groupCards, groups, sort, showFocus, showTeamFocus, showProjectFigure = true, showGroupProjects = true, dayRecords, unsent, figureLabel, groupColumnLabel, peopleColumnLabel, onOpenMember, onOpenGroup }: PeopleProps): JSX.Element {
   const { t } = useLocalization();
   const figure = (card: TeamMemberCardModel) => memberFigureSeconds(card, showFocus);
   const sorted = sortMembers(cards, sort, groups, figure);
@@ -273,7 +276,7 @@ export function TeamPeopleList({ language, cards, groupCards, groups, sort, show
                 {sort === "group" && card.member.group_id ? <span className="team-people-table__group">{groupName(card.member.group_id)}</span> : null}
               </span>
               <span className="pt-total">
-                <b>{showFigure ? <PersonDuration card={card} showFocus={showFocus} dayRecords={dayRecords} language={language} /> : null}</b>
+                <b>{showFigure ? <PersonDuration card={card} showFocus={showFocus} dayRecords={dayRecords} unsent={unsent} language={language} /> : null}</b>
                 {showFigure && note ? <small className="team-person__sparse">{note}</small> : null}
               </span>
               <span className="team-people-table__chev" aria-hidden="true">›</span>

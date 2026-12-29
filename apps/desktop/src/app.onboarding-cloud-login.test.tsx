@@ -162,6 +162,7 @@ vi.mock("./appFeatureSwitches", () => ({
   END_OF_DAY_REVIEW_AUTOMATIC_NOTIFICATIONS_ENABLED: false,
   END_OF_DAY_REVIEW_DEV_PREVIEW_ENABLED: true,
   END_OF_DAY_REVIEW_NOTIFICATIONS_ENABLED: false,
+  MORNING_BRIEF_CLOUD_ENABLED: false,
   isDevOnboardingBypassEnabled: () => appFeatureSwitches.devOnboardingBypassEnabled,
   isDevOnboardingForceOpenEnabled: () => false,
 }));
@@ -377,7 +378,7 @@ describe("App onboarding cloud login", () => {
   it("shows Google browser handoff status on the account onboarding step", async () => {
     authState.callbackStatus = {
       phase: "waiting",
-      message: "Browser opened. Waiting for sign-in to return to Drifty.",
+      message: "Browser opened. Waiting for sign-in to return to drifty.",
       method: "google",
       googleAction: "reopen",
     };

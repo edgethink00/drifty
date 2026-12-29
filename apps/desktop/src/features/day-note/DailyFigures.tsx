@@ -121,8 +121,7 @@ export function DailyFigures({ spans, lang, appIcons = {} }: { spans: readonly D
                           siteDomain: entry.site ?? null,
                           totalSeconds: entry.minutes * 60,
                         })),
-                        x: event.clientX,
-                        y: event.clientY,
+                        anchor: { x: event.clientX, y: event.clientY },
                       });
                     };
                     return (
@@ -131,7 +130,7 @@ export function DailyFigures({ spans, lang, appIcons = {} }: { spans: readonly D
                         className={"productivity-rhythm-card__cell" + (minutes > 0 ? " is-t" + tier(minutes, max) : "")}
                         style={{ "--wf-tone": row.tone, boxShadow: dividers.join(", ") } as CSSProperties}
                         onMouseEnter={minutes > 0 ? show : undefined}
-                        onMouseMove={minutes > 0 ? (event: MouseEvent<HTMLSpanElement>) => setHover((current) => (current ? { ...current, x: event.clientX, y: event.clientY } : current)) : undefined}
+                        onMouseMove={minutes > 0 ? (event: MouseEvent<HTMLSpanElement>) => setHover((current) => (current ? { ...current, anchor: { x: event.clientX, y: event.clientY } } : current)) : undefined}
                         onMouseLeave={() => setHover(null)}
                       />
                     );

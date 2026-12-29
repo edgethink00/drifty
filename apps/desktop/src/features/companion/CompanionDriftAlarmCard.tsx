@@ -10,6 +10,9 @@ export function toCompanionDriftAlarmMoment(alarm: DriftAlarmEvent): CompanionPi
     id: alarm.id,
     title: alarm.copy?.title ?? `${alarm.driftDurationLabel} off track.`,
     summary: alarm.copy?.summary ?? `${alarm.contextLabel} is outside your focus flow.`,
+    // The break-over card is about where to go back to, not what the break was spent on.
+    sourceIconSrc: alarm.mode === "drift" ? alarm.sourceIconSrc : null,
+    returnIconSrc: target?.iconSrc ?? null,
     returnLabel: target
       ? alarm.copy?.returnToFocusLabel ?? `Back to ${target.label}`
       : alarm.copy?.backToDashboardLabel ?? "Open dashboard",
@@ -54,6 +57,7 @@ export function CompanionDriftAlarmCard({
         data-state="drift"
         data-card-state="drift"
         data-mood="drift"
+        data-drift-mode={moment.mode}
         {...previewInertProps}
       >
         <div className="pill__clip">

@@ -448,7 +448,6 @@ export function WeekDashboard({
   const activityInspectorSessionIdRef = useRef(0);
   const activityInspectorRef = useRef(activityInspector);
   activityInspectorRef.current = activityInspector;
-  const legendHoverCardRef = useRef<HTMLDivElement>(null);
   // Element state (not just a ref) so the hover layer's delegation effect can
   // re-subscribe when the calendar body mounts.
   const [calendarBodyElement, setCalendarBodyElement] = useState<HTMLDivElement | null>(null);
@@ -985,7 +984,6 @@ export function WeekDashboard({
                   getAppBreakdown={buildLegendHoverRows}
                   hasUnclassified={hasUnclassified}
                   categorySeconds={legendCategorySeconds}
-                  hoveredLegendCardRef={legendHoverCardRef}
                   setHoveredLegend={setLegendHover}
                   hoverSuppressed={Boolean(activityInspector)}
                   onEdit={onEditCategories ? () => onEditCategories({ group: colorMode }) : undefined}
@@ -1314,9 +1312,10 @@ export function WeekDashboard({
             onEditCategories={onEditCategories}
           />
         ) : null}
-        {activeLegend?.card ? <FlowLegendHoverCard hover={activeLegend.card} appIcons={appIcons} cardRef={legendHoverCardRef} /> : null}
+        {activeLegend?.card ? <FlowLegendHoverCard hover={activeLegend.card} appIcons={appIcons} /> : null}
 
         <BreakdownSidePanel
+          resizable
           open={sideOpen}
           onToggle={toggleSide}
           ariaLabel={t("dashboard.week.breakdownAria")}
@@ -1399,13 +1398,10 @@ export function WeekDashboard({
                                     dotClassName: colorMode === "project" ? "" : colorMode === "productivity" ? `productivity-dot--${segment.key}` : `category-dot--${segment.key}`,
                                     color: segment.color,
                                     appBreakdown: buildHoverRows(segment.key, colorMode, column.day),
-                                    x: event.clientX,
-                                    y: event.clientY,
+                                    anchor: { element: event.currentTarget.closest(".wt-col") ?? event.currentTarget, placement: "below" },
                                   })}
-                                  onMouseMove={(event) => setBreakdownHover((current) => current ? { ...current, x: event.clientX, y: event.clientY } : current)}
                                   onMouseLeave={() => setBreakdownHover(null)}
                                   onFocus={(event) => {
-                                    const bounds = event.currentTarget.getBoundingClientRect();
                                     setBreakdownHover({
                                       label: segment.label,
                                       durationLabel: formatLocalizedCompactDurationFromSeconds(segment.seconds, effectiveLanguage),
@@ -1413,8 +1409,7 @@ export function WeekDashboard({
                                       dotClassName: colorMode === "project" ? "" : colorMode === "productivity" ? `productivity-dot--${segment.key}` : `category-dot--${segment.key}`,
                                       color: segment.color,
                                       appBreakdown: buildHoverRows(segment.key, colorMode, column.day),
-                                      x: bounds.left + bounds.width / 2,
-                                      y: bounds.top + bounds.height / 2,
+                                      anchor: { element: event.currentTarget.closest(".wt-col") ?? event.currentTarget, placement: "below" },
                                     });
                                   }}
                                   onBlur={() => setBreakdownHover(null)}

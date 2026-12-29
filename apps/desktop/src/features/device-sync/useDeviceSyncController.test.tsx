@@ -144,6 +144,32 @@ describe("useDeviceSyncController", () => {
     }
   });
 
+  it.each([
+    ["signing out", { active: false, account: null }],
+    ["turning sync off", { active: false, account: "account-1" }],
+  ])("pulls again after %s and back, even when the next start is paced out", async (_, stopped) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      engineMocks.runSyncCycle.mockResolvedValue({ status: IDLE_DEVICE_SYNC_STATUS, pulledCount: 0, pullCaughtUp: true });
+      const running = { active: true, account: "account-1" as string | null };
+      const { rerender } = renderHook((props: { active: boolean; account: string | null }) => useDeviceSyncController({
+        syncActive: props.active, syncAccountId: props.account, userScopeKey: "user-1",
+      }), { initialProps: running });
+      await waitFor(() => expect(window.localStorage.length).toBeGreaterThan(0));
+      expect(engineMocks.runSyncCycle).toHaveBeenCalledTimes(1);
+
+      // Stopping removes the rows other computers sent, so the earlier pull no longer stands for anything.
+      rerender(stopped);
+      rerender(running);
+      expect(engineMocks.runSyncCycle).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(DEVICE_SYNC_CYCLE_INTERVAL_MS); });
+      await waitFor(() => expect(engineMocks.runSyncCycle).toHaveBeenCalledTimes(2));
+      expect(engineMocks.runSyncCycle.mock.calls[1].slice(1)).toEqual(["interval", { skipPull: false }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps pulling until a full pull has finished in this launch", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

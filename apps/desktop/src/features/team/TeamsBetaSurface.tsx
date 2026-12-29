@@ -1,6 +1,6 @@
 import type { AuthState } from "../auth/AuthContext";
 import { copyTextToClipboard } from "../profile/ProfileModals";
-import { TeamWorkspace } from "./TeamWorkspace";
+import { TeamWorkspace, type TeamWorkspaceProps } from "./TeamWorkspace";
 import type { PendingTeamInvite } from "./teamInviteDeepLinks";
 import type { TeamPreviewFixture } from "./teamPreviewScenarios";
 import type { AcceptTeamInviteInput } from "./teamService";
@@ -25,7 +25,7 @@ export type TeamsBetaSurfaceProps = {
   readonly onPendingInviteClear?: () => void;
   /** How the member's own charts classify activity; focus sent to a team uses it. */
   readonly focusClassification?: TeamFocusClassification | null;
-};
+} & Pick<TeamWorkspaceProps, "navigation" | "appIcons" | "onOpenDay" | "onShowSources">;
 
 export function TeamsBetaSurface({
   hasRequiredAccountAuth,
@@ -41,6 +41,10 @@ export function TeamsBetaSurface({
   onAuthRequired,
   onPendingInviteClear,
   focusClassification = null,
+  navigation,
+  appIcons,
+  onOpenDay,
+  onShowSources,
 }: TeamsBetaSurfaceProps) {
   const handleAcceptPendingInvite = async (input: AcceptTeamInviteInput) => {
     const accepted = await controller.handleAcceptInvite(input);
@@ -66,6 +70,10 @@ export function TeamsBetaSurface({
         onAcceptPendingInvite={handleAcceptPendingInvite}
         onPendingInviteClear={onPendingInviteClear}
         focusClassification={focusClassification}
+        navigation={navigation}
+        appIcons={appIcons}
+        onOpenDay={onOpenDay}
+        onShowSources={onShowSources}
       />
     </div>
   );

@@ -198,7 +198,7 @@ function cloudResultFromInjected<T>(result: ProjectPassCloudResponse, protocol: 
 }
 
 function cloudHttpError(status: number, detail: string): Error {
-  return new Error(`Drifty Cloud analysis failed (HTTP ${status})${detail ? `: ${detail}` : ""}`);
+  return new Error(`drifty Cloud analysis failed (HTTP ${status})${detail ? `: ${detail}` : ""}`);
 }
 
 /**
@@ -239,7 +239,7 @@ function createProviderAnalysisInference<T, I>(
         throw new Error("Intelligence settings changed during analysis.");
       }
       const accessToken = data.session?.access_token;
-      if (!accessToken) throw new Error("Sign in to use Drifty Cloud analysis.");
+      if (!accessToken) throw new Error("Sign in to use drifty Cloud analysis.");
       // WKWebView fetch aborts long response-less waits (the LLM streams nothing
       // until it finishes), so the cloud call rides the same native Rust HTTP
       // command as every other provider. The edge builds the prompt server-side

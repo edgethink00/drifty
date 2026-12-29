@@ -114,3 +114,17 @@ describe("DateNavigator month picker", () => {
     expect(screen.getByText("Oct 26–Nov 1").tagName).toBe("STRONG");
   });
 });
+
+describe("date jump with a first day", () => {
+  it("leaves days before the first day off, and the month before it out of reach", () => {
+    const onPick = vi.fn();
+    fireEvent.click(renderNavigator({ onPick, selectedDay: "2026-11-02", today: "2026-11-05", firstDay: "2026-10-29" }, "Mon, Nov 2"));
+    fireEvent.click(screen.getByRole("button", { name: /previous month/i }));
+    const grid = screen.getByRole("grid");
+    expect((within(grid).getByRole("gridcell", { name: /Oct 28\b/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(grid).getByRole("gridcell", { name: /Oct 29\b/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: /previous month/i }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(grid).getByRole("gridcell", { name: /Oct 30\b/ }));
+    expect(onPick).toHaveBeenCalledWith("2026-10-30");
+  });
+});

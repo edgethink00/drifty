@@ -53,7 +53,7 @@ export function resolveAiConnectionStatus(input: AiConnectionStatusInput): AiCon
     return {
       tone: toneForIssueKind(input.classificationIssueKind),
       label: labelForIssueKind(input.classificationIssueKind),
-      providerLabel: input.localProviderLabel ?? "Drifty Cloud",
+      providerLabel: input.localProviderLabel ?? "drifty Cloud",
       memoryLabel: memoryLabelForLocalProvider(input),
       issueKind: input.classificationIssueKind,
     };
@@ -67,7 +67,7 @@ export function resolveAiConnectionStatus(input: AiConnectionStatusInput): AiCon
     return {
       tone: "ok",
       label: "Classifying…",
-      providerLabel: remainingLabel ?? input.localProviderLabel ?? "Drifty Cloud",
+      providerLabel: remainingLabel ?? input.localProviderLabel ?? "drifty Cloud",
       memoryLabel: memoryLabelForLocalProvider(input),
       issueKind: null,
       activity: "classifying",
@@ -109,7 +109,7 @@ export function resolveAiConnectionStatus(input: AiConnectionStatusInput): AiCon
     return {
       tone: "ok",
       label: "Connected",
-      providerLabel: "Drifty Cloud",
+      providerLabel: "drifty Cloud",
       memoryLabel: null,
       issueKind: null,
     };
@@ -119,7 +119,7 @@ export function resolveAiConnectionStatus(input: AiConnectionStatusInput): AiCon
     return {
       tone: toneForIssueKind(input.cloudIssueKind),
       label: labelForIssueKind(input.cloudIssueKind),
-      providerLabel: "Drifty Cloud",
+      providerLabel: "drifty Cloud",
       memoryLabel: null,
       issueKind: input.cloudIssueKind,
     };

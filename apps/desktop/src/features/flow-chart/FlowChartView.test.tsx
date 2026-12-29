@@ -132,7 +132,7 @@ describe("FlowChartView", () => {
     // Korean "미분류" wraps per character at width:0; keep the folded label
     // on one line so the chip does not stretch into a tall capsule.
     expect(foldedLabelRule).toContain("white-space: nowrap;");
-    const foldBreakpoint = styles.indexOf("@container (max-width: 820px)");
+    const foldBreakpoint = styles.indexOf("@container (max-width: 850px)");
     const stackBreakpoint = styles.indexOf("@container (max-width: 660px)");
     expect(foldBreakpoint).toBeGreaterThan(-1);
     expect(stackBreakpoint).toBeGreaterThan(-1);
@@ -672,19 +672,19 @@ describe("FlowChartView", () => {
     expect(categoryHover.querySelector("img.site-favicon")?.getAttribute("src")).toBe("data:image/png;base64,instagram");
   });
 
-  it("moves legend hover cards with the pointer", () => {
+  it("keeps the legend hover card under its chip while the pointer moves inside it", () => {
     render(<FlowChartView blocks={[makeFlowBlock()]} appIcons={{}} intervalMinutes={3} />);
+    const workspace = screen.getByLabelText("Workspace");
+    vi.spyOn(workspace.closest(".flow-chart-legend__group")!, "getBoundingClientRect")
+      .mockReturnValue({ left: 200, right: 280, top: 80, bottom: 100, width: 80, height: 20, x: 200, y: 80, toJSON: () => ({}) });
 
-    fireEvent.mouseEnter(screen.getByLabelText("Workspace"), { clientX: 220, clientY: 90 });
+    fireEvent.mouseEnter(workspace, { clientX: 220, clientY: 90 });
     const categoryHover = document.querySelector(".category-hover-card") as HTMLElement;
+    // From the chip's left edge, 8px under it.
+    expect([categoryHover.style.left, categoryHover.style.top]).toEqual(["200px", "108px"]);
 
-    expect(categoryHover.style.left).toBe("236px");
-    expect(categoryHover.style.top).toBe("106px");
-
-    fireEvent.mouseMove(screen.getByLabelText("Workspace"), { clientX: 320, clientY: 190 });
-
-    expect(categoryHover.style.left).toBe("336px");
-    expect(categoryHover.style.top).toBe("206px");
+    fireEvent.mouseMove(workspace, { clientX: 262, clientY: 97 });
+    expect([categoryHover.style.left, categoryHover.style.top]).toEqual(["200px", "108px"]);
   });
 
   it("lists the group's used categories with their time when hovering a group chip", () => {
@@ -1315,7 +1315,7 @@ describe("FlowChartView iPhone time", () => {
         blocks={[makeFlowBlock()]}
         appIcons={{}}
         intervalMinutes={4}
-        phoneTime={{ day: "2026-04-06", blocks: [{ startedAt: localIso(14, 0), endedAt: localIso(14, 12), minutes: 12, label: "SNS" }] }}
+        phoneTime={{ day: "2026-04-06", blocks: [{ device: "iphone", startedAt: localIso(14, 0), endedAt: localIso(14, 12), minutes: 12, label: "SNS" }] }}
       />,
     );
 

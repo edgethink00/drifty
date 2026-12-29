@@ -109,7 +109,7 @@ describe("Companion leaderboard celebration policy", () => {
     expect(result.progress.lastWeeklyWindowEndDay).toBe("2026-08-02");
   });
 
-  it("draws only a weekly first place as the trophy card", () => {
+  it("draws only a weekly first place as the card, with a way to share it", () => {
     const celebrate = (rank: number) => evaluateCompanionWeeklyLeaderboardMilestone({
       progress: initializeCompanionLeaderboardMilestones("user-" + rank, null),
       windowEndDay: "2026-08-02",
@@ -117,10 +117,10 @@ describe("Companion leaderboard celebration policy", () => {
       announce: true,
     }).event;
 
-    expect(celebrate(1)).toMatchObject({ title: "#1 in focus last week", presentation: "trophyCard" });
+    expect(celebrate(1)).toMatchObject({ title: "#1 in focus last week", frame: "card", icon: "first", choices: [{ id: "shareWeeklyResult" }] });
     expect(celebrate(2)).not.toBeNull();
-    expect(celebrate(2)?.presentation).toBeUndefined();
-    expect(celebrate(3)?.presentation).toBeUndefined();
+    expect(celebrate(2)?.frame).toBeUndefined();
+    expect(celebrate(3)?.frame).toBeUndefined();
   });
 
   it("persists only the user-scoped finalized weekly checkpoint", () => {

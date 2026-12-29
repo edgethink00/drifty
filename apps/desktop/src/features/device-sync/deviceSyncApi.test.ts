@@ -112,13 +112,15 @@ describe("device sync API purge", () => {
       body: JSON.stringify({
         rows: [
           { started_at: "2026-10-17T01:00:00Z", ended_at: "2026-10-17T01:25:00Z", minutes: 25, group_label: "SNS" },
+          { started_at: "2026-10-17T01:00:00Z", ended_at: "2026-10-17T01:10:00Z", minutes: 10, group_label: "SNS", device: "ipad" },
           { started_at: "2026-10-17T02:00:00Z", ended_at: "2026-10-17T02:00:00Z", minutes: 0, group_label: "SNS" },
         ],
         serverTime: "2026-10-17T03:00:00Z",
       }),
     });
     await expect(fetchPhoneTimeBlocks("user-1", "2026-10-16T15:00:00.000Z", "2026-10-17T15:00:00.000Z")).resolves.toEqual([
-      { startedAt: "2026-10-17T01:00:00Z", endedAt: "2026-10-17T01:25:00Z", minutes: 25, label: "SNS" },
+      { device: "iphone", startedAt: "2026-10-17T01:00:00Z", endedAt: "2026-10-17T01:25:00Z", minutes: 25, label: "SNS" },
+      { device: "ipad", startedAt: "2026-10-17T01:00:00Z", endedAt: "2026-10-17T01:10:00Z", minutes: 10, label: "SNS" },
     ]);
     expect(mocks.readCloudDevicePayload).not.toHaveBeenCalled();
     expect(mocks.invoke).toHaveBeenCalledWith("cloud_sync_http_post", {
@@ -129,6 +131,7 @@ describe("device sync API purge", () => {
           trialActivation: "explicit-v1",
           from: "2026-10-16T15:00:00.000Z",
           to: "2026-10-17T15:00:00.000Z",
+          includesTablet: true,
         },
       }),
     });

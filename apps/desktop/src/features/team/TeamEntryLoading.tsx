@@ -8,10 +8,8 @@ export function TeamEntryLoading() {
     <>
       <header className="pg-head team-entry-loading__heading">
         <h1>{t("team.page.teams")}</h1>
-      </header>
-      <div className="page-toolbar team-entry-loading__toolbar">
         <p role="status">{t("team.state.loadingTeams")}</p>
-      </div>
+      </header>
       <div className="team-entry-loading__body" aria-hidden="true">
         <div className="team-entry-loading__summary">
           <span className="team-entry-loading__bar team-entry-loading__bar--summary" />

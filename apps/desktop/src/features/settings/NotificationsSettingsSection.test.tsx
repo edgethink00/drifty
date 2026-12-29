@@ -65,6 +65,20 @@ describe("NotificationsSettingsSection", () => {
     expect(screen.queryByRole("button", { name: "Turn off" })).toBeNull();
   });
 
+  it("leaves out the daily briefing while no CLI can make it", () => {
+    renderSettings();
+    expect(document.querySelector('[data-setting-id="settings.moments.morningBrief"]')).toBeNull();
+  });
+
+  it("switches the daily briefing on and off from Notifications when it can be made", () => {
+    const onChange = vi.fn();
+    renderSettings({ morningBrief: { enabled: true, onChange } }, "ko");
+    const toggle = screen.getByRole("switch", { name: "아침마다 하루 브리핑 보여주기" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(false);
+  });
+
   it("shows a persistent Beta status label on Automatic close", () => {
     renderSettings();
     const badges = screen.getAllByText("Beta");
@@ -109,7 +123,7 @@ describe("NotificationsSettingsSection", () => {
     expect(props.onMacosNotificationChange).toHaveBeenCalledWith(true);
     expect(requestNotificationPermission).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe("Notifications are turned off for Drifty in macOS.");
+    expect(screen.getByRole("alert").textContent).toBe("Notifications are turned off for drifty in macOS.");
 
     // The fix is one click away instead of a trip to another settings page.
     fireEvent.click(screen.getByRole("button", { name: /Open System Settings/ }));
@@ -127,7 +141,7 @@ describe("NotificationsSettingsSection", () => {
 
     fireEvent.click(screen.getByRole("switch", { name: /Windows/ }));
 
-    expect((await screen.findByRole("alert")).textContent).toBe("Windows에서 Drifty 알림이 꺼져 있습니다.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Windows에서 drifty 알림이 꺼져 있습니다.");
     fireEvent.click(screen.getByRole("button", { name: /Windows 설정 열기/ }));
     expect(openNotificationSettings).toHaveBeenCalledTimes(1);
   });
@@ -162,7 +176,7 @@ describe("NotificationsSettingsSection", () => {
 
     const dayReviewRow = document.querySelector('[data-setting-id="settings.moments.dayReview"]');
     if (!(dayReviewRow instanceof HTMLElement)) throw new Error("day review row missing");
-    expect((await within(dayReviewRow).findByRole("alert")).textContent).toBe("Notifications are off for Drifty, so the review cannot arrive.");
+    expect((await within(dayReviewRow).findByRole("alert")).textContent).toBe("Notifications are off for drifty, so the review cannot arrive.");
     fireEvent.click(within(dayReviewRow).getByRole("button", { name: /Open System Settings/ }));
     expect(openNotificationSettings).toHaveBeenCalledTimes(1);
 
@@ -271,7 +285,7 @@ describe("NotificationsSettingsSection", () => {
     expect(screen.getByRole("tab", { name: "Windows notification" })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "macOS notification" })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Windows notification" }));
-    expect(screen.getByText("Shown by Windows when Drifty sends a background drift notification.")).toBeTruthy();
+    expect(screen.getByText("Shown by Windows when drifty sends a background drift notification.")).toBeTruthy();
   });
 
 });

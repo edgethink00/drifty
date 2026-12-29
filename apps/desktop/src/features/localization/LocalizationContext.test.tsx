@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   DISPLAY_LANGUAGE_STORAGE_KEY,
   LEGACY_KOREAN_LOCALIZATION_PREVIEW_STORAGE_KEY,
@@ -79,7 +79,9 @@ describe("display language preference", () => {
     expect(resolveInitialDisplayLanguage({ language: "ko-KR" })).toBe("es");
     render(<ControllerHarness />);
     expect(await screen.findByText("Configuración")).toBeTruthy();
-    expect(document.documentElement.lang).toBe("es");
+    // The document language is set in an effect that can run one task after
+    // the copy is on screen when this render outlasts the scheduler's slice.
+    await waitFor(() => expect(document.documentElement.lang).toBe("es"));
   });
 
   it("uses preferred language rather than country or a lower-priority Spanish language", () => {
@@ -288,7 +290,7 @@ describe("display language preference", () => {
       </LocalizationTestProvider>,
     );
 
-    expect(screen.queryByRole("switch", { name: "Automatically update Drifty" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Automatically update drifty" })).toBeNull();
     expect(screen.getByRole("button", { name: "Check for updates" })).toBeTruthy();
   });
 

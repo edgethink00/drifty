@@ -7,7 +7,7 @@ import { buildTeamOverviewModel } from "./teamFocusModel";
 import { readTeamMembersLayout, writeTeamMembersLayout, type TeamMembersLayout } from "./teamMembersLayout";
 import type { TeamSharingScope } from "./teamSharingScope";
 import { scopeSharesMemberFocus, scopeSharesTeamFocus } from "./teamSharingScope";
-import type { TeamGroup, TeamMembershipRole, TeamProject } from "./teamTypes";
+import type { TeamGroup, TeamMembershipRole, TeamPeriod, TeamProject } from "./teamTypes";
 import { TeamCard, TeamHeadline, TeamPrivacyNote, describeDelta, describeScope } from "./TeamFocusParts";
 import {
   TeamFocusByDayPanel,
@@ -21,6 +21,8 @@ import { SettingsSelect } from "../settings/SettingsSelect";
 import { TeamMemberSelfShare, TeamMemberSelfShareLine } from "./TeamMemberSelfShare";
 import type { TeamSharingPolicy } from "./teamSharingPolicy";
 import { TEAM_MEMBER_TOOLS, type TeamMemberSelfView } from "./teamPreviewScenarios";
+import { TeamOverviewCharts, useTeamOverviewSplit } from "./TeamOverviewCharts";
+import { filterRows } from "./teamOverviewSplit";
 import { TeamGapDayPanel, TeamGapSharePanel, type TeamProjectGap } from "./TeamNoProjects";
 
 export type TeamOverviewViewProps = {
@@ -49,6 +51,8 @@ export type TeamOverviewViewProps = {
   readonly memberProjectFigure?: boolean;
   /** Set on a live Day view, or null while the selected day is loading. */
   readonly dayRecords?: ReadonlySet<string> | null;
+  /** Set for a team that receives only sent time: who has not sent the period, and how it stands in words, which may already say how many people there are. */
+  readonly sent?: { readonly unsent: ReadonlySet<string>; readonly line: string | null; readonly namesCount: boolean; readonly period: TeamPeriod; readonly onOpenDay: (day: string) => void; readonly onOpenWeek: (day: string) => void };
   /** No one else's cards: a manager with team totals, or a team that shares nothing per person. Teams still show; with none, the section goes. */
   readonly peopleHidden?: boolean;
   /** For a manager, which teams they manage and how far they see. */
@@ -104,7 +108,7 @@ export function TeamOverviewView({
   groups,
   projects: _projects,
   containerPath,
-  window: _timeWindow,
+  window: timeWindow,
   viewerRole,
   pending,
   error,
@@ -114,6 +118,7 @@ export function TeamOverviewView({
   summaryHidden = false,
   projectsShared = true,
   memberProjectFigure: memberProjectFigureProp = true,
+  sent,
   dayRecords,
   peopleHidden = false,
   scopeLine = null,
@@ -131,6 +136,10 @@ export function TeamOverviewView({
   onOpenProjects,
 }: TeamOverviewViewProps): JSX.Element {
   const { effectiveLanguage, t } = useLocalization();
+  const split = useTeamOverviewSplit({ dataset, projects: _projects, window: timeWindow, groupId: containerPath[containerPath.length - 1]?.id ?? null, acrossTeams, comparesPeople: viewerRole !== "member" && !peopleHidden && memberProjectFigureProp });
+  // The cards under the charts count only what the filter keeps.
+  const shownDataset = useMemo(() => (sent && split.filter ? { ...dataset, projectDays: filterRows(split.split, split.filter, dataset.projectDays) } : dataset), [dataset, sent, split]);
+  const cardsModel = useMemo(() => (shownDataset === dataset ? model : buildTeamOverviewModel(shownDataset, context)), [context, dataset, model, shownDataset]);
   const [sort, setSort] = useState<TeamPeopleSort>("name");
   const [query, setQuery] = useState("");
   // Under review (2026-10-25): sorting by time ranks people, so the recommendation leaves search and grid or list.
@@ -164,20 +173,20 @@ export function TeamOverviewView({
   // A search flattens groups into the people who match; a member only ever sees themself.
   const needle = query.trim().toLowerCase();
   const flattened = useMemo(() => (
-    needle && groups.length > 0 ? buildTeamOverviewModel(dataset, { ...context, flattenGroups: true }) : null
-  ), [context, dataset, groups.length, needle]);
-  const sourceCards = flattened?.memberCards ?? model.memberCards;
+    needle && groups.length > 0 ? buildTeamOverviewModel(shownDataset, { ...context, flattenGroups: true }) : null
+  ), [context, groups.length, needle, shownDataset]);
+  const sourceCards = flattened?.memberCards ?? cardsModel.memberCards;
   // An organization admin sits above the teams, so at the top level their own card would stand alone under them.
   const loneSelfAtTop = !needle && !container && groups.length > 0 && viewerRole !== "member"
     && sourceCards.length === 1 && sourceCards[0]!.member.is_self;
   const visibleCards = sourceCards.filter((card) => {
-    if (peopleHidden) return false;
+    if (peopleHidden || (sent && split.hides("person", card.member.member_key))) return false;
     if (loneSelfAtTop) return false;
     if (viewerRole === "member" && !card.member.is_self) return false;
     if (!needle) return true;
     return card.member.display_name.toLowerCase().includes(needle) || card.member.role_label.toLowerCase().includes(needle);
   });
-  const visibleGroups = needle ? [] : model.groupCards;
+  const visibleGroups = needle ? [] : cardsModel.groupCards.filter((card) => !sent || !split.hides("team", card.group.id));
   const rowCount = visibleGroups.length + visibleCards.length;
   const shownLayout: TeamMembersLayout = memberTools === "auto" ? (rowCount > AUTO_LIST_AFTER ? "list" : "grid") : membersLayout;
   // The section is named for what it lists: divisions, teams, people, or several of these.
@@ -209,9 +218,9 @@ export function TeamOverviewView({
   const teamsInView = acrossTeams ? leafTeamsUnder(groups, container?.id ?? null) : 0;
   const subline = [
     teamsInView > 0 ? t("team.overview.sub.teams", { count: teamsInView }) : null,
-    t("team.settings.memberCount", { count: model.memberCount }),
+    sent?.namesCount ? null : t("team.settings.memberCount", { count: model.memberCount }),
     teamFocus && model.avgPerMemberPerDaySeconds > 0 ? t("team.focus.sub.avgPerDay", { duration: duration(model.avgPerMemberPerDaySeconds) }) : null,
-    describeDelta(model.deltaPct, t),
+    sent ? sent.line : describeDelta(model.deltaPct, t),
     focusNote,
   ].filter(Boolean).join(" · ");
   const scopeNote = describeScope(scope, t);
@@ -237,6 +246,7 @@ export function TeamOverviewView({
     showProjectFigure: memberProjectFigure,
     showGroupProjects: projectsShared,
     dayRecords,
+    unsent: sent?.unsent,
     figureLabel,
     groupColumnLabel,
     peopleColumnLabel: t("team.focus.members"),
@@ -257,7 +267,7 @@ export function TeamOverviewView({
 
   // The panels keep their places: the share panel its ring, the day chart's panel its slot. The first empty
   // panel says why; with shared focus the day chart shows focus, as when a team shares no project time.
-  const gapWords = projectGap ? { gap: projectGap, onCreate: onCreateProject, onOpenProjects } : null;
+  const gapWords = projectGap ? { gap: projectGap, confirmsFirst: sent !== undefined, onCreate: onCreateProject, onOpenProjects } : null;
   const gapPanels = gapWords ? (
     <div className="team-focus__panels">
       {teamFocus
@@ -267,7 +277,11 @@ export function TeamOverviewView({
     </div>
   ) : null;
 
-  const panels = gapPanels ?? (!totalsHidden && showByDay ? (
+  // A team that receives only sent time chooses what its charts split and keep, on one line with the total.
+  const chooses = sent !== undefined && !pending && !totalsHidden && projectsShared && projectGap !== "noProjects";
+  const panels = chooses ? (
+    <TeamOverviewCharts state={split} window={timeWindow} period={sent.period} sub={sent.line ?? ""} name={container && !crumbsInTitle ? container.name : null} emptyNote={t("team.confirmed.overview.noTime")} onOpenDay={sent.onOpenDay} onOpenWeek={sent.onOpenWeek} />
+  ) : gapPanels ?? (!totalsHidden && showByDay ? (
     <div className={"team-focus__panels" + (projectsShared ? "" : " team-focus__panels--single")} aria-hidden={pending || undefined}>
       {pending ? (
         <>
@@ -289,7 +303,7 @@ export function TeamOverviewView({
       ) : (
         <>
           <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={projectsShared} />
-          {projectsShared ? <TeamProjectRankPanel shares={model.focusByProject} language={effectiveLanguage} variant={projectPanel} /> : null}
+          {projectsShared ? <TeamProjectRankPanel title={sent ? t("team.focus.col.topProjects") : undefined} shares={model.focusByProject} language={effectiveLanguage} variant={projectPanel} /> : null}
         </>
       )}
     </div>
@@ -373,8 +387,8 @@ export function TeamOverviewView({
   ) : error ? <p className="team-message team-message--error">{error}</p> : null;
 
   return (
-    <section className="team-focus" aria-label={t("team.focus.overviewAria")}>
-      <header className="team-focus__head">
+    <section className={chooses ? "team-focus team-sent" : "team-focus"} aria-label={t("team.focus.overviewAria")}>
+      {chooses && !showCrumbs && !scopeLine ? null : <header className="team-focus__head">
         {showCrumbs ? (
           <nav className="team-crumbs" aria-label={t("team.focus.crumbsAria")}>
             {organizationReachable ? <button type="button" className="team-crumbs__link" onClick={() => onOpenGroup(null)}>{teamName}</button> : (
@@ -399,7 +413,7 @@ export function TeamOverviewView({
           ) : scopeLine ? <p className="team-focus__scope">{scopeLine}</p> : null
         ) : pending ? (
           <div className="team-focus__headline" aria-hidden="true"><span className="team-overview-placeholder team-overview-placeholder--headline" /></div>
-        ) : (
+        ) : chooses ? (scopeLine ? <p className="team-focus__scope">{scopeLine}</p> : null) : (
           <>
             <TeamHeadline text={headline} value={headlineValue} />
             <p className="team-focus__sub">{subline}</p>
@@ -407,7 +421,7 @@ export function TeamOverviewView({
           </>
         )}
         {pending ? <p className="team-focus__sub" role="status">{t("team.dashboard.loadingTime")}</p> : null}
-      </header>
+      </header>}
 
       {panels}
       {pending ? null : people}

@@ -59,6 +59,7 @@ use commands::{
     accessibility_get_status, accessibility_request_access, ai_classification_anthropic_chat,
     app_icon_get, app_icon_preview, app_icon_set,
     chat_cli_cancel, chat_cli_send, chat_cli_status, chat_read_dropped_file, chat_tool_call,
+    agent_threads_recent,
     github_cli_login, github_repository_status, github_star_repository, github_star_status,
     ChatCliRuns, ChatDroppedFiles,
     ai_classification_openai_chat, ai_list_openai_models, cloud_sync_http_post,
@@ -98,7 +99,8 @@ use commands::{
     tracker_delete_classification_rule, tracker_delete_history_range, tracker_delete_project,
     tracker_delete_project_anchor, tracker_get_ai_review_events, tracker_get_app_icons,
     tracker_get_browser_history_environment, tracker_get_classification_metrics,
-    tracker_get_classification_rules, tracker_get_current_snapshot,
+    tracker_get_classification_corrections, tracker_get_classification_rules,
+    tracker_get_current_snapshot,
     tracker_collect_ssh_agent_source, tracker_get_agent_concurrency_peak, tracker_get_dashboard_week_timeline,
     tracker_get_dev_repos, tracker_get_dev_signals,
     tracker_get_hourly_summary, tracker_get_live_tail, tracker_get_pending_sync_deletions,
@@ -610,6 +612,7 @@ fn remember_auth_deep_links<R: Runtime>(
             is_auth_callback_deep_link(url)
                 || is_billing_success_deep_link(url)
                 || is_team_invite_deep_link(url)
+                || is_friend_link_deep_link(url)
         })
         .collect();
 
@@ -659,6 +662,11 @@ fn is_team_invite_deep_link(url: &str) -> bool {
     url == "drifty://team-invite"
         || url.starts_with("drifty://team-invite?")
         || url.starts_with("drifty://team-invite/")
+}
+
+/// A friend link opened from drifty.so/f/<code>; the app checks the code.
+fn is_friend_link_deep_link(url: &str) -> bool {
+    url.starts_with("drifty://friend?") || url.starts_with("drifty://friend/?")
 }
 
 fn should_hide_instead_of_close(label: &str) -> bool {
@@ -1360,6 +1368,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             recent_history::recent_history_selection,
+            recent_history::alert::recent_history_alert,
             recent_history::dismiss_recent_history_selection,
             recent_history::confirm_recent_history_selection,
             recent_history::receive_recent_history_cuts,
@@ -1404,6 +1413,7 @@ pub fn run() {
             chat_cli_cancel,
             chat_tool_call,
             chat_read_dropped_file,
+            agent_threads_recent,
             github_repository_status,
             github_star_status,
             github_star_repository,
@@ -1450,6 +1460,7 @@ pub fn run() {
             tracker_clear_icon_caches,
             tracker_get_unclassified_segments,
             tracker_get_reusable_ai_classifications,
+            tracker_get_classification_corrections,
             tracker_get_classification_rules,
             tracker_save_classification_rule,
             tracker_delete_classification_rule,

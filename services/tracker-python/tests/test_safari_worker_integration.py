@@ -168,13 +168,20 @@ class SafariWorkerIntegrationTests(unittest.TestCase):
         metadata = self.browser.return_value
 
         def delayed_browser(*_):
-            time.sleep(2.6)
+            # Hold the browser read until a fixed 0.3 s of the real deadline is
+            # left. A fixed sleep also counted the fixture's own identity
+            # launch, so a slow start expired the sample before the helper ran.
+            time.sleep(max(0, self.scopes[0].deadline - time.monotonic() - 0.3))
             return metadata
 
         self.browser.side_effect = delayed_browser
         self.configure_helper(delay=60)
+        # This case measures the budget after app identity is known. A slow
+        # fixture launch must not spend it or select the legacy path.
+        native = FrontmostApplication("Safari", "com.apple.Safari", 42)
         started = time.monotonic()
-        result = workspace.current_snapshot(False)
+        with patch.object(workspace, "read_frontmost_application", return_value=native):
+            result = workspace.current_snapshot(False)
         self.assertLess(time.monotonic() - started, workspace.CAPTURE_TIMEOUT_SECONDS + 0.35)
         self.assertEqual(result.app_name, "Safari")
         self.assertIsNone(result.site_url)

@@ -14,6 +14,8 @@ export interface ProjectTrendBarsProps {
   readonly onLeave: () => void;
   /** Makes each column clickable (a team chart of people opens the person). */
   readonly onSelect?: (column: ProjectTrendColumn) => void;
+  /** Columns with time are real buttons, reachable by keyboard. */
+  readonly columnButtons?: boolean;
 }
 
 /**
@@ -21,10 +23,10 @@ export interface ProjectTrendBarsProps {
  * overview, Teams overview), comparable with Weekly Breakdown. Day labels follow
  * the view's axis ticks, so a month keeps an even, readable stride.
  */
-export function ProjectTrendBars({ view, ariaLabel, mutedKey, onHover, onLeave, onSelect }: ProjectTrendBarsProps): JSX.Element {
+export function ProjectTrendBars({ view, ariaLabel, mutedKey, onHover, onLeave, onSelect, columnButtons = false }: ProjectTrendBarsProps): JSX.Element {
   const labelledDays = new Set(view.axisTicks.map((tick) => tick.id.replace(/^ptc-axis-/, "")));
   return (
-    <div className={onSelect ? "ptc-bars ptc-bars--selectable" : "ptc-bars"} role="img" aria-label={ariaLabel}>
+    <div className={onSelect ? "ptc-bars ptc-bars--selectable" : "ptc-bars"} role={columnButtons ? "group" : "img"} aria-label={ariaLabel}>
       <div className="ptc-bars__plot">
         <div className="ptc-bars__grid" aria-hidden="true">
           {view.yAxis.map((tick) => (
@@ -41,14 +43,13 @@ export function ProjectTrendBars({ view, ariaLabel, mutedKey, onHover, onLeave, 
         <div className="ptc-bars__columns" style={{ "--ptc-bar-columns": view.columns.length } as BarsGridStyle}>
           {view.columns.map((column) => {
             const stackHeight = column.segments.reduce((sum, segment) => sum + segment.heightPct, 0);
-            return (
-              <div className="ptc-bars__column" key={column.day} onClick={onSelect ? () => onSelect(column) : undefined}>
+            const body = (
+              <>
                 <div className="ptc-bars__zone">
                   <div
                     className="ptc-bars__stack"
                     style={{ height: `${Math.min(stackHeight, 100)}%` }}
                     onMouseEnter={(event) => onHover(column, event)}
-                    onMouseMove={(event) => onHover(column, event)}
                     onMouseLeave={onLeave}
                   >
                     {column.segments.map((segment) => (
@@ -61,8 +62,11 @@ export function ProjectTrendBars({ view, ariaLabel, mutedKey, onHover, onLeave, 
                   </div>
                 </div>
                 <span className="ptc-bars__day">{labelledDays.has(column.day) ? column.label : ""}</span>
-              </div>
+              </>
             );
+            return columnButtons && onSelect
+              ? <button type="button" className="ptc-bars__column" key={column.day} aria-label={column.label} disabled={column.totalSeconds <= 0} onClick={() => onSelect(column)}>{body}</button>
+              : <div className="ptc-bars__column" key={column.day} onClick={onSelect ? () => onSelect(column) : undefined}>{body}</div>;
           })}
         </div>
       </div>

@@ -29,6 +29,7 @@ const EXCLUDED = [
   "features/onboarding/",
   "styles/companion-pill.css",
   "styles/companion.css",
+  "features/companion/companionMilestoneCard.css",
   "features/pet-mode/petMode.css",
 ];
 

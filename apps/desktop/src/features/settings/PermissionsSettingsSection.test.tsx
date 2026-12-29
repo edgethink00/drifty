@@ -112,6 +112,18 @@ describe("PermissionsSettingsSection", () => {
     expect(screen.queryByText("Accessibility")).toBeNull();
   });
 
+  it("distinguishes selected apps on macOS 27.3 and opens the recovery guide", async () => {
+    rememberMacosMajorVersion(27, 3, true);
+    const onRequestAccessibility = vi.fn().mockResolvedValue(true);
+    render(<PermissionsSettingsSection accessibilityGranted accessibilityRequired
+      onCheckAccessibility={vi.fn().mockResolvedValue(true)} onRequestAccessibility={onRequestAccessibility} />);
+    const row = screen.getByText("System & App Protection Override").closest<HTMLElement>(".settings-permission-row")!;
+    expect(await within(row).findByText("Selected apps only")).toBeTruthy();
+    expect(within(row).queryByText("Enabled")).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: /^Open System Settings$/ }));
+    await waitFor(() => expect(onRequestAccessibility).toHaveBeenCalledOnce());
+  });
+
   it("requests Accessibility and shows no notification status when macOS cannot report one", async () => {
     const onCheckAccessibility = vi.fn().mockResolvedValue(false);
     const onRequestAccessibility = vi.fn().mockResolvedValue(false);
@@ -142,7 +154,7 @@ describe("PermissionsSettingsSection", () => {
     // Its one control is the settings shortcut button, as before.
     expect(notificationRow?.querySelectorAll(".settings-permission-control > *")).toHaveLength(1);
     expect(notificationRow?.querySelector(".settings-btn")?.textContent).toBe("Open System Settings");
-    expect(notificationRow?.textContent).toContain("Change how Drifty notifications appear in System Settings");
+    expect(notificationRow?.textContent).toContain("Change how drifty notifications appear in System Settings");
     expect(isPermissionGranted).not.toHaveBeenCalled();
     expect(requestPermission).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /^Allow notifications$/ })).toBeNull();
@@ -166,7 +178,7 @@ describe("PermissionsSettingsSection", () => {
     const allow = await within(notificationRow).findByRole("button", { name: /^Allow notifications$/ });
     expect(notificationRow.querySelector(".settings-permission-status")).toBeNull();
     expect(notificationRow.querySelectorAll(".settings-permission-control > *")).toHaveLength(1);
-    expect(notificationRow.textContent).toContain("macOS asks once before Drifty can send notifications");
+    expect(notificationRow.textContent).toContain("macOS asks once before drifty can send notifications");
     fireEvent.click(allow);
     await waitFor(() => expect(requestNativeNotificationAuthorization).toHaveBeenCalledTimes(1));
     // Allowed: the status alone, with the settings shortcut as a quiet link in the description.

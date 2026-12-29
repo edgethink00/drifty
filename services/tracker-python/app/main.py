@@ -1896,6 +1896,14 @@ def get_classification_rules(payload: dict):
         return response(True, db.get_classification_rules())
 
 
+def get_classification_corrections(payload: dict):
+    since = payload.get("since")
+    if not isinstance(since, str) or not since:
+        return response(False, error="since is required")
+    with _read_request_database() as db:
+        return response(True, db.get_classification_corrections(since))
+
+
 def save_classification_rule(payload: dict):
     rule_input = payload.get("input", payload)
     if not isinstance(rule_input, dict):
@@ -2322,6 +2330,11 @@ def get_team_projects(payload: dict):
 
 
 def save_team_project_assignments(payload: dict):
+    if "edit" in payload:
+        try:
+            return response(True, database().edit_team_project_assignments(payload["edit"]))
+        except ValueError as exc:
+            return response(False, error=str(exc))
     assignments = payload.get("assignments", [])
     if not isinstance(assignments, list):
         return response(False, error="assignments must be a list")
@@ -2793,6 +2806,7 @@ COMMANDS = {
     "get_unclassified_segments": get_unclassified_segments,
     "get_reusable_ai_classifications": get_reusable_ai_classifications,
     "get_classification_rules": get_classification_rules,
+    "get_classification_corrections": get_classification_corrections,
     "save_classification_rule": save_classification_rule,
     "delete_classification_rule": delete_classification_rule,
     "get_excluded_apps": get_excluded_apps,

@@ -13,13 +13,12 @@ type WeeklyTrendChartProps = {
   readonly projectModeAvailable?: boolean;
   readonly onHideSegmentHover: () => void;
   readonly onModeChange: (mode: WeeklyChartMode) => void;
-  readonly onMoveSegmentHover: (x: number, y: number) => void;
   readonly onShowSegmentHover: (
     segment: WeeklyChartSegment,
     weekdayIndex: number,
     columnSeconds: number,
-    x: number,
-    y: number,
+    /** The day's column: every segment in it shows its card in the same place. */
+    column: Element,
   ) => void;
 };
 
@@ -31,12 +30,11 @@ export function WeeklyTrendChart({
   projectModeAvailable = false,
   onHideSegmentHover,
   onModeChange,
-  onMoveSegmentHover,
   onShowSegmentHover,
 }: WeeklyTrendChartProps) {
   const { effectiveLanguage, t } = useLocalization();
   const keyboardHelpId = useId();
-  type Intent = { segment: WeeklyChartSegment; weekdayIndex: number; total: number; x: number; y: number };
+  type Intent = { segment: WeeklyChartSegment; weekdayIndex: number; total: number; column: Element };
   const pointer = useRef<Intent | null>(null);
   const focused = useRef<Intent | null>(null);
   const nodes = useRef(new Map<string, HTMLDivElement>());
@@ -52,7 +50,7 @@ export function WeeklyTrendChart({
   }, [chart, mode]);
   function presentIntent() {
     const intent = focused.current ?? pointer.current;
-    if (intent) onShowSegmentHover(intent.segment, intent.weekdayIndex, intent.total, intent.x, intent.y);
+    if (intent) onShowSegmentHover(intent.segment, intent.weekdayIndex, intent.total, intent.column);
     else onHideSegmentHover();
   }
   function navigate(event: KeyboardEvent<HTMLDivElement>, id: string) {
@@ -119,18 +117,13 @@ export function WeeklyTrendChart({
                           onKeyDown={(event) => navigate(event, `${index}:${segment.key}`)}
                           onFocus={(event) => {
                             setActiveId(`${index}:${segment.key}`);
-                            const rect = event.currentTarget.getBoundingClientRect();
-                            focused.current = { segment, weekdayIndex: column.weekdayIndex, total: column.totalSeconds, x: rect.right, y: rect.top + rect.height / 2 };
+                            focused.current = { segment, weekdayIndex: column.weekdayIndex, total: column.totalSeconds, column: event.currentTarget.closest(".wt-col") ?? event.currentTarget };
                             presentIntent();
                           }}
                           onBlur={() => { focused.current = null; presentIntent(); }}
                           onMouseEnter={(event) => {
-                            pointer.current = { segment, weekdayIndex: column.weekdayIndex, total: column.totalSeconds, x: event.clientX, y: event.clientY };
+                            pointer.current = { segment, weekdayIndex: column.weekdayIndex, total: column.totalSeconds, column: event.currentTarget.closest(".wt-col") ?? event.currentTarget };
                             presentIntent();
-                          }}
-                          onMouseMove={(event) => {
-                            if (pointer.current) { pointer.current.x = event.clientX; pointer.current.y = event.clientY; }
-                            if (!focused.current) onMoveSegmentHover(event.clientX, event.clientY);
                           }}
                           onMouseLeave={() => { pointer.current = null; presentIntent(); }}
                         />

@@ -6422,7 +6422,7 @@ describe("PetModeWindowApp", () => {
     expect(bridge.rememberNativePetPosition).toHaveBeenCalledTimes(1);
   });
 
-  it("forces the floor drop when a shake is detected", async () => {
+  it("asks for the long shake drop when a shake is detected", async () => {
     vi.useFakeTimers();
     window.localStorage.setItem(PET_MODE_STORAGE_KEY, "1");
     vi.stubGlobal("matchMedia", () => ({ matches: false }));

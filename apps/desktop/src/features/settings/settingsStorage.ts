@@ -19,6 +19,7 @@ export const THEME_STORAGE_KEY = "drifty.theme";
 export const SIDEBAR_COLLAPSED_STORAGE_KEY = "drifty.sidebar.collapsed";
 
 export const DASHBOARD_BREAKDOWN_OPEN_STORAGE_KEY = "drifty.dashboard.breakdownOpen";
+export const DASHBOARD_BREAKDOWN_WIDTH_STORAGE_KEY = "drifty.dashboard.breakdownWidth";
 
 export const DASHBOARD_PERIOD_STORAGE_KEY = "drifty.dashboard.period.v1";
 
@@ -32,11 +33,12 @@ const DEVICE_SYNC_ENABLED_STORAGE_PREFIX = "drifty.deviceSync.enabled.v2";
 export const WEB_ACCOUNT_PREVIEW_STORAGE_KEY = "drifty.dev.webAccountPreview";
 
 export const TEAMS_BETA_STORAGE_KEY = "drifty.dev.teamsBeta";
+export const FRIENDS_BETA_STORAGE_KEY = "drifty.dev.friendsBeta";
 export const PROFILE_BETA_STORAGE_KEY = "drifty.dev.profileBeta";
 export const AGENTS_BETA_STORAGE_KEY = "drifty.dev.agentsBeta";
 export const MEMORY_BETA_STORAGE_KEY = "drifty.dev.memoryBeta";
-export const SIDEBAR_ONLY_LAYOUT_BETA_STORAGE_KEY = "drifty.dev.sidebarOnlyLayoutBeta";
-export const AI_NOTICE_BETA_STORAGE_KEY = "drifty.dev.aiNoticeBeta";
+/** A new key: every install that ran the old beta flag saved it as off, so that value cannot mean a choice. */
+export const MAC_TOP_BAR_STORAGE_KEY = "drifty.macTopBar.v1";
 export const BREAKDOWN_PATTERNS_PREVIEW_STORAGE_KEY = "drifty.dev.breakdownPatternsPreview";
 export const WINDOWS_BLUR_STORAGE_KEY = "drifty.windowsBlur.v1";
 export const LEGACY_WINDOWS_BLUR_PREVIEW_STORAGE_KEY = "drifty.dev.windowsBlurPreview";
@@ -55,6 +57,7 @@ export const FORCE_BROWSER_HISTORY_URL_FALLBACK_STORAGE_KEY = "drifty.dev.forceB
 export const FORCE_CHROMIUM_AX_EXTREME_NUDGE_STORAGE_KEY = "drifty.dev.forceChromiumAxExtremeNudge";
 
 export const DAILY_RECORD_PREVIEW_STORAGE_KEY = "drifty.dev.dailyRecordPreview";
+export const MORNING_BRIEF_BETA_STORAGE_KEY = "drifty.dev.morningBriefBeta";
 export const DEMO_DASHBOARD_REPLAY_PRE_ROLL_SECONDS_STORAGE_KEY = "drifty.dev.dashboardReplay.preRollSeconds";
 
 export const DEMO_DASHBOARD_REPLAY_DURATION_SECONDS_STORAGE_KEY = "drifty.dev.dashboardReplay.durationSeconds";
@@ -632,6 +635,21 @@ export function persistDashboardBreakdownOpen(open: boolean): void {
   window.localStorage.setItem(DASHBOARD_BREAKDOWN_OPEN_STORAGE_KEY, open ? "1" : "0");
 }
 
+/** The Breakdown's width in rem, shared like its open state; null is the default width. */
+export function readDashboardBreakdownWidth(): number | null {
+  try {
+    const saved = Number.parseFloat(window.localStorage.getItem(DASHBOARD_BREAKDOWN_WIDTH_STORAGE_KEY) ?? "");
+    return Number.isFinite(saved) && saved > 0 ? saved : null;
+  } catch { return null; }
+}
+
+export function persistDashboardBreakdownWidth(rem: number | null): void {
+  try {
+    if (rem === null) window.localStorage.removeItem(DASHBOARD_BREAKDOWN_WIDTH_STORAGE_KEY);
+    else window.localStorage.setItem(DASHBOARD_BREAKDOWN_WIDTH_STORAGE_KEY, rem.toFixed(3));
+  } catch { /* The width is a convenience only. */ }
+}
+
 export function resolveInitialDashboardPeriod(): "Today" | "Week" {
   if (typeof window === "undefined") return "Today";
   try {
@@ -719,6 +737,11 @@ export function resolveInitialTeamsBetaEnabled(): boolean {
   return window.localStorage.getItem(TEAMS_BETA_STORAGE_KEY) === "1";
 }
 
+export function resolveInitialFriendsBetaEnabled(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(FRIENDS_BETA_STORAGE_KEY) === "1";
+}
+
 export function resolveInitialProfileBetaEnabled(): boolean {
   if (typeof window === "undefined") return false;
   return window.localStorage.getItem(PROFILE_BETA_STORAGE_KEY) === "1";
@@ -784,15 +807,10 @@ export function resolveInitialMemoryBetaEnabled(): boolean {
   return window.localStorage.getItem(MEMORY_BETA_STORAGE_KEY) === "1";
 }
 
-export function resolveInitialSidebarOnlyLayoutBetaEnabled(): boolean {
+/** The macOS window has no top bar unless the person brought it back in Dev › Flags. */
+export function resolveInitialMacTopBarEnabled(): boolean {
   if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(SIDEBAR_ONLY_LAYOUT_BETA_STORAGE_KEY) === "1";
-}
-
-/** The corner AI notice is a separate Dev-mode opt-in. */
-export function resolveInitialAiNoticeBetaEnabled(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(AI_NOTICE_BETA_STORAGE_KEY) === "1";
+  return window.localStorage.getItem(MAC_TOP_BAR_STORAGE_KEY) === "1";
 }
 
 /** Floating remains a Dev-only preview while the menu-bar Companion ships. */
@@ -911,4 +929,13 @@ export function resolveInitialDailyRecordPreviewEnabled(): boolean {
 
 export function persistDailyRecordPreviewEnabled(enabled: boolean): void {
   writeStoredBoolean(DAILY_RECORD_PREVIEW_STORAGE_KEY, enabled);
+}
+
+/** Dev mode's Daily briefing beta: the morning briefing over the Calendar, off by default. */
+export function resolveInitialMorningBriefBetaEnabled(): boolean {
+  return readStoredBoolean(MORNING_BRIEF_BETA_STORAGE_KEY, false);
+}
+
+export function persistMorningBriefBetaEnabled(enabled: boolean): void {
+  writeStoredBoolean(MORNING_BRIEF_BETA_STORAGE_KEY, enabled);
 }

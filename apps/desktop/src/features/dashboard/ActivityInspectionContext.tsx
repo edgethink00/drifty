@@ -50,7 +50,9 @@ export type ActivityLaneSelection = {
 };
 
 /** The stretch the panel's log describes. */
-export type ActivityLogStretch = { readonly startMs: number; readonly endMs: number; readonly segmentIds: readonly string[] };
+export type ActivityLogStretch = { readonly startMs: number; readonly endMs: number; readonly segmentIds: readonly string[];
+  /** Opened from one computer's own column: only that computer's records, at their full length. */
+  readonly computer?: boolean };
 
 type ActivityInspectionState = ActivityInspectionOptions & {
   readonly panelElement: HTMLElement | null;

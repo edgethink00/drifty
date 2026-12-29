@@ -75,7 +75,7 @@ describe("PrivacySettingsSection", () => {
     // The AI group is one folded card: a title and a one-line subtitle, no badges, no rows yet.
     const aiToggle = screen.getByRole("button", { name: /^AI data sending/ });
     expect(aiToggle.getAttribute("aria-expanded")).toBe("false");
-    expect(aiToggle.textContent).toBe("AI data sendingWhat Drifty can send for AI classification");
+    expect(aiToggle.textContent).toBe("AI data sendingWhat drifty can send for AI classification");
     expect(aiToggle.querySelector(".chip")).toBeNull();
     // Everyday controls stay above the compact sharing footer.
     const order = Array.from(document.querySelectorAll(".settings-section--privacy > *"), (node) => node.getAttribute("data-setting-id") ?? node.querySelector("h3")?.textContent);
@@ -291,6 +291,16 @@ describe("PrivacySettingsSection", () => {
       expect(within(glossary).getByText(/terminal commands/i)).toBeTruthy();
     });
 
+    it("lists what the daily briefing sends only where the briefing can be used", () => {
+      const { rerender } = render(<LocalizationTestProvider language="en"><PrivacySettingsSection /></LocalizationTestProvider>);
+      expect(within(openAiDetails()).queryByText("Daily briefing (beta)")).toBeNull();
+      rerender(<LocalizationTestProvider language="en"><PrivacySettingsSection briefingShown /></LocalizationTestProvider>);
+      const entry = within(screen.getByRole("dialog", { name: "See what is sent in detail" })).getByText("Daily briefing (beta)").nextElementSibling;
+      expect(entry?.textContent).toContain("your own Codex or Claude Code account, or Anthropic through drifty Cloud");
+      expect(entry?.textContent).toContain("conversations from the last three days");
+      expect(entry?.textContent).toContain("With drifty Cloud, conversations are not read");
+    });
+
     it("opens the details in a dialog that closes with Escape and returns focus to its row", async () => {
       render(<PrivacySettingsSection />);
       const open = within(openAiGroup()).getByRole("button", { name: "Open" });
@@ -372,7 +382,7 @@ describe("PrivacySettingsSection", () => {
       window.localStorage.setItem(PRODUCT_ANALYTICS_STORAGE_KEY, "1");
       render(<PrivacySettingsSection />);
       const drifty = within(openSharingDetails());
-      const chat = drifty.getByRole("switch", { name: "Share chats to improve Drifty" });
+      const chat = drifty.getByRole("switch", { name: "Share chats to improve drifty" });
 
       expect(isOn(chat)).toBe(false);
       expect(isOn(drifty.getByRole("switch", { name: "Usage statistics" }))).toBe(true);
@@ -393,7 +403,7 @@ describe("PrivacySettingsSection", () => {
       expect(drifty.getByText(/PostHog receives named product events/i)).toBeTruthy();
       expect(drifty.getByText(/These events never include app names, sites, URLs, titles, segment IDs, or individual local activity times/i)).toBeTruthy();
       // Usage statistics also decides whether minimized activity records are kept (2026-10-26), worded broadly like the policy.
-      expect(drifty.getByText(/Depending on your AI connection, minimized records of your activity, such as apps, sites, titles, times and categories, are also kept to improve Drifty's AI features\. With this off, no new activity records are kept\./i)).toBeTruthy();
+      expect(drifty.getByText(/Depending on your AI connection, minimized records of your activity, such as apps, sites, titles, times and categories, are also kept to improve drifty's AI features\. With this off, no new activity records are kept\./i)).toBeTruthy();
       // Finished Chat turns, which can carry window titles, have their own switch (2026-11-16).
       expect(drifty.queryByText(/PostHog receives[^]*Chat turns/i)).toBeNull();
       expect(drifty.getByText(/each finished Chat turn is kept with your account for about three years: .* can include window titles but never full URLs, and your thumbs up or down\./i)).toBeTruthy();

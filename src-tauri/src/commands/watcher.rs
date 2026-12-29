@@ -65,17 +65,15 @@ const COMPANION_PILL_MILESTONE_HEIGHT: f64 = 54.0;
 /// Space for the measured milestone figure printed beside the headline. The
 /// figure is part of the product treatment rather than a user preference.
 const COMPANION_PILL_MILESTONE_STAT_WIDTH: f64 = 62.0;
-/// A weekly first place gets an illustrated trophy card instead of the
-/// capsule. Must match the `milestoneCard` size in companionPillLayout.ts.
-const COMPANION_PILL_TROPHY_CARD_WIDTH: f64 = 300.0;
-const COMPANION_PILL_TROPHY_CARD_HEIGHT: f64 = 143.0;
+/// Result and session cards (CompanionMilestoneCard.tsx). Must match the sizes
+/// in companionPillLayout.ts. A card with an action, and one with words only.
+const COMPANION_PILL_SMALL_CARD_WIDTH: f64 = 352.0;
+const COMPANION_PILL_BREAK_CARD_HEIGHT: f64 = 130.0;
+const COMPANION_PILL_NOTE_CARD_HEIGHT: f64 = 76.0;
+/// A drift decision: three choices in one row, the last one naming the app.
+const COMPANION_PILL_DRIFT_WIDTH: f64 = 396.0;
 const COMPANION_PILL_MOMENT_WIDTH: f64 = 352.0;
 const COMPANION_PILL_MOMENT_HEIGHT: f64 = 130.0;
-/// A pomodoro break card: the drift card's width with only a title, a line
-/// and one choice, so it is shorter.
-const COMPANION_PILL_BREAK_CARD_HEIGHT: f64 = 100.0;
-/// The next pomodoro round: the break card's frame without its choice.
-const COMPANION_PILL_NOTE_CARD_HEIGHT: f64 = 68.0;
 const COMPANION_PILL_REVIEW_WIDTH: f64 = 331.0;
 const COMPANION_PILL_REVIEW_HEIGHT: f64 = 480.0;
 const COMPANION_PILL_PENDING_REVIEW_HEIGHT: f64 = 300.0;
@@ -133,10 +131,6 @@ pub(super) const COMPANION_PILL_GUTTER_Y: f64 = 64.0;
 /// is anchored in the work area, matching the resident panel.
 const STANDALONE_MILESTONE_WINDOW_WIDTH: f64 =
     COMPANION_PILL_CANVAS_WIDTH + COMPANION_PILL_GUTTER_X * 2.0;
-const STANDALONE_MILESTONE_WINDOW_HEIGHT: f64 =
-    COMPANION_PILL_MILESTONE_HEIGHT + COMPANION_PILL_GUTTER_Y * 2.0;
-const STANDALONE_TROPHY_CARD_WINDOW_HEIGHT: f64 =
-    COMPANION_PILL_TROPHY_CARD_HEIGHT + COMPANION_PILL_GUTTER_Y * 2.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
@@ -1128,7 +1122,7 @@ fn watcher_surface_window_label(use_companion: bool) -> &'static str {
 
 fn validate_companion_pill_state(state: &str) -> Result<(), String> {
     match state {
-        "collapsed" | "peek" | "milestone" | "milestoneCard" | "breakCard" | "noteCard" | "drift" | "nudge"
+        "collapsed" | "peek" | "milestone" | "breakCard" | "noteCard" | "drift" | "nudge"
         | "eod" | "eodPending" | "eodCompact" | "eodMinimal" => Ok(()),
         _ => Err(format!("unknown companion pill state: {state}")),
     }
@@ -1234,13 +1228,16 @@ pub(super) fn companion_pill_capsule_size(state: &str) -> Result<(f64, f64), Str
             COMPANION_PILL_MILESTONE_WIDTH + COMPANION_PILL_MILESTONE_STAT_WIDTH,
             COMPANION_PILL_MILESTONE_HEIGHT,
         ),
-        "milestoneCard" => (
-            COMPANION_PILL_TROPHY_CARD_WIDTH,
-            COMPANION_PILL_TROPHY_CARD_HEIGHT,
+        "breakCard" => (
+            COMPANION_PILL_SMALL_CARD_WIDTH,
+            COMPANION_PILL_BREAK_CARD_HEIGHT,
         ),
-        "breakCard" => (COMPANION_PILL_MOMENT_WIDTH, COMPANION_PILL_BREAK_CARD_HEIGHT),
-        "noteCard" => (COMPANION_PILL_MOMENT_WIDTH, COMPANION_PILL_NOTE_CARD_HEIGHT),
-        "drift" | "nudge" => (COMPANION_PILL_MOMENT_WIDTH, COMPANION_PILL_MOMENT_HEIGHT),
+        "noteCard" => (
+            COMPANION_PILL_SMALL_CARD_WIDTH,
+            COMPANION_PILL_NOTE_CARD_HEIGHT,
+        ),
+        "drift" => (COMPANION_PILL_DRIFT_WIDTH, COMPANION_PILL_MOMENT_HEIGHT),
+        "nudge" => (COMPANION_PILL_MOMENT_WIDTH, COMPANION_PILL_MOMENT_HEIGHT),
         "eod" => (COMPANION_PILL_REVIEW_WIDTH, COMPANION_PILL_REVIEW_HEIGHT),
         "eodPending" => (
             COMPANION_PILL_REVIEW_WIDTH,
@@ -1771,15 +1768,12 @@ fn schedule_companion_pill_default_position(app: AppHandle) {
 }
 
 fn watcher_window_dimensions_for_payload(payload: &Value) -> (f64, f64) {
-    if is_trophy_card_payload(payload) {
+    if is_milestone_payload(payload) {
+        let height = companion_pill_capsule_size(milestone_payload_state(payload))
+            .map_or(COMPANION_PILL_MILESTONE_HEIGHT, |(_, height)| height);
         (
             STANDALONE_MILESTONE_WINDOW_WIDTH,
-            STANDALONE_TROPHY_CARD_WINDOW_HEIGHT,
-        )
-    } else if is_milestone_payload(payload) {
-        (
-            STANDALONE_MILESTONE_WINDOW_WIDTH,
-            STANDALONE_MILESTONE_WINDOW_HEIGHT,
+            height + COMPANION_PILL_GUTTER_Y * 2.0,
         )
     } else if is_extreme_nudge_toast_payload(payload) {
         extreme_nudge_toast_window_dimensions()
@@ -1840,10 +1834,25 @@ fn is_milestone_payload(payload: &Value) -> bool {
     )
 }
 
-/// The weekly first-place celebration, drawn as the taller trophy card.
-fn is_trophy_card_payload(payload: &Value) -> bool {
-    is_milestone_payload(payload)
-        && payload.get("presentation").and_then(Value::as_str) == Some("trophyCard")
+/// Which card or capsule a milestone is drawn as. Mirrors milestoneCardState in
+/// CompanionMilestoneCard.tsx.
+fn milestone_payload_state(payload: &Value) -> &'static str {
+    if payload.get("frame").and_then(Value::as_str) != Some("card") {
+        return "milestone";
+    }
+    let has_choice = payload
+        .get("choices")
+        .and_then(Value::as_array)
+        .is_some_and(|choices| !choices.is_empty());
+    let has_destination = payload
+        .get("destination")
+        .and_then(Value::as_str)
+        .is_some();
+    if has_choice || has_destination {
+        "breakCard"
+    } else {
+        "noteCard"
+    }
 }
 
 fn is_companion_moment_payload(payload: &Value) -> bool {

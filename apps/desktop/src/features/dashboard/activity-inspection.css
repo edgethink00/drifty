@@ -6,10 +6,13 @@
   display: none;
 }
 
+/* The inspector's rows pad 7px for their hover, so the slot reaches out by the
+   same amount and their text shares the Breakdown's edge. */
 .week-v2-side__content > .activity-detail-slot:not([hidden]) {
-  width: 100%;
+  width: calc(100% + 14px);
   min-width: 0;
-  max-width: 100%;
+  max-width: none;
+  margin-inline: -7px;
 }
 
 /* The side column owns scrolling. No floating-card geometry belongs here. */
@@ -428,16 +431,17 @@
    takes the rest: a long value in a row with a short label such as "Project"
    reaches further left, 6px after its label. Each chip sits against its
    chevron, so the chips end on one line and only a long value reaches back
-   toward the label. The drawn chevron ends 5.5px from the row's right edge and
-   a chip ends 4.5px before it, so the trailing track is that inset, the drawn
-   mark and the gap, less the column gap already before it and the trigger's
-   side padding. These values were tuned by the owner on 2026-11-05. */
+   toward the label. The drawn chevron ends 7px from the row's right edge, on
+   the Breakdown's text edge, and a chip ends 4.5px before it, so the trailing
+   track is that inset, the drawn mark and the gap, less the column gap already
+   before it and the trigger's side padding. The owner tuned these values on
+   2026-11-05 and moved the chevron onto the text edge on 2026-12-30. */
 .week-activity-inspector.week-activity-inspector--panel {
   --inspector-attribute-column-gap: 6px;
   /* The chevron icon is 13px wide; its drawn mark is the middle 6.5px. */
   --inspector-attribute-chevron-mark: 6.5px;
   --inspector-attribute-chevron-gap: 4.5px;
-  --inspector-attribute-chevron-inset: 5.5px;
+  --inspector-attribute-chevron-inset: 7px;
 }
 
 .week-activity-inspector--panel .week-activity-inspector__attributes {
@@ -599,6 +603,13 @@
   overflow-wrap: break-word;
 }
 
+/* In the side panel the divider runs between the text edges, as the
+   Breakdown's own do. */
+.week-activity-inspector--panel .activity-detail-log {
+  border-top: 0;
+  background: linear-gradient(var(--week-inspector-divider), var(--week-inspector-divider)) 7px 0 / calc(100% - 14px) 1px no-repeat;
+}
+
 .activity-detail-log__heading {
   margin: 0;
   color: var(--text-muted);
@@ -732,6 +743,8 @@
   padding-top: 0.55rem;
   font-size: var(--text-xs);
 }
+.week-activity-inspector--panel .activity-record-project { margin-inline: 7px; }
+.week-activity-inspector--panel .activity-record-project summary { margin-left: -2px; }
 .activity-record-project summary { cursor: pointer; font-weight: 600; }
 .activity-record-project label {
   display: flex;

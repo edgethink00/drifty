@@ -8,9 +8,8 @@ import { useLocalization, type DisplayLanguage } from "../localization/Localizat
 import { secondsToLabel } from "@drifty/domain";
 import type { AppIconMap, DayRibbonSegment } from "@drifty/domain";
 import { ClassificationSourceBadge } from "../classification/ClassificationSourceBadge";
-import { getViewportSafeHoverPosition, type FixedHoverPosition } from "../../components/hoverCardPosition";
+import { useAnchoredHoverCard, type HoverCardAnchor, type HoverCardPointer } from "../../components/hoverCardAnchor";
 import { createPortal } from "react-dom";
-import { useLayoutEffect, useRef, useState } from "react";
 
 export type TimelineHoverState = {
   segment: DayRibbonSegment;
@@ -36,11 +35,10 @@ export type CompactClassificationHoverState = {
   dotClassName: string;
   color: string;
   appBreakdown: CompactClassificationBreakdownRow[];
-  x: number;
-  y: number;
+  anchor: HoverCardAnchor | HoverCardPointer;
 };
 
-export type CompactClassificationHoverPayload = Omit<CompactClassificationHoverState, "x" | "y">;
+export type CompactClassificationHoverPayload = Omit<CompactClassificationHoverState, "anchor">;
 
 export type CompactClassificationBreakdownRow = {
   appName: string;
@@ -57,25 +55,10 @@ export function CompactClassificationHoverCard({ hover, appIcons, language: lang
   // nothing, showed "38% of tracked time" and "38m" in Korean.
   const { effectiveLanguage } = useLocalization();
   const language = languageOverride ?? effectiveLanguage;
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<FixedHoverPosition>(() => getViewportSafeHoverPosition(hover.x, hover.y, 0, 0));
-
-  useLayoutEffect(() => {
-    function updatePosition() {
-      const bounds = cardRef.current?.getBoundingClientRect();
-      const nextPosition = getViewportSafeHoverPosition(hover.x, hover.y, bounds?.width ?? 0, bounds?.height ?? 0);
-      setPosition((currentPosition) => (
-        currentPosition.left === nextPosition.left && currentPosition.top === nextPosition.top ? currentPosition : nextPosition
-      ));
-    }
-
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    return () => window.removeEventListener("resize", updatePosition);
-  }, [hover.appBreakdown, hover.durationLabel, hover.label, hover.shareLabel, hover.x, hover.y]);
+  const cardRef = useAnchoredHoverCard(hover.anchor);
 
   const card = (
-    <div ref={cardRef} className="flow-hover-card category-hover-card compact-classification-hover-card" style={position}>
+    <div ref={cardRef} className="flow-hover-card category-hover-card compact-classification-hover-card">
       <div className="category-hover-card__head">
         <span className={`category-dot ${hover.dotClassName}`} style={{ background: hover.color }} aria-hidden="true" />
         <strong>{hover.label}</strong>

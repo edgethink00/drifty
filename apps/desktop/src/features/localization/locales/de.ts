@@ -2,15 +2,18 @@ import { CLI_DE } from "../cliTranslations";
 import { SCREEN_CONTEXT_DE } from "../screenContextTranslations";
 import { TEAM_POLICY_DE } from "../teamPolicyTranslations";
 import { TEAM_EMAIL_INVITE_DE } from "../teamEmailInviteTranslations";
+import { TEAM_CONFIRMED_DE } from "../teamConfirmedTranslations";
 import { PET_SKIN_DE } from "../petSkinTranslations";
 import { PET_NAME_DE } from "../petNameTranslations";
 import { FEEDBACK_REQUESTS_DE } from "../feedbackRequestTranslations";
 import { FOCUS_SESSION_DE } from "../focusSessionTranslations";
+import { FRIENDS_DE } from "../friendsTranslations";
 import { ACHIEVEMENTS_DE } from "../achievementTranslations";
 import { PERSONAL_API_DE } from "../personalApiTranslations";
 import { DATE_NAVIGATOR_DE } from "../dateNavigatorTranslations";
 import { AGENTS_VIEW_DE } from "../agentsViewTranslations";
 import { CUSTOM_ENDPOINT_DE } from "../customEndpointTranslations";
+import { MORNING_BRIEF_DE } from "../morningBriefTranslations";
 import type { TranslationKey } from "../translations";
 import { GERMAN_PART_1 } from "./dePart1";
 import { GERMAN_PART_2 } from "./dePart2";
@@ -47,13 +50,16 @@ export const GERMAN_TRANSLATIONS = {
   ...SCREEN_CONTEXT_DE,
   ...TEAM_POLICY_DE,
   ...TEAM_EMAIL_INVITE_DE,
+  ...TEAM_CONFIRMED_DE,
   ...FEEDBACK_REQUESTS_DE,
   ...FOCUS_SESSION_DE,
+  ...FRIENDS_DE,
   ...ACHIEVEMENTS_DE,
   ...PERSONAL_API_DE,
   ...DATE_NAVIGATOR_DE,
   ...AGENTS_VIEW_DE,
   ...CUSTOM_ENDPOINT_DE,
+  ...MORNING_BRIEF_DE,
   ...GERMAN_PART_1,
   ...GERMAN_PART_2,
   ...GERMAN_PART_3,

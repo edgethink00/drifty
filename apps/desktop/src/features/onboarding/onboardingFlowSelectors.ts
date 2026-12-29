@@ -63,6 +63,7 @@ export function canAdvanceOnboarding({
 
 export function blockedHintForStep({
   accessibilityPaneIsDeviceControl = false,
+  accessibilityPaneIsOverride = false,
   accessibilityRecheckPending,
   canAdvance,
   connectionPhase,
@@ -72,8 +73,9 @@ export function blockedHintForStep({
   isManagedProviderSetup,
   step,
 }: {
-  /** macOS 27 names the Accessibility page "Device Control and Data Access". */
+  /** macOS 27.0–27.2 calls the pane "Device Control and Data Access". */
   readonly accessibilityPaneIsDeviceControl?: boolean;
+  readonly accessibilityPaneIsOverride?: boolean;
   readonly accessibilityRecheckPending: boolean;
   readonly canAdvance: boolean;
   readonly connectionPhase: ConnectionPhase;
@@ -102,6 +104,11 @@ export function blockedHintForStep({
       if (connectionPhase === "failed") return t?.("onboarding.block.connectionFailed") ?? "Connection failed. Try again or edit your details.";
       return t?.("onboarding.block.checkingConnection") ?? "Checking your connection.";
     case "permissions":
+      if (accessibilityPaneIsOverride) {
+        if (accessibilityRecheckPending) return t?.("onboarding.block.checkingAccessibility") ?? "Checking Accessibility access.";
+        return t?.("onboarding.block.enableNamedPermission", { permission: t("settings.permissions.protectionOverride") })
+          ?? "Allow drifty in System & App Protection Override to continue.";
+      }
       if (accessibilityPaneIsDeviceControl) {
         if (accessibilityRecheckPending) return t?.("onboarding.block.checkingDeviceControl") ?? "Checking Device Control and Data Access.";
         return t?.("onboarding.block.enableDeviceControl") ?? "Enable Device Control and Data Access to continue.";
@@ -155,7 +162,7 @@ export function titleForStep({
     case "permissions":
       return t?.("onboarding.title.permissions") ?? "Set up permissions";
     case "nudges":
-      return t?.("onboarding.title.nudges") ?? "How should Drifty support your focus?";
+      return t?.("onboarding.title.nudges") ?? "How should drifty support your focus?";
     case "ready":
       return setupChoice === "simple" && accountConnected
         ? t?.("onboarding.title.readyGo") ?? "You're ready to go"

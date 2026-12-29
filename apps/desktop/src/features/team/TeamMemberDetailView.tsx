@@ -22,6 +22,7 @@ import {
   firstName,
   hourAxisLabel,
   isWeekend,
+  teamDayLabel,
   weekdayShortLabel,
   type TeamTrendDay,
 } from "./TeamFocusParts";
@@ -39,6 +40,8 @@ export type TeamMemberDetailViewProps = {
   readonly onNext: () => void;
   /** The workspace's date controls, attached to this page while a member is open. */
   readonly rangeControls?: ReactNode;
+  /** The page title already shows the period and its dates. */
+  readonly rangeInTitle?: boolean;
   readonly contextLabel?: string | null;
   /** The right-hand "what they worked on" card, the same choice as the Overview's. */
   readonly projectPanel?: TeamProjectPanelVariant;
@@ -55,6 +58,8 @@ export type TeamMemberDetailViewProps = {
    * for none) replaces the way back, the steps between people and the name.
    */
   readonly head?: ReactNode;
+  /** What an empty chart says, where "nothing shared" has a plainer reason. */
+  readonly emptyText?: string;
   /** The person's work titles by day, where their team shares work titles. */
   readonly workTitles?: ReactNode;
 };
@@ -122,6 +127,7 @@ export function TeamMemberDetailView({
   onPrevious,
   onNext,
   rangeControls,
+  rangeInTitle = false,
   contextLabel,
   projectPanel = "donut",
   layout = "complete",
@@ -129,6 +135,7 @@ export function TeamMemberDetailView({
   privacyNoteShown = true,
   head,
   workTitles = null,
+  emptyText,
 }: TeamMemberDetailViewProps): JSX.Element {
   const { effectiveLanguage, t } = useLocalization();
   const { member } = model;
@@ -170,7 +177,7 @@ export function TeamMemberDetailView({
   // The head: who, in what role, over which window, and mostly on what. No figure.
   const subline = [
     displayRoleLabel(member.role_label, t),
-    rangeControls ? null : rangeLabel,
+    rangeControls || rangeInTitle ? null : rangeLabel,
     model.mainProject?.projectId ? t("team.focus.sub.mostly", { project: model.mainProject.name ?? "" }) : null,
     sparse ? t("team.focus.trackedDays", { tracked, expected: trackedExpected.length }) : null,
   ].filter(Boolean).join(" · ");
@@ -188,7 +195,7 @@ export function TeamMemberDetailView({
     <TeamCard id="team-member-days-heading" title={dayChartTitle} className="team-card--chart">
       {hasTrend ? (
         <TeamTrendChart days={trendDays} order={trendOrder} language={effectiveLanguage} ariaLabel={t("team.focus.memberDaysAria", { name: member.display_name })} unassignedLabel={t("team.focus.unassigned")} />
-      ) : <div className="team-empty">{t("team.focus.noFocusYet")}</div>}
+      ) : <div className="team-empty">{emptyText ?? t("team.focus.noFocusYet")}</div>}
     </TeamCard>
   );
   const workedOn = <TeamProjectRankPanel id="team-member-rank-heading" title={workedOnTitle} shares={model.projects} language={effectiveLanguage} variant={projectPanel} selectedProjectId={layout === "complete" ? selectedProject?.projectId : undefined} onProjectSelect={layout === "complete" ? selectProject : undefined} projectDetailsId={TEAM_MEMBER_PROJECT_DETAIL_ID} />;
@@ -489,7 +496,7 @@ function MemberTimesheet({ model, title }: { readonly model: TeamMemberDetailMod
   const days = shownDays(model);
   const pastRows = model.dayRows.filter((row) => !row.isFuture);
   const buckets = days.length <= 7
-    ? days.map((row) => ({ key: row.day, label: weekdayShortLabel(row.day, effectiveLanguage) + " " + dayNumberLabel(row.day, effectiveLanguage), rows: [row], isToday: row.isToday }))
+    ? days.map((row) => ({ key: row.day, label: teamDayLabel(row.day, effectiveLanguage), rows: [row], isToday: row.isToday }))
     : Array.from({ length: Math.ceil(pastRows.length / 7) }, (_, index) => {
         const rows = pastRows.slice(index * 7, index * 7 + 7);
         return { key: rows[0]!.day, label: shortDateLabel(rows[0]!.day, effectiveLanguage), rows, isToday: rows.some((row) => row.isToday) };

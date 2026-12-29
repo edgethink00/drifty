@@ -40,6 +40,7 @@ export const trackerInvokeCommands = [
   "tracker_clear_icon_caches",
   "tracker_get_unclassified_segments",
   "tracker_get_reusable_ai_classifications",
+  "tracker_get_classification_corrections",
   "tracker_get_classification_rules",
   "tracker_save_classification_rule",
   "tracker_delete_classification_rule",
@@ -149,6 +150,7 @@ export type TrackerCommandMap = {
     args: { query: { inputFingerprints: string[] } };
     result: Record<string, ActivityClassificationRecord>;
   };
+  tracker_get_classification_corrections: { args: { query: { since: string } }; result: ClassificationCorrectionSummary[] };
   tracker_get_classification_rules: { args: undefined; result: ClassificationRule[] };
   tracker_save_classification_rule: { args: { query: { input: ClassificationRuleInput } }; result: ClassificationRule };
   tracker_delete_classification_rule: { args: { query: { id: string } }; result: { deleted: number } };
@@ -223,8 +225,8 @@ export type TrackerCommandMap = {
     result: TeamProject[];
   };
   tracker_save_team_project_assignments: {
-    args: { query: { assignments: TeamProjectAssignmentRecord[] } };
-    result: ProjectAssignmentsSaveResult;
+    args: { query: { assignments: TeamProjectAssignmentRecord[] } | { edit: TeamProjectAssignmentEdit } };
+    result: TeamProjectAssignmentsSaveResult;
   };
   tracker_get_team_project_assignments: { args: { query: TimelineQuery }; result: TeamProjectAssignmentRecord[] };
   tracker_record_project_pass: { args: { query: { input: ProjectPassRunInput } }; result: ProjectPassRunRecord };
@@ -590,6 +592,15 @@ export interface ActivityClassificationRecord {
   reviewPassId?: number | null;
 }
 
+/** What the person corrected one app or site to, by hand, and on how many records. */
+export interface ClassificationCorrectionSummary {
+  surface: string;
+  category: ActivityCategory;
+  productivity: ProductivityLabel;
+  count: number;
+  lastCorrectedAt: string;
+}
+
 export interface ClassificationMetrics {
   totalSegments: number;
   classifiedSegments: number;
@@ -849,6 +860,22 @@ export interface TeamProjectAssignmentRecord {
   stale?: boolean | null;
 }
 
+export interface TeamProjectAssignmentUndo {
+  assignedAt: string;
+  previous: { segmentId: string; assignment: TeamProjectAssignmentRecord | null }[];
+}
+
+/** A person's own choice of team project for several records at once, all or nothing. */
+export type TeamProjectAssignmentEdit =
+  | { action: "apply"; segmentIds: string[]; teamProjectId: string | null }
+  | { action: "undo"; undo: TeamProjectAssignmentUndo };
+
+export interface TeamProjectAssignmentsSaveResult {
+  saved: number;
+  skippedManual: number;
+  undo?: TeamProjectAssignmentUndo;
+}
+
 export type ProjectPassTrigger = "schedule" | "open" | "eod" | "manual" | "backfill" | "discovery";
 
 export interface ProjectPassRunInput {
@@ -1077,6 +1104,7 @@ export interface TrackerApi {
   clearIconCaches(): Promise<{ reclaimedBytes: number }>;
   getUnclassifiedSegments(query: UnclassifiedSegmentsQuery): Promise<ActivitySegment[]>;
   getReusableAiClassifications(inputFingerprints: string[]): Promise<Record<string, ActivityClassificationRecord>>;
+  getClassificationCorrections(since: string): Promise<ClassificationCorrectionSummary[]>;
   getClassificationRules(): Promise<ClassificationRule[]>;
   saveClassificationRule(input: ClassificationRuleInput): Promise<ClassificationRule>;
   deleteClassificationRule(id: string): Promise<{ deleted: number }>;
@@ -1121,6 +1149,7 @@ export interface TrackerApi {
   getTeamProjects(): Promise<TeamProject[]>;
   upsertTeamProjects(organizationId: string, projects: TeamProjectInput[]): Promise<TeamProject[]>;
   saveTeamProjectAssignments(assignments: TeamProjectAssignmentRecord[]): Promise<ProjectAssignmentsSaveResult>;
+  editTeamProjectAssignments(edit: TeamProjectAssignmentEdit): Promise<TeamProjectAssignmentsSaveResult>;
   getTeamProjectAssignments(query: TimelineQuery): Promise<TeamProjectAssignmentRecord[]>;
   recordProjectPass(input: ProjectPassRunInput): Promise<ProjectPassRunRecord>;
   getProjectPassRuns(query: TimelineQuery): Promise<ProjectPassRun[]>;

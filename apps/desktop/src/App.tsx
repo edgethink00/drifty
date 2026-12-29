@@ -2,6 +2,7 @@ import { isAdditionalDisplayLanguage } from "./features/localization/supplementa
 import { useAppTheme } from "./features/settings/useAppTheme";
 import type { DeleteHistoryRangeResult } from "@drifty/domain";
 import { setShareCardRankAccountScope } from "./features/share/shareCardRankCache";
+import { WeeklyResultShareCard, type WeeklyResult } from "./features/leaderboard/WeeklyResultShareCard";
 import { canOfferPromoCode, canStartCloudTrial } from "./features/billing/billingEligibility";
 import { localizeUpdateMessage } from "./features/localization/settingsMessageTranslations";
 import { SettingsSearchNavigatorBridge, SettingsSearchProvider, SettingsSearchDestination } from "./features/settings/SettingsSearchContext";
@@ -69,9 +70,11 @@ import type { SocialSection } from "./features/social/SocialPage";
 import { useFocusCard } from "./features/share/useFocusCard";
 import { useAccountStatsPublisher } from "./features/account-stats/useAccountStatsPublisher";
 import { useDailyProductivitySeries, type DailyProductivityPoint } from "./features/share/dailyProductivity";
-import { isTeamQaMockEnabled, isTeamReviewLink, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture } from "./features/team/teamPreview";
+import { isTeamQaMockEnabled, isTeamReviewLink, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture, useTeamReviewSwitch } from "./features/team/teamPreview";
 import type { TeamPreviewScenario } from "./features/team/teamPreviewScenarios";
 import { useTeamController } from "./features/team/useTeamController";
+import { useTeamNavigation } from "./features/team/useTeamNavigation";
+import type { DetailSourceRef } from "./features/projects/projectDetailModel";
 import { useTeamPauseLock } from "./features/team/useTeamPauseLock";
 import { useTeamAutoShare } from "./features/team/useTeamAutoShare";
 import { TeamBlockExclusionContext } from "./features/team/teamBlockExclusions";
@@ -79,13 +82,14 @@ import { useTeamExclusionOffered } from "./features/team/useTeamExclusionOffered
 import { useTeamPresenceReport } from "./features/team/useTeamPresenceReport";
 import type { TeamProjectsSubView } from "./features/team/useTeamProjects";
 import { TEAM_INVITE_DEEP_LINK_EVENT, readPendingTeamInviteFromEvent, type PendingTeamInvite } from "./features/team/teamInviteDeepLinks";
+import { FRIEND_LINK_DEEP_LINK_EVENT, readFriendLinkCodeFromEvent } from "./features/friends/friendLinkDeepLinks";
 import { HISTORY_TIMELINE_PAGE_SIZE, mergeHistoryTimelinePages } from "./features/history/historyPagination";
 import type { HistoryRow as HistoryRowModel } from "./features/history/historyGroups";
 import type { HistoryRecordSurface } from "./features/history/HistoryRowMenu";
 import { AiConnectionStatusBar, resolveAiConnectionStatus, type AiConnectionStatus } from "./features/ai-connection/AiConnectionStatusBar";
-import { sidebarAiStatusVisible } from "./features/ai-connection/sidebarAiStatus";
 import { aiConnectionNoticeIssue, aiIssueKindOrNull, readAiNoticePreview } from "./features/ai-connection/aiConnectionNoticeIssue";
 import { AiConnectionNotice } from "./features/ai-connection/AiConnectionNotice";
+import { useCaptureStartupGrace } from "./features/ai-connection/useCaptureStartupGrace";
 import { isUnpausedTrackerStop, resolveRecordingHealth, type RecordingRecoveryAction } from "./features/ai-connection/recordingHealth";
 import { isTrackerStorageFull, isTrackerStorageLow } from "./lib/trackerStorage";
 import { openSystemSettingsPane } from "./lib/api/systemSettingsClient";
@@ -152,7 +156,11 @@ import { trackerClient } from "./lib/api/trackerClient";
 import { isTrackerDatabaseUnavailable, retryTrackerDatabaseRead, subscribeToTrackerDatabaseRead } from "./lib/api/trackerErrors";
 import { accessibilityClient } from "./lib/api/accessibilityClient";
 import type { HostPlatform } from "./lib/api/accessibilityClient";
-import { shouldUsePreviewData } from "./lib/api/previewData";
+import { previewDeviceLabels, shouldUsePreviewData } from "./lib/api/previewData";
+import { readFriendsPreviewScenario } from "./features/friends/friendsPreview";
+import { readFriendsAddFlow } from "./features/friends/friendsAddFlow";
+import { useFriendsBackgroundSync } from "./features/friends/useFriendsBackgroundSync";
+import { FRIENDS_BETA_STORAGE_KEY, resolveInitialFriendsBetaEnabled } from "./features/settings/settingsStorage";
 import { setMainWindowThemeAppearance, setOnboardingWindowPresentation } from "./lib/api/windowChromeClient";
 import {
   capturePostHogEvent,
@@ -401,7 +409,8 @@ import {
 } from "./features/dashboard/activityDeleteStyle";
 import { usePendingActivityDeletion } from "./features/dashboard/pendingActivityDeletion";
 import { DeleteHistoryModal } from "./features/settings/DeleteHistoryModal";
-import { RecentHistoryDeleteDialog } from "./features/settings/RecentHistoryDeleteDialog";
+import { RecentHistoryDeleteDialog, type RecentHistoryDeleteProps } from "./features/settings/RecentHistoryDeleteDialog";
+import { RecentHistoryNativePrompt } from "./features/settings/RecentHistoryNativePrompt";
 import type { RecentHistoryWindow } from "./features/settings/recentHistoryWindow";
 import { PrivacySettingsSection } from "./features/settings/PrivacySettingsSection";
 import { ExportRecordsModal } from "./features/settings/ExportRecordsModal";
@@ -564,8 +573,8 @@ import { FocusSessionRuntime } from "./features/focus-session/FocusSessionRuntim
 import { FocusSessionTitlebarTimer } from "./features/focus-session/FocusSessionViews";
 import { FeedbackRequestsRuntime } from "./features/feedback-requests/FeedbackRequestsRuntime";
 import { useRecordingHoursPause } from "./features/feedback-requests/FeedbackRequestSettingsRows";
-import { AGENTS_BETA_STORAGE_KEY, MEMORY_BETA_STORAGE_KEY, AI_NOTICE_BETA_STORAGE_KEY, resolveInitialAiNoticeBetaEnabled, AI_AVAILABILITY_GATE_DEV_DISABLED_STORAGE_KEY, AI_CLASSIFICATION_VISIBILITY_STORAGE_KEY, CATEGORY_COLOR_OPTIONS, FLOATING_COMPANION_DEV_STORAGE_KEY, DEV_MODE_STORAGE_KEY, WEB_ACCOUNT_PREVIEW_STORAGE_KEY, TEAMS_BETA_STORAGE_KEY, PROFILE_BETA_STORAGE_KEY, FORCE_BROWSER_HISTORY_URL_FALLBACK_STORAGE_KEY, FORCE_CHROMIUM_AX_CAPTURE_STORAGE_KEY, FORCE_CHROMIUM_AX_EXTREME_NUDGE_STORAGE_KEY, FORCE_FRONTMOST_FALLBACK_CAPTURE_STORAGE_KEY, SIDEBAR_COLLAPSED_STORAGE_KEY, START_OF_DAY_STORAGE_KEY, START_OF_WEEK_STORAGE_KEY, applyAppThemeColorOverrides, hourlyStartOfDayValueToMinutes, isHexColor, minutesToHourlyStartOfDayValue, persistBreakdownPatternsPreviewEnabled, persistBuiltInHeuristicsUnavailableSince, persistDashboardPeriod, persistWindowsBlurEnabled, persistDailyRecordPreviewEnabled, persistDemoDashboardReplaySettings, persistDeviceSyncEnabled, resetDemoDashboardReplaySettings, resolveDeviceSyncEnabled, resolveInitialAgentsBetaEnabled, resolveInitialMemoryBetaEnabled, resolveInitialAiAvailabilityGateDevDisabled, resolveInitialAiClassificationVisibility, resolveInitialAppThemeColorOverrides, resolveInitialBreakdownPatternsPreviewEnabled, resolveInitialBuiltInHeuristicsUnavailableSince, resolveInitialCategoryColorOverrides, resolveInitialDashboardPeriod, resolveInitialFloatingCompanionDevEnabled, resolveInitialDailyRecordPreviewEnabled, resolveInitialDemoDashboardReplaySettings, resolveInitialDevModeEnabled, resolveInitialWindowsBlurEnabled, resolveInitialWebAccountPreviewEnabled, resolveInitialTeamsBetaEnabled, resolveInitialProfileBetaEnabled, resolveInitialForceBrowserHistoryUrlFallbackEnabled, resolveInitialForceChromiumAxCaptureEnabled, resolveInitialForceChromiumAxExtremeNudgeEnabled, resolveInitialForceFrontmostFallbackCaptureEnabled, resolveInitialSidebarCollapsed, resolveInitialStartOfDayMinutes, resolveInitialStartOfWeek, retireLegacyDeviceSyncEnabledPreference , LEGACY_DEVICE_SYNC_ENABLED_STORAGE_KEY, persistAppThemeColorOverrides, persistCategoryColorOverrides} from "./features/settings/settingsStorage";
-import { SIDEBAR_ONLY_LAYOUT_BETA_STORAGE_KEY, resolveInitialSidebarOnlyLayoutBetaEnabled } from "./features/settings/settingsStorage";
+import { AGENTS_BETA_STORAGE_KEY, MEMORY_BETA_STORAGE_KEY, AI_AVAILABILITY_GATE_DEV_DISABLED_STORAGE_KEY, AI_CLASSIFICATION_VISIBILITY_STORAGE_KEY, CATEGORY_COLOR_OPTIONS, FLOATING_COMPANION_DEV_STORAGE_KEY, DEV_MODE_STORAGE_KEY, WEB_ACCOUNT_PREVIEW_STORAGE_KEY, TEAMS_BETA_STORAGE_KEY, PROFILE_BETA_STORAGE_KEY, FORCE_BROWSER_HISTORY_URL_FALLBACK_STORAGE_KEY, FORCE_CHROMIUM_AX_CAPTURE_STORAGE_KEY, FORCE_CHROMIUM_AX_EXTREME_NUDGE_STORAGE_KEY, FORCE_FRONTMOST_FALLBACK_CAPTURE_STORAGE_KEY, SIDEBAR_COLLAPSED_STORAGE_KEY, START_OF_DAY_STORAGE_KEY, START_OF_WEEK_STORAGE_KEY, applyAppThemeColorOverrides, hourlyStartOfDayValueToMinutes, isHexColor, minutesToHourlyStartOfDayValue, persistBreakdownPatternsPreviewEnabled, persistBuiltInHeuristicsUnavailableSince, persistDashboardPeriod, persistWindowsBlurEnabled, persistDailyRecordPreviewEnabled, persistMorningBriefBetaEnabled, persistDemoDashboardReplaySettings, persistDeviceSyncEnabled, resetDemoDashboardReplaySettings, resolveDeviceSyncEnabled, resolveInitialAgentsBetaEnabled, resolveInitialMemoryBetaEnabled, resolveInitialAiAvailabilityGateDevDisabled, resolveInitialAiClassificationVisibility, resolveInitialAppThemeColorOverrides, resolveInitialBreakdownPatternsPreviewEnabled, resolveInitialBuiltInHeuristicsUnavailableSince, resolveInitialCategoryColorOverrides, resolveInitialDashboardPeriod, resolveInitialFloatingCompanionDevEnabled, resolveInitialDailyRecordPreviewEnabled, resolveInitialMorningBriefBetaEnabled, resolveInitialDemoDashboardReplaySettings, resolveInitialDevModeEnabled, resolveInitialWindowsBlurEnabled, resolveInitialWebAccountPreviewEnabled, resolveInitialTeamsBetaEnabled, resolveInitialProfileBetaEnabled, resolveInitialForceBrowserHistoryUrlFallbackEnabled, resolveInitialForceChromiumAxCaptureEnabled, resolveInitialForceChromiumAxExtremeNudgeEnabled, resolveInitialForceFrontmostFallbackCaptureEnabled, resolveInitialSidebarCollapsed, resolveInitialStartOfDayMinutes, resolveInitialStartOfWeek, retireLegacyDeviceSyncEnabledPreference , LEGACY_DEVICE_SYNC_ENABLED_STORAGE_KEY, persistAppThemeColorOverrides, persistCategoryColorOverrides} from "./features/settings/settingsStorage";
+import { MAC_TOP_BAR_STORAGE_KEY, resolveInitialMacTopBarEnabled } from "./features/settings/settingsStorage";
 import { CATEGORY_DEFINITIONS_SYNCED_EVENT } from "./features/settings/categoryDefinitionLedger";
 import { ENHANCED_CONTEXT_SOURCE_FAMILY_OPTIONS, persistEnhancedContextSettings, resolveEffectiveEnhancedContextSettings, resolveInitialEnhancedContextSettings } from "./features/settings/settingsStorage";
 import type { AppThemeColorOverrides, CategoryColorOverrides, DemoDashboardReplaySettings, EnhancedContextSettings, EnhancedContextSourceFamily, StartOfWeek } from "./features/settings/settingsStorage";
@@ -597,6 +606,7 @@ import { achievementCardHeroUrl, useImageReady } from "./features/achievements/a
 import { achievementCardAnalytics, reportAchievementCard, type AchievementCardAnalytics } from "./features/achievements/achievementAnalytics";
 import { isAchievementDesignReview } from "./features/achievements/achievementDesignReview";
 import { useAchievements } from "./features/achievements/useAchievements";
+import { useMorningBrief } from "./features/morning-brief/useMorningBrief";
 import type { AchievementId } from "./features/achievements/achievementCatalog";
 import type { InsightsTabRequest } from "./features/insights/TrendsPage";
 import {
@@ -629,6 +639,7 @@ import { buildDashboardProjectBySegmentId } from "./features/dashboard/dashboard
 import type {
   ActivityInspectorAttribute,
   ActivityInspectorProjectOption,
+  ActivityInspectorSaveOptions,
   ActivityInspectorSegmentValues,
 } from "./features/dashboard/WeekActivityInspector";
 import { useStickyDuringLoad } from "./features/dashboard/useStickyDuringLoad";
@@ -687,6 +698,12 @@ const LazySocialPage = lazy(async () => ({
 }));
 const LazyTeamsBetaSurface = lazy(async () => ({
   default: (await import("./features/team/TeamsBetaSurface")).TeamsBetaSurface,
+}));
+const LazyFriendsSurface = lazy(async () => ({
+  default: (await import("./features/friends/FriendsSurface")).FriendsSurface,
+}));
+const LazyFriendIdSettings = lazy(async () => ({
+  default: (await import("./features/settings/FriendIdSettings")).FriendIdSettings,
 }));
 const LazyFeedbackModal = lazy(async () => ({
   default: (await import("./features/feedback/FeedbackModal")).FeedbackModal,
@@ -773,6 +790,8 @@ const LazyChatNavItem = lazy(async () => ({ default: (await import("./features/c
 // Work memory (macOS): the work wiki with a graph of its pages. Browser review uses synthetic data.
 const LazyMemoryPage = lazy(async () => ({ default: (await import("./features/memory/MemoryPage")).MemoryPage }));
 const LazyMemoryNavItem = lazy(async () => ({ default: (await import("./features/memory/MemoryPage")).MemoryNavItem }));
+const LazyMorningBriefEntry = lazy(async () => ({ default: (await import("./features/morning-brief/MorningBriefEntry")).MorningBriefEntry }));
+const LazyMorningBriefDialog = lazy(async () => ({ default: (await import("./features/morning-brief/MorningBriefDialog")).MorningBriefDialog }));
 const LazyMemorySettings = lazy(async () => ({ default: (await import("./features/settings/MemorySettings")).MemorySettings }));
 const DayNoteDevBarPreview = import.meta.env.DEV
   ? lazy(async () => ({ default: (await import("./features/day-note/DayNotePreview")).DayNoteDevBar }))
@@ -839,7 +858,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           // Leaderboard review links (?lbFixture=review) open straight onto the board.
           : import.meta.env.DEV && ["review", "live"].includes(new URLSearchParams(window.location.search).get("lbFixture") ?? "") ? "leaderboard"
             // Team review links (?team=<scenario>) open on Team.
-            : import.meta.env.DEV && isTeamReviewLink(window.location.search) ? "team" : "dashboard",
+            : import.meta.env.DEV && isTeamReviewLink(window.location.search) && new URLSearchParams(window.location.search).get("team") !== "none" ? "team"
+              // Friends review links (?driftyPreview=1&friends=<scenario>) open on Friends.
+              : readFriendsPreviewScenario() ? "friends" : "dashboard",
       dashPeriod: resolveInitialDashboardPeriod(),
     }],
     index: 0,
@@ -1031,21 +1052,29 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [dashboardLayout, setDashboardLayout] = useDashboardLayoutPreference();
   const yourDayRowsEnabled = dashboardLayout === "hoursDown";
   const [teamsBetaEnabled, setTeamsBetaEnabled] = useState(resolveInitialTeamsBetaEnabled);
+  const [friendsBetaEnabled, setFriendsBetaEnabled] = useState(resolveInitialFriendsBetaEnabled);
+  // Browser-preview review data for Friends (?driftyPreview=1&friends=review); null in the app.
+  const [friendsPreviewScenario] = useState(readFriendsPreviewScenario);
+  const [friendsAddFlow] = useState(readFriendsAddFlow);
   // Dev-mode team preview scenario; null shows live team data.
   const [teamPreviewScenario, setTeamPreviewScenario] = useState<TeamPreviewScenario | null>(resolveInitialTeamPreviewScenario);
+  useTeamReviewSwitch(setTeamPreviewScenario);
   const [profileBetaEnabled, setProfileBetaEnabled] = useState(resolveInitialProfileBetaEnabled);
   const [agentsBetaEnabled, setAgentsBetaEnabled] = useState(resolveInitialAgentsBetaEnabled);
   const [memoryBetaEnabled, setMemoryBetaEnabled] = useState(resolveInitialMemoryBetaEnabled);
-  const [sidebarOnlyLayoutBetaEnabled, setSidebarOnlyLayoutBetaEnabled] = useState(resolveInitialSidebarOnlyLayoutBetaEnabled);
-  const [aiNoticeBetaEnabled, setAiNoticeBetaEnabled] = useState(resolveInitialAiNoticeBetaEnabled);
+  const [macTopBarEnabled, setMacTopBarEnabled] = useState(resolveInitialMacTopBarEnabled);
   const [breakdownPatternsPreviewEnabled, setBreakdownPatternsPreviewEnabled] = useState(initialBreakdownPatternsPreviewEnabled);
   const floatingCompanionDevSupported = hostPlatform === "macos";
   const [floatingCompanionDevEnabled, setFloatingCompanionDevEnabled] = useState(
     () => floatingCompanionDevSupported && resolveInitialFloatingCompanionDevEnabled(),
   );
   const [dailyRecordPreviewEnabled, setDailyRecordPreviewEnabled] = useState(resolveInitialDailyRecordPreviewEnabled);
+  const [morningBriefBetaEnabled, setMorningBriefBetaEnabled] = useState(resolveInitialMorningBriefBetaEnabled);
   const [teamSubView, setTeamSubView] = useState<TeamProjectsSubView>("dashboards");
   const [pendingTeamInvite, setPendingTeamInvite] = useState<PendingTeamInvite | null>(null);
+  // A friend link (drifty://friend?code=…) waiting on the Friends page.
+  const [pendingFriendLink, setPendingFriendLink] = useState<string | null>(null);
+  const clearPendingFriendLink = useCallback(() => setPendingFriendLink(null), []);
   useAutomaticUpdateScheduler({
     enabled: isTauriRuntime() && !windowsBetaAutomaticChecksEnabled,
     checkForUpdates: () => handleCheckForUpdates("automatic"),
@@ -1056,6 +1085,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     storageKey: WINDOWS_BETA_NEXT_AUTOMATIC_CHECK_STORAGE_KEY,
   });
   const isDailyRecordPreviewActive = isDevModeActive && dailyRecordPreviewEnabled;
+  // The Daily briefing is a Dev mode beta for its first release (owner, 2026-12-08).
+  const isMorningBriefBetaActive = isDevModeActive && morningBriefBetaEnabled;
   // Chat is a beta for everyone on Mac and Windows (owner decisions 2026-10-26; Windows
   // after its CLI path was verified on a Windows 11 test machine). Dev builds only: ?chatPreview=1 (review
   // link) or VITE_DRIFTY_CHAT_PREVIEW=1 (isolated Tauri QA) open Chat at launch.
@@ -1083,6 +1114,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Teams is a beta anyone can turn on in General settings (owner decision 2026-11-08), no longer behind Dev mode.
   // Teams stays a Dev-mode beta until it launches (owner decision 2026-11-14, reversing the 2026-11-08 move to General settings).
   const canOpenTeamsBeta = (devModeEnabled && teamsBetaEnabled) || isTeamQaMockEnabled();
+  // Friends is a Dev-mode beta until its server section ships.
+  const canOpenFriendsBeta = (devModeEnabled && friendsBetaEnabled) || friendsPreviewScenario !== null;
   const effectiveTeamPreviewScenario = resolveEffectiveTeamPreviewScenario(isDevModeActive, teamPreviewScenario);
   useEffect(() => {
     persistTeamPreviewScenario(teamPreviewScenario);
@@ -1094,8 +1127,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const canOpenAgentsBeta = DEV_SETTINGS_ENABLED && devModeEnabled && agentsBetaEnabled;
   // Work memory (the Memory page, its settings section and memory in Chat) is a Dev-mode beta.
   const canOpenMemoryBeta = DEV_SETTINGS_ENABLED && devModeEnabled && memoryBetaEnabled;
-  const sidebarOnlyLayout = hostPlatform === "macos" && DEV_SETTINGS_ENABLED && devModeEnabled && sidebarOnlyLayoutBetaEnabled;
-  const aiNoticeBetaActive = DEV_SETTINGS_ENABLED && devModeEnabled && aiNoticeBetaEnabled;
+  // macOS has no top bar by default. The way back stays in Dev › Flags for a release and outlives Dev mode.
+  const sidebarOnlyLayout = hostPlatform === "macos" && !macTopBarEnabled;
   const canOpenAgents = canOpenAgentsBeta;
   const sshAgentSourceSync = useSshAgentSourceSyncController({
     enabled: canOpenAgents && isTauriRuntime(),
@@ -1606,6 +1639,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [activeTab, canOpenTeamsBeta]);
 
   useEffect(() => {
+    if (activeTab !== "friends" || canOpenFriendsBeta) return;
+    setNavigationHistory((current) => replaceNavigationHistoryTab(current, "friends", { tabId: "dashboard", dashPeriod: "Today" }));
+  }, [activeTab, canOpenFriendsBeta]);
+
+  useEffect(() => {
     const handleTeamInvite = (event: Event) => {
       const pendingInvite = readPendingTeamInviteFromEvent(event);
       if (!pendingInvite) return;
@@ -1622,6 +1660,17 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     if (!pendingTeamInvite || !canOpenTeamsBeta) return;
     navigateToTab("team");
   }, [canOpenTeamsBeta, navigateToTab, pendingTeamInvite]);
+
+  useEffect(() => {
+    const handleFriendLink = (event: Event) => {
+      const code = readFriendLinkCodeFromEvent(event);
+      if (!code) return;
+      setPendingFriendLink(code);
+      if (canOpenFriendsBeta) navigateToTab("friends");
+    };
+    window.addEventListener(FRIEND_LINK_DEEP_LINK_EVENT, handleFriendLink);
+    return () => window.removeEventListener(FRIEND_LINK_DEEP_LINK_EVENT, handleFriendLink);
+  }, [canOpenFriendsBeta, navigateToTab]);
   const {
     replayState: dashboardDemoReplayState,
     restartReplay: restartDashboardDemoReplay,
@@ -1824,6 +1873,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     openCompanionNotificationSettings();
   }, [openCompanionNotificationSettings]);
 
+  /** The weekly place the Companion last announced, kept so its card can share exactly that. */
+  const announcedWeeklyResultRef = useRef<WeeklyResult | null>(null);
+  const [sharedWeeklyResult, setSharedWeeklyResult] = useState<WeeklyResult | null>(null);
   const openEndOfDayReviewDashboard = useCallback(() => {
     const reviewDay = presentedEndOfDayReviewDayRef.current;
     setEndOfDayReviewEvent(null);
@@ -1854,6 +1906,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       return;
     }
 
+    if (action === "shareWeeklyResult") {
+      // A reload since the card was shown forgets the result; the rank page can still share.
+      navigateToTab("leaderboard");
+      if (announcedWeeklyResultRef.current) setSharedWeeklyResult(announcedWeeklyResultRef.current);
+      return;
+    }
+
     if (action === "openTrends") {
       navigateToTab("trends");
       return;
@@ -1875,6 +1934,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   /** Achievements not shown before; the card opens on the dashboard at most once per day. */
   const [achievementDialog, setAchievementDialog] = useState<{ readonly ids: readonly AchievementId[]; readonly firstLook: boolean; readonly apps: readonly string[] } | null>(null);
   const [achievementSheetShownDay, setAchievementSheetShownDay] = useState<string | null>(null);
+  /** The morning brief ("Daily briefing"), opened by itself once a morning or from the sidebar. */
+  const [morningBriefOpen, setMorningBriefOpen] = useState<"automatic" | "header" | null>(null);
   const [insightsTabRequest, setInsightsTabRequest] = useState<InsightsTabRequest | null>(null);
   /** The Pro sheet opened on its own after a trial ended (reported as trial_end_sheet). */
   const [trialEndSheetAuto, setTrialEndSheetAuto] = useState(false);
@@ -2783,7 +2844,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   });
   // Keep received history filterable before the live device list loads or while sync is off.
   const remoteDeviceLabelById = useMemo(() => {
-    return buildRemoteDeviceLabels(syncDeviceLabelById, deviceSyncStatus.deviceId,
+    return previewDeviceLabels() ?? buildRemoteDeviceLabels(syncDeviceLabelById, deviceSyncStatus.deviceId,
       [segments, historySegments], (number) => localization.t("dashboard.syncedDevice", { number }));
   }, [deviceSyncStatus.deviceId, historySegments, localization, segments, syncDeviceLabelById]);
   useEffect(() => {
@@ -2793,7 +2854,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [deviceSyncActive]);
   // The iPhone's approximate time for the Day flow chart. Device sync (Pro)
   // must be on for this Mac; a single-device filter hides the phone.
-  const phoneTimeBlocks = usePhoneTimeBlocks({
+  const phoneTime = usePhoneTimeBlocks({
     active: deviceSyncActive && activeTab === "dashboard" && dashPeriod === "Today" && deviceTimelineFilter === "all",
     accountId: deviceSyncAccountId,
     day: selectedDay,
@@ -2985,11 +3046,20 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     isSupabaseConfigured,
     user,
     onAuthRequired: requestTeamAuth,
+    namesTeams: canOpenTeamsBeta,
   });
   // Dev-mode preview fixtures; both hooks always run to keep hook order stable.
   const teamPreviewFixture = useTeamPreviewFixture(effectiveTeamPreviewScenario, startOfDayMinutes);
   const teamPreviewController = useTeamPreviewController(teamPreviewFixture);
   const teamController = teamPreviewFixture ? teamPreviewController : realTeamController;
+  const openTeamPage = useCallback(() => {
+    setDayNotePageOpen(false);
+    setDayRecordOpen(false);
+    setChatOpen(false);
+    setMemoryOpen(false);
+    navigateToTab("team");
+  }, [navigateToTab]);
+  const teamNavigation = useTeamNavigation({ controller: teamController, t: localization.t, onOpenTeam: openTeamPage });
   // Managed tracking (owner decision 2026-10-17): during a managed team's hours its members cannot
   // pause. The native side refuses a pause from any menu; the app greys its Pause and explains.
   const teamHoursEnabled = canOpenTeamsBeta && !teamPreviewFixture && isSupabaseConfigured;
@@ -3146,7 +3216,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     includeAiClassifications: showAiClassificationImpact,
     includeBuiltInHeuristics: allowBuiltInHeuristics,
     builtInHeuristicsUnavailableSince,
-    enabled: activeTab === "leaderboard" || (leaderboardSeriesPrewarmReady && !leaderboardSeriesPrewarmed),
+    enabled: activeTab === "leaderboard" || activeTab === "friends" || (leaderboardSeriesPrewarmReady && !leaderboardSeriesPrewarmed),
   });
   useEffect(() => {
     if (profileDailyProductivity !== null) setLeaderboardSeriesPrewarmed(true);
@@ -3631,6 +3701,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const loadMissingSiteIcons = useCallback((segmentsToInspect: readonly ActivitySegment[], options?: { readonly cachedOnly?: boolean }) => {
     loadMissingSiteIconDomains(collectMissingSiteIconRequests(segmentsToInspect, siteIconsRef.current), options);
   }, [loadMissingSiteIconDomains]);
+
+  // My time names apps and sites from weeks no other page has open. Site icons come from the cache only,
+  // so opening a week makes no request a page of the person's own did not already make.
+  const loadSourceIcons = useCallback((sources: readonly DetailSourceRef[]) => {
+    loadMissingAppIcons({ segments: sources, failureMessage: "Unable to load app icons for My time" });
+    const domains = sources.flatMap((source) => (source.domain ? [normalizeSiteIconDomain(source.domain)] : [])).filter((domain): domain is string => domain !== null && !Object.prototype.hasOwnProperty.call(siteIconsRef.current, domain));
+    if (domains.length > 0) loadMissingSiteIconDomains([...new Set(domains)], { cachedOnly: true });
+  }, [loadMissingAppIcons, loadMissingSiteIconDomains]);
 
   // Saved classification rules name domains directly rather than through
   // tracked segments, so their icons need their own resolve pass.
@@ -4317,11 +4395,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [clearDriftAlarmEvent, recordDriftAlarmShown]);
 
   const previewCompanionMilestone = useCallback((previewId: CompanionMilestonePreviewId) => {
-    void showNativeCompanionMilestone(buildCompanionMilestonePreview(previewId, Date.now(), companionTranslate))
+    void showNativeCompanionMilestone(buildCompanionMilestonePreview(previewId, Date.now(), companionLanguage))
       .catch((error: unknown) => {
         console.warn("Failed to preview companion milestone", toErrorMessage(error));
       });
-  }, [companionTranslate]);
+  }, [companionLanguage]);
 
   /* The decision cards could not be reviewed without waiting for real drift, so
      they are fired through the same native path the tracker uses. */
@@ -6084,11 +6162,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     if (effectiveDevModeEnabled) return;
     if (settingsSection === "dev") setSettingsSection("general");
     if (teamsBetaEnabled) setTeamsBetaEnabled(false);
+    if (friendsBetaEnabled) setFriendsBetaEnabled(false);
     if (profileBetaEnabled) setProfileBetaEnabled(false);
     if (agentsBetaEnabled) setAgentsBetaEnabled(false);
     if (memoryBetaEnabled) setMemoryBetaEnabled(false);
-    if (sidebarOnlyLayoutBetaEnabled) setSidebarOnlyLayoutBetaEnabled(false);
-    if (aiNoticeBetaEnabled) setAiNoticeBetaEnabled(false);
     if (breakdownPatternsPreviewEnabled) setBreakdownPatternsPreviewEnabled(false);
     if (floatingCompanionDevEnabled) setFloatingCompanionDevEnabled(false);
     if (devWebAccountPreviewEnabled) setDevWebAccountPreviewEnabled(false);
@@ -6099,7 +6176,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     // The pet is deliberately absent here. It is a production feature now, so
     // turning Dev mode off must leave it exactly as the user set it; only the
     // Pet Mode Lab is gated behind Dev.
-  }, [agentsBetaEnabled, aiNoticeBetaEnabled, breakdownPatternsPreviewEnabled, devModeEnabled, devSettingsReviewSubsection, devWebAccountPreviewEnabled, floatingCompanionDevEnabled, forceBrowserHistoryUrlFallbackEnabled, forceChromiumAxCaptureEnabled, forceChromiumAxExtremeNudgeEnabled, forceFrontmostFallbackCaptureEnabled, memoryBetaEnabled, profileBetaEnabled, settingsSection, sidebarOnlyLayoutBetaEnabled, teamsBetaEnabled]);
+  }, [agentsBetaEnabled, breakdownPatternsPreviewEnabled, devModeEnabled, devSettingsReviewSubsection, devWebAccountPreviewEnabled, floatingCompanionDevEnabled, forceBrowserHistoryUrlFallbackEnabled, forceChromiumAxCaptureEnabled, forceChromiumAxExtremeNudgeEnabled, forceFrontmostFallbackCaptureEnabled, friendsBetaEnabled, memoryBetaEnabled, profileBetaEnabled, settingsSection, teamsBetaEnabled]);
 
   useEffect(() => {
     if (!floatingCompanionDevSupported) {
@@ -6113,6 +6190,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   useEffect(() => {
     persistDailyRecordPreviewEnabled(dailyRecordPreviewEnabled);
   }, [dailyRecordPreviewEnabled]);
+  useEffect(() => {
+    persistMorningBriefBetaEnabled(morningBriefBetaEnabled);
+  }, [morningBriefBetaEnabled]);
   // The Daily record page covers the tab under it; any move to a tab (a link, a shortcut, history) closes it.
   useEffect(() => {
     setDayRecordOpen(false);
@@ -6217,6 +6297,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [devModeEnabled, teamsBetaEnabled]);
 
   useEffect(() => {
+    const effectiveFriendsBetaEnabled = DEV_SETTINGS_ENABLED && devModeEnabled && friendsBetaEnabled;
+    window.localStorage.setItem(FRIENDS_BETA_STORAGE_KEY, effectiveFriendsBetaEnabled ? "1" : "0");
+  }, [devModeEnabled, friendsBetaEnabled]);
+
+  useEffect(() => {
     window.localStorage.setItem(PROFILE_BETA_STORAGE_KEY, canOpenProfileBeta ? "1" : "0");
   }, [canOpenProfileBeta]);
 
@@ -6229,12 +6314,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [canOpenMemoryBeta]);
 
   useEffect(() => {
-    window.localStorage.setItem(SIDEBAR_ONLY_LAYOUT_BETA_STORAGE_KEY, sidebarOnlyLayoutBetaEnabled ? "1" : "0");
-  }, [sidebarOnlyLayoutBetaEnabled]);
-
-  useEffect(() => {
-    window.localStorage.setItem(AI_NOTICE_BETA_STORAGE_KEY, aiNoticeBetaActive ? "1" : "0");
-  }, [aiNoticeBetaActive]);
+    // Only the choice to bring the top bar back is saved, so an untouched install follows the default.
+    if (macTopBarEnabled) window.localStorage.setItem(MAC_TOP_BAR_STORAGE_KEY, "1");
+    else window.localStorage.removeItem(MAC_TOP_BAR_STORAGE_KEY);
+  }, [macTopBarEnabled]);
 
   useEffect(() => {
     persistBreakdownPatternsPreviewEnabled(canUseBreakdownPatternsPreview);
@@ -8452,6 +8535,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     () => ({ includeAiClassifications: showAiClassificationImpact, includeBuiltInHeuristics: allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, categoryProductivity, deletedCategories }),
     [categoryProductivity, deletedCategories, allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, showAiClassificationImpact],
   );
+  const morningBrief = useMorningBrief({ startOfDayMinutes, language: localization.effectiveLanguage, classificationProvider: localAiSetup.provider, allowed: isMorningBriefBetaActive, historyRevision: compactHistoryCacheRevision });
   const achievements = useAchievements({
     enabled: hasLoadedOnce && !shouldBlockLocalTrackerAccess && !preparingFirstDay,
     todayDay,
@@ -8965,10 +9049,22 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     ready: classificationAssessmentReady && companionDailyFocusEvaluable,
     day: todayDay,
     focusSecondsToday: companionTodaySnapshot.focusSecondsToday,
+    startOfDayMinutes,
+    classificationOptions: companionFocusRecordClassificationOptions,
     /* Visibility controls only the resident capsule. A milestone is an alert,
        so a running tracker may announce it through the standalone surface. */
     announcementsEnabled: companionAchievementAnnouncementsEnabled,
+    language: companionLanguage,
     translate: companionTranslate,
+  });
+
+  // Friends beta: keep today's total and streaks current for friends while the
+  // app is open, and raise one in-app dot a day for requests and new emoji.
+  const friendsSync = useFriendsBackgroundSync({
+    enabled: canOpenFriendsBeta && friendsPreviewScenario === null && isSupabaseConfigured && isCloudOnline && isPolicySignedIn && hasRequiredAccountAuth,
+    day: todayDay,
+    focusSecondsToday: classificationAssessmentReady && companionDailyFocusEvaluable ? companionTodaySnapshot.focusSecondsToday : null,
+    displayName: leaderboardProfileDisplayName,
   });
 
   useCompanionFocusRunMilestones({
@@ -8978,12 +9074,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     currentRunSeconds: companionTodaySnapshot.focusStrikeSeconds ?? 0,
     classificationOptions: companionFocusRecordClassificationOptions,
     announcementsEnabled: companionAchievementAnnouncementsEnabled,
+    language: companionLanguage,
     translate: companionTranslate,
   });
 
   const publishWeeklyLeaderboardCheckpoint = useCallback(async (period: "weekly", day: string) => (
     (await publishLeaderboardCheckpoint(period, day)) === "published"
   ), [publishLeaderboardCheckpoint]);
+  // A weekly result belongs to the account it was announced for.
+  useEffect(() => () => {
+    announcedWeeklyResultRef.current = null;
+    setSharedWeeklyResult(null);
+  }, [user?.id]);
   useCompanionLeaderboardMilestones({
     ready: classificationAssessmentReady && isSupabaseConfigured && isPolicySignedIn && !shouldUsePreviewData(),
     recoveryPending: classificationAvailabilityGateEnabled && (
@@ -8997,6 +9099,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
        gate it because a skipped evaluation is consumed, not deferred. */
     announcementsEnabled: celebrationsEnabled,
     publishCheckpoint: publishWeeklyLeaderboardCheckpoint,
+    onAnnounce: (result) => { announcedWeeklyResultRef.current = result; },
+    language: companionLanguage,
     translate: companionTranslate,
   });
 
@@ -9101,7 +9205,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const isTrackerUnavailable = !status || trackerModeLabel === "unavailable";
   const isTrackerDegraded = trackerModeLabel === "degraded";
   const isTrackerDatabaseUnverified = status?.statusIssue === "databaseUnavailable";
-  const isCaptureUnverified = status?.running === true && status.trackingPaused !== true
+  const isCaptureStarting = useCaptureStartupGrace(
+    status?.running === true && status.trackingPaused !== true && status.captureHealth === "starting"
+      && !isPreviewSurface && !shouldBlockLocalTrackerAccess,
+    () => { void refreshLiveTailRef.current(selectedDay); },
+  );
+  const isCaptureUnverified = status?.running === true && status.trackingPaused !== true && !isCaptureStarting
     && status.captureHealth !== undefined && !["recording", "idle", "suppressed"].includes(status.captureHealth);
   const storageStatus = status && { ...status, storageFreeBytes: recordingStorageFreeBytes };
   const isTrackerStorageFullNow = !trackerPausePending && isTrackerStorageFull(storageStatus);
@@ -9120,7 +9229,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const isTrackerStartAttention = status?.trackingPaused !== true
     && (isTrackerDegraded || (isTauriRuntime() && !isDemoMode && isUnpausedTrackerStop(status)));
   const isTrackerIdle = status?.running === true && trackerModeLabel === "idle";
-  const trackerStateLabel = isBootstrappingTracker
+  const trackerStateLabel = isBootstrappingTracker || isCaptureStarting
     ? localization.t("tracker.loading")
     : isTrackerDatabaseUnverified
       ? localization.t("ai.recovery.recording.databaseUnavailable")
@@ -9218,14 +9327,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const sidebarPhoneAppCtaSlot = isSidebarCtaPreviewActive || billingEntitlementLoading || !billingEntitlementKnown
     ? null
     : resolvePhoneAppCtaSlot({ dismissed: phoneAppCtaDismissed, now: new Date(), timeZone: currentTimeZone() });
-  // The corner AI notice beta (macOS, Dev mode): an AI failure the person has
-  // to act on speaks once in the bottom-right notice. The inline status and
-  // sidebar recovery card step aside. The dev
-  // ?aiNoticePreview= sample turns it on for review.
-  const aiNoticeMode = hostPlatform !== "windows" && (aiNoticeBetaActive || aiNoticePreview !== null);
+  // Without the macOS top bar, an AI failure the person has to act on speaks
+  // once, in the bottom-right notice, and the sidebar recovery card steps
+  // aside. The dev ?aiNoticePreview= sample turns it on for review.
+  const aiNoticeMode = sidebarOnlyLayout || (hostPlatform !== "windows" && aiNoticePreview !== null);
   const aiNoticeIssue = !aiNoticeMode || onboardingOpen || isDashboardDemoReplayActive
     ? null
-    : aiNoticePreview ?? aiConnectionNoticeIssue(effectiveAiConnectionStatus);
+    : aiNoticePreview ?? aiConnectionNoticeIssue(effectiveAiConnectionStatus, {
+      // Cloud failures arrive here only once established; a saved key does not make them unconfirmed.
+      disconnectConfirmed: selectedClassificationRoute === "cloud"
+        || localAiConnectionFingerprint === null
+        || localAiConnectionPersistentFailure,
+    });
   const sidebarCtaSlotShown = shouldShowSidebarCtaSlot && !(aiNoticeIssue !== null && sidebarCtaSlot?.kind === "ai");
   const visibleSidebarCtaSlot = isSettingsTab
     ? null
@@ -10147,6 +10260,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const classificationTopApp = useMemo(() => buildAppUsageSummaries(classificationSegments, { limit: 1, groupBy: "activity" })[0] ?? null, [classificationSegments]);
   const classificationTopAppLabel = classificationTopApp?.appName ?? localization.t("common.noActivity");
   const dashboardProductivityTotals = useMemo(() => buildProductivityDurations(effectiveDashboardSegments, dashboardClassificationOptions), [dashboardClassificationOptions, effectiveDashboardSegments]);
+  // What the headline would read for one choice of the device filter.
+  const dashboardDeviceFocusSeconds = useCallback((filter: DeviceTimelineFilter) => {
+    const bounds = { start: Date.parse(effectiveDashboardRange.start), end: logicalDayEndExclusiveMs(effectiveDashboardRange.endDay, startOfDayMinutes) };
+    const segments = aggregateDeviceElapsedTime(filterSegmentsByDevice(unfilteredEffectiveDashboardSegments, filter)
+      .filter((segment) => !isFailedForegroundCaptureSegment(segment) && !hiddenActivityIds.has(segment.id)))
+      .map((segment) => clipDeviceElapsedTimeSegment(segment, bounds));
+    return buildProductivityDurations(segments, dashboardClassificationOptions).find((entry) => entry.productivity === "focus")?.totalSeconds ?? 0;
+  }, [dashboardClassificationOptions, effectiveDashboardRange.endDay, effectiveDashboardRange.start, hiddenActivityIds, startOfDayMinutes, unfilteredEffectiveDashboardSegments]);
   // Same segments and options as the Breakdown productivity ring, so the Breakdown's Longest
   // streak tile and the Dev preview's pattern tiles agree with its Focus and Drift totals.
   const dayPatternMetrics = useMemo(
@@ -10302,7 +10423,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const handleSaveDashboardActivityValues = useCallback(async (
     field: ActivityInspectorAttribute,
     targetValues: readonly ActivityInspectorSegmentValues[],
-    options?: { readonly singleProjectRecord: true },
+    options?: ActivityInspectorSaveOptions,
   ) => {
     if (targetValues.length === 0) throw new Error("No source activity records are available.");
     if (isDashboardDemoReplayActive || (!isPreviewSurface && shouldBlockLocalTrackerAccess)) {
@@ -10387,6 +10508,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         classifiedAt,
         productivity,
         segment,
+        undo: options?.undo,
       }));
       const result = await trackerClient.saveClassifications(classifications);
       clearLocalActivityCaches();
@@ -10581,6 +10703,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     await syncLeaderboardPublication("history_deleted", { bypassSlotGate: true });
     await refreshLeaderboardData();
   }, [clearLocalActivityCaches, forgetAchievementHistory, refreshAfterHistoryDeletion, refreshLeaderboardData, syncLeaderboardPublication]);
+  const recentHistoryDelete: RecentHistoryDeleteProps | null = recentHistorySelection && {
+    window: recentHistorySelection,
+    scope: !canReadTrayHistorySelection || deviceSyncAccountResetPending || !recentHistorySelection.target ? "unavailable"
+      : recentHistorySelection.target === "local" ? (deviceSyncEnabled ? "unavailable" : "local")
+      : recentHistorySyncAccount === recentHistorySelection.target.account ? "synced" : "unavailable",
+    onConfirm: () => whileRecentHistoryBusy(() => confirmRecentHistorySelection(recentHistorySelection)),
+    onRefresh: () => whileRecentHistoryBusy(handleHistoryRangeDeleted),
+    onClose: () => { void dismissRecentHistorySelection(recentHistorySelection.id).catch(() => undefined); },
+  };
 
   useEffect(() => {
     selectedDayRef.current = selectedDay;
@@ -11920,7 +12051,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       selectedDay,
       selectedDayLabel,
       totalSeconds: stickyTotalSeconds,
-      phoneTimeBlocks,
+      phoneTime,
       weekRows,
       weekCalendarEvents,
       weekProjectAssignments: dashboardProjectAssignmentLoad.key === dashboardProjectRangeKey ? dashboardProjectAssignmentLoad.assignments : undefined,
@@ -12084,6 +12215,46 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   };
   // Dev design review only: an arrival scenario starts on the dashboard, where the card greets people.
   const openDashboardForAchievementReview = useCallback(() => navigateToTab("dashboard"), [navigateToTab]);
+  // The morning brief opens by itself once, like Dayflow's daily brief: its introduction, or the
+  // first list when it is on by default, on the dashboard when no other sheet or card is up.
+  const morningBriefCanOpen = (morningBrief.autoOpen === "intro" || (morningBrief.autoOpen === "brief" && morningBrief.firstOpenPending)) && morningBriefOpen === null
+    && activeTab === "dashboard" && hasLoadedOnce && !onboardingOpen && !preparingFirstDay && !isDashboardDemoReplayActive
+    && !authModalOpen && !feedbackModalOpen && !upgradePlanModalOpen && !accountDeletionModalOpen && !aiSetupDialogOpen
+    && !cmdOpen && !deleteHistoryModalOpen && !whatsNewOpen && !trialEndSheetCanOpen && visibleUpdate === null
+    && achievementDialog === null && !achievementSheetCanOpen;
+  useEffect(() => {
+    if (!morningBriefCanOpen) return;
+    setMorningBriefOpen("automatic");
+    morningBrief.markOpened("automatic");
+    // markOpened records the introduction or the list as shown, which clears autoOpen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [morningBriefCanOpen]);
+  // The brief covers the Calendar panel, so leaving Calendar closes it (as Dayflow's does).
+  useEffect(() => {
+    if (activeTab !== "dashboard" && morningBriefOpen !== null) setMorningBriefOpen(null);
+  }, [activeTab, morningBriefOpen]);
+  // Escape or leaving Calendar ends the introduction too, so the briefing it held back can be made.
+  useEffect(() => {
+    if (morningBriefOpen === null) morningBrief.closed();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [morningBriefOpen]);
+  const openMorningBrief = useCallback(() => {
+    setMorningBriefOpen("header");
+    morningBrief.markOpened("header");
+  }, [morningBrief]);
+  const morningBriefDay = morningBrief.brief?.status === "ready" && (morningBrief.state.consent === "on" || morningBrief.defaultOn) ? morningBrief.brief : null;
+  const morningBriefSettingShown = morningBrief.allowed && (morningBrief.available || morningBrief.state.consent === "on");
+  // Turned off in Settings, the Calendar button goes too; Settings turns it back on.
+  const morningBriefEntry = dashPeriod === "Today" && morningBriefSettingShown && morningBrief.state.consent !== "off" ? (
+    <Suspense fallback={null}>
+      <LazyMorningBriefEntry
+        active={morningBriefOpen !== null}
+        unseen={morningBrief.autoOpen === "brief"}
+        brief={morningBriefDay}
+        onOpen={openMorningBrief}
+      />
+    </Suspense>
+  ) : null;
   useEffect(() => {
     if (activeTab === "trends" && insightsTabRequest) setInsightsTabRequest(null);
   }, [activeTab, insightsTabRequest]);
@@ -12193,6 +12364,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     pausePending: trackerPausePending,
     accessibilityRequired,
     captureGap: liveCaptureGapExpired,
+    captureStarting: isCaptureStarting,
     now: recordingCheckedNow,
   });
   // The daily notice waits for other notices, alerts and dialogs, and shows on today's dashboard only.
@@ -12317,6 +12489,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       onSwitchAccount={switchPromoHandoffAccount}
     />
   ) : null;
+  // Without a title band on macOS, the focus timer sits at the foot of the
+  // sidebar: above the account row, and below the sections in Settings. The
+  // update sits beside the traffic lights, and AI failures speak in the
+  // bottom-right notice.
+  const sidebarWindowStatus = sidebarOnlyLayout ? (
+    <div className="sidebar-status">
+      <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
+    </div>
+  ) : null;
   const shellClassName = [
     "app-shell",
     sidebarOnlyLayout ? "app-shell--sidebar-only" : null,
@@ -12418,7 +12599,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       activeSection={activeTab === "settings" ? settingsSection : null}
       availability={{ dev: DEV_SETTINGS_ENABLED && devModeEnabled, intelligence: projectClassificationFeatureEnabled, windows: hostPlatform === "windows", macos: hostPlatform === "macos",
         backgroundUpdates: hostPlatform === "macos", signedIn: hasRequiredAccountAuth, deviceSync: deviceSyncFeatureVisible, authenticated: Boolean(user), accessibility: accessibilityRequired,
-        promoCode: canOfferPromoCode(effectiveBillingEntitlement), friendInvite: Boolean(friendInvite), phoneApp: isPhoneAppSettingsShown(new Date(), currentTimeZone()), screenRecording: screenRecordingAvailable, workMemory: memoryClient !== null }}
+        promoCode: canOfferPromoCode(effectiveBillingEntitlement), friendInvite: Boolean(friendInvite), phoneApp: isPhoneAppSettingsShown(new Date(), currentTimeZone()), screenRecording: screenRecordingAvailable, workMemory: memoryClient !== null, morningBrief: morningBriefSettingShown }}
       onNavigate={(entry) => {
         setSettingsSection(entry.section);
         if (entry.devSubsection) handleDevSettingsSubsectionChange(entry.devSubsection);
@@ -12509,6 +12690,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             </div>
           ) : null}
         <div className="window-drag-region" data-tauri-drag-region />
+        {sidebarOnlyLayout ? <div className="window-drag-region window-drag-region--sidebar" data-tauri-drag-region /> : null}
         {!sidebarOnlyLayout ? (
           <div className="window-chrome-actions">
             <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
@@ -12607,6 +12789,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           onSectionChange={setSettingsSection}
           onSendFeedback={() => setFeedbackEntryPoint("settings_sidebar")}
           onOpenGitHub={githubStar.settingsLinkShown ? githubStar.openRepository : undefined}
+          status={sidebarWindowStatus}
         />
       ) : (
         <aside id="app-sidebar" ref={railSidebarRef} className={isSidebarVisuallyCollapsed ? "sidebar sidebar--collapsed" : "sidebar"}>
@@ -12614,8 +12797,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             className="brand"
             role="button"
             tabIndex={0}
-            aria-label="Drifty"
-            title="Drifty"
+            aria-label="drifty"
+            title="drifty"
             data-capture-motion-key={brandCaptureMotionKey}
             data-capture-motion={brandCaptureMotionKey > 0 ? "capture-flip" : undefined}
             onClick={triggerBrandCaptureMotion}
@@ -12633,8 +12816,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           <SidebarNavigation
             activeTab={dayNotePageOpen || dayRecordVisible || chatVisible || memoryVisible ? "settings" : activeTab}
             canOpenAgentsBeta={canOpenAgentsBeta}
+            canOpenFriendsBeta={canOpenFriendsBeta}
+            friendsAttention={friendsSync.attention && activeTab !== "friends"}
             canOpenProfileBeta={canOpenProfileBeta}
             canOpenTeamsBeta={canOpenTeamsBeta}
+            team={canOpenTeamsBeta ? teamNavigation.navigation : undefined}
             isCollapsed={isSidebarVisuallyCollapsed}
             projectClassificationFeatureEnabled={projectClassificationFeatureEnabled}
             socialSection={socialSection}
@@ -12717,23 +12903,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               }}
             />
           ) : null}
-          {/* Without a title band on macOS, window-level status (focus timer,
-              AI connection) sits just above the account row; the update sits
-              beside the traffic lights. The AI connection appears only when it
-              needs the person, or not at all with the corner AI notice beta;
-              the theme is chosen in Settings. */}
-          {sidebarOnlyLayout ? (
-            <div className="sidebar-status">
-              <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
-              {!aiNoticeMode && sidebarAiStatusVisible(chromeAiStatus, { railCollapsed: isSidebarVisuallyCollapsed, cardKind: visibleSidebarCtaSlot?.kind ?? null }) ? (
-                <div className="sidebar-status__row">
-                  <AiConnectionStatusBar status={chromeAiStatus} onOpenSettings={openChromeAiStatus} ariaLabel={chromeAiStatusAria}
-                    recordingHealth={chromeRecordingHealth} onCheckRecordingStatus={handleCheckRecordingStatus}
-                    onRecordingAction={handleRecordingRecovery} navigationKey={`${activeTab}:${settingsSection}`} />
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+          {sidebarWindowStatus}
           <AccountMenu
             isOpen={accountMenuOpen}
             isSidebarCollapsed={isSidebarVisuallyCollapsed}
@@ -12905,11 +13075,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             individualPricingQuote={individualPricingQuote}
             dashboardAiRecoveryState={upgradePlanModalOpen ? null : dashboardAiRecoveryState}
             dashboardDateNavigator={dashboardDateNavigator}
+            dashboardBriefButton={morningBriefEntry}
             dashboardReplay={dashboardReplay}
             dashboardActivityActionsEnabled={dashboardActivityActionsEnabled}
             dashPeriod={dashPeriod}
             deviceLabelById={remoteDeviceLabelById}
             deviceTimelineFilter={deviceTimelineFilter}
+            deviceFocusSeconds={dashboardDeviceFocusSeconds}
             onDeviceTimelineFilterChange={setDeviceTimelineFilter}
             focusDriftSection={focusDriftSection}
             yourDayRows={yourDayRowsEnabled}
@@ -13264,6 +13436,28 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             onAuthRequired={requestTeamAuth}
             onPendingInviteClear={() => setPendingTeamInvite(null)}
             focusClassification={teamFocusClassification}
+            navigation={{ initialView: teamNavigation.navigation.view, request: teamNavigation.request, onRequestHandled: teamNavigation.onRequestHandled, onViewShown: teamNavigation.onViewShown }}
+            appIcons={appIcons}
+            onOpenDay={(day) => { selectDay(day); navigateToTab("dashboard", "Today"); }}
+            onShowSources={loadSourceIcons}
+          />
+        ) : null}
+
+        {activeTab === "friends" && canOpenFriendsBeta ? (
+          <LazyFriendsSurface
+            isEnabled={canOpenFriendsBeta && isSupabaseConfigured && isCloudOnline}
+            isSignedIn={isPolicySignedIn && hasRequiredAccountAuth}
+            previewScenario={friendsPreviewScenario}
+            windowEndDay={leaderboardWindowEndDay}
+            dailyProductivity={profileDailyProductivity}
+            displayName={leaderboardProfileDisplayName}
+            avatarUrl={profile?.avatar_url || null}
+            friendInvite={friendInvite}
+            friendInviteAccountKey={friendInviteLoader ? friendInviteAccountKey(user?.email, user?.id) : null}
+            pendingFriendLink={pendingFriendLink}
+            onPendingFriendLinkHandled={clearPendingFriendLink}
+            onSeen={friendsSync.markSeen}
+            onSignIn={openDefaultAuthModal}
           />
         ) : null}
 
@@ -13295,6 +13489,16 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     loadFriendInvite={fetchFriendInvite}
                     authUserId={user?.id ?? null}
                     userEmail={user?.email ?? null}
+                    friendsSettings={canOpenFriendsBeta ? (
+                      <Suspense fallback={null}>
+                        <LazyFriendIdSettings
+                          isEnabled={canOpenFriendsBeta && isSupabaseConfigured && isCloudOnline}
+                          isSignedIn={isPolicySignedIn && hasRequiredAccountAuth}
+                          previewScenario={friendsPreviewScenario}
+                          addFlow={friendsAddFlow}
+                        />
+                      </Suspense>
+                    ) : null}
                     onDeleteAccount={() => setAccountDeletionModalOpen(true)}
                     onManageCloudBilling={handleManageCloudBilling}
                     onOpenAiSetup={openAiSetupSettings}
@@ -13498,6 +13702,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     onDayReviewEnabledChange={setDayReviewEnabled}
                     onDayReviewTimeChange={handleDayReviewTimeChange}
                     onQuietHoursChange={setQuietHours}
+                    morningBrief={morningBriefSettingShown ? { enabled: morningBrief.switchedOn, onChange: morningBrief.setEnabled } : null}
                   />
                 )}
                 {settingsSection === "privacy" && (
@@ -13505,6 +13710,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     screenContextClient={screenContextClient}
                     deviceSyncEnabled={deviceSyncActive}
                     deviceLabelById={remoteDeviceLabelById}
+                    briefingShown={morningBrief.allowed}
                     onHistoryDeleted={handleHistoryRangeDeleted}
                     onImportedRecordsChanged={() => {
                       clearLocalActivityCaches();
@@ -13643,20 +13849,22 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     petModeFloorHomePt={petModeFloorHomePt}
                     onPetModeFloorHomePtChange={handlePetModeFloorHomePtChange}
                     teamsBetaEnabled={teamsBetaEnabled}
+                    friendsBetaEnabled={friendsBetaEnabled}
+                    onFriendsBetaChange={setFriendsBetaEnabled}
                     profileBetaEnabled={profileBetaEnabled}
                     agentsBetaEnabled={agentsBetaEnabled}
                     memoryBetaEnabled={memoryHostSupported || memoryPreviewActive ? memoryBetaEnabled : undefined}
                     onMemoryBetaChange={memoryHostSupported || memoryPreviewActive ? setMemoryBetaEnabled : undefined}
-                    sidebarOnlyLayoutBetaEnabled={hostPlatform === "macos" ? sidebarOnlyLayoutBetaEnabled : undefined}
-                    onSidebarOnlyLayoutBetaChange={hostPlatform === "macos" ? setSidebarOnlyLayoutBetaEnabled : undefined}
-                    aiNoticeBetaEnabled={hostPlatform !== "windows" ? aiNoticeBetaEnabled : undefined}
-                    onAiNoticeBetaChange={hostPlatform !== "windows" ? setAiNoticeBetaEnabled : undefined}
+                    macTopBarEnabled={hostPlatform === "macos" ? macTopBarEnabled : undefined}
+                    onMacTopBarChange={hostPlatform === "macos" ? setMacTopBarEnabled : undefined}
                     breakdownPatternsPreviewEnabled={breakdownPatternsPreviewEnabled}
                     onTeamsBetaChange={setTeamsBetaEnabled}
                     onProfileBetaChange={setProfileBetaEnabled}
                     onAgentsBetaChange={setAgentsBetaEnabled}
                     dailyRecordPreviewEnabled={dailyRecordPreviewEnabled}
                     onDailyRecordPreviewChange={setDailyRecordPreviewEnabled}
+                    morningBriefBetaEnabled={morningBriefBetaEnabled}
+                    onMorningBriefBetaChange={setMorningBriefBetaEnabled}
                     onBreakdownPatternsPreviewChange={setBreakdownPatternsPreviewEnabled}
                     onPreviewDashboardAiUnavailableCase={previewDashboardAiUnavailableCase}
                     onReplayDashboardDemo={handleStartDashboardDemoReplay}
@@ -13837,6 +14045,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           onClose={() => setWhatsNewOpen(false)}
         />
       ) : null}</ModalPresence>
+      <ModalPresence>{sharedWeeklyResult ? (
+        <WeeklyResultShareCard result={sharedWeeklyResult} theme={theme} onClose={() => setSharedWeeklyResult(null)} />
+      ) : null}</ModalPresence>
       <ModalPresence>{achievementDialog ? (
         <AchievementUnlockDialog
           items={achievements.snapshot.items.filter((item) => item.earned && achievementDialog.ids.includes(item.definition.id))}
@@ -13849,6 +14060,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           onClose={closeAchievementDialog}
           onView={viewAchievementsFromDialog}
         />
+      ) : null}</ModalPresence>
+      <ModalPresence>{morningBriefOpen ? (
+        <Suspense fallback={null}>
+          <LazyMorningBriefDialog controller={morningBrief} appIcons={appIcons} onClose={() => setMorningBriefOpen(null)} />
+        </Suspense>
       ) : null}</ModalPresence>
       {LazyAchievementReviewBridge && isAchievementDesignReview() ? (
         <Suspense fallback={null}>
@@ -13892,18 +14108,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         />
       ) : null}</ModalPresence>
 
-      <ModalPresence>{recentHistorySelection ? (
-        <RecentHistoryDeleteDialog
-          key={recentHistorySelection.id}
-          window={recentHistorySelection}
-          scope={!canReadTrayHistorySelection || deviceSyncAccountResetPending || !recentHistorySelection.target ? "unavailable"
-            : recentHistorySelection.target === "local" ? (deviceSyncEnabled ? "unavailable" : "local")
-            : recentHistorySyncAccount === recentHistorySelection.target.account ? "synced" : "unavailable"}
-          onConfirm={() => whileRecentHistoryBusy(() => confirmRecentHistorySelection(recentHistorySelection))}
-          onRefresh={() => whileRecentHistoryBusy(handleHistoryRangeDeleted)}
-          onClose={() => { void dismissRecentHistorySelection(recentHistorySelection.id).catch(() => undefined); }}
-        />
-      ) : null}</ModalPresence>
+      {hostPlatform === "macos"
+        ? recentHistorySelection && recentHistoryDelete && <RecentHistoryNativePrompt key={recentHistorySelection.id} id={recentHistorySelection.id} {...recentHistoryDelete} />
+        : <ModalPresence>{recentHistoryDelete ? <RecentHistoryDeleteDialog key={recentHistorySelection?.id} {...recentHistoryDelete} /> : null}</ModalPresence>}
 
       <ModalPresence>{deviceSyncPurgeConfirmOpen ? (
         <DeviceSyncPurgeConfirmation

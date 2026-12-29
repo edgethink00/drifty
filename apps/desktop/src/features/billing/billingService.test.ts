@@ -80,8 +80,19 @@ describe("billingService", () => {
         trialActivation: "explicit-v1",
         deviceRegion: "IN",
         deviceTimeZone: "Asia/Kolkata",
+        supportedCurrencies: ["USD", "KRW"],
       },
     });
+  });
+
+  it("asks checkout to charge the won price it showed", async () => {
+    const quote = {
+      assignmentId: null, pricingRevision: "pro-regional-pilot-2026-09", market: null, variant: "standard",
+      currency: "KRW", monthlyAmountMinor: 8_900, yearlyAmountMinor: 72_000,
+    } as const;
+    const invoke = vi.fn().mockResolvedValue({ data: { url: "https://checkout.example.test" }, error: null });
+    await createIndividualCheckout("yearly", quote, { functions: { invoke } });
+    expect(invoke.mock.calls[0][1].body).toMatchObject({ billingInterval: "yearly", currency: "KRW" });
   });
 
   it("pins checkout to the assignment that supplied the visible price", async () => {

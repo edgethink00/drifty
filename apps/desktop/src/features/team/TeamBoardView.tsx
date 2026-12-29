@@ -58,7 +58,7 @@ import {
 } from "./teamBoardModel";
 import type { TeamFocusDataset, TeamOverviewModel, TeamWindow } from "./teamFocusModel";
 import { useTeamBoardsStore, type TeamBoardsRemote, type TeamSharedBoard } from "./useTeamBoardsStore";
-import { TEAM_UNASSIGNED_COLOR, TeamAvatar, TeamCard, TeamGroupMark, TeamTrendChart, dayNumberLabel, describeDelta, weekdayShortLabel } from "./TeamFocusParts";
+import { TEAM_UNASSIGNED_COLOR, TeamAvatar, TeamCard, TeamGroupMark, TeamTrendChart, describeDelta, teamDayLabel } from "./TeamFocusParts";
 import { LockIcon } from "./TeamSharingPolicyEditor";
 import { TeamSubnavStrip } from "./TeamSubnav";
 import { TEAM_BOARD_EDIT, TEAM_BOARD_FORK, TEAM_BOARD_GRID, TEAM_BOARD_NEW, TEAM_BOARD_RESIZE } from "./teamPreviewScenarios";
@@ -128,6 +128,8 @@ const TEMPLATE_KEYS: Readonly<Record<TeamBoardTemplateId, { readonly title: Tran
 const CHEVRON = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" /></svg>;
 
 export type TeamBoardViewProps = {
+  /** Set for a team that receives only sent time: the time before to compare with, or null while not everyone has sent both. */
+  readonly sentBefore?: number | null;
   /** A leader's boards are kept per organization and show whichever scope is open. */
   readonly organizationId: string;
   readonly model: TeamOverviewModel;
@@ -164,7 +166,7 @@ export type TeamBoardViewProps = {
  * first change to the standard board opens as the leader's own board with
  * Undo, and New board starts blank, from a template or as a copy.
  */
-export function TeamBoardView({ organizationId, model, dataset, groupId, window, access, projects, path, onOpenMember, onOpenGroup, remote = null, ownerNames, previewSharedFrom = null }: TeamBoardViewProps): JSX.Element {
+export function TeamBoardView({ organizationId, model, dataset, groupId, window, access, projects, path, onOpenMember, onOpenGroup, remote = null, ownerNames, previewSharedFrom = null, sentBefore }: TeamBoardViewProps): JSX.Element {
   const { effectiveLanguage: language, t } = useLocalization();
   // How the board divides the screen is under review (2026-10-20); each grid keeps its own boards.
   const grid = TEAM_BOARD_GRIDS[TEAM_BOARD_GRID.read()];
@@ -451,7 +453,8 @@ export function TeamBoardView({ organizationId, model, dataset, groupId, window,
           body: (
             <BoardNumbers
               model={model}
-              previousProjectSeconds={teamBoardPreviousProjectSeconds(dataset, groupId, window)}
+              previousProjectSeconds={sentBefore === undefined ? teamBoardPreviousProjectSeconds(dataset, groupId, window) : sentBefore ?? 0}
+              sentOnly={sentBefore !== undefined}
               duration={duration}
               square={boardSpan(item.size).w < grid.columns}
               metrics={teamBoardTileMetrics(item, model.teamFocusVisible)}
@@ -1629,9 +1632,10 @@ function boardTiles(model: TeamOverviewModel, previousProjectSeconds: number, du
 }
 
 /** The app's metric tiles: each a label, a figure and one line under it, so every tile is the same height. */
-function BoardNumbers({ model, previousProjectSeconds, duration, square, metrics, onPick }: {
+function BoardNumbers({ model, previousProjectSeconds, sentOnly, duration, square, metrics, onPick }: {
   readonly model: TeamOverviewModel;
   readonly previousProjectSeconds: number;
+  readonly sentOnly: boolean;
   readonly duration: Duration;
   readonly square: boolean;
   /** The tiles in order. */
@@ -1641,12 +1645,13 @@ function BoardNumbers({ model, previousProjectSeconds, duration, square, metrics
 }): JSX.Element {
   const { t } = useLocalization();
   const tile = boardTiles(model, previousProjectSeconds, duration, t);
+  const labelOf = (metric: TeamBoardMetricId) => t(sentOnly && metric === "people" ? "team.confirmed.board.people" : METRIC_KEYS[metric]);
   const choices = TEAM_BOARD_METRICS.filter((metric) => model.teamFocusVisible || !teamBoardMetricNeedsFocus(metric));
   return (
     <div className={"team-board__numbers" + (square ? " is-square" : "")}>
       {metrics.map((metric, index) => {
         const content = tile(metric);
-        const label = t(METRIC_KEYS[metric]);
+        const label = labelOf(metric);
         return (
           <MetricTile
             key={metric}
@@ -1661,7 +1666,7 @@ function BoardNumbers({ model, previousProjectSeconds, duration, square, metrics
                 trigger={CHEVRON}
                 entries={[
                   { kind: "label", text: t("team.board.numbers.pickTitle") },
-                  ...choices.map((choice) => ({ kind: "radio" as const, key: choice, label: t(METRIC_KEYS[choice]), checked: choice === metric, onSelect: () => onPick(index, choice) })),
+                  ...choices.map((choice) => ({ kind: "radio" as const, key: choice, label: labelOf(choice), checked: choice === metric, onSelect: () => onPick(index, choice) })),
                 ]}
               />
             ) : undefined}
@@ -1757,7 +1762,7 @@ function BoardPeopleWeek({ model, duration, onOpenMember }: { readonly model: Te
           <th scope="col" className="team-board__corner"><span className="sr-only">{t("team.board.person")}</span></th>
           {view.columns.map((column) => (
             <th key={column.key} scope="col" className={column.isToday ? "is-today" : undefined}>
-              {weekly ? t("team.board.weekOf", { date: shortDate(column.key) }) : weekdayShortLabel(column.key, language) + " " + dayNumberLabel(column.key, language)}
+              {weekly ? t("team.board.weekOf", { date: shortDate(column.key) }) : teamDayLabel(column.key, language)}
             </th>
           ))}
           <th scope="col" className="team-board__total-col">{t("team.board.total")}</th>
@@ -1835,7 +1840,7 @@ function BoardProjectTable({ model, duration }: { readonly model: TeamOverviewMo
           <th scope="col" className="team-board__corner"><span className="sr-only">{t("team.board.project")}</span></th>
           {table.columns.map((column) => (
             <th key={column.key} scope="col" className={column.isToday ? "is-today" : undefined}>
-              {weekly ? t("team.board.weekOf", { date: shortDate(column.key) }) : weekdayShortLabel(column.key, language) + " " + dayNumberLabel(column.key, language)}
+              {weekly ? t("team.board.weekOf", { date: shortDate(column.key) }) : teamDayLabel(column.key, language)}
             </th>
           ))}
           <th scope="col" className="team-board__total-col">{t("team.board.total")}</th>

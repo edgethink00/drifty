@@ -215,7 +215,10 @@ describe("App settings sidebar", () => {
   it("reads the frozen tray selection even when the native event preceded mounting", async () => {
     Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
     const selection = { id: "selection", start: "2026-05-20T13:05:00Z", end: "2026-05-20T13:15:00Z" };
-    tauriInvoke.mockImplementation(async (name) => name === "recent_history_selection" ? selection : null);
+    tauriInvoke.mockImplementation(async (name) => {
+      if (name === "recent_history_alert") throw "recent_history_unavailable";
+      return name === "recent_history_selection" ? selection : null;
+    });
     try {
       render(<App />);
       const dialog = await screen.findByRole("dialog", { name: "Delete Recent History" });
@@ -233,7 +236,10 @@ describe("App settings sidebar", () => {
   it("never offers a local-only deletion on a computer that has synced before", async () => {
     Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
     const selection = { id: "selection", start: "2026-05-20T13:05:00Z", end: "2026-05-20T13:15:00Z" };
-    tauriInvoke.mockImplementation(async (name) => name === "recent_history_selection" ? selection : null);
+    tauriInvoke.mockImplementation(async (name) => {
+      if (name === "recent_history_alert") throw "recent_history_unavailable";
+      return name === "recent_history_selection" ? selection : null;
+    });
     trackerClient.getSyncState.mockResolvedValueOnce({ state: {}, counterSeq: 0, pendingDeletions: 0, everSynced: true });
     try {
       render(<App />);
@@ -254,6 +260,7 @@ describe("App settings sidebar", () => {
     let pending: typeof ten | null = ten;
     let finishDelete = () => {};
     tauriInvoke.mockImplementation(async (name) => {
+      if (name === "recent_history_alert") throw "recent_history_unavailable";
       if (name === "recent_history_selection") return pending;
       if (name === "confirm_recent_history_selection") return new Promise<string>((resolve) => { finishDelete = () => resolve("deleted"); });
       return null;
@@ -285,6 +292,29 @@ describe("App settings sidebar", () => {
       expect(screen.queryByRole("dialog", { name: "Delete history" })).toBeNull();
       expect(screen.getByRole("dialog", { name: "Delete Recent History" })).toBeTruthy();
       await act(async () => finishDelete());
+    } finally {
+      tauriInvoke.mockResolvedValue(null);
+      Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+    }
+  });
+
+  it("asks in a system alert on a Mac and keeps the app window as it was", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    const selection = { id: "selection", start: "2026-05-20T13:05:00Z", end: "2026-05-20T13:15:00Z" };
+    let pending: typeof selection | null = selection;
+    tauriInvoke.mockImplementation(async (name) => {
+      if (name === "recent_history_selection") return pending;
+      if (name === "recent_history_alert") return true;
+      if (name === "confirm_recent_history_selection") { pending = null; return "deleted"; }
+      return null;
+    });
+    try {
+      render(<App />);
+      await waitFor(() => expect(tauriInvoke).toHaveBeenCalledWith("dismiss_recent_history_selection", { id: "selection" }));
+      expect(tauriInvoke.mock.calls.filter(([name]) => name === "recent_history_alert")).toHaveLength(1);
+      expect(tauriInvoke.mock.calls.filter(([name]) => name === "confirm_recent_history_selection")).toEqual([["confirm_recent_history_selection", { id: "selection" }]]);
+      expect(tauriInvoke).not.toHaveBeenCalledWith("app_reveal_main_window");
+      expect(screen.queryByRole("dialog", { name: "Delete Recent History" })).toBeNull();
     } finally {
       tauriInvoke.mockResolvedValue(null);
       Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
@@ -351,39 +381,41 @@ describe("App settings sidebar", () => {
     expect(within(restoredRange).getByRole("button", { name: /^Week$/i }).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("keeps the macOS top bar by default even with the corner AI beta enabled", async () => {
-    window.localStorage.setItem("drifty.dev.mode", "1");
-    window.localStorage.setItem("drifty.dev.aiNoticeBeta", "1");
+  it("opens the macOS window without a top bar, also where the old beta flag was saved as off", async () => {
+    window.localStorage.setItem("drifty.dev.mode", "0");
+    window.localStorage.setItem("drifty.dev.sidebarOnlyLayoutBeta", "0");
 
     const { container } = render(<App />);
 
-    expect(await screen.findByRole("button", { name: "Toggle theme" })).toBeTruthy();
-    expect(container.querySelector(".window-chrome-actions")).toBeTruthy();
-    expect(container.querySelector(".app-shell--sidebar-only")).toBeNull();
+    await waitFor(() => expect(container.querySelector(".app-shell--sidebar-only .sidebar-status")).toBeTruthy());
+    expect(container.querySelector(".window-chrome-actions")).toBeNull();
+    // The default is not saved as a choice.
+    expect(window.localStorage.getItem("drifty.macTopBar.v1")).toBeNull();
   });
 
-  it("restores the sidebar-only layout from its own flag and clears it when Dev mode is off", async () => {
-    const layoutKey = "drifty.dev.sidebarOnlyLayoutBeta";
-    window.localStorage.setItem("drifty.dev.mode", "1");
-    window.localStorage.setItem(layoutKey, "1");
-
-    const first = render(<App />);
-    await waitFor(() => expect(first.container.querySelector(".sidebar-status")).toBeTruthy());
-    expect(first.container.querySelector(".window-chrome-actions")).toBeNull();
-    expect(window.localStorage.getItem("drifty.dev.aiNoticeBeta")).toBe("0");
-    first.unmount();
-
+  it("brings the macOS top bar back from its own setting, with Dev mode off too", async () => {
     window.localStorage.setItem("drifty.dev.mode", "0");
-    const second = render(<App />);
-    await waitFor(() => expect(second.container.querySelector(".window-chrome-actions")).toBeTruthy());
-    expect(second.container.querySelector(".sidebar-status")).toBeNull();
-    expect(window.localStorage.getItem(layoutKey)).toBe("0");
+    window.localStorage.setItem("drifty.macTopBar.v1", "1");
+
+    const { container } = render(<App />);
+
+    await waitFor(() => expect(container.querySelector(".window-chrome-actions")).toBeTruthy());
+    expect(container.querySelector(".app-shell--sidebar-only")).toBeNull();
+    expect(container.querySelector(".sidebar-status")).toBeNull();
+    expect(window.localStorage.getItem("drifty.macTopBar.v1")).toBe("1");
+  });
+
+  it("keeps the window status at the foot of the Settings sidebar", async () => {
+    const { container } = render(<App />);
+    await waitFor(() => expect(container.querySelector(".app-shell--sidebar-only")).toBeTruthy());
+
+    fireEvent.click(await screen.findByRole("button", { name: /^alex$/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^settings$/i }));
+    await waitFor(() => expect(container.querySelector(".sidebar--settings")).toBeTruthy());
+    expect(container.querySelector(".sidebar--settings > .sidebar-status:last-child")).toBeTruthy();
   });
 
   it("leaves back and forward to ⌘[ and ⌘] in the sidebar-only layout", async () => {
-    window.localStorage.setItem("drifty.dev.mode", "1");
-    window.localStorage.setItem("drifty.dev.sidebarOnlyLayoutBeta", "1");
-
     const { container } = render(<App />);
     await waitFor(() => expect(container.querySelector(".app-shell--sidebar-only")).toBeTruthy());
     // The row beside the traffic lights keeps only the sidebar toggle (and an update when one is ready).
@@ -400,7 +432,8 @@ describe("App settings sidebar", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /^History$/ }).getAttribute("aria-current")).toBe("page"));
   });
 
-  it("keeps back and forward beside the traffic lights in the default macOS layout", async () => {
+  it("keeps back and forward beside the traffic lights with the macOS top bar on", async () => {
+    window.localStorage.setItem("drifty.macTopBar.v1", "1");
     const { container } = render(<App />);
 
     expect(await screen.findByRole("button", { name: "Go back" })).toBeTruthy();
@@ -408,11 +441,8 @@ describe("App settings sidebar", () => {
     expect(container.querySelectorAll(".window-nav-controls .window-nav-button")).toHaveLength(2);
   });
 
-  it("keeps the Windows title bar even with a saved macOS layout flag", async () => {
+  it("keeps the Windows title bar", async () => {
     accessibilityClient.detectHostPlatform.mockReturnValue("windows");
-    window.localStorage.setItem("drifty.dev.mode", "1");
-    window.localStorage.setItem("drifty.dev.sidebarOnlyLayoutBeta", "1");
-
     const { container } = render(<App />);
 
     expect(await screen.findByRole("banner", { name: "Window titlebar" })).toBeTruthy();

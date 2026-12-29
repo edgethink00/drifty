@@ -2,15 +2,18 @@ import { CLI_PT_BR } from "../cliTranslations";
 import { SCREEN_CONTEXT_PTBR } from "../screenContextTranslations";
 import { TEAM_POLICY_PTBR } from "../teamPolicyTranslations";
 import { TEAM_EMAIL_INVITE_PTBR } from "../teamEmailInviteTranslations";
+import { TEAM_CONFIRMED_PTBR } from "../teamConfirmedTranslations";
 import { PET_SKIN_PTBR } from "../petSkinTranslations";
 import { PET_NAME_PTBR } from "../petNameTranslations";
 import { FEEDBACK_REQUESTS_PTBR } from "../feedbackRequestTranslations";
 import { FOCUS_SESSION_PTBR } from "../focusSessionTranslations";
+import { FRIENDS_PTBR } from "../friendsTranslations";
 import { ACHIEVEMENTS_PTBR } from "../achievementTranslations";
 import { PERSONAL_API_PTBR } from "../personalApiTranslations";
 import { DATE_NAVIGATOR_PTBR } from "../dateNavigatorTranslations";
 import { AGENTS_VIEW_PTBR } from "../agentsViewTranslations";
 import { CUSTOM_ENDPOINT_PTBR } from "../customEndpointTranslations";
+import { MORNING_BRIEF_PTBR } from "../morningBriefTranslations";
 import type { TranslationKey } from "../translations";
 import { BRAZILIAN_PORTUGUESE_PART_1 } from "./ptBRPart1";
 import { BRAZILIAN_PORTUGUESE_PART_2 } from "./ptBRPart2";
@@ -47,13 +50,16 @@ export const BRAZILIAN_PORTUGUESE_TRANSLATIONS = {
   ...SCREEN_CONTEXT_PTBR,
   ...TEAM_POLICY_PTBR,
   ...TEAM_EMAIL_INVITE_PTBR,
+  ...TEAM_CONFIRMED_PTBR,
   ...FEEDBACK_REQUESTS_PTBR,
   ...FOCUS_SESSION_PTBR,
+  ...FRIENDS_PTBR,
   ...ACHIEVEMENTS_PTBR,
   ...PERSONAL_API_PTBR,
   ...DATE_NAVIGATOR_PTBR,
   ...AGENTS_VIEW_PTBR,
   ...CUSTOM_ENDPOINT_PTBR,
+  ...MORNING_BRIEF_PTBR,
   ...BRAZILIAN_PORTUGUESE_PART_1,
   ...BRAZILIAN_PORTUGUESE_PART_2,
   ...BRAZILIAN_PORTUGUESE_PART_3,

@@ -1,0 +1,1292 @@
+/* Morning brief ("Daily briefing"). Quiet chrome: neutral surfaces and one dark action.
+   Over the Calendar it is the window's own glass (see "Glass" below). */
+
+.morning-brief.modal-shell {
+  display: flex;
+  flex-direction: column;
+  /* The auth-modal family caps dialogs at 400px; a morning list needs more. */
+  max-width: none;
+  padding: 0;
+  overflow: hidden;
+  --brief-icon: calc(var(--space-6) + var(--space-1));
+  /* The morning tint was dropped with the gradients; the header reads as plain surface. */
+  --brief-morning: var(--surface);
+}
+
+.morning-brief__sr-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- The morning header ---- */
+
+.morning-brief__hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4) var(--space-4) var(--space-5);
+  background: linear-gradient(to bottom, var(--brief-morning), var(--surface));
+}
+
+.morning-brief__headline {
+  margin: var(--space-2) 0 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+/* ---- Shared pieces ---- */
+
+.morning-brief__label {
+  margin: 0 0 var(--space-1);
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.morning-brief__mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.morning-brief__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.morning-brief__source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.morning-brief__source-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.morning-brief__source-meta {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.morning-brief__source-screen {
+  flex: none;
+  width: 12px;
+  height: 9px;
+  border: 1.5px solid var(--text-soft);
+  border-radius: var(--radius-xs);
+}
+
+.morning-brief__evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  margin-top: var(--space-6);
+}
+
+.morning-brief__evidence-block p {
+  margin: 0;
+}
+
+.morning-brief__evidence-block .morning-brief__label {
+  margin-bottom: var(--space-2);
+}
+
+.morning-brief__quote {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--accent);
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+.morning-brief__said {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+
+.morning-brief__said .morning-brief__mark {
+  margin-top: var(--space-1);
+}
+
+.morning-brief__feedback {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.morning-brief__feedback-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--space-6);
+  height: var(--space-6);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.morning-brief__feedback-button:hover {
+  background: var(--surface-strong);
+  color: var(--text);
+}
+
+.morning-brief__feedback-button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.morning-brief__feedback-button[data-kind="not_useful"][aria-pressed="true"] {
+  background: var(--productivity-drift-soft);
+  color: var(--productivity-drift);
+}
+
+.morning-brief__feedback-button[data-kind="done"][aria-pressed="true"] {
+  background: var(--surface-strong);
+  color: var(--text);
+}
+
+.morning-brief__fine {
+  margin: var(--space-3) 0 0;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+/* ---- The Calendar header's brief button ----
+   Sized to the Day/Week switch beside it (28px tall, 8px corners), and 12px
+   from it: the row spaces its controls 8px apart, so 4px more sets the brief
+   apart as its own thing. */
+
+.morning-brief__entry {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  order: -1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 28px;
+  height: 28px;
+  margin-right: var(--space-1);
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-soft);
+  font: inherit;
+  cursor: pointer;
+}
+
+.morning-brief__entry:hover,
+.morning-brief__entry[aria-pressed="true"] {
+  border-color: var(--text-faint);
+  color: var(--text);
+}
+
+.morning-brief__entry[data-count] {
+  padding: 0 var(--space-2);
+  color: var(--text);
+}
+
+.morning-brief__entry-number {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.morning-brief__entry-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+
+/* The minimum window (1080px) holds the Calendar header on one row only without
+   the count: the button folds to its mark there, and its name still says how
+   many are left. The row gives back its spare gap for days of ten hours or more. */
+@media (max-width: 1120px) {
+  .morning-brief__entry,
+  .morning-brief__entry[data-count] {
+    width: 28px;
+    margin-right: 0;
+    padding: 0;
+  }
+
+  .morning-brief__entry-number {
+    display: none;
+  }
+
+  .day-split__main > .pg-head .dashboard-page-head__row:has(.morning-brief__entry) {
+    column-gap: var(--space-2);
+  }
+}
+
+/* ---- Today's rows: each opens in place for its evidence ---- */
+
+.morning-brief__spacer {
+  flex: 1;
+}
+
+.mb-drawer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.mb-drawer__list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  list-style: none;
+}
+
+.mb-drawer__list > li {
+  border-radius: var(--radius-md);
+}
+
+.mb-drawer__list > li[data-open] {
+  background: var(--surface-strong);
+}
+
+.mb-drawer__row {
+  display: grid;
+  grid-template-columns: var(--space-6) minmax(0, 1fr) 14px;
+  align-items: start;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mb-drawer__titles {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.mb-drawer__titles strong {
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.mb-drawer__titles span {
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.mb-drawer__list > li:not([data-open]) .mb-drawer__titles span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.mb-drawer__chevron {
+  margin-top: var(--space-1);
+  color: var(--text-faint);
+  transition: transform 0.15s ease;
+}
+
+.mb-drawer__row[aria-expanded="true"] .mb-drawer__chevron {
+  transform: rotate(180deg);
+}
+
+.mb-drawer__body {
+  display: grid;
+  /* One column no wider than the row: a long source chip shortens instead of pushing out. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 0 var(--space-3) var(--space-4) calc(var(--space-6) + 2 * var(--space-3));
+}
+
+.mb-drawer__body .morning-brief__evidence {
+  margin-top: 0;
+}
+
+.mb-list .morning-brief__hero {
+  padding-right: var(--modal-close-gutter);
+}
+
+.mb-list .mb-drawer__list {
+  padding: var(--space-2) var(--space-4) var(--space-3);
+}
+
+.mb-list__meta {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.mb-list__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* ---- App icons ---- */
+
+.mb-app {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+.mb-app .app-icon,
+.mb-app .app-glyph {
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+/* ---- The brief covers the content panel ---- */
+
+/* The sidebar and the window around the panel stay visible and usable. */
+.auth-modal__overlay[data-brief-frame="cover"] {
+  padding: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"] {
+  position: fixed;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  border: 1px solid var(--line);
+  border-radius: var(--content-panel-radius);
+  box-shadow: none;
+  background: linear-gradient(to bottom, var(--brief-morning), var(--surface) 16rem);
+  pointer-events: auto;
+}
+
+.morning-brief[data-frame="cover"] .mb-list .morning-brief__hero {
+  background: none;
+}
+
+/* The standup keeps a readable width in the middle of the panel. */
+.morning-brief[data-frame="cover"] .mb-list > * {
+  width: min(52rem, 100%);
+  margin-inline: auto;
+}
+
+.morning-brief[data-frame="cover"] .mb-list {
+  padding-top: var(--space-5);
+}
+
+/* ---- Glass ----
+   Like Recall, the brief is the window's own glass: while it is open the Calendar panel steps
+   aside and the material the sidebar uses carries on behind the brief. No CSS backdrop-filter
+   (it drops out on the transparent macOS webview) and no new hue. The values are the owner's
+   tuning of the thick glass (2026-12-04). They stay numbers so a review can tune them live:
+   --g-sheet  panel colour laid over the glass, %        --g-shade  dark shade over the glass, %
+   --g-clear  surfaces inside (yesterday's pane), white % --g-deep   open row and ribbon track: + white % / - ink %
+   --g-edge   thin light edge, white %                   --g-ink    secondary text moved toward the main ink, %
+   --g-pane   a pane under today's list, %               --g-tint   the window's own tint behind the brief, % (on .app-shell) */
+.auth-modal__overlay[data-brief-frame="cover"] {
+  --brief-panel: var(--surface);
+  --brief-ink: var(--text);
+  --brief-soft: var(--text-soft);
+}
+
+.app-shell:has(.morning-brief[data-frame="cover"]) {
+  --g-tint: 100;
+  background: linear-gradient(to right, var(--shell-glass-bg) var(--sidebar-expanded-width), color-mix(in srgb, var(--shell-glass-bg) calc(var(--g-tint) * 1%), transparent) var(--sidebar-expanded-width));
+}
+
+.app-shell--sidebar-collapsed:has(.morning-brief[data-frame="cover"]) {
+  background: linear-gradient(to right, var(--shell-glass-bg) var(--sidebar-collapsed-width), color-mix(in srgb, var(--shell-glass-bg) calc(var(--g-tint) * 1%), transparent) var(--sidebar-collapsed-width));
+}
+
+/* The Calendar steps aside while a glass sheet is open, and comes back as the sheet closes. */
+.app-shell:has([data-modal-presence]:not([data-modal-presence="exiting"]) .morning-brief[data-frame="cover"]) .content {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.morning-brief[data-frame="cover"] {
+  --g-sheet: 75; --g-shade: 0; --g-clear: 72; --g-deep: -4; --g-edge: 55; --g-ink: 45; --g-pane: 0;
+}
+
+:root[data-theme="dark"] .morning-brief[data-frame="cover"] {
+  --g-sheet: 62; --g-shade: 0; --g-clear: 7; --g-deep: 5; --g-edge: 10; --g-ink: 45; --g-pane: 0;
+}
+
+.morning-brief[data-frame="cover"] {
+  /* Glass is busier than a panel, so secondary ink moves toward the main ink. */
+  --text-soft: color-mix(in oklab, var(--brief-soft) calc((100 - var(--g-ink)) * 1%), var(--brief-ink));
+  --text-muted: var(--text-soft);
+  --text-faint: color-mix(in srgb, var(--brief-ink) calc((45 + var(--g-ink) * 0.4) * 1%), transparent);
+  --brief-morning: transparent;
+  --brief-shade-ink: var(--brief-ink);
+  --brief-glass-edge: color-mix(in srgb, white calc(var(--g-edge) * 1%), transparent);
+  --surface: color-mix(in srgb, white calc(var(--g-clear) * 1%), transparent);
+  /* Positive --g-deep whitens the open row, negative darkens it with ink. */
+  --surface-strong: color-mix(in srgb, var(--brief-shade-ink) calc(max(0, -1 * var(--g-deep)) * 1%), color-mix(in srgb, white calc(max(0, var(--g-deep)) * 1%), transparent));
+}
+
+:root[data-theme="dark"] .morning-brief[data-frame="cover"] {
+  --brief-shade-ink: black;
+}
+
+.auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"] {
+  border-color: var(--brief-glass-edge);
+  background:
+    linear-gradient(color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent), color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent)),
+    color-mix(in srgb, var(--brief-panel) calc(var(--g-sheet) * 1%), transparent);
+  box-shadow: inset 0 1px 0 var(--brief-glass-edge);
+}
+
+:root[data-theme="dark"] .auth-modal__overlay[data-brief-frame="cover"] > .morning-brief[data-frame="cover"] {
+  background:
+    linear-gradient(color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent), color-mix(in srgb, black calc(var(--g-shade) * 1%), transparent)),
+    color-mix(in srgb, var(--canvas) calc(var(--g-sheet) * 1%), transparent);
+}
+
+.morning-brief[data-frame="cover"] .mb-drawer__list > li[data-open] {
+  box-shadow: inset 0 0 0 1px var(--brief-glass-edge);
+}
+
+/* A pane under today's list, as Recall groups its snapshots. 0 leaves it out. */
+.morning-brief[data-frame="cover"] .mb-list .mb-drawer__list {
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, white calc(var(--g-pane) * 1%), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, white calc(min(1, var(--g-pane)) * var(--g-edge) * 1%), transparent);
+}
+
+/* ---- Motion ----
+   The sheet rises into place and its parts settle in one after another; it sinks a little as it
+   goes. Rows open in place instead of appearing at full height. */
+
+/* The cover overlay is transparent; the sheet carries its own fade, so the overlay must not
+   fade the whole sheet away first. */
+[data-modal-presence] > .auth-modal__overlay[data-brief-frame="cover"] {
+  opacity: 1;
+  transition: none;
+}
+
+[data-modal-presence] .morning-brief[data-frame="cover"] {
+  transition: transform 360ms cubic-bezier(.22, 1, .36, 1), opacity 220ms ease-out;
+}
+
+[data-modal-presence="entering"] .morning-brief[data-frame="cover"] {
+  transform: translateY(14px);
+  opacity: 0;
+}
+
+[data-modal-presence="exiting"] .morning-brief[data-frame="cover"] {
+  transform: translateY(8px);
+  opacity: 0;
+  transition: transform 180ms ease-in, opacity 160ms ease-in;
+}
+
+/* The header and each row settle in one after another. */
+@keyframes brief-settle {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.morning-brief[data-frame="cover"] :is(.mb-list > .morning-brief__hero, .mb-drawer__list > li) {
+  animation: brief-settle 380ms cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: calc(30ms + var(--brief-step, 0) * 35ms);
+}
+.morning-brief[data-frame="cover"] .mb-drawer__list > li:nth-child(1) { --brief-step: 2; }
+.morning-brief[data-frame="cover"] .mb-drawer__list > li:nth-child(2) { --brief-step: 3; }
+.morning-brief[data-frame="cover"] .mb-drawer__list > li:nth-child(3) { --brief-step: 4; }
+.morning-brief[data-frame="cover"] .mb-drawer__list > li:nth-child(n+4) { --brief-step: 5; }
+
+/* Under a glass sheet the Calendar fades out quickly, and comes back only once the closing
+   sheet has mostly gone, so the two never show through each other. Scoped to while a brief is
+   mounted, so the panel keeps its own transitions otherwise. */
+.app-shell:has(.morning-brief[data-frame="cover"]) .content {
+  transition:
+    opacity 140ms ease-out 20ms,
+    background var(--transition-base),
+    border-radius var(--sidebar-duration) var(--sidebar-ease),
+    box-shadow var(--transition-base);
+}
+
+.app-shell:has([data-modal-presence]:not([data-modal-presence="exiting"]) .morning-brief[data-frame="cover"]) .content {
+  transition:
+    opacity 120ms ease-out,
+    background var(--transition-base),
+    border-radius var(--sidebar-duration) var(--sidebar-ease),
+    box-shadow var(--transition-base);
+}
+
+/* A row's body grows from nothing; its content fades in a beat after the space opens. */
+.mb-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 240ms cubic-bezier(.4, 0, .2, 1), visibility 0s linear 240ms;
+}
+
+.mb-reveal[data-open] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows 340ms cubic-bezier(.22, 1, .36, 1), visibility 0s;
+}
+
+.mb-reveal__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mb-reveal__content {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 140ms ease-out, transform 240ms cubic-bezier(.4, 0, .2, 1);
+}
+
+.mb-reveal[data-open] .mb-reveal__content {
+  opacity: 1;
+  transform: none;
+  transition: opacity 240ms ease-out 70ms, transform 340ms cubic-bezier(.22, 1, .36, 1) 40ms;
+}
+
+.mb-drawer__list > li {
+  transition: background-color 240ms ease-out;
+}
+
+.mb-list .mb-drawer__chevron {
+  transition: transform 300ms cubic-bezier(.22, 1, .36, 1), color 160ms ease-out;
+}
+
+/* Scrolling stays, the bar goes: the sheet's lists and panes scroll by trackpad, wheel and
+   keyboard without a visible bar, as the app's tab strips and settings rails already do. */
+.morning-brief,
+.morning-brief * {
+  scrollbar-width: none;
+}
+
+.morning-brief::-webkit-scrollbar,
+.morning-brief ::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .morning-brief[data-frame="cover"] *,
+.mb-reveal,
+.mb-reveal__content {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .app-shell:has(.morning-brief[data-frame="cover"]) .content {
+    transition: none !important;
+  }
+}
+
+/* ---- The morning standup ----
+   Yesterday on the left along its own day, today's work on the right. */
+.sb-head {
+  align-items: center;
+  padding-top: var(--space-5);
+}
+
+.sb-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.sb-copy[data-copied] {
+  color: var(--accent);
+}
+
+.sb-section {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+.sb-section__count {
+  min-width: var(--space-5);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-strong);
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.sb .mb-drawer__list {
+  padding: 0;
+}
+
+.sb-empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.sb-lead--none {
+  width: var(--space-6);
+}
+
+.morning-brief[data-frame="cover"] .sb--split > * {
+  width: min(62rem, 100%);
+}
+
+.sb-split {
+  display: grid;
+  grid-template-columns: minmax(17rem, 0.85fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-4) var(--space-6);
+}
+
+.sb-pane {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.sb-pane--yesterday {
+  padding: var(--space-4) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+
+.sb-pane__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  padding: 0 var(--space-3);
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+/* Today's heading sits on the same line as yesterday's, which starts inside its card. */
+.sb-pane--today {
+  padding-top: var(--space-4);
+}
+
+.sb-pane--today .sb-section {
+  padding: 0 0 var(--space-3);
+}
+
+.sb-ribbon {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) 0 0;
+}
+
+.sb-ribbon__chart {
+  position: relative;
+  /* Room for a long first or last time ("오후 10:25") that reaches left of the hour column. */
+  margin-left: var(--space-2);
+}
+
+.sb-ribbon__ticks span {
+  position: absolute;
+  left: 0;
+  width: 3rem;
+  color: var(--text-faint);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transform: translateY(-50%);
+}
+
+/* The day's first and last time are longer than an hour; they stay on one line, growing to the left. */
+.sb-ribbon__ticks .sb-ribbon__captime {
+  right: calc(100% - 3rem);
+  left: auto;
+  width: auto;
+  color: var(--text-soft);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sb-ribbon__track {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3.6rem;
+  width: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-strong);
+}
+
+.sb-ribbon__track span {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
+.sb-ribbon__dot {
+  position: absolute;
+  left: calc(3.6rem + 4px);
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--surface);
+  transform: translate(-50%, -50%);
+}
+
+.sb-ribbon__links {
+  position: absolute;
+  top: 0;
+  left: calc(3.6rem + 8px);
+  overflow: visible;
+}
+
+.sb-ribbon__links path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+}
+
+.sb-ribbon__stops {
+  position: absolute;
+  inset: 0 0 0 calc(3.6rem + 8px + 28px + var(--space-1));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sb-ribbon__stops li {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.sb-ribbon__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sb-ribbon__text strong {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sb-ribbon__text em {
+  color: var(--text-faint);
+  font-size: var(--text-2xs);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The standup's actions: copy and make again, one quiet line at the end of the page ----
+   While it is made again the standup stays and dims a little; a failure is one line under them. */
+.sb-foot {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4) var(--space-6);
+}
+
+.sb-foot__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sb-foot .app-btn {
+  gap: var(--space-2);
+}
+
+.sb-foot__dot {
+  color: var(--text-faint);
+}
+
+.sb-copy[data-copied] {
+  color: var(--accent);
+}
+
+.sb-note {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.sb-split {
+  transition: opacity 240ms ease-out;
+}
+
+.sb[data-remaking] .sb-split {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* A row's title line: the title, then when the work stopped and its folder at the right end. */
+.sb .mb-drawer__list > li .mb-drawer__titles .sb-row__top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  overflow: visible;
+  color: var(--text);
+  font-size: inherit;
+  line-height: 1.4;
+  -webkit-line-clamp: unset;
+}
+
+.sb-row__top > strong {
+  flex: 1;
+  min-width: 0;
+}
+
+.sb-row__top > .mb-list__meta {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The parts settle in one after another, like the list's rows. */
+.morning-brief[data-frame="cover"] :is(.sb > *, .sb-pane) {
+  animation: brief-settle 380ms cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: calc(30ms + var(--brief-step, 0) * 45ms);
+}
+
+.sb > :nth-child(2) { --brief-step: 1; }
+.sb > :nth-child(3),
+.sb-pane--today { --brief-step: 2; }
+.sb > :nth-child(4) { --brief-step: 3; }
+.sb > :nth-child(n+5) { --brief-step: 4; }
+
+/* While the brief covers the panel, the window's back and forward would only move the page
+   hidden under it, so they step out of the way. They keep their room so the theme button
+   beside them stays put. The Windows title bar sits outside the app shell, hence :root. */
+:root:has(.morning-brief[data-frame="cover"]) :is(.window-nav-button, .windows-titlebar-nav__history) {
+  visibility: hidden;
+}
+
+/* The page itself does not scroll. The title and the actions stay put,
+   the two columns take the height between them, and today's list scrolls inside its column. */
+.sb[data-fit="fillRight"] {
+  overflow: hidden;
+}
+
+.sb[data-fit="fillRight"] > .sb-split {
+  flex: 1 1 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  padding-bottom: var(--space-2);
+}
+
+.sb[data-fit="fillRight"] .sb-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sb[data-fit="fillRight"] .sb-pane--yesterday {
+  overflow-y: auto;
+}
+
+.sb[data-fit="fillRight"] .sb-pane--today > .sb-section {
+  flex: 1 1 0;
+  min-height: 0;
+  align-content: start;
+  padding-bottom: var(--space-6);
+  overflow-y: auto;
+  /* With no scroll bar, the list's lower edge fades to say there is more below. */
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--space-6)), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--space-6)), transparent);
+}
+
+/* The actions close today's column. */
+.sb[data-fit="fillRight"] > .sb-split {
+  padding-bottom: var(--space-4);
+}
+
+.sb[data-fit="fillRight"] .sb-pane--today > .sb-foot {
+  flex: none;
+  justify-items: end;
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+/* Yesterday's day drawn to the height its card has. A day with more work than the card holds
+   runs on, and the card scrolls. */
+.sb-ribbon-box {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* ---- Today's list: the first of several large, the next step a thread names leading the rest ---- */
+
+/* What is left, said as the next step, ahead of the summary. */
+.sb .mb-drawer__list > li .mb-drawer__titles .sb-row__next {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow: visible;
+  color: var(--text);
+  font-size: var(--text-sm);
+  -webkit-line-clamp: unset;
+}
+
+.sb-row__next svg {
+  flex: none;
+  align-self: center;
+  color: var(--accent);
+}
+
+.sb-row__kicker {
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* A row with a next step leads with it; its summary waits until the row opens. */
+.sb[data-today="firstNext"] .mb-drawer__list > li[data-step]:not([data-open]):not([data-lead]) .mb-drawer__titles .sb-row__why {
+  display: none;
+}
+
+/* The first piece of work as a large block with its step and summary; the rest stay rows. */
+.sb[data-today="firstNext"] .sb-items > li[data-lead] {
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+
+.sb[data-today="firstNext"] .sb-items > li[data-lead] > .mb-drawer__row {
+  padding: var(--space-4);
+}
+
+.sb[data-today="firstNext"] .mb-drawer__list > li[data-lead] .mb-drawer__titles .sb-row__top > strong {
+  font-size: var(--text-lg);
+}
+
+.sb[data-today="firstNext"] .mb-drawer__list > li[data-lead]:not([data-open]) .mb-drawer__titles .sb-row__why {
+  -webkit-line-clamp: 2;
+}
+
+/* A page in a browser leads with its site's icon on a tile the size and shape of an app icon's
+   body: macOS app icons fill about 81% of their square, with a rounded-square corner. The tile is
+   light in both themes, as the app icons beside it are, so a favicon's own white ground does not
+   show as a square. */
+.sb-site-tile {
+  display: grid;
+  place-items: center;
+  width: calc(var(--space-6) * 0.81);
+  height: calc(var(--space-6) * 0.81);
+  border-radius: calc(var(--space-6) * 0.19);
+  background: white;
+  box-shadow: 0 0 0 0.5px var(--line-strong), 0 0.5px 1.5px var(--line);
+}
+
+.sb-site-tile .site-favicon {
+  width: 72%;
+  height: 72%;
+  border-radius: 0;
+}
+
+/* A page seen in a browser leads its row with the site's icon, the browser's at its corner. */
+.sb-site-badge {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  display: grid;
+  place-items: center;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.sb-lead--site .sb-site-badge :is(.app-icon, .app-glyph) {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 1px var(--line-strong));
+}
+
+/* The briefing takes focus itself when it opens, so a screen reader starts at its title; it is not
+   a control, so it shows no ring. */
+.morning-brief:focus {
+  outline: none;
+}
+
+/* ---- Stepping through the mornings: the title's date and ‹ Today ›, as on the Calendar ---- */
+.sb-daynav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sb-daytitle.morning-brief__headline {
+  margin-top: 0;
+}
+
+/* A month opened from the title lies over the panes below it. */
+.sb-head {
+  position: relative;
+  z-index: 2;
+}
+
+/* The title's date is the Calendar's month button, at the title's own size; the month opens
+   under it toward the page, in the app's usual small type. */
+.sb-daytitle .date-jump {
+  display: inline-flex;
+  margin: 0 calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-2));
+  vertical-align: baseline;
+}
+
+.sb-daytitle .date-jump__trigger {
+  height: auto;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.sb-daytitle .date-jump__trigger strong {
+  font-weight: inherit;
+}
+
+.sb-daytitle .date-jump__caret {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+/* The brief's glass makes --surface see-through, so the month takes the page colour. */
+.sb-daytitle .date-jump__panel {
+  right: auto;
+  left: 0;
+  background: var(--canvas);
+  font-family: var(--font-sans);
+  letter-spacing: normal;
+}
+
+/* ---- A morning without a standup: the standup's own panes, what it reads in the middle of today's ---- */
+
+/* Yesterday's ribbon while its record is read. */
+.sb-ghost-ribbon {
+  display: grid;
+  grid-template-columns: 6px minmax(0, 1fr);
+  gap: var(--space-5);
+  height: calc(100% - var(--space-6));
+  min-height: 12rem;
+  padding: var(--space-4) var(--space-4) 0 4.4rem;
+}
+
+.sb-ghost-ribbon__rail {
+  width: 6px;
+  height: 100%;
+  border-radius: var(--radius-pill);
+}
+
+.sb-ghost-ribbon__labels {
+  display: grid;
+  align-content: space-around;
+  gap: var(--space-6);
+}
+
+/* An app's or a site's icon at the size of the words beside it. */
+.sb-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.sb-mark > *,
+.sb-mark :is(.app-glyph, .app-icon, img) {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+/* A long stretch named by what led it reads lighter than done work: its icon, its name, when. */
+.sb-stretch strong {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow: hidden;
+  color: var(--text-soft);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sb-stretch em {
+  padding-left: calc(var(--space-4) + var(--space-2));
+}
+
+/* The state in the middle of today's pane, a little above it, where the list will start. */
+.sb-wait {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: 0 var(--space-4) calc(var(--space-8) + var(--space-6));
+  text-align: center;
+}
+
+.sb-wait__title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.sb-wait__body {
+  max-width: 26rem;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.sb-wait > .app-btn {
+  margin-top: var(--space-2);
+}
+
+.sb-wait .sb-steps {
+  text-align: start;
+}
+
+/* What the briefing reads, in one line: the day's record with what took most of it, and the conversations. */
+.sb-reads {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.sb-reads > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sb-reads__icons {
+  display: inline-flex;
+  align-items: center;
+}
+
+.sb-reads__icons > .sb-mark {
+  background: var(--surface);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.sb-reads__icons > .sb-mark + .sb-mark {
+  margin-left: calc(-1 * var(--space-1));
+}
+
+/* What the briefing does while it is made, each marked as it goes. */
+.sb-steps {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sb-steps li {
+  display: grid;
+  grid-template-columns: var(--space-5) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.sb-steps li[data-status="done"],
+.sb-steps li[data-status="now"] {
+  color: var(--text);
+}
+
+.sb-steps li em {
+  color: var(--text-soft);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-steps__mark {
+  display: inline-grid;
+  place-items: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+
+.sb-steps li[data-status="done"] .sb-steps__mark {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--canvas);
+}
+
+.sb-steps li[data-status="now"] .sb-steps__mark {
+  border-color: transparent;
+}

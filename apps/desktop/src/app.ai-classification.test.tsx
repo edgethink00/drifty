@@ -930,8 +930,8 @@ describe("App AI classification controls", () => {
     vi.setSystemTime(new Date("2026-06-16T10:00:00+09:00"));
     const today = "2026-06-16";
     disableAiAvailabilityGateForSchedulerTest();
-    if (layout === "sidebar-only") {
-      window.localStorage.setItem("drifty.dev.sidebarOnlyLayoutBeta", "1");
+    if (layout === "top bar") {
+      window.localStorage.setItem("drifty.macTopBar.v1", "1");
     }
     setRendererFocus(false);
     trackerClient.getUnclassifiedSegments.mockResolvedValue(createUnclassifiedSegments(AI_CLASSIFICATION_BACKGROUND_THRESHOLD, today));
@@ -2149,9 +2149,9 @@ describe("App AI classification controls", () => {
     const accountMenu = await screen.findByRole("menu", { name: /^Account menu$/i });
     fireEvent.click(within(accountMenu).getByRole("menuitem", { name: /^AI settings$/i }));
     const summary = await screen.findByRole("region", { name: /Analysis model being used/i });
-    await waitFor(() => expect(within(summary).getByRole("combobox", { name: "Analysis provider" }).textContent).toContain(cloudReady ? "Drifty Cloud" : "Anthropic"));
-    if (cloudReady) expect(within(summary).getByText(/analysis uses Drifty Cloud/i)).toBeTruthy();
-    else expect(within(summary).queryByText(/analysis uses Drifty Cloud/i)).toBeNull();
+    await waitFor(() => expect(within(summary).getByRole("combobox", { name: "Analysis provider" }).textContent).toContain(cloudReady ? "drifty Cloud" : "Anthropic"));
+    if (cloudReady) expect(within(summary).getByText(/analysis uses drifty Cloud/i)).toBeTruthy();
+    else expect(within(summary).queryByText(/analysis uses drifty Cloud/i)).toBeNull();
     expect(JSON.parse(window.localStorage.getItem("drifty.analysisAiSetup.v1")!).provider).toBe("anthropic");
   });
 

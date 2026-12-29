@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { hoversWhileSelected, useActivityInspection, type ActivityLaneSelection } from "../dashboard/ActivityInspectionContext";
 import {
@@ -36,7 +36,6 @@ import type { AnchoredFlowHoverState } from "./useFlowChartHoverDelegation";
 import type { ProjectLegendEntry } from "./projectFlowView";
 import { useLocalization } from "../localization/LocalizationContext";
 import { FlowHoverGroupHighlights } from "./FlowHoverGroupHighlights";
-import { moveFlowHoverCardToPointer } from "./FlowChartHoverCards";
 import { buildPhoneFlowCells, type PhoneFlowCell, type PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import { PhoneFlowHoverCard, type PhoneFlowHoverState } from "../phone-time/PhoneFlowHoverCard";
 import type { FlowChartScrollScale } from "./FlowChartScrollArea";
@@ -81,6 +80,7 @@ export function FlowChartView({
   rowAside,
   scrollScale,
   timeZoom,
+  headControl,
   onHoverGroupChange,
   phoneTime,
   loading = false,
@@ -123,6 +123,7 @@ export function FlowChartView({
   /** The hours-down Day: one scroller, zoomed relative to the fit view. */
   scrollScale?: FlowChartScrollScale;
   timeZoom?: TimelineZoomState;
+  headControl?: ReactNode;
   onHoverGroupChange?: (group: FlowBlockHoverGroup | null) => void;
   /** Called once the card opens, or when the day holds no such record. */
   onRevealSettled?: () => void;
@@ -176,7 +177,6 @@ export function FlowChartView({
   const previewAnchorRef = useRef<AnchoredFlowHoverState | null>(null);
   const activityInspectorRef = useRef(activityInspector);
   activityInspectorRef.current = activityInspector;
-  const hoveredLegendCardRef = useRef<HTMLDivElement>(null);
   const boundaryMinutes = normalizeStartOfDayMinutes(startOfDayMinutes);
   const activityLabels = useActivityLabels();
   const currentLogicalMinute = currentMinuteOfDay !== null && currentMinuteOfDay !== undefined ? logicalMinuteOfDay(currentMinuteOfDay, boundaryMinutes) : null;
@@ -195,7 +195,6 @@ export function FlowChartView({
       : EMPTY_PHONE_CELLS
   ), [blockByCell, boundaryMinutes, intervalMinutes, phoneTime]);
   const [phoneHover, setPhoneHover] = useState<PhoneFlowHoverState | null>(null);
-  const phoneHoverCardRef = useRef<HTMLDivElement>(null);
   const phoneHoverCells = useMemo(() => (
     phoneHover ? { blocks: [...phoneCellsByMinute.values()].filter((cell) => cell.block === phoneHover.block) } : null
   ), [phoneCellsByMinute, phoneHover]);
@@ -390,12 +389,11 @@ export function FlowChartView({
     const handlePointerMove = (event: PointerEvent) => {
       const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-phone-minute]") : null;
       const cell = target ? phoneCellsByMinute.get(Number(target.dataset.phoneMinute)) : undefined;
-      if (!cell) {
+      if (!target || !cell) {
         setPhoneHover((current) => (current ? null : current));
         return;
       }
-      setPhoneHover((current) => (current?.block === cell.block ? current : { block: cell.block, x: event.clientX, y: event.clientY }));
-      moveFlowHoverCardToPointer(phoneHoverCardRef.current, event.clientX, event.clientY);
+      setPhoneHover((current) => (current?.block === cell.block ? current : { block: cell.block, anchor: { element: target, placement: "beside" } }));
     };
     const handlePointerLeave = () => setPhoneHover(null);
     flowGridElement.addEventListener("pointermove", handlePointerMove);
@@ -452,7 +450,6 @@ export function FlowChartView({
       <FlowChartHeader
         blocks={blocks}
         colorMode={effectiveColorMode}
-        hoveredLegendCardRef={hoveredLegendCardRef}
         onColorModeChange={setColorMode}
         setHoveredLegend={setHoveredLegend}
         projectModeAvailable={projectModeAvailable}
@@ -460,6 +457,7 @@ export function FlowChartView({
         onEditCategories={onEditCategories}
         hasPhoneTime={phoneCellsByMinute.size > 0}
         timeZoom={timeZoom}
+        headControl={headControl}
         loading={loading}
         categorySeconds={categorySeconds}
         legendHoverSuppressed={Boolean(activityInspector)}
@@ -472,7 +470,7 @@ export function FlowChartView({
             flowGridElement,
           )
         : null}
-      {phoneHover && !activityInspector ? <PhoneFlowHoverCard hover={phoneHover} cardRef={phoneHoverCardRef} /> : null}
+      {phoneHover && !activityInspector ? <PhoneFlowHoverCard hover={phoneHover} /> : null}
 
       <FlowHoverLayer
         onHoverGroupChange={onHoverGroupChange}
@@ -492,7 +490,7 @@ export function FlowChartView({
         disabled={activityInspector !== null && !hoverWhileSelected}
         pinnedGroup={activityInspector?.group ?? null}
       />
-      {activeLegend?.card ? <FlowLegendHoverCard hover={activeLegend.card} appIcons={appIcons} cardRef={hoveredLegendCardRef} /> : null}
+      {activeLegend?.card ? <FlowLegendHoverCard hover={activeLegend.card} appIcons={appIcons} /> : null}
       {activityInspector ? (
         <WeekActivityInspector
           key={activityInspector.sessionId}

@@ -5,9 +5,11 @@ import type { DriftAlarmAction } from "./driftAlarmEvent";
 import {
   buildMilestoneSparks,
   CompanionPillMoment,
+  type CompanionMilestoneChoice,
   type CompanionPillDismissReason,
   type CompanionPillMilestoneEvent,
 } from "./CompanionPillMoment";
+import { milestoneCardState } from "./CompanionMilestoneCard";
 import { isCompanionMomentStale } from "./companionMomentFreshness";
 import {
   isInformationalMomentEvent,
@@ -17,6 +19,7 @@ import {
 import {
   hideNativeWatcherPeek,
   listenToNativeWatcherShow,
+  respondNativeMilestoneChoice,
   setNativeWatcherInteractive,
   triggerNativeEndOfDayReviewAction,
   triggerNativeExtremeNudgeAction,
@@ -134,6 +137,14 @@ export function WatcherWindowApp() {
     ignoreWatcherBridgePromise(triggerNativeEndOfDayReviewAction(action, event ? companionEventIdentity(event) : undefined));
   }, [event]);
 
+  const handleMilestoneChoice = useCallback((choice: CompanionMilestoneChoice) => {
+    setEvent(null);
+    const momentKey = event ? companionEventIdentity(event) : undefined;
+    ignoreWatcherBridgePromise(choice === "shareWeeklyResult"
+      ? triggerNativeEndOfDayReviewAction(choice, momentKey)
+      : respondNativeMilestoneChoice(choice, momentKey));
+  }, [event]);
+
   const isExtremeNudgeToastEvent = isExtremeNudgeToast(event);
   const isMilestone = isMilestoneEvent(event);
 
@@ -146,7 +157,7 @@ export function WatcherWindowApp() {
   return (
     <main
       className={`watcher-window-surface${isMilestone || isExtremeNudgeToastEvent ? " companion-pill-surface" : ""}`}
-      data-state={isMilestone ? standaloneMilestoneState(event) : isExtremeNudgeToastEvent ? "nudge" : undefined}
+      data-state={isMilestone ? milestoneCardState(event) : isExtremeNudgeToastEvent ? "nudge" : undefined}
       aria-label="Drifty watcher window"
     >
       {isMilestone ? (
@@ -155,6 +166,7 @@ export function WatcherWindowApp() {
           onDismiss={handleMilestoneDismiss}
           onOpenDashboard={handleOpenDashboard}
           onOpenDestination={handleOpenMilestoneDestination}
+          onChoose={handleMilestoneChoice}
         />
       ) : isExtremeNudgeToastEvent ? (
         <StandaloneNudge event={event} onAction={handleExtremeNudgeAction} onDismiss={handleToastDismiss} />
@@ -171,10 +183,6 @@ function isMilestoneEvent(event: CompanionPillWindowEvent | null): event is Comp
   return event !== null && "kind" in event && event.kind === "milestone";
 }
 
-function standaloneMilestoneState(event: CompanionPillMilestoneEvent): "milestone" | "milestoneCard" {
-  return event.presentation === "trophyCard" ? "milestoneCard" : "milestone";
-}
-
 function ignoreWatcherBridgePromise(promise: Promise<unknown>) {
   void promise.catch(ignoreWatcherBridgeRejection);
 }
@@ -188,16 +196,18 @@ function StandaloneMilestone({
   onDismiss,
   onOpenDashboard,
   onOpenDestination,
+  onChoose,
 }: {
   readonly event: CompanionPillMilestoneEvent;
   readonly onDismiss: (reason: CompanionPillDismissReason) => void;
   readonly onOpenDashboard: () => void;
   readonly onOpenDestination: (destination: NonNullable<CompanionPillMilestoneEvent["destination"]>) => void;
+  readonly onChoose: (choice: CompanionMilestoneChoice) => void;
 }) {
   return (
     <div
       className="pill"
-      data-state={standaloneMilestoneState(event)}
+      data-state={milestoneCardState(event)}
       data-mood="focus"
       data-tier={String(event.tier)}
       data-mile-kind={event.milestoneKind}
@@ -208,9 +218,10 @@ function StandaloneMilestone({
           onDismiss={onDismiss}
           onOpenDashboard={onOpenDashboard}
           onOpenDestination={onOpenDestination}
+          onMilestoneChoice={onChoose}
         />
       </div>
-      {event.presentation === "trophyCard" ? null : (
+      {event.frame === "card" ? null : (
         <span className="sparks" aria-hidden="true">
           {buildMilestoneSparks(event.tier, event.id).map((style, index) => (
             <i key={index} style={style} />

@@ -18,6 +18,7 @@ import {
   decideActivityTimelineCards,
   listedActivityTimelineRecords,
   logicalDayIsoDateForDate,
+  ownDeviceTime,
   storedActivityTimelineCards,
   shiftIsoDate,
   undescribedSegments,
@@ -38,6 +39,7 @@ import {
 import { buildIsoDayList, getLogicalDayRange } from "../../lib/formatting";
 import { buildWeekDashboardDayModel } from "../dashboard/weekDashboardModel";
 import { buildWeekTimelineEvents } from "../dashboard/weekTimelineEvents";
+import { computerCardWindows } from "./computerCards";
 import type { WeekCalendarEvent } from "../dashboard/weekCalendar";
 import type { AnalysisAiSetupState } from "../settings/analysisModelSetup";
 import { AI_PRIVACY_REQUEST_SETTINGS_CHANGED_EVENT, readAiPrivacyRequestSettings } from "../settings/aiPrivacyRequestSettings";
@@ -84,7 +86,9 @@ export type ActivityLabelsController = {
    * A stretch's activities in time order (activityCardDetailRuns): the stored cards over it name
    * their records, the rest go by app. Absent on older/standalone controllers.
    */
-  readonly detailLog?: (startMs: number, endMs: number, segmentIds: readonly string[]) => ActivityDetailLogResult;
+  readonly detailLog?: (startMs: number, endMs: number, segmentIds: readonly string[], computer?: boolean) => ActivityDetailLogResult;
+  /** One computer's blocks of a day and their names, for its own column in Your Day (computerCards.ts). */
+  readonly forComputer?: (day: string, records: readonly ActivitySegment[]) => { readonly events: ReadonlyMap<string, readonly WeekCalendarEvent[]>; readonly index: ActivityLabelIndex };
   readonly editingEnabled: boolean;
   readonly saveUserLabel: (block: ActivityLabelBlock, title: string, description: string) => Promise<void>;
   readonly resetUserLabel: (block: ActivityLabelBlock) => Promise<void>;
@@ -260,20 +264,24 @@ export function useActivityBlockLabels(args: UseActivityBlockLabelsArgs): Activi
   const timelineEvents = useMemo(() => buildWeekTimelineEvents(eventsByDay, segments, storedCards, {
     startOfDayMinutes, classificationOptions,
   }), [classificationOptions, eventsByDay, segments, startOfDayMinutes, storedCards]);
-  const detailLog = useCallback((startMs: number, endMs: number, segmentIds: readonly string[]) => {
+  const detailLog = useCallback((startMs: number, endMs: number, segmentIds: readonly string[], computer = false) => {
+    // One computer's card lists that computer's records only, without the time shared with others.
+    const device = computer ? segmentsById.get(segmentIds[0] ?? "")?.deviceId || "" : null;
+    const byId = device === null ? segmentsById : new Map(ownDeviceTime([...segmentsById.values()].filter((segment) => (segment.deviceId || "") === device)).map((segment) => [segment.id, segment]));
     const cards = storedCards
       .filter((card) => card.endMs > startMs && card.startMs < endMs)
-      .map((card) => ({ title: card.record.title, segmentIds: card.record.segmentIds, details: card.details }));
+      .map((card) => ({ title: card.record.title, segmentIds: card.record.segmentIds.filter((id) => byId.has(id)),
+        details: card.details.map((detail) => ({ ...detail, segmentIds: detail.segmentIds.filter((id) => byId.has(id)) })).filter((detail) => detail.segmentIds.length > 0) }));
     const inCards = new Set(cards.flatMap((card) => card.segmentIds));
     let recordedSeconds = 0;
     for (const id of new Set(segmentIds)) {
-      const segment = segmentsById.get(id);
+      const segment = byId.get(id);
       if (segment) recordedSeconds += activitySecondsWithinInterval(segment, startMs, endMs);
     }
     return {
-      runs: activityCardDetailRuns(cards, segmentsById, startMs, endMs, segmentIds.filter((id) => !inCards.has(id))),
+      runs: activityCardDetailRuns(cards, byId, startMs, endMs, segmentIds.filter((id) => !inCards.has(id))),
       recordedSeconds,
-      identities: activityCardDetailIdentities(segmentsById, startMs, endMs, segmentIds),
+      identities: activityCardDetailIdentities(byId, startMs, endMs, segmentIds),
     };
   }, [segmentsById, storedCards]);
   const blocks = useMemo(
@@ -281,6 +289,14 @@ export function useActivityBlockLabels(args: UseActivityBlockLabelsArgs): Activi
     [timelineEvents, labels, language, nowMs, segmentsById, startOfDayMinutes, storedWindows],
   );
   const index = useMemo(() => buildActivityLabelIndex(blocks, segmentsById), [blocks, segmentsById]);
+
+  const forComputer = useCallback((day: string, records: readonly ActivitySegment[]) => {
+    const byId = new Map(records.map((record) => [record.id, record]));
+    const ownWindows = computerCardWindows(storedWindows, byId, segmentsById);
+    const legacy = new Map([[day, buildWeekDashboardDayModel({ day, segments: [...records], classificationOptions, startOfDayMinutes }).calendarEvents]]);
+    const events = buildWeekTimelineEvents(legacy, records, storedActivityTimelineCards(ownWindows, language), { startOfDayMinutes, classificationOptions });
+    return { events, index: buildActivityLabelIndex(buildActivityLabelBlocks(events, { startOfDayMinutes, segmentsById: byId, labels, windows: ownWindows, language, nowMs }), byId) };
+  }, [classificationOptions, labels, language, nowMs, segmentsById, startOfDayMinutes, storedWindows]);
 
   // Window boundaries depend only on record times, so the Week view's compact
   // payload finds the same windows as the Day view. Records a stored window already
@@ -572,6 +588,7 @@ export function useActivityBlockLabels(args: UseActivityBlockLabelsArgs): Activi
       index,
       weekCalendarEvents: timelineEvents,
       detailLog,
+      forComputer,
       editingEnabled: Boolean(tracker.saveActivityBlockUserLabel),
       saveUserLabel,
       resetUserLabel,
@@ -581,5 +598,5 @@ export function useActivityBlockLabels(args: UseActivityBlockLabelsArgs): Activi
       loading,
       namesLikely,
     };
-  }, [active, detailLog, index, loading, mergedTitles, namesExpected, namesLikely, openWindows, resetUserLabel, saveUserLabel, supported, timelineEvents, tracker.saveActivityBlockUserLabel]);
+  }, [active, detailLog, forComputer, index, loading, mergedTitles, namesExpected, namesLikely, openWindows, resetUserLabel, saveUserLabel, supported, timelineEvents, tracker.saveActivityBlockUserLabel]);
 }

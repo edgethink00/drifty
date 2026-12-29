@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ActivitySegment, FlowBlock } from "@drifty/domain";
@@ -26,6 +26,7 @@ type DashboardPageFixtureOptions = {
   readonly currentMinuteOfDay?: number | null;
   readonly deviceLabelById?: ComponentProps<typeof DashboardPage>["deviceLabelById"];
   readonly deviceTimelineFilter?: ComponentProps<typeof DashboardPage>["deviceTimelineFilter"];
+  readonly deviceFocusSeconds?: ComponentProps<typeof DashboardPage>["deviceFocusSeconds"];
   readonly onDeviceTimelineFilterChange?: ComponentProps<typeof DashboardPage>["onDeviceTimelineFilterChange"];
   readonly funnelEnabled?: boolean;
   readonly funnelResultEnabled?: boolean;
@@ -52,6 +53,7 @@ type DashboardPageFixtureOptions = {
   readonly language?: DisplayLanguage;
   readonly onPeriodChange?: ComponentProps<typeof DashboardPage>["onPeriodChange"];
   readonly onSelectDay?: ComponentProps<typeof DashboardPage>["onSelectDay"];
+  readonly phoneTime?: ComponentProps<typeof DashboardPage>["phoneTime"];
 };
 
 function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
@@ -62,6 +64,7 @@ function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
       funnelResultEnabled={options.funnelResultEnabled}
       deviceLabelById={options.deviceLabelById}
       deviceTimelineFilter={options.deviceTimelineFilter}
+      deviceFocusSeconds={options.deviceFocusSeconds}
       onDeviceTimelineFilterChange={options.onDeviceTimelineFilterChange}
       appIcons={{}}
       billingCheckoutLoadingInterval={null}
@@ -104,10 +107,110 @@ function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
       onSelectBillingPlan={noop}
       onPeriodChange={options.onPeriodChange ?? noop}
       onSelectDay={options.onSelectDay ?? noop}
+      phoneTime={options.phoneTime}
     />
     </LocalizationTestProvider>,
   );
 }
+
+describe("Your Day columns", () => {
+  const day = { yourDayRows: true, dashboardReplay: null, selectedDay: "2026-10-03", currentMinuteOfDay: 13 * 60 + 5, hasTimelineData: true, totalSeconds: 60 } as const;
+  const heads = () => [...document.querySelectorAll<HTMLElement>(".your-day-column-head")]
+    .sort((a, b) => start(a.dataset.column!) - start(b.dataset.column!)).map((head) => head.getAttribute("aria-label"));
+  const rows = () => document.querySelector<HTMLElement>(".your-day-rows")!;
+  const start = (id: string) => Number(rows().style.getPropertyValue(`--day-${id}-start`));
+  const size = (id: string) => Number(rows().style.getPropertyValue(`--day-${id}-size`));
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 9, 3, 13, 5)); window.localStorage.clear(); });
+
+  it.each([undefined, { blocks: [], devices: [] }])("keeps the settled split on a day without device time", (phoneTime) => {
+    renderDashboardWithNoData({ ...day, phoneTime });
+    expect(heads()).toEqual(["Flow chart", "Activity"]);
+    expect([size("flow"), size("activity")]).toEqual([0.65, 0.35]);
+    expect(document.querySelector(".your-day-rows--no-flow")).toBeNull();
+    expect(document.querySelector(".flow-chart-now-marker__label")?.textContent).toBe("1:05 PM");
+  });
+
+  it("gives each device that sent time its own column beside the flow chart", () => {
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone", "ipad"] } });
+    expect(heads()).toEqual(["Flow chart", "Activity", "iPhone", "iPad"]);
+    expect(size("flow") + size("activity") + size("phone") + size("tablet")).toBeCloseTo(1, 3);
+  });
+
+  it("moves a column with the arrow keys and remembers the order", () => {
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const phone = screen.getByRole("button", { name: "iPhone" });
+    fireEvent.keyDown(phone, { key: "ArrowLeft" });
+    expect(heads()).toEqual(["Flow chart", "iPhone", "Activity"]);
+    cleanup();
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    expect(heads()).toEqual(["Flow chart", "iPhone", "Activity"]);
+  });
+
+  it("ends a column's face where its rows leave the view", () => {
+    const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(480);
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const faces = [...document.querySelectorAll<HTMLElement>(".your-day-column-shade")];
+    expect(faces.map((face) => face.style.getPropertyValue("--day-view-height"))).toEqual(["480px", "480px", "480px"]);
+    height.mockRestore();
+  });
+
+  it("shows a column's grip from anywhere in it", () => {
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const view = document.querySelector(".flow-chart-scroll-area")!;
+    const pointed = () => heads().filter((name) => screen.getByRole("button", { name: name! }).hasAttribute("data-pointed"));
+    const point = (target: Element, clientX: number) => { fireEvent(target, new MouseEvent("pointermove", { bubbles: true, clientX })); return pointed(); };
+    expect([point(view, 40), point(view, 700), point(view, 960)]).toEqual([["Flow chart"], ["Activity"], ["iPhone"]]);
+    // The hour rail and the page around the columns belong to none.
+    expect([point(view, -10), point(rows(), 40)]).toEqual([[], []]);
+    point(view, 40);
+    fireEvent(rows(), new MouseEvent("pointerleave"));
+    expect(pointed()).toEqual([]);
+    // A quick pull crosses the next column before the held one starts to move.
+    point(view, 960);
+    fireEvent(screen.getByRole("button", { name: "iPhone" }), new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 960 }));
+    expect(point(view, 700)).toEqual(["iPhone"]);
+    box.mockRestore();
+  });
+
+  it("puts a held column back on Escape, without storing a new order", () => {
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1000 } as DOMRect);
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    const phone = screen.getByRole("button", { name: "iPhone" });
+    const pointer = (type: string, clientX: number) => fireEvent(phone, new MouseEvent(type, { bubbles: true, button: 0, clientX }));
+    pointer("pointerdown", 900);
+    pointer("pointermove", 100);
+    act(() => { vi.advanceTimersByTime(1000); });
+    // On their way the columns are drawn one by one; the page's own places wait for the drop.
+    const left = (name: string) => Number.parseFloat(screen.getByRole("button", { name }).style.left);
+    expect(left("iPhone")).toBeLessThan(left("Flow chart"));
+    expect(left("Flow chart")).toBeLessThan(left("Activity"));
+    fireEvent.keyDown(phone, { key: "Escape" });
+    pointer("pointermove", 100);
+    pointer("pointerup", 100);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(heads()).toEqual(["Flow chart", "Activity", "iPhone"]);
+    expect(rows().dataset.columnMoving).toBeUndefined();
+    expect(phone.style.left).toBe("");
+    box.mockRestore();
+    cleanup();
+    renderDashboardWithNoData({ ...day, phoneTime: { blocks: [], devices: ["iphone"] } });
+    expect(heads()).toEqual(["Flow chart", "Activity", "iPhone"]);
+  });
+
+  it.each([["en", "Columns", "Flow chart", "1:05"], ["ko", "칸", "활동 흐름", "13:05"], ["de", "Spalten", "Verlaufsdiagramm", "13:05"]] as const)(
+    "hides the flow chart from the %s menu and puts the time in the hour rail", (language, menu, flow, time) => {
+      renderDashboardWithNoData({ ...day, language });
+      fireEvent.click(screen.getByRole("button", { name: menu }));
+      fireEvent.click(screen.getByRole("menuitemcheckbox", { name: flow }));
+      expect(document.querySelector(".your-day-rows--no-flow")).not.toBeNull();
+      expect(document.querySelector(".flow-chart-now-marker__label")?.textContent).toBe(time);
+      // The last column stays.
+      expect(screen.getAllByRole("menuitemcheckbox")[1].hasAttribute("disabled")).toBe(true);
+      fireEvent.click(screen.getByRole("menuitem"));
+      expect(document.querySelector(".your-day-rows--no-flow")).toBeNull();
+    });
+});
 
 describe("DashboardPage date navigator", () => {
   it.each([
@@ -640,37 +743,58 @@ describe("DashboardPage funnel integration", () => {
 
 
 describe("dashboard device selection", () => {
-  it.each(["Today", "Week"] as const)("hides the %s device selector without another device", (dashPeriod) => {
+  const headline = () => screen.queryByRole("button", { name: /Device filter/ });
+
+  it.each(["Today", "Week"] as const)("leaves the %s headline as plain words without another device", (dashPeriod) => {
     renderDashboardWithNoData({ dashPeriod, deviceLabelById: new Map(), onDeviceTimelineFilterChange: vi.fn() });
-    expect(screen.queryByRole("combobox", { name: "Device filter" })).toBeNull();
+    expect(headline()).toBeNull();
+    expect(document.querySelector(".dashboard-page-head__title")!.getAttribute("aria-label")).toBeTruthy();
   });
+
   it.each(["Today", "Week"] as const)("keeps the selected known device visible on an empty %s without falling back to another device", (dashPeriod) => {
     const onChange = vi.fn();
     const deviceName = "LG Electronics 16Z90Q-G.AA5BK (12th Gen Intel(R) Core(TM) i5-1240P)";
     renderDashboardWithNoData({ dashPeriod, deviceTimelineFilter: "windows-pc", deviceLabelById: new Map([["windows-pc", deviceName]]), onDeviceTimelineFilterChange: onChange });
-    const select = screen.getByRole("combobox", { name: "Device filter" });
-    expect(select.textContent).toContain(deviceName);
-    expect(select.getAttribute("title")).toBe(deviceName);
+    const trigger = headline()!;
+    expect(trigger.closest("h1")).toBeTruthy();
+    expect(trigger.getAttribute("aria-label")).toContain(deviceName);
+    expect(within(trigger).getByText(deviceName).getAttribute("title")).toBe(deviceName);
     expect(onChange).not.toHaveBeenCalled();
-    fireEvent.click(select);
-    expect(screen.getByRole("option", { name: "All devices" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "This device" })).toBeTruthy();
-    const option = screen.getByRole("option", { name: deviceName });
-    expect(option.getAttribute("aria-selected")).toBe("true");
-    expect(option.getAttribute("title")).toBe(deviceName);
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole("menuitemradio").map((option) => [option.textContent, option.getAttribute("aria-checked")]))
+      .toEqual([["All devices", "false"], ["This device", "false"], [deviceName, "true"]]);
   });
 
-  it.each(["Today", "Week"] as const)("selects devices from the %s header without a separate button strip", (dashPeriod) => {
+  it.each(["Today", "Week"] as const)("selects a device from the %s headline and shows each one's focus", (dashPeriod) => {
     const onChange = vi.fn();
-    renderDashboardWithNoData({ dashPeriod, deviceLabelById: new Map([["windows-pc", "Windows PC"]]), onDeviceTimelineFilterChange: onChange });
-    const select = screen.getByRole("combobox", { name: "Device filter" });
-    expect(select.closest(".dashboard-page-head__side")).toBeTruthy();
-    // Preserve the existing elapsed-time explanation on the All devices wrapper.
-    expect(select.hasAttribute("title")).toBe(false);
-    expect(screen.queryByRole("button", { name: "All devices" })).toBeNull();
-    fireEvent.click(select);
-    fireEvent.click(screen.getByRole("option", { name: "Windows PC" }));
+    const focus = vi.fn((filter: string) => ({ all: 7200, local: 3600 })[filter] ?? 1800);
+    renderDashboardWithNoData({ dashPeriod, deviceLabelById: new Map([["windows-pc", "Windows PC"]]), deviceFocusSeconds: focus, onDeviceTimelineFilterChange: onChange });
+    const trigger = headline()!;
+    expect(within(trigger).queryByText("All devices")).toBeNull();
+    // Each choice costs a pass over the period, so a closed list asks for none.
+    expect(focus).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole("menuitemradio").map((option) => option.textContent)).toEqual(["All devices2h", "This device1h", "Windows PC30m"]);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Windows PC/ }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith("windows-pc");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("moves through the choices with the arrow keys and closes on Escape or a press elsewhere", () => {
+    renderDashboardWithNoData({ dashPeriod: "Today", deviceLabelById: new Map([["windows-pc", "Windows PC"]]), onDeviceTimelineFilterChange: vi.fn() });
+    const trigger = headline()!;
+    fireEvent.click(trigger);
+    expect(document.activeElement?.textContent).toBe("All devices");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement?.textContent).toBe("Windows PC");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe("All devices");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(document.body);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 });
 

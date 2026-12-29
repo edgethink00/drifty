@@ -1,6 +1,6 @@
 import { useActivityInspection } from "./ActivityInspectionContext";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { isSystemSurfaceApp, logicalDayStartMs, logicalMinuteOfDay, type AppIconMap, type ClassificationOptions, type ActivitySegment } from "@drifty/domain";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { activitySecondsWithinInterval, isSystemSurfaceApp, logicalDayStartMs, logicalMinuteOfDay, ownDeviceTime, type AppIconMap, type ClassificationOptions, type ActivitySegment } from "@drifty/domain";
 import { CATEGORY_COLORS, PRODUCTIVITY_COLORS } from "../../lib/activityLabels";
 import { formatLocalizedCalendarMinuteLabel, formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
 import { useActivityLabels } from "../activity-labels/ActivityLabelsContext";
@@ -17,7 +17,11 @@ import { weekNextBlockTopMinutes } from "./weekCardBlocks";
 import { buildYourDayLaneEvents } from "./yourDayLaneEvents";
 import type { WeekCalendarEvent } from "./weekCalendar";
 import { WeekCalendarIdentityIcon } from "./WeekDashboard";
-import { LaneNotes, type LaneNotesProps, type LaneInteract, type LaneItem, type LaneRange } from "./yourDayLaneNotes";
+import { LaneNotes, type LaneNotesProps, type LaneComputers, type LaneInteract, type LaneItem, type LaneRange } from "./yourDayLaneNotes";
+import { computerColumnId, isComputerColumn, type DayColumnId } from "./dayColumns";
+import { DAY_COLUMN_DEVICE, columnStyle } from "./YourDayColumns";
+import { YourDayPhoneColumn } from "./YourDayPhoneColumn";
+import type { PhoneTimeBlock } from "../phone-time/phoneFlowCells";
 import type { FlowBlockHoverGroup } from "../flow-chart/flowHoverGroups";
 import { buildFlowHoverOverlaySegments } from "../flow-chart/flowHoverOverlay";
 
@@ -45,13 +49,23 @@ export type YourDayLaneSource = {
   readonly projectBySegmentId: ReadonlyMap<string, string | null>;
   readonly projectLegend?: readonly ProjectLegendEntry[];
   readonly historySegmentId?: string;
+  /** The segments are one computer's, drawn in a column of its own. */
+  readonly computer?: boolean;
+  /** The synced computers' names, to mark their cards while every computer shares a column. */
+  readonly deviceLabelById?: ReadonlyMap<string, string>;
 };
 
 type YourDayCardLaneProps = YourDayLaneSource & {
   readonly appIcons: AppIconMap;
   readonly highlightedGroup?: FlowBlockHoverGroup | null;
   readonly legendHover?: FlowLegendInteraction | null;
-  readonly phoneCellsByMinute?: LaneNotesProps["phoneCellsByMinute"];
+  /** The iPhone's and iPad's time, each in a column of its own. */
+  readonly deviceBlocks?: readonly PhoneTimeBlock[];
+  /** The columns the person keeps on screen (dayColumns.ts). */
+  readonly columns?: readonly DayColumnId[];
+  /** Each computer's cards in a column of its own (dayColumns.ts). */
+  readonly split?: boolean;
+  readonly movingColumn?: DayColumnId | null;
   /** Opens the activity card for the cell at this minute of day, when the chart has one. */
   readonly onOpenMinute: (minuteOfDay: number, target: HTMLElement) => void;
 };
@@ -59,6 +73,10 @@ type YourDayCardLaneProps = YourDayLaneSource & {
 /** The chart's cell length; the lane highlights cells in these steps. */
 const CELL_MINUTES = 4;
 const DAY_MINUTES = 24 * 60;
+
+const ACTIVITY_ONLY: readonly DayColumnId[] = ["activity"];
+const NO_BLOCKS: readonly PhoneTimeBlock[] = [];
+const rangesKey = (ranges: readonly LaneRange[]) => ranges.map((range) => range.start + "-" + range.end).join(",");
 
 /** "9:30 AM–11:00 AM" as "9:30–11:00 AM", "오전 9:30–오전 11:00" as "오전 9:30–11:00": a word both ends share is written once. */
 export function compactClockRange(start: string, end: string): string {
@@ -82,19 +100,52 @@ const SCREEN_LOCKED: Record<DisplayLanguage, string> = {
   de: "Bildschirm gesperrt",
 };
 
-function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes, colorMode, projectBySegmentId, projectLegend, historySegmentId }: YourDayLaneSource): LaneItem[] {
+/** A computer with less of a card than this is not named on it. */
+const SOURCE_MIN_SHARE = 0.1;
+
+/** Whose records a card holds, on a day with another computer's. */
+function useComputerSources(segments: readonly ActivitySegment[], labels: ReadonlyMap<string, string> | undefined) {
+  const { t } = useLocalization();
+  return useMemo(() => {
+    const byId = new Map(segments.map((segment) => [segment.id, segment]));
+    if (!labels || !segments.some((segment) => segment.deviceId)) return undefined;
+    return (event: WeekCalendarEvent, dayStartMs: number): LaneComputers => {
+      const start = dayStartMs + event.topMinutes * 60_000;
+      const seconds = new Map<string, number>();
+      for (const id of event.segmentIds) {
+        const segment = byId.get(id);
+        if (segment) seconds.set(segment.deviceId || "", (seconds.get(segment.deviceId || "") ?? 0) + activitySecondsWithinInterval(segment, start, start + event.durationMinutes * 60_000));
+      }
+      const total = [...seconds.values()].reduce((sum, value) => sum + value, 0);
+      const held = [...seconds].filter(([, value]) => value >= total * SOURCE_MIN_SHARE).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+      return {
+        names: held.map((id) => (id ? labels.get(id) ?? t("dashboard.week.inspector.syncedMac") : t("dashboard.thisMac"))),
+        synced: held.some(Boolean),
+      };
+    };
+  }, [labels, segments, t]);
+}
+
+/** One computer's cards, in a column of its own. */
+function ComputerLane({ source, children }: { readonly source: YourDayLaneSource; readonly children: (items: LaneItem[]) => ReactNode }) {
+  return <>{children(useLaneItems(source))}</>;
+}
+
+function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes, colorMode, projectBySegmentId, projectLegend, historySegmentId, computer = false, deviceLabelById }: YourDayLaneSource): LaneItem[] {
   const { effectiveLanguage, t } = useLocalization();
   const productivityLevels = useProductivityLevels();
   const activityLabels = useActivityLabels();
   const events = useMemo(
-    () => buildYourDayLaneEvents({ day, segments, classificationOptions, startOfDayMinutes, activityLabels, revealSegmentId: historySegmentId }),
-    [activityLabels, classificationOptions, day, historySegmentId, segments, startOfDayMinutes],
+    () => buildYourDayLaneEvents({ day, segments, classificationOptions, startOfDayMinutes, activityLabels, revealSegmentId: historySegmentId, computer }),
+    [activityLabels, classificationOptions, computer, day, historySegmentId, segments, startOfDayMinutes],
   );
   // Merged blocks still called by one card's name wait for a name of their own.
   useEffect(() => {
-    if (!events.names) return;
+    // One computer's share of a merged block is not asked about again.
+    if (!events.names || computer) return;
     noteMergedBlockTitleRequests(day, [...events.names.values()].flatMap((name) => (name.retitle && !name.retitled ? [name.retitle] : [])));
-  }, [day, events]);
+  }, [computer, day, events]);
+  const sources = useComputerSources(segments, computer ? undefined : deviceLabelById);
   return useMemo(() => {
     const projectColorById = new Map((projectLegend ?? []).flatMap((entry) => (entry.projectId ? [[entry.projectId, entry.color] as const] : [])));
     const dominantProject = (event: WeekCalendarEvent): string | null => {
@@ -154,15 +205,29 @@ function useLaneItems({ day, segments, classificationOptions, startOfDayMinutes,
         pending,
         // A block with a name of its own counts nothing; one still waiting counts what its card leaves out.
         more: workLabel && !blockName?.retitled ? blockName?.others : undefined,
+        computers: sources?.(event, dayStartMs),
       };
       return [item];
     });
-  }, [activityLabels, colorMode, day, effectiveLanguage, events, productivityLevels, projectBySegmentId, projectLegend, startOfDayMinutes, t]);
+  }, [activityLabels, colorMode, day, effectiveLanguage, events, productivityLevels, projectBySegmentId, projectLegend, sources, startOfDayMinutes, t]);
 }
 
-export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, legendHover = null, phoneCellsByMinute, ...source }: YourDayCardLaneProps) {
+export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = null, legendHover = null, deviceBlocks = NO_BLOCKS, columns = ACTIVITY_ONLY, split = false, movingColumn = null, ...shared }: YourDayCardLaneProps) {
   const { effectiveLanguage, t } = useLocalization();
   const inspection = useActivityInspection();
+  // Split, each computer's column reads its own records at their full length.
+  const byComputer = useMemo(() => {
+    if (!split) return null;
+    const groups = new Map<string, ActivitySegment[]>([["", []]]);
+    for (const segment of shared.segments) {
+      const id = segment.deviceId || "";
+      const group = groups.get(id);
+      if (group) group.push(segment);
+      else groups.set(id, [segment]);
+    }
+    return new Map([...groups].map(([id, group]) => [id ? computerColumnId(id) : "activity", ownDeviceTime(group)] as const));
+  }, [shared.segments, split]);
+  const source: YourDayLaneSource = byComputer ? { ...shared, segments: byComputer.get("activity") ?? [], computer: true } : shared;
   const items = useLaneItems(source);
   const productivityLevels = useProductivityLevels();
   const matchesLegend = legendBlockMatcher(legendHover, source.colorMode, productivityLevels);
@@ -205,13 +270,18 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
     return () => scroller.removeEventListener("scroll", clear);
   }, []);
 
-  const open = (logicalMinute: number, target: HTMLElement, ranges: readonly LaneRange[] = []) => {
+  // Which card is open, by its own time: a record crossing a card's edge
+  // belongs to both cards, so the chart's group alone would mark two.
+  const [openedRanges, setOpenedRanges] = useState<string | null>(null);
+  useEffect(() => { if (!highlightedGroup) setOpenedRanges(null); }, [highlightedGroup]);
+  const open = (items: readonly LaneItem[], column: DayColumnId, logicalMinute: number, target: HTMLElement, ranges: readonly LaneRange[] = []) => {
+    setOpenedRanges(column + rangesKey(ranges));
     // The panel's log describes the card that was clicked, not just the chart cell it opens through.
     const item = items.find((entry) => ranges.some((range) => range.start === entry.top && range.end === entry.bottom));
     const dayStartMs = logicalDayStartMs(day, startOfDayMinutes);
     inspection.laneSelection.current = item ? {
       label: item.label ?? null,
-      stretch: { startMs: dayStartMs + item.top * 60_000, endMs: dayStartMs + item.bottom * 60_000, segmentIds: item.event.segmentIds },
+      stretch: { startMs: dayStartMs + item.top * 60_000, endMs: dayStartMs + item.bottom * 60_000, segmentIds: item.event.segmentIds, computer: byComputer !== null },
       atMs: Date.now(),
       event: item.event,
       projectBySegmentId: source.projectBySegmentId,
@@ -225,12 +295,13 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
       const minute = logicalMinuteOfDay(block.minuteOfDay, startOfDayMinutes);
       return minute < item.bottom && minute + CELL_MINUTES > item.top;
     });
-  const interact: LaneInteract = (ranges, openAt) => ({
+  const interactIn = (items: readonly LaneItem[], column: DayColumnId): LaneInteract => (ranges, openAt) => ({
     "data-flow-highlighted": Boolean(highlightedGroup && items.some(item =>
       ranges.some(range => range.start === item.top && range.end === item.bottom)
       && holdsGroup(item, highlightedGroup)
     )),
-    onClick: (click) => open(openAt, click.currentTarget, ranges),
+    "data-lane-selected": (highlightedGroup !== null && openedRanges === column + rangesKey(ranges)) || undefined,
+    onClick: (click) => open(items, column, openAt, click.currentTarget, ranges),
     onMouseEnter: () => setHovered(ranges),
     onMouseLeave: () => setHovered(null),
     onFocus: () => setHovered(ranges),
@@ -244,18 +315,16 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
       </span>
     ) : null;
   };
-  const notes: LaneNotesProps = {
+  const notesOf = (items: readonly LaneItem[], column: DayColumnId): LaneNotesProps => ({
     items,
-    interact,
+    interact: interactIn(items, column),
     matchesLegend: matchesLegend && (item => matchesLegend({ ...item.event, projectId: item.projectId })),
     duration: (minutes) => formatLocalizedCompactDurationFromSeconds(minutes * 60, effectiveLanguage),
     icon,
     height: laneHeight,
-    startOfDayMinutes,
-    phoneCellsByMinute,
     historySegmentId: source.historySegmentId,
     naming: { chip: t("dashboard.today.laneNaming"), note: t("dashboard.today.laneNamingNote") },
-  };
+  });
 
   return (
     <>
@@ -263,9 +332,26 @@ export function YourDayCardLane({ appIcons, onOpenMinute, highlightedGroup = nul
         const style: LaneHighlightStyle = { "--flow-hover-hour": segment.hourIndex, "--flow-hover-row": segment.rowIndex, "--flow-hover-row-span": segment.rowSpan };
         return <span aria-hidden="true" className="flow-hover-group-highlight" key={segment.hourIndex + ":" + segment.rowIndex} style={style} />;
       })}
-      <div ref={laneRef} className="your-day-lane your-day-lane--notes">
-        <LaneNotes {...notes} />
+      <div ref={laneRef} className="your-day-lane your-day-lane--notes" data-split={split || undefined}>
+        {columns.includes("activity") ? <LaneNotes {...notesOf(items, "activity")} /> : null}
       </div>
+      {columns.map((column) => {
+        if (isComputerColumn(column)) {
+          return (
+            <div key={column} className="your-day-lane your-day-lane--notes your-day-lane--device your-day-lane--computer" data-column={column} data-split
+              data-moving={movingColumn === column || undefined} style={columnStyle(column)}>
+              <ComputerLane source={{ ...shared, segments: byComputer?.get(column) ?? [], computer: true }}>
+                {(own) => <LaneNotes {...notesOf(own, column)} />}
+              </ComputerLane>
+            </div>
+          );
+        }
+        const device = DAY_COLUMN_DEVICE[column];
+        return device ? (
+          <YourDayPhoneColumn key={column} column={column} blocks={deviceBlocks.filter((block) => block.device === device)}
+            day={day} startOfDayMinutes={startOfDayMinutes} height={laneHeight} onPin={inspection.dismissSelection} />
+        ) : null;
+      })}
     </>
   );
 }

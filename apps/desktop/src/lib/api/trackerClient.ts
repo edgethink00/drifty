@@ -39,6 +39,8 @@ import type {
   ProjectAnchor,
   ProjectAnchorKind,
   ProjectAssignmentCorrection,
+  TeamProjectAssignmentEdit,
+  TeamProjectAssignmentsSaveResult,
   ProjectAssignmentRecord,
   ProjectAssignmentsSaveResult,
   ProjectInput,
@@ -380,6 +382,11 @@ export const trackerClient: TrackerApi = {
     const result = await safeInvoke("tracker_get_reusable_ai_classifications", { query: { inputFingerprints } });
     return result ?? {};
   },
+  async getClassificationCorrections(since: string) {
+    if (shouldUsePreviewData()) return [];
+    const result = await safeInvoke("tracker_get_classification_corrections", { query: { since } });
+    return result ?? [];
+  },
   async getClassificationRules() {
     if (shouldUsePreviewData()) return previewGetClassificationRules();
     const result = await safeInvoke("tracker_get_classification_rules");
@@ -521,7 +528,7 @@ export const trackerClient: TrackerApi = {
     return result ?? {
       ok: true,
       code: "unavailable",
-      message: "SSH config discovery is available in the Drifty desktop app.",
+      message: "SSH config discovery is available in the drifty desktop app.",
       aliases: [],
     };
   },
@@ -530,7 +537,7 @@ export const trackerClient: TrackerApi = {
     return result ?? {
       ok: false,
       code: "unavailable",
-      message: "SSH collection is available in the Drifty desktop app.",
+      message: "SSH collection is available in the drifty desktop app.",
       host,
     };
   },
@@ -542,7 +549,7 @@ export const trackerClient: TrackerApi = {
     return result ?? {
       ok: false,
       code: "unavailable",
-      message: "SSH collection is available in the Drifty desktop app.",
+      message: "SSH collection is available in the drifty desktop app.",
       host,
       providers: [],
       turnsFound: 0,
@@ -638,8 +645,12 @@ export const trackerClient: TrackerApi = {
     const result = await safeInvoke("tracker_upsert_team_projects", { query: { organizationId, projects } });
     return result ?? [];
   },
-  async saveTeamProjectAssignments(assignments: TeamProjectAssignmentRecord[]) {
+  async saveTeamProjectAssignments(assignments: TeamProjectAssignmentRecord[]): Promise<Pick<TeamProjectAssignmentsSaveResult, "saved" | "skippedManual">> {
     const result = await safeInvoke("tracker_save_team_project_assignments", { query: { assignments } });
+    return result ?? { saved: 0, skippedManual: 0 };
+  },
+  async editTeamProjectAssignments(edit: TeamProjectAssignmentEdit): Promise<TeamProjectAssignmentsSaveResult> {
+    const result = await safeInvoke("tracker_save_team_project_assignments", { query: { edit } });
     return result ?? { saved: 0, skippedManual: 0 };
   },
   async getTeamProjectAssignments(query: TimelineQuery) {

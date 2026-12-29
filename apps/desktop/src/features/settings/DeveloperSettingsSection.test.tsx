@@ -65,9 +65,9 @@ describe("DeveloperSettingsSection", () => {
   it("starts with the CLI install and an agent picker, saying the skill needs the CLI", async () => {
     render(<DeveloperSettingsSection client={mockClient(status())} />);
 
-    expect(await screen.findByRole("button", { name: "Install CLI: Drifty CLI" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Install CLI: drifty CLI" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Command line" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Add Drifty to your agent" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Add drifty to your agent" })).toBeTruthy();
     expect(screen.getByText("Agent skill")).toBeTruthy();
     expect(screen.getByRole("button", ADD_TRIGGER)).toBeTruthy();
     expect(screen.getByText("Not added to any agent yet.")).toBeTruthy();
@@ -123,7 +123,7 @@ describe("DeveloperSettingsSection", () => {
 
     expect(await screen.findByText("Installed")).toBeTruthy();
     expect(screen.getByText("~/.local/bin/drifty")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Remove: Drifty CLI" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove: drifty CLI" })).toBeTruthy();
     // No visible "Added to" label: the chips stand alone, named for screen readers.
     expect(screen.queryByText("Added to")).toBeNull();
     expect(screen.getByRole("list", { name: "Added to" })).toBeTruthy();
@@ -239,9 +239,9 @@ describe("DeveloperSettingsSection", () => {
       .mockResolvedValueOnce(status({ cli: installed("~/.local/bin/drifty") }));
     render(<DeveloperSettingsSection client={client} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Install CLI: Drifty CLI" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Install CLI: drifty CLI" }));
 
-    const busyButton = await screen.findByRole("button", { name: "Installing…: Drifty CLI" });
+    const busyButton = await screen.findByRole("button", { name: "Installing…: drifty CLI" });
     expect(busyButton.getAttribute("aria-busy")).toBe("true");
     expect((screen.getByRole("button", ADD_TRIGGER) as HTMLButtonElement).disabled).toBe(true);
 
@@ -268,12 +268,12 @@ describe("DeveloperSettingsSection", () => {
     }));
     render(<DeveloperSettingsSection client={client} />);
 
-    expect(await screen.findByRole("button", { name: "Repair: Drifty CLI" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Repair: drifty CLI" })).toBeTruthy();
     expect(screen.getByText("Needs repair")).toBeTruthy();
     expect(screen.getByText("Repair the CLI above first.")).toBeTruthy();
 
     // The Codex problem is written on the row without opening the picker, and it is not listed as added.
-    expect(screen.getByText(/^Codex: This path points somewhere Drifty does not own/).className).toContain("developer-note--warn");
+    expect(screen.getByText(/^Codex: This path points somewhere drifty does not own/).className).toContain("developer-note--warn");
     expect(screen.getByText("Not added to any agent yet.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remove from Codex" })).toBeNull();
 
@@ -356,7 +356,7 @@ describe("DeveloperSettingsSection", () => {
       </LocalizationTestProvider>,
     );
 
-    expect(await screen.findByText("이 경로가 Drifty 소유가 아닌 다른 위치를 가리킵니다. Drifty는 이를 바꾸거나 제거하지 않습니다.")).toBeTruthy();
+    expect(await screen.findByText("이 경로가 drifty 소유가 아닌 다른 위치를 가리킵니다. drifty는 이를 바꾸거나 제거하지 않습니다.")).toBeTruthy();
     expect(screen.queryByText(/This path points somewhere/u)).toBeNull();
   });
 });

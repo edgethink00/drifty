@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import type { DashboardPeriod } from "../features/dashboard/dashboardPeriods";
 import type { LocalizationController } from "../features/localization/LocalizationContext";
-import { NavIcon } from "./AppShell";
-import { flowNav, reviewNav, type NavIconType, type TabId } from "./navigation";
+import type { TeamNavigation } from "../features/team/useTeamNavigation";
+import { flowNav, reviewNav, type TabId } from "./navigation";
+import { SidebarNavButton } from "./SidebarNavButton";
+import { TeamSidebarSection } from "./TeamSidebarSection";
 
 export type SidebarTeamReviewVariant = "leaderboard-first" | "teams-first" | "people-labeled";
 
@@ -23,69 +25,45 @@ type SidebarNavigationProps = {
   /** Dev-server design review only: one more item at the end of the activity group. */
   readonly activityExtra?: ReactNode;
   readonly canOpenAgentsBeta: boolean;
+  /** Friends beta (Dev mode): one more Social destination, above the leaderboard. */
+  readonly canOpenFriendsBeta?: boolean;
+  /** Friends requests or reactions are waiting (at most one dot a day). */
+  readonly friendsAttention?: boolean;
   readonly canOpenProfileBeta: boolean;
   readonly canOpenTeamsBeta: boolean;
   readonly isCollapsed: boolean;
   readonly projectClassificationFeatureEnabled: boolean;
   readonly socialSection: "leaderboard" | "profile";
   readonly teamReviewVariant: SidebarTeamReviewVariant;
+  /** The team at hand and its pages, listed in the sidebar under the team's name. */
+  readonly team?: TeamNavigation;
   readonly t: LocalizationController["t"];
   readonly onNavigate: (tabId: TabId, dashPeriod?: DashboardPeriod) => void;
 };
 
-function SidebarNavButton({
-  active,
-  collapsed,
-  icon,
-  label,
-  railLabel,
-  onClick,
-  variant,
-  badge,
-}: {
-  readonly active: boolean;
-  readonly collapsed: boolean;
-  readonly icon: NavIconType;
-  readonly label: string;
-  /** Shown instead of the label on the collapsed rail, where it sits under the icon. */
-  readonly railLabel?: string;
-  readonly onClick: () => void;
-  readonly variant?: "period";
-  /** A status word after the label, as Chat shows Beta. */
-  readonly badge?: string;
-}) {
-  const className = ["nav-item", variant === "period" ? "nav-item--period" : null, active ? "active" : null]
-    .filter(Boolean)
-    .join(" ");
-  const shownLabel = collapsed && railLabel ? railLabel : label;
-  return (
-    <button
-      type="button"
-      className={className}
-      aria-current={active ? "page" : undefined}
-      aria-description={badge}
-      // A shortened rail name still announces the full place name.
-      aria-label={shownLabel === label ? undefined : label}
-      onClick={onClick}
-    >
-      <NavIcon type={icon} />
-      <span>{shownLabel}</span>
-      {badge ? <span className="status-badge status-badge--beta nav-item__badge" aria-hidden="true">{badge}</span> : null}
-      {collapsed ? <span className="nav-item__hover-label" aria-hidden="true">{label}</span> : null}
-    </button>
-  );
-}
-
 function SocialNavigation({
   activeTab,
+  canOpenFriendsBeta = false,
+  friendsAttention = false,
   canOpenProfileBeta,
   collapsed,
   socialSection,
   t,
   onNavigate,
-}: Pick<SidebarNavigationProps, "activeTab" | "canOpenProfileBeta" | "socialSection" | "t" | "onNavigate"> & { readonly collapsed: boolean }) {
+}: Pick<SidebarNavigationProps, "activeTab" | "canOpenFriendsBeta" | "friendsAttention" | "canOpenProfileBeta" | "socialSection" | "t" | "onNavigate"> & { readonly collapsed: boolean }) {
   return (
     <nav className="sidebar-nav sidebar-nav--social" aria-label={t("nav.socialNavigation")}>
+      {canOpenFriendsBeta ? (
+        <SidebarNavButton
+          active={activeTab === "friends"}
+          collapsed={collapsed}
+          icon="friends"
+          label={t("friends.nav")}
+          badge={t("common.beta")}
+          attention={friendsAttention ? t("friends.navAttention") : undefined}
+          onClick={() => onNavigate("friends")}
+        />
+      ) : null}
       {canOpenProfileBeta ? (
         <SidebarNavButton
           active={activeTab === "leaderboard" && socialSection === "profile"}
@@ -123,7 +101,9 @@ function TeamDestination({ activeTab, collapsed, t, onNavigate }: Pick<SidebarNa
 }
 
 export function SidebarNavigation(props: SidebarNavigationProps) {
-  const teamDestination = props.canOpenTeamsBeta ? <TeamDestination {...props} collapsed={props.isCollapsed} /> : null;
+  const teamSection = props.canOpenTeamsBeta && props.team ? <TeamSidebarSection team={props.team} active={props.activeTab === "team"} collapsed={props.isCollapsed} t={props.t} /> : null;
+  const weekTab = teamSection ? props.team?.tabs.find((tab) => tab.id === "week") : undefined;
+  const teamDestination = props.canOpenTeamsBeta && !teamSection ? <TeamDestination {...props} collapsed={props.isCollapsed} /> : null;
   return (
     <>
       <nav className="sidebar-nav sidebar-nav--primary" aria-label={props.t("nav.primaryNavigation")}>
@@ -141,6 +121,9 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
                 onClick={() => props.onNavigate(item.id)}
               />
             ))}
+          {weekTab ? (
+            <SidebarNavButton active={props.activeTab === "team" && props.team?.view === "week"} collapsed={props.isCollapsed} icon="time" label={weekTab.label} onClick={() => props.team?.open("week")} />
+          ) : null}
         </div>
         <div
           className="sidebar-guide-section"
@@ -166,6 +149,7 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
           {props.activityExtra}
         </div>
       </nav>
+      {teamSection}
       <div className="nav-label">{props.t("nav.group.social")}</div>
       {props.canOpenTeamsBeta && props.teamReviewVariant === "people-labeled" ? (
         <div className="nav-label nav-label--people">{props.t("nav.peopleAndTeams")}</div>

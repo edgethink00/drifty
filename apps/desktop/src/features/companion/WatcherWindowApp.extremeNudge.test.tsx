@@ -35,7 +35,7 @@ const extremeNudgeToastEvent: ExtremeNudgeToastEvent = {
   breakOptions: [5, 15, 30, 60],
 };
 
-async function renderExtremeNudge(): Promise<void> {
+async function renderExtremeNudge(overrides: Partial<ExtremeNudgeToastEvent> = {}): Promise<void> {
   vi.useFakeTimers();
   bridge.listenToNativeWatcherShow.mockImplementation(async (handler: (event: WatcherWindowEvent) => void) => {
     bridge.showHandler = handler;
@@ -44,7 +44,7 @@ async function renderExtremeNudge(): Promise<void> {
   render(<WatcherWindowApp />);
   await act(async () => undefined);
   act(() => {
-    bridge.showHandler?.(extremeNudgeToastEvent);
+    bridge.showHandler?.({ ...extremeNudgeToastEvent, ...overrides });
   });
 }
 
@@ -68,6 +68,20 @@ describe("WatcherWindowApp extreme nudge", () => {
     expect(screen.getByText("docs.drifty.so")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Take a break" })).toBeTruthy();
     expect(bridge.setNativeWatcherInteractive).toHaveBeenLastCalledWith(true);
+  });
+
+  it("draws the icon of the app focus went back to, only when there is one", async () => {
+    await renderExtremeNudge({ focusLabel: "Example Editor", focusIconSrc: "data:image/png;base64,AAAA" });
+    expect(document.querySelector(".view--nudge .card__sub .card__icon")?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+    cleanup();
+
+    await renderExtremeNudge({ focusIconSrc: null });
+    expect(document.querySelector(".view--nudge .card__icon")).toBeNull();
+    expect(screen.getByText("docs.drifty.so")).toBeTruthy();
+    cleanup();
+
+    await renderExtremeNudge({ focusLabel: null, focusIconSrc: "data:image/png;base64,AAAA" });
+    expect(document.querySelector(".view--nudge .card__icon")).toBeNull();
   });
 
   it("hides the watcher window after the live card auto-dismisses", async () => {

@@ -1,8 +1,7 @@
-import type { CSSProperties, Ref } from "react";
 import type { FlowBlock } from "@drifty/domain";
 import { AppGlyph } from "../../components/AppGlyph";
 import { SiteFavicon } from "../../components/SiteFavicon";
-import { getViewportSafeHoverPosition, HOVER_CARD_OFFSET } from "../../components/hoverCardPosition";
+import { useAnchoredHoverCard, type HoverCardAnchor } from "../../components/hoverCardAnchor";
 import { blockDisplayName } from "./flowChartFormat";
 import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
@@ -24,8 +23,7 @@ export type FlowLegendHoverState = {
   readonly appBreakdown: readonly FlowLegendActivityBreakdown[];
   /** A productivity group's chip lists the categories it used instead of apps. */
   readonly categoryBreakdown?: readonly FlowLegendCategoryBreakdown[];
-  readonly x: number;
-  readonly y: number;
+  readonly anchor: HoverCardAnchor;
 };
 
 export type FlowLegendCategoryBreakdown = {
@@ -34,18 +32,6 @@ export type FlowLegendCategoryBreakdown = {
   readonly color: string;
   readonly totalSeconds: number;
 };
-
-function flowHoverCardPosition(x: number, y: number): CSSProperties {
-  return { left: x + HOVER_CARD_OFFSET, top: y + HOVER_CARD_OFFSET };
-}
-
-export function moveFlowHoverCardToPointer(card: HTMLDivElement | null, x: number, y: number): void {
-  if (!card) return;
-  const bounds = card.getBoundingClientRect();
-  const position = getViewportSafeHoverPosition(x, y, bounds.width, bounds.height);
-  card.style.left = `${position.left}px`;
-  card.style.top = `${position.top}px`;
-}
 
 export function buildLegendActivityBreakdown(
   blocks: readonly FlowBlock[],
@@ -74,11 +60,12 @@ export function buildLegendActivityBreakdown(
     .slice(0, 4);
 }
 
-export function FlowLegendHoverCard({ hover, appIcons, cardRef }: { readonly hover: FlowLegendHoverState; readonly appIcons: Record<string, string | null>; readonly cardRef?: Ref<HTMLDivElement> }) {
+export function FlowLegendHoverCard({ hover, appIcons }: { readonly hover: FlowLegendHoverState; readonly appIcons: Record<string, string | null> }) {
   const { effectiveLanguage, t } = useLocalization();
+  const cardRef = useAnchoredHoverCard(hover.anchor);
   if (hover.categoryBreakdown) {
     return (
-      <div ref={cardRef} className="flow-hover-card category-hover-card category-hover-card--group" style={flowHoverCardPosition(hover.x, hover.y)}>
+      <div ref={cardRef} className="flow-hover-card category-hover-card category-hover-card--group">
         <div className="category-hover-card__head">
           {hover.swatch ? <span className="category-hover-card__swatch" style={{ background: hover.swatch }} aria-hidden="true" /> : null}
           <strong>{hover.label}</strong>
@@ -97,7 +84,7 @@ export function FlowLegendHoverCard({ hover, appIcons, cardRef }: { readonly hov
     );
   }
   return (
-    <div ref={cardRef} className="flow-hover-card category-hover-card" style={flowHoverCardPosition(hover.x, hover.y)}>
+    <div ref={cardRef} className="flow-hover-card category-hover-card">
       <div className="category-hover-card__head">
         {hover.swatch ? <span className="category-hover-card__swatch" style={{ background: hover.swatch }} aria-hidden="true" /> : null}
         <strong>{hover.label}</strong>

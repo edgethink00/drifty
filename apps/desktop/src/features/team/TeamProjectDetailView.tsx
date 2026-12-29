@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 
+import { useAnchoredHoverCard, type HoverCardAnchor } from "../../components/hoverCardAnchor";
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedDateRangeLabel, formatLocalizedDayLabel } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
 import { ProjectTrendChartSkeleton } from "../projects/ProjectTrendChartSkeleton";
 import type { ProjectTrendColumn } from "../projects/projectTrendView";
 import { buildTeamTrendModel } from "./teamTrendView";
 import { buildTeamDayPoints } from "./teamDayPoints";
+import { isTeamWeekOfDays, teamDayLabel } from "./TeamFocusParts";
 import { isOwnTeamMemberRow, teamMemberGroupKey } from "./teamMemberIdentity";
 import type { TeamProject, TeamProjectMemberRow, TeamProjectMixRow } from "./teamTypes";
 import { teamWindowCaption, teamWindowDayCount } from "./teamWindowCaption";
@@ -20,8 +22,7 @@ type DayPointStyle = CSSProperties & { readonly "--team-day-x": string; readonly
 interface HoverState {
   readonly dayLabel: string;
   readonly totalLabel: string;
-  readonly x: number;
-  readonly y: number;
+  readonly anchor: HoverCardAnchor;
 }
 
 interface MemberShareRow {
@@ -74,6 +75,7 @@ export function TeamProjectDetailView({
 }: TeamProjectDetailViewProps): JSX.Element {
   const { effectiveLanguage, t } = useLocalization();
   const [hover, setHover] = useState<HoverState | null>(null);
+  const hoverRef = useAnchoredHoverCard(hover?.anchor ?? null);
   const isArchived = project.status === "archived";
 
   const projectMix = useMemo(
@@ -125,6 +127,7 @@ export function TeamProjectDetailView({
   const windowCaption = teamWindowCaption(timeWindow, isLatestWindow, effectiveLanguage, t);
   const localizedWindowLabel = formatLocalizedDateRangeLabel(timeWindow.start_date, timeWindow.end_date, effectiveLanguage);
   const { left, right, top, bottom } = view.bounds;
+  const weekTicks = isTeamWeekOfDays(view.columns.map((column) => column.day));
 
   function showHover(column: ProjectTrendColumn, event: MouseEvent<Element>) {
     setHover({
@@ -132,8 +135,7 @@ export function TeamProjectDetailView({
       totalLabel: column.totalSeconds > 0
         ? formatLocalizedCompactDurationFromSeconds(column.totalSeconds, effectiveLanguage)
         : t("team.dashboard.noSharedTime"),
-      x: event.clientX,
-      y: event.clientY,
+      anchor: { element: event.currentTarget.closest(".ptc-bars__column") ?? event.currentTarget, placement: "below" },
     });
   }
 
@@ -146,7 +148,7 @@ export function TeamProjectDetailView({
       <div className="team-detail-identity">
         <span className="pt-swatch" style={{ background: project.color }} aria-hidden="true" />
         <h2 className="team-detail-identity__name">{project.name || t("team.projects.untitled")}</h2>
-        <span className={`chip${isArchived ? " gray" : " green"}`}>{isArchived ? t("team.projects.archived") : t("team.projects.active")}</span>
+        <span className={"chip gray"}>{isArchived ? t("team.projects.archived") : t("team.projects.active")}</span>
       </div>
 
       <section className="editorial-panel editorial-panel--soft insight-chart-panel project-detail__head-panel" aria-label={t("team.detail.projectAria", { name: project.name })}>
@@ -240,7 +242,6 @@ export function TeamProjectDetailView({
                           height={bottom - top}
                           key={column.day}
                           onMouseEnter={(event) => showHover(column, event)}
-                          onMouseMove={(event) => showHover(column, event)}
                           onMouseLeave={() => setHover(null)}
                         />
                       );
@@ -260,7 +261,7 @@ export function TeamProjectDetailView({
               </div>
               <div className="ptc-axis" aria-hidden="true">
                 {view.axisTicks.map((tick) => (
-                  <span style={{ "--ptc-axis-x": `${tick.x}%` } as AxisTickStyle} key={tick.id}>{tick.label}</span>
+                  <span style={{ "--ptc-axis-x": `${tick.x}%` } as AxisTickStyle} key={tick.id}>{weekTicks ? teamDayLabel(tick.id.replace("ptc-axis-", ""), effectiveLanguage) : tick.label}</span>
                 ))}
               </div>
             </div>
@@ -300,7 +301,7 @@ export function TeamProjectDetailView({
       </section> : null}
 
       {hover ? (
-        <div className="ptc-tooltip" style={{ left: hover.x + 14, top: hover.y + 14 }} role="presentation">
+        <div ref={hoverRef} className="ptc-tooltip" role="presentation">
           <div className="ptc-tooltip__head">
             <span className="ptc-tooltip__day">{hover.dayLabel}</span>
             <span className="ptc-tooltip__total">{hover.totalLabel}</span>
