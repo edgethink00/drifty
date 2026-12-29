@@ -148,3 +148,30 @@
   margin-left: -12px;
   padding-left: 12px;
 }
+
+/* ═══ Review only: the same list, met three ways ═══ */
+.device-filter:not(.device-filter--now):not([data-keyboard]) .settings-select-control__option:focus-visible { outline: none; }
+.device-filter:not(.device-filter--now) .settings-select-control__option { border: 0; }
+.device-filter:not(.device-filter--now) .settings-select-control__option:hover { background: color-mix(in srgb, var(--bg-2) 72%, transparent); }
+.device-filter:not(.device-filter--now) .device-filter__list { transform-origin: top left; top: calc(100% + 8px); max-height: 20rem; }
+
+/* columns: as wide as the highlight; time under time, name under words, check under the arrow. */
+.device-filter--columns .device-filter__list { width: calc(100% + 16px); min-width: 0; max-width: none; padding: 4px 0; display: grid; grid-template-columns: minmax(calc(var(--second, 0px) + 7px), max-content) minmax(0, 1fr) calc(1rem + 7px); }
+.device-filter--columns[data-columns="name"] .device-filter__list { grid-template-columns: minmax(calc(var(--second, 0px) + 7px), max-content) minmax(max-content, 1fr) calc(1rem + 13px); }
+.device-filter--columns .device-filter__list .settings-select-control__option { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: 0; width: auto; min-height: 1.875rem; margin: 0 4px; padding: 0 3px; font-size: var(--text-md); }
+.device-filter--columns .device-filter__focus { padding: 0; color: var(--text); font-weight: 600; }
+.device-filter--columns[data-columns="time"] .device-filter__focus, .device-filter--columns[data-columns="name"] .device-filter__name { padding-right: 10px; }
+.device-filter--columns .device-filter__name { color: var(--text-soft); }
+.device-filter--columns[data-columns="time"] .device-filter__focus { order: -1; }
+.device-filter--columns .device-filter__check { justify-self: end; }
+
+/* caret: only the arrow lights up, and the list hangs from it. */
+.device-filter--caret .device-filter__trigger, .device-filter--caret .device-filter__trigger:hover { background: transparent; }
+.device-filter__knob { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); transition: background-color .15s; }
+.device-filter--caret .device-filter__trigger { margin-right: -4px; padding-right: 4px; }
+.device-filter--caret .device-filter__trigger:is(:hover, [aria-expanded="true"]) .device-filter__knob { background: var(--bg-2); }
+.device-filter--caret .device-filter__list { right: 0; left: auto; min-width: 0; max-width: 100%; transform-origin: top right; }
+
+/* large: the rows are set like the headline, so they read as its other answers and fill its width. */
+.device-filter--large .device-filter__list .settings-select-control__option { min-height: 2.25rem; font-size: var(--text-xl); letter-spacing: -0.02em; }
+.device-filter--large .device-filter__name { font-weight: 500; }
