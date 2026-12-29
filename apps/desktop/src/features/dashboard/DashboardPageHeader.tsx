@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { DashboardPeriod } from "./dashboardPeriods";
 import { DeviceFilterMenu, type DeviceFilter } from "./DeviceFilterMenu";
+import { DevicePickTitle, PICK } from "./DevicePick";
 
 type DashboardPageHeaderProps = {
   readonly dashPeriod: DashboardPeriod;
@@ -51,8 +52,8 @@ export function DashboardPageHeader({
       <div className="dashboard-page-head__row">
         <div className="dashboard-page-head__primary">
           <div className="dashboard-page-head__summary">
-            <h1 aria-label={devices ? undefined : titleAriaLabel} className="dashboard-page-head__title">
-              {devices && !initialDataLoading ? <DeviceFilterMenu {...devices} headline={titleAriaLabel}>{words}</DeviceFilterMenu> : words}
+            <h1 data-pick={devices ? PICK : undefined} aria-label={devices ? undefined : titleAriaLabel} className="dashboard-page-head__title">
+              {devices && !initialDataLoading && PICK !== "now" ? <DevicePickTitle devices={devices} value={focusDuration === null ? words : <span className="dashboard-page-head__focus-value">{focusDuration}</span>}>{words}</DevicePickTitle> : devices && !initialDataLoading ? <DeviceFilterMenu {...devices} headline={titleAriaLabel}>{words}</DeviceFilterMenu> : words}
             </h1>
           </div>
         </div>

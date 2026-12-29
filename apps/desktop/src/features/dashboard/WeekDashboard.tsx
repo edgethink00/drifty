@@ -256,6 +256,7 @@ type WeekDashboardProps = {
   /** Page header (title + date navigator) rendered inside the calendar block
    *  for the 2026-07 dashboard redesign. */
   readonly header?: ReactNode;
+  readonly breakdownLead?: ReactNode;
   readonly initialDataLoading?: boolean;
   readonly rows: WeekDayRow[];
   readonly calendarEvents: Map<string, WeekCalendarEvent[]>;
@@ -356,6 +357,7 @@ export function WeekDashboard({
   classifiedResultIds,
   funnelResultRef,
   header,
+  breakdownLead,
   initialDataLoading = false,
   rows,
   calendarEvents,
@@ -1348,6 +1350,7 @@ export function WeekDashboard({
                 getAppBreakdown={(entry) => buildHoverRows(entry.key, projectView ? "project" : "productivity")}
                 language={effectiveLanguage}
               />
+              {breakdownLead}
               <CompactClassificationBar<CategoryDuration>
                 title={t("dashboard.today.categories")}
                 ariaLabel={t("dashboard.week.categoryAria")}

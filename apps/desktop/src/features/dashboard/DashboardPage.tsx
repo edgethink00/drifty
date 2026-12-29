@@ -23,6 +23,8 @@ import { useProductivityLevels } from "../settings/categoryCustomizationStore";
 import { buildCompactClassificationBreakdown } from "./compactChartBreakdown";
 import { ActivityInspectionProvider, YOUR_DAY_ROWS_INSPECTION } from "./ActivityInspectionContext";
 import { BreakdownSidePanel } from "./BreakdownSidePanelChrome";
+import type { DeviceFilter } from "./DeviceFilterMenu";
+import { DevicePickSection } from "./DevicePick";
 import type { CompactRingEntry } from "./CompactRingChart";
 import { HistoryCalendarPanel } from "./HistoryCalendarPanel";
 import { WeekDashboard } from "./WeekDashboard";
@@ -413,13 +415,7 @@ export function DashboardPage({
   // has arrived, so loading never moves it. It stays interactive during loading
   // so view changes never wait on tracker data.
   const headInsideBlock = dashPeriod === "Week" || dashPeriod === "Today";
-  const pageHead = (
-    <DashboardPageHeader
-      dashPeriod={dashPeriod}
-      initialDataLoading={initialDataLoading}
-      dateNavigator={dashboardDateNavigator}
-      briefButton={dashboardBriefButton}
-      devices={onDeviceTimelineFilterChange && deviceLabelById && deviceLabelById.size > 0 ? {
+  const deviceFilter: DeviceFilter | undefined = onDeviceTimelineFilterChange && deviceLabelById && deviceLabelById.size > 0 ? {
         options: [
           { value: "all", label: t("dashboard.allDevices"), title: t("dashboard.deviceElapsedTime") },
           { value: "local", label: t("dashboard.thisMac") },
@@ -428,7 +424,14 @@ export function DashboardPage({
         value: deviceTimelineFilter,
         onChange: onDeviceTimelineFilterChange,
         focusFor: deviceFocusSeconds && ((filter) => formatLocalizedCompactDurationFromSeconds(deviceFocusSeconds(filter), effectiveLanguage)),
-      } : undefined}
+      } : undefined;
+  const pageHead = (
+    <DashboardPageHeader
+      dashPeriod={dashPeriod}
+      initialDataLoading={initialDataLoading}
+      dateNavigator={dashboardDateNavigator}
+      briefButton={dashboardBriefButton}
+      devices={deviceFilter}
       periodToggle={dashPeriod !== "Month" ? (
         <DayWeekToggle
           ariaLabel={t("dashboard.range.aria")}
@@ -481,6 +484,7 @@ export function DashboardPage({
           funnelResultRef={resultRef}
           classifiedResultIds={classifiedResultIds}
           header={headInsideBlock ? pageHead : null}
+          breakdownLead={<DevicePickSection devices={deviceFilter} />}
           initialDataLoading={initialDataLoading}
           rows={weekRows}
           calendarEvents={weekCalendarEvents}
@@ -685,6 +689,7 @@ export function DashboardPage({
                     language={effectiveLanguage}
                   />
                 )}
+                <DevicePickSection devices={deviceFilter} />
                 <CompactClassificationBar<CategoryDuration>
                   title={t("dashboard.today.categories")}
                   ariaLabel={t("dashboard.today.compactClassificationAria", { title: t("common.category") })}
