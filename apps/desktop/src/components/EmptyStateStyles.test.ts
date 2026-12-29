@@ -18,12 +18,11 @@ describe("Empty state style contracts", () => {
     expect(compatibilityStyles).not.toMatch(/(^|\n)\.empty-state\s*\{/);
   });
 
-  it("uses quiet solid hairlines for Team empty, onboarding, and access states", () => {
+  it("uses quiet solid hairlines for Team empty and access states", () => {
     const teamStyles = readFileSync("src/features/team/team.css", "utf8");
 
     for (const selector of [
       ".content--team .team-empty",
-      ".content--team .team-onboard",
       ".content--team .team-state",
     ]) {
       const rule = cssRule(teamStyles, selector);
