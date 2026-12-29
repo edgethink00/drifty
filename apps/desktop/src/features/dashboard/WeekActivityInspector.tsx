@@ -70,10 +70,16 @@ export type ActivityInspectorSegmentValues = {
   readonly productivity: ProductivityLabel;
 };
 
+export type ActivityInspectorSaveOptions = {
+  readonly singleProjectRecord?: true;
+  /** Puts earlier values back, so it is not a correction to learn from. */
+  readonly undo?: true;
+};
+
 export type ActivityInspectorSaveHandler = (
   field: ActivityInspectorAttribute,
   values: readonly ActivityInspectorSegmentValues[],
-  options?: { readonly singleProjectRecord: true },
+  options?: ActivityInspectorSaveOptions,
 ) => Promise<void | (() => Promise<void>)>;
 
 export type ActivityInspectorProjectOption = {
@@ -1667,11 +1673,11 @@ export function WeekActivityInspector({
   const persistSegmentValues = useCallback(async (
     field: ActivityInspectorAttribute,
     nextSegmentValues: readonly SegmentInspectorValues[],
-    singleProjectRecord = false,
+    options?: ActivityInspectorSaveOptions,
   ) => {
     if (onSaveValues) {
-      return singleProjectRecord
-        ? onSaveValues(field, nextSegmentValues, { singleProjectRecord: true })
+      return options
+        ? onSaveValues(field, nextSegmentValues, options)
         : onSaveValues(field, nextSegmentValues);
     }
     if (field === "project") {
@@ -1740,7 +1746,7 @@ export function WeekActivityInspector({
     setBusy(true);
     setError(null);
     try {
-      const restoreAssignment = await persistSegmentValues(field, changedSegmentValues, recordScoped);
+      const restoreAssignment = await persistSegmentValues(field, changedSegmentValues, recordScoped ? { singleProjectRecord: true } : undefined);
       if (field === "project") setDraftProjectKey(null);
       setSavedChange({
         field,
@@ -1798,7 +1804,7 @@ export function WeekActivityInspector({
         await change.restoreAssignment();
       } else {
         const changedSegmentIds = new Set(change.changedSegmentIds);
-        await persistSegmentValues(change.field, change.previousSegmentValues.filter((item) => changedSegmentIds.has(item.segment.id)));
+        await persistSegmentValues(change.field, change.previousSegmentValues.filter((item) => changedSegmentIds.has(item.segment.id)), { undo: true });
       }
       setValues(change.previousValues);
       setSegmentValues(change.previousSegmentValues);

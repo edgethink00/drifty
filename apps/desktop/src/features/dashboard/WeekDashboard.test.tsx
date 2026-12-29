@@ -992,7 +992,7 @@ describe("WeekDashboard activity inspector", () => {
     expect(onSaveActivityValues).toHaveBeenNthCalledWith(2, "category", [
       expect.objectContaining({ segment: weekSegments[0], category: "workspace", productivity: "focus" }),
       expect.objectContaining({ segment: weekSegments[1], category: "workspace", productivity: "drift" }),
-    ]);
+    ], { undo: true });
   });
 
   it("keeps the original edit and undo scope when one week group becomes two blocks", async () => {
