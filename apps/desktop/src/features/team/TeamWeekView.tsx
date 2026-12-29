@@ -10,6 +10,7 @@ import type { TeamProject } from "./teamTypes";
 import { activitySeconds, groupTeamWeekActivities, suggestTeamProject, type TeamWeekActivity, type TeamWeekActivityGroup } from "./teamWeekActivities";
 import { formatTeamWeekHours, parseTeamWeekHours, teamWeekCellKey, teamWeekDayTotal, teamWeekDays, teamWeekOverfullDay, teamWeekStart } from "./teamWeekDraft";
 import type { TeamWeekSource } from "./teamWeekSource";
+import { teamDayLabel } from "./TeamFocusParts";
 import { ActivityRow, CellActivities, CellCard, OnlyYou, ProjectDot, ProjectPicker, recordIds, useActivityGroupTitle } from "./TeamWeekParts";
 import { useTeamWeek, type TeamWeekMove } from "./useTeamWeek";
 import "./team-week.css";
@@ -155,12 +156,12 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
   const sumOf = (ids: readonly string[]) => days.reduce((sum, day) => sum + teamWeekDayTotal(cells, ids, day), 0);
   const total = sumOf(rowIds);
   const overfull = teamWeekOverfullDay(cells, rowIds, days);
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" });
-  const dayLabel = (day: string) => weekday.format(new Date(day + "T12:00:00"));
+  const dayLabel = (day: string) => teamDayLabel(day, language);
   const sent = data?.sent ?? null;
   const nothing = data !== null && !sent && data.openDays.length > 0 && total === 0 && activitySeconds(activities) < 60;
   const range = formatLocalizedDateRangeLabel(days[0]!, days[6]!, language);
   const sentRange = days[0]!.slice(0, 4) === days[6]!.slice(0, 4) ? range : [days[0]!, days[6]!].map((day) => new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(day + "T12:00:00"))).join(" – ");
+  const ready = week.error !== "load" && projects.length > 0 && !nothingOpen;
   const locked = week.busy || saving;
   const suggest = (group: TeamWeekActivityGroup) => suggestTeamProject(group, active, activities);
 
@@ -199,8 +200,8 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
 
   return (
     <div className="team-week">
-      <section className="team-week__card" aria-label={t("team.confirmed.title")}>
-        <header className="team-week__head">
+      <div className="page-toolbar team-toolbar">
+        <div className="trends-range-controls">
           <DateNavigator
             ariaLabel={t("team.confirmed.title")}
             label={range}
@@ -213,8 +214,10 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
             previousLabel={t("team.confirmed.prevWeek")}
             nextLabel={t("team.confirmed.nextWeek")}
           />
-        </header>
-
+        </div>
+      </div>
+      {ready ? <Unplaced key={source.key + weekStart} items={activities} projects={active} dayLabel={dayLabel} suggest={suggest} appIcons={appIcons} disabled={locked} onMove={(ids, id) => void move(ids, id)} /> : null}
+      <section className="team-week__card" aria-label={t("team.confirmed.title")}>
         {week.error === "load" ? (
           <div className="team-empty team-load-error">
             <span role="alert">{t("team.confirmed.error.load")}</span>
@@ -231,7 +234,6 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
           <p className="team-week__blank">{t("team.confirmed.noOpenDays")}</p>
         ) : (
           <>
-            <Unplaced key={source.key + weekStart} items={activities} projects={active} dayLabel={dayLabel} suggest={suggest} appIcons={appIcons} disabled={locked} onMove={(ids, id) => void move(ids, id)} />
             {nothing ? <p className="team-week__note">{t("team.confirmed.nothing")}</p> : null}
             <div className="team-week__scroll">
               <table className="team-week__table" aria-busy={data === null || undefined}>
@@ -249,7 +251,7 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
                         <span className="team-week__project">
                           <ProjectDot project={project} />
                           <span className="team-week__name" title={project.name}>{project.name}</span>
-                          {project.billable ? <span className="chip gray" title={t("team.confirmed.billableHint")}>{t("team.confirmed.billable")}</span> : null}
+                          {project.billable ? <span className="team-week__tag" title={t("team.confirmed.billableHint")}>{t("team.confirmed.billable")}</span> : null}
                         </span>
                       </th>
                       {days.map((day) => {

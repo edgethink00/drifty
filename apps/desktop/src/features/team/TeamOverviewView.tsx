@@ -293,7 +293,7 @@ export function TeamOverviewView({
       ) : (
         <>
           <TeamFocusByDayPanel model={model} language={effectiveLanguage} showProjects={projectsShared} />
-          {projectsShared ? <TeamProjectRankPanel shares={model.focusByProject} language={effectiveLanguage} variant={projectPanel} /> : null}
+          {projectsShared ? <TeamProjectRankPanel title={sent ? t("team.focus.col.topProjects") : undefined} shares={model.focusByProject} language={effectiveLanguage} variant={projectPanel} /> : null}
         </>
       )}
     </div>

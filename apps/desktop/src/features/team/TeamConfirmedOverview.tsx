@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { formatLocalizedCompactDurationFromSeconds, localeForDisplayLanguage } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
-import { TeamAvatar, TeamCard, TeamHeadline, TeamMixBar, TeamTrendChart } from "./TeamFocusParts";
+import { TeamAvatar, TeamCard, TeamHeadline, TeamMixBar, TeamTrendChart, teamDayLabel } from "./TeamFocusParts";
 import { displayRoleLabel, TeamProjectRankPanel } from "./TeamMembersSections";
 import type { TeamWeekSubmission } from "./teamConfirmedTime";
 import { listWindowDays, type TeamFocusDataset, type TeamProjectShare, type TeamWindow } from "./teamFocusModel";
@@ -71,19 +71,18 @@ export function TeamConfirmedOverview({ dataset, projects, window: range, period
   const at = (day: string) => new Date(day + "T12:00:00");
   // A month is read by the weeks people send, each cut to the month.
   const spans = period === "monthly" ? [...new Set(days.map(teamWeekStart))].map((start) => days.filter((day) => teamWeekStart(day) === start)) : days.map((day) => [day]);
-  // "Mon 21" in every language: the longer forms run into each other in a narrow window.
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
   const columns = spans.map((span) => {
     const first = span[0]!;
     const last = span[span.length - 1]!;
     return {
       day: first,
-      label: period !== "monthly" ? weekday.format(at(first)) + " " + at(first).getDate() : first === last ? dayNumber.format(at(first)) : dayNumber.format(at(first)) + "–" + dayNumber.format(at(last)),
+      label: period !== "monthly" ? teamDayLabel(first, language) : first === last ? dayNumber.format(at(first)) : dayNumber.format(at(first)) + "–" + dayNumber.format(at(last)),
       shares: shares(shown.filter((row) => row.activity_date >= first && row.activity_date <= last)),
     };
   });
   const chartTitle = t(period === "daily" ? "team.confirmed.overview.byProject" : period === "monthly" ? "team.confirmed.overview.byWeek" : "team.confirmed.overview.byDay");
   const ranked = shares(all);
+  const noneSent = submissions !== null && submissions.length > 0 && period !== "monthly" && sentCount === 0;
 
   return (
     <section className="team-focus team-sent">
@@ -100,7 +99,8 @@ export function TeamConfirmedOverview({ dataset, projects, window: range, period
         {sub ? <p className="team-focus__sub">{sub}</p> : null}
       </header>
       {all.length === 0 ? (
-        <p className="team-week__blank">{t(submissions && period !== "monthly" && sentCount === 0 ? "team.confirmed.overview.noneSent" : "team.confirmed.overview.noTime")}</p>
+        // The line under the figure and each person's card already say that no one has sent.
+        noneSent && people === "all" ? null : <p className="team-week__blank">{t(noneSent ? "team.confirmed.overview.noneSent" : "team.confirmed.overview.noTime")}</p>
       ) : (
         <div className="team-focus__panels">
           <TeamCard id="team-sent-chart" title={chartTitle} className="team-card--chart">
@@ -118,7 +118,7 @@ export function TeamConfirmedOverview({ dataset, projects, window: range, period
               <TeamTrendChart days={columns} order={shares(shown)} language={language} ariaLabel={chartTitle} unassignedLabel={t("team.focus.unassigned")} columnLabels={new Map(columns.map((column) => [column.day, column.label]))} columnButtons onSelectColumn={period === "monthly" ? onOpenWeek : onOpenDay} />
             )}
           </TeamCard>
-          <TeamProjectRankPanel shares={ranked} language={language} selectedProjectId={project?.id} onProjectSelect={pick} />
+          <TeamProjectRankPanel title={t("team.focus.col.topProjects")} shares={ranked} language={language} selectedProjectId={project?.id} onProjectSelect={pick} />
         </div>
       )}
       {people === "none" || dataset.members.length === 0 ? null : (

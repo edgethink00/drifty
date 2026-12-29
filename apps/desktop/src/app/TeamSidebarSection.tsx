@@ -8,7 +8,7 @@ import { SidebarNavButton } from "./SidebarNavButton";
 import type { NavIconType } from "./navigation";
 import "./team-sidebar.css";
 
-const ICONS: Readonly<Record<TeamView, NavIconType>> = { week: "time", self: "profile", dashboards: "trends", board: "home", projects: "projects", settings: "settings" };
+const ICONS: Readonly<Record<TeamView, NavIconType>> = { week: "time", self: "profile", dashboards: "home", board: "board", projects: "projects", settings: "settings" };
 type Team = TeamNavigation["teams"][number];
 
 function Mark({ name }: { readonly name: string }): JSX.Element {
@@ -72,7 +72,7 @@ export function TeamSidebarSection({ team, active, collapsed, t }: { readonly te
   if (!current) {
     return (
       <nav className="sidebar-nav sidebar-nav--teams" aria-label={t("team.nav.teams")}>
-        <SidebarNavButton active={active} collapsed={collapsed} icon="team" label={t(team.noTeam ? "team.onboarding.create" : "team.nav.teams")} badge={t("common.beta")} onClick={() => team.open(null)} />
+        <SidebarNavButton active={active} collapsed={collapsed} icon="team" label={t("team.nav.teams")} badge={t("common.beta")} onClick={() => team.open(null)} />
       </nav>
     );
   }

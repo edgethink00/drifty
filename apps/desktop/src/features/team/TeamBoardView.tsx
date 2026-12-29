@@ -58,7 +58,7 @@ import {
 } from "./teamBoardModel";
 import type { TeamFocusDataset, TeamOverviewModel, TeamWindow } from "./teamFocusModel";
 import { useTeamBoardsStore, type TeamBoardsRemote, type TeamSharedBoard } from "./useTeamBoardsStore";
-import { TEAM_UNASSIGNED_COLOR, TeamAvatar, TeamCard, TeamGroupMark, TeamTrendChart, dayNumberLabel, describeDelta, weekdayShortLabel } from "./TeamFocusParts";
+import { TEAM_UNASSIGNED_COLOR, TeamAvatar, TeamCard, TeamGroupMark, TeamTrendChart, describeDelta, teamDayLabel } from "./TeamFocusParts";
 import { LockIcon } from "./TeamSharingPolicyEditor";
 import { TeamSubnavStrip } from "./TeamSubnav";
 import { TEAM_BOARD_EDIT, TEAM_BOARD_FORK, TEAM_BOARD_GRID, TEAM_BOARD_NEW, TEAM_BOARD_RESIZE } from "./teamPreviewScenarios";
@@ -1762,7 +1762,7 @@ function BoardPeopleWeek({ model, duration, onOpenMember }: { readonly model: Te
           <th scope="col" className="team-board__corner"><span className="sr-only">{t("team.board.person")}</span></th>
           {view.columns.map((column) => (
             <th key={column.key} scope="col" className={column.isToday ? "is-today" : undefined}>
-              {weekly ? t("team.board.weekOf", { date: shortDate(column.key) }) : weekdayShortLabel(column.key, language) + " " + dayNumberLabel(column.key, language)}
+              {weekly ? t("team.board.weekOf", { date: shortDate(column.key) }) : teamDayLabel(column.key, language)}
             </th>
           ))}
           <th scope="col" className="team-board__total-col">{t("team.board.total")}</th>
@@ -1840,7 +1840,7 @@ function BoardProjectTable({ model, duration }: { readonly model: TeamOverviewMo
           <th scope="col" className="team-board__corner"><span className="sr-only">{t("team.board.project")}</span></th>
           {table.columns.map((column) => (
             <th key={column.key} scope="col" className={column.isToday ? "is-today" : undefined}>
-              {weekly ? t("team.board.weekOf", { date: shortDate(column.key) }) : weekdayShortLabel(column.key, language) + " " + dayNumberLabel(column.key, language)}
+              {weekly ? t("team.board.weekOf", { date: shortDate(column.key) }) : teamDayLabel(column.key, language)}
             </th>
           ))}
           <th scope="col" className="team-board__total-col">{t("team.board.total")}</th>

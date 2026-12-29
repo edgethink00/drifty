@@ -7,6 +7,7 @@ import { ProjectTrendChartSkeleton } from "../projects/ProjectTrendChartSkeleton
 import type { ProjectTrendColumn } from "../projects/projectTrendView";
 import { buildTeamTrendModel } from "./teamTrendView";
 import { buildTeamDayPoints } from "./teamDayPoints";
+import { isTeamWeekOfDays, teamDayLabel } from "./TeamFocusParts";
 import { isOwnTeamMemberRow, teamMemberGroupKey } from "./teamMemberIdentity";
 import type { TeamProject, TeamProjectMemberRow, TeamProjectMixRow } from "./teamTypes";
 import { teamWindowCaption, teamWindowDayCount } from "./teamWindowCaption";
@@ -125,6 +126,7 @@ export function TeamProjectDetailView({
   const windowCaption = teamWindowCaption(timeWindow, isLatestWindow, effectiveLanguage, t);
   const localizedWindowLabel = formatLocalizedDateRangeLabel(timeWindow.start_date, timeWindow.end_date, effectiveLanguage);
   const { left, right, top, bottom } = view.bounds;
+  const weekTicks = isTeamWeekOfDays(view.columns.map((column) => column.day));
 
   function showHover(column: ProjectTrendColumn, event: MouseEvent<Element>) {
     setHover({
@@ -146,7 +148,7 @@ export function TeamProjectDetailView({
       <div className="team-detail-identity">
         <span className="pt-swatch" style={{ background: project.color }} aria-hidden="true" />
         <h2 className="team-detail-identity__name">{project.name || t("team.projects.untitled")}</h2>
-        <span className={`chip${isArchived ? " gray" : " green"}`}>{isArchived ? t("team.projects.archived") : t("team.projects.active")}</span>
+        <span className={"chip gray"}>{isArchived ? t("team.projects.archived") : t("team.projects.active")}</span>
       </div>
 
       <section className="editorial-panel editorial-panel--soft insight-chart-panel project-detail__head-panel" aria-label={t("team.detail.projectAria", { name: project.name })}>
@@ -260,7 +262,7 @@ export function TeamProjectDetailView({
               </div>
               <div className="ptc-axis" aria-hidden="true">
                 {view.axisTicks.map((tick) => (
-                  <span style={{ "--ptc-axis-x": `${tick.x}%` } as AxisTickStyle} key={tick.id}>{tick.label}</span>
+                  <span style={{ "--ptc-axis-x": `${tick.x}%` } as AxisTickStyle} key={tick.id}>{weekTicks ? teamDayLabel(tick.id.replace("ptc-axis-", ""), effectiveLanguage) : tick.label}</span>
                 ))}
               </div>
             </div>

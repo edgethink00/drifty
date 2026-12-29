@@ -12,6 +12,8 @@ export function NavIcon({ type }: { type: NavIconType }) {
   switch (type) {
     case "home":
       return (<svg {...props}><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" /></svg>);
+    case "board":
+      return (<svg {...props}><rect x="4" y="4" width="7" height="9" rx="1.6" /><rect x="13" y="4" width="7" height="5" rx="1.6" /><rect x="4" y="15" width="7" height="5" rx="1.6" /><rect x="13" y="11" width="7" height="9" rx="1.6" /></svg>);
     case "calendar":
       return (<svg {...props}><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4M16 3v4M4 10h16" /><path d="M8 14h2M14 14h2M8 17h2" /></svg>);
     case "agents":

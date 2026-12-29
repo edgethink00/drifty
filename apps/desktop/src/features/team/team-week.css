@@ -14,11 +14,6 @@
   background: var(--surface);
 }
 
-.team-week__head {
-  display: flex;
-  align-items: center;
-}
-
 .team-week p {
   margin: 0;
   color: var(--text-soft);
@@ -105,8 +100,10 @@
   min-width: 0;
 }
 
-.team-week__project .chip {
+.team-week__tag {
   flex: none;
+  color: var(--text-soft);
+  font-size: var(--text-xs);
 }
 
 .team-week__name {
@@ -183,30 +180,30 @@
   gap: 0.75rem;
 }
 
-/* Who sees the time: two plain choices, as the Settings cards are. */
+/* Who sees the time: rows of one card, as every other setting. */
 .team-reach {
   display: grid;
-  gap: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
 }
 
 .team-reach__options {
   display: grid;
-  gap: 0.5rem;
+}
+
+.team-reach > .team-policy__members.team-policy__toggles {
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 0;
 }
 
 .team-reach__option {
   display: flex;
   align-items: flex-start;
   gap: 0.65rem;
-  padding: 0.7rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--line);
   cursor: pointer;
-}
-
-.team-reach__option.is-selected {
-  border-color: var(--line-strong);
-  background: var(--surface-strong);
 }
 
 .team-reach__option.is-disabled {
@@ -237,9 +234,10 @@
   line-height: 1.45;
 }
 
-/* A calm week head: the range reads from the card's edge. */
-.team-week__head .day-nav__label,
-.team-week__head .day-nav__current { min-width: 0; margin-left: 0; padding-left: 0; justify-content: flex-start; text-align: left; }
+/* The week starts at the page's edge, on the line the other team pages keep their period. */
+.content--team .team-week .team-toolbar { margin-bottom: 0; }
+.team-week .day-nav__label,
+.team-week .day-nav__current { min-width: 0; margin-left: 0; padding-left: 0; justify-content: flex-start; text-align: left; }
 .team-week .team-week__blank,
 .team-sent .team-week__blank { margin: 0; padding: 3rem 0; color: var(--text-soft); font-size: var(--text-sm); text-align: center; }
 
@@ -256,7 +254,7 @@
 .team-week-private { display: inline-flex; align-items: center; gap: 0.25rem; flex: none; margin-left: auto; color: var(--text-soft); font-size: var(--text-xs); font-weight: 500; white-space: nowrap; }
 
 /* Time in no project, above the table */
-.team-week-unplaced { display: grid; gap: 0.3rem; min-width: 0; padding: 0.75rem 0.9rem 0.35rem; border-radius: var(--radius-md); background: var(--surface-strong); }
+.team-week-unplaced { display: grid; gap: 0.3rem; min-width: 0; padding: 0.9rem 1rem 0.35rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .team-week-unplaced header { display: flex; align-items: center; gap: 0.5rem; color: var(--text-soft); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .team-week-unplaced header strong { color: var(--text); font-weight: 600; }
 
@@ -337,10 +335,13 @@
 .team-sent__waiting { align-self: start; color: var(--text-soft); font-size: var(--text-sm); }
 .team-sent button.ptc-bars__column { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .team-sent button.ptc-bars__column:disabled { cursor: default; }
-.team-sent .projects-share__detail-hint { display: none; }
+.team-sent .projects-share__detail-hint,
+.content--team .team-member-workspace__primary .projects-share__detail-hint { display: none; }
 .content--team .team-sent .team-tile__figure { gap: 0.6rem; }
 .content--team .team-sent .team-tile__figure .is-none { color: var(--text-soft); }
 .content--team .team-sent .team-mix-bar { height: 0.35rem; }
+/* A card without hours keeps its name on the same line as its neighbours. */
+.content--team .team-tile:has(.team-sent__waiting):not(:has(.team-tile__figure)) { grid-template-rows: auto 1fr; }
 
 @media (prefers-reduced-motion: reduce) {
   .team-week-menu,

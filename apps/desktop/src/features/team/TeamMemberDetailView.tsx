@@ -22,6 +22,7 @@ import {
   firstName,
   hourAxisLabel,
   isWeekend,
+  teamDayLabel,
   weekdayShortLabel,
   type TeamTrendDay,
 } from "./TeamFocusParts";
@@ -492,7 +493,7 @@ function MemberTimesheet({ model, title }: { readonly model: TeamMemberDetailMod
   const days = shownDays(model);
   const pastRows = model.dayRows.filter((row) => !row.isFuture);
   const buckets = days.length <= 7
-    ? days.map((row) => ({ key: row.day, label: weekdayShortLabel(row.day, effectiveLanguage) + " " + dayNumberLabel(row.day, effectiveLanguage), rows: [row], isToday: row.isToday }))
+    ? days.map((row) => ({ key: row.day, label: teamDayLabel(row.day, effectiveLanguage), rows: [row], isToday: row.isToday }))
     : Array.from({ length: Math.ceil(pastRows.length / 7) }, (_, index) => {
         const rows = pastRows.slice(index * 7, index * 7 + 7);
         return { key: rows[0]!.day, label: shortDateLabel(rows[0]!.day, effectiveLanguage), rows, isToday: rows.some((row) => row.isToday) };

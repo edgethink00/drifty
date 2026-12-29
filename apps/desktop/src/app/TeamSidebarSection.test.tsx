@@ -38,11 +38,11 @@ describe("the team in the sidebar", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("offers only making a team to someone without one", () => {
+  it("offers only Teams to someone without one", () => {
     const team = navigation({ teams: [], current: null, noTeam: true, tabs: [], view: null });
     render(<TeamSidebarSection team={team} active={false} collapsed={false} t={t} />);
     expect(screen.getAllByRole("button")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: /team.onboarding.create/ }));
+    fireEvent.click(screen.getByRole("button", { name: /team.nav.teams/ }));
     expect(team.open).toHaveBeenCalledWith(null);
   });
 });

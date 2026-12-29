@@ -186,17 +186,6 @@ function namesWithMore(names: readonly string[], t: LocalizationController["t"])
 /** Candidate C's ceiling in the preview: the organization admin would set it; here, work and focus by day. */
 const PREVIEW_MANAGER_CEILING = policyForPreset("work_and_focus", true);
 
-function TeamBadgeIcon(): JSX.Element {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20" />
-      <circle cx="10" cy="8" r="3.2" />
-      <path d="M20 20v-1.4a3.4 3.4 0 0 0-2.6-3.3" />
-      <path d="M15.2 5.1a3.2 3.2 0 0 1 0 6" />
-    </svg>
-  );
-}
-
 /** What the confirmation over settings is about. */
 type PendingTeamConfirm =
   | { readonly kind: "leave" }
@@ -1480,7 +1469,6 @@ export function TeamWorkspace({
       // Signed out reads as the same start as a signed-in person with no team, with sign-in as its one action.
       return (
         <div className="team-onboard" aria-label={t("team.onboarding.aria")}>
-          <span className="team-onboard__icon" aria-hidden="true"><TeamBadgeIcon /></span>
           <strong>{t("team.onboarding.title")}</strong>
           <p>{t("team.state.signInPitch")}</p>
           {renderOnboardPoints()}
@@ -1529,13 +1517,11 @@ export function TeamWorkspace({
     if (!hasTeam) {
       return (
         <div className="team-onboard" aria-label={t("team.onboarding.aria")}>
-          <span className="team-onboard__icon" aria-hidden="true"><TeamBadgeIcon /></span>
           <strong>{t("team.onboarding.title")}</strong>
-          <p>{t("team.onboarding.body")}</p>
-          {renderOnboardPoints()}
+          <p>{t(controller.handleCreateConfirmedTeam ? "team.confirmed.onboarding" : "team.onboarding.body")}</p>
+          {controller.handleCreateConfirmedTeam ? <p className="team-onboard__private"><LockIcon />{t("team.policy.neverShared")}</p> : renderOnboardPoints()}
           <div className="team-onboard__actions">
             <button type="button" className="app-btn app-btn--primary" onClick={() => openAdd("create")}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14" /></svg>
               {t("team.onboarding.create")}
             </button>
             <button type="button" className="app-btn app-btn--secondary" onClick={() => openAdd("join")}>{t("team.onboarding.joinWithCode")}</button>
@@ -2909,7 +2895,8 @@ export function TeamWorkspace({
     if (!selectedTeam) return null;
     // Organization admins (the owner and its admins) manage people; leaving is in General.
     if (!isTeamAdminViewer) return renderTeamInfoSection();
-    const inviteAction = canInvite ? (
+    // The page head already invites when the team has pages of its own.
+    const inviteAction = canInvite && !navigation ? (
       <button
         type="button"
         className="modal-btn modal-btn--secondary team-set-invite"
@@ -3171,6 +3158,7 @@ export function TeamWorkspace({
           className="auth-modal modal-shell profile-modal team-modal team-editor-modal"
           data-modal-variant="standard"
           data-team-layout={policyLayout ? "policy" : undefined}
+          data-team-create={controller.handleCreateConfirmedTeam ? "confirmed" : undefined}
           role="dialog"
           aria-modal="true"
           aria-labelledby="team-add-title"
