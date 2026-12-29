@@ -173,6 +173,7 @@ export const JAPANESE_PART_4 = {
   "dashboard.today.breakdownAria": "1日の内訳",
   "dashboard.today.showBreakdown": "1日の内訳を表示",
   "dashboard.today.collapseBreakdown": "1日の内訳を折りたたむ",
+  "dashboard.today.resizeBreakdown": "内訳のサイズを変更",
   "dashboard.today.breakdownAvailability": "内訳の表示可否",
   "dashboard.today.noActivity": "アクティビティの記録なし",
   "dashboard.today.noActivityDetail": "この日のアクティビティが記録されると、内訳が表示されます。",

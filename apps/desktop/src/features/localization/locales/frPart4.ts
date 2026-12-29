@@ -173,6 +173,7 @@ export const FRENCH_PART_4 = {
   "dashboard.today.breakdownAria": "Répartition de la journée",
   "dashboard.today.showBreakdown": "Afficher la répartition de la journée",
   "dashboard.today.collapseBreakdown": "Réduire la répartition de la journée",
+  "dashboard.today.resizeBreakdown": "Redimensionner la répartition",
   "dashboard.today.breakdownAvailability": "Disponibilité de la répartition",
   "dashboard.today.noActivity": "Aucune activité enregistrée",
   "dashboard.today.noActivityDetail": "Cette répartition se remplira dès qu’une activité sera enregistrée pour cette journée.",

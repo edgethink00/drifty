@@ -19,6 +19,7 @@ export const THEME_STORAGE_KEY = "drifty.theme";
 export const SIDEBAR_COLLAPSED_STORAGE_KEY = "drifty.sidebar.collapsed";
 
 export const DASHBOARD_BREAKDOWN_OPEN_STORAGE_KEY = "drifty.dashboard.breakdownOpen";
+export const DASHBOARD_BREAKDOWN_WIDTH_STORAGE_KEY = "drifty.dashboard.breakdownWidth";
 
 export const DASHBOARD_PERIOD_STORAGE_KEY = "drifty.dashboard.period.v1";
 
@@ -632,6 +633,21 @@ export function resolveInitialDashboardBreakdownOpen(): boolean {
 export function persistDashboardBreakdownOpen(open: boolean): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(DASHBOARD_BREAKDOWN_OPEN_STORAGE_KEY, open ? "1" : "0");
+}
+
+/** The Breakdown's width in rem, shared like its open state; null is the default width. */
+export function readDashboardBreakdownWidth(): number | null {
+  try {
+    const saved = Number.parseFloat(window.localStorage.getItem(DASHBOARD_BREAKDOWN_WIDTH_STORAGE_KEY) ?? "");
+    return Number.isFinite(saved) && saved > 0 ? saved : null;
+  } catch { return null; }
+}
+
+export function persistDashboardBreakdownWidth(rem: number | null): void {
+  try {
+    if (rem === null) window.localStorage.removeItem(DASHBOARD_BREAKDOWN_WIDTH_STORAGE_KEY);
+    else window.localStorage.setItem(DASHBOARD_BREAKDOWN_WIDTH_STORAGE_KEY, rem.toFixed(3));
+  } catch { /* The width is a convenience only. */ }
 }
 
 export function resolveInitialDashboardPeriod(): "Today" | "Week" {

@@ -173,6 +173,7 @@ export const BRAZILIAN_PORTUGUESE_PART_4 = {
   "dashboard.today.breakdownAria": "Detalhamento do dia",
   "dashboard.today.showBreakdown": "Mostrar detalhamento do dia",
   "dashboard.today.collapseBreakdown": "Recolher detalhamento do dia",
+  "dashboard.today.resizeBreakdown": "Redimensionar detalhamento",
   "dashboard.today.breakdownAvailability": "Disponibilidade do detalhamento",
   "dashboard.today.noActivity": "Nenhuma atividade registrada",
   "dashboard.today.noActivityDetail": "Este detalhamento será preenchido quando houver atividades registradas neste dia.",

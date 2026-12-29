@@ -45,10 +45,13 @@ type PanelResizeEdgeProps = {
   readonly label: string;
   readonly className?: string;
   readonly panel: () => HTMLElement | null;
+  /** Which side of the panel a free edge is on; a panel at the row's end is sized from its left. */
+  readonly side?: "left" | "right";
   readonly mode: PanelEdgeToggle | PanelEdgeResize;
 };
 
-type Limit = "min" | "max" | null;
+/** "both": the row has no room to spare, so the edge cannot move at all. */
+type Limit = "min" | "max" | "both" | null;
 
 type Drag = {
   readonly pointerId: number;
@@ -84,14 +87,17 @@ function resizeLimit(mode: PanelEdgeResize, panel: HTMLElement, pxPerRem: number
 }
 
 function limitOf(widthRem: number, minRem: number, maxRem: number): Limit {
+  if (maxRem <= minRem + LIMIT_EPSILON_REM) return "both";
   if (widthRem <= minRem + LIMIT_EPSILON_REM) return "min";
   if (widthRem >= maxRem - LIMIT_EPSILON_REM) return "max";
   return null;
 }
 
 /** At a limit the cursor points the one way the edge can still go. */
-function resizeCursor(limit: Limit): string {
-  return limit === "min" ? "e-resize" : limit === "max" ? "w-resize" : "col-resize";
+function resizeCursor(limit: Limit, side: "left" | "right"): string {
+  if (limit === "both") return "default";
+  if (limit === null) return "col-resize";
+  return (limit === "min") === (side === "right") ? "e-resize" : "w-resize";
 }
 
 function setResizing(cursor: string | null) {
@@ -101,11 +107,11 @@ function setResizing(cursor: string | null) {
 }
 
 /**
- * The draggable edge on a panel's right side, following the WAI-ARIA window
+ * The draggable edge on a panel's side (the right one unless told), following the WAI-ARIA window
  * splitter: a focusable separator that a pointer drags and the keyboard moves
  * with the arrows, Home and End (and, on a two-state edge, Enter).
  */
-export function PanelResizeEdge({ controls, label, className, panel, mode }: PanelResizeEdgeProps) {
+export function PanelResizeEdge({ controls, label, className, panel, side = "right", mode }: PanelResizeEdgeProps) {
   const drag = useRef<Drag | null>(null);
   const lastToggle = useRef(Number.NEGATIVE_INFINITY);
   const [dragging, setDragging] = useState(false);
@@ -170,7 +176,7 @@ export function PanelResizeEdge({ controls, label, className, panel, mode }: Pan
     drag.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
-      origin: element.getBoundingClientRect().left,
+      origin: element.getBoundingClientRect()[side === "right" ? "left" : "right"],
       pxPerRem,
       maxRem: mode.kind === "resize" ? resizeLimit(mode, element, pxPerRem) : 0,
       moved: false,
@@ -188,7 +194,7 @@ export function PanelResizeEdge({ controls, label, className, panel, mode }: Pan
       setDragging(true);
       setResizing(mode.kind === "resize" ? "col-resize" : "ew-resize");
     }
-    const reach = (event.clientX - current.origin) / current.pxPerRem;
+    const reach = (event.clientX - current.origin) * (side === "right" ? 1 : -1) / current.pxPerRem;
     if (mode.kind === "toggle") {
       const fold = reach < mode.snapRem;
       if (fold !== current.collapsed) {
@@ -198,7 +204,7 @@ export function PanelResizeEdge({ controls, label, className, panel, mode }: Pan
       return;
     }
     const width = clamp(reach, mode.minRem, current.maxRem);
-    setResizing(resizeCursor(limitOf(width, mode.minRem, current.maxRem)));
+    setResizing(resizeCursor(limitOf(width, mode.minRem, current.maxRem), side));
     if (width !== current.widthRem) {
       current.widthRem = width;
       mode.onPreview(width);
@@ -224,7 +230,7 @@ export function PanelResizeEdge({ controls, label, className, panel, mode }: Pan
     if (key === "Home") { mode.onCommit(mode.minRem); return; }
     if (key === "End") { mode.onCommit(max); return; }
     const width = element.getBoundingClientRect().width / pxPerRem;
-    const step = (event.shiftKey ? 3 : 1) * KEY_STEP_REM * (key === "ArrowLeft" ? -1 : 1);
+    const step = (event.shiftKey ? 3 : 1) * KEY_STEP_REM * ((key === "ArrowLeft") === (side === "right") ? -1 : 1);
     mode.onCommit(clamp(width + step, mode.minRem, max));
   };
 
@@ -241,6 +247,7 @@ export function PanelResizeEdge({ controls, label, className, panel, mode }: Pan
       tabIndex={0}
       className={["panel-resize-edge", className].filter(Boolean).join(" ")}
       data-mode={mode.kind}
+      data-side={side}
       data-collapsed={collapsed ? "true" : undefined}
       data-limit={resizable ? measured?.limit ?? undefined : undefined}
       data-dragging={dragging ? "true" : undefined}

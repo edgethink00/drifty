@@ -642,6 +642,7 @@ export function DashboardPage({
 
           <BreakdownSidePanel
             interactionDisabled={Boolean(dayNavigationState)}
+            resizable
             open={breakdownOpen}
             onToggle={toggleBreakdown}
             ariaLabel={t("dashboard.today.breakdownAria")}

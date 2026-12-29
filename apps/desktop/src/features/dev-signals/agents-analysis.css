@@ -46,12 +46,6 @@
   grid-auto-rows: max-content;
 }
 
-/* Work by day lines up with the other Breakdown headings, as Calendar
-   Week's Weekly breakdown does. */
-.page--agents-week .week-v2-side__content .week-v2-side-card--weekly-breakdown > .label-mono {
-  padding-left: 0;
-}
-
 /* ── Shared frame ─────────────────────────────────────────────────────── */
 
 .agents-view {
