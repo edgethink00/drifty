@@ -58,25 +58,26 @@ fn running_tray_groups_pause_choices_and_preserves_static_actions() {
         .iter()
         .map(|(_, text, enabled)| (text.as_str(), *enabled))
         .collect();
-    assert_eq!(
-        labels,
-        vec![
-            ("Start Focus Session", true),
-            ("---", false),
-            ("Pause Tracking", true),
-            ("Delete Recent History", true),
-            ("---", false),
-            ("Drift alerts on", false),
-            ("---", false),
-            ("Open Dashboard", true),
-            ("Settings", true),
-            ("---", false),
-            ("Drifty 1.2.3", false),
-            ("Check for Updates...", true),
-            ("---", false),
-            ("Quit", true),
-        ]
-    );
+    let mut expected = vec![
+        ("Start Focus Session", true),
+        ("---", false),
+        ("Pause Tracking", true),
+        ("Delete Recent History", true),
+        ("---", false),
+        ("Drift alerts on", false),
+        ("---", false),
+        ("Open Dashboard", true),
+        ("Settings", true),
+        ("---", false),
+        ("Drifty 1.2.3", false),
+        ("Check for Updates...", true),
+        ("---", false),
+        ("Quit", true),
+    ];
+    if cfg!(drifty_screen_context_excluded) {
+        expected.retain(|(label, _)| *label != "Delete Recent History");
+    }
+    assert_eq!(labels, expected);
 }
 
 #[test]
@@ -119,8 +120,9 @@ fn history_submenu_opens_confirmations_and_preserves_the_existing_dialog() {
         let rows = tray_menu_rows(&sample_tray_menu_plan(language, TrackingPauseSnapshot::Inactive, None));
         let pause = rows.iter().position(|row| row.id == tray_menu_id::PAUSE_HEADER).unwrap();
         let submenu = rows.iter().find(|row| row.id == tray_menu_id::DELETE_HISTORY_SUBMENU).unwrap();
-        assert!(submenu.visible);
-        assert_eq!(rows[pause + 1..].iter().find(|row| row.visible).unwrap().id, submenu.id);
+        let offered = cfg!(not(drifty_screen_context_excluded));
+        assert_eq!(submenu.visible, offered);
+        assert_eq!(rows[pause + 1..].iter().find(|row| row.visible).unwrap().id == submenu.id, offered);
         let actions = [
             ShellAction::OpenRecentHistory(crate::recent_history::Preset::LastTenMinutes),
             ShellAction::OpenRecentHistory(crate::recent_history::Preset::LastHour),
