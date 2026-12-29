@@ -522,7 +522,7 @@ async function runAiClassificationImpl(query: UnclassifiedSegmentsQuery, batchSi
 
   if (options.localProvider) {
     notifyProviderBatchStart(options, representatives);
-    return await runLocalAiClassification(query, payload.length, [...localRecords, ...reusableResult.records], representatives, membersByRepSegmentId, options.localProvider, promptWorkProfile, memoryContextForItems(memoryContext, representatives.map((item) => item.segmentId)), adaptiveContextBySegmentId(segments), options.persistenceAllowed);
+    return await runLocalAiClassification(query, payload.length, [...localRecords, ...reusableResult.records], representatives, membersByRepSegmentId, options.localProvider, promptWorkProfile, memoryContext, adaptiveContextBySegmentId(segments), options.persistenceAllowed);
   }
 
   const cloudAccess = await requireCloudAiClassification();
@@ -650,7 +650,7 @@ async function runAiClassificationForUnknownThresholdImpl(query: UnclassifiedSeg
 
   const misses = await withScreenText(reusableResult.misses, segments, privacySettings, classificationSupportsImages(options.localProvider));
   if (options.localProvider) {
-    return await runLocalAiClassification(query, unknownPayload.length, [...localRecords, ...reusableResult.records], misses, null, options.localProvider, promptWorkProfile, memoryContextForItems(memoryContext, misses.map((item) => item.segmentId)), adaptiveContextBySegmentId(segments), options.persistenceAllowed);
+    return await runLocalAiClassification(query, unknownPayload.length, [...localRecords, ...reusableResult.records], misses, null, options.localProvider, promptWorkProfile, memoryContext, adaptiveContextBySegmentId(segments), options.persistenceAllowed);
   }
 
   const cloudAccess = await requireCloudAiClassification();
