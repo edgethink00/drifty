@@ -1202,37 +1202,6 @@
   }
 }
 
-.content--team .team-onboard {
-  width: 100%;
-  /* Full width under the page title, so its edges meet the title and the page edge; the copy stays centred inside. */
-  max-width: none;
-  margin: 0;
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-  text-align: center;
-  padding: var(--space-8) var(--space-5);
-  border: 1px solid var(--line);
-  border-radius: var(--block-radius);
-  background: color-mix(in srgb, var(--surface) 76%, transparent);
-}
-
-.content--team .team-onboard strong {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 600;
-  color: var(--text);
-}
-
-.content--team .team-onboard p {
-  margin: 0;
-  max-width: 46ch;
-  font-size: var(--text-sm);
-  line-height: 1.5;
-  text-wrap: balance;
-  color: var(--text-soft);
-}
-
 .content--team .team-onboard__actions {
   display: flex;
   gap: var(--space-2);
@@ -7398,45 +7367,6 @@ button.team-matrix__cell:disabled {
 .content--team .team-start__copy span {
   color: var(--text-soft);
   font-size: var(--type-setting-desc-size);
-}
-
-/* What a team shows, said before there is one (2026-11-30): two lines and the never-shared line,
-   left-aligned in a narrow column under the centred pitch. */
-.content--team .team-onboard__points {
-  display: grid;
-  gap: 0.35rem;
-  justify-self: center;
-  max-width: 30rem;
-  margin: var(--space-2) 0 0;
-  padding: 0 0 0 1.1rem;
-  color: var(--text-soft);
-  font-size: var(--text-sm);
-  line-height: 1.45;
-  text-align: left;
-}
-
-.content--team .team-onboard__points li::marker {
-  color: var(--text-muted);
-}
-
-.content--team .team-onboard__private {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-left: -1.1rem;
-  list-style: none;
-  color: var(--text-muted);
-}
-
-.content--team p.team-onboard__private {
-  max-width: none;
-  margin-left: 0;
-}
-
-.content--team .team-onboard__private svg {
-  width: 13px;
-  height: 13px;
-  flex: 0 0 auto;
 }
 
 /* The name step lists the steps still ahead, in the room the fixed dialog leaves below the field. */

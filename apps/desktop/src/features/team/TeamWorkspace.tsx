@@ -76,6 +76,7 @@ import { TeamSharingNotice } from "./TeamSharingNotice";
 import { applyTeamGroupEdits } from "./teamGroupEdits";
 import { TeamConfirmedCreate } from "./TeamConfirmedCreate";
 import { TeamConfirmedReachForm, TeamConfirmedRules, TeamConfirmedSummary } from "./TeamConfirmedReach";
+import { TeamFirstPage } from "./TeamFirstPage";
 import { TeamCreateWizard } from "./TeamCreateWizard";
 import { TeamWeekView } from "./TeamWeekView";
 import { TeamConfirmedOverview } from "./TeamConfirmedOverview";
@@ -88,7 +89,7 @@ import type { DetailSourceRef } from "../projects/projectDetailModel";
 import { liveTeamWeekSource, previewSentDataset, previewTeamWeekSource, type TeamWeekSource } from "./teamWeekSource";
 import { TeamPolicySummary } from "./TeamPolicySummary";
 import { TeamRoster, managerTeamsLabel } from "./TeamRoster";
-import { LockIcon, SHARE_FIELD_KEYS, TeamSharingPolicyEditor, TeamSharingWindowEditor, ToggleRow } from "./TeamSharingPolicyEditor";
+import { SHARE_FIELD_KEYS, TeamSharingPolicyEditor, TeamSharingWindowEditor, ToggleRow } from "./TeamSharingPolicyEditor";
 import { DEFAULT_SHARING_TARGET, TeamSharingTargetBar, TeamSharingTeamsTable, leafSharingTeams, sharingPolicyLabel, sharingTargets } from "./TeamSharingTargets";
 import { SettingsSelect } from "../settings/SettingsSelect";
 import {
@@ -1445,17 +1446,6 @@ export function TeamWorkspace({
     </>
   );
 
-  // What a team shows, before there is one: its project time, people as far as sharing allows, and what never leaves.
-  function renderOnboardPoints() {
-    return (
-      <ul className="team-onboard__points">
-        <li>{t("team.onboarding.pointProjects")}</li>
-        <li>{t("team.onboarding.pointPeople")}</li>
-        <li className="team-onboard__private"><LockIcon />{t("team.policy.neverShared")}</li>
-      </ul>
-    );
-  }
-
   function renderBody() {
     if (!isSupabaseEnabled && !qaMock) {
       return (
@@ -1468,14 +1458,9 @@ export function TeamWorkspace({
     if ((!isSignedIn || !hasRequiredAccountAuth) && !qaMock) {
       // Signed out reads as the same start as a signed-in person with no team, with sign-in as its one action.
       return (
-        <div className="team-onboard" aria-label={t("team.onboarding.aria")}>
-          <strong>{t("team.onboarding.title")}</strong>
-          <p>{t("team.state.signInPitch")}</p>
-          {renderOnboardPoints()}
-          <div className="team-onboard__actions">
-            <button type="button" className="app-btn app-btn--primary" onClick={onSignIn}>{t("team.state.openSignIn")}</button>
-          </div>
-        </div>
+        <TeamFirstPage label={t("team.onboarding.aria")} title={t("team.onboarding.title")} body={t("team.state.signInPitch") + " " + t("team.policy.neverShared")}>
+          <button type="button" className="app-btn app-btn--primary" onClick={onSignIn}>{t("team.state.openSignIn")}</button>
+        </TeamFirstPage>
       );
     }
 
@@ -1516,17 +1501,14 @@ export function TeamWorkspace({
 
     if (!hasTeam) {
       return (
-        <div className="team-onboard" aria-label={t("team.onboarding.aria")}>
-          <strong>{t("team.onboarding.title")}</strong>
-          <p>{t(controller.handleCreateConfirmedTeam ? "team.confirmed.onboarding" : "team.onboarding.body")}</p>
-          {controller.handleCreateConfirmedTeam ? <p className="team-onboard__private"><LockIcon />{t("team.policy.neverShared")}</p> : renderOnboardPoints()}
-          <div className="team-onboard__actions">
-            <button type="button" className="app-btn app-btn--primary" onClick={() => openAdd("create")}>
-              {t("team.onboarding.create")}
-            </button>
-            <button type="button" className="app-btn app-btn--secondary" onClick={() => openAdd("join")}>{t("team.onboarding.joinWithCode")}</button>
-          </div>
-        </div>
+        <TeamFirstPage
+          label={t("team.onboarding.aria")}
+          title={t(controller.handleCreateConfirmedTeam ? "team.confirmed.first.title" : "team.onboarding.title")}
+          body={controller.handleCreateConfirmedTeam ? t("team.confirmed.first.body") : t("team.onboarding.body") + " " + t("team.policy.neverShared")}
+        >
+          <button type="button" className="app-btn app-btn--primary" onClick={() => openAdd("create")}>{t("team.onboarding.create")}</button>
+          <button type="button" className="app-btn app-btn--secondary" onClick={() => openAdd("join")}>{t("team.onboarding.joinWithCode")}</button>
+        </TeamFirstPage>
       );
     }
 

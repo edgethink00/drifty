@@ -86,6 +86,12 @@ describe("a team whose people confirm first (2026-12-28)", () => {
   it("starts someone with no team at making one", async () => {
     render(<Harness scenario={{ confirmed: true, scale: "none" }} />);
     expect(screen.queryByRole("tab", { name: "My time" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Create a team" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Only the time each person checks and sends" })).toBeTruthy();
+    expect(screen.getByText(/Apps, sites and window titles are never sent to it\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Join with code" }));
+    expect(screen.getByRole("textbox", { name: "Team invite code or link" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close add-team dialog" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create a team" }));
+    expect(screen.getByRole("textbox", { name: "Team name" })).toBeTruthy();
   });
 });
