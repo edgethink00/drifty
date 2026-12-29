@@ -488,13 +488,13 @@ describe("DevSettingsSection", () => {
   });
 
   it("offers a separate, default-off switch that brings the macOS top bar back", () => {
-    const onMacTopBarChange = vi.fn();
-    renderProductionDevSettings({ activeSubsection: "flags", onMacTopBarChange });
+    const onTopBarChange = vi.fn();
+    renderProductionDevSettings({ activeSubsection: "flags", onTopBarChange });
 
     const layoutSwitch = screen.getByRole("switch", { name: "Toggle top bar" });
     expect(layoutSwitch.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(layoutSwitch);
-    expect(onMacTopBarChange).toHaveBeenCalledWith(true);
+    expect(onTopBarChange).toHaveBeenCalledWith(true);
 
     cleanup();
     renderProductionDevSettings({ activeSubsection: "flags", hostPlatform: "windows" });

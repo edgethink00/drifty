@@ -669,11 +669,12 @@
   box-sizing: border-box;
 }
 
-/* ── Collapsed macOS rail ──
+/* ── Collapsed rail without a title band ──
    Every row is its icon over a short name, one even gap apart: the rail drops
    the group labels. The square chip that marks hover and the current place is
    drawn behind the icon, so the row can be as wide as the rail (less 4px a
-   side) and still hold the name. Windows keeps its icon-only rail. */
+   side) and still hold the name. With its title bar Windows keeps the
+   icon-only rail. */
 .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-label {
   display: none;
 }
@@ -1130,6 +1131,89 @@
   .first-day-prep__drag
 ) {
   display: none;
+}
+
+/* ── Windows without a title band ──
+   The sidebar and the content panel start at the panel gap, as on macOS, and
+   the titlebar element keeps only the caption buttons, the sidebar's own two
+   controls and an invisible strip that drags the window. The panel holds that
+   strip clear with a border in its own colour: a page scrolls under the
+   border, so nothing it draws can reach the caption buttons. */
+:root[data-platform="windows"]:has(.app-shell--sidebar-only) {
+  /* No traffic lights to clear: the rail fits its names. */
+  --sidebar-collapsed-width: 4.5rem;
+  --page-content-block-start: 8px;
+  /* The mark, the update and the toggle share one row. */
+  --windows-sidebar-head-center-y: 24px;
+  --window-title-update-left: 52px;
+}
+
+:root[data-platform="windows"] .app-shell--sidebar-only {
+  --windows-titlebar-height: var(--content-panel-gap);
+}
+
+:root[data-platform="windows"] .app-shell--sidebar-only main.content {
+  border-top: calc(32px - var(--content-panel-gap)) solid transparent;
+}
+
+:root[data-platform="windows"] .windows-titlebar--bare {
+  background: transparent;
+  pointer-events: none;
+}
+
+:root[data-platform="windows"] .windows-titlebar--bare :is(.windows-titlebar__drag-region, .windows-caption-controls) {
+  pointer-events: auto;
+}
+
+/* The mark stays clickable. */
+:root[data-platform="windows"]:has(.app-shell--sidebar-only:not(.app-shell--sidebar-collapsed, .app-shell--settings)) .windows-titlebar--bare .windows-titlebar__drag-region {
+  left: 44px;
+}
+
+:root[data-platform="windows"] .app-shell--sidebar-only .sidebar .brand {
+  padding-top: calc(var(--windows-sidebar-head-center-y) - 14px - var(--content-panel-gap));
+}
+
+/* The Settings sidebar's first row starts under the drag strip. */
+:root[data-platform="windows"] .app-shell.app-shell--sidebar-only .sidebar.sidebar--settings {
+  padding-top: calc(32px - var(--content-panel-gap));
+}
+
+:root[data-platform="windows"] .windows-titlebar--bare .windows-titlebar__leading {
+  left: 0;
+}
+
+:root[data-platform="windows"] .windows-sidebar-head {
+  position: absolute;
+  top: calc(var(--windows-sidebar-head-center-y) - var(--window-control-size) / 2);
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  box-sizing: border-box;
+  width: var(--sidebar-expanded-width);
+  height: var(--window-control-size);
+  padding-right: 8px;
+  transition: width var(--sidebar-duration) var(--sidebar-ease);
+}
+
+:root[data-platform="windows"] .windows-sidebar-head--collapsed {
+  justify-content: center;
+  gap: var(--window-rail-pair-gap);
+  width: var(--sidebar-collapsed-width);
+  padding-right: 0;
+}
+
+:root[data-platform="windows"] .windows-sidebar-head > .window-title-update {
+  position: static;
+  pointer-events: auto;
+}
+
+:root[data-platform="windows"] .windows-sidebar-head > .window-sidebar-toggle--titlebar {
+  flex: 0 0 var(--window-control-size);
+  width: var(--window-control-size);
+  height: var(--window-control-size);
 }
 
 /* ── SIDEBAR ── */

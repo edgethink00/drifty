@@ -441,11 +441,33 @@ describe("App settings sidebar", () => {
     expect(container.querySelectorAll(".window-nav-controls .window-nav-button")).toHaveLength(2);
   });
 
-  it("keeps the Windows title bar", async () => {
+  it("opens the Windows window without a title band and keeps its caption buttons", async () => {
     accessibilityClient.detectHostPlatform.mockReturnValue("windows");
     const { container } = render(<App />);
 
-    expect(await screen.findByRole("banner", { name: "Window titlebar" })).toBeTruthy();
+    const titlebar = await screen.findByRole("banner", { name: "Window titlebar" });
+    expect(titlebar.classList.contains("windows-titlebar--bare")).toBe(true);
+    expect(within(titlebar).getByRole("button", { name: "Close" })).toBeTruthy();
+    expect(container.querySelector("#windows-caption-maximize")).toBeTruthy();
+    expect(titlebar.querySelector(".windows-titlebar__drag-region")).toBeTruthy();
+    expect(within(titlebar).getByRole("button", { name: "Collapse sidebar" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Go back" })).toBeNull();
+    expect(container.querySelector(".app-shell--sidebar-only .sidebar-status")).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole("button", { name: /^History$/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^History$/ }).getAttribute("aria-current")).toBe("page"));
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Calendar$/ }).getAttribute("aria-current")).toBe("page"));
+  });
+
+  it("brings the Windows title bar back from the same setting", async () => {
+    window.localStorage.setItem("drifty.macTopBar.v1", "1");
+    accessibilityClient.detectHostPlatform.mockReturnValue("windows");
+    const { container } = render(<App />);
+
+    const titlebar = await screen.findByRole("banner", { name: "Window titlebar" });
+    expect(titlebar.classList.contains("windows-titlebar--bare")).toBe(false);
+    expect(within(titlebar).getByRole("button", { name: "Go back" })).toBeTruthy();
     expect(container.querySelector(".app-shell--sidebar-only")).toBeNull();
   });
 

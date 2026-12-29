@@ -195,8 +195,8 @@ type DevSettingsSectionProps = {
   readonly memoryBetaEnabled?: boolean;
   readonly onMemoryBetaChange?: (enabled: boolean) => void;
   /** macOS only: AI failures as a bottom-right notice instead of the sidebar row. */
-  readonly macTopBarEnabled?: boolean;
-  readonly onMacTopBarChange?: (enabled: boolean) => void;
+  readonly topBarEnabled?: boolean;
+  readonly onTopBarChange?: (enabled: boolean) => void;
   /** Dev preview of Longest streak and the pattern tiles in the Your Day Breakdown. */
   readonly breakdownPatternsPreviewEnabled: boolean;
   readonly onTeamsBetaChange: (enabled: boolean) => void;
@@ -291,8 +291,8 @@ export function DevSettingsSection({
   agentsBetaEnabled,
   memoryBetaEnabled = false,
   onMemoryBetaChange,
-  macTopBarEnabled = false,
-  onMacTopBarChange,
+  topBarEnabled = false,
+  onTopBarChange,
   breakdownPatternsPreviewEnabled,
   onTeamsBetaChange,
   onProfileBetaChange,
@@ -986,14 +986,14 @@ export function DevSettingsSection({
             </div>
           </div>
         ) : null}
-        {onMacTopBarChange ? (
+        {onTopBarChange ? (
           <div className="settings-row">
             <div>
               <div className="lbl">Top bar</div>
-              <div className="desc">Bring back the bar above the content, with back, forward, theme, focus timer and AI status. Off keeps them in the sidebar, the menus and Settings, and AI failures show in the bottom-right corner. Stays as set when Dev mode is off. macOS only.</div>
+              <div className="desc">Bring back the bar above the content, with back, forward, theme, focus timer and AI status. Off keeps them in the sidebar, the menus and Settings, and AI failures show in the bottom-right corner. Stays as set when Dev mode is off. macOS and Windows.</div>
             </div>
             <div className="ctrl">
-              <Toggle checked={macTopBarEnabled} onChange={onMacTopBarChange} ariaLabel="Toggle top bar" />
+              <Toggle checked={topBarEnabled} onChange={onTopBarChange} ariaLabel="Toggle top bar" />
             </div>
           </div>
         ) : null}

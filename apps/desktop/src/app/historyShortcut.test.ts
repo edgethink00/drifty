@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { historyShortcutDirection, isEditableShortcutTarget } from "./historyShortcut";
+import { historyShortcutDirection, windowsHistoryShortcutDirection, isEditableShortcutTarget } from "./historyShortcut";
 
 const key = (overrides: Partial<KeyboardEvent>) => ({
   key: "", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, isComposing: false, ...overrides,
@@ -31,3 +31,12 @@ describe("isEditableShortcutTarget", () => {
   });
 });
 
+
+describe("windowsHistoryShortcutDirection", () => {
+  it("reads Alt with the arrow keys and leaves other combinations alone", () => {
+    expect(windowsHistoryShortcutDirection(key({ key: "ArrowLeft", altKey: true }))).toBe("back");
+    expect(windowsHistoryShortcutDirection(key({ key: "ArrowRight", altKey: true }))).toBe("forward");
+    expect(windowsHistoryShortcutDirection(key({ key: "ArrowLeft" }))).toBeNull();
+    expect(windowsHistoryShortcutDirection(key({ key: "ArrowLeft", altKey: true, ctrlKey: true }))).toBeNull();
+  });
+});

@@ -10,6 +10,14 @@ export function historyShortcutDirection(event: HistoryShortcutKeyEvent): Histor
   return null;
 }
 
+/** Alt+Left and Alt+Right on Windows, as in Explorer and browsers. */
+export function windowsHistoryShortcutDirection(event: HistoryShortcutKeyEvent): HistoryShortcutDirection | null {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return null;
+  if (event.key === "ArrowLeft") return "back";
+  if (event.key === "ArrowRight") return "forward";
+  return null;
+}
+
 /** Text fields keep the keys, so editing shortcuts never turn into navigation. */
 export function isEditableShortcutTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;

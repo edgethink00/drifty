@@ -36,8 +36,8 @@ export const FRIENDS_BETA_STORAGE_KEY = "drifty.dev.friendsBeta";
 export const PROFILE_BETA_STORAGE_KEY = "drifty.dev.profileBeta";
 export const AGENTS_BETA_STORAGE_KEY = "drifty.dev.agentsBeta";
 export const MEMORY_BETA_STORAGE_KEY = "drifty.dev.memoryBeta";
-/** A new key: every install that ran the old beta flag saved it as off, so that value cannot mean a choice. */
-export const MAC_TOP_BAR_STORAGE_KEY = "drifty.macTopBar.v1";
+/** A new key: every install that ran the old beta flag saved it as off, so that value cannot mean a choice. Windows shares it; the name predates that. */
+export const TOP_BAR_STORAGE_KEY = "drifty.macTopBar.v1";
 export const BREAKDOWN_PATTERNS_PREVIEW_STORAGE_KEY = "drifty.dev.breakdownPatternsPreview";
 export const WINDOWS_BLUR_STORAGE_KEY = "drifty.windowsBlur.v1";
 export const LEGACY_WINDOWS_BLUR_PREVIEW_STORAGE_KEY = "drifty.dev.windowsBlurPreview";
@@ -791,10 +791,10 @@ export function resolveInitialMemoryBetaEnabled(): boolean {
   return window.localStorage.getItem(MEMORY_BETA_STORAGE_KEY) === "1";
 }
 
-/** The macOS window has no top bar unless the person brought it back in Dev › Flags. */
-export function resolveInitialMacTopBarEnabled(): boolean {
+/** The macOS and Windows windows have no top bar unless the person brought it back in Dev › Flags. */
+export function resolveInitialTopBarEnabled(): boolean {
   if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(MAC_TOP_BAR_STORAGE_KEY) === "1";
+  return window.localStorage.getItem(TOP_BAR_STORAGE_KEY) === "1";
 }
 
 /** Floating remains a Dev-only preview while the menu-bar Companion ships. */

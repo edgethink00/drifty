@@ -72,7 +72,7 @@ export function WindowThemeToggle({ theme, onToggle }: { theme: ThemeMode; onTog
 type WindowSidebarToggleProps = {
   collapsed: boolean;
   placement: "chrome" | "titlebar";
-  /** The macOS window without a title band: a 24px target with the wide sidebar glyph and a tooltip. */
+  /** The window without a title band: a 24px target with the wide sidebar glyph and a tooltip. */
   titleRow?: boolean;
   onToggle: () => void;
 };
@@ -142,6 +142,8 @@ type WindowsTitlebarProps = {
   leading?: ReactNode;
   trailing?: ReactNode;
   maximizable?: boolean;
+  /** Off, the header has no band of its own: the page fills the window and only the caption buttons float over it. */
+  band?: boolean;
 };
 
 type WindowsWindowAction = "minimize" | "toggleMaximize" | "close" | "startDragging";
@@ -160,7 +162,7 @@ async function showWindowsSystemMenu(): Promise<void> {
  * Windows-only client titlebar. React owns the visible controls while the
  * native snap-layout plugin overlays the maximize hit target on Windows 11.
  */
-export function WindowsTitlebar({ leading, trailing, maximizable = true }: WindowsTitlebarProps) {
+export function WindowsTitlebar({ leading, trailing, maximizable = true, band = true }: WindowsTitlebarProps) {
   const { t } = useLocalization();
   const [maximized, setMaximized] = useState(false);
 
@@ -218,7 +220,7 @@ export function WindowsTitlebar({ leading, trailing, maximizable = true }: Windo
 
   return (
     <header
-      className={maximizable ? "windows-titlebar" : "windows-titlebar windows-titlebar--not-maximizable"}
+      className={["windows-titlebar", maximizable ? null : "windows-titlebar--not-maximizable", band ? null : "windows-titlebar--bare"].filter(Boolean).join(" ")}
       aria-label={t("shell.windowTitlebar")}
     >
       <div

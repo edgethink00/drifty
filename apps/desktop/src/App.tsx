@@ -572,7 +572,7 @@ import { FocusSessionTitlebarTimer } from "./features/focus-session/FocusSession
 import { FeedbackRequestsRuntime } from "./features/feedback-requests/FeedbackRequestsRuntime";
 import { useRecordingHoursPause } from "./features/feedback-requests/FeedbackRequestSettingsRows";
 import { AGENTS_BETA_STORAGE_KEY, MEMORY_BETA_STORAGE_KEY, AI_AVAILABILITY_GATE_DEV_DISABLED_STORAGE_KEY, AI_CLASSIFICATION_VISIBILITY_STORAGE_KEY, CATEGORY_COLOR_OPTIONS, FLOATING_COMPANION_DEV_STORAGE_KEY, DEV_MODE_STORAGE_KEY, WEB_ACCOUNT_PREVIEW_STORAGE_KEY, TEAMS_BETA_STORAGE_KEY, PROFILE_BETA_STORAGE_KEY, FORCE_BROWSER_HISTORY_URL_FALLBACK_STORAGE_KEY, FORCE_CHROMIUM_AX_CAPTURE_STORAGE_KEY, FORCE_CHROMIUM_AX_EXTREME_NUDGE_STORAGE_KEY, FORCE_FRONTMOST_FALLBACK_CAPTURE_STORAGE_KEY, SIDEBAR_COLLAPSED_STORAGE_KEY, START_OF_DAY_STORAGE_KEY, START_OF_WEEK_STORAGE_KEY, applyAppThemeColorOverrides, hourlyStartOfDayValueToMinutes, isHexColor, minutesToHourlyStartOfDayValue, persistBreakdownPatternsPreviewEnabled, persistBuiltInHeuristicsUnavailableSince, persistDashboardPeriod, persistWindowsBlurEnabled, persistDailyRecordPreviewEnabled, persistMorningBriefBetaEnabled, persistDemoDashboardReplaySettings, persistDeviceSyncEnabled, resetDemoDashboardReplaySettings, resolveDeviceSyncEnabled, resolveInitialAgentsBetaEnabled, resolveInitialMemoryBetaEnabled, resolveInitialAiAvailabilityGateDevDisabled, resolveInitialAiClassificationVisibility, resolveInitialAppThemeColorOverrides, resolveInitialBreakdownPatternsPreviewEnabled, resolveInitialBuiltInHeuristicsUnavailableSince, resolveInitialCategoryColorOverrides, resolveInitialDashboardPeriod, resolveInitialFloatingCompanionDevEnabled, resolveInitialDailyRecordPreviewEnabled, resolveInitialMorningBriefBetaEnabled, resolveInitialDemoDashboardReplaySettings, resolveInitialDevModeEnabled, resolveInitialWindowsBlurEnabled, resolveInitialWebAccountPreviewEnabled, resolveInitialTeamsBetaEnabled, resolveInitialProfileBetaEnabled, resolveInitialForceBrowserHistoryUrlFallbackEnabled, resolveInitialForceChromiumAxCaptureEnabled, resolveInitialForceChromiumAxExtremeNudgeEnabled, resolveInitialForceFrontmostFallbackCaptureEnabled, resolveInitialSidebarCollapsed, resolveInitialStartOfDayMinutes, resolveInitialStartOfWeek, retireLegacyDeviceSyncEnabledPreference , LEGACY_DEVICE_SYNC_ENABLED_STORAGE_KEY, persistAppThemeColorOverrides, persistCategoryColorOverrides} from "./features/settings/settingsStorage";
-import { MAC_TOP_BAR_STORAGE_KEY, resolveInitialMacTopBarEnabled } from "./features/settings/settingsStorage";
+import { TOP_BAR_STORAGE_KEY, resolveInitialTopBarEnabled } from "./features/settings/settingsStorage";
 import { CATEGORY_DEFINITIONS_SYNCED_EVENT } from "./features/settings/categoryDefinitionLedger";
 import { ENHANCED_CONTEXT_SOURCE_FAMILY_OPTIONS, persistEnhancedContextSettings, resolveEffectiveEnhancedContextSettings, resolveInitialEnhancedContextSettings } from "./features/settings/settingsStorage";
 import type { AppThemeColorOverrides, CategoryColorOverrides, DemoDashboardReplaySettings, EnhancedContextSettings, EnhancedContextSourceFamily, StartOfWeek } from "./features/settings/settingsStorage";
@@ -592,7 +592,7 @@ import { useFeatureNewBadges } from "./features/discovery/useFeatureNewBadges";
 import { usePetAccessoryAnalytics } from "./features/pet-mode/petAccessoryAnalytics";
 import { resetPetAccessoryChoice, usePetAccessory } from "./features/pet-mode/petAccessories";
 import { WhatsNewDialog } from "./features/whats-new/WhatsNewDialog";
-import { historyShortcutDirection, isEditableShortcutTarget } from "./app/historyShortcut";
+import { historyShortcutDirection, windowsHistoryShortcutDirection, isEditableShortcutTarget } from "./app/historyShortcut";
 import { GitHubStarCard } from "./features/github-star/GitHubStarCard";
 import { useGitHubStar, useOnboardingGitHubStarResult } from "./features/github-star/useGitHubStar";
 import { OnboardingGitHubStarNotice } from "./features/github-star/OnboardingGitHubStarNotice";
@@ -1058,7 +1058,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const [profileBetaEnabled, setProfileBetaEnabled] = useState(resolveInitialProfileBetaEnabled);
   const [agentsBetaEnabled, setAgentsBetaEnabled] = useState(resolveInitialAgentsBetaEnabled);
   const [memoryBetaEnabled, setMemoryBetaEnabled] = useState(resolveInitialMemoryBetaEnabled);
-  const [macTopBarEnabled, setMacTopBarEnabled] = useState(resolveInitialMacTopBarEnabled);
+  const [topBarEnabled, setTopBarEnabled] = useState(resolveInitialTopBarEnabled);
   const [breakdownPatternsPreviewEnabled, setBreakdownPatternsPreviewEnabled] = useState(initialBreakdownPatternsPreviewEnabled);
   const floatingCompanionDevSupported = hostPlatform === "macos";
   const [floatingCompanionDevEnabled, setFloatingCompanionDevEnabled] = useState(
@@ -1124,7 +1124,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Work memory (the Memory page, its settings section and memory in Chat) is a Dev-mode beta.
   const canOpenMemoryBeta = DEV_SETTINGS_ENABLED && devModeEnabled && memoryBetaEnabled;
   // macOS has no top bar by default. The way back stays in Dev › Flags for a release and outlives Dev mode.
-  const sidebarOnlyLayout = hostPlatform === "macos" && !macTopBarEnabled;
+  const topBarOptional = hostPlatform === "macos" || hostPlatform === "windows";
+  const sidebarOnlyLayout = topBarOptional && !topBarEnabled;
   const canOpenAgents = canOpenAgentsBeta;
   const sshAgentSourceSync = useSshAgentSourceSyncController({
     enabled: canOpenAgents && isTauriRuntime(),
@@ -3332,7 +3333,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     ? managedLocalAiStatusForModel(managedLocalAiStatus, localAiSetup.managedLocalModelId)
     : null;
   const isSidebarVisuallyCollapsed = !isSettingsTab && sidebarCollapsed;
-  // macOS: menu rows slide to their new places when the sidebar folds or opens.
+  // Without the top bar: menu rows slide to their new places when the sidebar folds or opens.
   const { sidebarRef: railSidebarRef, captureSlide: captureRailSlide } = useRailMotion({
     collapsed: isSidebarVisuallyCollapsed,
     enabled: sidebarOnlyLayout,
@@ -6294,9 +6295,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
   useEffect(() => {
     // Only the choice to bring the top bar back is saved, so an untouched install follows the default.
-    if (macTopBarEnabled) window.localStorage.setItem(MAC_TOP_BAR_STORAGE_KEY, "1");
-    else window.localStorage.removeItem(MAC_TOP_BAR_STORAGE_KEY);
-  }, [macTopBarEnabled]);
+    if (topBarEnabled) window.localStorage.setItem(TOP_BAR_STORAGE_KEY, "1");
+    else window.localStorage.removeItem(TOP_BAR_STORAGE_KEY);
+  }, [topBarEnabled]);
 
   useEffect(() => {
     persistBreakdownPatternsPreviewEnabled(canUseBreakdownPatternsPreview);
@@ -9306,7 +9307,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const sidebarPhoneAppCtaSlot = isSidebarCtaPreviewActive || billingEntitlementLoading || !billingEntitlementKnown
     ? null
     : resolvePhoneAppCtaSlot({ dismissed: phoneAppCtaDismissed, now: new Date(), timeZone: currentTimeZone() });
-  // Without the macOS top bar, an AI failure the person has to act on speaks
+  // Without the top bar, an AI failure the person has to act on speaks
   // once, in the bottom-right notice, and the sidebar recovery card steps
   // aside. The dev ?aiNoticePreview= sample turns it on for review.
   const aiNoticeMode = sidebarOnlyLayout || (hostPlatform !== "windows" && aiNoticePreview !== null);
@@ -11635,10 +11636,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     else handleCmdNav(target);
   };
 
-  // ⌘[ and ⌘] follow the window's back and forward buttons (macOS, like View › Back and Forward).
+  // ⌘[ and ⌘] on macOS (like View › Back and Forward) and Alt+Left and Alt+Right on Windows follow the window's back and forward buttons.
   historyShortcutRef.current = (event) => {
-    if (hostPlatform !== "macos") return;
-    const direction = historyShortcutDirection(event);
+    if (hostPlatform !== "macos" && hostPlatform !== "windows") return;
+    const direction = hostPlatform === "windows" ? windowsHistoryShortcutDirection(event) : historyShortcutDirection(event);
     if (!direction || isEditableShortcutTarget(event.target)) return;
     if (onboardingOpen || postOnboardingSidebarGuideActive) return;
     if (document.querySelector('[aria-modal="true"]')) return;
@@ -12459,9 +12460,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       onSwitchAccount={switchPromoHandoffAccount}
     />
   ) : null;
-  // Without a title band on macOS, the focus timer sits at the foot of the
+  // Without a title band, the focus timer sits at the foot of the
   // sidebar: above the account row, and below the sections in Settings. The
-  // update sits beside the traffic lights, and AI failures speak in the
+  // update sits beside the sidebar toggle, and AI failures speak in the
   // bottom-right notice.
   const sidebarWindowStatus = sidebarOnlyLayout ? (
     <div className="sidebar-status">
@@ -12580,7 +12581,24 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       {/* Keep native window controls outside the narrow Settings scroll container. */}
       {hostPlatform === "windows" ? (
         <WindowsTitlebar
-          leading={(
+          band={!sidebarOnlyLayout}
+          leading={sidebarOnlyLayout ? (
+            <div className={isSidebarVisuallyCollapsed ? "windows-sidebar-head windows-sidebar-head--collapsed" : "windows-sidebar-head"}>
+              {titlebarUpdateVersion ? (
+                <WindowTitleUpdate
+                  key={isSidebarVisuallyCollapsed ? "rail" : "row"}
+                  collapsed={isSidebarVisuallyCollapsed}
+                  onInstall={() => void handleInstallUpdate()}
+                  progress={updaterDownloadProgress}
+                  status={updateLifecycleStatus}
+                  version={titlebarUpdateVersion}
+                />
+              ) : null}
+              {!isSettingsTab ? (
+                <WindowSidebarToggle collapsed={isSidebarVisuallyCollapsed} placement="titlebar" titleRow onToggle={toggleSidebarCollapsed} />
+              ) : null}
+            </div>
+          ) : (
             <>
             <div className={windowsTitlebarNavClassName} role="group" aria-label={localization.t("shell.windowNavigation")}>
               {!isSettingsTab ? (
@@ -12602,7 +12620,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             <WindowThemeToggle theme={theme} onToggle={toggleTheme} />
             </>
           )}
-          trailing={(
+          trailing={sidebarOnlyLayout ? null : (
             <>
               <FocusSessionTitlebarTimer focusSecondsToday={companionTodaySnapshot.focusSecondsToday} />
               <AiConnectionStatusBar status={chromeAiStatus} onOpenSettings={openChromeAiStatus} ariaLabel={chromeAiStatusAria} settingsOpen={activeTab === "settings" && (settingsSection === "aiSetup" || settingsSection === "intelligence")}
@@ -13819,8 +13837,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     agentsBetaEnabled={agentsBetaEnabled}
                     memoryBetaEnabled={memoryHostSupported || memoryPreviewActive ? memoryBetaEnabled : undefined}
                     onMemoryBetaChange={memoryHostSupported || memoryPreviewActive ? setMemoryBetaEnabled : undefined}
-                    macTopBarEnabled={hostPlatform === "macos" ? macTopBarEnabled : undefined}
-                    onMacTopBarChange={hostPlatform === "macos" ? setMacTopBarEnabled : undefined}
+                    topBarEnabled={topBarOptional ? topBarEnabled : undefined}
+                    onTopBarChange={topBarOptional ? setTopBarEnabled : undefined}
                     breakdownPatternsPreviewEnabled={breakdownPatternsPreviewEnabled}
                     onTeamsBetaChange={setTeamsBetaEnabled}
                     onProfileBetaChange={setProfileBetaEnabled}
