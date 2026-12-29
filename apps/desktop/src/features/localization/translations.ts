@@ -4872,7 +4872,7 @@ export const KOREAN_TRANSLATIONS: Record<TranslationKey, string> = {
   "billing.proSheet.monthly": "월간",
   "billing.proSheet.yearly": "연간",
   "billing.proSheet.monthlyNote": "매달 결제돼요.",
-  "billing.proSheet.yearlyNote": "연 {{total}} 결제, 월간보다 {{amount}} 아껴요.",
+  "billing.proSheet.yearlyNote": "연 {{total}} 결제 · {{amount}} 절약",
   "billing.proSheet.perMonth": "/월",
   "billing.proSheet.benefitsAria": "Pro에 포함",
   "billing.proSheet.footNoteShort": "언제든 해지할 수 있어요.",
