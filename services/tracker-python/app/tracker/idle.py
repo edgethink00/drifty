@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 IdleReader = Callable[[], float]
 
+_COMBINED_SESSION_STATE = 0
 _HID_SYSTEM_STATE = 1
 _ANY_INPUT_EVENT_TYPE = 0xFFFFFFFF
 _reader: IdleReader | None = None
@@ -40,20 +41,32 @@ def _idle_reader() -> IdleReader | None:
     return _reader
 
 
+def _latest_input_age(*ages: float) -> float:
+    """Age of the newest input across the macOS clocks.
+
+    The HID clock can miss Screen Sharing input, and the session clock can be
+    older than the HID one, so neither is enough alone. Returns NaN, which
+    ``seconds_since_last_input`` treats as no reading, when no clock is valid.
+    """
+    valid = [age for age in ages if math.isfinite(age) and age >= 0]
+    return min(valid, default=math.nan)
+
+
 def _make_quartz_reader() -> IdleReader | None:
     try:
         from Quartz.CoreGraphics import (  # type: ignore[import-not-found]
             CGEventSourceSecondsSinceLastEventType,
             kCGAnyInputEventType,
+            kCGEventSourceStateCombinedSessionState,
             kCGEventSourceStateHIDSystemState,
         )
     except Exception:
         return None
 
     def read() -> float:
-        return CGEventSourceSecondsSinceLastEventType(
-            kCGEventSourceStateHIDSystemState,
-            kCGAnyInputEventType,
+        return _latest_input_age(
+            CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateHIDSystemState, kCGAnyInputEventType),
+            CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType),
         )
 
     return read
@@ -73,7 +86,10 @@ def _make_ctypes_reader() -> IdleReader | None:
     function.restype = ctypes.c_double
 
     def read() -> float:
-        return function(_HID_SYSTEM_STATE, _ANY_INPUT_EVENT_TYPE)
+        return _latest_input_age(
+            function(_HID_SYSTEM_STATE, _ANY_INPUT_EVENT_TYPE),
+            function(_COMBINED_SESSION_STATE, _ANY_INPUT_EVENT_TYPE),
+        )
 
     return read
 
