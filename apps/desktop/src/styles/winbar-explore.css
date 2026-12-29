@@ -1,5 +1,5 @@
 /* Explore only: ?winbar=line|notch|frame */
-:root[data-platform="windows"][data-winbar] .app-shell--sidebar-only main.content { border-top: 0; }
+:root[data-platform="windows"][data-winbar]:not([data-winbar="drop"]) .app-shell--sidebar-only main.content { border-top: 0; }
 
 /* line: one 48px row. Title, page controls and caption buttons share a centre line. */
 :root:is([data-winbar="line"],[data-winbar="split"]):has(.app-shell--sidebar-only) {
@@ -100,3 +100,16 @@
 /* The fold button ends before the caption buttons. */
 :root:is([data-winbar="line"],[data-winbar="split"]) .week-v2-grid--side-open .week-v2-side__headbtn { width: max-content; max-width: calc(100% - 118px); }
 :root:is([data-winbar="line"],[data-winbar="split"]) .week-v2-grid--calendar:not(.week-v2-grid--side-open) .dashboard-page-head { padding-right: 92px; }
+
+/* drop: the earlier layout untouched, only the caption buttons come down to the date row (centre 54px).
+   dropfit: the same with the Breakdown title on that line and the top inset macOS uses (centre 46px). */
+:root[data-winbar="drop"] { --drop-y: 54px; }
+:root[data-winbar="dropfit"] { --drop-y: 46px; }
+:root[data-winbar="dropfit"]:has(.app-shell--sidebar-only) { --page-content-block-start: 24px; }
+:root[data-winbar="dropfit"] .week-v2-grid--side-open .week-v2-side__head { margin-top: 9px; }
+:root:is([data-winbar="drop"],[data-winbar="dropfit"]) .windows-titlebar--bare .windows-caption-controls { top: calc(var(--drop-y) - 16px); right: 14px; height: 32px; }
+:root:is([data-winbar="drop"],[data-winbar="dropfit"]) .windows-titlebar--bare .windows-caption-button { height: 32px; width: 40px; border-radius: 6px; }
+:root:is([data-winbar="drop"],[data-winbar="dropfit"]) main.content .pg-head:not(.dashboard-page-head),
+:root:is([data-winbar="drop"],[data-winbar="dropfit"]) .history-view__toolbar { padding-right: 112px; }
+:root:is([data-winbar="drop"],[data-winbar="dropfit"]) .week-v2-grid--calendar:not(.week-v2-grid--side-open) .dashboard-page-head { padding-right: 92px; }
+:root:is([data-winbar="drop"],[data-winbar="dropfit"]) .week-v2-grid--side-open .week-v2-side__headbtn { width: max-content; max-width: calc(100% - 118px); }
