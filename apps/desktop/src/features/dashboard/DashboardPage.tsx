@@ -35,7 +35,6 @@ import type { DashboardAiUnavailableState } from "./dashboardAiUnavailableState"
 import { DashboardAiRecoveryOverlay } from "./DashboardAiRecoveryOverlay";
 import { DashboardDemoReplayBanner, type DashboardDemoReplayBannerState } from "./DashboardDemoReplayBanner";
 import { BrowserHistoryBootstrapNotice, type BrowserHistoryBootstrapNoticeModel } from "./BrowserHistoryBootstrapPrompt";
-import { SettingsSelect } from "../settings/SettingsSelect";
 import { DashboardPageHeader } from "./DashboardPageHeader";
 import { DayWeekToggle, type DayWeekPeriod } from "../../components/DayWeekToggle";
 import type { ActivityInspectorProjectOption, ActivityInspectorSaveHandler } from "./WeekActivityInspector";
@@ -96,6 +95,8 @@ type DashboardPageProps = {
   readonly activityInspectorProjectBySegmentId?: ReadonlyMap<string, string | null>;
   readonly deviceLabelById?: ReadonlyMap<string, string>;
   readonly deviceTimelineFilter?: DeviceTimelineFilter;
+  /** Focus for the period under one choice of the device filter. */
+  readonly deviceFocusSeconds?: (filter: DeviceTimelineFilter) => number;
   readonly onDeviceTimelineFilterChange?: (filter: DeviceTimelineFilter) => void;
   readonly flowProjectRingEntries?: readonly CompactRingEntry[];
   readonly flowProjectCenterPercent?: number;
@@ -183,6 +184,7 @@ export function DashboardPage({
   weekProjectWindowAssignments,
   deviceLabelById,
   deviceTimelineFilter = "all",
+  deviceFocusSeconds,
   onDeviceTimelineFilterChange,
   flowProjectRingEntries,
   flowProjectCenterPercent,
@@ -417,18 +419,16 @@ export function DashboardPage({
       initialDataLoading={initialDataLoading}
       dateNavigator={dashboardDateNavigator}
       briefButton={dashboardBriefButton}
-      deviceSelect={onDeviceTimelineFilterChange && deviceLabelById && deviceLabelById.size > 0 ? (
-        <div title={deviceTimelineFilter === "all" ? t("dashboard.deviceElapsedTime") : undefined}>
-          <SettingsSelect<DeviceTimelineFilter> ariaLabel={t("dashboard.deviceFilter")}
-            className="dashboard-device-select" triggerVariant="header-action" value={deviceTimelineFilter}
-            options={[
-              { value: "all", label: t("dashboard.allDevices") },
-              { value: "local", label: t("dashboard.thisMac") },
-              ...[...deviceLabelById].map(([value, label]) => ({ value, label, title: label })),
-            ]}
-            onChange={onDeviceTimelineFilterChange} placement="below" />
-        </div>
-      ) : null}
+      devices={onDeviceTimelineFilterChange && deviceLabelById && deviceLabelById.size > 0 ? {
+        options: [
+          { value: "all", label: t("dashboard.allDevices"), title: t("dashboard.deviceElapsedTime") },
+          { value: "local", label: t("dashboard.thisMac") },
+          ...[...deviceLabelById].map(([value, label]) => ({ value, label })),
+        ],
+        value: deviceTimelineFilter,
+        onChange: onDeviceTimelineFilterChange,
+        focusFor: deviceFocusSeconds && ((filter) => formatLocalizedCompactDurationFromSeconds(deviceFocusSeconds(filter), effectiveLanguage)),
+      } : undefined}
       periodToggle={dashPeriod !== "Month" ? (
         <DayWeekToggle
           ariaLabel={t("dashboard.range.aria")}

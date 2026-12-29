@@ -26,6 +26,7 @@ type DashboardPageFixtureOptions = {
   readonly currentMinuteOfDay?: number | null;
   readonly deviceLabelById?: ComponentProps<typeof DashboardPage>["deviceLabelById"];
   readonly deviceTimelineFilter?: ComponentProps<typeof DashboardPage>["deviceTimelineFilter"];
+  readonly deviceFocusSeconds?: ComponentProps<typeof DashboardPage>["deviceFocusSeconds"];
   readonly onDeviceTimelineFilterChange?: ComponentProps<typeof DashboardPage>["onDeviceTimelineFilterChange"];
   readonly funnelEnabled?: boolean;
   readonly funnelResultEnabled?: boolean;
@@ -63,6 +64,7 @@ function renderDashboardWithNoData(options: DashboardPageFixtureOptions = {}) {
       funnelResultEnabled={options.funnelResultEnabled}
       deviceLabelById={options.deviceLabelById}
       deviceTimelineFilter={options.deviceTimelineFilter}
+      deviceFocusSeconds={options.deviceFocusSeconds}
       onDeviceTimelineFilterChange={options.onDeviceTimelineFilterChange}
       appIcons={{}}
       billingCheckoutLoadingInterval={null}
@@ -741,37 +743,58 @@ describe("DashboardPage funnel integration", () => {
 
 
 describe("dashboard device selection", () => {
-  it.each(["Today", "Week"] as const)("hides the %s device selector without another device", (dashPeriod) => {
+  const headline = () => screen.queryByRole("button", { name: /Device filter/ });
+
+  it.each(["Today", "Week"] as const)("leaves the %s headline as plain words without another device", (dashPeriod) => {
     renderDashboardWithNoData({ dashPeriod, deviceLabelById: new Map(), onDeviceTimelineFilterChange: vi.fn() });
-    expect(screen.queryByRole("combobox", { name: "Device filter" })).toBeNull();
+    expect(headline()).toBeNull();
+    expect(document.querySelector(".dashboard-page-head__title")!.getAttribute("aria-label")).toBeTruthy();
   });
+
   it.each(["Today", "Week"] as const)("keeps the selected known device visible on an empty %s without falling back to another device", (dashPeriod) => {
     const onChange = vi.fn();
     const deviceName = "LG Electronics 16Z90Q-G.AA5BK (12th Gen Intel(R) Core(TM) i5-1240P)";
     renderDashboardWithNoData({ dashPeriod, deviceTimelineFilter: "windows-pc", deviceLabelById: new Map([["windows-pc", deviceName]]), onDeviceTimelineFilterChange: onChange });
-    const select = screen.getByRole("combobox", { name: "Device filter" });
-    expect(select.textContent).toContain(deviceName);
-    expect(select.getAttribute("title")).toBe(deviceName);
+    const trigger = headline()!;
+    expect(trigger.closest("h1")).toBeTruthy();
+    expect(trigger.getAttribute("aria-label")).toContain(deviceName);
+    expect(within(trigger).getByText(deviceName).getAttribute("title")).toBe(deviceName);
     expect(onChange).not.toHaveBeenCalled();
-    fireEvent.click(select);
-    expect(screen.getByRole("option", { name: "All devices" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "This device" })).toBeTruthy();
-    const option = screen.getByRole("option", { name: deviceName });
-    expect(option.getAttribute("aria-selected")).toBe("true");
-    expect(option.getAttribute("title")).toBe(deviceName);
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole("menuitemradio").map((option) => [option.textContent, option.getAttribute("aria-checked")]))
+      .toEqual([["All devices", "false"], ["This device", "false"], [deviceName, "true"]]);
   });
 
-  it.each(["Today", "Week"] as const)("selects devices from the %s header without a separate button strip", (dashPeriod) => {
+  it.each(["Today", "Week"] as const)("selects a device from the %s headline and shows each one's focus", (dashPeriod) => {
     const onChange = vi.fn();
-    renderDashboardWithNoData({ dashPeriod, deviceLabelById: new Map([["windows-pc", "Windows PC"]]), onDeviceTimelineFilterChange: onChange });
-    const select = screen.getByRole("combobox", { name: "Device filter" });
-    expect(select.closest(".dashboard-page-head__side")).toBeTruthy();
-    // Preserve the existing elapsed-time explanation on the All devices wrapper.
-    expect(select.hasAttribute("title")).toBe(false);
-    expect(screen.queryByRole("button", { name: "All devices" })).toBeNull();
-    fireEvent.click(select);
-    fireEvent.click(screen.getByRole("option", { name: "Windows PC" }));
+    const focus = vi.fn((filter: string) => ({ all: 7200, local: 3600 })[filter] ?? 1800);
+    renderDashboardWithNoData({ dashPeriod, deviceLabelById: new Map([["windows-pc", "Windows PC"]]), deviceFocusSeconds: focus, onDeviceTimelineFilterChange: onChange });
+    const trigger = headline()!;
+    expect(within(trigger).queryByText("All devices")).toBeNull();
+    // Each choice costs a pass over the period, so a closed list asks for none.
+    expect(focus).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole("menuitemradio").map((option) => option.textContent)).toEqual(["All devices2h", "This device1h", "Windows PC30m"]);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Windows PC/ }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith("windows-pc");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("moves through the choices with the arrow keys and closes on Escape or a press elsewhere", () => {
+    renderDashboardWithNoData({ dashPeriod: "Today", deviceLabelById: new Map([["windows-pc", "Windows PC"]]), onDeviceTimelineFilterChange: vi.fn() });
+    const trigger = headline()!;
+    fireEvent.click(trigger);
+    expect(document.activeElement?.textContent).toBe("All devices");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement?.textContent).toBe("Windows PC");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe("All devices");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(document.body);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 });
 
