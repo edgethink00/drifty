@@ -711,10 +711,10 @@ export type PetDropPlan = {
   readonly ledge: string;
 };
 
-export async function resolveNativePetDrop(forceFloor = false): Promise<PetDropPlan | null> {
+export async function resolveNativePetDrop(shaken = false): Promise<PetDropPlan | null> {
   if (!isTauriRuntime()) return null;
   try {
-    return await invoke<PetDropPlan>("pet_mode_resolve_drop", { forceFloor });
+    return await invoke<PetDropPlan>("pet_mode_resolve_drop", { shaken });
   } catch (error) {
     console.error("[pet-drop] invoke failed:", error);
     return null;

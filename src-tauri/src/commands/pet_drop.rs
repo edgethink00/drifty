@@ -261,28 +261,41 @@ pub fn plan_pet_drop_with_floor_home(
     }
 }
 
-/// An explicit shake just before release ignores intermediate window ledges
-/// and sends the cat to the bottom of the current monitor's usable desktop
-/// lane. The native clamp uses the complete panel bounds, so target the panel
-/// bottom rather than the visible-paw inset used by ordinary ledge catches.
-pub fn plan_pet_shake_floor_drop(pet: &PetRect, work: &PetRect) -> PetDropPlan {
-    let target_y = (work.bottom() - pet.height).max(work.y);
-    let distance = (target_y - pet.y).max(0.0);
-    if distance <= f64::EPSILON {
-        return PetDropPlan {
-            kind: PetDropKind::StayFloor,
-            distance: 0.0,
-            duration_ms: 0,
-            target_y: pet.y,
-            ledge: "floor".into(),
-        };
-    }
+/// An explicit shake just before release lets go of the cat for real: it falls
+/// any distance, onto the first exposed window top below its paws. With no
+/// window in the way it reaches the bottom of the current monitor's usable
+/// desktop lane. The native clamp uses the complete panel bounds, so the floor
+/// targets the panel bottom rather than the visible-paw inset used by ledges.
+pub fn plan_pet_shake_drop(
+    pet: &PetRect,
+    work: &PetRect,
+    windows: &[(&str, PetRect)],
+) -> PetDropPlan {
+    let floor_y = (work.bottom() - pet.height).max(work.y);
+    let (ledge, ledge_y) = nearest_ledge(pet, windows, None, work);
+    let on_window = ledge != "floor";
+    let landing_y = if on_window {
+        (ledge_y - PET_DROP_FEET_INSET_PT * pet.height / 99.0).min(floor_y)
+    } else {
+        floor_y
+    };
+    // A shake only ever drops the cat; it never lifts it onto a ledge.
+    let distance = (landing_y - pet.y).max(0.0);
+    let resting = distance <= f64::EPSILON;
     PetDropPlan {
-        kind: PetDropKind::Catch,
+        kind: match (resting, on_window) {
+            (false, _) => PetDropKind::Catch,
+            (true, true) => PetDropKind::AlreadyOn,
+            (true, false) => PetDropKind::StayFloor,
+        },
         distance,
-        duration_ms: gravity_duration_ms(distance),
-        target_y,
-        ledge: "floor".into(),
+        duration_ms: if resting {
+            0
+        } else {
+            gravity_duration_ms(distance)
+        },
+        target_y: pet.y + distance,
+        ledge: ledge.into(),
     }
 }
 
@@ -461,7 +474,7 @@ mod tests {
     #[test]
     fn shake_drop_falls_from_mid_screen_to_the_safe_floor() {
         let pet = pet_at(560.0, 150.0);
-        let plan = plan_pet_shake_floor_drop(&pet, &work());
+        let plan = plan_pet_shake_drop(&pet, &work(), &[]);
         assert_eq!(plan.kind, PetDropKind::Catch);
         assert_eq!(plan.ledge, "floor");
         assert!((plan.target_y - (work().bottom() - pet.height)).abs() < 0.01);
@@ -472,7 +485,7 @@ mod tests {
     #[test]
     fn shake_drop_is_a_noop_when_the_panel_is_already_at_the_floor() {
         let pet = pet_at(560.0, work().bottom() - 99.0);
-        let plan = plan_pet_shake_floor_drop(&pet, &work());
+        let plan = plan_pet_shake_drop(&pet, &work(), &[]);
         assert_eq!(plan.kind, PetDropKind::StayFloor);
         assert_eq!(plan.distance, 0.0);
         assert_eq!(plan.target_y, pet.y);
@@ -481,9 +494,86 @@ mod tests {
     #[test]
     fn shake_drop_ignores_the_normal_top_home_rule() {
         let pet = pet_at(560.0, work().y + 10.0);
-        let plan = plan_pet_shake_floor_drop(&pet, &work());
+        let plan = plan_pet_shake_drop(&pet, &work(), &[]);
         assert_eq!(plan.kind, PetDropKind::Catch);
         assert_eq!(plan.ledge, "floor");
+        assert!((plan.target_y - (work().bottom() - pet.height)).abs() < 0.01);
+    }
+
+    fn window(x: f64, y: f64, width: f64, height: f64) -> PetRect {
+        PetRect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn shake_drop_lands_on_a_window_beyond_the_ordinary_catch_range() {
+        let pet = pet_at(560.0, 150.0);
+        let windows = [("Safari", window(500.0, 600.0, 360.0, 240.0))];
+        let ordinary = plan_pet_drop(false, &pet, &work(), &windows, None);
+        assert_eq!(ordinary.kind, PetDropKind::Hop);
+
+        let plan = plan_pet_shake_drop(&pet, &work(), &windows);
+        assert_eq!(plan.kind, PetDropKind::Catch);
+        assert_eq!(plan.ledge, "Safari");
+        assert!((plan.target_y + 93.0 - 600.0).abs() < 0.01);
+        assert_eq!(plan.duration_ms, gravity_duration_ms(357.0));
+    }
+
+    #[test]
+    fn shake_drop_stops_at_the_first_window_below() {
+        let plan = plan_pet_shake_drop(
+            &pet_at(560.0, 60.0),
+            &work(),
+            &[
+                ("Lower", window(400.0, 700.0, 600.0, 150.0)),
+                ("Upper", window(500.0, 400.0, 360.0, 200.0)),
+            ],
+        );
+        assert_eq!(plan.ledge, "Upper");
+        assert!((plan.target_y + 93.0 - 400.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn shake_drop_passes_windows_it_cannot_stand_on() {
+        let pet = pet_at(560.0, 250.0);
+        let beside = ("Beside", window(900.0, 500.0, 300.0, 200.0));
+        // Released inside this window: its top is above the paws.
+        let around = ("Around", window(0.0, 25.0, 1440.0, 875.0));
+        let hidden = ("Hidden", window(500.0, 600.0, 300.0, 200.0));
+        let plan = plan_pet_shake_drop(&pet, &work(), &[beside, around, hidden]);
+        assert_eq!(plan.kind, PetDropKind::Catch);
+        assert_eq!(plan.ledge, "floor");
+        assert!((plan.target_y - (work().bottom() - pet.height)).abs() < 0.01);
+    }
+
+    #[test]
+    fn shake_drop_never_lifts_the_cat_onto_a_ledge() {
+        // Paws 10pt below the title bar: close enough to count as standing.
+        let pet = pet_at(560.0, 317.0);
+        let plan = plan_pet_shake_drop(
+            &pet,
+            &work(),
+            &[("Safari", window(500.0, 400.0, 360.0, 240.0))],
+        );
+        assert_eq!(plan.kind, PetDropKind::AlreadyOn);
+        assert_eq!(plan.distance, 0.0);
+        assert_eq!(plan.target_y, pet.y);
+    }
+
+    #[test]
+    fn shake_drop_keeps_the_whole_panel_above_the_floor() {
+        // A window peeking out at the very bottom would put the panel below
+        // the work area if the paws were aligned to its top.
+        let pet = pet_at(560.0, 150.0);
+        let plan = plan_pet_shake_drop(
+            &pet,
+            &work(),
+            &[("Low", window(500.0, 898.0, 360.0, 240.0))],
+        );
         assert!((plan.target_y - (work().bottom() - pet.height)).abs() < 0.01);
     }
 

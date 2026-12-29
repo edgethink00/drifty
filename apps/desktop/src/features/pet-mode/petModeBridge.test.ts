@@ -213,7 +213,7 @@ describe("pet mode enabled bridge", () => {
     expect(tauri.invoke).toHaveBeenCalledWith("pet_mode_set_floor_home", { points: 12 });
   });
 
-  it("forwards the explicit floor-drop decision to the native resolver", async () => {
+  it("forwards a detected shake to the native resolver", async () => {
     tauri.invoke.mockResolvedValueOnce({
       kind: "catch",
       distance: 400,
@@ -225,7 +225,7 @@ describe("pet mode enabled bridge", () => {
 
     await resolveNativePetDrop(true);
 
-    expect(tauri.invoke).toHaveBeenCalledWith("pet_mode_resolve_drop", { forceFloor: true });
+    expect(tauri.invoke).toHaveBeenCalledWith("pet_mode_resolve_drop", { shaken: true });
   });
 
   it("keeps the existing native drop resolver as the default", async () => {
@@ -240,7 +240,7 @@ describe("pet mode enabled bridge", () => {
 
     await resolveNativePetDrop();
 
-    expect(tauri.invoke).toHaveBeenCalledWith("pet_mode_resolve_drop", { forceFloor: false });
+    expect(tauri.invoke).toHaveBeenCalledWith("pet_mode_resolve_drop", { shaken: false });
   });
 
   it("forwards resident-seat commands and keeps the AX probe non-mutating", async () => {

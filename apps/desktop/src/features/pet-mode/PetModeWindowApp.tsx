@@ -875,7 +875,7 @@ export function PetModeWindowApp() {
       return;
     }
     const reducedMotion = prefersReducedMotion();
-    const forceFloorDrop = !reducedMotion
+    const shaken = !reducedMotion
       && result?.shakeDetected === true;
     const reaction = !reducedMotion
       ? pickPetModePostDropReaction(Math.random(), previousPostDropReactionRef.current)
@@ -900,7 +900,7 @@ export function PetModeWindowApp() {
           // travel returns. A remembered drop must also stay standing while
           // AX decides whether the landing is safe: sitting before a corrective
           // walk reads as an accidental sit -> stand -> walk interruption.
-          const dropPlan = await resolveNativePetDrop(forceFloorDrop).catch(() => null);
+          const dropPlan = await resolveNativePetDrop(shaken).catch(() => null);
           if (releaseToken !== actionTokenRef.current) return;
           const dropDurationMs = dropPlan?.durationMs ?? 0;
           const remainingSettleMs = Math.max(0, PET_MODE_DRAG_SETTLE_MS - dropDurationMs);
