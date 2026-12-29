@@ -2,10 +2,10 @@
 <style>body{margin:0;height:100vh;display:flex;flex-direction:column;background:#111;color:#eee;font:500 13px -apple-system,sans-serif}
 nav{display:flex;gap:6px;align-items:center;padding:8px 12px}button{font:inherit;color:#bbb;background:#222;border:0;border-radius:7px;padding:7px 12px;cursor:pointer}
 button[aria-pressed=true]{background:#eee;color:#111}span{flex:1}main{flex:1;display:grid;place-items:center;overflow:auto}iframe{border:0;border-radius:10px;width:1209px;height:809px;background:#1b1b18}</style>
-<nav><button data-v="off">현재</button><button data-v="panel">A · 패널 안</button><button data-v="notice">B · 오른쪽 아래 알림</button><span></span><button id="r">처음 상태로</button></nav><main><iframe></iframe></main>
+<nav><button data-v="switch">새 안 · 스위치</button><button data-v="panel">이전 A · 질문 상자</button><button data-v="off">현재 앱</button><span></span><button id="r">처음 상태로</button></nav><main><iframe></iframe></main>
 <script>
 const key="drifty:onboarding:v2:local";if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({version:2,completed:true,displayName:"",driftAlarmEnabled:false,completedAt:"2026-10-01T00:00:00Z"}));
-let v=new URLSearchParams(location.search).get("v")||"panel";
+let v=new URLSearchParams(location.search).get("v")||"switch";
 function show(n){v=n;localStorage.removeItem("drifty.correctionRuleAsk.v1");document.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));document.querySelector("iframe").src="/?driftyPreview=1&correctionAsk="+v+"&n="+Date.now();}
 document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));document.getElementById("r").onclick=()=>show(v);show(v);
 </script></html>

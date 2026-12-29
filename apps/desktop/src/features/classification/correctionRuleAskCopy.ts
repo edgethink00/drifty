@@ -12,6 +12,9 @@ export function correctionRuleAskCopy(ask: CorrectionRuleAsk, category: string, 
       done: `${ask.name} is always ${value}`,
       doneReach: count > 0 ? `${count} past ${count === 1 ? "record" : "records"} updated` : null,
       undo: "Undo",
+      always: `Always for ${ask.name}`,
+      past: count > 0 ? `${count} past ${count === 1 ? "record" : "records"}` : null,
+      saved: "Saved",
       failed: "Could not save. Try again.",
     };
   }
@@ -26,6 +29,9 @@ export function correctionRuleAskCopy(ask: CorrectionRuleAsk, category: string, 
     done: `${target}: 항상 ${value}`,
     doneReach: count > 0 ? `지난 기록 ${count}개 변경됨` : null,
     undo: "실행 취소",
+    always: `${ask.name}에 항상 적용`,
+    past: count > 0 ? `지난 기록 ${count}개 포함` : null,
+    saved: "저장됨",
     failed: "저장하지 못했습니다. 다시 시도해 주세요.",
   };
 }

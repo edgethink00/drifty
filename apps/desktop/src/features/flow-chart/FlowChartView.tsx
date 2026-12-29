@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { CorrectionRuleAskPanelContext } from "../classification/CorrectionRuleAskCard";
+import { isCorrectionRuleTarget } from "../classification/correctionRuleAsk";
+import { CATEGORY_COLORS, PRODUCTIVITY_COLORS } from "../../lib/activityLabels";
 import { createPortal } from "react-dom";
 import { hoversWhileSelected, useActivityInspection, type ActivityLaneSelection } from "../dashboard/ActivityInspectionContext";
 import {
@@ -198,6 +201,14 @@ export function FlowChartView({
   const phoneHoverCells = useMemo(() => (
     phoneHover ? { blocks: [...phoneCellsByMinute.values()].filter((cell) => cell.block === phoneHover.block) } : null
   ), [phoneCellsByMinute, phoneHover]);
+  // The correction's rule switch lights every cell of that app or site.
+  const ruleAsk = useContext(CorrectionRuleAskPanelContext);
+  const ruleTarget = ruleAsk?.previewing && ruleAsk.state?.phase !== "done" ? ruleAsk.state?.ask : undefined;
+  const rulePreviewColor = !ruleTarget || effectiveColorMode === "project" ? undefined
+    : effectiveColorMode === "category" ? CATEGORY_COLORS[ruleTarget.category] : PRODUCTIVITY_COLORS[ruleTarget.productivity];
+  const rulePreview = useMemo(() => (
+    ruleTarget && rulePreviewColor ? { blocks: blocks.filter((block) => isCorrectionRuleTarget(ruleTarget, block)) } : null
+  ), [blocks, rulePreviewColor, ruleTarget]);
   const segmentsById = useMemo(
     () => new Map(segments.map((segment) => [segment.id, segment])),
     [segments],
@@ -469,6 +480,9 @@ export function FlowChartView({
             <FlowHoverGroupHighlights group={phoneHoverCells} intervalMinutes={intervalMinutes} boundaryMinutes={boundaryMinutes} />,
             flowGridElement,
           )
+        : null}
+      {flowGridElement && rulePreview
+        ? createPortal(<FlowHoverGroupHighlights group={rulePreview} intervalMinutes={intervalMinutes} boundaryMinutes={boundaryMinutes} variant="rule" color={rulePreviewColor} />, flowGridElement)
         : null}
       {phoneHover && !activityInspector ? <PhoneFlowHoverCard hover={phoneHover} /> : null}
 

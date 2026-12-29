@@ -14,7 +14,7 @@ import { classificationRuleTargetForSegment } from "./classificationCorrection";
  * site. A correction alone changes only its own records, so the next ones go
  * back to the AI.
  */
-export type CorrectionRuleAskVariant = "panel" | "notice";
+export type CorrectionRuleAskVariant = "panel" | "notice" | "switch";
 
 export type CorrectionRuleAsk = {
   readonly key: string;
@@ -85,6 +85,13 @@ function longestGroup(values: readonly CorrectedValues[], keyOf: (item: Correcte
   return [...groups].map(([key, items]) => ({ key, items })).sort((a, b) => secondsOf(b.items) - secondsOf(a.items))[0] ?? null;
 }
 
+/** Whether a calendar block is the app or site a rule would cover. */
+export function isCorrectionRuleTarget(ask: CorrectionRuleAsk, item: { readonly appName: string; readonly bundleId?: string | null; readonly siteDomain?: string | null }): boolean {
+  const site = item.siteDomain?.trim();
+  const value = ask.targetKind === "site" ? site : site ? null : item.bundleId?.trim() || item.appName.trim();
+  return value?.toLocaleLowerCase() === ask.targetValue.trim().toLocaleLowerCase();
+}
+
 export function correctionRuleInput(ask: CorrectionRuleAsk): ClassificationRuleInput {
   return {
     targetKind: ask.targetKind, targetValue: ask.targetValue, matchScope: "surface",
@@ -123,11 +130,11 @@ function targetKey(target: { readonly targetKind: string; readonly targetValue: 
   return `${target.targetKind}:${target.targetValue.trim().toLocaleLowerCase()}`;
 }
 
-/** Review builds only: ?driftyPreview=1&correctionAsk=panel|notice. */
+/** Review builds only: ?driftyPreview=1&correctionAsk=panel|notice|switch. */
 export function correctionRuleAskVariant(): CorrectionRuleAskVariant | null {
   if (typeof window === "undefined") return null;
   const params = new URLSearchParams(window.location.search);
   if (params.get("driftyPreview") !== "1") return null;
   const value = params.get("correctionAsk");
-  return value === "panel" || value === "notice" ? value : null;
+  return value === "panel" || value === "notice" || value === "switch" ? value : null;
 }

@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ClassificationRule } from "@drifty/domain";
 import { NoticeAction, NoticeCard } from "../../components/NoticeCard";
+import { Toggle } from "../../components/Toggle";
 import { useFloatingNotice } from "../../components/useFloatingNotice";
 import { trackerClient } from "../../lib/api/trackerClient";
 import { useLocalization } from "../localization/LocalizationContext";
 import { localizedCategoryLabel, localizedProductivityLabel } from "../localization/activityTranslations";
-import { correctionRuleInput, type CorrectionRuleAsk } from "./correctionRuleAsk";
+import { correctionRuleInput, type CorrectionRuleAsk, type CorrectionRuleAskVariant } from "./correctionRuleAsk";
 import { correctionRuleAskCopy } from "./correctionRuleAskCopy";
 import "./correction-rule-ask.css";
 
@@ -22,6 +23,10 @@ export type CorrectionRuleAskController = {
   readonly decline: () => void;
   readonly undo: () => void;
   readonly dismiss: () => void;
+  readonly variant: CorrectionRuleAskVariant | null;
+  /** The cells the rule would change are lit on the calendar. */
+  readonly previewing: boolean;
+  readonly setPreviewing: (previewing: boolean) => void;
 };
 
 /** Null unless the question belongs in the activity panel. */
@@ -50,6 +55,38 @@ export function CorrectionRuleAskPanel({ segmentIds }: { readonly segmentIds: re
   const state = controller?.state;
   if (!controller || !state || !state.ask.segmentIds.some((id) => segmentIds.includes(id))) return null;
   return <PanelQuestion key={state.id} controller={controller} state={state} />;
+}
+
+/** The rule as one more row under the values it repeats: on is always, off is only this once. */
+export function CorrectionRuleSwitch({ segmentIds }: { readonly segmentIds: readonly string[] }) {
+  const controller = useContext(CorrectionRuleAskPanelContext);
+  const state = controller?.state;
+  if (!controller || !state || !state.ask.segmentIds.some((id) => segmentIds.includes(id))) return null;
+  return <SwitchRow key={state.ask.key} controller={controller} state={state} />;
+}
+
+function SwitchRow({ controller, state }: { readonly controller: CorrectionRuleAskController; readonly state: CorrectionRuleAskState }) {
+  const { copy, ready } = useAskCopy(state);
+  const { setPreviewing } = controller;
+  useEffect(() => () => setPreviewing(false), [setPreviewing]);
+  if (!ready) return null;
+  const on = state.phase === "done" || state.phase === "saving";
+  return (
+    <div
+      className="correction-rule-switch"
+      data-on={on}
+      onPointerEnter={() => setPreviewing(true)}
+      onPointerLeave={() => setPreviewing(false)}
+      onFocus={() => setPreviewing(true)}
+      onBlur={() => setPreviewing(false)}
+    >
+      <span>
+        <strong>{copy.always}</strong>
+        {state.phase === "failed" ? <small role="alert">{copy.failed}</small> : copy.past ? <small>{copy.past}</small> : null}
+      </span>
+      <Toggle checked={on} disabled={state.phase === "saving"} ariaLabel={copy.always} onChange={(next) => { if (next) controller.accept(); else controller.undo(); }} />
+    </div>
+  );
 }
 
 function PanelQuestion({ controller, state }: { readonly controller: CorrectionRuleAskController; readonly state: CorrectionRuleAskState }) {

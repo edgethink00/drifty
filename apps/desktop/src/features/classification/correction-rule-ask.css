@@ -56,3 +56,44 @@
 @media (prefers-reduced-motion: reduce) {
   .correction-rule-ask { animation: none; }
 }
+
+/* One more row of the attribute list: its label and trailing edge line up with
+   the rows above. */
+.correction-rule-switch {
+  align-items: center;
+  animation: correction-rule-ask-in 220ms var(--ease-out-quart) both;
+  border-radius: var(--radius-sm);
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  min-height: 2.75rem;
+  padding: 5px var(--inspector-rail-inset);
+}
+
+.correction-rule-switch > span { display: grid; gap: 2px; min-width: 0; }
+.correction-rule-switch strong { color: var(--text); font-size: var(--text-xs); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.correction-rule-switch small { color: var(--text-soft); font-size: var(--text-2xs); line-height: 1.3; }
+
+.week-activity-inspector__save-feedback[data-quiet] {
+  background: none;
+  border: 0;
+  margin: 0 0 8px;
+  padding: 0 var(--inspector-rail-inset);
+}
+.week-activity-inspector__save-feedback[data-quiet] button { border: 0; color: var(--text-muted); font-weight: 500; padding: 2px 0; }
+
+/* The cells as they would look with the rule on. */
+.flow-hover-group-highlight.is-rule {
+  animation: correction-rule-preview-in 140ms ease-out both;
+  /* The same veil a cell draws over its own color (.flow-cell__mark). */
+  background: color-mix(in srgb, var(--surface) 20%, var(--rule-preview-color));
+  border-color: color-mix(in srgb, var(--rule-preview-color) 45%, var(--text));
+  box-shadow: none;
+}
+
+@keyframes correction-rule-preview-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .correction-rule-switch { animation: none; }
+}

@@ -49,7 +49,7 @@ import { ScreenEvidenceContext } from "../screen-context/ScreenEvidenceContext";
 import { ActivityScreenEvidenceModal } from "../screen-context/ActivityScreenEvidenceModal";
 import { ActivityScreenPreview, type ScreenReplaySeek, type ScreenReplayState } from "../screen-context/ActivityScreenPreview";
 import { SCREEN_PREVIEW_MODE } from "../screen-context/screenRecordingVariant";
-import { CorrectionRuleAskPanel } from "../classification/CorrectionRuleAskCard";
+import { CorrectionRuleAskPanel, CorrectionRuleAskPanelContext, CorrectionRuleSwitch } from "../classification/CorrectionRuleAskCard";
 import { useActivityInspection, type ActivityLogStretch } from "./ActivityInspectionContext";
 import { ActivityPanelFooter } from "./ActivityPanelFooter";
 import { useActivityDeleteStyle } from "./activityDeleteStyle";
@@ -1039,6 +1039,9 @@ function ActivityInspectorBody({
     label: localizedProductivityLabel(key as ProductivityLabel, t),
     color: PRODUCTIVITY_COLORS[key as ProductivityLabel],
   }));
+  const ruleAsk = useContext(CorrectionRuleAskPanelContext);
+  const ruleSwitch = ruleAsk?.variant === "switch";
+  const ruleOn = ruleSwitch && ruleAsk?.state?.phase === "done";
   const projectMixed = Boolean(event.hasMixedProject) && values.projectId === (event.projectId ?? null);
   const categoryMixed = (knowsRecords ? categoryShares.length > 1 : event.hasMixedCategory)
     && values.category === event.category;
@@ -1112,26 +1115,29 @@ function ActivityInspectorBody({
         ))}
       </div>
 
+      {ruleSwitch && savedChange?.sourceChanged ? <CorrectionRuleSwitch segmentIds={savedChange.changedSegmentIds} /> : null}
+
       {savedChange ? (
-        <div className="week-activity-inspector__save-feedback" role="status">
+        <div className="week-activity-inspector__save-feedback" data-quiet={ruleSwitch || undefined} role="status">
           <span title={`${savedChange.fieldLabel}: ${savedChange.nextValueLabel}`}>
-            {savedChange.fieldLabel} · {savedChange.nextValueLabel} · {!savedChange.recordScoped && count > 1
+            {ruleSwitch ? null : <>{savedChange.fieldLabel} · {savedChange.nextValueLabel} · </>}{!savedChange.recordScoped && count > 1
               ? t("dashboard.week.inspector.activitiesSaved", { count })
               : t("dashboard.week.inspector.saved")}
-            {savedChange.sourceChanged ? ` · ${t("dashboard.week.inspector.manualClassification")}` : ""}
+            {savedChange.sourceChanged && !ruleSwitch ? ` · ${t("dashboard.week.inspector.manualClassification")}` : ""}
           </span>
           <button
             type="button"
             aria-label={t("dashboard.week.inspector.undoChange", { attribute: savedChange.fieldLabel })}
-            disabled={busy}
-            onClick={onUndo}
+            disabled={busy || ruleAsk?.state?.phase === "saving"}
+            // The switch was the last thing changed, so it is the first thing undone.
+            onClick={ruleOn && savedChange.sourceChanged ? ruleAsk?.undo : onUndo}
           >
             {t("dashboard.week.inspector.undo")}
           </button>
         </div>
       ) : null}
 
-      {savedChange?.sourceChanged ? <CorrectionRuleAskPanel segmentIds={savedChange.changedSegmentIds} /> : null}
+      {!ruleSwitch && savedChange?.sourceChanged ? <CorrectionRuleAskPanel segmentIds={savedChange.changedSegmentIds} /> : null}
 
       {breakdown === undefined
         ? <ActivityBreakdown event={event} appIcons={appIcons} segments={segments} deviceLabelById={deviceLabelById} />

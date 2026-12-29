@@ -1553,7 +1553,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   });
   const [correctionAskVariant] = useState(correctionRuleAskVariant);
   const correctionRuleAsk = useCorrectionRuleAsk({
-    enabled: correctionAskVariant !== null,
+    variant: correctionAskVariant,
     rules: classificationRules,
     saveRule: saveClassificationRule,
     removeRule: handleDeleteClassificationRule,
@@ -13050,7 +13050,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           <TeamBlockExclusionContext.Provider value={teamHoursEnabled && Boolean(user) && teamExclusionOffered}>
           <ActivityDeleteStyleContext.Provider value={activityDeleteStyle}>
           <ScreenEvidenceContext.Provider value={screenContextClient.isDesktop() ? screenContextClient : null}>
-          <CorrectionRuleAskPanelContext.Provider value={correctionAskVariant === "panel" ? correctionRuleAsk.controller : null}>
+          <CorrectionRuleAskPanelContext.Provider value={correctionAskVariant && correctionAskVariant !== "notice" ? correctionRuleAsk.controller : null}>
           <DashboardPage
             funnelEnabled={funnelEnabled}
             funnelResultEnabled={!loading && !upgradePlanModalOpen && !onboardingOpen && !preparingFirstDay}
