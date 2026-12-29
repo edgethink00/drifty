@@ -3,6 +3,7 @@ import type { MouseEvent } from "react";
 import type { AppIconMap } from "@drifty/domain";
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedShortDurationFromSeconds } from "../../lib/formatting";
 import { useLocalization, type DisplayLanguage } from "../localization/LocalizationContext";
+import type { HoverCardAnchor } from "../../components/hoverCardAnchor";
 import { CompactClassificationHoverCard } from "./HoverCards";
 import type { CompactClassificationBreakdownRow, CompactClassificationHoverState } from "./HoverCards";
 import { formatCompactBarLabel } from "./compactChartLabels";
@@ -68,7 +69,7 @@ export function CompactClassificationBar<TEntry extends CompactClassificationEnt
     );
   });
 
-  function showSegmentHover(entry: TEntry, x: number, y: number) {
+  function showSegmentHover(entry: TEntry, anchor: HoverCardAnchor) {
     setHoveredSegment({
       label: getLabel(entry),
       durationLabel: formatLocalizedShortDurationFromSeconds(entry.totalSeconds, language),
@@ -76,8 +77,7 @@ export function CompactClassificationBar<TEntry extends CompactClassificationEnt
       dotClassName: getDotClassName(entry),
       color: getColor(entry),
       appBreakdown: getAppBreakdown(entry),
-      x,
-      y,
+      anchor,
     });
   }
 
@@ -95,8 +95,7 @@ export function CompactClassificationBar<TEntry extends CompactClassificationEnt
             className="flow-compact-split-chart__segment"
             style={{ width: `${entry.ratio * 100}%`, background: getColor(entry) }}
             title={`${getLabel(entry)} · ${formatLocalizedShortDurationFromSeconds(entry.totalSeconds, language)} · ${Math.round(entry.ratio * 100)}%`}
-            onMouseEnter={(event: MouseEvent<HTMLSpanElement>) => showSegmentHover(entry, event.clientX, event.clientY)}
-            onMouseMove={(event: MouseEvent<HTMLSpanElement>) => showSegmentHover(entry, event.clientX, event.clientY)}
+            onMouseEnter={(event: MouseEvent<HTMLSpanElement>) => showSegmentHover(entry, { element: event.currentTarget, placement: "below" })}
             onMouseLeave={() => setHoveredSegment(null)}
           />
         ))}

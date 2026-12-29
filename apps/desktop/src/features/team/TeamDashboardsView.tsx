@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { MouseEvent } from "react";
 
+import { useAnchoredHoverCard, type HoverCardAnchor } from "../../components/hoverCardAnchor";
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedDateRangeLabel, formatLocalizedDayLabel } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { ProjectTrendColumn } from "../projects/projectTrendView";
@@ -39,8 +40,7 @@ interface HoverState {
   readonly dayLabel: string;
   readonly totalLabel: string;
   readonly rows: readonly HoverRow[];
-  readonly x: number;
-  readonly y: number;
+  readonly anchor: HoverCardAnchor;
 }
 
 interface MemberBarRow {
@@ -80,6 +80,7 @@ export function TeamDashboardsView({
 }: TeamDashboardsViewProps) {
   const { effectiveLanguage, t } = useLocalization();
   const [hover, setHover] = useState<HoverState | null>(null);
+  const hoverRef = useAnchoredHoverCard(hover?.anchor ?? null);
 
   const trend = useMemo(() => buildTeamTrendModel(mix, timeWindow), [mix, timeWindow]);
   const { view, slices, totalSeconds } = trend;
@@ -152,8 +153,7 @@ export function TeamDashboardsView({
         color: segment.color,
         durationLabel: formatLocalizedCompactDurationFromSeconds(segment.seconds, effectiveLanguage),
       })),
-      x: event.clientX,
-      y: event.clientY,
+      anchor: { element: event.currentTarget.closest(".ptc-bars__column") ?? event.currentTarget, placement: "below" },
     });
   }
 
@@ -290,7 +290,7 @@ export function TeamDashboardsView({
       </div>
 
       {hover ? (
-        <div className="ptc-tooltip" style={{ left: hover.x + 14, top: hover.y + 14 }} role="presentation">
+        <div ref={hoverRef} className="ptc-tooltip" role="presentation">
           <div className="ptc-tooltip__head">
             <span className="ptc-tooltip__day">{hover.dayLabel}</span>
             <span className="ptc-tooltip__total">{hover.totalLabel}</span>

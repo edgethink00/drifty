@@ -1,5 +1,5 @@
 import type { ActivityCategory, FlowBlock } from "@drifty/domain";
-import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { FlowChartLegend } from "./FlowChartLegend";
 import type { FlowLegendInteraction } from "./FlowChartLegend";
 import type { FlowColorMode } from "./FlowChartTypes";
@@ -13,7 +13,6 @@ import { FlowLegendLoading } from "../dashboard/DashboardLoadingParts";
 type FlowChartHeaderProps = {
   readonly blocks: readonly FlowBlock[];
   readonly colorMode: FlowColorMode;
-  readonly hoveredLegendCardRef: RefObject<HTMLDivElement | null>;
   readonly onColorModeChange: (mode: FlowColorMode) => void;
   readonly setHoveredLegend: Dispatch<SetStateAction<FlowLegendInteraction | null>>;
   readonly projectModeAvailable?: boolean;
@@ -41,7 +40,6 @@ export function categoryEditorGroupFor(colorMode: FlowColorMode): CategoryEditor
 export function FlowChartHeader({
   blocks,
   colorMode,
-  hoveredLegendCardRef,
   onColorModeChange,
   setHoveredLegend,
   projectModeAvailable = false,
@@ -86,7 +84,6 @@ export function FlowChartHeader({
           <FlowChartLegend
             blocks={blocks}
             colorMode={colorMode}
-            hoveredLegendCardRef={hoveredLegendCardRef}
             setHoveredLegend={setHoveredLegend}
             projectLegend={projectLegend}
             onEdit={onEditCategories ? () => onEditCategories(categoryEditorGroupFor(colorMode)) : undefined}

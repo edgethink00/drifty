@@ -5,6 +5,7 @@ import { DONUT_CIRCUMFERENCE } from "../insights/insightData";
 import { PRODUCTIVITY_COLORS, productivityLabel } from "../../lib/activityLabels";
 import { formatCompactDurationFromSeconds } from "../../lib/formatting";
 import { buildDonutArcSegments } from "../../lib/donutArcPath";
+import type { HoverCardAnchor } from "../../components/hoverCardAnchor";
 import { CompactClassificationHoverCard } from "./HoverCards";
 import type { CompactClassificationHoverState } from "./HoverCards";
 import { buildCompactClassificationBreakdown } from "./compactChartBreakdown";
@@ -56,7 +57,7 @@ export function CompactProductivityCircleChart({
     gap / DONUT_CIRCUMFERENCE,
   );
 
-  function showSegmentHover(entry: ProductivityDuration, x: number, y: number) {
+  function showSegmentHover(entry: ProductivityDuration, anchor: HoverCardAnchor) {
     setHoveredSegment({
       label: productivityLabel(entry.productivity),
       durationLabel: formatCompactDurationFromSeconds(entry.totalSeconds),
@@ -64,8 +65,7 @@ export function CompactProductivityCircleChart({
       dotClassName: `productivity-dot--${entry.productivity}`,
       color: PRODUCTIVITY_COLORS[entry.productivity],
       appBreakdown: buildCompactClassificationBreakdown(flowBlocks, (block) => block.productivity === entry.productivity),
-      x,
-      y,
+      anchor,
     });
   }
 
@@ -85,8 +85,7 @@ export function CompactProductivityCircleChart({
                 d={pathData}
                 key={entry.productivity}
                 stroke={PRODUCTIVITY_COLORS[entry.productivity]}
-                onMouseEnter={(event: MouseEvent<SVGPathElement>) => showSegmentHover(entry, event.clientX, event.clientY)}
-                onMouseMove={(event: MouseEvent<SVGPathElement>) => showSegmentHover(entry, event.clientX, event.clientY)}
+                onMouseEnter={(event: MouseEvent<SVGPathElement>) => showSegmentHover(entry, { element: event.currentTarget.ownerSVGElement ?? event.currentTarget, placement: "below" })}
                 onMouseLeave={() => setHoveredSegment(null)}
               />
             ))}
