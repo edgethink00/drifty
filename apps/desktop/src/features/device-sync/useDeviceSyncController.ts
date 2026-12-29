@@ -81,6 +81,9 @@ export function useDeviceSyncController({
       syncActive,
       version: scopeIdentityRef.current.version + 1,
     };
+    // Stopping sync removes the rows other computers sent, and the next startup
+    // cycle can be paced out, so an earlier full pull no longer counts.
+    lastFullPullRef.current = null;
   }
   const onRemoteSegmentsAppliedRef = useRef(onRemoteSegmentsApplied);
   onRemoteSegmentsAppliedRef.current = onRemoteSegmentsApplied;
