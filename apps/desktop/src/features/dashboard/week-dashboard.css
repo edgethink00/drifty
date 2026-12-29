@@ -1732,8 +1732,27 @@
   transition: grid-template-columns 340ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* The Breakdown's width: the one dragged on its left edge (--breakdown-user,
+   set on the root by BreakdownResizeEdge), else the default. It always leaves
+   the calendar its room, so a narrower window narrows a wide panel without
+   forgetting it. */
 .week-v2-grid--calendar.week-v2-grid--side-open {
-  grid-template-columns: minmax(0, 1fr) 15.5rem;
+  --breakdown-main-min: 36rem;
+  --breakdown-width: clamp(15.5rem, var(--breakdown-user, 15.5rem), 100% - var(--breakdown-main-min));
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) var(--breakdown-width);
+}
+
+.week-v2-side-edge {
+  top: calc(var(--breakdown-edge-gap) - var(--page-content-block-start));
+  right: calc(var(--breakdown-width) - var(--panel-edge-hit) / 2);
+  z-index: 6;
+  transition: right 340ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Under the pointer the width follows at once; only a reset or a key glides. */
+:root[data-panel-resizing] :is(.week-v2-grid--calendar, .week-v2-side-edge) {
+  transition: none;
 }
 
 .week-v2-grid--calendar .week-v2-side {

@@ -173,6 +173,7 @@ export const GERMAN_PART_4 = {
   "dashboard.today.breakdownAria": "Tagesaufteilung",
   "dashboard.today.showBreakdown": "Tagesaufteilung anzeigen",
   "dashboard.today.collapseBreakdown": "Tagesaufteilung einklappen",
+  "dashboard.today.resizeBreakdown": "Größe der Aufteilung ändern",
   "dashboard.today.breakdownAvailability": "Verfügbarkeit der Aufteilung",
   "dashboard.today.noActivity": "Keine Aktivität erfasst",
   "dashboard.today.noActivityDetail": "Diese Aufteilung füllt sich, sobald Aktivitäten für diesen Tag erfasst wurden.",

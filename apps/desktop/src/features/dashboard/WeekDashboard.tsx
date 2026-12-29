@@ -1315,6 +1315,7 @@ export function WeekDashboard({
         {activeLegend?.card ? <FlowLegendHoverCard hover={activeLegend.card} appIcons={appIcons} /> : null}
 
         <BreakdownSidePanel
+          resizable
           open={sideOpen}
           onToggle={toggleSide}
           ariaLabel={t("dashboard.week.breakdownAria")}

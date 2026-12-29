@@ -217,6 +217,7 @@ export const SPANISH_PART_2 = {
   "dashboard.today.breakdownAria": "Desglose del día",
   "dashboard.today.showBreakdown": "Mostrar desglose del día",
   "dashboard.today.collapseBreakdown": "Ocultar desglose del día",
+  "dashboard.today.resizeBreakdown": "Cambiar el tamaño del desglose",
   "dashboard.today.breakdownAvailability": "Disponibilidad del desglose",
   "dashboard.today.noActivity": "No hay actividad registrada",
   "dashboard.today.noActivityDetail": "Este desglose se completará cuando se registre actividad de este día.",

@@ -173,6 +173,7 @@ export const SIMPLIFIED_CHINESE_PART_4 = {
   "dashboard.today.breakdownAria": "当日明细",
   "dashboard.today.showBreakdown": "显示当日明细",
   "dashboard.today.collapseBreakdown": "折叠当日明细",
+  "dashboard.today.resizeBreakdown": "调整明细大小",
   "dashboard.today.breakdownAvailability": "明细可用状态",
   "dashboard.today.noActivity": "未记录活动",
   "dashboard.today.noActivityDetail": "记录当天活动后，此处将显示明细。",

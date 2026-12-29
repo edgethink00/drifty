@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useActivityInspection } from "./ActivityInspectionContext";
+import { BreakdownResizeEdge } from "./BreakdownResizeEdge";
 import { useBreakdownPanelTransition } from "./breakdownPanelTransition";
 import { useLocalization } from "../localization/LocalizationContext";
 
@@ -37,6 +38,8 @@ type BreakdownSidePanelProps = {
   readonly collapseLabel?: string;
   readonly children: ReactNode;
   readonly interactionDisabled?: boolean;
+  /** Whether the open panel can be widened by its left edge. */
+  readonly resizable?: boolean;
 };
 
 /** Collapsible Breakdown side panel chrome shared by Your Day and Your Week.
@@ -52,11 +55,14 @@ export function BreakdownSidePanel({
   collapseLabel = `Collapse ${toggleSubject}`,
   children,
   interactionDisabled = false,
+  resizable = false,
 }: BreakdownSidePanelProps) {
   const inspection = useActivityInspection();
   const { t } = useLocalization();
   const asideRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  const panelElement = useCallback(() => asideRef.current, []);
   const summaryScroll = useRef(0);
   const wasActive = useRef(false);
   const active = inspection.presentation === "panel" && inspection.panelActive;
@@ -73,7 +79,9 @@ export function BreakdownSidePanel({
   // in the collapse control's own place.
   const backInHead = active;
   return (
+    <>
     <aside
+      id={panelId}
       {...(interactionDisabled ? { inert: "" } : {})}
       ref={asideRef}
       className="week-v2-side"
@@ -102,5 +110,7 @@ export function BreakdownSidePanel({
         {children}
       </div>
     </aside>
+    {resizable && open ? <BreakdownResizeEdge controls={panelId} panel={panelElement} /> : null}
+    </>
   );
 }

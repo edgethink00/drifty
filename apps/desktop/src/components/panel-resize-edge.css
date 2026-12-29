@@ -1,5 +1,5 @@
 /*
- * The draggable edge on a panel's right side: a thin hit strip over the
+ * The draggable edge on a panel's side: a thin hit strip over the
  * boundary. On hover a small knob shows in the middle of the boundary, after
  * a short pause so passing over the edge stays quiet, and stays put while
  * the edge is dragged; keyboard focus shows it in the focus colour. The knob
@@ -36,6 +36,10 @@
 .panel-resize-edge[data-collapsed] { cursor: e-resize; }
 .panel-resize-edge[data-limit="min"] { cursor: e-resize; }
 .panel-resize-edge[data-limit="max"] { cursor: w-resize; }
+.panel-resize-edge[data-side="left"][data-limit="min"] { cursor: w-resize; }
+.panel-resize-edge[data-side="left"][data-limit="max"] { cursor: e-resize; }
+/* No room to move either way: the edge stays out of the way. */
+.panel-resize-edge[data-limit="both"] { pointer-events: none; }
 
 /* The knob stands in the middle of the edge. */
 .panel-resize-edge::after {

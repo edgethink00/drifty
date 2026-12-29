@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readAppStyles } from "../../test/readStyles";
 import { BreakdownSidePanel } from "./BreakdownSidePanelChrome";
 
@@ -11,6 +11,33 @@ function cssRule(styles: string, selector: string): string {
 }
 
 describe("BreakdownSidePanel chrome", () => {
+  afterEach(() => {
+    cleanup();
+    window.localStorage.clear();
+    document.documentElement.removeAttribute("style");
+  });
+
+  it("offers its edge only while open and resizable, and keeps the width until a double-click", () => {
+    window.localStorage.setItem("drifty.dashboard.breakdownWidth", "21.5");
+    const chrome = (open: boolean, resizable: boolean) => (
+      <BreakdownSidePanel open={open} resizable={resizable} onToggle={vi.fn()} ariaLabel="Day breakdown" toggleSubject="day breakdown">
+        <div>Panel contents</div>
+      </BreakdownSidePanel>
+    );
+    const { rerender } = render(chrome(true, false));
+    expect(screen.queryByRole("separator")).toBeNull();
+    rerender(chrome(false, true));
+    expect(screen.queryByRole("separator")).toBeNull();
+    rerender(chrome(true, true));
+    const edge = screen.getByRole("separator", { name: "Resize breakdown" });
+    expect(edge.getAttribute("aria-controls")).toBe(screen.getByRole("complementary").id);
+    const width = () => document.documentElement.style.getPropertyValue("--breakdown-user");
+    expect(width()).toBe("21.5rem");
+    fireEvent.doubleClick(edge);
+    expect(width()).toBe("");
+    expect(window.localStorage.getItem("drifty.dashboard.breakdownWidth")).toBeNull();
+  });
+
   it("keeps both restrained chevron shells in both panel directions", () => {
     const { rerender } = render(
       <BreakdownSidePanel open={false} onToggle={vi.fn()} ariaLabel="Day breakdown" toggleSubject="day breakdown">

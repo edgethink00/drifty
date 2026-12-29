@@ -188,4 +188,34 @@ describe("a free edge", () => {
     fireEvent.keyDown(edge(), { key: "Enter" });
     expect(onCommit).toHaveBeenCalledTimes(5);
   });
+
+  it("sizes a panel at the row's end from its left side", () => {
+    const { mode, onPreview, onCommit } = resizeMode();
+    panelWidth = 1000;
+    render(<Row><PanelResizeEdge controls="panel" label="Resize panel" panel={panel} side="left" mode={mode} /></Row>);
+    // The panel ends at 1000px; dragging left widens it.
+    down(720);
+    move(600);
+    expect(onPreview).toHaveBeenLastCalledWith(25);
+    move(100);
+    expect(onPreview).toHaveBeenLastCalledWith(32.5);
+    expect(cursor()).toBe("e-resize");
+    move(990);
+    expect(cursor()).toBe("w-resize");
+    up(990);
+    expect(onCommit).toHaveBeenLastCalledWith(16);
+    panelWidth = 320;
+    fireEvent.keyDown(edge(), { key: "ArrowLeft" });
+    expect(onCommit).toHaveBeenLastCalledWith(21);
+  });
+
+  it("stays out of the way when the row has no room to spare", () => {
+    const { mode } = resizeMode();
+    rowWidth = 640;
+    panelWidth = 256;
+    const row = (reserveRem: number) => <Row><PanelResizeEdge controls="panel" label="Resize panel" panel={panel} side="left" mode={{ ...mode, reserveRem }} /></Row>;
+    // The row's stubbed size is in place from the second render on.
+    render(row(20)).rerender(row(26));
+    expect(edge().getAttribute("data-limit")).toBe("both");
+  });
 });
