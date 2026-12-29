@@ -186,6 +186,7 @@ export function TeamTrendChart({
   unassignedLabel,
   columnLabels,
   onSelectColumn,
+  columnButtons,
 }: {
   readonly days: readonly TeamTrendDay[];
   /** Bottom to top: biggest project first, unassigned last. */
@@ -197,6 +198,7 @@ export function TeamTrendChart({
   readonly columnLabels?: ReadonlyMap<string, string>;
   /** Opens what a column stands for (a person's page); the columns become clickable. */
   readonly onSelectColumn?: (key: string) => void;
+  readonly columnButtons?: boolean;
 }): JSX.Element {
   const [hover, setHover] = useState<TrendHover | null>(null);
   const hoverRef = useRef<HTMLDivElement>(null);
@@ -240,7 +242,7 @@ export function TeamTrendChart({
   };
   return (
     <>
-      <ProjectTrendBars view={view} ariaLabel={ariaLabel} onHover={showHover} onLeave={() => setHover(null)} onSelect={onSelectColumn ? (column) => { setHover(null); onSelectColumn(column.day); } : undefined} />
+      <ProjectTrendBars view={view} columnButtons={columnButtons} ariaLabel={ariaLabel} onHover={showHover} onLeave={() => setHover(null)} onSelect={onSelectColumn ? (column) => { setHover(null); onSelectColumn(column.day); } : undefined} />
       {hover ? (
         <div ref={hoverRef} className="ptc-tooltip" style={{ width: "max-content", left: hover.x + 14, top: hover.y + 14 }} role="presentation">
           <div className="ptc-tooltip__head">

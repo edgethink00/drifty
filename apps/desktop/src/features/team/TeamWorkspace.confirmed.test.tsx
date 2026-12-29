@@ -21,20 +21,25 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-16T05:
 afterEach(() => { cleanup(); vi.useRealTimers(); window.localStorage.clear(); });
 
 describe("a team whose people confirm first (2026-12-28)", () => {
-  it("opens My time as a tab, with who has sent for its admin", async () => {
+  it("opens My time as a tab, and says who has sent in the admin's Overview", async () => {
     render(<Harness scenario={{ confirmed: true }} />);
     fireEvent.click(screen.getByRole("tab", { name: "My time" }));
     await settle();
-    expect(screen.getByRole("button", { name: "Send week" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Who has sent" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Send .*Oct/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    await settle();
+    expect(screen.getByText(/\d+ of \d+ sent/)).toBeTruthy();
+    expect(screen.getAllByText("Not sent yet").length).toBeGreaterThan(0);
   });
 
   it("shows a member no one else's status", async () => {
     render(<Harness scenario={{ confirmed: true, viewer: "member" }} />);
     fireEvent.click(screen.getByRole("tab", { name: "My time" }));
     await settle();
-    expect(screen.getByRole("button", { name: "Send week" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Who has sent" })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Send .*Oct/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    await settle();
+    expect(screen.queryByText(/\d+ of \d+ sent/)).toBeNull();
   });
 
   it("has no hours, pausing rule or automatic levels in its settings", () => {

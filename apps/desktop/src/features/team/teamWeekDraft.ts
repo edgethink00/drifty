@@ -3,9 +3,8 @@
  * day on this computer, the hours they changed, and what would be sent. Pure,
  * so the page and its tests agree on exactly what leaves the device.
  */
-import { shiftIsoDate, type ActivitySegment, type ProjectWindowAssignmentRecord, type TeamProjectAssignmentRecord } from "@drifty/domain";
+import { shiftIsoDate } from "@drifty/domain";
 
-import { aggregateTeamProjectDayTotals } from "./teamProjectTime";
 import type { TeamProjectTotalsEntry } from "./teamTypes";
 
 /** Time cells by project and day; a missing cell is zero. */
@@ -34,7 +33,7 @@ export function teamWeekOpenDays(weekStart: string, bounds: { readonly today: st
 }
 
 /** To the minute, as the page shows it, so what is sent is what was read. */
-function toMinute(seconds: number): number {
+export function toMinute(seconds: number): number {
   return Math.round(seconds / 60) * 60;
 }
 
@@ -45,22 +44,6 @@ export function teamWeekCells(entries: readonly TeamProjectTotalsEntry[]): TeamW
     cells[key] = (cells[key] ?? 0) + entry.seconds;
   }
   return cells;
-}
-
-/** What this computer recorded for the team's projects on the open days. */
-export function recordedTeamWeek(input: {
-  readonly activity: readonly ActivitySegment[];
-  readonly assignments: readonly TeamProjectAssignmentRecord[];
-  readonly windowAssignments: readonly ProjectWindowAssignmentRecord[];
-  readonly startOfDayMinutes: number;
-  /** The team's own projects; assignments to another team's projects stay out. */
-  readonly projectIds: ReadonlySet<string>;
-  readonly openDays: readonly string[];
-}): TeamWeekCells {
-  const open = new Set(input.openDays);
-  const cells = teamWeekCells(aggregateTeamProjectDayTotals(input.assignments, input.activity, input.startOfDayMinutes, input.windowAssignments)
-    .filter((entry) => input.projectIds.has(entry.project_id) && open.has(entry.activity_date)));
-  return Object.fromEntries(Object.entries(cells).map(([key, seconds]) => [key, toMinute(seconds)] as const).filter(([, seconds]) => seconds > 0));
 }
 
 /** The cells as the person sees them: recorded or sent time with their changes over it. */

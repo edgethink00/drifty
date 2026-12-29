@@ -11,6 +11,7 @@ import { teamActivitySince } from "./teamActivitySince";
 import { fetchBillableTeamProjects, setTeamProjectBillable } from "./teamConfirmedTime";
 import { teamFocusDayTotals, type TeamFocusClassification } from "./teamFocusPublish";
 import { aggregateTeamProjectDayTotals } from "./teamProjectTime";
+import { calendarTeamWindow } from "./teamPeriods";
 import { sharedFocusNote, sharedProjectTimeNote } from "./teamPublishNote";
 import { fetchTeamMembershipStart, fetchTeamTotals, fetchTeamWorkBlocks, publishTeamFocusDays, type TeamTotalsRow, type TeamWorkBlockRow } from "./teamSharingService";
 import {
@@ -49,6 +50,8 @@ export type UseTeamProjectsInput = {
   readonly period?: TeamPeriod;
   /** How many whole windows back from the latest one (0 = latest). */
   readonly windowOffset?: number;
+  /** Monday-to-Sunday weeks and calendar months, as a confirm-first team sends and bills, instead of the last 7 or 30 days. */
+  readonly calendarWindows?: boolean;
   /**
    * What the team's stored sharing lets a member send: project time only while
    * the team shares it, focus only while it shares focus. Absent on a server
@@ -112,7 +115,7 @@ const EMPTY_MEMBERS: readonly TeamProjectMemberRow[] = [];
 const EMPTY_WORK_BLOCKS: readonly TeamWorkBlockRow[] = [];
 
 export function useTeamProjects(input: UseTeamProjectsInput): UseTeamProjectsResult {
-  const { enabled, organizationId, memberDisplayName, userEmail, startOfDayMinutes, currentDay, period = "weekly", windowOffset = 0 } = input;
+  const { enabled, organizationId, memberDisplayName, userEmail, startOfDayMinutes, currentDay, period = "weekly", windowOffset = 0, calendarWindows = false } = input;
   const sharesProjects = input.sharing?.projects ?? true;
   const focusClassification = input.sharing?.focus ? input.focusClassification ?? null : null;
   const readsTotals = Boolean(input.sharing);
@@ -134,6 +137,7 @@ export function useTeamProjects(input: UseTeamProjectsInput): UseTeamProjectsRes
 
   const window = useMemo<TeamProjectsWindow>(() => {
     const latestEndDay = currentDay ?? logicalTodayIsoDate(startOfDayMinutes);
+    if (calendarWindows) return calendarTeamWindow(period, Math.max(0, Math.floor(windowOffset)), latestEndDay);
     const windowDays = period === "daily" ? 1 : period === "monthly" ? 30 : 7;
     const offset = Math.max(0, Math.floor(windowOffset));
     const endDay = shiftIsoDate(latestEndDay, -offset * windowDays);
@@ -142,7 +146,7 @@ export function useTeamProjects(input: UseTeamProjectsInput): UseTeamProjectsRes
       return { start_date: focusWindow.window_start_date, end_date: focusWindow.window_end_date };
     }
     return { start_date: endDay, end_date: endDay };
-  }, [currentDay, period, startOfDayMinutes, windowOffset]);
+  }, [calendarWindows, currentDay, period, startOfDayMinutes, windowOffset]);
 
   const active = enabled && Boolean(organizationId);
   const scopeKey = JSON.stringify([active, organizationId, userEmail ?? null, readsTotals,

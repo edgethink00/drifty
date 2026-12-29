@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { shiftIsoDate } from "@drifty/domain";
+import { shiftIsoDate, type AppIconMap } from "@drifty/domain";
 import { ActionLabel } from "../../components/ActionLabel";
 import { DateNavigator } from "../../components/DateNavigator";
-import { formatLocalizedCompactDurationFromSeconds, formatLocalizedDateRangeLabel, formatLocalizedDayLabel, formatRelativeTime, localeForDisplayLanguage } from "../../lib/formatting";
+import { formatLocalizedDateRangeLabel, formatLocalizedDayLabel, formatRelativeTime, localeForDisplayLanguage } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
+import type { DetailSourceRef } from "../projects/projectDetailModel";
 import type { TeamProject } from "./teamTypes";
+import { activitySeconds, groupTeamWeekActivities, suggestTeamProject, type TeamWeekActivity, type TeamWeekActivityGroup } from "./teamWeekActivities";
 import { formatTeamWeekHours, parseTeamWeekHours, teamWeekCellKey, teamWeekDayTotal, teamWeekDays, teamWeekOverfullDay, teamWeekStart } from "./teamWeekDraft";
 import type { TeamWeekSource } from "./teamWeekSource";
-import { useTeamWeek } from "./useTeamWeek";
+import { ActivityRow, CellActivities, CellCard, OnlyYou, ProjectDot, ProjectPicker, recordIds, useActivityGroupTitle } from "./TeamWeekParts";
+import { useTeamWeek, type TeamWeekMove } from "./useTeamWeek";
 import "./team-week.css";
 
 /**
@@ -73,55 +76,135 @@ function HoursCell({ seconds, label, disabled, onChange, onEditing }: {
   );
 }
 
+const NO_ICONS: AppIconMap = {};
+const hours = (seconds: number) => (seconds >= 60 ? formatTeamWeekHours(seconds) : "–");
+/** The week each team's page was left on, so a trip to the Calendar and back keeps it. */
+const shownWeeks = new Map<string, string>();
+
 /**
  * My time: the person's own week for a team that receives time only after they
- * confirm it. The table is exactly what Send sends; time outside the team's
- * projects is shown under it, to them only.
+ * confirm it. The table is exactly what Send sends. What each hour is made of,
+ * and time outside the team's projects, is read on this computer and shown to
+ * them only.
  */
-export function TeamWeekView({ source, projects, projectsLoading = false, today, onAddProject }: {
+export function TeamWeekView({ source, projects, projectsLoading = false, today, appIcons = NO_ICONS, onAddProject, onOpenDay, onShowSources }: {
   readonly source: TeamWeekSource;
   readonly projects: readonly TeamProject[];
   /** The team's projects are still on their way, so none yet does not mean none. */
   readonly projectsLoading?: boolean;
   readonly today: string;
+  readonly appIcons?: AppIconMap;
   readonly onAddProject: () => void;
+  /** Opens one day of the person's own Calendar. */
+  readonly onOpenDay?: (day: string) => void;
+  /** The apps and sites the week names, for their icons. */
+  readonly onShowSources?: (sources: readonly DetailSourceRef[]) => void;
 }): JSX.Element {
   const { effectiveLanguage: language, t } = useLocalization();
+  const locale = localeForDisplayLanguage(language);
   const thisWeek = teamWeekStart(today);
-  const [weekStart, setWeekStart] = useState(thisWeek);
-  useEffect(() => setWeekStart(thisWeek), [source.key, thisWeek]);
+  const lastWeek = shiftIsoDate(thisWeek, -7);
+  // The week that is over is the one to send.
+  const [shown, setShown] = useState<{ readonly key: string; readonly week: string } | null>(null);
+  const kept = shown?.key === source.key ? shown.week : shownWeeks.get(source.key) ?? null;
+  const weekStart = kept ?? lastWeek;
+  const setWeekStart = useCallback((week: string) => {
+    shownWeeks.set(source.key, week);
+    setShown({ key: source.key, week });
+  }, [source.key]);
   // Archived projects stay in the ids, so time sent for one is never dropped by sending the week again.
   const projectIds = useMemo(() => projects.map((project) => project.id), [projects]);
   const week = useTeamWeek(source, weekStart, projectIds);
   const { data, cells } = week;
+  // A team joined this week takes nothing for the last one.
+  const nothingOpen = data !== null && data.openDays.length === 0;
+  useEffect(() => {
+    if (kept === null && nothingOpen) setWeekStart(thisWeek);
+  }, [kept, nothingOpen, setWeekStart, thisWeek]);
+
   const [editing, setEditing] = useState<"valid" | "invalid" | null>(null);
-  useEffect(() => setEditing(null), [source.key, weekStart]);
+  const [spot, setSpot] = useState<{ readonly projectId: string; readonly day: string } | null>(null);
+  const [moved, setMoved] = useState<{ readonly text: string; readonly move: TeamWeekMove } | null>(null);
+  // Cells time just landed in, lit for a moment so the eye finds them.
+  const [fresh, setFresh] = useState<{ readonly id: number; readonly keys: readonly string[] }>({ id: 0, keys: [] });
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    setEditing(null);
+    setSpot(null);
+    setMoved(null);
+    setFresh({ id: 0, keys: [] });
+  }, [source.key, weekStart]);
+  useEffect(() => {
+    if (!moved) return;
+    const timer = window.setTimeout(() => setMoved(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [moved]);
+  const activities = useMemo(() => data?.activities ?? [], [data]);
+  const showSources = useRef(onShowSources);
+  showSources.current = onShowSources;
+  useEffect(() => {
+    if (activities.length > 0) showSources.current?.([...new Map(activities.map((item) => [item.source.key, item.source])).values()]);
+  }, [activities]);
+
   const days = teamWeekDays(weekStart);
   const openDays = new Set(data?.openDays ?? []);
+  const active = projects.filter((project) => project.status === "active");
   const rows = projects.filter((project) => project.status === "active" || days.some((day) => (cells[teamWeekCellKey(project.id, day)] ?? 0) > 0));
   const rowIds = rows.map((project) => project.id);
   const billableIds = rows.filter((project) => project.billable).map((project) => project.id);
-  const total = days.reduce((sum, day) => sum + teamWeekDayTotal(cells, rowIds, day), 0);
-  const unassigned = Object.values(data?.unassigned ?? {}).reduce((sum, seconds) => sum + seconds, 0);
+  const sumOf = (ids: readonly string[]) => days.reduce((sum, day) => sum + teamWeekDayTotal(cells, ids, day), 0);
+  const total = sumOf(rowIds);
   const overfull = teamWeekOverfullDay(cells, rowIds, days);
-  const weekday = new Intl.DateTimeFormat(localeForDisplayLanguage(language), { weekday: "short", day: "numeric" });
-  const hours = (seconds: number) => (seconds > 0 ? formatTeamWeekHours(seconds) : "–");
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" });
+  const dayLabel = (day: string) => weekday.format(new Date(day + "T12:00:00"));
   const sent = data?.sent ?? null;
-  const sentPeople = week.submissions?.filter((person) => person.submitted_at !== null).length ?? 0;
-  const relative = (at: string) => formatRelativeTime(at, localeForDisplayLanguage(language));
+  const nothing = data !== null && !sent && data.openDays.length > 0 && total === 0 && activitySeconds(activities) < 60;
+  const range = formatLocalizedDateRangeLabel(days[0]!, days[6]!, language);
+  const sentRange = days[0]!.slice(0, 4) === days[6]!.slice(0, 4) ? range : [days[0]!, days[6]!].map((day) => new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(day + "T12:00:00"))).join(" – ");
+  const locked = week.busy || saving;
+  const suggest = (group: TeamWeekActivityGroup) => suggestTeamProject(group, active, activities);
+
+  const move = async (segmentIds: readonly string[], projectId: string | null) => {
+    if (saving) return;
+    setSaving(true);
+    const result = await week.assign(segmentIds, projectId);
+    setSaving(false);
+    if (!result) return;
+    setFresh((last) => ({ id: last.id + 1, keys: result.filled }));
+    setMoved({ move: result, text: t("team.confirmed.movedTo", { time: formatTeamWeekHours(result.seconds), project: projects.find((project) => project.id === projectId)?.name ?? t("team.confirmed.noProject") }) });
+  };
+  const undo = moved ? (
+    <span className="team-week-undo" role="status">
+      <span className="team-week-undo__text" title={moved.text}>{moved.text}</span>
+      <button type="button" disabled={locked} onClick={() => {
+        setSaving(true);
+        void week.undoAssign(moved.move).finally(() => { setSaving(false); setMoved(null); });
+      }}>{t("team.confirmed.undo")}</button>
+    </span>
+  ) : null;
+
+  const recordedIn = (projectId: string, day: string) => activities.filter((item) => item.projectId === projectId && item.day === day);
+  const typedOver = (projectId: string, day: string) => {
+    const key = teamWeekCellKey(projectId, day);
+    return data !== null && (cells[key] ?? 0) !== (data.recorded[key] ?? 0);
+  };
+  const spotProject = spot ? projects.find((project) => project.id === spot.projectId) ?? null : null;
+  const closeSpot = useCallback(() => setSpot(null), []);
+
+  const status = overfull ? t("team.confirmed.overDay", { day: formatLocalizedDayLabel(overfull, language) })
+    : week.error === "send" ? t("team.confirmed.error.send")
+      : week.error === "withdraw" ? t("team.confirmed.error.withdraw")
+        : week.error === "assign" ? t("team.confirmed.error.assign")
+          : null;
 
   return (
     <div className="team-week">
       <section className="team-week__card" aria-label={t("team.confirmed.title")}>
         <header className="team-week__head">
-          <div className="team-week__copy">
-            <h3>{t("team.confirmed.title")}</h3>
-            <p>{t("team.confirmed.sendHint")}</p>
-          </div>
           <DateNavigator
             ariaLabel={t("team.confirmed.title")}
-            label={formatLocalizedDateRangeLabel(days[0]!, days[6]!, language)}
-            todayLabel={t("team.confirmed.thisWeek")}
+            label={range}
+            todayLabel={t("common.today")}
             isTodayDisabled={weekStart === thisWeek}
             isNextDisabled={weekStart >= thisWeek}
             onPrevious={() => setWeekStart(shiftIsoDate(weekStart, -7))}
@@ -144,14 +227,18 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
             <p>{t("team.confirmed.noProjects")}</p>
             <button type="button" className="app-btn app-btn--secondary app-btn--compact" onClick={onAddProject}>{t("team.projects.new")}</button>
           </div>
+        ) : nothingOpen ? (
+          <p className="team-week__blank">{t("team.confirmed.noOpenDays")}</p>
         ) : (
           <>
+            <Unplaced key={source.key + weekStart} items={activities} projects={active} dayLabel={dayLabel} suggest={suggest} appIcons={appIcons} disabled={locked} onMove={(ids, id) => void move(ids, id)} />
+            {nothing ? <p className="team-week__note">{t("team.confirmed.nothing")}</p> : null}
             <div className="team-week__scroll">
               <table className="team-week__table" aria-busy={data === null || undefined}>
                 <thead>
                   <tr>
                     <th scope="col">{t("team.confirmed.project")}</th>
-                    {days.map((day) => <th key={day} scope="col" className={day === today ? "is-today" : undefined}>{weekday.format(new Date(day + "T12:00:00"))}</th>)}
+                    {days.map((day) => <th key={day} scope="col" className={day === today ? "is-today" : undefined}>{dayLabel(day)}</th>)}
                     <th scope="col">{t("team.confirmed.total")}</th>
                   </tr>
                 </thead>
@@ -160,27 +247,29 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
                     <tr key={project.id}>
                       <th scope="row">
                         <span className="team-week__project">
-                          <span className="pt-swatch" style={{ background: project.color }} />
+                          <ProjectDot project={project} />
                           <span className="team-week__name" title={project.name}>{project.name}</span>
                           {project.billable ? <span className="chip gray" title={t("team.confirmed.billableHint")}>{t("team.confirmed.billable")}</span> : null}
                         </span>
                       </th>
                       {days.map((day) => {
                         const key = teamWeekCellKey(project.id, day);
+                        const picked = spot?.projectId === project.id && spot.day === day;
                         return (
-                          <td key={day}>
+                          <td key={day} data-team-week-cell={key} className={[picked ? "is-picked" : "", fresh.keys.includes(key) ? "is-fresh-" + (fresh.id % 2) : ""].filter(Boolean).join(" ") || undefined} onFocus={() => setSpot({ projectId: project.id, day })}>
                             <HoursCell
                               key={weekStart + key}
                               seconds={cells[key] ?? 0}
                               label={t("team.confirmed.cellAria", { project: project.name, day: formatLocalizedDayLabel(day, language) })}
-                              disabled={!openDays.has(day) || week.busy}
+                              disabled={!openDays.has(day) || locked}
                               onChange={(seconds) => week.setCell(key, seconds)}
                               onEditing={setEditing}
                             />
+                            {typedOver(project.id, day) ? <span className="team-week__typed" aria-hidden="true" /> : null}
                           </td>
                         );
                       })}
-                      <td className="team-week__sum">{hours(teamWeekDaySum(cells, project.id, days))}</td>
+                      <td className="team-week__sum">{hours(sumOf([project.id]))}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -189,11 +278,11 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
                     <tr className="team-week__billable">
                       <th scope="row">{t("team.confirmed.billable")}</th>
                       {days.map((day) => <td key={day}>{hours(teamWeekDayTotal(cells, billableIds, day))}</td>)}
-                      <td className="team-week__sum">{hours(days.reduce((sum, day) => sum + teamWeekDayTotal(cells, billableIds, day), 0))}</td>
+                      <td className="team-week__sum">{hours(sumOf(billableIds))}</td>
                     </tr>
                   ) : null}
                   <tr>
-                    <th scope="row">{t("team.confirmed.total")}</th>
+                    <th scope="row">{t("team.confirmed.toSend")}</th>
                     {days.map((day) => <td key={day} className={day === overfull ? "is-over" : undefined}>{hours(teamWeekDayTotal(cells, rowIds, day))}</td>)}
                     <td className="team-week__sum">{hours(total)}</td>
                   </tr>
@@ -201,65 +290,99 @@ export function TeamWeekView({ source, projects, projectsLoading = false, today,
               </table>
             </div>
 
-            {data && data.openDays.length === 0 ? <p className="team-week__note">{t("team.confirmed.noOpenDays")}</p>
-              : data && total === 0 && !sent ? <p className="team-week__note">{t("team.confirmed.empty")}</p> : null}
-            {unassigned >= 60 ? (
-              <p className="team-week__private">
-                <span>{t("team.confirmed.unassigned")}</span>
-                <strong>{formatLocalizedCompactDurationFromSeconds(unassigned, language)}</strong>
-                <span>{t("team.confirmed.unassignedHint")}</span>
-              </p>
-            ) : null}
             {week.hasNewer && editing === null ? (
               <p className="team-week__newer">
                 <span>{t("team.confirmed.newer")}</span>
-                <button type="button" className="app-btn app-btn--quiet app-btn--compact" disabled={week.busy} onClick={week.takeNewer}>{t("team.confirmed.takeNewer")}</button>
+                <button type="button" className="app-btn app-btn--quiet app-btn--compact" disabled={locked} onClick={week.takeNewer}>{t("team.confirmed.takeNewer")}</button>
               </p>
             ) : null}
 
             <footer className="team-week__foot">
-              <span className={"team-week__status" + (week.error || overfull ? " is-error" : "")} role={week.error || overfull ? "alert" : "status"}>
-                {overfull ? t("team.confirmed.overDay", { day: formatLocalizedDayLabel(overfull, language) })
-                  : week.error === "send" ? t("team.confirmed.error.send")
-                    : week.error === "withdraw" ? t("team.confirmed.error.withdraw")
-                      : sent ? t("team.confirmed.sentAt", { time: relative(sent.submitted_at) }) + (week.changed ? " · " + t("team.confirmed.changed") : "")
-                        : data ? t("team.confirmed.notSent") : ""}
-              </span>
-              {sent ? <button type="button" className="app-btn app-btn--quiet" disabled={week.busy} onClick={() => void week.withdraw()}>{t("team.confirmed.takeBack")}</button> : null}
-              <button
-                type="button"
-                className="app-btn app-btn--primary"
-                disabled={!data || data.openDays.length === 0 || week.busy || !week.changed || overfull !== null || editing === "invalid" || (!sent && week.entries.length === 0)}
-                aria-busy={week.busy || undefined}
-                onClick={() => void week.send()}
-              >
-                <ActionLabel busy={week.busy}>{sent ? t("team.confirmed.sendAgain") : t("team.confirmed.send")}</ActionLabel>
-              </button>
+              {status ? <span className="team-week__status is-error" role="alert">{status}</span>
+                : undo && !spot ? <span className="team-week__status">{undo}</span>
+                  : <span className="team-week__status" role="status">{sent ? t("team.confirmed.sentAt", { time: formatRelativeTime(sent.submitted_at, locale) }) + (week.changed ? " · " + t("team.confirmed.changed") : "") : data ? t("team.confirmed.notSent") : ""}</span>}
+              {sent ? <button type="button" className="app-btn app-btn--quiet" disabled={locked} onClick={() => void week.withdraw()}>{t("team.confirmed.takeBack")}</button> : null}
+              {sent && !week.changed ? null : (
+                <button
+                  type="button"
+                  className="app-btn app-btn--primary"
+                  disabled={!data || locked || !week.changed || overfull !== null || editing === "invalid" || (!sent && week.entries.length === 0)}
+                  aria-busy={week.busy || undefined}
+                  onClick={() => { setSpot(null); setMoved(null); void week.send(); }}
+                >
+                  <ActionLabel busy={week.busy}>{sent ? t("team.confirmed.sendAgain") : t("team.confirmed.sendRange", { range: sentRange })}</ActionLabel>
+                </button>
+              )}
             </footer>
           </>
         )}
       </section>
 
-      {week.submissions && week.submissions.length > 1 ? (
-        <section className="team-week__card" aria-labelledby="team-week-people">
-          <header className="team-week__people-head">
-            <h3 id="team-week-people">{t("team.confirmed.people")}</h3>
-            <span>{t("team.confirmed.peopleSent", { sent: sentPeople, total: week.submissions.length })}</span>
+      {spot && spotProject && data ? (
+        <CellCard cell={teamWeekCellKey(spot.projectId, spot.day)} onClose={closeSpot}>
+          <header className="team-week-card__head">
+            <ProjectDot project={spotProject} />
+            <strong title={spotProject.name}>{spotProject.name}</strong>
+            <span>{formatLocalizedDayLabel(spot.day, language)}</span>
+            <OnlyYou />
           </header>
-          <ul className="team-week__people">
-            {week.submissions.map((person) => (
-              <li key={person.member_key}>
-                <span className="team-week__name" title={person.display_name}>{person.display_name}</span>
-                <span className={person.submitted_at ? undefined : "is-waiting"}>{person.submitted_at ? t("team.confirmed.sentAt", { time: relative(person.submitted_at) }) : t("team.confirmed.notSentYet")}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+          {typedOver(spot.projectId, spot.day) ? (
+            <p className="team-week-card__typed">
+              {t("team.confirmed.typed", { recorded: hours(data.recorded[teamWeekCellKey(spot.projectId, spot.day)] ?? 0), entered: hours(cells[teamWeekCellKey(spot.projectId, spot.day)] ?? 0) })}
+              <button type="button" disabled={locked} onClick={() => week.setCell(teamWeekCellKey(spot.projectId, spot.day), data.recorded[teamWeekCellKey(spot.projectId, spot.day)] ?? 0)}>{t("team.confirmed.useRecorded")}</button>
+            </p>
+          ) : null}
+          <CellActivities key={teamWeekCellKey(spot.projectId, spot.day)} items={recordedIn(spot.projectId, spot.day)} projects={active} current={spotProject} suggest={suggest} appIcons={appIcons} disabled={locked} onMove={(ids, id) => void move(ids, id)} />
+          {onOpenDay ? <button type="button" className="team-week-more" onClick={() => onOpenDay(spot.day)}>{t("team.confirmed.openCalendar")}</button> : null}
+          {undo ? <div className="team-week-card__undo">{undo}</div> : null}
+        </CellCard>
       ) : null}
     </div>
   );
 }
 
-function teamWeekDaySum(cells: Readonly<Record<string, number>>, projectId: string, days: readonly string[]): number {
-  return days.reduce((sum, day) => sum + (cells[teamWeekCellKey(projectId, day)] ?? 0), 0);
+const FIRST_ROWS = 4;
+const MORE_ROWS = 20;
+
+/** Time in no project, above the table. A row stays after it gets one, so the choice can be seen and changed. */
+function Unplaced({ items, projects, dayLabel, suggest, appIcons, disabled, onMove }: {
+  readonly items: readonly TeamWeekActivity[];
+  readonly projects: readonly TeamProject[];
+  readonly dayLabel: (day: string) => string;
+  readonly suggest: (group: TeamWeekActivityGroup) => TeamProject | null;
+  readonly appIcons: AppIconMap;
+  readonly disabled: boolean;
+  readonly onMove: (segmentIds: readonly string[], projectId: string | null) => void;
+}): JSX.Element | null {
+  const { t } = useLocalization();
+  const titleFor = useActivityGroupTitle();
+  const [limit, setLimit] = useState(FIRST_ROWS);
+  const seen = useRef(new Set<string>());
+  for (const item of items) if (item.projectId === null) seen.current.add(item.id);
+  // Seconds of a stray window are not worth a decision.
+  const groups = groupTeamWeekActivities(items.filter((item) => seen.current.has(item.id))).filter((group) => group.seconds >= 60);
+  if (groups.length === 0) return null;
+  return (
+    <section className="team-week-unplaced" aria-label={t("team.confirmed.unassigned")}>
+      <header>
+        <strong>{t("team.confirmed.unassigned")}</strong>
+        <span>{hours(activitySeconds(items.filter((item) => item.projectId === null)))}</span>
+        <OnlyYou />
+      </header>
+      <ul className="team-week-list">
+        {groups.slice(0, limit).map((group) => {
+          const ids = recordIds(group.items);
+          const first = group.items[0]!.projectId;
+          const current = group.items.every((item) => item.projectId === first) ? projects.find((project) => project.id === first) ?? null : null;
+          const days = [...new Set(group.items.map((item) => item.day))].sort().map(dayLabel).join(", ");
+          return (
+            <ActivityRow key={group.key} group={group} meta={(group.title === null && group.folded === 0 ? "" : group.source.label + " · ") + days} appIcons={appIcons}>
+              {ids.length > 0 ? <ProjectPicker field projects={projects} current={current} suggested={suggest(group)} disabled={disabled} label={t("team.confirmed.rowAria", { title: titleFor(group), project: current?.name ?? t("team.confirmed.noProject") })} onChoose={(id) => onMove(ids, id)} /> : null}
+            </ActivityRow>
+          );
+        })}
+      </ul>
+      {groups.length > limit ? <button type="button" className="team-week-more" onClick={() => setLimit(limit + MORE_ROWS)}>{t("team.confirmed.showMore", { count: groups.length - limit })}</button> : null}
+    </section>
+  );
 }

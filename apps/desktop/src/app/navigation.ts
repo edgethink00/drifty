@@ -64,7 +64,7 @@ export function replaceNavigationHistoryTab(
   return changed ? { entries: entries.length > 0 ? entries : [replacement], index } : history;
 }
 
-export type NavIconType = "home" | "calendar" | "agents" | "classification" | "projects" | "history" | "trends" | "leaderboard" | "profile" | "social" | "friends" | "team" | "settings";
+export type NavIconType = "home" | "calendar" | "agents" | "classification" | "projects" | "history" | "trends" | "leaderboard" | "profile" | "social" | "friends" | "team" | "time" | "settings";
 
 export type NavItem = {
   id: TabId;

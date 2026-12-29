@@ -223,8 +223,8 @@ export type TrackerCommandMap = {
     result: TeamProject[];
   };
   tracker_save_team_project_assignments: {
-    args: { query: { assignments: TeamProjectAssignmentRecord[] } };
-    result: ProjectAssignmentsSaveResult;
+    args: { query: { assignments: TeamProjectAssignmentRecord[] } | { edit: TeamProjectAssignmentEdit } };
+    result: TeamProjectAssignmentsSaveResult;
   };
   tracker_get_team_project_assignments: { args: { query: TimelineQuery }; result: TeamProjectAssignmentRecord[] };
   tracker_record_project_pass: { args: { query: { input: ProjectPassRunInput } }; result: ProjectPassRunRecord };
@@ -849,6 +849,22 @@ export interface TeamProjectAssignmentRecord {
   stale?: boolean | null;
 }
 
+export interface TeamProjectAssignmentUndo {
+  assignedAt: string;
+  previous: { segmentId: string; assignment: TeamProjectAssignmentRecord | null }[];
+}
+
+/** A person's own choice of team project for several records at once, all or nothing. */
+export type TeamProjectAssignmentEdit =
+  | { action: "apply"; segmentIds: string[]; teamProjectId: string | null }
+  | { action: "undo"; undo: TeamProjectAssignmentUndo };
+
+export interface TeamProjectAssignmentsSaveResult {
+  saved: number;
+  skippedManual: number;
+  undo?: TeamProjectAssignmentUndo;
+}
+
 export type ProjectPassTrigger = "schedule" | "open" | "eod" | "manual" | "backfill" | "discovery";
 
 export interface ProjectPassRunInput {
@@ -1121,6 +1137,7 @@ export interface TrackerApi {
   getTeamProjects(): Promise<TeamProject[]>;
   upsertTeamProjects(organizationId: string, projects: TeamProjectInput[]): Promise<TeamProject[]>;
   saveTeamProjectAssignments(assignments: TeamProjectAssignmentRecord[]): Promise<ProjectAssignmentsSaveResult>;
+  editTeamProjectAssignments(edit: TeamProjectAssignmentEdit): Promise<TeamProjectAssignmentsSaveResult>;
   getTeamProjectAssignments(query: TimelineQuery): Promise<TeamProjectAssignmentRecord[]>;
   recordProjectPass(input: ProjectPassRunInput): Promise<ProjectPassRunRecord>;
   getProjectPassRuns(query: TimelineQuery): Promise<ProjectPassRun[]>;

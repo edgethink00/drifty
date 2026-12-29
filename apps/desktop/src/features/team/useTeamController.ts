@@ -21,10 +21,14 @@ export type UseTeamControllerInput = {
   readonly isSupabaseConfigured: boolean;
   readonly user: AuthState["user"];
   readonly onAuthRequired: () => void;
+  /** The sidebar names the person's team, so their teams are read once before the page is opened. */
+  readonly namesTeams?: boolean;
 };
 
 export type UseTeamControllerResult = {
   readonly selectedTeam: OwnTeam | null; readonly teamActionError: string | null; readonly teamActionLoading: boolean;
+  /** Whether the teams have been read at least once; absent on the preview, which has them at hand. */
+  readonly teamsKnown?: boolean;
   readonly teamError: string | null; readonly teamLoading: boolean; readonly teamStatusMessage: string | null;
   readonly teamStatusTone: "error" | "neutral"; readonly teams: readonly OwnTeam[]; readonly invites: TeamInviteActions["invites"];
   /** Which team's links \`invites\` holds; a live controller provides it so the dialog waits for the list before making a link. */
@@ -136,7 +140,7 @@ function managerAssignment(manager: TeamServerManager): TeamManagerAssignment {
 }
 
 export function useTeamController(input: UseTeamControllerInput): UseTeamControllerResult {
-  const { activeTab, hasRequiredAccountAuth, isEffectiveAuthRequired, isSupabaseConfigured, user, onAuthRequired } = input;
+  const { activeTab, hasRequiredAccountAuth, isEffectiveAuthRequired, isSupabaseConfigured, user, onAuthRequired, namesTeams = false } = input;
   const [teams, setTeams] = useState<OwnTeam[]>([]);
   /** Whether the server stores teams' sharing; until it does, the beta's settings stay. */
   const [serverSharing, setServerSharing] = useState(false);
@@ -212,7 +216,7 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
     if (!canUseTeamServices) {
       clearTeamState(); return null;
     }
-    if (activeTab !== "team") return null;
+    if (activeTab !== "team" && !namesTeams) return null;
 
     setTeamRefreshing(true);
     setTeamError(null);
@@ -309,7 +313,7 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
     } finally {
       if (isCurrentRequest()) setTeamRefreshing(false);
     }
-  }, [activeTab, canUseTeamServices, clearTeamState, teamAccessKey, userId]);
+  }, [activeTab, canUseTeamServices, clearTeamState, namesTeams, teamAccessKey, userId]);
 
   const requireTeamActionAccess = useCallback(() => {
     if (!isSupabaseConfigured) {
@@ -366,7 +370,8 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
     }
 
     if (activeTab === "team") void refreshTeamData();
-  }, [activeTab, clearTeamState, hasRequiredAccountAuth, isSupabaseConfigured, refreshInvites, refreshTeamData, teamAccessKey, user]);
+    else if (namesTeams && !hasLoadedOnceRef.current) void refreshTeamDataCore();
+  }, [activeTab, clearTeamState, hasRequiredAccountAuth, isSupabaseConfigured, namesTeams, refreshInvites, refreshTeamData, refreshTeamDataCore, teamAccessKey, user]);
 
   const selectTeam = useCallback((organizationId: string) => {
     selectedTeamIdRef.current = organizationId;
@@ -625,7 +630,7 @@ export function useTeamController(input: UseTeamControllerInput): UseTeamControl
 
   return {
     selectedTeam: shownTeam, teamActionError, teamActionLoading, teamError: teamBlockingError,
-    teamLoading: teamBlockingLoading, teamStatusMessage, teamStatusTone, teams, invites, invitesLoadedFor, handleCreateTeam, handleAcceptInvite, handleCreateInvite, handleRevokeInvite, handleSetMemberInvites,
+    teamsKnown: teamHasLoadedOnce, teamLoading: teamBlockingLoading, teamStatusMessage, teamStatusTone, teams, invites, invitesLoadedFor, handleCreateTeam, handleAcceptInvite, handleCreateInvite, handleRevokeInvite, handleSetMemberInvites,
     handleSetSharingScope, handleSetTrackingPolicy,
     members, refreshMembers, handleRemoveMember, handleLeaveTeam, handleDeleteTeam,
     refreshTeamData, selectTeam,

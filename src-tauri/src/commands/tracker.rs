@@ -363,7 +363,9 @@ pub struct TeamProjectsUpsertQuery {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamProjectAssignmentsSaveQuery {
+    #[serde(default)]
     pub assignments: serde_json::Value,
+    pub edit: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1534,7 +1536,7 @@ pub async fn tracker_save_team_project_assignments(
     let controller = *controller.inner();
     async_runtime::spawn_blocking(move || {
         controller
-            .save_team_project_assignments(&app, query.assignments)
+            .save_team_project_assignments(&app, query.assignments, query.edit)
             .map_err(|error| error.to_string())
     })
     .await

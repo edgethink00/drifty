@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
+import { calendarTeamWindow } from "./teamPeriods";
 import { shiftIsoDate } from "@drifty/domain";
 
 import { logicalTodayIsoDate } from "../../lib/formatting";
@@ -519,6 +520,7 @@ export type UseTeamPreviewDataInput = {
   readonly fixture: TeamPreviewFixture | null;
   readonly period: TeamPeriod;
   readonly windowOffset: number;
+  readonly calendarWindows?: boolean;
   readonly startOfDayMinutes: number;
 };
 
@@ -598,8 +600,8 @@ export function teamProjectRowsFromDataset(
 }
 
 export function useTeamPreviewData(input: UseTeamPreviewDataInput): TeamPreviewData {
-  const { fixture, period, windowOffset, startOfDayMinutes } = input;
-  const window = useMemo(() => resolveTeamWindow(period, windowOffset, startOfDayMinutes), [period, startOfDayMinutes, windowOffset]);
+  const { fixture, period, windowOffset, startOfDayMinutes, calendarWindows = false } = input;
+  const window = useMemo(() => (calendarWindows ? calendarTeamWindow(period, windowOffset, logicalTodayIsoDate(startOfDayMinutes)) : resolveTeamWindow(period, windowOffset, startOfDayMinutes)), [calendarWindows, period, startOfDayMinutes, windowOffset]);
 
   // The project tab and the project-totals dashboard read the same shape the
   // server returns, derived from the fixture's per-member project days.

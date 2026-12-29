@@ -55,6 +55,8 @@ export type TeamMemberDetailViewProps = {
    * for none) replaces the way back, the steps between people and the name.
    */
   readonly head?: ReactNode;
+  /** What an empty chart says, where "nothing shared" has a plainer reason. */
+  readonly emptyText?: string;
   /** The person's work titles by day, where their team shares work titles. */
   readonly workTitles?: ReactNode;
 };
@@ -129,6 +131,7 @@ export function TeamMemberDetailView({
   privacyNoteShown = true,
   head,
   workTitles = null,
+  emptyText,
 }: TeamMemberDetailViewProps): JSX.Element {
   const { effectiveLanguage, t } = useLocalization();
   const { member } = model;
@@ -188,7 +191,7 @@ export function TeamMemberDetailView({
     <TeamCard id="team-member-days-heading" title={dayChartTitle} className="team-card--chart">
       {hasTrend ? (
         <TeamTrendChart days={trendDays} order={trendOrder} language={effectiveLanguage} ariaLabel={t("team.focus.memberDaysAria", { name: member.display_name })} unassignedLabel={t("team.focus.unassigned")} />
-      ) : <div className="team-empty">{t("team.focus.noFocusYet")}</div>}
+      ) : <div className="team-empty">{emptyText ?? t("team.focus.noFocusYet")}</div>}
     </TeamCard>
   );
   const workedOn = <TeamProjectRankPanel id="team-member-rank-heading" title={workedOnTitle} shares={model.projects} language={effectiveLanguage} variant={projectPanel} selectedProjectId={layout === "complete" ? selectedProject?.projectId : undefined} onProjectSelect={layout === "complete" ? selectProject : undefined} projectDetailsId={TEAM_MEMBER_PROJECT_DETAIL_ID} />;

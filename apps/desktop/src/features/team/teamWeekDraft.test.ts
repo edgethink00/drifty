@@ -1,7 +1,6 @@
-import type { ActivitySegment } from "@drifty/domain";
 import { describe, expect, it } from "vitest";
 
-import { formatTeamWeekHours, parseTeamWeekHours, recordedTeamWeek, sameTeamWeek, teamWeekCellKey, teamWeekDays, teamWeekEntries, teamWeekOpenDays, teamWeekOverfullDay, teamWeekStart, withTeamWeekEdits } from "./teamWeekDraft";
+import { formatTeamWeekHours, parseTeamWeekHours, sameTeamWeek, teamWeekCellKey, teamWeekDays, teamWeekEntries, teamWeekOpenDays, teamWeekOverfullDay, teamWeekStart, withTeamWeekEdits } from "./teamWeekDraft";
 
 const WEEK = "2026-01-05";
 
@@ -22,19 +21,6 @@ describe("the week a team receives", () => {
     expect(["1:30", "1.5", "1,5", "1h 30m", "90m", "1h", "", "24", "0:05"].map(parseTeamWeekHours)).toEqual([5400, 5400, 5400, 5400, 5400, 3600, 0, 86400, 300]);
     expect(["abc", "-1", "25", "24:01", "1:75", "1:30pm", "NaN", "1e3"].map(parseTeamWeekHours)).toEqual(Array(8).fill(null));
     for (const seconds of [60, 3600, 5400, 86400]) expect(parseTeamWeekHours(formatTeamWeekHours(seconds))).toBe(seconds);
-  });
-
-  it("drafts from this team's assignments on open days, to the minute", () => {
-    const segment = (id: string, day: string, seconds: number, extra: Partial<ActivitySegment> = {}) => ({
-      id, startedAt: new Date(day + "T10:00:00").toISOString(), endedAt: new Date(new Date(day + "T10:00:00").getTime() + seconds * 1000).toISOString(), durationSeconds: seconds, appName: "Editor", ...extra,
-    }) as ActivitySegment;
-    const assign = (segmentId: string, teamProjectId: string) => ({ segmentId, teamProjectId, source: "ai" as const });
-    const cells = recordedTeamWeek({
-      activity: [segment("a", "2026-01-05", 3590), segment("b", "2026-01-06", 1800), segment("c", "2026-01-05", 900), segment("d", "2026-01-05", 20)],
-      assignments: [assign("a", "site"), assign("b", "site"), assign("c", "other-team"), assign("d", "tiny")],
-      windowAssignments: [], startOfDayMinutes: 0, projectIds: new Set(["site", "tiny"]), openDays: ["2026-01-05"],
-    });
-    expect(cells).toEqual({ [teamWeekCellKey("site", "2026-01-05")]: 3600 });
   });
 
   it("sends exactly the shown cells on open days, with a cleared cell left out", () => {
