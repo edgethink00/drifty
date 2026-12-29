@@ -49,7 +49,7 @@
 :root:is([data-bd="a"], [data-bd="d"]) .flow-compact-productivity-circle { --dial: clamp(5.35rem, 14cqi + 3.2rem, 7.6rem); gap: clamp(0.75rem, 4.6cqi, 1.75rem); }
 
 @container breakdown (width >= 29rem) {
-  :root[data-bd]:not([data-bd="c"]) .week-v2-side__content > .kpi-row--insights { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  :root[data-bd]:not([data-bd="c"], [data-bd="c2"]) .week-v2-side__content > .kpi-row--insights { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* ── B: the wide panel becomes two columns ──────────────────────────────── */
@@ -115,6 +115,8 @@
   }
   :root[data-bd="c"] .your-day-usage__duration { grid-column: 4; justify-self: end; }
 }
+
+/* ── C-2: C's alignment and fixed dial with nothing added: the shared rules above are all of it ── */
 
 /* ── D: very wide, an activity opens beside the summary ─────────────────── */
 
