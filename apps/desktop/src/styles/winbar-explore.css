@@ -1,0 +1,102 @@
+/* Explore only: ?winbar=line|notch|frame */
+:root[data-platform="windows"][data-winbar] .app-shell--sidebar-only main.content { border-top: 0; }
+
+/* line: one 48px row. Title, page controls and caption buttons share a centre line. */
+:root:is([data-winbar="line"],[data-winbar="split"]):has(.app-shell--sidebar-only) {
+  --winbar-row: 48px;
+  --page-content-block-start: 10px;
+  --windows-sidebar-head-center-y: 32px;
+}
+:root:is([data-winbar="line"],[data-winbar="split"]) .windows-titlebar--bare .windows-caption-controls { top: 8px; right: 8px; height: 48px; }
+:root:is([data-winbar="line"],[data-winbar="split"]) .windows-titlebar--bare .windows-caption-button { height: 48px; width: 44px; }
+:root:is([data-winbar="line"],[data-winbar="split"]) .windows-titlebar--bare .windows-caption-button--close { border-top-right-radius: 8px; }
+:root:is([data-winbar="line"],[data-winbar="split"]) .windows-titlebar--bare .windows-titlebar__drag-region { pointer-events: none; }
+:root:is([data-winbar="line"],[data-winbar="split"]) main.content .pg-head:not(.dashboard-page-head) { padding-right: 112px; }
+:root:is([data-winbar="line"],[data-winbar="split"]) .history-view__toolbar { padding-right: 112px; }
+:root:is([data-winbar="line"],[data-winbar="split"]) .week-v2-grid--calendar:not(.week-v2-grid--side-open) .dashboard-page-head { padding-right: 76px; }
+
+/* notch: the panel's top right corner is cut out, so the caption buttons sit on the shell. */
+:root[data-winbar="notch"]:has(.app-shell--sidebar-only) {
+  --notch-w: 138px;
+  --notch-h: 36px;
+  --page-content-block-start: 14px;
+  --windows-sidebar-head-center-y: 24px;
+}
+:root[data-winbar="notch"] .windows-titlebar--bare .windows-titlebar__drag-region { pointer-events: none; }
+:root[data-winbar="notch"] .windows-titlebar--bare .windows-caption-controls {
+  width: var(--notch-w); height: var(--notch-h);
+  background: var(--notch-bg, #e9ebe6);
+  border-bottom-left-radius: 10px;
+}
+:root[data-winbar="notch"][data-theme="dark"] .windows-titlebar--bare .windows-caption-controls { --notch-bg: #20211d; }
+:root[data-winbar="notch"] .windows-titlebar--bare .windows-caption-button { height: 32px; }
+:root[data-winbar="notch"] main.content .pg-head:not(.dashboard-page-head),
+:root[data-winbar="notch"] .history-view__toolbar { padding-right: 120px; }
+:root[data-winbar="notch"] .week-v2-grid--calendar .week-v2-side { margin-top: 22px; height: calc(100% - 22px); }
+
+/* frame: the caption buttons, the mark and the toggle share the window frame's own 36px row. */
+:root[data-winbar="frame"]:has(.app-shell--sidebar-only) {
+  --page-content-block-start: 14px;
+  --windows-sidebar-head-center-y: 18px;
+}
+:root[data-winbar="frame"] .app-shell--sidebar-only { --windows-titlebar-height: 36px; }
+:root[data-winbar="frame"] .windows-titlebar--bare { --windows-titlebar-height: 36px; }
+:root[data-winbar="frame"] .app-shell--sidebar-only .sidebar { overflow: visible; }
+:root[data-winbar="frame"] .app-shell--sidebar-only .sidebar .brand { visibility: hidden; height: 6px; min-height: 0; padding: 0; margin: 0; }
+:root[data-winbar="frame"] .windows-titlebar--bare .windows-sidebar-head:not(.windows-sidebar-head--collapsed)::before {
+  content: ""; position: absolute; left: 14px; top: 3px; width: 18px; height: 18px;
+  background: var(--text); clip-path: polygon(8% 6%, 92% 6%, 58% 50%, 92% 94%, 8% 94%, 42% 50%);
+}
+
+/* line, round 2: the Breakdown is a column behind a hairline, headed on the same centre line. */
+:root[data-winbar="line"] .week-v2-grid--side-open .week-v2-side {
+  margin-top: calc(0px - var(--page-content-block-start));
+  height: calc(100% + var(--page-content-block-start));
+  border: 0; border-left: 1px solid var(--border-subtle, color-mix(in srgb, var(--text) 8%, transparent));
+  border-radius: 0; box-shadow: none; background: transparent; padding-top: 0;
+}
+:root:is([data-winbar="line"],[data-winbar="split"]) .week-v2-grid--side-open .week-v2-side__content { padding-top: 7px; margin-top: 0; }
+:root:is([data-winbar="line"],[data-winbar="split"]) .week-v2-side__head { margin-top: 0; }
+
+/* split: the page is one sheet and the Breakdown stands on the window frame, mirroring the sidebar. */
+:root[data-winbar="split"] main.content.content--dashboard:has(.week-v2-grid--side-open) { background: transparent; box-shadow: none; border-radius: 0; }
+:root[data-winbar="split"] .week-v2-grid--side-open { column-gap: 0; }
+:root[data-winbar="split"] .week-v2-grid--side-open > .day-split__main {
+  background: var(--surface); border-radius: 10px;
+  margin: calc(0px - var(--page-content-block-start)) 0 0 calc(0px - var(--page-content-inline));
+  padding: var(--page-content-block-start) 16px 0 var(--page-content-inline);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 9%, transparent);
+}
+:root[data-winbar="split"] .week-v2-grid--side-open .week-v2-side {
+  margin-top: calc(0px - var(--page-content-block-start)); height: calc(100% + var(--page-content-block-start));
+  border: 0; box-shadow: none; background: transparent; border-radius: 0;
+}
+
+/* notch, round 2: rounded inner corners where the cut meets the panel. */
+:root[data-winbar="notch"] .windows-titlebar--bare .windows-caption-controls::before,
+:root[data-winbar="notch"] .windows-titlebar--bare .windows-caption-controls::after {
+  content: ""; position: absolute; width: 10px; height: 10px; pointer-events: none;
+}
+:root[data-winbar="notch"] .windows-titlebar--bare .windows-caption-controls::before { left: -10px; top: 8px; background: radial-gradient(circle at 0 100%, transparent 9.5px, var(--notch-bg, #e9ebe6) 10px); }
+:root[data-winbar="notch"] .windows-titlebar--bare .windows-caption-controls::after { right: 8px; top: 36px; background: radial-gradient(circle at 0 100%, transparent 9.5px, var(--notch-bg, #e9ebe6) 10px); }
+:root[data-winbar="notch"][data-theme="dark"] .windows-titlebar--bare .windows-caption-controls { --notch-bg: #1b1c19; }
+
+/* round 3 */
+:root[data-winbar="split"] .week-v2-side__head,
+:root[data-winbar="split"] .week-v2-side__headbtn { background: transparent !important; }
+:root[data-winbar="split"] main.content.content--dashboard:has(.week-v2-grid--side-open) .page { padding-bottom: 0; }
+:root[data-winbar="split"] .week-v2-grid--side-open .week-v2-side__content { padding-left: 14px; }
+:root:is([data-winbar="line"],[data-winbar="split"]) .windows-titlebar--bare .windows-titlebar__leading { height: 48px; }
+/* Nothing scrolls under the caption buttons: a short fade in the panel's colour behind the row. */
+:root:is([data-winbar="line"],[data-winbar="split"]) .windows-titlebar--bare .windows-caption-controls { background: linear-gradient(var(--surface) 78%, transparent); border-top-right-radius: 4px; }
+:root[data-winbar="split"]:has(.week-v2-grid--side-open) .windows-titlebar--bare .windows-caption-controls { background: linear-gradient(var(--windows-shell-bg) 78%, transparent); }
+
+/* round 4: one centre line at every width */
+:root[data-winbar="split"] .week-v2-grid--side-open .week-v2-side { padding-top: 0; }
+@media (max-width: 1100px) {
+  :root:is([data-winbar="line"],[data-winbar="split"]) .windows-titlebar--bare .windows-caption-controls { top: 6px; }
+  :root:is([data-winbar="line"],[data-winbar="split"]):has(.app-shell--sidebar-only) { --windows-sidebar-head-center-y: 30px; }
+}
+/* The fold button ends before the caption buttons. */
+:root:is([data-winbar="line"],[data-winbar="split"]) .week-v2-grid--side-open .week-v2-side__headbtn { width: max-content; max-width: calc(100% - 118px); }
+:root:is([data-winbar="line"],[data-winbar="split"]) .week-v2-grid--calendar:not(.week-v2-grid--side-open) .dashboard-page-head { padding-right: 92px; }

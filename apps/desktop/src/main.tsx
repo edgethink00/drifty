@@ -39,6 +39,8 @@ import { DEV_SETTINGS_ENABLED } from "./appFeatureSwitches";
 import { DEV_MODE_STORAGE_KEY } from "./features/settings/settingsStorage";
 import { installDarkPalettePreviewStorageSync } from "./features/settings/darkPalettePreview";
 import { applyTeamReviewLink } from "./features/team/teamPreview";
+import "./styles/winbar-explore.css";
+{ const v = new URLSearchParams(window.location.search).get("winbar"); if (v) document.documentElement.dataset.winbar = v; }
 
 declare global {
   interface Window {
