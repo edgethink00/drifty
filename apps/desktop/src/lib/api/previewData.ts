@@ -377,14 +377,15 @@ function applyPreviewOverrides(segment: PreviewActivitySegment): PreviewActivity
 }
 
 /**
- * ?previewComputers=1|2|shift (browser preview only) adds records synced from other computers:
+ * ?previewComputers=1|2|shift|long|many (browser preview only) adds records synced from other computers:
  * "1" a PC used beside this Mac, "2" a MacBook as well, "shift" the same PC only when this Mac rests.
  */
 const PREVIEW_COMPUTERS = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("previewComputers") : null;
 
 export function previewDeviceLabels(): ReadonlyMap<string, string> | null {
   if (!PREVIEW_COMPUTERS || !shouldUsePreviewData()) return null;
-  return new Map([["preview-pc", "집 PC"], ...(PREVIEW_COMPUTERS === "2" ? [["preview-air", "MacBook Air"] as const] : [])]);
+  return new Map([["preview-pc", PREVIEW_COMPUTERS === "long" ? "LG Electronics 16Z90Q-G.AA5BK (12th Gen Intel)" : "집 PC"], ...(PREVIEW_COMPUTERS === "2" || PREVIEW_COMPUTERS === "many" ? [["preview-air", "MacBook Air"] as const] : []),
+    ...(PREVIEW_COMPUTERS === "many" ? [["preview-lab", "연구실 iMac"], ["preview-mini", "Mac mini"], ["preview-tv", "DESKTOP-7Q2LKJ9"]] as const : [])]);
 }
 
 function computerSegments(today: string): PreviewActivitySegment[] {
@@ -410,7 +411,12 @@ function computerSegments(today: string): PreviewActivitySegment[] {
       makeSegment(`${device}-${offset}-${id}`, day, startHour, startMinute, endHour, endMinute, appName, category, productivity, { ...overrides, deviceId: device, platform }));
     return [
       ...make("preview-pc", "windows", PREVIEW_COMPUTERS === "shift" ? alone : [...beside, ...alone]),
-      ...(PREVIEW_COMPUTERS === "2" ? make("preview-air", "macos", air) : []),
+      ...(PREVIEW_COMPUTERS === "2" || PREVIEW_COMPUTERS === "many" ? make("preview-air", "macos", air) : []),
+      ...(PREVIEW_COMPUTERS === "many" ? [
+        ...make("preview-lab", "macos", [["train", 14, 0, 16, 0, "Terminal", "workspace", "focus", { windowTitle: "Training run" }]]),
+        ...make("preview-mini", "macos", [["sync", 15, 0, 15, 45, "Terminal", "workspace", "focus", { windowTitle: "Backup" }]]),
+        ...make("preview-tv", "windows", [["film", 20, 0, 20, 50, "Edge", "entertainment", "drift", { browserName: "Edge", siteDomain: "netflix.com", siteTitle: "Movie" }]]),
+      ] : []),
     ];
   });
 }

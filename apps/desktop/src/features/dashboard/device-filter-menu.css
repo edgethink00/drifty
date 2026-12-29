@@ -149,30 +149,40 @@
   padding-left: 12px;
 }
 
-/* ═══ Review only: the same list, met three ways ═══ */
-.device-filter:not(.device-filter--now):not([data-keyboard]) .settings-select-control__option:focus-visible { outline: none; }
+/* ═══ Review only: one line for the headline and its list ═══
+   --edge is how far the shapes reach past the words: border 1 + list pad 5 + row pad 6.
+   Week clips its column 12px left of the headline, so 12 is also the most that shows whole. */
+.device-filter:not(.device-filter--now) { --row-pad: 6px; --edge: calc(1px + var(--menu-pad) + var(--row-pad)); }
+.device-filter:not(.device-filter--now) .device-filter__trigger { align-items: baseline; margin: -4px calc(-1 * var(--edge)); padding: 4px var(--edge); }
+.device-filter:not(.device-filter--now) .device-filter__trigger:has([data-short]) { grid-template-columns: auto auto; }
+.device-filter:not(.device-filter--now) .device-filter__caret { align-self: center; }
+.device-filter:not(.device-filter--now) .device-filter__list { top: calc(100% + 8px); left: calc(-1 * var(--edge)); min-width: 0; max-width: none; max-height: 20rem; transform-origin: top left; }
+.device-filter:not(.device-filter--now) .device-filter__list .settings-select-control__option { gap: 0; min-height: 1.75rem; padding: 0 var(--row-pad); border: 0; font-size: var(--text-md); }
+.device-filter:not(.device-filter--now) .settings-select-control__option:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.device-filter:not(.device-filter--now) .settings-select-control__option[aria-checked="true"] { background: var(--bg-2); font-weight: 600; }
+:root[data-theme="dark"] .device-filter:not(.device-filter--now) .settings-select-control__option[aria-checked="true"] { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.device-filter:not(.device-filter--now) .device-filter__scope { margin-left: 2px; }
+.device-filter:not(.device-filter--now) .settings-select-control__option:focus-visible { outline: none; }
 .device-filter:not(.device-filter--now)[data-keyboard] .settings-select-control__option:focus { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.device-filter:not(.device-filter--now) .settings-select-control__option { border: 0; }
-.device-filter:not(.device-filter--now) .settings-select-control__option:hover { background: color-mix(in srgb, var(--bg-2) 72%, transparent); }
-.device-filter:not(.device-filter--now) .device-filter__list { transform-origin: top left; top: calc(100% + 8px); max-height: 20rem; }
 
-/* columns: as wide as the highlight; time under time, name under words, check under the arrow. */
-.device-filter--columns .device-filter__list { width: calc(100% + 16px); min-width: 0; max-width: none; padding: 4px 0; display: grid; grid-template-columns: minmax(calc(var(--second, 0px) + 7px), max-content) minmax(0, 1fr) calc(1rem + 7px); }
-.device-filter--columns[data-columns="name"] .device-filter__list { grid-template-columns: minmax(calc(var(--second, 0px) + 7px), max-content) minmax(max-content, 1fr) calc(1rem + 13px); }
-.device-filter--columns .device-filter__list .settings-select-control__option { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: 0; width: auto; min-height: 1.875rem; margin: 0 4px; padding: 0 3px; font-size: var(--text-md); }
-.device-filter--columns .device-filter__focus { padding: 0; color: var(--text); font-weight: 600; }
-.device-filter--columns[data-columns="time"] .device-filter__focus, .device-filter--columns[data-columns="name"] .device-filter__name { padding-right: 10px; }
-.device-filter--columns .device-filter__name { color: var(--text-soft); }
-.device-filter--columns[data-columns="time"] .device-filter__focus { order: -1; }
-.device-filter--columns .device-filter__check { justify-self: end; }
+/* The rows share the list's columns: hours and minutes each end on their own line. */
+.device-filter:is(.device-filter--edge, .device-filter--axis) .device-filter__list .settings-select-control__option { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.device-filter:not(.device-filter--now) .device-filter__focus { display: contents; }
+.device-filter__hours, .device-filter__minutes { color: var(--text-soft); font-variant-numeric: tabular-nums; text-align: right; }
+.device-filter__minutes { padding-left: 0.3em; }
+[aria-checked="true"] :is(.device-filter__hours, .device-filter__minutes) { color: var(--text); }
 
-/* caret: only the arrow lights up, and the list hangs from it. */
-.device-filter--caret .device-filter__trigger, .device-filter--caret .device-filter__trigger:hover { background: transparent; }
-.device-filter__knob { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); transition: background-color .15s; }
-.device-filter--caret .device-filter__trigger { margin-right: -4px; padding-right: 4px; }
-.device-filter--caret .device-filter__trigger:is(:hover, [aria-expanded="true"]) .device-filter__knob { background: var(--bg-2); }
-.device-filter--caret .device-filter__list { right: 0; left: auto; min-width: 0; max-width: 100%; transform-origin: top right; }
+.device-filter--edge .device-filter__trigger, .device-filter--edge .device-filter__trigger:is(:hover, [aria-expanded="true"]) { background: transparent; }
+.device-filter--edge .device-filter__trigger:is(:hover, [aria-expanded="true"]) .device-filter__caret { stroke: var(--text); }
+.device-filter--edge .device-filter__list { grid-template-columns: fit-content(14rem) auto auto; }
+.device-filter--edge .device-filter__name { padding-right: calc(var(--space-3) * 2); }
 
-/* large: the rows are set like the headline, so they read as its other answers and fill its width. */
-.device-filter--large .device-filter__list .settings-select-control__option { min-height: 2.25rem; font-size: var(--text-xl); letter-spacing: -0.02em; }
-.device-filter--large .device-filter__name { font-weight: 500; }
+
+/* --second is where the headline's second word starts; both columns stand under the headline's own. */
+.device-filter--axis .device-filter__list { width: calc(100% + 2 * var(--edge)); }
+.device-filter--axis[data-columns="time"] .device-filter__list { grid-template-columns: [hours] auto [minutes] auto [rest] 1fr [name] calc(100% - var(--row-pad) - var(--second)); }
+.device-filter--axis[data-columns="time"] .device-filter__hours { grid-column: hours; grid-row: 1; }
+.device-filter--axis[data-columns="time"] .device-filter__minutes { grid-column: minutes; grid-row: 1; }
+.device-filter--axis[data-columns="time"] .device-filter__name { grid-column: name; grid-row: 1; }
+.device-filter--axis:not([data-columns="time"]) .device-filter__list { grid-template-columns: minmax(calc(var(--second, 0px) + var(--row-pad)), max-content) auto auto 1fr; }
+.device-filter--axis:not([data-columns="time"]) .device-filter__name { padding-right: var(--space-3); }
