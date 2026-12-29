@@ -1,4 +1,5 @@
-import { preserveCapturedActivityDuration } from "./capturedActivityDuration";
+import { capturedActivityDurationSeconds, preserveCapturedActivityDuration } from "./capturedActivityDuration";
+export { capturedActivityDurationSeconds };
 import { isExcludedSegment, isFailedForegroundCaptureSegment, type ActivitySegment } from "./activity";
 
 type WeightedInterval = { start: number; end: number; rate: number };
@@ -89,6 +90,15 @@ export function aggregateDeviceElapsedTime(segments: readonly ActivitySegment[])
     durationSeconds: intervals[index].reduce((total, interval) => total + (interval.end - interval.start) / 1000 * interval.rate, 0),
     [elapsedProjection]: { start: record.start, end: record.end, intervals: intervals[index], capturedDensity: record.density },
   }));
+}
+
+/** One device's records as that device recorded them, without the time shared with others: for a view of that device alone. */
+export function ownDeviceTime(segments: readonly ActivitySegment[]): ActivitySegment[] {
+  return segments.map(segment => {
+    if (!(segment as ProjectedSegment)[elapsedProjection]) return segment;
+    const { [elapsedProjection]: _, ...own } = segment as ProjectedSegment;
+    return { ...own, durationSeconds: capturedActivityDurationSeconds(segment) };
+  });
 }
 
 /** Timestamp bounds for bucket clipping, including derived point samples. */

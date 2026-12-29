@@ -178,5 +178,47 @@ export function buildPreviewTimelineCards(segments: readonly ActivitySegment[]):
       });
     }
   }
-  return records;
+  return withComputers(records, segments.filter((segment) => segment.deviceId));
+}
+
+const COMPUTER_DETAILS: Readonly<Record<string, readonly [en: string, ko: string]>> = {
+  sheet: ["Launch budget", "출시 예산표 정리"],
+  video: ["Keyboard review video", "키보드 리뷰 영상"],
+  render: ["Cat walk render", "고양이 걷기 렌더링"],
+  build: ["Windows build check", "Windows 빌드 확인"],
+  chat: ["#windows-testers chat", "#windows-testers 대화"],
+  game: ["Stardew Valley", "Stardew Valley"],
+  reading: ["Window management docs", "창 관리 문서 읽기"],
+  notes: ["Interview notes", "인터뷰 메모 정리"],
+  outline: ["Talk outline", "발표 개요 작성"],
+};
+
+/** Cards are written from every computer's records together: a synced record joins the card of its
+ *  time, whose title stays, and records outside every card get one of their own. */
+function withComputers(records: ActivityTimelineWindowRecord[], synced: readonly ActivitySegment[]): ActivityTimelineWindowRecord[] {
+  const ms = (value: string) => Date.parse(value);
+  const out = [...records];
+  for (const segment of [...synced].sort((a, b) => b.durationSeconds - a.durationSeconds)) {
+    const names = COMPUTER_DETAILS[segment.id.split("-").pop()!];
+    if (!names) continue;
+    const startedAt = new Date(segment.startedAt).toISOString();
+    const endedAt = new Date(segment.endedAt).toISOString();
+    for (const language of ["en", "ko"] as const) {
+      const activity = names[language === "en" ? 0 : 1];
+      const at = out.findIndex((window) => window.language === language && ms(window.startedAt) < ms(endedAt) && ms(window.endedAt) > ms(startedAt));
+      if (at >= 0) {
+        const window = out[at]!;
+        const card = window.cards[0]!;
+        out[at] = { ...window, cards: [{ ...card, segmentIds: [...card.segmentIds, segment.id], details: [...(card.details ?? []), { activity, segmentIds: [segment.id], named: false }] }] };
+        continue;
+      }
+      const logicalDay = logicalDayOf(segment.startedAt);
+      out.push({
+        windowKey: activityBlockLabelKey(logicalDay, [segment.id]) + ":" + language, logicalDay, startedAt, endedAt, language,
+        model: "preview", provider: "preview", promptVersion: ACTIVITY_TIMELINE_CARD_PROMPT_VERSION, createdAt: endedAt,
+        cards: [{ position: 0, startedAt, endedAt, segmentIds: [segment.id], status: "ready", variant: "strict", title: activity, description: "", details: [{ activity, segmentIds: [segment.id], named: true }] }],
+      });
+    }
+  }
+  return out;
 }
