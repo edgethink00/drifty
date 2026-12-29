@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DAY_COLUMNS, dayColumnIndexAt, fitDayColumns, isDefaultDayColumns, moveDayColumn, parseDayColumns, placeDayColumns, resizeDayColumns, setDayColumnHidden, shownDayColumns } from "./dayColumns";
+import { DEFAULT_DAY_COLUMNS, computerColumnId, dayColumnIndexAt, fitDayColumns, isDefaultDayColumns, moveDayColumn, parseDayColumns, placeDayColumns, resizeDayColumns, setDayColumnHidden, setDaySplit, shownDayColumns, withComputerColumns } from "./dayColumns";
 
 const roomy = { firstMin: 0.1, secondMin: 0.1 };
 
@@ -72,5 +72,23 @@ describe("Your Day's columns", () => {
 
   it("leaves the default widths as they are at the smallest window", () => {
     expect(fitDayColumns(DEFAULT_DAY_COLUMNS, ["flow", "activity", "phone", "tablet"], 35.5)).toBe(DEFAULT_DAY_COLUMNS);
+  });
+
+  it("gives each synced computer a column after the activity cards, and keeps where it was put", () => {
+    const pc = computerColumnId("pc:1"), air = computerColumnId("air");
+    const placed = withComputerColumns(setDaySplit(DEFAULT_DAY_COLUMNS, true), [pc, air]);
+    expect(placed.order).toEqual(["flow", "activity", "pc-pc_1", "pc-air", "phone", "tablet"]);
+    expect(placed.weight[pc]).toBe(DEFAULT_DAY_COLUMNS.weight.activity);
+    const moved = moveDayColumn(placed, ["flow", "activity", pc, air], air, 0);
+    const stored = parseDayColumns(JSON.stringify(moved));
+    expect(stored).toEqual(moved);
+    expect(withComputerColumns(stored, [air])).toBe(stored);
+    expect(isDefaultDayColumns(stored)).toBe(false);
+    expect(isDefaultDayColumns(setDaySplit(placed, false))).toBe(true);
+  });
+
+  it("brings the shared activity column back when the computers are put together", () => {
+    const hidden = setDayColumnHidden(setDaySplit(DEFAULT_DAY_COLUMNS, true), "activity", true);
+    expect(setDaySplit(hidden, false)).toEqual(DEFAULT_DAY_COLUMNS);
   });
 });

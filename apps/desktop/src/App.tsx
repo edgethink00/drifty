@@ -154,7 +154,7 @@ import { trackerClient } from "./lib/api/trackerClient";
 import { isTrackerDatabaseUnavailable, retryTrackerDatabaseRead, subscribeToTrackerDatabaseRead } from "./lib/api/trackerErrors";
 import { accessibilityClient } from "./lib/api/accessibilityClient";
 import type { HostPlatform } from "./lib/api/accessibilityClient";
-import { shouldUsePreviewData } from "./lib/api/previewData";
+import { previewDeviceLabels, shouldUsePreviewData } from "./lib/api/previewData";
 import { readFriendsPreviewScenario } from "./features/friends/friendsPreview";
 import { readFriendsAddFlow } from "./features/friends/friendsAddFlow";
 import { useFriendsBackgroundSync } from "./features/friends/useFriendsBackgroundSync";
@@ -2840,7 +2840,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   });
   // Keep received history filterable before the live device list loads or while sync is off.
   const remoteDeviceLabelById = useMemo(() => {
-    return buildRemoteDeviceLabels(syncDeviceLabelById, deviceSyncStatus.deviceId,
+    return previewDeviceLabels() ?? buildRemoteDeviceLabels(syncDeviceLabelById, deviceSyncStatus.deviceId,
       [segments, historySegments], (number) => localization.t("dashboard.syncedDevice", { number }));
   }, [deviceSyncStatus.deviceId, historySegments, localization, segments, syncDeviceLabelById]);
   useEffect(() => {

@@ -158,7 +158,7 @@ type WeekActivityInspectorProps = {
   /** The block's work name, resolved live by the caller so edits show at once. */
   readonly activityLabel?: ActivityInspectorLabel | null;
   /** The controller's time-ordered log of a stretch; the panel's "log" body shows it. */
-  readonly detailLog?: (startMs: number, endMs: number, segmentIds: readonly string[]) => {
+  readonly detailLog?: (startMs: number, endMs: number, segmentIds: readonly string[], computer?: boolean) => {
     readonly runs: readonly ActivityCardDetailRun[];
     readonly recordedSeconds: number;
     /** The stretch's apps and sites, most time first; its icons match its log. */
@@ -1418,7 +1418,7 @@ export function WeekActivityInspector({
       .map(segment => segment.appName.trim()).filter(Boolean))];
   }, [event.surface, logMode, screenEvidenceSelection, screenEvidenceSegments, targetSegments]);
   const log = useMemo(
-    () => logStretch && detailLog ? detailLog(logStretch.startMs, logStretch.endMs, logStretch.segmentIds) : null,
+    () => logStretch && detailLog ? detailLog(logStretch.startMs, logStretch.endMs, logStretch.segmentIds, ...(logStretch.computer ? [true] : [])) : null,
     [detailLog, logStretch],
   );
   const [view, setView] = useState<ActivityInspectorView>(initialView);
