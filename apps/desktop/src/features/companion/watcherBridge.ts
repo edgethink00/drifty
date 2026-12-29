@@ -31,7 +31,8 @@ export type EndOfDayReviewAction =
   | "openSettings"
   | "openAiSettings"
   | "openLeaderboard"
-  | "openTrends";
+  | "openTrends"
+  | "shareWeeklyResult";
 export type CompanionVisibilityAction = "hideOneHour" | "turnOff";
 export type NativeWatcherPeekDelivery = "delivered" | "dropped_expired" | "dropped_surface_disabled";
 export type NativeEndOfDayReviewDropReason = "expired_unseen";
@@ -389,7 +390,8 @@ function isEndOfDayReviewAction(value: unknown): value is EndOfDayReviewAction {
     || value === "openSettings"
     || value === "openAiSettings"
     || value === "openLeaderboard"
-    || value === "openTrends";
+    || value === "openTrends"
+    || value === "shareWeeklyResult";
 }
 
 function isCompanionVisibilityAction(value: unknown): value is CompanionVisibilityAction {

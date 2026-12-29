@@ -112,6 +112,21 @@ describe("Siamese pattern skin", () => {
     expect(stretch(151, 106)).toBeGreaterThanOrEqual(0.85);
   });
 
+  it("keeps walking paws dark and the rump, belly and chest cream while the legs cross", () => {
+    // Legs overlap mid-stride; the old tip search then coloured the rump (frames 7, 8, 10, 19, 23, 24),
+    // the belly (21, 22) and the chest (9), which flashed as the cat walked.
+    walk.frames.forEach((path: string, index: number) => {
+      const key = petModeWalkPatternKey(index), alpha = pointMask(key);
+      for (let y = 64; y <= 90; y++) for (let x = 10; x <= 75; x++) expect(alpha(x, y), `${key} body at ${x},${y}`).toBeLessThanOrEqual(0.05);
+      for (let y = 84; y <= 90; y++) for (let x = 76; x <= 125; x++) expect(alpha(x, y), `${key} chest at ${x},${y}`).toBeLessThanOrEqual(0.05);
+      const points = [...path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(match => [Number(match[1]), Number(match[2])]);
+      const ground = Math.max(...points.map(([, y]) => y));
+      for (const [x, y] of points.filter(point => point[1] > ground - 1)) {
+        expect(alpha(Math.round(x), Math.floor(y) - 2), `${key} paw at ${x},${y}`).toBeGreaterThanOrEqual(0.85);
+      }
+    });
+  });
+
   it("has masks for every frame the pet can show", () => {
     const sources = [
       ...range(17).map(n => frame("paw", n)),

@@ -120,6 +120,17 @@ function renderModal() {
   render(<ShareCardModal card={card} defaultTheme="light" onClose={vi.fn()} />);
 }
 
+const weekCard = {
+  kind: "week" as const,
+  data: {
+    startDay: "2026-08-01", endDay: "2026-08-07", comparisonDay: "2026-08-07",
+    weekLabel: "Week 31", rangeLabel: "Aug 1–7", totalSeconds: 36_000, focusSeconds: 30_000,
+    isCurrentPeriod: true, avgDailyFocusSeconds: 4_000, focusPercent: 83,
+    productivitySlices: [{ key: "focus" as const, seconds: 30_000, ratio: 0.83 }],
+    deltaSeconds: null, days: [], bestDayLabel: null, longestFocusSeconds: 0, slices: [],
+  },
+};
+
 describe("ShareCardModal feedback", () => {
   it("keeps a copy failure by its action beyond the success timeout, then clears it on retry", async () => {
     exportMocks.copyShareCardPng.mockRejectedValueOnce(new Error("Clipboard unavailable"));
@@ -447,16 +458,6 @@ describe("ShareCardModal leaderboard options", () => {
   });
 
   it("offers the weekly placement only when the caller asks for it, and locks it without a matching weekly rank", () => {
-    const weekCard = {
-      kind: "week" as const,
-      data: {
-        startDay: "2026-08-01", endDay: "2026-08-07", comparisonDay: "2026-08-07",
-        weekLabel: "Week 31", rangeLabel: "Aug 1–7", totalSeconds: 36_000, focusSeconds: 30_000,
-        isCurrentPeriod: true, avgDailyFocusSeconds: 4_000, focusPercent: 83,
-        productivitySlices: [{ key: "focus" as const, seconds: 30_000, ratio: 0.83 }],
-        deltaSeconds: null, days: [], bestDayLabel: null, longestFocusSeconds: 0, slices: [],
-      },
-    };
     const { unmount } = render(<ShareCardModal card={weekCard} defaultTheme="light" onClose={vi.fn()} />);
     expect(screen.queryByRole("radio", { name: "Weekly Place Rank" })).toBeNull();
     unmount();
@@ -468,22 +469,24 @@ describe("ShareCardModal leaderboard options", () => {
     expect(screen.getByRole("status").textContent).toContain("Join the leaderboard");
   });
 
+  it("shares a finished week's place as it was announced, whatever the live rank is", () => {
+    render(<ShareCardModal
+      card={weekCard} defaultTheme="light" storyIds={["WR4"]} onClose={vi.fn()}
+      finalWeeklyRank={{ rank: 1, participantCount: 14, topPercent: 7.1, windowStartDay: weekCard.data.startDay, windowEndDay: weekCard.data.endDay }}
+    />);
+    expect(screen.getByRole("button", { name: "Save PNG" })).toHaveProperty("disabled", false);
+    expect(exportMocks.shareCardSvgDataUrl.mock.lastCall?.[0]).toContain("14");
+    // One card leaves nothing to page through.
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next share card" })).toBeNull();
+  });
+
   it("tells a member whose weekly rank covers another window that it is updating, not to join", () => {
     rankMocks.state = {
       daily: rankMocks.state.daily,
       weekly: {
         availability: "ready",
         rank: { rank: 6, participantCount: 50, topPercent: 12, windowStartDay: "2026-07-31", windowEndDay: "2026-08-06" },
-      },
-    };
-    const weekCard = {
-      kind: "week" as const,
-      data: {
-        startDay: "2026-08-01", endDay: "2026-08-07", comparisonDay: "2026-08-07",
-        weekLabel: "Week 31", rangeLabel: "Aug 1–7", totalSeconds: 36_000, focusSeconds: 30_000,
-        isCurrentPeriod: true, avgDailyFocusSeconds: 4_000, focusPercent: 83,
-        productivitySlices: [{ key: "focus" as const, seconds: 30_000, ratio: 0.83 }],
-        deltaSeconds: null, days: [], bestDayLabel: null, longestFocusSeconds: 0, slices: [],
       },
     };
     render(<ShareCardModal card={weekCard} defaultTheme="light" storyIds={["WR4"]} onJoinLeaderboard={async () => {}} onClose={vi.fn()} />);

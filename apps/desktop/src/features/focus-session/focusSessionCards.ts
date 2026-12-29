@@ -10,6 +10,37 @@ function clockLabel(timestamp: number, language: DisplayLanguage): string {
 }
 
 /**
+ * A pomodoro has started (owner review 2026-12-27): its rounds, when it all
+ * ends, and End for a start by mistake.
+ */
+export function buildFocusStartCard(options: {
+  readonly focusMinutes: number;
+  readonly rounds: number;
+  /** When the whole session ends. */
+  readonly endsAt: number;
+  readonly language: DisplayLanguage;
+  readonly translate: Translate;
+  readonly now?: number;
+}): CompanionPillMilestoneEvent {
+  const now = options.now ?? Date.now();
+  return {
+    kind: "milestone",
+    id: "focus-start-" + now,
+    milestoneKind: "session",
+    tier: 1,
+    title: options.translate("focus.card.startTitle"),
+    subtitle: options.translate("focus.card.startBody", {
+      minutes: options.focusMinutes, rounds: options.rounds, time: clockLabel(options.endsAt, options.language),
+    }),
+    destination: null,
+    frame: "card",
+    icon: "focus",
+    choices: [{ id: "focusEnd", label: options.translate("focus.card.choiceEnd") }],
+    generatedAt: new Date(now).toISOString(),
+  };
+}
+
+/**
  * The Companion cards of a focus session (owner review 2026-11-19/20). The
  * menu bar and the title bar already show the time left and the round, so a
  * card only marks the change: a break is a teal card with its one choice,
@@ -36,7 +67,7 @@ export function buildFocusBreakCard(options: {
     subtitle: options.translate("focus.card.breakBody", { time: clockLabel(options.endsAt, options.language) }),
     destination: null,
     frame: "card",
-    tone: "rest",
+    icon: "break",
     progress: { done: options.round, total: options.rounds },
     choices: [{ id: "focusSkipBreak", label: options.translate("focus.card.choiceSkip") }],
     generatedAt: new Date(now).toISOString(),
@@ -58,35 +89,34 @@ export function buildFocusRoundCard(options: {
     id: "focus-round-" + now,
     milestoneKind: "session",
     tier: 1,
-    title: options.translate("focus.card.roundTitle", { round: options.round, rounds: options.rounds }),
-    subtitle: options.translate("focus.card.roundBody", { time: clockLabel(options.endsAt, options.language) }),
+    title: options.translate("focus.card.roundTitle"),
+    subtitle: options.translate("focus.card.roundBody", { round: options.round, rounds: options.rounds, time: clockLabel(options.endsAt, options.language) }),
     destination: null,
     frame: "card",
+    icon: "focus",
     progress: { done: options.round, total: options.rounds },
     generatedAt: new Date(now).toISOString(),
   };
 }
 
 /**
- * One line of result and a way to today, as the same card as a break (owner
- * review 2026-11-18/20): the focus time is the figure beside the title,
- * written like every other duration in the app; the line under it says what
- * the session was; "오늘 보기" is its one action.
+ * One line of result, and "오늘 보기" as its one action.
  */
 export function buildFocusSummaryCard(done: FocusSessionSummary, language: DisplayLanguage, translate: Translate, now = Date.now()): CompanionPillMilestoneEvent {
   const duration = (seconds: number) => formatLocalizedCompactDurationFromSeconds(Math.max(60, seconds), language);
   const elapsed = (done.endedAt - done.startedAt) / 1000;
   const total = duration(done.endedEarly ? elapsed : done.plannedSeconds);
-  const anchor = done.anchorAt ?? done.startedAt;
-  const rounds = sessionPhases(done.mode, anchor, done.startedAt + done.plannedSeconds * 1000, done.endedAt, done.plan)
-    .filter((phase) => phase.kind === "focus").length;
-  const parts = [done.mode === "pomodoro"
-    ? translate("focus.card.doneRounds", { rounds, total })
+  const focus = done.focusSeconds === null ? null : duration(done.focusSeconds);
+  const parts = focus === null ? [] : [done.mode === "pomodoro" ? focus : translate("focus.card.doneFocus", { total: focus })];
+  parts.push(done.mode === "pomodoro"
+    ? translate("focus.card.doneRounds", { rounds: focusRounds(done).length })
     : done.endedEarly
       ? translate("focus.card.endedEarly", { elapsed: total })
-      : translate("focus.card.doneSingle", { total })];
+      : translate("focus.card.doneSingle", { total }));
   if (done.alerts > 0) parts.push(translate("focus.card.doneAlerts", { count: done.alerts }));
   if (done.closes > 0) parts.push(translate("focus.card.doneCloses", { count: done.closes }));
+  // One line holds three facts beside the card's mark; the plan's length goes first.
+  if (parts.length > 3) parts.splice(1, 1);
   return {
     kind: "milestone",
     id: "focus-done-" + done.id,
@@ -96,8 +126,13 @@ export function buildFocusSummaryCard(done: FocusSessionSummary, language: Displ
     subtitle: parts.join(" · "),
     destination: "dashboard",
     frame: "card",
+    icon: "done",
     statSeconds: done.focusSeconds,
-    statLabel: translate("focus.card.statLabel"),
     generatedAt: new Date(now).toISOString(),
   };
+}
+
+function focusRounds(done: FocusSessionSummary) {
+  return sessionPhases(done.mode, done.anchorAt ?? done.startedAt, done.startedAt + done.plannedSeconds * 1000, done.endedAt, done.plan)
+    .filter((phase) => phase.kind === "focus");
 }

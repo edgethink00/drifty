@@ -8,8 +8,10 @@ import {
   persistCompanionLeaderboardMilestones,
   WEEKLY_LEADERBOARD_RESULT_MINUTE,
   type CompanionLeaderboardMilestoneProgress,
+  type LeaderboardCelebration,
 } from "./companionLeaderboardMilestones";
 import { isTauriRuntime, showNativeCompanionMilestone } from "./watcherBridge";
+import type { DisplayLanguage } from "../localization/languagePreference";
 import type { Translate } from "../localization/translate";
 
 const COMPANION_WEEKLY_RESULT_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
@@ -23,6 +25,8 @@ export function useCompanionLeaderboardMilestones({
   startOfWeek,
   announcementsEnabled,
   publishCheckpoint,
+  onAnnounce,
+  language,
   translate,
 }: {
   readonly ready: boolean;
@@ -33,6 +37,9 @@ export function useCompanionLeaderboardMilestones({
   readonly startOfWeek: StartOfWeek;
   readonly announcementsEnabled: boolean;
   readonly publishCheckpoint: (period: "weekly", windowEndDay: string) => Promise<boolean>;
+  /** Called with the result a card is about to announce. */
+  readonly onAnnounce?: (result: LeaderboardCelebration) => void;
+  readonly language?: DisplayLanguage;
   readonly translate?: Translate;
 }) {
   const progressRef = useRef<CompanionLeaderboardMilestoneProgress | null>(null);
@@ -41,8 +48,10 @@ export function useCompanionLeaderboardMilestones({
   const deliveryRef = useRef<{ id: string; promise: Promise<boolean> } | null>(null);
   const announcementsEnabledRef = useRef(announcementsEnabled);
   announcementsEnabledRef.current = announcementsEnabled;
-  const translateRef = useRef(translate);
-  translateRef.current = translate;
+  const onAnnounceRef = useRef(onAnnounce);
+  onAnnounceRef.current = onAnnounce;
+  const copyRef = useRef({ language, translate });
+  copyRef.current = { language, translate };
 
   useEffect(() => {
     if (recoveryPending) suppressRecoveredResultRef.current = true;
@@ -100,10 +109,11 @@ export function useCompanionLeaderboardMilestones({
           announce: !suppressRecoveredResultRef.current
             && announcementsEnabledRef.current
             && isTauriRuntime(),
-          translate: translateRef.current,
+          ...copyRef.current,
         });
         if (evaluation.event) {
           const event = evaluation.event;
+          if (evaluation.celebration) onAnnounceRef.current?.(evaluation.celebration);
           const deliveryId = `${userScopeKey}:${event.id}`;
           const delivery = deliveryRef.current?.id === deliveryId
             ? deliveryRef.current.promise

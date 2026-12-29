@@ -94,6 +94,7 @@ describe("Companion focus-run records", () => {
     const baseline = {
       bestSeconds: { record7d: 40 * 60, record14d: 45 * 60, record30d: 50 * 60 },
       trackedDays: { record7d: 7, record14d: 14, record30d: 20 },
+      longestByDay: {},
     } as const;
     const progress = initializeCompanionFocusRunRecords("2026-07-20", 39 * 60, baseline);
     const result = evaluateCompanionFocusRunRecords({
@@ -111,6 +112,7 @@ describe("Companion focus-run records", () => {
     const baseline = {
       bestSeconds: { record7d: 30 * 60, record14d: 30 * 60, record30d: 30 * 60 },
       trackedDays: { record7d: 3, record14d: 6, record30d: 13 },
+      longestByDay: {},
     } as const;
     const progress = initializeCompanionFocusRunRecords("2026-07-20", 29 * 60, baseline);
     const result = evaluateCompanionFocusRunRecords({
@@ -138,6 +140,7 @@ describe("Companion focus-run records", () => {
     const baseline = {
       bestSeconds: { record7d: 30 * 60, record14d: 90 * 60, record30d: 120 * 60 },
       trackedDays: { record7d: 7, record14d: 14, record30d: 20 },
+      longestByDay: {},
     } as const;
     const progress = initializeCompanionFocusRunRecords("2026-07-20", 29 * 60, baseline);
     const crossed = evaluateCompanionFocusRunRecords({
@@ -163,6 +166,7 @@ describe("Companion focus-run records", () => {
     const baseline = {
       bestSeconds: { record7d: 60 * 60, record14d: 90 * 60, record30d: 120 * 60 },
       trackedDays: { record7d: 7, record14d: 14, record30d: 20 },
+      longestByDay: {},
     } as const;
     const progress = initializeCompanionFocusRunRecords("2026-07-20", 59 * 60, baseline);
 
@@ -175,5 +179,28 @@ describe("Companion focus-run records", () => {
     });
 
     expect(result.events.map((event) => event.title)).toEqual(["Longest focus in 7 days"]);
+  });
+
+  it("carries the run and the best one it beat, for the two stars", () => {
+    const baseline = buildCompanionFocusRunRecordBaseline({
+      segments: [
+        segment("a", 18, 9, 30), segment("b", 18, 14, 40), segment("c", 19, 9, 58),
+        ...[12, 13, 14, 15, 16].map((day) => segment("d" + day, day, 9, 26)),
+      ],
+      day: "2026-07-20",
+      startOfDayMinutes: 0,
+    });
+
+    const { events } = evaluateCompanionFocusRunRecords({
+      progress: initializeCompanionFocusRunRecords("2026-07-20", 50 * 60, baseline),
+      day: "2026-07-20",
+      currentRunSeconds: 81 * 60,
+      trackedDays: { record7d: 7, record14d: 7, record30d: 7 },
+      announce: true,
+    });
+    expect(events[0]).toMatchObject({
+      frame: "card",
+      subtitle: "1h 21m · previous best 58m",
+    });
   });
 });

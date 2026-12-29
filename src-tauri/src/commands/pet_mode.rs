@@ -29,7 +29,7 @@ use super::extreme_nudge::closes_through_native_ax_selection;
 #[cfg(target_os = "macos")]
 use super::extreme_nudge::{preflight_native_ax_tab_close, NativeAxCloseHotspot};
 use super::pet_drop::{
-    clamp_floor_home_pt, plan_pet_drop_with_floor_home, plan_pet_shake_floor_drop, PetDropKind,
+    clamp_floor_home_pt, plan_pet_drop_with_floor_home, plan_pet_shake_drop, PetDropKind,
     PetDropPlan, PetRect, PET_DROP_FLOOR_HOME_PT,
 };
 use super::pet_drop_windows::{inferred_bottom_dock, list_on_screen_ledges};
@@ -3508,7 +3508,7 @@ pub fn probe_pet_drop_plan(
     app: &AppHandle,
     window: &WebviewWindow,
     pos: LogicalPosition<f64>,
-    force_floor: bool,
+    shaken: bool,
 ) -> Result<PetDropPlan, String> {
     let monitor = resolve_pet_scene_monitor(&window)
         .or_else(|| resolve_pet_home_monitor(app))
@@ -3530,9 +3530,6 @@ pub fn probe_pet_drop_plan(
         width: work_size.width,
         height: work_size.height,
     };
-    if force_floor {
-        return Ok(plan_pet_shake_floor_drop(&pet, &work));
-    }
     let pet_window_number = macos_window_number(window);
     let screen_position = monitor.position().to_logical::<f64>(scale_factor);
     let screen_size = monitor.size().to_logical::<f64>(scale_factor);
@@ -3550,6 +3547,9 @@ pub fn probe_pet_drop_plan(
                 .iter()
                 .map(|(name, rect)| (name.as_str(), rect.clone()))
                 .collect();
+            if shaken {
+                return Ok(plan_pet_shake_drop(&pet, &work, &named));
+            }
             plan_pet_drop_with_floor_home(
                 false,
                 &pet,
@@ -3559,6 +3559,7 @@ pub fn probe_pet_drop_plan(
                 current_floor_home_pt(),
             )
         }
+        Err(_) if shaken => plan_pet_shake_drop(&pet, &work, &[]),
         Err(_) => plan_pet_drop_with_floor_home(
             false,
             &pet,
@@ -3574,7 +3575,7 @@ pub fn probe_pet_drop_plan(
 #[tauri::command]
 pub async fn pet_mode_resolve_drop(
     app: AppHandle,
-    force_floor: bool,
+    shaken: bool,
 ) -> Result<PetDropPlan, String> {
     if !PET_MODE_ENABLED.load(Ordering::Relaxed) {
         return Err("Pet Mode is disabled".to_string());
@@ -3583,7 +3584,7 @@ pub async fn pet_mode_resolve_drop(
         .get_webview_window(PET_MODE_WINDOW_LABEL)
         .ok_or_else(|| "Pet Mode window is not available".to_string())?;
     let start = current_pet_logical_position(&window)?;
-    let plan = probe_pet_drop_plan(&app, &window, start, force_floor)?;
+    let plan = probe_pet_drop_plan(&app, &window, start, shaken)?;
 
     let monitor = resolve_pet_scene_monitor(&window)
         .or_else(|| resolve_pet_home_monitor(&app))

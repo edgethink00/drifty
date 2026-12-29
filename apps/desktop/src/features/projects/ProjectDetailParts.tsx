@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { ActivitySegment, AppIconMap, Project } from "@drifty/domain";
 import { shiftIsoDate } from "@drifty/domain";
+import { useAnchoredHoverCard, type HoverCardAnchor } from "../../components/hoverCardAnchor";
 import { AppGlyph } from "../../components/AppGlyph";
 import { MetricTile } from "../../components/MetricTile";
 import { SiteFavicon } from "../../components/SiteFavicon";
@@ -140,7 +141,7 @@ export function TitleRows({ titles, appIcons, format, limit = 5 }: { readonly ti
 
 // ── main column: by-date bars ─────────────────────────────────────────────
 
-interface BarsHover { readonly label: string; readonly total: string; readonly x: number; readonly y: number }
+interface BarsHover { readonly label: string; readonly total: string; readonly anchor: HoverCardAnchor }
 interface DateBarDay { readonly day: string; readonly seconds: number }
 
 function niceStepHours(maxHours: number): number {
@@ -168,6 +169,7 @@ export function DateBarsPanel({ project, rangeMode, startDay, endDay, windowSegm
 }) {
   const { t } = useLocalization();
   const [hover, setHover] = useState<BarsHover | null>(null);
+  const hoverRef = useAnchoredHoverCard(hover?.anchor ?? null);
   const isDay = rangeMode === "day";
   const firstDay = isDay ? shiftIsoDate(endDay, -6) : startDay;
   const days = useMemo<DateBarDay[]>(() => {
@@ -210,8 +212,7 @@ export function DateBarsPanel({ project, rangeMode, startDay, endDay, windowSegm
   const show = (day: DateBarDay, event: MouseEvent<Element>) => setHover({
     label: format.dayTitle(day.day),
     total: day.seconds === 0 ? t("projects.detail.noTime") : format.duration(day.seconds),
-    x: event.clientX,
-    y: event.clientY,
+    anchor: { element: event.currentTarget.closest(".ptc-bars__column") ?? event.currentTarget, placement: "below" },
   });
   const title = t("projects.detail.byDate");
   return (
@@ -231,7 +232,7 @@ export function DateBarsPanel({ project, rangeMode, startDay, endDay, windowSegm
               const bar = (
                 <>
                   <span className="ptc-bars__zone">
-                    <span className="ptc-bars__stack" style={{ height: Math.min((day.seconds / 3600 / top) * 100, 100) + "%" }} onMouseEnter={(event) => show(day, event)} onMouseMove={(event) => show(day, event)} onMouseLeave={() => setHover(null)}>
+                    <span className="ptc-bars__stack" style={{ height: Math.min((day.seconds / 3600 / top) * 100, 100) + "%" }} onMouseEnter={(event) => show(day, event)} onMouseLeave={() => setHover(null)}>
                       <span className="ptc-bars__segment" style={{ height: "100%", background: project.color }} />
                     </span>
                   </span>
@@ -262,7 +263,7 @@ export function DateBarsPanel({ project, rangeMode, startDay, endDay, windowSegm
         <p className="pd-datebars__empty">{lastActive ? t("projects.detail.lastRecorded", { day: format.dayTitle(lastActive) }) : t("projects.detail.nothingInWeeks")}</p>
       ) : null}
       {hover ? (
-        <div className="ptc-tooltip" style={{ left: hover.x + 14, top: hover.y + 14 }} role="presentation">
+        <div ref={hoverRef} className="ptc-tooltip" role="presentation">
           <div className="ptc-tooltip__head"><span className="ptc-tooltip__day">{hover.label}</span><span className="ptc-tooltip__total">{hover.total}</span></div>
         </div>
       ) : null}

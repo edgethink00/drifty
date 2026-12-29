@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 
+import { useAnchoredHoverCard, type HoverCardAnchor } from "../../components/hoverCardAnchor";
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedDateRangeLabel, formatLocalizedDayLabel } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
 import { ProjectTrendChartSkeleton } from "../projects/ProjectTrendChartSkeleton";
@@ -21,8 +22,7 @@ type DayPointStyle = CSSProperties & { readonly "--team-day-x": string; readonly
 interface HoverState {
   readonly dayLabel: string;
   readonly totalLabel: string;
-  readonly x: number;
-  readonly y: number;
+  readonly anchor: HoverCardAnchor;
 }
 
 interface MemberShareRow {
@@ -75,6 +75,7 @@ export function TeamProjectDetailView({
 }: TeamProjectDetailViewProps): JSX.Element {
   const { effectiveLanguage, t } = useLocalization();
   const [hover, setHover] = useState<HoverState | null>(null);
+  const hoverRef = useAnchoredHoverCard(hover?.anchor ?? null);
   const isArchived = project.status === "archived";
 
   const projectMix = useMemo(
@@ -134,8 +135,7 @@ export function TeamProjectDetailView({
       totalLabel: column.totalSeconds > 0
         ? formatLocalizedCompactDurationFromSeconds(column.totalSeconds, effectiveLanguage)
         : t("team.dashboard.noSharedTime"),
-      x: event.clientX,
-      y: event.clientY,
+      anchor: { element: event.currentTarget.closest(".ptc-bars__column") ?? event.currentTarget, placement: "below" },
     });
   }
 
@@ -242,7 +242,6 @@ export function TeamProjectDetailView({
                           height={bottom - top}
                           key={column.day}
                           onMouseEnter={(event) => showHover(column, event)}
-                          onMouseMove={(event) => showHover(column, event)}
                           onMouseLeave={() => setHover(null)}
                         />
                       );
@@ -302,7 +301,7 @@ export function TeamProjectDetailView({
       </section> : null}
 
       {hover ? (
-        <div className="ptc-tooltip" style={{ left: hover.x + 14, top: hover.y + 14 }} role="presentation">
+        <div ref={hoverRef} className="ptc-tooltip" role="presentation">
           <div className="ptc-tooltip__head">
             <span className="ptc-tooltip__day">{hover.dayLabel}</span>
             <span className="ptc-tooltip__total">{hover.totalLabel}</span>

@@ -2,6 +2,7 @@ import { isAdditionalDisplayLanguage } from "./features/localization/supplementa
 import { useAppTheme } from "./features/settings/useAppTheme";
 import type { DeleteHistoryRangeResult } from "@drifty/domain";
 import { setShareCardRankAccountScope } from "./features/share/shareCardRankCache";
+import { WeeklyResultShareCard, type WeeklyResult } from "./features/leaderboard/WeeklyResultShareCard";
 import { canOfferPromoCode, canStartCloudTrial } from "./features/billing/billingEligibility";
 import { localizeUpdateMessage } from "./features/localization/settingsMessageTranslations";
 import { SettingsSearchNavigatorBridge, SettingsSearchProvider, SettingsSearchDestination } from "./features/settings/SettingsSearchContext";
@@ -88,6 +89,7 @@ import type { HistoryRecordSurface } from "./features/history/HistoryRowMenu";
 import { AiConnectionStatusBar, resolveAiConnectionStatus, type AiConnectionStatus } from "./features/ai-connection/AiConnectionStatusBar";
 import { aiConnectionNoticeIssue, aiIssueKindOrNull, readAiNoticePreview } from "./features/ai-connection/aiConnectionNoticeIssue";
 import { AiConnectionNotice } from "./features/ai-connection/AiConnectionNotice";
+import { useCaptureStartupGrace } from "./features/ai-connection/useCaptureStartupGrace";
 import { isUnpausedTrackerStop, resolveRecordingHealth, type RecordingRecoveryAction } from "./features/ai-connection/recordingHealth";
 import { isTrackerStorageFull, isTrackerStorageLow } from "./lib/trackerStorage";
 import { openSystemSettingsPane } from "./lib/api/systemSettingsClient";
@@ -154,7 +156,7 @@ import { trackerClient } from "./lib/api/trackerClient";
 import { isTrackerDatabaseUnavailable, retryTrackerDatabaseRead, subscribeToTrackerDatabaseRead } from "./lib/api/trackerErrors";
 import { accessibilityClient } from "./lib/api/accessibilityClient";
 import type { HostPlatform } from "./lib/api/accessibilityClient";
-import { shouldUsePreviewData } from "./lib/api/previewData";
+import { previewDeviceLabels, shouldUsePreviewData } from "./lib/api/previewData";
 import { readFriendsPreviewScenario } from "./features/friends/friendsPreview";
 import { readFriendsAddFlow } from "./features/friends/friendsAddFlow";
 import { useFriendsBackgroundSync } from "./features/friends/useFriendsBackgroundSync";
@@ -637,6 +639,7 @@ import { buildDashboardProjectBySegmentId } from "./features/dashboard/dashboard
 import type {
   ActivityInspectorAttribute,
   ActivityInspectorProjectOption,
+  ActivityInspectorSaveOptions,
   ActivityInspectorSegmentValues,
 } from "./features/dashboard/WeekActivityInspector";
 import { useStickyDuringLoad } from "./features/dashboard/useStickyDuringLoad";
@@ -1870,6 +1873,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     openCompanionNotificationSettings();
   }, [openCompanionNotificationSettings]);
 
+  /** The weekly place the Companion last announced, kept so its card can share exactly that. */
+  const announcedWeeklyResultRef = useRef<WeeklyResult | null>(null);
+  const [sharedWeeklyResult, setSharedWeeklyResult] = useState<WeeklyResult | null>(null);
   const openEndOfDayReviewDashboard = useCallback(() => {
     const reviewDay = presentedEndOfDayReviewDayRef.current;
     setEndOfDayReviewEvent(null);
@@ -1897,6 +1903,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
 
     if (action === "openLeaderboard") {
       navigateToTab("leaderboard");
+      return;
+    }
+
+    if (action === "shareWeeklyResult") {
+      // A reload since the card was shown forgets the result; the rank page can still share.
+      navigateToTab("leaderboard");
+      if (announcedWeeklyResultRef.current) setSharedWeeklyResult(announcedWeeklyResultRef.current);
       return;
     }
 
@@ -2831,7 +2844,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   });
   // Keep received history filterable before the live device list loads or while sync is off.
   const remoteDeviceLabelById = useMemo(() => {
-    return buildRemoteDeviceLabels(syncDeviceLabelById, deviceSyncStatus.deviceId,
+    return previewDeviceLabels() ?? buildRemoteDeviceLabels(syncDeviceLabelById, deviceSyncStatus.deviceId,
       [segments, historySegments], (number) => localization.t("dashboard.syncedDevice", { number }));
   }, [deviceSyncStatus.deviceId, historySegments, localization, segments, syncDeviceLabelById]);
   useEffect(() => {
@@ -4382,11 +4395,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [clearDriftAlarmEvent, recordDriftAlarmShown]);
 
   const previewCompanionMilestone = useCallback((previewId: CompanionMilestonePreviewId) => {
-    void showNativeCompanionMilestone(buildCompanionMilestonePreview(previewId, Date.now(), companionTranslate))
+    void showNativeCompanionMilestone(buildCompanionMilestonePreview(previewId, Date.now(), companionLanguage))
       .catch((error: unknown) => {
         console.warn("Failed to preview companion milestone", toErrorMessage(error));
       });
-  }, [companionTranslate]);
+  }, [companionLanguage]);
 
   /* The decision cards could not be reviewed without waiting for real drift, so
      they are fired through the same native path the tracker uses. */
@@ -9036,9 +9049,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     ready: classificationAssessmentReady && companionDailyFocusEvaluable,
     day: todayDay,
     focusSecondsToday: companionTodaySnapshot.focusSecondsToday,
+    startOfDayMinutes,
+    classificationOptions: companionFocusRecordClassificationOptions,
     /* Visibility controls only the resident capsule. A milestone is an alert,
        so a running tracker may announce it through the standalone surface. */
     announcementsEnabled: companionAchievementAnnouncementsEnabled,
+    language: companionLanguage,
     translate: companionTranslate,
   });
 
@@ -9058,12 +9074,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     currentRunSeconds: companionTodaySnapshot.focusStrikeSeconds ?? 0,
     classificationOptions: companionFocusRecordClassificationOptions,
     announcementsEnabled: companionAchievementAnnouncementsEnabled,
+    language: companionLanguage,
     translate: companionTranslate,
   });
 
   const publishWeeklyLeaderboardCheckpoint = useCallback(async (period: "weekly", day: string) => (
     (await publishLeaderboardCheckpoint(period, day)) === "published"
   ), [publishLeaderboardCheckpoint]);
+  // A weekly result belongs to the account it was announced for.
+  useEffect(() => () => {
+    announcedWeeklyResultRef.current = null;
+    setSharedWeeklyResult(null);
+  }, [user?.id]);
   useCompanionLeaderboardMilestones({
     ready: classificationAssessmentReady && isSupabaseConfigured && isPolicySignedIn && !shouldUsePreviewData(),
     recoveryPending: classificationAvailabilityGateEnabled && (
@@ -9077,6 +9099,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
        gate it because a skipped evaluation is consumed, not deferred. */
     announcementsEnabled: celebrationsEnabled,
     publishCheckpoint: publishWeeklyLeaderboardCheckpoint,
+    onAnnounce: (result) => { announcedWeeklyResultRef.current = result; },
+    language: companionLanguage,
     translate: companionTranslate,
   });
 
@@ -9181,7 +9205,12 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const isTrackerUnavailable = !status || trackerModeLabel === "unavailable";
   const isTrackerDegraded = trackerModeLabel === "degraded";
   const isTrackerDatabaseUnverified = status?.statusIssue === "databaseUnavailable";
-  const isCaptureUnverified = status?.running === true && status.trackingPaused !== true
+  const isCaptureStarting = useCaptureStartupGrace(
+    status?.running === true && status.trackingPaused !== true && status.captureHealth === "starting"
+      && !isPreviewSurface && !shouldBlockLocalTrackerAccess,
+    () => { void refreshLiveTailRef.current(selectedDay); },
+  );
+  const isCaptureUnverified = status?.running === true && status.trackingPaused !== true && !isCaptureStarting
     && status.captureHealth !== undefined && !["recording", "idle", "suppressed"].includes(status.captureHealth);
   const storageStatus = status && { ...status, storageFreeBytes: recordingStorageFreeBytes };
   const isTrackerStorageFullNow = !trackerPausePending && isTrackerStorageFull(storageStatus);
@@ -9200,7 +9229,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const isTrackerStartAttention = status?.trackingPaused !== true
     && (isTrackerDegraded || (isTauriRuntime() && !isDemoMode && isUnpausedTrackerStop(status)));
   const isTrackerIdle = status?.running === true && trackerModeLabel === "idle";
-  const trackerStateLabel = isBootstrappingTracker
+  const trackerStateLabel = isBootstrappingTracker || isCaptureStarting
     ? localization.t("tracker.loading")
     : isTrackerDatabaseUnverified
       ? localization.t("ai.recovery.recording.databaseUnavailable")
@@ -10386,7 +10415,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const handleSaveDashboardActivityValues = useCallback(async (
     field: ActivityInspectorAttribute,
     targetValues: readonly ActivityInspectorSegmentValues[],
-    options?: { readonly singleProjectRecord: true },
+    options?: ActivityInspectorSaveOptions,
   ) => {
     if (targetValues.length === 0) throw new Error("No source activity records are available.");
     if (isDashboardDemoReplayActive || (!isPreviewSurface && shouldBlockLocalTrackerAccess)) {
@@ -10471,6 +10500,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         classifiedAt,
         productivity,
         segment,
+        undo: options?.undo,
       }));
       const result = await trackerClient.saveClassifications(classifications);
       clearLocalActivityCaches();
@@ -12326,6 +12356,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     pausePending: trackerPausePending,
     accessibilityRequired,
     captureGap: liveCaptureGapExpired,
+    captureStarting: isCaptureStarting,
     now: recordingCheckedNow,
   });
   // The daily notice waits for other notices, alerts and dialogs, and shows on today's dashboard only.
@@ -14004,6 +14035,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           onRetry={whatsNewChangelog.retry}
           onClose={() => setWhatsNewOpen(false)}
         />
+      ) : null}</ModalPresence>
+      <ModalPresence>{sharedWeeklyResult ? (
+        <WeeklyResultShareCard result={sharedWeeklyResult} theme={theme} onClose={() => setSharedWeeklyResult(null)} />
       ) : null}</ModalPresence>
       <ModalPresence>{achievementDialog ? (
         <AchievementUnlockDialog

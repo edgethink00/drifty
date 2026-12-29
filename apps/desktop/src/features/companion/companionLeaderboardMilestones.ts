@@ -2,6 +2,8 @@ import { shiftIsoDate } from "@drifty/domain";
 import type { LeaderboardCheckpointEntry } from "../leaderboard/leaderboardService";
 import type { StartOfWeek } from "../settings/settingsStorage";
 import type { CompanionPillMilestoneEvent } from "./CompanionPillMoment";
+import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
+import type { DisplayLanguage } from "../localization/languagePreference";
 import { translateFor, type Translate } from "../localization/translate";
 
 export const DAILY_LEADERBOARD_CHECKPOINT_MINUTE = 20 * 60;
@@ -78,26 +80,32 @@ export function evaluateCompanionWeeklyLeaderboardMilestone({
   windowEndDay,
   entry,
   announce,
-  translate,
+  language = "en",
+  translate = translateFor(language),
 }: {
   readonly progress: CompanionLeaderboardMilestoneProgress;
   readonly windowEndDay: string;
   readonly entry: LeaderboardCheckpointEntry | null;
   readonly announce: boolean;
+  readonly language?: DisplayLanguage;
   readonly translate?: Translate;
 }): {
   readonly progress: CompanionLeaderboardMilestoneProgress;
   readonly event: CompanionPillMilestoneEvent | null;
+  /** The result the event announces, so the card can be shared as announced. */
+  readonly celebration: LeaderboardCelebration | null;
 } {
   if (progress.lastWeeklyWindowEndDay && progress.lastWeeklyWindowEndDay >= windowEndDay) {
-    return { progress, event: null };
+    return { progress, event: null, celebration: null };
   }
 
   const celebration = toLeaderboardCelebration(entry, "weekly", windowEndDay);
   const nextProgress = { ...progress, lastWeeklyWindowEndDay: windowEndDay };
+  const announced = announce ? celebration : null;
   return {
     progress: nextProgress,
-    event: announce && celebration ? buildWeeklyLeaderboardResultEvent(celebration, translate ?? translateFor("en")) : null,
+    event: announced ? buildWeeklyLeaderboardResultEvent(announced, language, translate) : null,
+    celebration: announced,
   };
 }
 
@@ -129,6 +137,7 @@ export function persistCompanionLeaderboardMilestones(
 
 function buildWeeklyLeaderboardResultEvent(
   celebration: LeaderboardCelebration,
+  language: DisplayLanguage,
   translate: Translate,
 ): CompanionPillMilestoneEvent {
   return {
@@ -142,7 +151,16 @@ function buildWeeklyLeaderboardResultEvent(
     statSeconds: celebration.focusSeconds,
     statLabel: translate("companion.milestone.statLastWeek"),
     generatedAt: new Date().toISOString(),
-    ...(celebration.rank === 1 ? { presentation: "trophyCard" as const } : {}),
+    // First place gets the card; second and third keep the capsule.
+    ...(celebration.rank === 1 ? {
+      subtitle: translate("companion.milestone.firstPlaceSubtitle", {
+        total: formatLocalizedCompactDurationFromSeconds(celebration.focusSeconds, language),
+        participants: celebration.participantCount,
+      }),
+      frame: "card" as const,
+      icon: "first" as const,
+      choices: [{ id: "shareWeeklyResult" as const, label: translate("leaderboard.share") }],
+    } : {}),
   };
 }
 

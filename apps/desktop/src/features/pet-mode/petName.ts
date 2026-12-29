@@ -87,3 +87,10 @@ export function petNameAsSubject(name: string, language: DisplayLanguage): strin
   if (language !== "ko") return name;
   return name + (endsWithFinalConsonant(name) ? "이" : "가");
 }
+
+/** "로" or "으로", for going to a named place; ㄹ takes the short form (Excel로). */
+export function directionParticle(word: string): string {
+  const code = word.codePointAt(word.length - 1) ?? 0;
+  const endsInRieul = (code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 === 8) || /[l178]$/iu.test(word);
+  return endsWithFinalConsonant(word) && !endsInRieul ? "으로" : "로";
+}

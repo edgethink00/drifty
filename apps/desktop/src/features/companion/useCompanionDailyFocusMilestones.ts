@@ -1,29 +1,41 @@
 import { useEffect, useRef } from "react";
+import { shiftIsoDate, type ClassificationOptions } from "@drifty/domain";
+import { trackerClient } from "../../lib/api/trackerClient";
+import { getLogicalDayRange } from "../../lib/formatting";
+import { COMPANION_DAY_HISTORY_DAYS, buildCompanionDayHistory } from "./companionDayHistory";
 import {
+  describeCompanionDailyFocusEvent,
   evaluateCompanionDailyFocusMilestones,
   initializeCompanionDailyFocusMilestones,
   persistCompanionDailyFocusMilestones,
   type CompanionDailyFocusMilestoneProgress,
 } from "./companionDailyFocusMilestones";
 import { isTauriRuntime, showNativeCompanionMilestone } from "./watcherBridge";
+import type { DisplayLanguage } from "../localization/languagePreference";
 import type { Translate } from "../localization/translate";
 
 export function useCompanionDailyFocusMilestones({
   ready,
   day,
   focusSecondsToday,
+  startOfDayMinutes,
+  classificationOptions,
   announcementsEnabled,
+  language = "en",
   translate,
 }: {
   readonly ready: boolean;
   readonly day: string;
   readonly focusSecondsToday: number;
+  readonly startOfDayMinutes: number;
+  readonly classificationOptions?: ClassificationOptions;
   readonly announcementsEnabled: boolean;
+  readonly language?: DisplayLanguage;
   readonly translate?: Translate;
 }) {
   const progressRef = useRef<CompanionDailyFocusMilestoneProgress | null>(null);
-  const translateRef = useRef(translate);
-  translateRef.current = translate;
+  const contextRef = useRef({ startOfDayMinutes, classificationOptions, language, translate });
+  contextRef.current = { startOfDayMinutes, classificationOptions, language, translate };
 
   useEffect(() => {
     /* Losing readiness means the caller can no longer vouch for the figure (the
@@ -48,13 +60,27 @@ export function useCompanionDailyFocusMilestones({
       day,
       focusSecondsToday,
       announce: announcementsEnabled && isTauriRuntime(),
-      translate: translateRef.current,
+      language: contextRef.current.language,
+      translate: contextRef.current.translate,
     });
     progressRef.current = result.progress;
     persistCompanionDailyFocusMilestones(result.progress);
 
+    if (result.events.length === 0) return;
+    const context = contextRef.current;
+    /* The comparison comes from the stored record. A failed read costs that
+       line, never the card. */
+    const history = trackerClient
+      .getTimeline(getLogicalDayRange(shiftIsoDate(day, -COMPANION_DAY_HISTORY_DAYS), day, context.startOfDayMinutes))
+      .then((segments) => buildCompanionDayHistory({ segments, day, ...context }))
+      .catch((error: unknown) => {
+        console.warn("Failed to read the day behind a Companion focus milestone", error);
+        return null;
+      });
     for (const event of result.events) {
-      void showNativeCompanionMilestone(event).catch((error: unknown) => {
+      void history.then((record) => showNativeCompanionMilestone(record
+        ? describeCompanionDailyFocusEvent(event, record, context.language, context.translate)
+        : event)).catch((error: unknown) => {
         console.warn("Failed to show a Companion focus milestone", error);
       });
     }

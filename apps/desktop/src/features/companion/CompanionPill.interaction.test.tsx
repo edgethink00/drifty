@@ -503,7 +503,7 @@ describe("CompanionPill native interactions", () => {
     expect(onStateChange).toHaveBeenCalledWith("eodPending");
   });
 
-  it("presents a weekly first place as the trophy card instead of the confetti capsule", () => {
+  it("presents a weekly first place as the card instead of the confetti capsule", () => {
     const onStateChange = vi.fn();
     const { container } = render(
       <CompanionPill
@@ -519,13 +519,13 @@ describe("CompanionPill native interactions", () => {
     );
     const pill = container.querySelector<HTMLElement>(".pill");
 
-    expect(pill?.dataset.state).toBe("milestoneCard");
-    expect(pill?.dataset.cardState).toBe("milestoneCard");
-    expect(onStateChange).toHaveBeenCalledWith("milestoneCard");
-    expect(container.querySelector(".view--milestone.is-active .trophy-art svg")).not.toBeNull();
+    expect(pill?.dataset.state).toBe("breakCard");
+    expect(pill?.dataset.cardState).toBe("breakCard");
+    expect(onStateChange).toHaveBeenCalledWith("breakCard");
+    expect(container.querySelector(".view--mcard.is-active")).not.toBeNull();
     expect(container.querySelector(".sparks")).toBeNull();
-    expect(container.querySelector(".mile__action")?.textContent).toContain("View rank");
-    expect(container.querySelector(".card__close")).not.toBeNull();
+    expect(container.querySelector(".mcard__actions")?.textContent).toContain("View rank");
+    expect(container.querySelector(".mcard__close")).not.toBeNull();
   });
 
   it("keeps second and third place on the compact capsule with confetti", () => {
@@ -542,7 +542,7 @@ describe("CompanionPill native interactions", () => {
     );
 
     expect(container.querySelector<HTMLElement>(".pill")?.dataset.state).toBe("milestone");
-    expect(container.querySelector(".trophy-art")).toBeNull();
+    expect(container.querySelector(".mart")).toBeNull();
     expect(container.querySelector(".sparks")).not.toBeNull();
   });
 

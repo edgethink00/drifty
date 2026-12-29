@@ -54,6 +54,7 @@ const trackerClientInvokeCommandLiterals: readonly TrackerClientCommand[] = [
   "tracker_clear_icon_caches",
   "tracker_get_unclassified_segments",
   "tracker_get_reusable_ai_classifications",
+  "tracker_get_classification_corrections",
   "tracker_get_classification_rules",
   "tracker_save_classification_rule",
   "tracker_delete_classification_rule",

@@ -15,6 +15,15 @@ describe("recording health", () => {
         .toEqual({ kind: "unknown", action: "check" });
     }
   });
+  it("waits quietly for the first sample of a just-started tracker", () => {
+    const starting = { ...base, captureStarting: true, status: { ...base.status, captureHealth: "starting" as const } };
+    expect(resolveRecordingHealth(starting)).toEqual({ kind: "idle", action: null });
+    expect(resolveRecordingHealth({ ...starting, captureStarting: false }).kind).toBe("unknown");
+    expect(resolveRecordingHealth({ ...starting, status: { ...starting.status, storageFreeBytes: 1024 } }).kind).toBe("storage");
+    for (const captureHealth of ["failed", "gap", "unknown"] as const) {
+      expect(resolveRecordingHealth({ ...starting, status: { ...base.status, captureHealth } }).kind).toBe("unknown");
+    }
+  });
   it("accepts live failure then recovered commits without requiring a full status refresh", () => {
     const status = { ...base.status, captureHealth: "recording" as const };
     expect(resolveRecordingHealth({ ...base, status, captureRunState: { running: true, captureHealth: "failed" } }).kind).toBe("unknown");

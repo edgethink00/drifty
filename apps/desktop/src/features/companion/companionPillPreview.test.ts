@@ -13,9 +13,11 @@ describe("companion milestone previews", () => {
       buildCompanionMilestonePreview(option.id, 123),
     );
 
-    expect(events.map((event) => event.tier)).toEqual([1, 3, 3, 3, 3]);
+    expect(events.map((event) => event.tier)).toEqual([1, 2, 2, 3, 3, 3, 3]);
     expect(events.map((event) => event.milestoneKind)).toEqual([
       "total",
+      "total",
+      "rank",
       "record",
       "rank",
       "rank",
@@ -23,6 +25,8 @@ describe("companion milestone previews", () => {
     ]);
     expect(events.map((event) => event.id)).toEqual([
       "companion-preview-focus-3h-123",
+      "companion-preview-focus-8h-123",
+      "companion-preview-daily-top-10-123",
       "companion-preview-record-30d-123",
       "companion-preview-weekly-final-rank-3-123",
       "companion-preview-weekly-final-rank-2-123",
@@ -88,6 +92,8 @@ describe("milestone stat values", () => {
 
     expect(stats).toEqual([
       3 * 3600 + 12 * 60,
+      8 * 3600 + 4 * 60,
+      6 * 3600,
       81 * 60,
       13 * 3600 + 12 * 60,
       14 * 3600 + 12 * 60,

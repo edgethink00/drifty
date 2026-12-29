@@ -96,6 +96,32 @@ export function PillMilestoneKindIcon({ kind }: { kind: "total" | "record" | "re
   );
 }
 
+/** The mark a result or session card carries (CompanionMilestoneCard). */
+export type CompanionCardIconName = "focus" | "break" | "done" | "day" | "record" | "standing" | "first";
+
+export function PillCardIcon({ name }: { name: CompanionCardIconName }) {
+  if (name === "focus") return <PillMilestoneKindIcon kind="session" />;
+  if (name === "day") return <PillMilestoneKindIcon kind="total" />;
+  if (name === "standing") return <PillMilestoneKindIcon kind="rank" />;
+  if (name === "record") return <PillTrophyIcon />;
+  if (name === "done") return <PillFeedbackCheckIcon />;
+  if (name === "break") {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 6.2h7.6v3.6a3 3 0 01-3 3H6a3 3 0 01-3-3z" />
+        <path d="M10.6 7.2h.9a1.7 1.7 0 010 3.4h-.9M5.6 2.4v1.5M8 2.4v1.5" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5.5 6.2L3.6 1.9M10.5 6.2l1.9-4.3" />
+      <circle cx="8" cy="9.9" r="4.1" />
+      <path d="M7.3 8.9l.9-.6v3.2" />
+    </svg>
+  );
+}
+
 export function PillPauseIcon() {
   return (
     <svg className="icon-pause" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

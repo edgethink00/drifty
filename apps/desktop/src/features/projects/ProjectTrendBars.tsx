@@ -50,7 +50,6 @@ export function ProjectTrendBars({ view, ariaLabel, mutedKey, onHover, onLeave, 
                     className="ptc-bars__stack"
                     style={{ height: `${Math.min(stackHeight, 100)}%` }}
                     onMouseEnter={(event) => onHover(column, event)}
-                    onMouseMove={(event) => onHover(column, event)}
                     onMouseLeave={onLeave}
                   >
                     {column.segments.map((segment) => (

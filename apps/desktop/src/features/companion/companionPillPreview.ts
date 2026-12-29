@@ -3,7 +3,7 @@ import type { ExtremeNudgeToastEvent } from "./extremeNudgeData";
 import { buildBreakReturnAlarmEvent, buildDriftAlarmEvent, type DriftAlarmEvent } from "./driftAlarmEvent";
 import { buildEndOfDayReviewSummary, type EndOfDayReviewEvent } from "./endOfDayReviewModel";
 import { buildMockEndOfDayReviewSegments } from "./endOfDayReviewData";
-import { logicalTodayIsoDate } from "../../lib/formatting";
+import { formatLocalizedCompactDurationFromSeconds, localeForDisplayLanguage, logicalTodayIsoDate } from "../../lib/formatting";
 import type { DriftAlarmCopySettingsValue } from "./driftAlarmCopy";
 import { buildExtremeNudgeToastCopy } from "./driftAlarmCopy";
 import type { DisplayLanguage } from "../localization/languagePreference";
@@ -17,6 +17,8 @@ export type CompanionPreviewCopyOptions = {
 
 export const COMPANION_MILESTONE_PREVIEW_OPTIONS = [
   { id: "focus-3h", label: "3h focus" },
+  { id: "focus-8h", label: "8h focus" },
+  { id: "daily-top-10", label: "Top 10%" },
   { id: "record-30d", label: "30-day record" },
   { id: "weekly-final-rank-3", label: "Weekly final #3" },
   { id: "weekly-final-rank-2", label: "Weekly final #2" },
@@ -120,22 +122,44 @@ export function buildCompanionDayReviewPreview(now = Date.now()): EndOfDayReview
 export function buildCompanionMilestonePreview(
   previewId: CompanionMilestonePreviewId,
   now = Date.now(),
-  translate: Translate = translateFor("en"),
+  language: DisplayLanguage = "en",
+  translate: Translate = translateFor(language),
 ): CompanionPillMilestoneEvent {
+  const duration = (minutes: number) => formatLocalizedCompactDurationFromSeconds(minutes * 60, language);
   const base = { kind: "milestone" as const, id: `companion-preview-${previewId}-${now}` };
 
   switch (previewId) {
     case "focus-3h":
+    case "focus-8h": {
+      const eight = previewId === "focus-8h";
+      const total = duration(eight ? 484 : 192);
       return {
         ...base,
         milestoneKind: "total",
-        tier: 1,
-        title: translate("companion.milestone.day3hTitle"),
-        subtitle: translate("companion.milestone.day3hSubtitle"),
+        tier: eight ? 2 : 1,
+        title: translate(eight ? "companion.milestone.day8hTitle" : "companion.milestone.day3hTitle"),
+        subtitle: eight
+          ? translate("companion.milestone.dayTimesAverage", { total, times: new Intl.NumberFormat(localeForDisplayLanguage(language)).format(1.6) })
+          : translate("companion.milestone.dayMoreThanYesterday", { total, more: duration(62) }),
         destination: "dashboard",
+        frame: "card",
+        icon: "day",
         /* A preview states the figure it was drawn against, so the headline and
            the number never contradict each other the way live demo data would. */
-        statSeconds: 3 * 3600 + 12 * 60,
+        statSeconds: eight ? 484 * 60 : 192 * 60,
+      };
+    }
+    case "daily-top-10":
+      return {
+        ...base,
+        milestoneKind: "rank",
+        tier: 2,
+        title: translate("companion.milestone.communityTitle", { percent: 10 }),
+        subtitle: translate("companion.milestone.communitySubtitle", { sampleSize: 318 }),
+        destination: "dashboard",
+        frame: "card",
+        icon: "standing",
+        statSeconds: 6 * 3600,
       };
     case "record-30d":
       return {
@@ -143,8 +167,10 @@ export function buildCompanionMilestonePreview(
         milestoneKind: "record",
         tier: 3,
         title: translate("companion.milestone.recordTitle", { days: 30 }),
-        subtitle: translate("companion.milestone.recordFirstSubtitle"),
+        subtitle: translate("companion.milestone.recordSubtitle", { run: duration(81), previousBest: duration(58) }),
         destination: "insights",
+        frame: "card",
+        icon: "record",
         statSeconds: 81 * 60,
       };
     case "weekly-final-rank-1":
@@ -160,7 +186,12 @@ export function buildCompanionMilestonePreview(
         destination: "leaderboard",
         statSeconds: (16 - rank) * 3600 + 12 * 60,
         statLabel: translate("companion.milestone.statLastWeek"),
-        ...(rank === 1 ? { presentation: "trophyCard" as const } : {}),
+        ...(rank === 1 ? {
+          subtitle: translate("companion.milestone.firstPlaceSubtitle", { total: duration(15 * 60 + 12), participants: 14 }),
+          frame: "card" as const,
+          icon: "first" as const,
+          choices: [{ id: "shareWeeklyResult" as const, label: translate("leaderboard.share") }],
+        } : {}),
       };
     }
   }

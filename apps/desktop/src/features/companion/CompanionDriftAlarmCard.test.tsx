@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildDriftAlarmEvent } from "./driftAlarmEvent";
+import { buildDriftAlarmEvent, type DriftAlarmEvent } from "./driftAlarmEvent";
 import { CompanionDriftAlarmCard, toCompanionDriftAlarmMoment } from "./CompanionDriftAlarmCard";
 
 afterEach(cleanup);
@@ -32,7 +32,7 @@ describe("CompanionDriftAlarmCard", () => {
       kind: "driftAlarm",
       mode: "drift",
       returnTargetId: "app:xcode",
-      returnLabel: "Return to focus",
+      returnLabel: "Back to Xcode",
       breakLabel: "Take a break",
       correctionLabel: "Not a drift",
     }));
@@ -50,9 +50,9 @@ describe("CompanionDriftAlarmCard", () => {
       />,
     );
 
-    expect(screen.getByRole("alertdialog", { name: "Let's get you back in flow." })).toBeTruthy();
+    expect(screen.getByRole("alertdialog", { name: "Let's get you back in flow" })).toBeTruthy();
     expect(container.querySelector(".drift-alarm-backdrop")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Return to focus" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Xcode" }));
     expect(onAction).toHaveBeenCalledWith({ type: "return_to_focus", targetId: "app:xcode" });
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
@@ -92,8 +92,24 @@ describe("CompanionDriftAlarmCard", () => {
     );
 
     expect(screen.getByRole("group", {
-      name: "Let's get you back in flow. This seems outside your focus flow.",
+      name: "Let's get you back in flow 5 minutes on youtube.com",
     })).toBeTruthy();
     expect(container.querySelector(".pill")?.hasAttribute("inert")).toBe(true);
+  });
+
+  it("shows the drifting place's icon on a drift only, and the app's icon on the way back", () => {
+    const icon = "data:image/png;base64,AAAA";
+    const event = { ...alarm(), sourceIconSrc: icon };
+    const { container, rerender } = render(
+      <CompanionDriftAlarmCard event={event} onAction={vi.fn()} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} />,
+    );
+    expect(container.querySelectorAll(".card__sub .card__icon")).toHaveLength(1);
+    expect(container.querySelector<HTMLElement>(".pill")?.dataset.driftMode).toBe("drift");
+
+    rerender(
+      <CompanionDriftAlarmCard event={{ ...event, mode: "break_return", breakReturn: { breakDurationLabel: "5m", pausedFromLabel: "Xcode", nextFocusLabel: "Xcode" } } as DriftAlarmEvent} onAction={vi.fn()} onDismiss={vi.fn()} onOpenDashboard={vi.fn()} />,
+    );
+    expect(container.querySelector(".card__sub .card__icon")).toBeNull();
+    expect(container.querySelector<HTMLElement>(".pill")?.dataset.driftMode).toBe("break_return");
   });
 });

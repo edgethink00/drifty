@@ -1,5 +1,6 @@
 import type {
   ActivitySegment,
+  ClassificationCorrectionSummary,
   LiveClassificationMemoryContext,
   RecentEpisodePromptContext,
 } from "@drifty/domain";
@@ -9,6 +10,7 @@ import type { AiPrivacyRequestSettings } from "../settings/aiPrivacyRequestSetti
 import {
   correctionMemorySurfacesForSegments,
   scopeSoulToCorrectionSurfaces,
+  withCorrectionHistory,
   type CorrectionMemorySurfaces,
 } from "./correctionMemorySurface";
 import { resolveLivingSoulForClassification } from "./livingSoul";
@@ -16,6 +18,7 @@ import { observePassiveSoulEpisode, soulPromptContextForRequest } from "./passiv
 import { buildRecentEpisodeContext, episodeContextDigestMaterial } from "./recentEpisodeContext";
 
 const MAX_BATCH_MEMORY_CONTEXT_BYTES = 12_000;
+const CORRECTION_HISTORY_DAYS = 90;
 
 /**
  * The classifier memory plus each item's app or site, so a deterministic
@@ -68,7 +71,9 @@ export async function buildClassificationMemoryContext(input: {
         .catch((error) => console.warn("Unable to learn passive Soul context.", error));
     });
   }
-  return { soul, episodeByItemId, correctionSurfaces: correctionMemorySurfacesForSegments(input.items) };
+  const correctionSurfaces = correctionMemorySurfacesForSegments(input.items);
+  const corrections = soul && input.items.length > 0 ? await loadCorrectionHistory() : [];
+  return { soul: withCorrectionHistory(soul, corrections, correctionSurfaces), episodeByItemId, correctionSurfaces };
 }
 
 export function classificationMemoryFingerprintMaterial(
@@ -164,6 +169,15 @@ function utf8ByteLength(value: unknown): number {
 function truncateText(value: string | null | undefined, maxLength: number): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed.slice(0, maxLength) : null;
+}
+
+/** Classification goes on without the history when it cannot be read. */
+async function loadCorrectionHistory(): Promise<readonly ClassificationCorrectionSummary[]> {
+  try {
+    return await trackerClient.getClassificationCorrections(new Date(Date.now() - CORRECTION_HISTORY_DAYS * 86_400_000).toISOString()) ?? [];
+  } catch {
+    return [];
+  }
 }
 
 async function loadEpisodeSegments(items: readonly ActivitySegment[]): Promise<ActivitySegment[]> {

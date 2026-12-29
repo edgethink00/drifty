@@ -41,7 +41,7 @@ describe("Companion community milestones", () => {
     expect(result.event).toMatchObject({
       id: "companion-community-estimate:2026-08-28:daily-top10",
       title: "Top 10% focus today",
-      subtitle: "Estimated from 50 leaderboard participants",
+      subtitle: "Estimated from 50 people",
     });
   });
 

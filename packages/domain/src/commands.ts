@@ -40,6 +40,7 @@ export const trackerInvokeCommands = [
   "tracker_clear_icon_caches",
   "tracker_get_unclassified_segments",
   "tracker_get_reusable_ai_classifications",
+  "tracker_get_classification_corrections",
   "tracker_get_classification_rules",
   "tracker_save_classification_rule",
   "tracker_delete_classification_rule",
@@ -149,6 +150,7 @@ export type TrackerCommandMap = {
     args: { query: { inputFingerprints: string[] } };
     result: Record<string, ActivityClassificationRecord>;
   };
+  tracker_get_classification_corrections: { args: { query: { since: string } }; result: ClassificationCorrectionSummary[] };
   tracker_get_classification_rules: { args: undefined; result: ClassificationRule[] };
   tracker_save_classification_rule: { args: { query: { input: ClassificationRuleInput } }; result: ClassificationRule };
   tracker_delete_classification_rule: { args: { query: { id: string } }; result: { deleted: number } };
@@ -588,6 +590,15 @@ export interface ActivityClassificationRecord {
   classifiedAt?: string | null;
   /** Project review: atomically record accepted correction history and pass count. */
   reviewPassId?: number | null;
+}
+
+/** What the person corrected one app or site to, by hand, and on how many records. */
+export interface ClassificationCorrectionSummary {
+  surface: string;
+  category: ActivityCategory;
+  productivity: ProductivityLabel;
+  count: number;
+  lastCorrectedAt: string;
 }
 
 export interface ClassificationMetrics {
@@ -1093,6 +1104,7 @@ export interface TrackerApi {
   clearIconCaches(): Promise<{ reclaimedBytes: number }>;
   getUnclassifiedSegments(query: UnclassifiedSegmentsQuery): Promise<ActivitySegment[]>;
   getReusableAiClassifications(inputFingerprints: string[]): Promise<Record<string, ActivityClassificationRecord>>;
+  getClassificationCorrections(since: string): Promise<ClassificationCorrectionSummary[]>;
   getClassificationRules(): Promise<ClassificationRule[]>;
   saveClassificationRule(input: ClassificationRuleInput): Promise<ClassificationRule>;
   deleteClassificationRule(id: string): Promise<{ deleted: number }>;

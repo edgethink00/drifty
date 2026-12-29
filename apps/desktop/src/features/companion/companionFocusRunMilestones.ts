@@ -7,6 +7,8 @@ import {
   type ClassificationOptions,
 } from "@drifty/domain";
 import type { CompanionPillMilestoneEvent } from "./CompanionPillMoment";
+import { formatLocalizedCompactDurationFromSeconds } from "../../lib/formatting";
+import type { DisplayLanguage } from "../localization/languagePreference";
 import { translateFor, type Translate } from "../localization/translate";
 
 export type CompanionFocusRecordId = "record7d" | "record14d" | "record30d";
@@ -141,13 +143,15 @@ export function evaluateCompanionFocusRunRecords({
   currentRunSeconds,
   trackedDays,
   announce,
-  translate = translateFor("en"),
+  language = "en",
+  translate = translateFor(language),
 }: {
   readonly progress: CompanionFocusRunRecordProgress;
   readonly day: string;
   readonly currentRunSeconds: number;
   readonly trackedDays: Readonly<Record<CompanionFocusRecordId, number>>;
   readonly announce: boolean;
+  readonly language?: DisplayLanguage;
   readonly translate?: Translate;
 }): { readonly progress: CompanionFocusRunRecordProgress; readonly events: readonly CompanionPillMilestoneEvent[] } {
   if (progress.day !== day) return { progress, events: [] };
@@ -186,6 +190,7 @@ export function evaluateCompanionFocusRunRecords({
       day,
       normalizedRun,
       strongest.previousBestSeconds,
+      language,
       translate,
     )]
     : [];
@@ -207,8 +212,11 @@ function buildFocusRecordEvent(
   day: string,
   currentRunSeconds: number,
   previousBestSeconds: number,
+  language: DisplayLanguage,
   translate: Translate,
 ): CompanionPillMilestoneEvent {
+  const run = formatLocalizedCompactDurationFromSeconds(currentRunSeconds, language);
+  const previousBest = formatLocalizedCompactDurationFromSeconds(previousBestSeconds, language);
   return {
     kind: "milestone",
     id: `companion-focus-record:${day}:${definition.id}:${currentRunSeconds}`,
@@ -216,16 +224,17 @@ function buildFocusRecordEvent(
     tier: 3,
     title: translate("companion.milestone.recordTitle", { days: definition.days }),
     subtitle: previousBestSeconds > 0
-      ? translate("companion.milestone.recordSubtitle", { previousBest: formatMinutes(previousBestSeconds, translate) })
+      // A record is announced the moment it falls, often within the same minute.
+      ? run === previousBest
+        ? translate("companion.milestone.recordStillGoing", { previousBest })
+        : translate("companion.milestone.recordSubtitle", { run, previousBest })
       : translate("companion.milestone.recordFirstSubtitle"),
     destination: "insights",
+    frame: "card",
+    icon: "record",
     statSeconds: currentRunSeconds,
     generatedAt: new Date().toISOString(),
   };
-}
-
-function formatMinutes(seconds: number, translate: Translate): string {
-  return translate("companion.milestone.recordMinutes", { minutes: Math.max(1, Math.floor(seconds / 60)) });
 }
 
 function normalizeSeconds(value: number): number {

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
+import { useAnchoredHoverCard, type HoverCardAnchor } from "../../components/hoverCardAnchor";
 import { shiftIsoDate, type ActivitySegment, type Project } from "@drifty/domain";
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedDateRangeLabel, formatLocalizedDayLabel } from "../../lib/formatting";
 import {
@@ -40,8 +41,7 @@ interface HoverState {
   readonly dayLabel: string;
   readonly totalLabel: string;
   readonly rows: readonly HoverRow[];
-  readonly x: number;
-  readonly y: number;
+  readonly anchor: HoverCardAnchor;
 }
 
 type ScaleTickStyle = CSSProperties & { readonly "--ptc-scale-y": string };
@@ -65,6 +65,7 @@ export function ProjectTrendChart(props: ProjectTrendChartProps): JSX.Element {
   const days = props.days ?? 14;
   const isOverview = props.variant === "overview";
   const [hover, setHover] = useState<HoverState | null>(null);
+  const hoverRef = useAnchoredHoverCard(hover?.anchor ?? null);
   const view = props.intraday
     ? buildProjectIntradayTrendView({
         segments: props.segments,
@@ -111,8 +112,7 @@ export function ProjectTrendChart(props: ProjectTrendChartProps): JSX.Element {
       dayLabel: fullDay,
       totalLabel: rows.length === 0 ? t("projects.chart.noTrackedTime") : formatLocalizedCompactDurationFromSeconds(column.totalSeconds, effectiveLanguage),
       rows,
-      x: event.clientX,
-      y: event.clientY,
+      anchor: { element: event.currentTarget.closest(".ptc-bars__column") ?? event.currentTarget, placement: "below" },
     });
   }
 
@@ -197,7 +197,6 @@ export function ProjectTrendChart(props: ProjectTrendChartProps): JSX.Element {
                       height={bottom - top}
                       key={column.day}
                       onMouseEnter={(event) => showHover(column, event)}
-                      onMouseMove={(event) => showHover(column, event)}
                       onMouseLeave={() => setHover(null)}
                     >
                       <title>
@@ -227,7 +226,7 @@ export function ProjectTrendChart(props: ProjectTrendChartProps): JSX.Element {
       )}
 
       {hover ? (
-        <div className="ptc-tooltip" style={{ left: hover.x + 14, top: hover.y + 14 }} role="presentation">
+        <div ref={hoverRef} className="ptc-tooltip" role="presentation">
           <div className="ptc-tooltip__head">
             <span className="ptc-tooltip__day">{hover.dayLabel}</span>
             <span className="ptc-tooltip__total">{hover.totalLabel}</span>

@@ -29,7 +29,7 @@ describe("share-card community comparisons", () => {
       day: day.day, focusSeconds: focusedDay.focusSeconds, model: daily, announce: true,
     });
     expect(result.event?.title).toBe("Top 10% focus today");
-    expect(result.event?.subtitle).toContain("20 leaderboard participants");
+    expect(result.event?.subtitle).toContain("20 people");
   });
 
   it("omits claims for missing, undersized, stale, future, and wrong-period models", () => {

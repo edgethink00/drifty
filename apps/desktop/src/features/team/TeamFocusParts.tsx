@@ -1,7 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { MouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 
-import { getViewportSafeHoverPosition } from "../../components/hoverCardPosition";
+import { useAnchoredHoverCard, type HoverCardAnchor } from "../../components/hoverCardAnchor";
 
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedCompactHourLabel, formatLocalizedDayLabel, localeForDisplayLanguage, parseLocalIsoDay } from "../../lib/formatting";
 import type { DisplayLanguage } from "../localization/languagePreference";
@@ -180,8 +180,7 @@ type TrendHover = {
   readonly dayLabel: string;
   readonly totalLabel: string;
   readonly rows: readonly { readonly key: string; readonly label: string; readonly color: string; readonly durationLabel: string }[];
-  readonly x: number;
-  readonly y: number;
+  readonly anchor: HoverCardAnchor;
 };
 
 /**
@@ -214,15 +213,7 @@ export function TeamTrendChart({
   readonly columnButtons?: boolean;
 }): JSX.Element {
   const [hover, setHover] = useState<TrendHover | null>(null);
-  const hoverRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const node = hoverRef.current;
-    if (!hover || !node) return;
-    const bounds = node.getBoundingClientRect();
-    const position = getViewportSafeHoverPosition(hover.x, hover.y, bounds.width, bounds.height);
-    node.style.left = position.left + "px";
-    node.style.top = position.top + "px";
-  }, [hover]);
+  const hoverRef = useAnchoredHoverCard(hover?.anchor ?? null);
   const view = useMemo(() => {
     const keyOf = (share: TeamProjectShare) => share.projectId ?? NO_PROJECT_KEY;
     const series = order.map((share) => ({ key: keyOf(share), label: share.name ?? unassignedLabel, color: share.color ?? TEAM_UNASSIGNED_COLOR }));
@@ -256,15 +247,14 @@ export function TeamTrendChart({
       dayLabel: column.hoverLabel ?? formatLocalizedDayLabel(column.day, language),
       totalLabel: duration(column.totalSeconds),
       rows: column.segments.map((segment) => ({ key: segment.key, label: labelByKey.get(segment.key) ?? unassignedLabel, color: segment.color, durationLabel: duration(segment.seconds) })),
-      x: event.clientX,
-      y: event.clientY,
+      anchor: { element: event.currentTarget.closest(".ptc-bars__column") ?? event.currentTarget, placement: "below" },
     });
   };
   return (
     <>
       <ProjectTrendBars view={view} columnButtons={columnButtons} ariaLabel={ariaLabel} onHover={showHover} onLeave={() => setHover(null)} onSelect={onSelectColumn ? (column) => { setHover(null); onSelectColumn(column.day); } : undefined} />
       {hover ? (
-        <div ref={hoverRef} className="ptc-tooltip" style={{ width: "max-content", left: hover.x + 14, top: hover.y + 14 }} role="presentation">
+        <div ref={hoverRef} className="ptc-tooltip" style={{ width: "max-content" }} role="presentation">
           <div className="ptc-tooltip__head">
             <span className="ptc-tooltip__day">{hover.dayLabel}</span>
             <span className="ptc-tooltip__total">{hover.totalLabel}</span>

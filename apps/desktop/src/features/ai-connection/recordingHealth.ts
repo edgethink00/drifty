@@ -27,6 +27,8 @@ export function resolveRecordingHealth(input: {
   readonly pausePending: boolean;
   readonly accessibilityRequired: boolean;
   readonly captureGap: boolean;
+  /** A just-started tracker is still taking its first sample (see useCaptureStartupGrace). */
+  readonly captureStarting?: boolean;
   readonly now: number;
 }): RecordingHealth {
   const { status } = input;
@@ -58,6 +60,10 @@ export function resolveRecordingHealth(input: {
   if (status.running === false) return { kind: "paused", action: "resume" };
   if (status.running !== true) return { kind: "unknown", action: "check" };
   const captureHealth = input.captureRunState?.captureHealth ?? status.captureHealth;
+  // Nothing is confirmed yet, but nothing is wrong either.
+  if (captureHealth === "starting" && input.captureStarting) {
+    return isTrackerStorageLow(status) ? { kind: "storage", action: null } : { kind: "idle", action: null };
+  }
   if (captureHealth && !["recording", "idle", "suppressed"].includes(captureHealth)) {
     return { kind: "unknown", action: "check" };
   }

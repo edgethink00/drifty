@@ -53,7 +53,7 @@ import type { FlowChartRowAside } from "../flow-chart/FlowChartGrid";
 import "./your-day-rows.css";
 import "./your-day-notes.css";
 import type { PhoneTimeDay } from "../phone-time/usePhoneTimeBlocks";
-import { fitDayColumns, shownDayColumns, placeDayColumns, useDayColumnsPreference, type DayColumnId, type DayColumnsPreference } from "./dayColumns";
+import { computerColumnId, fitDayColumns, shownDayColumns, placeDayColumns, withComputerColumns, isComputerColumn, useDayColumnsPreference, type DayColumnId, type DayColumnsPreference } from "./dayColumns";
 import { DEVICE_DAY_COLUMN, YourDayColumnEdges, YourDayColumnHeads, YourDayColumnsMenu, dayColumnVariables, type DayColumnsState } from "./YourDayColumns";
 import type { RecordingHealth, RecordingRecoveryAction } from "../ai-connection/recordingHealth";
 import { DashboardRecordingGuidance, isRecordingStopped, recordingNeedsGuidance } from "./DashboardRecordingGuidance";
@@ -274,17 +274,28 @@ export function DashboardPage({
   const [dayColumnsRoom, setDayColumnsRoom] = useState(Number.POSITIVE_INFINITY);
   const [movingColumn, setMovingColumn] = useState<DayColumnId | null>(null);
   const deviceIds = isDashboardReplayActive ? undefined : phoneTime?.devices;
+  // The other computers with records on this day; the person can give each a column of its own.
+  const computerIds = useMemo(
+    () => (deviceTimelineFilter === "all" && !isDashboardReplayActive ? [...new Set(dashboardSegments.flatMap((segment) => segment.deviceId || []))].sort() : []),
+    [dashboardSegments, deviceTimelineFilter, isDashboardReplayActive],
+  );
+  const thisComputerShown = selectedDay === logicalTodayIsoDate(startOfDayMinutes) || dashboardSegments.some((segment) => !segment.deviceId);
+  const daySplit = Boolean(dayColumnsPreference.split) && computerIds.length > 0;
   const dayColumns = useMemo<DayColumnsState>(() => {
-    const available: DayColumnId[] = ["flow", "activity", ...(deviceIds ?? []).map((device) => DEVICE_DAY_COLUMN[device])];
-    const shown = shownDayColumns(dayColumnsPreference, available);
-    const preference = fitDayColumns(dayColumnsPreference, shown, dayColumnsRoom);
+    const computers = daySplit ? computerIds.map((id) => [computerColumnId(id), deviceLabelById?.get(id) ?? t("dashboard.week.inspector.syncedMac")] as const) : [];
+    const placed = withComputerColumns(dayColumnsPreference, computers.map(([id]) => id));
+    const available: DayColumnId[] = ["flow", ...(daySplit && !thisComputerShown ? [] : ["activity" as const]), ...computers.map(([id]) => id), ...(deviceIds ?? []).map((device) => DEVICE_DAY_COLUMN[device])];
+    const shown = shownDayColumns(placed, available);
+    const preference = fitDayColumns(placed, shown, dayColumnsRoom);
+    const names = daySplit ? new Map<DayColumnId, string>([["activity", t("dashboard.thisMac")], ...computers]) : undefined;
     // Moving or hiding a column in a small window leaves the widths chosen in a larger one.
-    const onChange = (next: DayColumnsPreference) => setDayColumnsPreference(next.weight === preference.weight ? { ...next, weight: dayColumnsPreference.weight } : next);
-    return { chosen: dayColumnsPreference, preference, available, shown, onChange };
-  }, [dayColumnsPreference, dayColumnsRoom, deviceIds, setDayColumnsPreference]);
+    const onChange = (next: DayColumnsPreference) => setDayColumnsPreference(next.weight === preference.weight ? { ...next, weight: placed.weight } : next);
+    return { chosen: dayColumnsPreference, preference, available, shown, onChange, names, splittable: computerIds.length > 0 };
+  }, [computerIds, dayColumnsPreference, dayColumnsRoom, daySplit, deviceIds, deviceLabelById, setDayColumnsPreference, t, thisComputerShown]);
   // The page renders again for a new width only while a column is held at its least.
   const onColumnsRoomChange = useCallback((rem: number) => {
-    setDayColumnsRoom(fitDayColumns(dayColumnsPreference, dayColumns.shown, rem) === dayColumnsPreference ? Number.POSITIVE_INFINITY : rem);
+    const placed = withComputerColumns(dayColumnsPreference, dayColumns.shown.filter(isComputerColumn));
+    setDayColumnsRoom(fitDayColumns(placed, dayColumns.shown, rem) === placed ? Number.POSITIVE_INFINITY : rem);
   }, [dayColumnsPreference, dayColumns.shown]);
   const flowColumnShown = dayColumns.shown.includes("flow");
   const phoneBlocks = initialDataLoading || isDashboardReplayActive ? undefined : phoneTime?.blocks;
@@ -380,6 +391,9 @@ export function DashboardPage({
         highlightedGroup={yourDayHoveredGroup}
         deviceBlocks={phoneBlocks}
         columns={dayColumns.shown}
+        split={daySplit}
+        movingColumn={movingColumn}
+        deviceLabelById={deviceLabelById}
         legendHover={legendHover}
         historySegmentId={historySegmentId}
         onOpenMinute={openYourDayMinute}
