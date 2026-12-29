@@ -37,9 +37,11 @@ export type LaneItem = {
   readonly pending?: boolean;
   /** Other activities folded into or continuing this block that its name does not cover ("+2"). */
   readonly more?: number;
-  /** The other computers whose records it holds, while every computer shares the column. */
-  readonly computers?: string;
+  /** Whose records it holds, on a day with a synced computer's, while every computer shares the column. */
+  readonly computers?: LaneComputers;
 };
+
+export type LaneComputers = { readonly names: readonly string[]; /** Any of them is another computer. */ readonly synced: boolean };
 
 export type LaneRange = { readonly start: number; readonly end: number };
 
@@ -90,8 +92,20 @@ const nameStyle = (height: number): NameStyle => ({ "--lane-name-lines": nameLin
 
 /** A card with room for its name, its computer's and a little air gives the computer a line of its own. */
 const LANE_SOURCE_LINE_PX = 44;
-const sourceMark = (item: LaneItem) => (item.computers
-  ? <span className="your-day-source" title={item.computers}><DeviceSourceIcon label={item.computers} /></span> : null);
+/** The computers to name on a card of these activities: only when one of them is another computer. */
+export function laneComputersLabel(items: readonly LaneItem[]): string | undefined {
+  if (!items.some((item) => item.computers?.synced)) return undefined;
+  return [...new Set(items.flatMap((item) => item.computers?.names ?? []))].join(" · ");
+}
+const sourceMark = (label: string | undefined) => (label
+  ? <span className="your-day-source" title={label}><DeviceSourceIcon label={label} /></span> : null);
+/** The computers on a line of their own, under the name. */
+const sourceNames = (label: string) => (
+  <span className="your-day-source" title={label}>
+    <DeviceSourceIcon label={label} />
+    <span className="your-day-source__name" aria-hidden="true">{label}</span>
+  </span>
+);
 
 const rangeOf = (item: LaneItem): LaneRange => ({ start: item.top, end: item.bottom });
 const drawnMinutes = (item: LaneItem) => item.drawnBottom - item.drawnTop;
@@ -224,7 +238,8 @@ export function LaneNotes({ items, interact, matchesLegend, duration, height, hi
     {places.map(({ item, top, height: cardHeight, contentOffset, borrowing }) => {
       const textHeight = cardHeight - contentOffset;
       const chip = item.pending ? naming : undefined;
-      const sourceLine = Boolean(item.computers) && textHeight >= LANE_SOURCE_LINE_PX;
+      const computers = laneComputersLabel([item]);
+      const sourceLine = computers !== undefined && textHeight >= LANE_SOURCE_LINE_PX;
       return <button key={item.event.id} type="button"
         className={"your-day-entry your-day-anchored-card" + shortCardClass(textHeight) + twoLineClass(textHeight)
           + (borrowing ? " your-day-anchored-card--borrowing" : "")
@@ -249,19 +264,16 @@ export function LaneNotes({ items, interact, matchesLegend, duration, height, hi
           </span>
           {item.more ? <span className="your-day-more">+{item.more}</span> : null}
           {chip ? <span className="your-day-naming-chip">{chip.chip}</span> : null}
-          {sourceLine ? null : sourceMark(item)}
+          {sourceLine ? null : sourceMark(computers)}
           <span className="your-day-length">{duration(drawnMinutes(item))}</span>
         </span>
-        {sourceLine ? (
-          <span className="your-day-source" title={item.computers}>
-            <DeviceSourceIcon label={item.computers!} />
-            <span className="your-day-source__name" aria-hidden="true">{item.computers}</span>
-          </span>
-        ) : null}
+        {sourceLine ? sourceNames(computers) : null}
       </button>;
     })}
-    {runs.map((run) => (
-      <button key={"run:" + run.items[0]!.event.id} type="button"
+    {runs.map((run) => {
+      const computers = laneComputersLabel(run.items);
+      const sourceLine = computers !== undefined && run.height >= LANE_SOURCE_LINE_PX;
+      return <button key={"run:" + run.items[0]!.event.id} type="button"
         className={"your-day-entry your-day-anchored-card your-day-run-card" + shortCardClass(run.height) + twoLineClass(run.height)}
         style={{ "--event-tone": run.lead.tone, top: run.top, height: run.height } as CardStyle}
         aria-label={run.items.map((item) => item.hoverTitle).join("\n")}
@@ -274,13 +286,15 @@ export function LaneNotes({ items, interact, matchesLegend, duration, height, hi
         <span className="your-day-notes__line">
           {icon(run.lead, "your-day-icon")}
           <span className={nameClass(run.lead)}
-            style={nameStyle(run.height)}>
+            style={nameStyle(sourceLine ? run.height - 17 : run.height)}>
             {run.lead.title}
           </span>
           <span className="your-day-more">+{run.more}</span>
+          {sourceLine ? null : sourceMark(computers)}
           <span className="your-day-length">{duration(run.minutes)}</span>
         </span>
-      </button>
-    ))}
+        {sourceLine ? sourceNames(computers) : null}
+      </button>;
+    })}
   </>;
 }

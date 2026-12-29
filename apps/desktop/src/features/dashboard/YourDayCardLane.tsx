@@ -17,7 +17,7 @@ import { weekNextBlockTopMinutes } from "./weekCardBlocks";
 import { buildYourDayLaneEvents } from "./yourDayLaneEvents";
 import type { WeekCalendarEvent } from "./weekCalendar";
 import { WeekCalendarIdentityIcon } from "./WeekDashboard";
-import { LaneNotes, type LaneNotesProps, type LaneInteract, type LaneItem, type LaneRange } from "./yourDayLaneNotes";
+import { LaneNotes, type LaneNotesProps, type LaneComputers, type LaneInteract, type LaneItem, type LaneRange } from "./yourDayLaneNotes";
 import { computerColumnId, isComputerColumn, type DayColumnId } from "./dayColumns";
 import { DAY_COLUMN_DEVICE, columnStyle } from "./YourDayColumns";
 import { YourDayPhoneColumn } from "./YourDayPhoneColumn";
@@ -103,13 +103,13 @@ const SCREEN_LOCKED: Record<DisplayLanguage, string> = {
 /** A computer with less of a card than this is not named on it. */
 const SOURCE_MIN_SHARE = 0.1;
 
-/** Whose records a card holds, when any of them came from another computer. */
+/** Whose records a card holds, on a day with another computer's. */
 function useComputerSources(segments: readonly ActivitySegment[], labels: ReadonlyMap<string, string> | undefined) {
   const { t } = useLocalization();
   return useMemo(() => {
     const byId = new Map(segments.map((segment) => [segment.id, segment]));
     if (!labels || !segments.some((segment) => segment.deviceId)) return undefined;
-    return (event: WeekCalendarEvent, dayStartMs: number): string | undefined => {
+    return (event: WeekCalendarEvent, dayStartMs: number): LaneComputers => {
       const start = dayStartMs + event.topMinutes * 60_000;
       const seconds = new Map<string, number>();
       for (const id of event.segmentIds) {
@@ -118,8 +118,10 @@ function useComputerSources(segments: readonly ActivitySegment[], labels: Readon
       }
       const total = [...seconds.values()].reduce((sum, value) => sum + value, 0);
       const held = [...seconds].filter(([, value]) => value >= total * SOURCE_MIN_SHARE).sort((a, b) => b[1] - a[1]).map(([id]) => id);
-      if (!held.some(Boolean)) return undefined;
-      return held.map((id) => (id ? labels.get(id) ?? t("dashboard.week.inspector.syncedMac") : t("dashboard.thisMac"))).join(" · ");
+      return {
+        names: held.map((id) => (id ? labels.get(id) ?? t("dashboard.week.inspector.syncedMac") : t("dashboard.thisMac"))),
+        synced: held.some(Boolean),
+      };
     };
   }, [labels, segments, t]);
 }
