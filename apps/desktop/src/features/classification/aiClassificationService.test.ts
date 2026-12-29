@@ -2883,6 +2883,58 @@ describe("runAiClassification cloud contract", () => {
     }
   });
 
+  it("keeps a correction sentence out of a split managed request about another app", async () => {
+    const segments = [
+      createUnknownSegment(1, { appName: "MysteryApp" }),
+      createUnknownSegment(2, { appName: "MysteryApp" }),
+      createUnknownSegment(3, { appName: "OtherApp" }),
+      createUnknownSegment(4, { appName: "OtherApp" }),
+    ];
+    const sentence = "Using MysteryApp can support work when surrounding intent supports it.";
+
+    try {
+      const { runAiClassification, nativeInvoke } = await importServiceWithSegments(segments, { session: null });
+      writeAiPrivacyRequestSettings({ windowTitle: true, workProfile: true });
+      const { updateLivingSoulLearnedState } = await import("./livingSoul");
+      await updateLivingSoulLearnedState({
+        ownerId: "local",
+        feedbackAt: "2026-05-21T09:00:00.000Z",
+        learned: {
+          workSupport: [{ summary: sentence, confidence: "low", evidenceCount: 1, lastObservedAt: "2026-05-21T09:00:00.000Z" }],
+          drift: [],
+          ambiguities: [],
+        },
+      });
+      const prompts: string[] = [];
+      nativeInvoke.mockReset();
+      nativeInvoke.mockImplementation(async (command: string, args?: { request?: { messages?: Array<{ content?: unknown }> } }) => {
+        if (command === "managed_ai_status") {
+          return { state: "running", selectedModelId: "drifty-qwen3-5-2b-economy", baseUrl: "http://127.0.0.1:39217/v1", model: "drifty-qwen3.5-2b-local", message: "", artifactDir: null, progress: null };
+        }
+        const prompt = String(args?.request?.messages?.[0]?.content ?? "");
+        prompts.push(prompt);
+        const results = segments.filter((segment) => prompt.includes(`"id":"${segment.id}"`))
+          .map(({ id }) => ({ id, category: "workspace", productivity: "focus", confidence: 0.82, reason: "Local work context" }));
+        // The whole batch is cut off once, so it is asked again in two halves.
+        const content = results.length === segments.length ? '{"results":[' : JSON.stringify({ results });
+        return { status: 200, body: JSON.stringify({ choices: [{ finish_reason: "stop", message: { content } }] }), latencyMs: 100 };
+      });
+
+      const result = await runAiClassification({ day: "2026-05-22" }, 20, {
+        localProvider: { provider: "managed_local", baseUrl: "http://127.0.0.1:39217/v1", model: "drifty-qwen3.5-2b-local", modelId: "drifty-qwen3-5-2b-economy" },
+      });
+
+      expect(result.status).toBe("saved");
+      const about = (app: string) => prompts.filter((prompt) => segments.every((segment) => (segment.appName === app) === prompt.includes(`"id":"${segment.id}"`)));
+      expect(about("MysteryApp")).toHaveLength(1);
+      expect(about("MysteryApp")[0]).toContain(sentence);
+      expect(about("OtherApp")).toHaveLength(1);
+      expect(about("OtherApp")[0]).not.toContain(sentence);
+    } finally {
+      cleanupServiceMocks();
+    }
+  });
+
   it("stops after one split when a smaller managed batch still returns malformed JSON", async () => {
     const segments = Array.from({ length: 4 }, (_, index) => createUnknownSegment(index + 1));
 
