@@ -1617,13 +1617,20 @@ mod tests {
     }
 }
 
-/// The login-shell CLI lookup Chat uses, for other features that call a CLI.
-#[cfg_attr(not(unix), allow(dead_code))]
+/// The CLI lookup Chat uses, for other features that call a CLI.
 pub(super) fn resolve_cli(name: &str) -> Option<ResolvedExecutable> {
     resolve_executable(name)
 }
 
-#[cfg_attr(not(unix), allow(dead_code))]
 pub(super) fn command_for_cli(executable: &ResolvedExecutable) -> Command {
-    command_for(executable)
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut command = command_for(executable);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // Drifty has no console, so Windows would open a window for the CLI.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
 }
