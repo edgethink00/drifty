@@ -101,7 +101,7 @@ function prepare(raw, kind, match) {
 
 /** Right half of the front view, chin to ear, as [outline index on the right, on the left, x, y]. */
 const FRONT_VIEW = {
-  idle: { feet: 37, half: [[33, 41, 2.6, -11], [30, 44, 4.6, -2.2], [27, 47, 9.5, 0], [24, 51, 14.6, -2.4], [20, 57, 16, -9], [null, 67, 16, -1.6], [null, 76, 16.2, -9], [null, 84, 16.2, -1.8], [14, 96, 16, -20]], gap: -13.5 },
+  idle: { feet: 37, half: [[33, 41, 2.6, -11], [30, 44, 4.6, -2.2], [27, 47, 9.5, 0], [24, 51, 14.6, -2.4], [20, null, 16, -9], [null, 57, 14.6, -2.6], [null, 67, 13.6, -2.4], [null, 76, 13.6, -2.6], [null, 84, 14.4, -4], [14, 96, 15.6, -20]], gap: -13.5 },
   sit: { feet: 37, half: [[33, 41, 1.8, -2], [30, 44, 5, -.2], [26, 49, 10, -.1], [21, 90, 17.5, -.4], [18, 104, 21, -5], [14, 126, 19.4, -15]], gap: -3.4 },
 };
 /** The head seen from the front is the drawn head's own right half, mirrored: [right index, left index]. */
@@ -112,7 +112,7 @@ const HEAD_TOP = 204;
 function facing(side, { feet, half, gap }, head = side) {
   const n = side.p.length / 2, centre = head.p[HEAD_TOP * 2] - 1, drop = side.p[HEAD_TOP * 2 + 1] - head.p[HEAD_TOP * 2 + 1], valley = side.p[HEAD_TOP * 2 + 1], keys = [[feet, 0, gap], [HEAD_TOP, 0, valley]];
   for (const [right, left] of FRONT_HEAD) { const x = head.p[right * 2] - centre, y = head.p[right * 2 + 1] + drop; keys.push([right, x, y], [left, -x, y]); }
-  for (const [right, left, x, y] of half) { if (right !== null) keys.push([right, x, y]); keys.push([left, -x, y]); }
+  for (const [right, left, x, y] of half) { if (right !== null) keys.push([right, x, y]); if (left !== null) keys.push([left, -x, y]); }
   keys.sort((a, b) => a[0] - b[0]);
   const at = (k) => keys[(k + keys.length) % keys.length], p = new Float32Array(n * 2);
   for (let k = 0; k < keys.length; k++) {
@@ -158,7 +158,7 @@ export class Rig {
     // Fast parts lead, heavy parts follow: eyes, ears, head, then body and tail.
     this.s = {
       eyeX: new Spring(6, .9), eyeY: new Spring(6, .9),
-      yaw: new Spring(2.3, .82), pitch: new Spring(2.3, .8), tilt: new Spring(1.9, .62),
+      yaw: new Spring(2.3, .82), pitch: new Spring(2.3, .8), tilt: new Spring(1.9, .8),
       headX: new Spring(2.6, .75), headY: new Spring(2.6, .75),
       earBack: new Spring(4.6, .5), earFront: new Spring(5.2, .5),
       tail: new Spring(1.5, .45), curl: new Spring(1.1, .4),
@@ -176,7 +176,7 @@ export class Rig {
     this.facing = 1;
     this.heading = 1;
     this.turn = 1;
-    this.turnTime = .32;
+    this.turnTime = .36;
     this.next = null;
     this.between = 0;
     this.base = 0;
@@ -243,7 +243,7 @@ export class Rig {
 
   headPoint(x, y) {
     const { s } = this, { f } = this.seen, px = f[6] + 5, py = f[7] - 2;
-    const h = this.headK, a = (s.tilt.x + s.pitch.x * 9 * this.side) * h * RAD, c = Math.cos(a), n = Math.sin(a);
+    const h = this.headK, a = (s.tilt.x + s.pitch.x * (s.pitch.x > 0 ? 6 : 9) * this.side) * h * RAD, c = Math.cos(a), n = Math.sin(a);
     const purr = this.purr * Math.sin(this.t * 150) * .22;
     return [px + (x - px) * c - (y - py) * n + s.headX.x * h + purr, py + (x - px) * n + (y - py) * c + s.headY.x * h];
   }
@@ -253,10 +253,30 @@ export class Rig {
     this.seen = this;
     if (this.side === 1) return this.seen;
     const to = this.shapes.front[this.pose.kind === "sit" ? "sit" : "idle"], t = 1 - this.side, v = this.mid;
-    for (let i = 0; i < this.n; i++) { v.p[i * 2] = mix(this.p[i * 2], to.p[i * 2], t); v.p[i * 2 + 1] = mix(this.p[i * 2 + 1], to.p[i * 2 + 1] + this.base, t); }
+    // The slit between the hind legs closes before the narrowing body can pinch it into a comb,
+    // and the tail slips behind the hip a little ahead of it.
+    const slit = smooth(0, .55, t), tail = smooth(0, .85, t), gap = smooth(.45, .85, t);
+    for (let i = 0; i < this.n; i++) {
+      const hind = smooth(66, 73, i) * (1 - smooth(80, 87, i)), tuck = smooth(98, 112, i) * (1 - smooth(132, 148, i)), belly = smooth(49, 54, i) * (1 - smooth(60, 66, i));
+      v.p[i * 2] = mix(this.p[i * 2], to.p[i * 2], mix(t, tail, tuck));
+      v.p[i * 2 + 1] = mix(this.p[i * 2 + 1], to.p[i * 2 + 1] + this.base, mix(mix(t, slit, hind), gap, belly));
+    }
+    this.round(v.p, 58, 150, smooth(0, .35, t));
     for (let i = 0; i < v.f.length; i++) v.f[i] = mix(this.f[i], to.f[i] + (i % 2 ? this.base : 0), t);
     for (const key in v.w) for (let i = 0; i < this.n; i++) v.w[key][i] = mix(this.w[key][i], to.w[key][i], t);
     return this.seen = v;
+  }
+
+  /** Soften a stretch of outline, so a hip or tail folding behind the body keeps a drawn, rounded edge. */
+  round(p, from, to, amount) {
+    const src = this.soft ??= new Float32Array(p.length);
+    for (let pass = 0; pass < 10; pass++) {
+      src.set(p);
+      for (let i = from; i <= to; i++) {
+        const k = amount * smooth(from, from + 8, i) * (1 - smooth(to - 10, to, i));
+        for (let c = i * 2; c < i * 2 + 2; c++) p[c] = mix(src[c], (src[c - 2] + src[c] * 2 + src[c + 2]) / 4, k);
+      }
+    }
   }
 
   get headCentre() { const { f } = this.seen; return f[2] - (f[4] - f[0]) / FACE_SPAN * Math.sin(FACE_YAW * RAD); }
@@ -308,7 +328,7 @@ export class Rig {
     const place = (deg, y, eye) => {
       const a = (yaw + deg) * RAD, lift = s.pitch.x * 3;
       // Keep both eyes inside the cheeks: a dot cut by the outline reads as a scratch, not an eye.
-      const x = clamp(cx + R * Math.sin(a) + (eye ? s.eyeX.x : s.eyeX.x * .35), fx - 34, fx + .4);
+      const x = clamp(cx + R * Math.sin(a) + (eye ? s.eyeX.x : s.eyeX.x * .35), fx - 34, fx + .4 - 1.3 * this.lid.shut);
       const c = this.onNeck(x, y + lift + (eye ? s.eyeY.x : s.eyeY.x * .35));
       return { x: c[0], y: c[1], k: Math.max(.86, Math.max(.05, Math.cos(a)) ** .26) };
     };

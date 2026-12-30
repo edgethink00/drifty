@@ -86,7 +86,7 @@ export class Cat {
     }
   }
 
-  heart() { const m = this.rig.marks()[1], [x, y] = this.spot(m.x + 9, m.y - 24); this.effects.push({ x, y, t: 0 }); }
+  heart() { const m = this.rig.marks()[1], [x, y] = this.spot(m.x + 13, m.y - 34); this.effects.push({ x, y, t: 0 }); }
 
   hold(p, s) {
     const { rig } = this, sp = rig.s, before = this.spot(0, rig.base - 40);
@@ -151,7 +151,7 @@ export class Cat {
     if (this.mode === "startle") {
       sp.wide.to = 1; sp.earBack.to = sp.earFront.to = -.7; sp.arch.to = .9;
       this.lift = Math.max(0, Math.sin(clamp(this.at / .24) * Math.PI) * 9);
-      if (this.at > .85) { this.go("rest"); sp.wide.to = 0; sp.arch.to = 0; this.tapReady = t + 4; }
+      if (this.at > .85) { this.go("rest"); sp.wide.to = 0; sp.arch.to = 0; this.tapReady = t + 4; this.slowBlinkAt = t + 6; }
     } else this.lift = 0;
 
     if (calm && this.mode === "rest" && t > this.huntReady && dist > TUNE.teaseMin && dist < TUNE.teaseMax && Math.abs(dy) < 190
@@ -170,7 +170,7 @@ export class Cat {
     if (calm && this.mode === "rest" && t > this.tapReady && dx > 2 && dx < 40 && dy > -26 && dy < 30 && this.interest > .8 && t - this.seenAt > .7 && speed < 420) {
       this.go("swat"); this.tapReady = t + TUNE.tapCooldown + rand(0, 2); return;
     }
-    this.aim(dx, dy, dist, dt, petting, l);
+    this.aim(dx, dy, dist, dt, petting && inside, l);
     rig.setPose(rig.shapes[this.resting], .085);
   }
 
@@ -180,9 +180,14 @@ export class Cat {
     if (t > this.nextTwitch) { sp[Math.random() < .5 ? "earBack" : "earFront"].v -= rand(9, 15); this.nextTwitch = t + rand(4, 10); }
     this.tailKick = Math.max(0, this.tailKick - dt * .7);
     const busy = this.mode === "stalk" ? 1 : this.interest * .35;
-    sp.tail.to = Math.sin(t * mix(1.1, 5.2, Math.max(busy * .7, this.tailKick))) * mix(4, 17, Math.max(busy, this.tailKick)) + (this.pet > .3 && this.zone === "back" ? 14 : 0);
+    this.raised = mix(this.raised ?? 0, this.zone === "back" ? smooth(.1, .6, this.pet) : 0, Math.min(1, dt * 6));
+    this.stir = mix(this.stir ?? 0, Math.max(busy, this.tailKick), Math.min(1, dt * 9));
+    // Phase is accumulated: scaling the clock itself would make the tail skip whenever its pace changes.
+    this.wag = (this.wag ?? 0) + dt * mix(1.1, 5.2, this.stir);
+    sp.tail.to = Math.sin(this.wag) * mix(4, 17, this.stir) + 14 * this.raised;
     sp.curl.to = Math.sin(t * 1.1 - 1.1) * 7 + (this.annoyed > .4 ? Math.sin(t * 8) * 22 * this.annoyed : 0);
-    const eyesHappy = t < (this.happyUntil ?? 0) || (this.pet > .42 && this.annoyed < .55);
+    const eyesHappy = t < (this.happyUntil ?? 0) || (this.pet > (this.glad ? .22 : .4) && this.annoyed < .55);
+    this.glad = eyesHappy;
     rig.eyes = this.annoyed > .7 ? "cross" : eyesHappy ? (this.petTime > 5.5 && this.pet > .6 ? "sleepy" : "happy") : t < this.slowBlinkUntil ? "sleepy" : "open";
   }
 
@@ -329,7 +334,7 @@ export class Cat {
     this.gait += dt * 17 / .56 * go;
     this.x = clamp(this.x + this.away * 230 * s * go * dt, stage.left + 56 * s, stage.right - 56 * s);
     if (go > .12) this.cycle("run", this.gait, .07); else rig.setPose(rig.shapes.idle, .09);
-    if (this.at > 1.3) { this.annoyed = 0; this.go("rest"); this.boredUntil = this.t + 5; this.interest = 0; this.clicks = []; this.huntReady = this.t + 5; }
+    if (this.at > 1.3) { this.annoyed = 0; this.go("rest"); this.boredUntil = this.t + 5; this.slowBlinkAt = this.t + 9; this.interest = 0; this.clicks = []; this.huntReady = this.t + 5; }
   }
 
   stepHeld(dt, p, s) {
