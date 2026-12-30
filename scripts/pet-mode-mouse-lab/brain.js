@@ -1,12 +1,12 @@
 // Behaviour: reads the pointer and decides what the cat does. All distances are cat points
 // (the cat is about 107 wide), so the same numbers hold at every pet size.
-import { FRONT, clamp, mix, smooth } from "./rig.js";
+import { FRONT, HANG, clamp, mix, smooth } from "./rig.js";
 
 export const TUNE = {
   noticeRadius: 230, loseRadius: 300, stillAfter: 2.6, boredAfter: 16, boredFor: 7,
   startleSpeed: 1600, startleRadius: 120,
   teaseLeg: 14, teaseReversals: 3, teaseWindow: .95, teaseMin: 52, teaseMax: 260, huntCooldown: 4.5, leap: 250, leapHeight: 78,
-  tapCooldown: 3.2, strokeMin: 14, strokeMax: 1050, petFull: 190, tooMuch: 15,
+  tapCooldown: 3.2, strokeMin: 14, strokeMax: 1050, petFull: 150, tooMuch: 15,
   dragStart: 7, gravity: 3400, throwMax: 2300, bounce: .42,
 };
 const PAW = [...Array(15).keys()].map((f) => [f, f < 7 ? 2 / 3 : 1]).concat([...Array(14).keys()].map((i) => [13 - i, .75]));
@@ -16,7 +16,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 
 export class Pointer {
   constructor() { this.x = this.y = 0; this.on = false; this.down = false; this.log = []; this.vx = this.vy = this.speed = 0; this.movedAt = -9; }
-  move(x, y, t) { if (this.on && Math.hypot(x - this.x, y - this.y) > .4) this.movedAt = t; if (!this.on) this.log = []; this.on = true; this.x = x; this.y = y; this.log.push({ x, y, t }); }
+  move(x, y, t) { if (this.on && Math.hypot(x - this.restX, y - this.restY) > 1.5) { this.movedAt = t; this.restX = x; this.restY = y; } if (!this.on) { this.log = []; this.movedAt = t; this.restX = x; this.restY = y; } this.on = true; this.x = x; this.y = y; this.log.push({ x, y, t }); }
   /** Velocity over the last 80 ms, so holding still before letting go never throws. */
   step(t) {
     while (this.log.length && t - this.log[0].t > 1.3) this.log.shift();
@@ -53,6 +53,8 @@ export class Cat {
     this.resting = focus ? "sit" : "idle"; rig.setPose(rig.shapes[this.resting], .001);
   }
 
+  /** Where a local point is drawn right now. */
+  spot(x, y) { return this.rig.world(x, y, this.x, this.drawY, this.scale); }
   go(mode) { this.mode = mode; this.at = 0; }
   local(p, s) { return { x: (p.x - this.x) / s * this.rig.facing, y: (p.y - this.y) / s }; }
 
@@ -82,30 +84,37 @@ export class Cat {
     }
   }
 
-  heart() { const m = this.rig.marks()[1]; this.effects.push({ x: m.x + 9, y: m.y - 24, t: 0 }); }
+  heart() { const m = this.rig.marks()[1], [x, y] = this.spot(m.x + 9, m.y - 24); this.effects.push({ x, y, t: 0 }); }
 
   hold(p, s) {
-    const { rig } = this;
-    this.go("held"); this.press = null; this.pet = 0; this.effects = [];
-    this.theta = 0; this.omega = 0; this.holdV = { x: 0, y: 0 };
-    rig.setPose(rig.shapes.held, .035); rig.eyes = "open";
-    for (const k of ["arch", "crouch", "tilt", "pitch", "yaw", "press", "tail", "curl"]) rig.s[k].to = 0;
-    rig.s.wide.to = 1; rig.s.squash.v -= 2.4;
-    this.x = p.x; this.y = p.y;
+    const { rig } = this, sp = rig.s, before = this.spot(0, rig.base - 40);
+    this.go("held"); this.press = null; this.pet = 0;
+    this.theta = sp.spin.x / 57.3; this.omega = 0; this.holdV = { x: p.vx, y: p.vy };
+    for (const k of ["arch", "crouch", "tilt", "pitch", "yaw", "press", "tail", "curl", "headX", "headY"]) sp[k].to = 0;
+    // Grabbed anywhere, the cat swings up under the hand instead of jumping there.
+    rig.anchor(true); this.lift = 0; this.x = p.x; this.y = p.y;
+    sp.offX.x = sp.offY.x = 0;
+    const after = this.spot(0, rig.base - 40);
+    sp.offX.x = before[0] - after[0]; sp.offY.x = before[1] - after[1]; sp.offX.v = sp.offY.v = 0;
+    rig.setPose(rig.shapes.held, .07); rig.eyes = "open"; sp.wide.to = 1; sp.squash.v -= 1.2;
   }
 
   release(p, s) {
-    const k = Math.min(1, TUNE.throwMax / Math.max(1, p.speed / s)), foot = 60 * s;
+    // Let go below the floor (the hand can go there, the cat cannot): start from the floor instead.
+    const { rig } = this, sp = rig.s, k = Math.min(1, TUNE.throwMax / Math.max(1, p.speed / s)), before = this.spot(0, 20);
     this.go("air"); this.vx = p.vx * k; this.vy = p.vy * k;
-    this.x = p.x - Math.sin(this.theta) * foot * .5; this.y = p.y + Math.cos(this.theta) * foot;
-    const { rig } = this;
-    rig.s.spin.x = this.theta * 57.3 * 1; rig.s.spin.v = this.omega * 57.3; rig.s.spin.to = 0; rig.s.legs.to = 0;
+    rig.anchor(false);
+    const after = this.spot(0, 20 - HANG);
+    this.x += before[0] - after[0]; this.y += before[1] - after[1];
+    const under = this.floor === undefined ? 0 : this.y - this.floor;
+    if (under > 0) { this.y -= under; sp.offY.x += under; }
+    sp.spin.v = this.omega * 57.3; sp.spin.to = 0; sp.legs.to = 0;
     if (Math.abs(this.vx) > 220 * s) rig.face(Math.sign(this.vx));
-    rig.setPose(rig.shapes.run[10], .06);
+    rig.setPose(rig.shapes.run[10], .08);
   }
 
   step(dt, p, stage) {
-    this.t += dt; this.at += dt;
+    this.t += dt; this.at += dt; this.floor = stage.floor;
     const { rig, t } = this, s = stage.scale, sp = rig.s;
     const l = this.local(p, s), speed = p.speed / s;
     // The outline moves under a still pointer, so a touch lingers briefly instead of flickering.
@@ -140,12 +149,12 @@ export class Cat {
     if (this.mode === "startle") {
       sp.wide.to = 1; sp.earBack.to = sp.earFront.to = -.7; sp.arch.to = .9;
       this.lift = Math.max(0, Math.sin(clamp(this.at / .24) * Math.PI) * 9);
-      if (this.at > .85) { this.go("rest"); sp.wide.to = 0; sp.arch.to = 0; }
+      if (this.at > .85) { this.go("rest"); sp.wide.to = 0; sp.arch.to = 0; this.tapReady = t + 4; }
     } else this.lift = 0;
 
     if (calm && this.mode === "rest" && t > this.huntReady && dist > TUNE.teaseMin && dist < TUNE.teaseMax && Math.abs(dy) < 190
       && p.reversals(t, TUNE.teaseWindow, TUNE.teaseLeg * s) >= TUNE.teaseReversals) {
-      this.go("stalk"); this.boredUntil = 0; this.bored = 0; if (dx < -20) rig.face(-rig.facing);
+      this.go("stalk"); this.boredUntil = 0; this.bored = 0; if (dx < -20 && rig.turn === 1) rig.face(-rig.facing);
     }
     if (this.mode === "stalk") {
       this.interest = 1; sp.crouch.to = 1; sp.wide.to = 1; sp.earBack.to = sp.earFront.to = .5;
@@ -153,14 +162,14 @@ export class Cat {
       rig.wiggle = Math.sin(this.at * 34) * 2.7 * shake;
       if (dist > TUNE.loseRadius * 1.15 || !p.on || inside) { this.go("rest"); this.huntReady = t + 1.5; sp.crouch.to = 0; sp.wide.to = 0; }
       else if (dx < -30 && this.at > .2 && rig.turn === 1) rig.face(-rig.facing);
-      else if (this.at > 1.16) return this.pounce(p, s, stage);
+      else if (this.at > 1.16 && rig.turn === 1) return this.pounce(p, s, stage);
     } else sp.crouch.to = 0;
 
     if (calm && this.mode === "rest" && t > this.tapReady && dx > 2 && dx < 40 && dy > -26 && dy < 30 && this.interest > .8 && t - this.seenAt > .7 && speed < 420) {
       this.go("swat"); this.tapReady = t + TUNE.tapCooldown + rand(0, 2); return;
     }
     this.aim(dx, dy, dist, dt, petting, l);
-    rig.setPose(rig.shapes[this.resting], .06);
+    rig.setPose(rig.shapes[this.resting], .085);
   }
 
   idleLife(dt) {
@@ -185,7 +194,10 @@ export class Cat {
   /** Petting needs no button: rubbing over the body is enough, as with a hand. */
   stepPetting(dt, p, l, inside, speed) {
     const { rig, t } = this, sp = rig.s;
-    if (inside) this.zone = this.zoneAt(l);
+    // A hand resting on the border between two zones must not flip the reaction back and forth.
+    const zone = inside ? this.zoneAt(l) : this.zone;
+    this.zoneFor = zone === this.zone ? 0 : (this.zoneFor ?? 0) + dt;
+    if (zone !== this.zone && (this.zoneFor > .14 || this.pet < .08)) { this.zone = zone; this.zoneFor = 0; }
     const stroking = inside && !p.down && speed > TUNE.strokeMin;
     const rough = stroking && speed > TUNE.strokeMax;
     if (stroking) {
@@ -224,7 +236,7 @@ export class Cat {
     const t0 = this.t - (this.touchedAt ?? -9);
     const { rig } = this, sp = rig.s, since = this.seenAt < 0 ? 0 : this.t - this.seenAt;
     // Cat face total turn: +44 is past three-quarter, 0 looks out of the screen, negative looks back over the shoulder.
-    const total = 44 * Math.tanh(dx / 42) - (dx < -40 ? 8 : 0);
+    const total = 44 * Math.tanh(dx / 42) - 8 * smooth(-25, -60, dx);
     const yaw = clamp(FRONT + total, -65, 5), pitch = clamp(dy / (55 + Math.abs(dx) * .45), -1, 1);
     const on = this.interest, head = on * smooth(.06, .2, since);
     if (petting && this.zone === "head") {
@@ -245,43 +257,55 @@ export class Cat {
     sp.eyeX.to = petting ? 0 : (clamp((yaw - sp.yaw.x) / 22, -1, 1) * 2.1 + clamp(dx / 60, -1, 1) * .4) * on;
     sp.eyeY.to = petting ? 0 : (clamp((pitch - sp.pitch.x) * 1.4, -1, 1) * 1.8 + pitch * .5) * on;
     this.behind = dx < -62 && on > .7 && t0 > .5 && !petting && !this.focus && this.mode === "rest" ? this.behind + dt : 0;
-    if (this.behind > .8) { rig.face(-rig.facing); sp.yaw.snap(clamp(-yaw * .5 - 30, -60, 0)); this.behind = 0; }
+    if (this.behind > .8) { rig.face(-rig.facing); this.behind = 0; }
   }
 
   pounce(p, s, stage) {
     const { rig } = this, paw = 48;
     const reach = clamp((p.x - this.x) / s - paw * rig.facing, -TUNE.leap, TUNE.leap);
-    this.go("pounce"); this.from = this.x; this.to = clamp(this.x + reach * s, stage.left + 56 * s, stage.right - 56 * s);
+    this.go("pounce"); this.swing = 0; this.from = this.x; this.to = clamp(this.x + reach * s, stage.left + 56 * s, stage.right - 56 * s);
     const far = Math.abs(this.to - this.from) / s;
     this.air = mix(.26, .46, clamp(far / TUNE.leap)); this.peak = clamp((this.y - p.y) / s - 40, 12, TUNE.leapHeight);
     rig.s.crouch.to = 0; rig.s.crouch.v -= 14; rig.s.squash.v -= 4.5; rig.s.lean.to = 0; rig.s.yaw.to = 0; rig.s.pitch.to = -.2; rig.s.headX.to = rig.s.headY.to = 0;
   }
 
-  stepPounce(dt, p, s) {
-    const { rig } = this, u = clamp(this.at / this.air), e = u < 1 ? u * (1.35 - .35 * u) : 1;
-    this.x = mix(this.from, this.to, clamp(e)); this.lift = Math.sin(u * Math.PI) * this.peak;
+  stepPounce(dt, p, s, stage) {
+    const { rig } = this, u = clamp(this.at / this.air), e = mix(u, smooth(0, 1, u), .55);
+    // The first half of the leap still corrects toward a target that keeps moving.
+    if (u < .55 && p.on) {
+      const want = clamp(p.x - 48 * rig.facing * s, Math.max(stage.left + 56 * s, this.from - TUNE.leap * s), Math.min(stage.right - 56 * s, this.from + TUNE.leap * s));
+      if ((want - this.from) * rig.facing > -20 * s) this.to += (want - this.to) * Math.min(1, dt * 7);
+    }
+    this.x = mix(this.from, this.to, e); this.lift = Math.sin(u * Math.PI) * this.peak;
     rig.s.spin.to = mix(-13, 13, u) * rig.facing;
-    rig.setPose(rig.shapes.run[u < .3 ? 8 : u < .8 ? 10 : 14], .035);
-    if (u >= 1) { rig.s.spin.to = 0; rig.s.squash.v += 3.4 + this.peak * .03; this.lift = 0; this.hunting = true; this.go("swat"); this.at = .1; }
+    this.cycle("run", mix(7, 14, u), .04);
+    if (u >= 1) { rig.s.spin.to = 0; rig.s.squash.v += 3 + this.peak * .025; this.lift = 0; this.hunting = true; this.go("swat"); }
+  }
+
+  /** A pose between two drawn frames, so motion does not tick at the source frame rate. */
+  cycle(kind, at, morph) {
+    const frames = this.rig.shapes[kind], i = Math.floor(at), wrap = (n) => kind === "run" ? n % frames.length : clamp(n, 0, frames.length - 1);
+    this.rig.setPose(frames[wrap(i)], morph, frames[wrap(i + 1)], at - i);
   }
 
   stepSwat(dt, p, s, l) {
-    const { rig } = this, units = this.at * 24 * (this.hunting ? 1.5 : 1.1);
+    const { rig } = this, units = this.at * 24 * (this.hunting ? 1.35 : 1);
     let acc = 0, frame = 0;
-    for (const [f, d] of PAW) { if (units < acc + d) { frame = f; break; } acc += d; frame = f; }
-    rig.setPose(rig.shapes.paw[frame], .022);
-    const sp = rig.s;
-    sp.yaw.to = 0; sp.pitch.to = 0; sp.tilt.to = 0; sp.headX.to = sp.headY.to = 0; sp.wide.to = this.hunting ? 1 : .4; sp.earBack.to = sp.earFront.to = .4; sp.eyeX.to = .6; sp.eyeY.to = 0;
+    for (let i = 0; i < PAW.length; i++) { const [f, d] = PAW[i]; if (units < acc + d) { frame = mix(f, (PAW[i + 1] ?? [0])[0], (units - acc) / d); break; } acc += d; }
+    this.cycle("paw", frame, .035);
+    const sp = rig.s, my = rig.marks()[1].y, look = clamp((l.y - my) / 60, -1, 1);
+    // Eyes stay on the target through the strike.
+    sp.yaw.to = 0; sp.pitch.to = look * .5; sp.tilt.to = 0; sp.headX.to = sp.headY.to = 0; sp.wide.to = this.hunting ? 1 : .4; sp.earBack.to = sp.earFront.to = .4; sp.eyeX.to = .6; sp.eyeY.to = look;
     if (!this.struck && units >= PAW_HIT) {
       this.struck = true;
-      this.caught = p.on && l.x > 28 && l.x < 78 && l.y > -84 && l.y < 4;
-      if (this.caught) { this.effects.push({ x: clamp(l.x, 40, 66), y: clamp(l.y, -60, -12), t: 0, hit: true }); }
+      this.caught = p.on && l.x > 22 && l.x < 80 && l.y > -84 && l.y < 6;
+      if (this.caught) this.effects.push({ x: p.x, y: p.y, t: 0, hit: true });
     }
     if (units >= PAW_END) {
       const hunted = this.hunting;
-      this.struck = this.hunting = false; sp.wide.to = 0; this.go("rest"); this.huntReady = this.t + TUNE.huntCooldown; this.interest = 1;
+      this.struck = this.hunting = false; sp.wide.to = 0; this.go("rest"); this.huntReady = this.t + TUNE.huntCooldown; this.tapReady = this.t + TUNE.tapCooldown; this.interest = 1;
       if (hunted && this.caught) { this.happyUntil = this.t + 1.1; this.tailKick = .7; this.heart(); }
-      if (hunted && !this.caught) { sp.tilt.v += 260; sp.earBack.v -= 14; }
+      if (hunted && !this.caught) { sp.tilt.v += 160; sp.earBack.v -= 14; }
       this.caught = false;
     }
   }
@@ -295,12 +319,15 @@ export class Cat {
 
   stepLeave(dt, s, stage) {
     const { rig } = this;
-    if (this.at < .32) return;
-    if (this.at - dt < .32) { if (this.x + this.away * 150 * s < stage.left || this.x + this.away * 150 * s > stage.right) this.away *= -1; rig.face(this.away); }
     rig.eyes = "cross";
-    this.x = clamp(this.x + this.away * 190 * s * dt, stage.left + 56 * s, stage.right - 56 * s);
-    rig.setPose(rig.shapes.run[Math.floor((this.at * 1000 / 616 * 17)) % 17], .03);
-    if (this.at > 1) { this.annoyed = 0; this.go("rest"); this.boredUntil = this.t + 5; this.interest = 0; this.clicks = []; this.huntReady = this.t + 5; }
+    if (this.at < .3) return;
+    if (this.at - dt < .3) { if (this.x + this.away * 150 * s < stage.left || this.x + this.away * 150 * s > stage.right) this.away *= -1; rig.face(this.away); this.gait = 0; }
+    // Legs and travel share one speed, so the paws do not skate while starting and stopping.
+    const go = smooth(.34, .56, this.at) * (1 - smooth(.95, 1.25, this.at));
+    this.gait += dt * 17 / .56 * go;
+    this.x = clamp(this.x + this.away * 230 * s * go * dt, stage.left + 56 * s, stage.right - 56 * s);
+    if (go > .12) this.cycle("run", this.gait, .07); else rig.setPose(rig.shapes.idle, .09);
+    if (this.at > 1.3) { this.annoyed = 0; this.go("rest"); this.boredUntil = this.t + 5; this.interest = 0; this.clicks = []; this.huntReady = this.t + 5; }
   }
 
   stepHeld(dt, p, s) {
@@ -320,26 +347,28 @@ export class Cat {
     const l = stage.left + 52 * s, r = stage.right - 52 * s;
     if (this.x < l || this.x > r) {
       this.x = clamp(this.x, l, r);
-      if (Math.abs(this.vx) > 120 * s) { rig.s.squash.v -= 3; rig.s.spin.v += Math.sign(this.vx) * -300; }
+      if (Math.abs(this.vx) > 120 * s) { rig.s.squash.v -= 3; rig.s.spin.v += Math.sign(this.vx) * -220; }
       this.vx *= -TUNE.bounce; if (Math.abs(this.vx) > 120 * s) rig.face(Math.sign(this.vx));
     }
-    rig.setPose(rig.shapes.run[this.vy < 0 ? 8 : 10], .06); rig.s.wide.to = 1; rig.s.earBack.to = rig.s.earFront.to = -.6;
+    this.cycle("run", mix(8, 10, smooth(-500, 500, this.vy / s)), .08); rig.s.wide.to = 1; rig.s.earBack.to = rig.s.earFront.to = -.6;
     if (this.y >= stage.floor) {
       this.y = stage.floor;
       const hit = this.vy / s;
       rig.s.squash.v += clamp(hit / 190, 1.5, 9);
       if (hit > 1250) { this.vy *= -.24; this.vx *= .55; return; }
-      this.vx = this.vy = 0; this.go("rest"); rig.s.spin.to = 0; rig.s.wide.to = 0; rig.s.legs.to = 0; this.interest = 1; this.bored = 0; this.huntReady = this.t + 1.5;
+      this.vx = this.vy = 0; this.go("rest"); rig.s.spin.to = 0; rig.s.offX.to = rig.s.offY.to = 0; rig.s.wide.to = 0; rig.s.legs.to = 0; this.interest = 1; this.bored = 0; this.huntReady = this.t + 1.5;
       rig.s.earBack.v += 14; rig.s.earFront.v += 14;
       if (hit > 700) { rig.s.tilt.v += 420; rig.blink = 1; }
     }
   }
 
-  get drawY() { return this.y - (this.lift ?? 0) * this.scale; }
+  get drawY() { return this.y - (this.lift ?? 0) * (this.scale ?? 1); }
 }
 
 /** What ships today: 80 pt eye gaze only, click or drag, nothing in between. */
 export class CurrentCat extends Cat {
+  constructor(...args) { super(...args); this.rig.lidTime = .001; }
+  hold(p, s) { super.hold(p, s); this.rig.s.offX.snap(0); this.rig.s.offY.snap(0); this.rig.setPose(this.rig.shapes.held, .02); }
   step(dt, p, stage) {
     this.t += dt; this.at += dt; this.lift = 0;
     const { rig, t } = this, s = stage.scale, sp = rig.s, l = this.local(p, s);
@@ -362,7 +391,7 @@ export class CurrentCat extends Cat {
   }
   tap() { this.happyUntil = this.t + 1.2; this.heart(); }
   release(p, s) {
-    const foot = 60 * s; this.x = p.x; this.y = p.y + foot; this.vx = this.vy = 0;
+    this.rig.anchor(false); this.x = p.x; this.y = p.y + HANG * s; this.vx = this.vy = 0;
     this.go(this.shaken ? "air" : "rest"); this.rig.setPose(this.rig.shapes[this.resting], .02);
   }
 }

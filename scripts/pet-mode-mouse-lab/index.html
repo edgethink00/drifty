@@ -14,7 +14,7 @@ import { Cat, CurrentCat, Pointer } from "./brain.js";
 
 const query = new URLSearchParams(location.search);
 const canvas = document.getElementById("stage"), ctx = canvas.getContext("2d");
-const rig = new Rig(await loadShapes("shapes.json"));
+const rig = new Rig(await loadShapes("shapes.json", query.get("v") !== "now"));
 const cat = new (query.get("v") === "now" ? CurrentCat : Cat)(rig, { focus: query.get("state") === "focus" });
 const pointer = new Pointer(), scale = Number(query.get("size")) || 1, showPointer = query.has("pointer");
 let W = 0, H = 0, dpr = 1, clock = 0;
@@ -23,11 +23,9 @@ const stage = {
   scale, left: 0, right: 0, floor: 0,
   hit(p) {
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-    rig.apply(ctx, cat.x, cat.drawY, scale); rig.trace(ctx);
+    ctx.save(); rig.apply(ctx, cat.x, cat.drawY, scale); rig.trace(ctx); ctx.restore();
     // A pointer brushing the fur counts, so allow a few points around the outline.
-    ctx.lineWidth = 6;
-    ctx.restore();
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.lineWidth = 6 * scale;
     const yes = ctx.isPointInPath(p.x, p.y) || ctx.isPointInStroke(p.x, p.y);
     ctx.restore();
     return yes;
@@ -53,9 +51,7 @@ canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel
 document.addEventListener("pointerleave", () => { if (!pointer.down) pointer.on = false; });
 
 function effect(e) {
-  const local = (x, y) => [cat.x + x * rig.facing * scale, cat.drawY + y * scale];
-  const [x, y] = local(e.x, e.y);
-  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+  ctx.save(); ctx.translate(e.x, e.y); ctx.scale(scale, scale);
   if (e.hit) {
     const u = clamp(e.t / .28); ctx.globalAlpha = 1 - u; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.lineCap = "round";
     for (let i = 0; i < 5; i++) { const a = -2.6 + i * .62, r = 6 + u * 9; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); ctx.lineTo(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4)); ctx.stroke(); }
@@ -74,8 +70,7 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   rig.draw(ctx, cat.x, cat.drawY, scale, dpr);
   cat.effects.forEach(effect);
-  if (!cat.effects.length && cat.mode !== "held") canvas.style.cursor = pointer.on && stage.hit(pointer) ? "grab" : "default";
-  if (cat.mode === "held") canvas.style.cursor = "grabbing";
+  canvas.style.cursor = cat.mode === "held" ? "grabbing" : pointer.on && stage.hit(pointer) ? "grab" : "default";
   if (showPointer && pointer.on) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.translate(pointer.x, pointer.y); ctx.beginPath();
     for (const [x, y] of [[0, 0], [0, 17], [4, 13.4], [6.6, 19.4], [9.4, 18.2], [6.8, 12.4], [12, 12]]) ctx.lineTo(x, y);
