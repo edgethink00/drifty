@@ -14,6 +14,11 @@ Changes from that crate:
   `src/platform_impl/macos/mod.rs`: add `set_send_event_exception_hook`, which lets
   the app observe an Objective-C exception AppKit raised while dispatching an
   event before AppKit's own handler receives it.
+- `src/platform_impl/macos/util/async.rs`: keep the window's current
+  `NSWindowStyleMaskFullScreen` bit in every style mask write, so a mask queued
+  when leaving fullscreen cannot abort the app after the window re-enters it
+  (tauri-apps/tao#1414). tao 0.37.3 fixes the queued write itself; drop this
+  when upgrading past it.
 - `src/platform/windows.rs`, `src/platform_impl/windows/mod.rs` and
   `src/platform_impl/windows/event_loop.rs`: add `end_session_requested`, set when
   Windows ends the session with `WM_ENDSESSION`, and exit immediately when that

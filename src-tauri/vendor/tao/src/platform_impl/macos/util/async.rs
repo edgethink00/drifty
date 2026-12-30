@@ -50,6 +50,10 @@ fn run_on_main<F: Send + FnOnce()>(f: F) {
 }
 
 unsafe fn set_style_mask(ns_window: &NSWindow, ns_view: &NSView, mask: NSWindowStyleMask) {
+  // Only AppKit's transitions may change the fullscreen bit. A queued mask can
+  // be stale by now, and writing the wrong bit raises NSGenericException.
+  let fullscreen = ns_window.styleMask() & NSWindowStyleMask::FullScreen;
+  let mask = (mask & !NSWindowStyleMask::FullScreen) | fullscreen;
   ns_window.setStyleMask(mask);
   // If we don't do this, key handling will break
   // (at least until the window is clicked again/etc.)
