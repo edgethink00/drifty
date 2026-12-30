@@ -375,8 +375,10 @@ def build_snapshot(
         app_name=app_name,
         bundle_id=bundle_id,
         window_title=window_title,
-        private_window=(window.has_edge_private_label and app_name == "Microsoft Edge"
-                        and exe_display_name(bundle_id) == "Microsoft Edge"),
+        private_window=True if (
+            window.has_edge_private_label and app_name == "Microsoft Edge"
+            and exe_display_name(bundle_id) == "Microsoft Edge"
+        ) else None,
         source="win32-foreground" if window_title else "win32-foreground-untitled",
         capture_confidence=1.0,
         # Name the mechanism that actually produced this read. Reporting a

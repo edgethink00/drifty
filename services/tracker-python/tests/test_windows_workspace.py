@@ -1121,7 +1121,7 @@ class NotRespondingWindowTests(unittest.TestCase):
         window = self.read(7, "Fixture - [InPrivate] - Microsoft Edge")
         snapshot = build_snapshot(window, ProcessIdentity(r"C:\Fixture.exe", "Fixture", None))
         self.assertIsNone(snapshot.window_title)
-        self.assertFalse(snapshot.private_window)
+        self.assertIsNone(snapshot.private_window)
 
     def test_unresolved_stand_in_is_a_failed_read(self) -> None:
         self.assertIsNone(self.read(None))
