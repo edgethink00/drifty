@@ -1585,7 +1585,15 @@ fn ensure_serve_accepting_requests() -> Result<(), TrackerError> {
 }
 
 fn spawn_serve_process(runtime: &TrackerRuntime, db: &Path) -> Result<ServeProcess, TrackerError> {
-    let mut child = command_from_argv(runtime.argv_for_serve(db))?
+    let mut command = command_from_argv(runtime.argv_for_serve(db))?;
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::process::CommandExt;
+        // PyInstaller onefile starts Python below the bootloader. Its process
+        // probes stay in this group; the sampling daemon starts a new session.
+        command.process_group(0);
+    }
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
@@ -1667,11 +1675,36 @@ fn read_serve_response(reader: &mut impl BufRead, limit: usize) -> std::io::Resu
 
 fn kill_serve_process(mut proc: ServeProcess) {
     let pid = proc.child.id();
-    let _ = proc.child.kill();
-    let _ = proc.child.wait();
-    #[cfg(windows)]
-    clear_windows_serve_child(pid);
-    let _ = SERVE_CHILD_PID.compare_exchange(pid, 0, Ordering::SeqCst, Ordering::SeqCst);
+    #[cfg(target_os = "macos")]
+    {
+        // Let the bootloader remove its unpacked runtime, but do not wait
+        // indefinitely for Python or a process probe to respond to SIGTERM.
+        if signal_macos_serve_group(pid, libc::SIGTERM) {
+            thread::sleep(Duration::from_millis(100));
+        }
+        signal_macos_serve_group(pid, libc::SIGKILL);
+        // Signal the group before reaping its leader, so this PID cannot be
+        // reused while it is still published as the serve process group.
+        let _ = SERVE_CHILD_PID.compare_exchange(pid, 0, Ordering::SeqCst, Ordering::SeqCst);
+        if !matches!(proc.child.try_wait(), Ok(Some(_))) {
+            thread::spawn(move || { let _ = proc.child.wait(); });
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = proc.child.kill();
+        let _ = proc.child.wait();
+        #[cfg(windows)]
+        clear_windows_serve_child(pid);
+        let _ = SERVE_CHILD_PID.compare_exchange(pid, 0, Ordering::SeqCst, Ordering::SeqCst);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn signal_macos_serve_group(pid: u32, signal: libc::c_int) -> bool {
+    let Ok(group) = libc::pid_t::try_from(pid) else { return false; };
+    // SAFETY: this positive ID is the group created for our serve child.
+    group > 1 && unsafe { libc::killpg(group, signal) == 0 }
 }
 
 #[derive(Clone, Copy)]
@@ -1739,12 +1772,8 @@ fn serve_round_trip(
         )),
         Ok(Ok(response)) => Ok(response),
         Ok(Err(err)) => Err(serve_io_err(err)),
-        Err(RecvTimeoutError::Timeout) => {
-            // A wedged sidecar would otherwise hold the serve mutex forever;
-            // kill it so the slot resets and a later call respawns.
-            let _ = proc.child.kill();
-            Err(TrackerError::ServeTimedOut(budget.timeout))
-        }
+        // The owning caller tears down the serve process on any failed reply.
+        Err(RecvTimeoutError::Timeout) => Err(TrackerError::ServeTimedOut(budget.timeout)),
         Err(RecvTimeoutError::Disconnected) => Err(TrackerError::CommandFailed(
             "serve reader thread terminated".into(),
         )),
@@ -2045,6 +2074,9 @@ pub fn shutdown_serve_process() {
     {
         let pid = SERVE_CHILD_PID.swap(0, Ordering::SeqCst);
         if pid != 0 {
+            #[cfg(target_os = "macos")]
+            signal_macos_serve_group(pid, libc::SIGKILL);
+            #[cfg(not(target_os = "macos"))]
             force_kill_pid(pid);
         }
     }
@@ -2055,7 +2087,7 @@ pub fn shutdown_serve_process() {
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn force_kill_pid(pid: u32) {
     let _ = Command::new("kill").arg("-9").arg(pid.to_string()).status();
 }
@@ -4020,6 +4052,46 @@ done
         assert!(overflow, "unsolicited output must stop at the queue bound");
         assert!(matches!(result,
             Err(TrackerError::CommandFailed(ref message)) if message.contains("queue")));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn serve_timeout_cleans_the_packaged_process_tree_but_not_the_detached_daemon() {
+        let _serve_guard = SERVE_TEST_LOCK.lock().expect("serialize serve tests");
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("serve-tree.py");
+        std::fs::write(&script, r#"import json, subprocess, sys
+if sys.argv[1] == 'worker':
+    probe = subprocess.Popen(['/bin/sleep', '20'])
+    daemon = subprocess.Popen(['/bin/sleep', '20'], start_new_session=True,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+    print(json.dumps([probe.pid, daemon.pid]), flush=True)
+    probe.wait()
+else:
+    subprocess.run([sys.executable, __file__, 'worker'])
+"#).unwrap();
+        let runtime = TrackerRuntime::source_python(PathBuf::from("/usr/bin/python3"), script);
+        let mut proc = spawn_serve_process(&runtime, &dir.path().join("unused.sqlite3")).unwrap();
+        let leader = proc.child.id();
+        let pids = proc.responses.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        let [probe, daemon]: [u32; 2] = serde_json::from_str(&pids).unwrap();
+        let budget = ServeInvocationBudget { started: Instant::now(), timeout: Duration::from_millis(50) };
+        let response = serve_round_trip(&mut proc, "{}", budget);
+        kill_serve_process(proc);
+
+        let alive = |pid: u32| {
+            let output = Command::new("/bin/ps").args(["-o", "state=", "-p", &pid.to_string()]).output().unwrap();
+            output.status.success() && !String::from_utf8_lossy(&output.stdout).trim().starts_with('Z')
+        };
+        let limit = Instant::now() + Duration::from_secs(2);
+        while (alive(leader) || alive(probe)) && Instant::now() < limit {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let daemon_survived = alive(daemon);
+        let _ = Command::new("/bin/kill").args(["-TERM", &daemon.to_string()]).status();
+        assert!(matches!(response, Err(TrackerError::ServeTimedOut(_))));
+        assert!(!alive(leader) && !alive(probe));
+        assert!(daemon_survived, "the detached sampling daemon is not owned by serve");
     }
 
     #[test]
