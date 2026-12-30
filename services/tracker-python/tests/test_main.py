@@ -3010,10 +3010,16 @@ class TrackerMainTests(unittest.TestCase):
         self.assertEqual(decision.kind, "capture_interactive")
         audio_probe.assert_not_called()
         mock_db.latest_local_engagement_evidence.assert_not_called()
-        mock_db.set_meta.assert_any_call("idle_detection_available", "true")
-        mock_db.set_meta.assert_any_call("idle_seconds", "179.999")
-        mock_db.set_meta.assert_any_call(tracker_main.PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY, "")
-        self.assert_audio_diagnostics_reset(mock_db, "interactive_input")
+        mock_db.set_meta.assert_not_called()
+        mock_db.set_meta_values.assert_called_once_with({
+            "idle_detection_available": "true",
+            "idle_seconds": "179.999",
+            tracker_main.PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY: "",
+            "foreground_audio_detection_available": "false",
+            "foreground_audio_active": "false",
+            "foreground_audio_reason": "interactive_input",
+            "passive_lease_remaining_seconds": "",
+        })
 
     def test_engagement_decision_preserves_capture_when_idle_detection_is_unavailable(self) -> None:
         mock_db = MagicMock()
@@ -3024,9 +3030,15 @@ class TrackerMainTests(unittest.TestCase):
         self.assertEqual(decision.kind, "capture_interactive")
         audio_probe.assert_not_called()
         mock_db.latest_local_engagement_evidence.assert_not_called()
-        mock_db.set_meta.assert_any_call("idle_detection_available", "false")
-        mock_db.set_meta.assert_any_call(tracker_main.PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY, "")
-        self.assert_audio_diagnostics_reset(mock_db, "idle_detection_unavailable")
+        mock_db.set_meta.assert_not_called()
+        mock_db.set_meta_values.assert_called_once_with({
+            "idle_detection_available": "false",
+            tracker_main.PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY: "",
+            "foreground_audio_detection_available": "false",
+            "foreground_audio_active": "false",
+            "foreground_audio_reason": "idle_detection_unavailable",
+            "passive_lease_remaining_seconds": "",
+        })
 
     def test_engagement_decision_contains_unexpected_audio_probe_failure(self) -> None:
         mock_db = MagicMock()
@@ -3480,18 +3492,18 @@ class TrackerMainTests(unittest.TestCase):
         with temp_dir_closing_databases() as tmp:
             path = Path(tmp) / "tracker.sqlite3"
             db = TrackerDatabase(path, perform_maintenance=False)
-            set_meta = db.set_meta
+            set_meta_values = db.set_meta_values
 
-            def write_meta(key, value):
-                if elapsed == sample_seconds and key == "idle_detection_available":
+            def write_meta(values):
+                if elapsed == sample_seconds and "idle_detection_available" in values:
                     raise sqlite3.OperationalError("disk I/O error")
-                return set_meta(key, value)
+                return set_meta_values(values)
 
             with patch.object(tracker_main.sys, "platform", "darwin"), patch.object(
                 tracker_main, "_frozen_macos", return_value=False
             ), patch.object(tracker_main, "DB_PATH", path), patch.object(
                 tracker_main, "_DATABASE_CACHE", db
-            ), patch.object(db, "set_meta", side_effect=write_meta), patch.object(
+            ), patch.object(db, "set_meta_values", side_effect=write_meta), patch.object(
                 tracker_main, "current_power_state", return_value=PowerStateSample(started, True, "ok")
             ), patch.object(tracker_main, "seconds_since_last_input", return_value=0.0), patch.object(
                 tracker_main, "current_snapshot", side_effect=snapshot

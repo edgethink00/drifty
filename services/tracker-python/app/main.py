@@ -2527,18 +2527,20 @@ def engagement_decision_for_tick(
     passive_lease_seconds: int = PASSIVE_ACTIVITY_LEASE_SECONDS,
 ) -> EngagementDecision:
     reference_time = now or datetime.now(timezone.utc)
-    if idle_seconds is None:
-        db.set_meta("idle_detection_available", "false")
-    else:
-        db.set_meta("idle_detection_available", "true")
-        db.set_meta("idle_seconds", f"{idle_seconds:.3f}")
+    idle_metadata = {"idle_detection_available": str(idle_seconds is not None).lower()}
+    if idle_seconds is not None:
+        idle_metadata["idle_seconds"] = f"{idle_seconds:.3f}"
 
     if idle_seconds is None or idle_seconds < interactive_threshold_seconds:
-        db.set_meta(PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY, "")
-        reset_foreground_audio_diagnostics(
-            db,
-            "idle_detection_unavailable" if idle_seconds is None else "interactive_input",
-        )
+        # One commit keeps intermediate diagnostic writes from using WAL space
+        # the activity sample needs. Still clear passive grace before capture.
+        db.set_meta_values({
+            **idle_metadata,
+            PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY: "",
+            **_foreground_audio_reset_values(
+                "idle_detection_unavailable" if idle_seconds is None else "interactive_input"
+            ),
+        })
         return decide_engagement(
             idle_seconds=idle_seconds,
             audio_supported=False,
@@ -2548,6 +2550,7 @@ def engagement_decision_for_tick(
             passive_lease_seconds=passive_lease_seconds,
         )
 
+    db.set_meta_values(idle_metadata)
     latest_evidence = db.latest_local_engagement_evidence()
     if latest_evidence != FOREGROUND_AUDIO_EVIDENCE:
         latest_evidence = None
@@ -2647,13 +2650,17 @@ def apply_engagement_stop(
     db.set_meta("tracker_mode", "idle")
 
 
-def reset_foreground_audio_diagnostics(db: TrackerDatabase, reason: str) -> None:
-    db.set_meta_values({
+def _foreground_audio_reset_values(reason: str) -> dict[str, str]:
+    return {
         "foreground_audio_detection_available": "false",
         "foreground_audio_active": "false",
         "foreground_audio_reason": reason,
         "passive_lease_remaining_seconds": "",
-    })
+    }
+
+
+def reset_foreground_audio_diagnostics(db: TrackerDatabase, reason: str) -> None:
+    db.set_meta_values(_foreground_audio_reset_values(reason))
 
 
 def handle_power_state_sample(db: TrackerDatabase, power_state: PowerStateSample,
