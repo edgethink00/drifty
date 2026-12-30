@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 import traceback
-from contextlib import closing, contextmanager, nullcontext, suppress
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
@@ -406,8 +406,10 @@ def _mark_pending_mac_start_published_unlocked(token: str) -> None:
             json.dump({**record, "published": True}, target)
         os.replace(temporary, pending_path())
     except (OSError, ValueError):
-        with suppress(OSError):
+        try:
             temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _ready_mac_worker(pid: int, *, fingerprint: str | None = None,
