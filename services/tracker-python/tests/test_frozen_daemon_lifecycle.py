@@ -468,6 +468,94 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
                 self.assertTrue(tracker.pending_path().exists())
                 self.assertFalse(tracker.ready_path().exists())
 
+    def start_over_leftover(self, tmp, leftover, *, published=True):
+        """Start while processes of an earlier launch outlive its PID or readiness."""
+        self.seed_project(tmp)
+        processes = {pid: self.commands() for pid in leftover}
+
+        def identity(pid):
+            # The supervisor of a lone worker has exited and launchd adopted it.
+            return (222, 1) if pid == 2002 and 2001 not in leftover else self.identity(pid)
+
+        def stop(pids, **_):
+            for pid in pids:
+                processes.pop(pid, None)
+                tracker._remove_pid_record_if_owned(pid)
+            return []
+
+        def launch(*args, **kwargs):
+            processes.update({3001: self.commands(), 3002: self.commands()})
+            tracker._write_tracker_pid(3002)
+            record = self.ready(pid=3002, parent=3001, token="c" * 32)
+            record.update(birth=444, parentBirth=333)
+            tracker.ready_path().write_text(json.dumps(record), encoding="utf-8")
+            return MagicMock(pid=3001)
+
+        with patch.object(tracker, "_macos_process_identity", side_effect=self.identity):
+            tracker._write_pending_mac_start(2001, "a" * 64, "b" * 32)
+            if published:
+                tracker._write_tracker_pid(2002)
+                with patch.dict(os.environ, {tracker._START_TOKEN_ENV: "b" * 32}):
+                    tracker._publish_tracker_ready(2002, "a" * 64)
+        if leftover != (2002,):
+            tracker._remove_pid_record_if_owned(2002)
+        with patch.object(tracker, "_process_table", side_effect=lambda **_: dict(processes)), \
+                patch.object(tracker, "_process_command", side_effect=lambda pid, **_: processes.get(pid)), \
+                patch.object(tracker, "_process_exists", side_effect=lambda pid: pid in processes), \
+                patch.object(tracker, "_macos_process_identity", side_effect=identity), \
+                patch.object(tracker, "_tracker_runtime_fingerprint", return_value="a" * 64), \
+                patch.object(tracker, "_running_daemon_matches_current_runtime",
+                             side_effect=lambda pid, _db: pid == 3002), \
+                patch.object(tracker, "_stop_tracker_daemons", side_effect=stop) as stopped, \
+                patch.object(tracker.secrets, "token_hex", return_value="c" * 32), \
+                patch.object(tracker.time, "sleep"), \
+                patch.object(tracker, "accessibility_granted", return_value=False), \
+                patch.object(tracker.subprocess, "Popen", side_effect=launch) as spawn:
+            with self.assertRaises(TrackerRequestFileUnavailable):
+                tracker.database()
+            result = tracker.start_tracking()
+            projects = tracker.get_projects({}) if result["ok"] else None
+        return result, stopped, spawn, projects
+
+    def test_start_replaces_a_finished_launch_that_lost_its_pid_or_supervisor(self):
+        for name, leftover in (("exiting supervisor", (2001,)), ("PID record lost", (2001, 2002)),
+                               ("orphaned worker", (2002,))):
+            with self.subTest(name=name), temp_dir_closing_databases() as tmp:
+                result, stopped, spawn, projects = self.start_over_leftover(tmp, leftover)
+                self.assertTrue(result["ok"], result)
+                stopped.assert_called_once_with(list(leftover))
+                spawn.assert_called_once()
+                self.assertIn("kept", [project["id"] for project in projects["data"]])
+
+    def test_start_still_waits_for_a_launch_that_never_published_readiness(self):
+        with temp_dir_closing_databases() as tmp:
+            result, stopped, spawn, _ = self.start_over_leftover(tmp, (2001,), published=False)
+            self.assertIn("still preparing", result["error"])
+            stopped.assert_not_called()
+            spawn.assert_not_called()
+
+    def test_readiness_marks_only_its_own_pending_launch_and_stays_private(self):
+        with temp_dir_closing_databases() as tmp:
+            tracker.DB_PATH = Path(tmp) / "tracker.sqlite3"
+            tracker.DB_PATH.touch()
+            tracker._write_tracker_pid(2002)
+            with patch.object(tracker, "_macos_process_identity", side_effect=self.identity):
+                for token, marked in (("c" * 32, None), ("b" * 32, True)):
+                    tracker._write_pending_mac_start(2001, "a" * 64, "b" * 32)
+                    with patch.dict(os.environ, {tracker._START_TOKEN_ENV: token}):
+                        tracker._publish_tracker_ready(2002, "a" * 64)
+                    record = json.loads(tracker.pending_path().read_text(encoding="utf-8"))
+                    self.assertIs(record.get("published"), marked)
+                    self.assertEqual(record["startToken"], "b" * 32)
+                    self.assertEqual(tracker.pending_path().stat().st_mode & 0o777, 0o600)
+                # A failed mark must never cost the daemon its readiness.
+                tracker._write_pending_mac_start(2001, "a" * 64, "b" * 32)
+                with patch.dict(os.environ, {tracker._START_TOKEN_ENV: "b" * 32}), \
+                        patch.object(tracker.os, "replace", side_effect=OSError("disk full")):
+                    tracker._publish_tracker_ready(2002, "a" * 64)
+                self.assertIsNotNone(tracker._ready_mac_worker(2002, start_token="b" * 32))
+                self.assertEqual([p.name for p in tracker.state_dir().glob("*.tmp")], [])
+
     def test_stop_cleans_pending_start_only_after_physical_pair_is_gone(self):
         for still_running in (True, False):
             with self.subTest(still_running=still_running), temp_dir_closing_databases() as tmp:
