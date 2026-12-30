@@ -54,4 +54,37 @@ A=[(0,0),(14,40),(27,45),(37,50),(46,55),(57,60),(67,67),(76,76),(84,86),(97,94)
 q=P(S['sit']); q=np.r_[q,q[:1]]; k=np.interp(np.arange(240),[a for a,_ in A],[b for _,b in A]); i=k.astype(int); f=(k-i)[:,None]; t=q[i]*(1-f)+q[i+1]*f
 put(S['sit'],t)
 print('run16>run0 max',np.hypot(*(R[16]-R[0]).T).max().round(1))
+
+# Second pass: lay the standing skull (ears, brow, nose) on every pose first, then share out the remaining points.
+SRC=json.load(open(sys.argv[1])); SK=np.r_[180:240,0:2]; M=1440
+SCALE={'run':16.55/15.05,'sit':13.53/15.05,'held':15.95/15.05,'paw':1}
+def rigid(a,b):
+    ma,mb=a.mean(0),b.mean(0); u,v=a-ma,b-mb; t=np.arctan2((u[:,0]*v[:,1]-u[:,1]*v[:,0]).sum(),(u*v).sum()); R_=np.array([[np.cos(t),np.sin(t)],[-np.sin(t),np.cos(t)]]); return lambda q:(q-ma)@R_+mb
+def lay(kind,o,src):
+    D=dense(P(src),M); cur=P(o); k=SCALE[kind]; F=lambda q:np.array(q['f']).reshape(-1,2)
+    near=lambda q:np.argmin(((D[None]-q[:,None])**2).sum(2),1)
+    fit=rigid(F(S['idle'])*k,F(src)); sk=idle[SK]*k
+    for _ in range(60): fit=rigid(sk,D[near(fit(sk))])
+    j=near(fit(sk)); err=np.hypot(*(D[j]-fit(sk)).T)
+    t=near(cur).astype(float); t=np.unwrap(t/M*2*np.pi)/(2*np.pi)*M
+    t=np.maximum.accumulate(t)
+    js=np.unwrap(j/M*2*np.pi)/(2*np.pi)*M; js+=M*round((t[180]-js[0])/M)
+    full=np.r_[t,t+M]; n=full.copy(); new=np.maximum.accumulate(js); n[180:242]=new
+    if kind=='paw':
+        foot=np.where((D[:,0]>-24)&(D[:,0]<-4)&(D[:,1]>-6))[0]; f=float(foot[np.argmax(D[foot,1])]); f+=M*round((full[240+67]-f)/M)
+        n[241:240+68]=np.linspace(n[241],f,67); d=f-full[240+67]
+        for q in range(68,93): n[240+q]=full[240+q]+d*(1-(q-67)/25)
+    else:
+        d=n[241]-full[241]
+        for q in range(2,30): n[240+q]=full[240+q]+d*(1-(q-1)/29)
+    d=n[180]-full[180]
+    for q in range(150,180): n[q]=full[q]+d*(q-150)/30
+    n[:150]=n[240:390]-M; n[:150]=n[:150]
+    r=np.maximum.accumulate(n[:240])
+    for _ in range(4):
+        e=np.r_[r[-1]-M,r,r[0]+M]; r=(e[:-2]+2*e[1:-1]+e[2:])/4
+    k0=r%M; a=k0.astype(int)%M; w=(k0-np.floor(k0))[:,None]; q=D[a]*(1-w)+D[(a+1)%M]*w
+    put(o,q); return err.max()
+for kind in('sit','held'): print(kind,'skull off by',lay(kind,S[kind],SRC[kind]).round(1))
+for kind in('run','paw'): print(kind,[float(lay(kind,o,q).round(1)) for o,q in zip(S[kind],SRC[kind])])
 json.dump(S,open(sys.argv[2],'w'),separators=(',',':'))

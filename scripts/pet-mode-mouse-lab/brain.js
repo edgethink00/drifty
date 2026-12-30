@@ -12,6 +12,8 @@ export const TUNE = {
 const PAW = [...Array(15).keys()].map((f) => [f, f < 7 ? 2 / 3 : 1]).concat([...Array(14).keys()].map((i) => [13 - i, .75]));
 const PAW_END = PAW.reduce((sum, [, d]) => sum + d, 0);
 const PAW_HIT = 7 * 2 / 3 + 7;
+// The head keeps its three-quarter outline, so the face may slide only this far before it looks pasted on.
+const LOOK_BACK = -19;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 export class Pointer {
@@ -237,16 +239,16 @@ export class Cat {
     const { rig } = this, sp = rig.s, since = this.seenAt < 0 ? 0 : this.t - this.seenAt;
     // Cat face total turn: +44 is past three-quarter, 0 looks out of the screen, negative looks back over the shoulder.
     const total = 44 * Math.tanh(dx / 42) - 8 * smooth(-25, -60, dx);
-    const yaw = clamp(FRONT + total, -65, 5), pitch = clamp(dy / (55 + Math.abs(dx) * .45), -1, 1);
+    const yaw = clamp(FRONT + total, LOOK_BACK, 4), pitch = clamp(dy / (55 + Math.abs(dx) * .45), -1, 1);
     const on = this.interest, head = on * smooth(.06, .2, since);
     if (petting && this.zone === "head") {
       // Push the head up into the hand and tip the cheek toward it.
       const side = clamp(dx / 16, -1, 1);
-      sp.yaw.to = FRONT * .55; sp.pitch.to = -.45 * this.pet; sp.tilt.to = side * 11 * this.pet;
+      sp.yaw.to = -9; sp.pitch.to = -.45 * this.pet; sp.tilt.to = side * 11 * this.pet;
       sp.headX.to = clamp(dx * .16, -4, 4) * this.pet; sp.headY.to = -3.6 * this.pet;
-      sp.earBack.to = -.35 - (l.x < rig.pose.f[2] - 12 ? .5 : 0); sp.earFront.to = -.35 - (l.x > rig.pose.f[2] - 12 ? .5 : 0);
+      sp.earBack.to = sp.earFront.to = -.6;
     } else if (petting && this.zone === "back") {
-      sp.yaw.to = FRONT * .7; sp.pitch.to = -.55 * this.pet; sp.tilt.to = -6 * this.pet; sp.headX.to = 1.5; sp.headY.to = -1.5 * this.pet;
+      sp.yaw.to = -12; sp.pitch.to = -.55 * this.pet; sp.tilt.to = -6 * this.pet; sp.headX.to = 1.5; sp.headY.to = -1.5 * this.pet;
       sp.earBack.to = sp.earFront.to = -.15;
     } else {
       sp.yaw.to = yaw * head; sp.pitch.to = pitch * head; sp.headX.to = clamp(dx / 60, -1, 1) * 3 * head; sp.headY.to = clamp(dy / 80, -1, 1) * 2.2 * head;
@@ -257,7 +259,7 @@ export class Cat {
     sp.eyeX.to = petting ? 0 : (clamp((yaw - sp.yaw.x) / 22, -1, 1) * 2.1 + clamp(dx / 60, -1, 1) * .4) * on;
     sp.eyeY.to = petting ? 0 : (clamp((pitch - sp.pitch.x) * 1.4, -1, 1) * 1.8 + pitch * .5) * on;
     this.behind = dx < -62 && on > .7 && t0 > .5 && !petting && !this.focus && this.mode === "rest" ? this.behind + dt : 0;
-    if (this.behind > .8) { rig.face(-rig.facing); this.behind = 0; }
+    if (this.behind > .45) { rig.face(-rig.facing); this.behind = 0; }
   }
 
   pounce(p, s, stage) {

@@ -32,6 +32,18 @@ export function world(seed = 7, focus = false) {
     tick(dt = 1 / 60) { clock += dt; pointer.step(clock); cat.step(dt, pointer, stage); rig.step(dt); } };
 }
 
+/** Largest distance, in points, between the drawn head and the standing cat's head after moving it without scaling. */
+const CORE = [...Array(shapes.idle.p.length / 2).keys()].filter((i) => [shapes.idle, shapes.sit, shapes.held, ...shapes.run, ...shapes.paw].every((q) => q.w.head[i] > .999));
+export function headError(rig) {
+  const src = shapes.idle, m = rig.marks(), P = CORE.map((i) => [src.p[i * 2], src.p[i * 2 + 1], rig.out[i * 2], rig.out[i * 2 + 1]]);
+  const mean = [0, 1, 2, 3].map((k) => P.reduce((s, q) => s + q[k], 0) / P.length);
+  let sin = 0, cos = 0; for (const [x, y, u, v] of P) { const [a, b, c, d] = [x - mean[0], y - mean[1], u - mean[2], v - mean[3]]; sin += a * d - b * c; cos += a * c + b * d; }
+  const t = Math.atan2(sin, cos), n = Math.sin(t), o = Math.cos(t), fit = (x, y) => [mean[2] + (x - mean[0]) * o - (y - mean[1]) * n, mean[3] + (x - mean[0]) * n + (y - mean[1]) * o];
+  const outline = Math.max(...P.map(([x, y, u, v]) => { const q = fit(x, y); return Math.hypot(q[0] - u, q[1] - v); }));
+  const face = Math.max(...m.map((k, i) => { const q = fit(src.f[i * 2], src.f[i * 2 + 1]); return Math.hypot(q[0] - k.x, q[1] - k.y); }));
+  return { outline, face, eyes: Math.hypot(m[2].x - m[0].x, m[2].y - m[0].y) / Math.hypot(src.f[4] - src.f[0], src.f[5] - src.f[1]) };
+}
+
 const X = 600, F = 700;
 export const SCRIPTS = {
   look: (w, t) => w.move(X + Math.cos(t * 1.1) * 130, F - 60 + Math.sin(t * 1.1) * 90),
@@ -50,7 +62,7 @@ export const SCRIPTS = {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   for (const focus of [false, true]) for (const [name, script] of Object.entries(SCRIPTS)) {
-    const w = world(7, focus); let last = null, move = null, side = w.rig.facing; const jumps = [], modes = [];
+    const w = world(7, focus); let last = null, move = null, side = w.rig.facing; const jumps = [], modes = []; let head = 0, slide = 0, eyes = [9, 0];
     for (let i = 0; i < 9 * 60; i++) {
       script(w, i / 60); w.tick();
       const o = w.outline(), size = (a, b) => Math.max(...a.map(([x, y], k) => Math.hypot(x - b[k][0], y - b[k][1])));
@@ -68,8 +80,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         if (move) { const body = size(step.p, move.p), face = size(step.face, move.face); if (body > 9 || face > 7) jumps.push(`${(i / 60).toFixed(2)}s ${w.cat.mode} body ${body.toFixed(0)} face ${face.toFixed(0)}`); }
         move = step;
       }
+      if (w.rig.turn === 1) { const e = headError(w.rig); head = Math.max(head, e.outline); slide = Math.max(slide, e.face); eyes = [Math.min(eyes[0], e.eyes), Math.max(eyes[1], e.eyes)]; }
       last = o; if (modes.at(-1) !== w.cat.mode) modes.push(w.cat.mode);
     }
-    console.log(`${focus ? "focus " : ""}${name}: ${modes.join(">")}${jumps.length ? `\n   ${jumps.slice(0, 9).join("\n   ")}${jumps.length > 9 ? `\n   +${jumps.length - 9}` : ""}` : ""}`);
+    console.log(`${focus ? "focus " : ""}${name}: ${modes.join(">")} | head bent ${head.toFixed(1)}, face slid ${slide.toFixed(1)}, eye gap ${eyes.map((v) => v.toFixed(2)).join("-")}${jumps.length ? `\n   ${jumps.slice(0, 9).join("\n   ")}${jumps.length > 9 ? `\n   +${jumps.length - 9}` : ""}` : ""}`);
   }
 }

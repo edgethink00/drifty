@@ -37,6 +37,43 @@ const MATCH = { idle: 1, paw: 1, run: 15.05 / 16.55, sit: 15.05 / 13.53, held: 1
 export const HANG = 57;
 const BODY_CENTRE = -38;
 
+/** The head runs from the nape, over the ears, to the chin. Only the neck on either side may bend. */
+const headWeight = (i, chin = 8) => i > 120 ? smooth(158, 177, i) : 1 - smooth(chin, chin + 10, i);
+/** Ears, brow and nose: drawn the same way in every pose, unlike the chin, which a raised paw can cover. */
+const isSkull = (i) => i >= 180 || i <= 1;
+
+/** Rotation and shift, never scale, that best lays the standing head over another pose's head. */
+function headFit(from, to) {
+  const pairs = [];
+  for (let i = 0; i < from.p.length / 2; i++) if (isSkull(i)) pairs.push([from.p[i * 2], from.p[i * 2 + 1], to.p[i * 2], to.p[i * 2 + 1]]);
+  const mean = [0, 1, 2, 3].map((k) => pairs.reduce((s, q) => s + q[k], 0) / pairs.length);
+  let sin = 0, cos = 0;
+  for (const [x, y, u, v] of pairs) { const [a, b, c, d] = [x - mean[0], y - mean[1], u - mean[2], v - mean[3]]; sin += a * d - b * c; cos += a * c + b * d; }
+  const a = Math.atan2(sin, cos), n = Math.sin(a), o = Math.cos(a);
+  return (x, y) => [mean[2] + (x - mean[0]) * o - (y - mean[1]) * n, mean[3] + (x - mean[0]) * n + (y - mean[1]) * o];
+}
+
+/** Every pose wears the standing cat's head, so the face cannot change shape between drawings. */
+function wearHead(pose, idle) {
+  const fit = headFit(idle, pose), n = pose.p.length / 2, at = (i) => fit(idle.p[i * 2], idle.p[i * 2 + 1]);
+  const gap = (i) => { const [x, y] = at(i); return Math.hypot(pose.p[i * 2] - x, pose.p[i * 2 + 1] - y); };
+  // Borrow the skull, and its cheeks only while they lie on this drawing: a raised paw stays as drawn.
+  let nape = 180, chin = 1;
+  while (nape > 166 && gap(nape - 1) < 3) nape--;
+  while (chin < 8 && gap(chin + 1) < 3) chin++;
+  for (let i = 0; i < n; i++) {
+    pose.w.head[i] = headWeight(i, chin);
+    // The skull itself is always borrowed whole; the blend happens below it, on the cheek and the nape.
+    const w = i >= 180 ? 1 : i > 120 ? smooth(Math.min(nape, 176) - 6, 180, i) : 1 - smooth(0, Math.max(chin + 1, 7), i); if (!w) continue;
+    const q = at(i);
+    pose.p[i * 2] = mix(pose.p[i * 2], q[0], w); pose.p[i * 2 + 1] = mix(pose.p[i * 2 + 1], q[1], w);
+  }
+  pose.seam = [nape, chin];
+  for (const i of [0, 2, 4, 6, 10, 12]) [pose.f[i], pose.f[i + 1]] = fit(idle.f[i], idle.f[i + 1]);
+  pose.w.earBack = idle.w.earBack; pose.w.earFront = idle.w.earFront;
+  return pose;
+}
+
 function prepare(raw, kind, match) {
   const k = match ? MATCH[kind] : 1;
   const p = Float32Array.from(raw.p, (v) => v * k), f = raw.f.map((v) => v * k), n = p.length / 2;
@@ -47,7 +84,7 @@ function prepare(raw, kind, match) {
   for (let i = 0; i < n; i++) {
     const x = p[i * 2], y = p[i * 2 + 1];
     // The scruffed drawing hangs as one piece, so its head is not bent separately.
-    if (kind !== "held") w.head[i] = smooth(-9, 13, (x - neck.x) * .66 - (y - neck.y) * .75);
+    if (kind !== "held" || match) w.head[i] = match ? headWeight(i) : smooth(-9, 13, (x - neck.x) * .66 - (y - neck.y) * .75);
     const ear = smooth(mouth.y - 19, mouth.y - 31, y) * (w.head[i] > .5 ? 1 : 0);
     if (x < mouth.x - 14.5) w.earBack[i] = ear; else w.earFront[i] = ear;
     if (kind === "idle" || kind === "sit") w.tail[i] = clamp(((x - tail.x) * tail.dx + (y - tail.y) * tail.dy) / tail.len) * (x < tail.x + 6 ? 1 : 0);
@@ -64,13 +101,17 @@ function prepare(raw, kind, match) {
 
 /** Right half of the front view, chin to ear, as [outline index on the right, on the left, x, y]. */
 const FRONT_VIEW = {
-  idle: { feet: 37, top: 204, half: [[33, 41, 2.6, -11], [30, 44, 4.6, -2.2], [27, 47, 9.5, 0], [24, 51, 14.6, -2.4], [20, 57, 16, -9], [null, 67, 16, -1.6], [null, 76, 16.2, -9], [null, 84, 16.2, -1.8], [14, 96, 16.4, -20], [9, 140, 15.4, -31], [5, 156, 19.4, -36.5], [0, 168, 23.4, -46], [234, 176, 23.4, -55], [226, 184, 20.6, -64], [220, 188, 18.6, -72], [216, 191, 17, -77.4], [212, 195, 13.4, -78.6], [208, 199, 8.8, -74.4]], gap: -13.5, valley: -71 },
-  sit: { feet: 37, top: 204, half: [[33, 41, 1.8, -2], [30, 44, 5, -.2], [26, 49, 10, -.1], [21, 90, 17.5, -.4], [17, 104, 21.4, -5], [13, 134, 21, -15], [10, 148, 17.6, -27], [8, 156, 15.4, -35], [5, 162, 19.4, -40], [0, 168, 23.4, -49.4], [234, 176, 23.4, -58.4], [226, 184, 20.6, -67], [220, 188, 18.6, -74.4], [216, 191, 17, -79.6], [212, 195, 13.4, -80.8], [208, 199, 8.8, -76.6]], gap: -3.4, valley: -73.6 },
+  idle: { feet: 37, half: [[33, 41, 2.6, -11], [30, 44, 4.6, -2.2], [27, 47, 9.5, 0], [24, 51, 14.6, -2.4], [20, 57, 16, -9], [null, 67, 16, -1.6], [null, 76, 16.2, -9], [null, 84, 16.2, -1.8], [14, 96, 16, -20]], gap: -13.5 },
+  sit: { feet: 37, half: [[33, 41, 1.8, -2], [30, 44, 5, -.2], [26, 49, 10, -.1], [21, 90, 17.5, -.4], [18, 104, 21, -5], [14, 126, 19.4, -15]], gap: -3.4 },
 };
+/** The head seen from the front is the drawn head's own right half, mirrored: [right index, left index]. */
+const FRONT_HEAD = [[9, 144], [6, 154], [3, 162], [0, 168], [237, 173], [234, 177], [230, 181], [226, 184], [222, 187], [219, 190], [216, 193], [213, 196], [210, 199], [207, 202]];
+const HEAD_TOP = 204;
 
 /** The front view keeps the point order of its side view, so one can bend into the other. */
-function facing(side, { feet, top, half, gap, valley }) {
-  const n = side.p.length / 2, keys = [[feet, 0, gap], [top, 0, valley]];
+function facing(side, { feet, half, gap }, head = side) {
+  const n = side.p.length / 2, centre = head.p[HEAD_TOP * 2] - 1, drop = side.p[HEAD_TOP * 2 + 1] - head.p[HEAD_TOP * 2 + 1], valley = side.p[HEAD_TOP * 2 + 1], keys = [[feet, 0, gap], [HEAD_TOP, 0, valley]];
+  for (const [right, left] of FRONT_HEAD) { const x = head.p[right * 2] - centre, y = head.p[right * 2 + 1] + drop; keys.push([right, x, y], [left, -x, y]); }
   for (const [right, left, x, y] of half) { if (right !== null) keys.push([right, x, y]); keys.push([left, -x, y]); }
   keys.sort((a, b) => a[0] - b[0]);
   const at = (k) => keys[(k + keys.length) % keys.length], p = new Float32Array(n * 2);
@@ -95,10 +136,11 @@ function facing(side, { feet, top, half, gap, valley }) {
 
 export async function loadShapes(url, match = true) {
   const raw = await (await fetch(url)).json();
-  const idle = prepare(raw.idle, "idle", match), sit = prepare(raw.sit, "sit", match);
+  const idle = prepare(raw.idle, "idle", match), pose = (r, kind) => { const p = prepare(r, kind, match); return match ? wearHead(p, idle) : p; };
+  const sit = pose(raw.sit, "sit");
   return {
-    idle, sit, front: { idle: facing(idle, FRONT_VIEW.idle), sit: facing(sit, FRONT_VIEW.sit) }, held: prepare(raw.held, "held", match),
-    paw: raw.paw.map((r) => prepare(r, "paw", match)), run: raw.run.map((r) => prepare(r, "run", match)),
+    idle, sit, front: { idle: facing(idle, FRONT_VIEW.idle), sit: facing(sit, FRONT_VIEW.sit, idle) }, held: pose(raw.held, "held"),
+    paw: raw.paw.map((r) => pose(r, "paw")), run: raw.run.map((r) => pose(r, "run")),
   };
 }
 
@@ -134,7 +176,7 @@ export class Rig {
     this.facing = 1;
     this.heading = 1;
     this.turn = 1;
-    this.turnTime = .28;
+    this.turnTime = .32;
     this.next = null;
     this.between = 0;
     this.base = 0;
@@ -159,7 +201,8 @@ export class Rig {
   flip() {
     this.facing = this.heading;
     const { s } = this;
-    s.yaw.x = 2 * FRONT - s.yaw.x; s.yaw.v *= -1;
+    // At this instant the face looks straight out whatever the yaw is, so it can restart cleanly.
+    s.yaw.x = s.yaw.v = 0;
     for (const key of ["eyeX", "headX", "tilt", "lean", "legs"]) { s[key].x *= -1; s[key].v *= -1; }
   }
 
@@ -174,8 +217,8 @@ export class Rig {
 
   /** Local point to world, matching apply(). */
   world(lx, ly, x, y, scale) {
-    const q = this.s.squash.x, a = this.s.spin.x * RAD, c = Math.cos(a), n = Math.sin(a);
-    const u = lx * this.facing * (1 + q * .55), v = ly * (1 - q) - this.pivot;
+    const a = this.s.spin.x * RAD, c = Math.cos(a), n = Math.sin(a);
+    const u = lx * this.facing, v = ly - this.pivot;
     return [x + this.s.offX.x + (u * c - v * n) * scale, y + this.s.offY.x + (u * n + v * c + this.pivot - this.hop) * scale];
   }
 
@@ -190,7 +233,7 @@ export class Rig {
     this.headK += ((pose.kind === "held" ? 0 : 1) - this.headK) * k;
     this.turn = Math.min(1, this.turn + dt / this.turnTime);
     if (this.turn >= .5 && this.facing !== this.heading) this.flip();
-    this.side = this.turn === 1 ? 1 : Math.abs(Math.cos(smooth(0, 1, this.turn) * Math.PI));
+    this.side = this.turn === 1 ? 1 : Math.abs(Math.cos(this.turn * Math.PI));
     this.hop = Math.sin(this.turn * Math.PI) * 4;
     this.blink = Math.max(0, this.blink - dt / .17);
     const [shut, edge, bend] = LIDS[this.eyes], e = 1 - Math.exp(-dt / this.lidTime);
@@ -200,7 +243,7 @@ export class Rig {
 
   headPoint(x, y) {
     const { s } = this, { f } = this.seen, px = f[6] + 5, py = f[7] - 2;
-    const h = this.headK, a = (s.tilt.x + s.pitch.x * 13 * this.side) * h * RAD, c = Math.cos(a), n = Math.sin(a);
+    const h = this.headK, a = (s.tilt.x + s.pitch.x * 9 * this.side) * h * RAD, c = Math.cos(a), n = Math.sin(a);
     const purr = this.purr * Math.sin(this.t * 150) * .22;
     return [px + (x - px) * c - (y - py) * n + s.headX.x * h + purr, py + (x - px) * n + (y - py) * c + s.headY.x * h];
   }
@@ -218,17 +261,22 @@ export class Rig {
 
   get headCentre() { const { f } = this.seen; return f[2] - (f[4] - f[0]) / FACE_SPAN * Math.sin(FACE_YAW * RAD); }
 
-  /** Whole-body bends, shared by the outline and the face. */
+  /** Body bends. The head rides on the neck: it moves with the bend but is never bent, squashed or stretched. */
   settle(x, y) {
-    const { s, base } = this, up = clamp((base - y) / 34), front = smooth(-42, 42, x);
+    const { s, base } = this, q = s.squash.x, up = clamp((base - y) / 34), front = smooth(-42, 42, x);
     if (this.headK < 1) { const d = clamp((y + 4) / 44); x += s.legs.x * d * d * (1 - this.headK); }
     y += s.crouch.x * mix(4, 13, front) * up;
     x += this.wiggle * (1 - front) * up + s.lean.x * (base - y) * .01;
-    return [x, y];
+    return [x * (1 + q * .55), (y - base) * (1 - q) * (1 + Math.sin(this.t * 1.75) * .006) + base];
+  }
+
+  onNeck(x, y) {
+    const { f } = this.seen, h = this.headPoint(x, y), n = this.settle(f[6], f[7]);
+    return [h[0] + n[0] - f[6], h[1] + n[1] - f[7]];
   }
 
   deform() {
-    const { out, s, base } = this, { p, w, f } = this.view(), breathe = 1 + Math.sin(this.t * 1.75) * .006;
+    const { out, s, base } = this, { p, w, f } = this.view();
     for (let i = 0; i < this.n; i++) {
       let x = p[i * 2], y = p[i * 2 + 1];
       const head = w.head[i], top = smooth(-34, -50, y - base) * (1 - head);
@@ -237,43 +285,42 @@ export class Rig {
         x = f[8] + dx * c - dy * n; y = f[9] + dx * n + dy * c;
       }
       y -= s.arch.x * 6 * Math.exp(-(((x + 8) / 19) ** 2)) * top;
-      y += s.press.x * 3.2 * Math.exp(-(((x - this.handX) / 9) ** 2)) * Math.max(top, w.earBack[i] * .8, w.earFront[i] * .8);
-      // Folded ears swing out sideways on their own base instead of sinking into the skull.
+      y += s.press.x * 3.2 * Math.exp(-(((x - this.handX) / 9) ** 2)) * top;
+      // Ears keep their drawn shape: they only lean a few degrees on their own base.
       for (let e = 0; e < 2; e++) {
         const k = e ? w.earFront[i] : w.earBack[i];
         if (k <= 0) continue;
-        const lift = e ? s.earFront.x : s.earBack.x, bx = f[10 + e * 2], by = f[11 + e * 2], fold = Math.min(0, lift);
-        const a = fold * (e ? -36 : 40) * RAD, c = mix(1, Math.cos(a), k), n = Math.sin(a) * k, ex = (x - bx) * (1 + fold * .3 * k), ey = y - by;
-        x = bx + ex * c - ey * n; y = by + ex * n + ey * c - Math.max(0, lift) * 3 * k;
+        const lift = clamp(e ? s.earFront.x : s.earBack.x, -1.3, 1.3), bx = f[10 + e * 2], by = f[11 + e * 2];
+        const a = lift * (e ? -7 : 7) * k * RAD, c = Math.cos(a), n = Math.sin(a), ex = x - bx, ey = y - by;
+        x = bx + ex * c - ey * n; y = by + ex * n + ey * c;
       }
-      if (head > 0) { const h = this.headPoint(x, y); x = mix(x, h[0], head); y = mix(y, h[1], head); }
       const q = this.settle(x, y);
-      out[i * 2] = q[0]; out[i * 2 + 1] = (q[1] - base) * breathe + base;
+      if (head > 0) { const h = this.onNeck(x, y); q[0] = mix(q[0], h[0], head); q[1] = mix(q[1], h[1], head); }
+      out[i * 2] = q[0]; out[i * 2 + 1] = q[1];
     }
   }
 
   /** Face marks after the head turn, in local points. */
   marks() {
     const { s } = this, { f } = this.seen, ex = f[0], ey = f[1], mx = f[2], my = f[3], fx = f[4], fy = f[5];
-    const R = (fx - ex) / FACE_SPAN, cx = this.headCentre, yaw = (FACE_YAW + s.yaw.x) * this.side, level = clamp(1 - yaw / FACE_YAW);
+    const R = (fx - ex) / FACE_SPAN, cx = this.headCentre, yaw = (FACE_YAW + s.yaw.x) * this.side, level = clamp((1 - yaw / FACE_YAW) * 1.6);
     const eyeY = (ey + fy) / 2;
     const place = (deg, y, eye) => {
-      const a = (yaw + deg) * RAD, lift = s.pitch.x * 6.5;
+      const a = (yaw + deg) * RAD, lift = s.pitch.x * 3;
       // Keep both eyes inside the cheeks: a dot cut by the outline reads as a scratch, not an eye.
-      const x = clamp(cx + R * Math.sin(a) + (eye ? s.eyeX.x : s.eyeX.x * .35), fx - 38.4, fx + .6);
-      const c = this.settle(...this.headPoint(x, y + lift + (eye ? s.eyeY.x : s.eyeY.x * .35)));
-      return { x: c[0], y: c[1], k: Math.max(.6, Math.max(.05, Math.cos(a)) ** .26) };
+      const x = clamp(cx + R * Math.sin(a) + (eye ? s.eyeX.x : s.eyeX.x * .35), fx - 34, fx + .4);
+      const c = this.onNeck(x, y + lift + (eye ? s.eyeY.x : s.eyeY.x * .35));
+      return { x: c[0], y: c[1], k: Math.max(.86, Math.max(.05, Math.cos(a)) ** .26) };
     };
     return [place(-EYE_SPREAD, mix(ey, eyeY, level), true), place(0, my, false), place(EYE_SPREAD, mix(fy, eyeY, level), true)];
   }
 
   /** World transform: the feet, or the scruff while held, sit at x, y. */
   apply(ctx, x, y, scale) {
-    const q = this.s.squash.x;
     ctx.translate(x + this.s.offX.x, y + this.s.offY.x - this.hop * scale);
     ctx.scale(scale, scale);
     ctx.translate(0, this.pivot); ctx.rotate(this.s.spin.x * RAD); ctx.translate(0, -this.pivot);
-    ctx.scale(this.facing * (1 + q * .55), 1 - q);
+    ctx.scale(this.facing, 1);
   }
 
   trace(ctx) {
@@ -307,7 +354,7 @@ export class Rig {
 
   /** One lid from wide open to any closed curve, so no expression ever pops in. */
   eye(ctx, { x, y, k }) {
-    const { lid } = this, r = 1.95 + this.s.wide.x * .75;
+    const { lid } = this, r = 1.95 + this.s.wide.x * .4;
     const shut = Math.max(lid.shut, Math.sin(clamp(this.blink) * Math.PI));
     ctx.lineWidth = 1.25;
     ctx.beginPath();
