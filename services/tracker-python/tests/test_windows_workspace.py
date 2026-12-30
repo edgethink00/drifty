@@ -688,7 +688,7 @@ class OperaUrlCaptureTests(unittest.TestCase):
         other = ForegroundWindow(hwnd=74777726, title="Example - Opera", pid=29704)
         requested: list[int] = []
 
-        def enrich(snapshot, hwnd, *, url_timeout_seconds):
+        def enrich(snapshot, hwnd, *, url_timeout_seconds, app_name_only=False):
             requested.append(hwnd)
             return enrich_browser_snapshot(
                 snapshot,
@@ -728,7 +728,7 @@ class ForegroundSnapshotFreshnessTests(unittest.TestCase):
                 aumid=None,
             ), None
 
-        def enrich(snapshot, hwnd, *, url_timeout_seconds):
+        def enrich(snapshot, hwnd, *, url_timeout_seconds, app_name_only=False):
             snapshot.site_url = f"http://127.0.0.1/{(snapshot.window_title or '').replace(' ', '')}"
             snapshot.site_source = "windows-uia-document"
             return snapshot
@@ -1055,6 +1055,71 @@ class BoundedBrowserSnapshotTests(unittest.TestCase):
         self.assertIn("time budget", snapshot.frontmost_capture_error or "")
 
 
+class ProtectedProcessPathTests(unittest.TestCase):
+    DRIVES = {r"\Device\HarddiskVolume3": "C:", r"\Device\HarddiskVolume30": "D:"}
+
+    def test_device_path_maps_to_its_own_drive(self) -> None:
+        convert = windows_workspace.protected_app_path
+        self.assertEqual(convert(r"\Device\HarddiskVolume3\Games\play.exe", self.DRIVES), r"C:\Games\play.exe")
+        self.assertEqual(convert(r"\device\harddiskvolume30\play.exe", self.DRIVES), r"D:\play.exe")
+
+    def test_unknown_volume_or_kernel_process_has_no_path(self) -> None:
+        for path in ("", "Registry", r"\Device\HarddiskVolume9\play.exe"):
+            with self.subTest(path=path):
+                self.assertIsNone(windows_workspace.protected_app_path(path, self.DRIVES))
+
+    def test_windows_surfaces_are_never_apps(self) -> None:
+        for name in ("dwm", "csrss", "winlogon"):
+            with self.subTest(name=name):
+                path = rf"\Device\HarddiskVolume3\Windows\System32\{name}.exe"
+                self.assertIsNone(windows_workspace.protected_app_path(path, self.DRIVES))
+
+    def test_app_that_refuses_access_keeps_its_name_but_not_its_title(self) -> None:
+        window = ForegroundWindow(1, "Fixture match", 9)
+        identity, diagnostic = resolve_identity(
+            window, read_exe_path=lambda pid: None, read_aumid=lambda pid: None,
+            read_window_class=lambda hwnd: "GameWindow",
+            read_protected_exe_path=lambda pid: r"C:\Games\play.exe",
+        )
+        snapshot = build_snapshot(window, identity, capture_error=diagnostic)
+        self.assertEqual((snapshot.app_name, snapshot.bundle_id), ("play", r"c:\games\play.exe"))
+        self.assertIsNone(snapshot.window_title)
+        self.assertEqual(snapshot.frontmost_capture_source, "win32-foreground")
+
+    def capture_browser(self, exe, title, privacy="unknown"):
+        window = ForegroundWindow(1, title, 9)
+        with (
+            patch.object(windows_workspace, "read_foreground_window", return_value=window),
+            patch.object(windows_workspace, "resolve_identity",
+                         return_value=(ProcessIdentity(exe, None, None, access_denied=True), None)),
+            patch.object(windows_workspace, "read_browser_url_with_budget",
+                         return_value=WindowsBrowserUiaResult("https://fixture.test/page", None, privacy)),
+            patch.object(windows_workspace, "read_browser_bridge_metadata") as bridge,
+            patch.object(windows_workspace, "capture_windows_browser_content") as content,
+            patch.dict("os.environ", {"DRIFTY_BROWSER_CONTENT_CONTEXT": "1"}),
+        ):
+            snapshot = windows_workspace._read_interactive_snapshot("2026-12-30T00:00:00Z")
+        bridge.assert_not_called()
+        content.assert_not_called()
+        return snapshot
+
+    def test_browser_that_refuses_access_keeps_no_title_or_page(self) -> None:
+        snapshot = self.capture_browser(r"C:\Apps\chrome.exe", "Fixture page - Google Chrome")
+        self.assertEqual((snapshot.app_name, snapshot.browser_name), ("Google Chrome", "Google Chrome"))
+        self.assertIsNone(snapshot.private_window)
+        self.assertNotIn("fixture", repr(snapshot).lower())
+
+    def test_browser_that_refuses_access_still_reports_a_private_window(self) -> None:
+        for exe, title, privacy in (
+            (r"C:\Apps\msedge.exe", "Fixture - [InPrivate] - Microsoft Edge", "unknown"),
+            (r"C:\Apps\firefox.exe", "Fixture", "private"),
+        ):
+            with self.subTest(exe=exe):
+                snapshot = self.capture_browser(exe, title, privacy)
+                self.assertTrue(snapshot.private_window)
+                self.assertNotIn("fixture", repr(snapshot).lower())
+
+
 class OtherInputDesktopTests(unittest.TestCase):
     def capture(self, snapshot, elsewhere):
         with (
@@ -1080,6 +1145,16 @@ class OtherInputDesktopTests(unittest.TestCase):
             result, probe = self.capture(snapshot, True)
             self.assertIs(result, snapshot)
             probe.assert_not_called()
+
+    def test_consent_prompt_on_the_user_desktop_is_not_an_app(self) -> None:
+        identity, diagnostic = resolve_identity(
+            ForegroundWindow(1, "User Account Control", 9),
+            read_exe_path=lambda pid: r"C:\Windows\System32\consent.exe",
+            read_aumid=lambda pid: None,
+        )
+        snapshot = build_snapshot(ForegroundWindow(1, "User Account Control", 9), identity, capture_error=diagnostic)
+        self.assertEqual(snapshot.frontmost_capture_source, "unavailable")
+        self.assertEqual(snapshot.frontmost_capture_error, windows_workspace.WINDOWS_INPUT_DESKTOP_ELSEWHERE)
 
 
 class NotRespondingWindowTests(unittest.TestCase):
@@ -1350,7 +1425,7 @@ class WindowsBrowserContentTests(unittest.TestCase):
         changed = ForegroundWindow(hwnd=100, title="Other - Chrome", pid=10)
         context = {"version": 1, "collectedAt": "x", "pageUrl": "https://example.org/course", "pageTitle": "Course - Chrome", "headings": ["H"]}
 
-        def enrich(snapshot, hwnd, *, url_timeout_seconds):
+        def enrich(snapshot, hwnd, *, url_timeout_seconds, app_name_only=False):
             snapshot.site_url = "https://example.org/course"
             snapshot.site_source = "windows-uia-document"
             return snapshot
