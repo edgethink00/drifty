@@ -2969,13 +2969,10 @@ def _daemon_tick(
     # exited or cooperative Stop arrived while the OS resolved the snapshot.
     if capture_allowed is not None and not capture_allowed():
         return None
-    if snapshot.frontmost_capture_error == WINDOWS_SESSION_LOCKED:
+    if snapshot.frontmost_capture_error in (WINDOWS_SESSION_LOCKED, WINDOWS_INPUT_DESKTOP_ELSEWHERE):
+        # No activity on the user's desktop can span this observation.
         if timeline is not None:
             timeline.pending_capture_boundary = True
-        _capture_outcome(db, "suppressed")
-        return None
-    if snapshot.frontmost_capture_error == WINDOWS_INPUT_DESKTOP_ELSEWHERE:
-        # Nothing on the user's desktop is in use, so nothing is missing.
         _capture_outcome(db, "suppressed")
         return None
     if _failed_foreground_capture(snapshot):

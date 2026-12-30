@@ -102,6 +102,7 @@ class ForegroundWindow:
     hwnd: int
     title: str | None
     pid: int
+    has_edge_private_label: bool = False
 
 
 @dataclass(frozen=True)
@@ -213,18 +214,12 @@ def read_foreground_window() -> ForegroundWindow | None:  # pragma: no cover - W
     return ForegroundWindow(hwnd=int(hwnd), title=title, pid=pid.value)
 
 
-def _private_label_title(title: str | None) -> str | None:
-    """Keep only a title whose Edge label keeps the window out of the record."""
-    return title if title and title.endswith(_EDGE_PRIVATE_TITLE_SUFFIXES) else None
-
-
 def _read_not_responding_window(user32: ctypes.WinDLL, ghost: int) -> ForegroundWindow | None:
     """The app behind the "(Not Responding)" stand-in Windows draws for it.
 
-    The stand-in belongs to dwm.exe, so its own process is never the app. The
-    title is left out: a browser that cannot answer cannot confirm whether
-    this is a private window. Edge's private label is the exception, because
-    that title is what keeps the window out of the record.
+    The stand-in belongs to dwm.exe, so its own process is never the app.
+    Never pass through the title. Retain only the presence of Edge's private
+    label so it can suppress recording once the process identity is verified.
     """
     try:
         resolve = user32.HungWindowFromGhostWindow
@@ -241,7 +236,8 @@ def _read_not_responding_window(user32: ctypes.WinDLL, ghost: int) -> Foreground
         return None
     buffer = ctypes.create_unicode_buffer(_TITLE_MAX)
     user32.GetWindowTextW(ctypes.c_void_p(hwnd), buffer, _TITLE_MAX)
-    return ForegroundWindow(hwnd=int(hwnd), title=_private_label_title(buffer.value), pid=pid.value)
+    return ForegroundWindow(hwnd=int(hwnd), title=None, pid=pid.value,
+                            has_edge_private_label=buffer.value.endswith(_EDGE_PRIVATE_TITLE_SUFFIXES))
 
 
 def read_process_exe_path(pid: int) -> str | None:  # pragma: no cover - Win32 boundary
@@ -373,11 +369,14 @@ def build_snapshot(
 
     # GetWindowTextW truncates at _TITLE_MAX UTF-16 units and can split an emoji.
     window_title = replace_lone_surrogates(window.title or "").strip() or None
+    bundle_id = identity_key_for(identity.exe_path, identity.aumid)
     return Snapshot(
         observed_at=observed,
         app_name=app_name,
-        bundle_id=identity_key_for(identity.exe_path, identity.aumid),
+        bundle_id=bundle_id,
         window_title=window_title,
+        private_window=(window.has_edge_private_label and app_name == "Microsoft Edge"
+                        and exe_display_name(bundle_id) == "Microsoft Edge"),
         source="win32-foreground" if window_title else "win32-foreground-untitled",
         capture_confidence=1.0,
         # Name the mechanism that actually produced this read. Reporting a

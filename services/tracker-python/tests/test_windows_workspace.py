@@ -1110,11 +1110,18 @@ class NotRespondingWindowTests(unittest.TestCase):
     def test_edge_private_label_survives_so_the_window_stays_unrecorded(self) -> None:
         title = "Fixture - [InPrivate] - Microsoft Edge"
         window = self.read(7, title)
-        self.assertEqual(window.title, title)
+        self.assertIsNone(window.title)
+        self.assertTrue(window.has_edge_private_label)
         snapshot = build_snapshot(window, ProcessIdentity(r"C:\Edge\msedge.exe", "Microsoft Edge", None))
         enriched = enrich_browser_snapshot(
             snapshot, window.hwnd, lambda *_: WindowsBrowserUiaResult(None, "timeout"), lambda *_: None)
         self.assertTrue(enriched.private_window)
+
+    def test_non_edge_app_cannot_supply_a_title_through_the_private_label(self) -> None:
+        window = self.read(7, "Fixture - [InPrivate] - Microsoft Edge")
+        snapshot = build_snapshot(window, ProcessIdentity(r"C:\Fixture.exe", "Fixture", None))
+        self.assertIsNone(snapshot.window_title)
+        self.assertFalse(snapshot.private_window)
 
     def test_unresolved_stand_in_is_a_failed_read(self) -> None:
         self.assertIsNone(self.read(None))

@@ -172,6 +172,8 @@ class CaptureHealthTests(unittest.TestCase):
         self.sample(15, idle=0)
         self.assertEqual(self.receipt()["state"], "recording")
         self.assertEqual(self.receipt()["commits"], 2)
+        self.assertEqual(self.fixture.rows()[0], original[0])
+        self.assertEqual(self.fixture.rows()[1]["duration_seconds"], 5)
 
     def test_windows_lock_does_not_record_or_extend_the_previous_segment(self):
         self.sample(0, idle=0)
