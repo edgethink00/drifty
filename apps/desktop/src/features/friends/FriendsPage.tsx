@@ -228,6 +228,7 @@ export function FriendsPage(props: FriendsPageProps) {
         {dialog === "add" ? (
           <AddFriendDialog
             flow={flow}
+            me={controller.me}
             sent={outgoing}
             onCancelSent={controller.cancelRequest}
             onAdd={controller.addFriend}
@@ -363,8 +364,9 @@ function Bold({ text }: { readonly text: string }): ReactNode {
   return <>{parts.map((part, index) => (index % 2 === 1 ? <strong key={index}>{part}</strong> : <Fragment key={index}>{part}</Fragment>))}</>;
 }
 
-function AddFriendDialog({ flow, sent, onCancelSent, onAdd, onDone, onInvite, onClose }: {
+function AddFriendDialog({ flow, me, sent, onCancelSent, onAdd, onDone, onInvite, onClose }: {
   readonly flow: FriendsAddFlow;
+  readonly me: FriendHandle | null;
   /** Requests the person sent and can still cancel; the earlier page lists them itself. */
   readonly sent: readonly FriendRequest[] | null;
   readonly onCancelSent: (id: string) => Promise<boolean>;
@@ -458,13 +460,38 @@ function AddFriendDialog({ flow, sent, onCancelSent, onAdd, onDone, onInvite, on
             : <p id={inputId + "-hint"} className="fr-hint">{t("friends.dialog.targetHint")}</p>}
         </form>
         {sent && sent.length > 0 ? <SentRequests sent={sent} onCancel={onCancelSent} /> : null}
-        <p className="fr-dialog__switch">
-          <span>{flow === "c" ? copy("c.addSwitch") : t("friends.dialog.inviteInstead")}</span>
-          <button type="button" className="fr-linkbtn fr-linkbtn--accent" onClick={onInvite}>
-            {flow === "c" ? <LinkIcon /> : <GiftIcon />}{flow === "c" ? copy("c.emptyPrimary") : t("friends.dialog.inviteInsteadAction")}
-          </button>
-        </p>
+        <div className="fr-dialog__foot">
+          {me?.acceptsRequests ? <MyId handle={me.handle} /> : null}
+          <p className="fr-dialog__footrow">
+            <span>{flow === "c" ? copy("c.addSwitch") : t("friends.dialog.inviteInstead")}</span>
+            <button type="button" className="fr-linkbtn fr-linkbtn--accent" onClick={onInvite}>
+              {flow === "c" ? <LinkIcon /> : <GiftIcon />}{flow === "c" ? copy("c.emptyPrimary") : t("friends.dialog.inviteInsteadAction")}
+            </button>
+          </p>
+        </div>
       </section>
+    </div>
+  );
+}
+
+/**
+ * The person's own ID, to hand to a friend instead of asking for theirs. Left
+ * out while they take no requests by ID, when it would find no one.
+ */
+function MyId({ handle }: { readonly handle: string }) {
+  const { t } = useLocalization();
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const copyId = () => {
+    if (!navigator.clipboard) return setCopyState("failed");
+    navigator.clipboard.writeText("@" + handle).then(() => setCopyState("copied"), () => setCopyState("failed"));
+  };
+  return (
+    <div className="fr-dialog__footrow">
+      <span className="fr-myid">{t("friends.dialog.myId")}<b title={"@" + handle}>@{handle}</b></span>
+      <button type="button" className="fr-linkbtn fr-linkbtn--accent" aria-label={t("friends.dialog.copyMyId")} onClick={copyId}>
+        <CopyIcon />{copyState === "copied" ? t("friends.dialog.copied") : t("friends.dialog.copy")}
+      </button>
+      {copyState === "failed" ? <span className="fr-error" role="alert">{t("profile.embeds.copyError")}</span> : null}
     </div>
   );
 }

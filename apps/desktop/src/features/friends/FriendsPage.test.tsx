@@ -77,7 +77,6 @@ describe("FriendsPage", () => {
     renderPage({ controller: controller({ addFriend }) });
     fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
     const dialog = screen.getByRole("dialog", { name: "Add friend" });
-    expect(within(dialog).queryByText("Your ID")).toBeNull();
     const input = within(dialog).getByLabelText("Friend's ID or email");
     fireEvent.change(input, { target: { value: "@Nobody" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Send request" }));
@@ -93,6 +92,31 @@ describe("FriendsPage", () => {
     fireEvent.change(screen.getByLabelText("Friend's ID or email"), { target: { value: "Jun@Example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Send request" }));
     expect((await screen.findByRole("status", { name: "Friend request sent to jun@example.com" })).textContent).toContain("jun@example.com · you'll be friends once they accept");
+  });
+
+  it("shows the person's own ID in the add dialog to copy and hand to a friend", async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error("denied")).mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
+    const dialog = screen.getByRole("dialog", { name: "Add friend" });
+    expect(within(dialog).getByText("@ari")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy your ID" }));
+    expect(await within(dialog).findByRole("alert")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy your ID" }));
+    expect(await within(dialog).findByText("Copied")).toBeTruthy();
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    expect(writeText).toHaveBeenLastCalledWith("@ari");
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves the ID out of the add dialog while it takes no requests or has not loaded", () => {
+    for (const me of [{ handle: "ari", acceptsRequests: false }, null]) {
+      renderPage({ controller: controller({ me }) });
+      fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
+      expect(within(screen.getByRole("dialog", { name: "Add friend" })).queryByText("Your ID")).toBeNull();
+      cleanup();
+    }
   });
 
   it("checks the typed ID or email before sending", async () => {
