@@ -195,7 +195,8 @@ export class Cat {
       this.annoyed += dt * (rough ? 1.5 : this.zone === "tail" ? .75 : this.zone === "belly" ? .5 : this.petTime > TUNE.tooMuch ? .45 : -.4);
     } else this.annoyed -= dt * .28;
     this.annoyed = clamp(this.annoyed, 0, 1.2);
-    if (t - this.lastStroke > .55) this.pet = Math.max(0, this.pet - dt * .7);
+    // The glow lingers under a resting hand, but fades at once when the hand leaves.
+    if (!inside || t - this.lastStroke > .55) this.pet = Math.max(0, this.pet - dt * (inside ? .7 : 2.6));
     if (t - this.lastStroke > 2.5) { this.petTime = Math.max(0, this.petTime - dt * 4); this.loved = false; }
     if (this.pet > .7 && !this.loved && this.annoyed < .4) { this.loved = true; this.heart(); }
     rig.handX += (l.x - rig.handX) * Math.min(1, dt * 18);
