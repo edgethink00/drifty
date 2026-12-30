@@ -43,7 +43,9 @@ from app.tracker.browser_content import content_excluded_url, normalize_context
 from app.tracker.browser_description import MAX_DESCRIPTION_UTF16, clip_description
 from app.tracker.browser_content_policy import policy_snapshot
 from app.text_safety import replace_lone_surrogates, without_nul_window_title
-from app.tracker.capture_contract import WINDOWS_SESSION_LOCKED, Snapshot, utc_now_iso
+from app.tracker.capture_contract import (
+    WINDOWS_INPUT_DESKTOP_ELSEWHERE, WINDOWS_SESSION_LOCKED, Snapshot, utc_now_iso,
+)
 from app.tracker.adaptive_context import AdaptiveContextCaptureInput, adaptive_content_context_for_capture
 from app.tracker.windows_app_names import exe_display_name, is_windows_browser_app
 from app.tracker.windows_browser_uia import WindowsBrowserCluesResult, WindowsBrowserUiaResult
@@ -67,6 +69,9 @@ _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _APPMODEL_ERROR_NO_APPLICATION = 15703
 _WTS_SESSION_INFO_EX = 25
 _WTS_SESSIONSTATE_LOCK = 0
+_NO_FOREGROUND_WINDOW = "GetForegroundWindow returned no window."
+_GHOST_WINDOW_CLASS = "Ghost"
+_UOI_IO = 6
 _LIVE_UIA_CONFIDENCE = 0.8
 # The Windows port's steady-state capture budget is 1.5s. A longer retry
 # could credit the first window's elapsed tracking interval to a new app.
@@ -146,6 +151,26 @@ def _session_is_locked(session_id: int) -> bool:
         return False
 
 
+def _input_is_on_another_desktop() -> bool:
+    """True only when Windows confirms this desktop is not receiving input."""
+    try:
+        user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+        user32.GetThreadDesktop.argtypes = (ctypes.c_uint32,)
+        user32.GetThreadDesktop.restype = ctypes.c_void_p
+        query = user32.GetUserObjectInformationW
+        query.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p,
+                          ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32))
+        query.restype = ctypes.c_int
+        desktop = user32.GetThreadDesktop(kernel32.GetCurrentThreadId())
+        receives_input, size = ctypes.c_int(1), ctypes.c_uint32()
+        if not desktop or not query(desktop, _UOI_IO, ctypes.byref(receives_input),
+                                    ctypes.sizeof(receives_input), ctypes.byref(size)):
+            return False
+        return size.value == ctypes.sizeof(receives_input) and receives_input.value == 0
+    except (AttributeError, OSError):
+        return False
+
+
 def _user32() -> ctypes.WinDLL:  # pragma: no cover - trivial accessor
     return ctypes.windll.user32
 
@@ -176,6 +201,8 @@ def read_foreground_window() -> ForegroundWindow | None:  # pragma: no cover - W
     hwnd = user32.GetForegroundWindow()
     if not hwnd:
         return None
+    if _window_class_name(user32, hwnd) == _GHOST_WINDOW_CLASS:
+        return _read_not_responding_window(user32, hwnd)
     buffer = ctypes.create_unicode_buffer(_TITLE_MAX)
     length = user32.GetWindowTextW(hwnd, buffer, _TITLE_MAX)
     title = buffer.value if length > 0 else None
@@ -184,6 +211,37 @@ def read_foreground_window() -> ForegroundWindow | None:  # pragma: no cover - W
     if pid.value == 0:
         return None
     return ForegroundWindow(hwnd=int(hwnd), title=title, pid=pid.value)
+
+
+def _private_label_title(title: str | None) -> str | None:
+    """Keep only a title whose Edge label keeps the window out of the record."""
+    return title if title and title.endswith(_EDGE_PRIVATE_TITLE_SUFFIXES) else None
+
+
+def _read_not_responding_window(user32: ctypes.WinDLL, ghost: int) -> ForegroundWindow | None:
+    """The app behind the "(Not Responding)" stand-in Windows draws for it.
+
+    The stand-in belongs to dwm.exe, so its own process is never the app. The
+    title is left out: a browser that cannot answer cannot confirm whether
+    this is a private window. Edge's private label is the exception, because
+    that title is what keeps the window out of the record.
+    """
+    try:
+        resolve = user32.HungWindowFromGhostWindow
+    except AttributeError:
+        return None
+    resolve.argtypes = (ctypes.c_void_p,)
+    resolve.restype = ctypes.c_void_p
+    hwnd = resolve(ghost)
+    if not hwnd:
+        return None
+    pid = ctypes.c_ulong()
+    user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
+    if pid.value == 0:
+        return None
+    buffer = ctypes.create_unicode_buffer(_TITLE_MAX)
+    user32.GetWindowTextW(ctypes.c_void_p(hwnd), buffer, _TITLE_MAX)
+    return ForegroundWindow(hwnd=int(hwnd), title=_private_label_title(buffer.value), pid=pid.value)
 
 
 def read_process_exe_path(pid: int) -> str | None:  # pragma: no cover - Win32 boundary
@@ -562,6 +620,9 @@ def current_snapshot() -> Snapshot:  # pragma: no cover - composed Win32 boundar
     # Foreground and browser reads can cross a lock transition.
     if _session_is_locked(session):
         return build_snapshot(None, None, observed, WINDOWS_SESSION_LOCKED)
+    # Asked only when there was no window at all, so it never hides another failure.
+    if snapshot.frontmost_capture_error == _NO_FOREGROUND_WINDOW and _input_is_on_another_desktop():
+        return build_snapshot(None, None, observed, WINDOWS_INPUT_DESKTOP_ELSEWHERE)
     return snapshot
 
 
@@ -580,7 +641,7 @@ def _read_interactive_snapshot(observed: str) -> Snapshot:
             observed = utc_now_iso()
         window = read_foreground_window()
         if window is None:
-            failed = build_snapshot(None, None, observed, "GetForegroundWindow returned no window.")
+            failed = build_snapshot(None, None, observed, _NO_FOREGROUND_WINDOW)
         else:
             identity, diagnostic = resolve_identity(window)
             identity_window = read_foreground_window()

@@ -49,7 +49,7 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "browser-publ
 
 from app.capture_health import CaptureHealthPublisher, public_health
 from app.capture_watchdog import CaptureWatchdog
-from app.tracker.capture_contract import WINDOWS_SESSION_LOCKED
+from app.tracker.capture_contract import WINDOWS_INPUT_DESKTOP_ELSEWHERE, WINDOWS_SESSION_LOCKED
 from app.fs_safety import ensure_directory
 from app.daemon_maintenance import DaemonMaintenance
 from app import tracking_pause_gate
@@ -2972,6 +2972,10 @@ def _daemon_tick(
     if snapshot.frontmost_capture_error == WINDOWS_SESSION_LOCKED:
         if timeline is not None:
             timeline.pending_capture_boundary = True
+        _capture_outcome(db, "suppressed")
+        return None
+    if snapshot.frontmost_capture_error == WINDOWS_INPUT_DESKTOP_ELSEWHERE:
+        # Nothing on the user's desktop is in use, so nothing is missing.
         _capture_outcome(db, "suppressed")
         return None
     if _failed_foreground_capture(snapshot):

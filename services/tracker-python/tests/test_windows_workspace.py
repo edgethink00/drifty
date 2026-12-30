@@ -1055,6 +1055,71 @@ class BoundedBrowserSnapshotTests(unittest.TestCase):
         self.assertIn("time budget", snapshot.frontmost_capture_error or "")
 
 
+class OtherInputDesktopTests(unittest.TestCase):
+    def capture(self, snapshot, elsewhere):
+        with (
+            patch.object(windows_workspace, "is_windows", return_value=True),
+            patch.object(windows_workspace, "process_session_id", return_value=4),
+            patch.object(windows_workspace, "_session_is_locked", return_value=False),
+            patch.object(windows_workspace, "_read_interactive_snapshot", return_value=snapshot),
+            patch.object(windows_workspace, "_input_is_on_another_desktop", return_value=elsewhere) as probe,
+        ):
+            return windows_workspace.current_snapshot(), probe
+
+    def test_failed_read_is_named_only_when_windows_confirms_another_desktop(self) -> None:
+        failed = build_snapshot(None, None, capture_error="GetForegroundWindow returned no window.")
+        result, _ = self.capture(failed, True)
+        self.assertEqual(result.frontmost_capture_error, windows_workspace.WINDOWS_INPUT_DESKTOP_ELSEWHERE)
+        result, _ = self.capture(failed, False)
+        self.assertIs(result, failed)
+
+    def test_other_results_never_ask_about_other_desktops(self) -> None:
+        good = build_snapshot(ForegroundWindow(1, "Fixture", 1), ProcessIdentity(r"C:\Fixture.exe", "Fixture", None))
+        slow = build_snapshot(None, None, capture_error="Foreground capture exceeded time budget.")
+        for snapshot in (good, slow):
+            result, probe = self.capture(snapshot, True)
+            self.assertIs(result, snapshot)
+            probe.assert_not_called()
+
+
+class NotRespondingWindowTests(unittest.TestCase):
+    def read(self, hung, title="Private-looking page - Google Chrome"):
+        user32 = Mock()
+
+        def text(_hwnd, buffer, _size):
+            buffer.value = title
+            return len(title)
+
+        user32.GetWindowTextW.side_effect = text
+        user32.GetForegroundWindow.return_value = 70
+        user32.HungWindowFromGhostWindow.return_value = hung
+
+        def owner(hwnd, pid):
+            pid._obj.value = 42 if getattr(hwnd, "value", hwnd) == 7 else 1056
+
+        user32.GetWindowThreadProcessId.side_effect = owner
+        with (
+            patch.object(windows_workspace, "_user32", return_value=user32),
+            patch.object(windows_workspace, "_window_class_name", return_value="Ghost"),
+        ):
+            return windows_workspace.read_foreground_window()
+
+    def test_stand_in_resolves_to_the_app_without_its_title(self) -> None:
+        self.assertEqual(self.read(7), ForegroundWindow(hwnd=7, title=None, pid=42))
+
+    def test_edge_private_label_survives_so_the_window_stays_unrecorded(self) -> None:
+        title = "Fixture - [InPrivate] - Microsoft Edge"
+        window = self.read(7, title)
+        self.assertEqual(window.title, title)
+        snapshot = build_snapshot(window, ProcessIdentity(r"C:\Edge\msedge.exe", "Microsoft Edge", None))
+        enriched = enrich_browser_snapshot(
+            snapshot, window.hwnd, lambda *_: WindowsBrowserUiaResult(None, "timeout"), lambda *_: None)
+        self.assertTrue(enriched.private_window)
+
+    def test_unresolved_stand_in_is_a_failed_read(self) -> None:
+        self.assertIsNone(self.read(None))
+
+
 class SessionZeroRefusalTests(unittest.TestCase):
     def test_locked_session_never_reads_the_foreground(self) -> None:
         with (
