@@ -1680,7 +1680,11 @@ fn kill_serve_process(mut proc: ServeProcess) {
         // Let the bootloader remove its unpacked runtime, but do not wait
         // indefinitely for Python or a process probe to respond to SIGTERM.
         if signal_macos_serve_group(pid, libc::SIGTERM) {
-            thread::sleep(Duration::from_millis(100));
+            // The caller may hold the serve slot: leave as soon as it exits.
+            let limit = Instant::now() + Duration::from_millis(100);
+            while !macos_child_has_exited(pid) && Instant::now() < limit {
+                thread::sleep(Duration::from_millis(2));
+            }
         }
         signal_macos_serve_group(pid, libc::SIGKILL);
         // Signal the group before reaping its leader, so this PID cannot be
@@ -1697,6 +1701,17 @@ fn kill_serve_process(mut proc: ServeProcess) {
         #[cfg(windows)]
         clear_windows_serve_child(pid);
         let _ = SERVE_CHILD_PID.compare_exchange(pid, 0, Ordering::SeqCst, Ordering::SeqCst);
+    }
+}
+
+/// Checks our unreaped child without reaping it, so its PID stays reserved.
+#[cfg(target_os = "macos")]
+fn macos_child_has_exited(pid: u32) -> bool {
+    // SAFETY: `info` is a valid zeroed siginfo_t that waitid may fill in.
+    unsafe {
+        let mut info: libc::siginfo_t = std::mem::zeroed();
+        libc::waitid(libc::P_PID, pid, &mut info, libc::WEXITED | libc::WNOHANG | libc::WNOWAIT) == 0
+            && info.si_pid != 0
     }
 }
 
