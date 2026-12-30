@@ -285,7 +285,10 @@ def _read_pending_mac_start() -> dict | None:
 
 def _pending_mac_start(processes: dict[int, str], fingerprint: str) -> bool:
     record = _read_pending_mac_start()
-    return (record is not None and record.get("fingerprint") == fingerprint
+    # A launch that already published readiness is no longer preparing. If its
+    # PID or readiness is gone, Start must retire what is left, not wait for it.
+    return (record is not None and record.get("published") is not True
+            and record.get("fingerprint") == fingerprint
             and record["pid"] in _matching_tracker_daemon_pids(processes)
             and _running_daemon_matches_current_script(record["pid"]))
 
@@ -387,6 +390,26 @@ def _publish_tracker_ready(pid: int, fingerprint: str) -> None:
         with os.fdopen(descriptor, "w", encoding="utf-8") as target:
             os.fchmod(target.fileno(), 0o600)
             json.dump(record, target)
+        if token is not None:
+            _mark_pending_mac_start_published_unlocked(token)
+
+
+def _mark_pending_mac_start_published_unlocked(token: str) -> None:
+    """Best effort: an unmarked record only keeps the previous waiting behavior."""
+    temporary = pending_path().with_suffix(".tmp")
+    try:
+        record = json.loads(pending_path().read_text(encoding="utf-8"))
+        if not isinstance(record, dict) or record.get("startToken") != token:
+            return
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as target:
+            json.dump({**record, "published": True}, target)
+        os.replace(temporary, pending_path())
+    except (OSError, ValueError):
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _ready_mac_worker(pid: int, *, fingerprint: str | None = None,
@@ -1470,7 +1493,11 @@ def _start_tracking_locked():
     # Verify an already-running current worker. For a different verified
     # runtime, retire it and confirm exit before opening the database.
     if (len(daemon_pids) == 1
-            and (not _frozen_macos() or _running_daemon_matches_current_script(daemon_pids[0]))
+            and (not _frozen_macos() or (
+                # Without readiness the DB guard refuses this request, so an
+                # orphaned worker could never be replaced.
+                _ready_mac_worker(daemon_pids[0]) is not None
+                and _running_daemon_matches_current_script(daemon_pids[0])))
             and _running_daemon_matches_current_runtime(daemon_pids[0], database())):
         status_response = get_status()
         if status_response.get("ok") is False:
