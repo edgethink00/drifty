@@ -132,9 +132,25 @@ class NativeDescriptionTransportTests(unittest.TestCase):
                 self.assertEqual(result['headings'],['Current heading']);self.assertEqual(result['visibleTopic'],['Current body'])
                 self.assert_stopped()
 
+    def assert_native_invalidation_discards_running_observation(self):
+        # Use the owned native reader, not a Python startup that can consume
+        # the entire lookup budget before it gets to invalidate the fixture.
+        # Wait for the actual reader/descendant before signalling the helper.
+        def invalidate(_cancelled):
+            if self.invalidated.exists() or not self.trace.exists():
+                return
+            self.assertEqual(len(self.scope._children), 2)
+            self.assertTrue(all(child.poll() is None for child in self.scope._children))
+            self.invalidated.touch()
+
+        result = self.run_capture('', on_reader_poll=invalidate, native_reader=True)
+        self.assertTrue(self.invalidated.exists(), 'Invalidation must happen while the reader is running')
+        self.assertIsNone(result)
+        self.assert_stopped()
+        self.assertFalse(self.scope._children)
+
     def test_invalidation_while_reader_runs_discards_entire_observation(self):
-        result=self.run_capture('Path('+repr(str(self.invalidated))+').touch();time.sleep(.05);print(json.dumps({"description":"Late description"}))')
-        self.assertIsNone(result);self.assert_stopped()
+        self.assert_native_invalidation_discards_running_observation()
 
     def test_private_and_no_lookup_observations_never_start_reader(self):
         for mode in ('private','no-lookup'):
@@ -219,8 +235,7 @@ class NativeDescriptionTransportTests(unittest.TestCase):
 
     def test_opera_real_stdio_invalidation_discards_description(self):
         self.arguments["bundle_id"] = "com.operasoftware.Opera"
-        self.assertIsNone(self.run_capture('Path('+repr(str(self.invalidated))+').touch();time.sleep(.05);print(json.dumps({"description":"Late description"}))'))
-        self.assert_stopped()
+        self.assert_native_invalidation_discards_running_observation()
 
     def test_opera_cross_process_off_on_cancels_owned_reader(self):
         self.arguments["bundle_id"] = "com.operasoftware.Opera"

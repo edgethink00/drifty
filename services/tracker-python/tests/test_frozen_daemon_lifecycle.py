@@ -311,6 +311,123 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
                         native_identity.return_value = identity
                     self.assertFalse(tracker._pending_mac_start(processes, fingerprint))
 
+    def run_cold_request(self, on_sleep, *, command="get_projects", age=1.0):
+        """Serve one request while launcher 2001 is alive and still unpacking."""
+        now = 1_000.0
+        clock = [0.0]
+        birth = int((now - age) * 1_000_000)
+        births = {2001: (birth, 50), 2002: (birth + 1, 2001)}
+        processes = {2001: self.commands()}
+
+        def identity(pid):
+            if pid not in births:
+                raise RuntimeError("process exited")
+            return births[pid]
+
+        def sleep(seconds):
+            clock[0] += seconds
+            on_sleep(clock[0], births, processes)
+
+        output = MagicMock()
+        with patch.object(tracker, "_process_table", side_effect=lambda **_: dict(processes)), \
+                patch.object(tracker, "_process_command", side_effect=lambda pid, **_: processes.get(pid)), \
+                patch.object(tracker, "_process_exists", side_effect=lambda pid: pid in processes), \
+                patch.object(tracker, "_macos_process_identity", side_effect=identity), \
+                patch.object(tracker.time, "time", return_value=now), \
+                patch.object(tracker.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(tracker.time, "sleep", side_effect=sleep), \
+                patch.object(tracker, "capture_tracker_exception") as report, \
+                patch.object(tracker, "_write_response_line", side_effect=lambda line: output(json.loads(line)) or True), \
+                patch.object(sys, "stdin", [json.dumps({"id": 1, "command": command, "payload": {}})]):
+            tracker._write_pending_mac_start(2001, "a" * 64, "b" * 32)
+            tracker.serve()
+        return output.call_args.args[0], report, clock[0]
+
+    def publish_ready(self, births, processes):
+        processes[2002] = self.commands()
+        tracker._write_tracker_pid(2002)
+        record = self.ready()
+        record.update(birth=births[2002][0], parentBirth=births[2001][0])
+        tracker.ready_path().write_text(json.dumps(record), encoding="utf-8")
+
+    def seed_project(self, tmp):
+        tracker.DB_PATH = Path(tmp) / "tracker.sqlite3"
+        db = TrackerDatabase(tracker.DB_PATH, perform_maintenance=False)
+        db.save_project({"id": "kept", "name": "Kept"})
+        db.close()
+
+    def test_cold_request_waits_for_the_launch_in_progress(self):
+        with temp_dir_closing_databases() as tmp:
+            self.seed_project(tmp)
+            inode = tracker.DB_PATH.stat().st_ino
+
+            def step(elapsed, births, processes):
+                if elapsed >= 5 and 2002 not in processes:
+                    self.publish_ready(births, processes)
+
+            envelope, report, elapsed = self.run_cold_request(step)
+            self.assertTrue(envelope["ok"], envelope)
+            self.assertEqual([p["id"] for p in envelope["data"]], ["kept"])
+            self.assertEqual(tracker.DB_PATH.stat().st_ino, inode)
+            self.assertLess(elapsed, 6)
+            report.assert_not_called()
+
+    def test_cold_request_still_refuses_and_reports_when_the_launch_never_becomes_ready(self):
+        for age in (1.0, 500.0):
+            with self.subTest(age=age), temp_dir_closing_databases() as tmp:
+                self.seed_project(tmp)
+                envelope, report, elapsed = self.run_cold_request(lambda *_: None, age=age)
+                self.assertFalse(envelope["ok"])
+                self.assertIsInstance(report.call_args.args[0], TrackerRequestFileUnavailable)
+                # The window belongs to the launch, not to each request.
+                self.assertAlmostEqual(
+                    elapsed, max(0, tracker.MACOS_PENDING_START_WAIT_SECONDS - age), delta=0.2)
+
+    def test_waiting_request_keeps_the_database_replacement_guard(self):
+        with temp_dir_closing_databases() as tmp:
+            self.seed_project(tmp)
+
+            def step(elapsed, births, processes):
+                if elapsed >= 1 and 2002 not in processes:
+                    self.publish_ready(births, processes)
+                    replacement = tracker.DB_PATH.with_name("replacement.sqlite3")
+                    TrackerDatabase(replacement, perform_maintenance=False).close()
+                    replacement.replace(tracker.DB_PATH)
+
+            envelope, report, _ = self.run_cold_request(step)
+            self.assertFalse(envelope["ok"])
+            report.assert_called_once()
+
+    def test_wait_ends_for_a_saved_pause_or_an_exited_launcher(self):
+        for name in ("pause", "exit"):
+            with self.subTest(name=name), temp_dir_closing_databases() as tmp:
+                self.seed_project(tmp)
+
+                def step(elapsed, births, processes):
+                    if elapsed >= 1:
+                        if name == "pause":
+                            tracker.tracking_pause_gate.pause_file_path(tracker.DB_PATH).touch()
+                        else:
+                            births.clear()
+                            processes.clear()
+
+                envelope, _, elapsed = self.run_cold_request(step)
+                self.assertLess(elapsed, 1.5)
+                # With no daemon left the ordinary cold read is allowed again.
+                self.assertEqual(envelope["ok"], name == "exit")
+
+    def test_lifecycle_and_open_database_requests_never_wait(self):
+        with temp_dir_closing_databases() as tmp:
+            self.seed_project(tmp)
+            with patch.object(tracker, "_read_pending_mac_start") as pending:
+                tracker._write_tracker_pid(2002)
+                tracker.pending_path().write_text("{}")
+                for command in ("start_tracking", "stop_tracking", "verify_current_runtime_running"):
+                    tracker._wait_for_pending_mac_start(command)
+                with patch.object(tracker, "_DATABASE_CACHE", MagicMock(db_path=tracker.DB_PATH)):
+                    tracker._wait_for_pending_mac_start("get_projects")
+                pending.assert_not_called()
+
     def test_start_timeout_then_retry_does_not_stop_or_respawn_pending_pair(self):
         with temp_dir_closing_databases() as tmp:
             tracker.DB_PATH = Path(tmp) / "tracker.sqlite3"
