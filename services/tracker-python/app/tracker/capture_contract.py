@@ -37,6 +37,9 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 WINDOWS_SESSION_LOCKED = "Windows session is locked."
+# A UAC prompt, sign-in screen or screen saver runs on its own desktop. While it
+# has the input, no app on the user's desktop can be in use.
+WINDOWS_INPUT_DESKTOP_ELSEWHERE = "Another Windows desktop is receiving input."
 
 FrontmostCaptureSource = Literal[
     # macOS mechanisms
