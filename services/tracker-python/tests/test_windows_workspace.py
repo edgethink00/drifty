@@ -1055,6 +1055,39 @@ class BoundedBrowserSnapshotTests(unittest.TestCase):
         self.assertIn("time budget", snapshot.frontmost_capture_error or "")
 
 
+class ProtectedProcessPathTests(unittest.TestCase):
+    DRIVES = {r"\Device\HarddiskVolume3": "C:", r"\Device\HarddiskVolume30": "D:"}
+
+    def test_device_path_maps_to_its_own_drive(self) -> None:
+        convert = windows_workspace.protected_app_path
+        self.assertEqual(convert(r"\Device\HarddiskVolume3\Games\play.exe", self.DRIVES), r"C:\Games\play.exe")
+        self.assertEqual(convert(r"\device\harddiskvolume30\play.exe", self.DRIVES), r"D:\play.exe")
+
+    def test_unknown_volume_or_kernel_process_has_no_path(self) -> None:
+        for path in ("", "Registry", r"\Device\HarddiskVolume9\play.exe"):
+            with self.subTest(path=path):
+                self.assertIsNone(windows_workspace.protected_app_path(path, self.DRIVES))
+
+    def test_windows_surfaces_are_never_apps(self) -> None:
+        for name in ("dwm", "csrss", "winlogon"):
+            with self.subTest(name=name):
+                path = rf"\Device\HarddiskVolume3\Windows\System32\{name}.exe"
+                self.assertIsNone(windows_workspace.protected_app_path(path, self.DRIVES))
+
+
+    def test_app_that_refuses_access_keeps_its_name_but_not_its_title(self) -> None:
+        window = ForegroundWindow(1, "Fixture match", 9)
+        identity, diagnostic = resolve_identity(
+            window, read_exe_path=lambda pid: None, read_aumid=lambda pid: None,
+            read_window_class=lambda hwnd: "GameWindow",
+            read_protected_exe_path=lambda pid: r"C:\Games\play.exe",
+        )
+        snapshot = build_snapshot(window, identity, capture_error=diagnostic)
+        self.assertEqual((snapshot.app_name, snapshot.bundle_id), ("play", r"c:\games\play.exe"))
+        self.assertIsNone(snapshot.window_title)
+        self.assertEqual(snapshot.frontmost_capture_source, "win32-foreground")
+
+
 class OtherInputDesktopTests(unittest.TestCase):
     def capture(self, snapshot, elsewhere):
         with (
@@ -1080,6 +1113,16 @@ class OtherInputDesktopTests(unittest.TestCase):
             result, probe = self.capture(snapshot, True)
             self.assertIs(result, snapshot)
             probe.assert_not_called()
+
+    def test_consent_prompt_on_the_user_desktop_is_not_an_app(self) -> None:
+        identity, diagnostic = resolve_identity(
+            ForegroundWindow(1, "User Account Control", 9),
+            read_exe_path=lambda pid: r"C:\Windows\System32\consent.exe",
+            read_aumid=lambda pid: None,
+        )
+        snapshot = build_snapshot(ForegroundWindow(1, "User Account Control", 9), identity, capture_error=diagnostic)
+        self.assertEqual(snapshot.frontmost_capture_source, "unavailable")
+        self.assertEqual(snapshot.frontmost_capture_error, windows_workspace.WINDOWS_INPUT_DESKTOP_ELSEWHERE)
 
 
 class NotRespondingWindowTests(unittest.TestCase):

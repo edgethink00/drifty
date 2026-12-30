@@ -72,6 +72,10 @@ _WTS_SESSIONSTATE_LOCK = 0
 _NO_FOREGROUND_WINDOW = "GetForegroundWindow returned no window."
 _GHOST_WINDOW_CLASS = "Ghost"
 _UOI_IO = 6
+_SYSTEM_PROCESS_ID_INFORMATION = 88
+_CONSENT_PROMPT = "\\system32\\consent.exe"
+# Windows' own surfaces also refuse a handle. They are not apps a person opens.
+_WINDOWS_SURFACES = ("\\system32\\csrss.exe", "\\system32\\dwm.exe", "\\system32\\winlogon.exe")
 _LIVE_UIA_CONFIDENCE = 0.8
 # The Windows port's steady-state capture budget is 1.5s. A longer retry
 # could credit the first window's elapsed tracking interval to a new app.
@@ -109,6 +113,8 @@ class ProcessIdentity:
     exe_path: str | None
     exe_name: str | None
     aumid: str | None
+    # The process refused access, so only its app name is kept, not its title.
+    access_denied: bool = False
 
 
 class _WtsSessionInfoPrefix(ctypes.Structure):
@@ -244,6 +250,61 @@ def _read_not_responding_window(user32: ctypes.WinDLL, ghost: int) -> Foreground
     return ForegroundWindow(hwnd=int(hwnd), title=_private_label_title(buffer.value), pid=pid.value)
 
 
+class _UnicodeString(ctypes.Structure):
+    _fields_ = [("length", ctypes.c_uint16), ("maximum_length", ctypes.c_uint16),
+                ("buffer", ctypes.c_void_p)]
+
+
+class _SystemProcessIdInformation(ctypes.Structure):
+    _fields_ = [("process_id", ctypes.c_void_p), ("image_name", _UnicodeString)]
+
+
+def dos_path_from_device_path(path: str, drives: dict[str, str]) -> str | None:
+    """Map ``\\Device\\HarddiskVolume3\\...`` to its drive letter, or None."""
+    for device, drive in drives.items():
+        if device and path.lower().startswith(device.lower() + "\\"):
+            return drive + path[len(device):]
+    return None
+
+
+def protected_app_path(device_path: str, drives: dict[str, str]) -> str | None:
+    path = dos_path_from_device_path(device_path, drives)
+    return None if path and path.lower().endswith(_WINDOWS_SURFACES) else path
+
+
+def _device_drives() -> dict[str, str]:  # pragma: no cover - Win32 boundary
+    kernel32 = _kernel32()
+    drives: dict[str, str] = {}
+    mask = kernel32.GetLogicalDrives()
+    for index in range(26):
+        if mask & (1 << index):
+            drive = f"{chr(65 + index)}:"
+            buffer = ctypes.create_unicode_buffer(1024)
+            if kernel32.QueryDosDeviceW(drive, buffer, len(buffer)):
+                drives[buffer.value] = drive
+    return drives
+
+
+def _read_protected_process_exe_path(pid: int) -> str | None:  # pragma: no cover - Win32 boundary
+    """Executable path of a process that refuses even a limited query handle.
+
+    Games with anti-cheat and apps running as another user deny OpenProcess.
+    Windows still names their image by process id, with no handle or privilege.
+    """
+    try:
+        query = ctypes.windll.ntdll.NtQuerySystemInformation
+        query.argtypes = (ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p)
+        query.restype = ctypes.c_int32
+        buffer = ctypes.create_unicode_buffer(_PATH_MAX)
+        info = _SystemProcessIdInformation(
+            pid, _UnicodeString(0, ctypes.sizeof(buffer) - 2, ctypes.addressof(buffer)))
+        if query(_SYSTEM_PROCESS_ID_INFORMATION, ctypes.byref(info), ctypes.sizeof(info), None) != 0:
+            return None
+        return protected_app_path(buffer.value, _device_drives())
+    except (AttributeError, OSError):
+        return None
+
+
 def read_process_exe_path(pid: int) -> str | None:  # pragma: no cover - Win32 boundary
     kernel32 = _kernel32()
     handle = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, ctypes.c_ulong(pid))
@@ -372,7 +433,8 @@ def build_snapshot(
         app_name = "Unavailable"
 
     # GetWindowTextW truncates at _TITLE_MAX UTF-16 units and can split an emoji.
-    window_title = replace_lone_surrogates(window.title or "").strip() or None
+    title = _private_label_title(window.title) if identity.access_denied else window.title
+    window_title = replace_lone_surrogates(title or "").strip() or None
     return Snapshot(
         observed_at=observed,
         app_name=app_name,
@@ -541,6 +603,7 @@ def resolve_identity(
     read_aumid: Callable[[int], str | None] | None = None,
     resolve_hosted_pid: Callable[[int, int], int | None] | None = None,
     read_window_class: Callable[[int], str] | None = None,
+    read_protected_exe_path: Callable[[int], str | None] | None = None,
 ) -> tuple[ProcessIdentity, str | None]:
     """Resolve process identity, unwrapping UWP frame hosts.
 
@@ -553,8 +616,17 @@ def resolve_identity(
     class_reader = read_window_class or (lambda hwnd: _window_class_name(_user32(), hwnd))
 
     exe_path = exe_reader(window.pid)
+    access_denied = False
+    if exe_path is None and (read_exe_path is None or read_protected_exe_path is not None):
+        exe_path = (read_protected_exe_path or _read_protected_process_exe_path)(window.pid)
+        access_denied = exe_path is not None
     exe_name = exe_display_name(exe_path)
     diagnostic = None
+
+    # With the secure desktop turned off, the UAC prompt is an ordinary
+    # foreground window. It is the same prompt, not an app the user opened.
+    if exe_path and exe_path.lower().endswith(_CONSENT_PROMPT):
+        return ProcessIdentity(None, None, None), WINDOWS_INPUT_DESKTOP_ELSEWHERE
 
     is_frame_host = bool(exe_path) and exe_path.replace("\\", "/").rsplit("/", 1)[-1].lower() == _APPLICATION_FRAME_HOST
     # The host executable itself can be temporarily unreadable even though
@@ -585,7 +657,9 @@ def resolve_identity(
         )
 
     aumid = aumid_reader(window.pid)
-    return ProcessIdentity(exe_path=exe_path, exe_name=exe_name, aumid=aumid), diagnostic
+    return ProcessIdentity(
+        exe_path=exe_path, exe_name=exe_name, aumid=aumid, access_denied=access_denied,
+    ), diagnostic
 
 
 def _foreground_change_kind(previous: ForegroundWindow, current: ForegroundWindow | None) -> str:
