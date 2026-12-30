@@ -155,6 +155,11 @@ TRACKER_EXIT_POLL_SECONDS = 0.05
 # parent's own cold start (~1s measured for the frozen sidecar).
 TRACKER_START_TIMEOUT_SECONDS = 1.5
 TRACKER_START_POLL_SECONDS = 0.1
+# Requests may wait this long, measured from the launcher's birth, for a Mac
+# daemon that is still unpacking. One shared window keeps a daemon that never
+# becomes ready from delaying every request, and stays inside the native
+# bridge's 30s round trip.
+MACOS_PENDING_START_WAIT_SECONDS = 20.0
 RuntimeMode = Literal["source", "frozen"]
 TrackerProcessOwnership = Literal["tracker", "unrelated", "unknown"]
 SENTRY_SMOKE_MODE = "sentry-smoke-test"
@@ -258,27 +263,72 @@ def _write_pending_mac_start(pid: int, fingerprint: str, start_token: str) -> No
             json.dump(record, target)
 
 
-def _pending_mac_start(processes: dict[int, str], fingerprint: str) -> bool:
+def _read_pending_mac_start() -> dict | None:
+    """Return the recorded launcher while that exact process still lives."""
     try:
         with tracker_pid_lock(), pending_path().open(encoding="utf-8") as source:
             raw = source.read(4097)
         if len(raw) > 4096:
-            return False
+            return None
         record = json.loads(raw)
         if not isinstance(record, dict):
-            return False
+            return None
         pid, birth = record.get("pid"), record.get("birth")
         token = record.get("startToken")
         if (type(pid) is not int or pid <= 0 or type(birth) is not int or birth <= 0
-                or record.get("fingerprint") != fingerprint
                 or not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token)):
-            return False
-        if pid not in _matching_tracker_daemon_pids(processes):
-            return False
-        return (_macos_process_identity(pid)[0] == birth
-                and _running_daemon_matches_current_script(pid))
+            return None
+        return record if _macos_process_identity(pid)[0] == birth else None
     except (OSError, RuntimeError, ValueError):
-        return False
+        return None
+
+
+def _pending_mac_start(processes: dict[int, str], fingerprint: str) -> bool:
+    record = _read_pending_mac_start()
+    return (record is not None and record.get("fingerprint") == fingerprint
+            and record["pid"] in _matching_tracker_daemon_pids(processes)
+            and _running_daemon_matches_current_script(record["pid"]))
+
+
+# Start and Stop own the daemon's lifecycle, and the rest never open the DB.
+_NO_PENDING_START_WAIT = frozenset({
+    "start_tracking", "stop_tracking", "verify_current_runtime_running",
+    "list_ssh_agent_sources", "test_ssh_agent_source",
+})
+
+
+def _wait_for_pending_mac_start(command: object) -> None:
+    """Let a cold request outlast a daemon launch that is already under way.
+
+    A onefile daemon is visible to process discovery for seconds before its
+    worker publishes readiness, and the DB guard refuses every request in that
+    gap. This only waits. The guard still decides from a fresh observation, so
+    an unready or unverified daemon is refused and reported as before.
+    """
+    if (not _frozen_macos() or command in _NO_PENDING_START_WAIT
+            or (_DATABASE_CACHE is not None and _DATABASE_CACHE.db_path == DB_PATH)
+            or not pending_path().exists()):
+        return
+    record = _read_pending_mac_start()
+    if record is None:
+        return
+    pid, birth, token = record["pid"], record["birth"], record["startToken"]
+    remaining = min(MACOS_PENDING_START_WAIT_SECONDS,
+                    birth / 1_000_000 + MACOS_PENDING_START_WAIT_SECONDS - time.time())
+    deadline = time.monotonic() + remaining
+    while time.monotonic() < deadline:
+        worker = _read_tracker_pid()
+        if worker is not None and _ready_mac_worker(worker, start_token=token) is not None:
+            return
+        # A saved pause must reach Stop, which queues behind this request.
+        if tracking_pause_gate.pause_requested(DB_PATH):
+            return
+        try:
+            if _macos_process_identity(pid)[0] != birth:
+                return
+        except (OSError, RuntimeError):
+            return
+        time.sleep(TRACKER_START_POLL_SECONDS)
 
 
 def _read_tracker_ready_unlocked() -> dict | None:
@@ -3438,6 +3488,9 @@ def handle_request(raw_request: str):
     request = None
     try:
         request = json.loads(raw_request)
+        # One-shot status reads have their own short native deadline.
+        if _safe_request_command(request) != "get_status":
+            _wait_for_pending_mac_start(_safe_request_command(request))
         serialized = _encode_response(_dispatch(request))
     except Exception as exc:
         if _private_screen_deletion_request(request):
@@ -3484,6 +3537,7 @@ def serve():
         try:
             request = json.loads(line)
             request_id = request.get("id")
+            _wait_for_pending_mac_start(_safe_request_command(request))
             envelope = _dispatch(request)
         except Exception as exc:  # never let a single bad request kill the server
             _release_readonly_serve_handle(exc)
