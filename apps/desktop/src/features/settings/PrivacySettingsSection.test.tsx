@@ -293,12 +293,12 @@ describe("PrivacySettingsSection", () => {
 
     it("lists what the daily briefing sends only where the briefing can be used", () => {
       const { rerender } = render(<LocalizationTestProvider language="en"><PrivacySettingsSection /></LocalizationTestProvider>);
-      expect(within(openAiDetails()).queryByText("Daily briefing (beta)")).toBeNull();
+      expect(within(openAiDetails()).queryByText("Daily briefing")).toBeNull();
       rerender(<LocalizationTestProvider language="en"><PrivacySettingsSection briefingShown /></LocalizationTestProvider>);
-      const entry = within(screen.getByRole("dialog", { name: "See what is sent in detail" })).getByText("Daily briefing (beta)").nextElementSibling;
-      expect(entry?.textContent).toContain("your own Codex or Claude Code account, or Anthropic through drifty Cloud");
+      const entry = within(screen.getByRole("dialog", { name: "See what is sent in detail" })).getByText("Daily briefing").nextElementSibling;
+      expect(entry?.textContent).toContain("Nothing is read or sent until you turn the daily briefing on");
       expect(entry?.textContent).toContain("conversations from the last three days");
-      expect(entry?.textContent).toContain("With drifty Cloud, conversations are not read");
+      expect(entry?.textContent).not.toContain("drifty Cloud");
     });
 
     it("opens the details in a dialog that closes with Escape and returns focus to its row", async () => {

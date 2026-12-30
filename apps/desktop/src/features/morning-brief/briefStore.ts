@@ -27,12 +27,38 @@ export function loadBriefState(storage: Pick<Storage, "getItem"> | null = global
     return {
       consent,
       introShownOn: typeof raw.introShownOn === "string" ? raw.introShownOn : null,
-      firstOpened: raw.firstOpened === true,
       days: Array.isArray(raw.days) ? raw.days.filter(isDay).slice(0, KEPT_DAYS) : [],
       attempts,
     };
   } catch {
     return EMPTY_BRIEF_STATE;
+  }
+}
+
+/** Settings › Dev's old switch for the briefing, and Dev mode itself, which it needed (1.26). */
+const BETA_KEY = "drifty.dev.morningBriefBeta";
+const DEV_MODE_KEY = "drifty.dev.mode";
+
+/**
+ * Carries the choice made while the briefing was a Dev mode beta, once. A choice made with the beta
+ * running stands, and a list opened there, which was on without a click, counts as one. Where the
+ * beta had been switched off again, an earlier "on" is not taken up: the person is asked anew.
+ */
+export function adoptBriefBetaChoice(state: BriefState, storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = globalThis.localStorage ?? null): BriefState {
+  try {
+    const beta = storage?.getItem(BETA_KEY) ?? null;
+    if (!storage || beta === null) return state;
+    const running = beta === "1" && storage.getItem(DEV_MODE_KEY) === "1";
+    const raw = JSON.parse(storage.getItem(MORNING_BRIEF_STORAGE_KEY) ?? "null") as { firstOpened?: unknown } | null;
+    const next: BriefState = running
+      ? state.consent === null && raw?.firstOpened === true ? { ...state, consent: "on" } : state
+      : state.consent === "on" ? { ...state, consent: null, introShownOn: null } : state;
+    if (next !== state) saveBriefState(next, storage);
+    storage.removeItem(BETA_KEY);
+    return next;
+  } catch {
+    // Unreadable: nothing is taken as agreed.
+    return state.consent === "on" ? { ...state, consent: null } : state;
   }
 }
 

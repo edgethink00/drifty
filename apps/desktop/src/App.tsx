@@ -573,7 +573,7 @@ import { FocusSessionRuntime } from "./features/focus-session/FocusSessionRuntim
 import { FocusSessionTitlebarTimer } from "./features/focus-session/FocusSessionViews";
 import { FeedbackRequestsRuntime } from "./features/feedback-requests/FeedbackRequestsRuntime";
 import { useRecordingHoursPause } from "./features/feedback-requests/FeedbackRequestSettingsRows";
-import { AGENTS_BETA_STORAGE_KEY, MEMORY_BETA_STORAGE_KEY, AI_AVAILABILITY_GATE_DEV_DISABLED_STORAGE_KEY, AI_CLASSIFICATION_VISIBILITY_STORAGE_KEY, CATEGORY_COLOR_OPTIONS, FLOATING_COMPANION_DEV_STORAGE_KEY, DEV_MODE_STORAGE_KEY, WEB_ACCOUNT_PREVIEW_STORAGE_KEY, TEAMS_BETA_STORAGE_KEY, PROFILE_BETA_STORAGE_KEY, FORCE_BROWSER_HISTORY_URL_FALLBACK_STORAGE_KEY, FORCE_CHROMIUM_AX_CAPTURE_STORAGE_KEY, FORCE_CHROMIUM_AX_EXTREME_NUDGE_STORAGE_KEY, FORCE_FRONTMOST_FALLBACK_CAPTURE_STORAGE_KEY, SIDEBAR_COLLAPSED_STORAGE_KEY, START_OF_DAY_STORAGE_KEY, START_OF_WEEK_STORAGE_KEY, applyAppThemeColorOverrides, hourlyStartOfDayValueToMinutes, isHexColor, minutesToHourlyStartOfDayValue, persistBreakdownPatternsPreviewEnabled, persistBuiltInHeuristicsUnavailableSince, persistDashboardPeriod, persistWindowsBlurEnabled, persistDailyRecordPreviewEnabled, persistMorningBriefBetaEnabled, persistDemoDashboardReplaySettings, persistDeviceSyncEnabled, resetDemoDashboardReplaySettings, resolveDeviceSyncEnabled, resolveInitialAgentsBetaEnabled, resolveInitialMemoryBetaEnabled, resolveInitialAiAvailabilityGateDevDisabled, resolveInitialAiClassificationVisibility, resolveInitialAppThemeColorOverrides, resolveInitialBreakdownPatternsPreviewEnabled, resolveInitialBuiltInHeuristicsUnavailableSince, resolveInitialCategoryColorOverrides, resolveInitialDashboardPeriod, resolveInitialFloatingCompanionDevEnabled, resolveInitialDailyRecordPreviewEnabled, resolveInitialMorningBriefBetaEnabled, resolveInitialDemoDashboardReplaySettings, resolveInitialDevModeEnabled, resolveInitialWindowsBlurEnabled, resolveInitialWebAccountPreviewEnabled, resolveInitialTeamsBetaEnabled, resolveInitialProfileBetaEnabled, resolveInitialForceBrowserHistoryUrlFallbackEnabled, resolveInitialForceChromiumAxCaptureEnabled, resolveInitialForceChromiumAxExtremeNudgeEnabled, resolveInitialForceFrontmostFallbackCaptureEnabled, resolveInitialSidebarCollapsed, resolveInitialStartOfDayMinutes, resolveInitialStartOfWeek, retireLegacyDeviceSyncEnabledPreference , LEGACY_DEVICE_SYNC_ENABLED_STORAGE_KEY, persistAppThemeColorOverrides, persistCategoryColorOverrides} from "./features/settings/settingsStorage";
+import { AGENTS_BETA_STORAGE_KEY, MEMORY_BETA_STORAGE_KEY, AI_AVAILABILITY_GATE_DEV_DISABLED_STORAGE_KEY, AI_CLASSIFICATION_VISIBILITY_STORAGE_KEY, CATEGORY_COLOR_OPTIONS, FLOATING_COMPANION_DEV_STORAGE_KEY, DEV_MODE_STORAGE_KEY, WEB_ACCOUNT_PREVIEW_STORAGE_KEY, TEAMS_BETA_STORAGE_KEY, PROFILE_BETA_STORAGE_KEY, FORCE_BROWSER_HISTORY_URL_FALLBACK_STORAGE_KEY, FORCE_CHROMIUM_AX_CAPTURE_STORAGE_KEY, FORCE_CHROMIUM_AX_EXTREME_NUDGE_STORAGE_KEY, FORCE_FRONTMOST_FALLBACK_CAPTURE_STORAGE_KEY, SIDEBAR_COLLAPSED_STORAGE_KEY, START_OF_DAY_STORAGE_KEY, START_OF_WEEK_STORAGE_KEY, applyAppThemeColorOverrides, hourlyStartOfDayValueToMinutes, isHexColor, minutesToHourlyStartOfDayValue, persistBreakdownPatternsPreviewEnabled, persistBuiltInHeuristicsUnavailableSince, persistDashboardPeriod, persistWindowsBlurEnabled, persistDailyRecordPreviewEnabled, persistDemoDashboardReplaySettings, persistDeviceSyncEnabled, resetDemoDashboardReplaySettings, resolveDeviceSyncEnabled, resolveInitialAgentsBetaEnabled, resolveInitialMemoryBetaEnabled, resolveInitialAiAvailabilityGateDevDisabled, resolveInitialAiClassificationVisibility, resolveInitialAppThemeColorOverrides, resolveInitialBreakdownPatternsPreviewEnabled, resolveInitialBuiltInHeuristicsUnavailableSince, resolveInitialCategoryColorOverrides, resolveInitialDashboardPeriod, resolveInitialFloatingCompanionDevEnabled, resolveInitialDailyRecordPreviewEnabled, resolveInitialDemoDashboardReplaySettings, resolveInitialDevModeEnabled, resolveInitialWindowsBlurEnabled, resolveInitialWebAccountPreviewEnabled, resolveInitialTeamsBetaEnabled, resolveInitialProfileBetaEnabled, resolveInitialForceBrowserHistoryUrlFallbackEnabled, resolveInitialForceChromiumAxCaptureEnabled, resolveInitialForceChromiumAxExtremeNudgeEnabled, resolveInitialForceFrontmostFallbackCaptureEnabled, resolveInitialSidebarCollapsed, resolveInitialStartOfDayMinutes, resolveInitialStartOfWeek, retireLegacyDeviceSyncEnabledPreference , LEGACY_DEVICE_SYNC_ENABLED_STORAGE_KEY, persistAppThemeColorOverrides, persistCategoryColorOverrides} from "./features/settings/settingsStorage";
 import { MAC_TOP_BAR_STORAGE_KEY, resolveInitialMacTopBarEnabled } from "./features/settings/settingsStorage";
 import { CATEGORY_DEFINITIONS_SYNCED_EVENT } from "./features/settings/categoryDefinitionLedger";
 import { ENHANCED_CONTEXT_SOURCE_FAMILY_OPTIONS, persistEnhancedContextSettings, resolveEffectiveEnhancedContextSettings, resolveInitialEnhancedContextSettings } from "./features/settings/settingsStorage";
@@ -1069,7 +1069,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     () => floatingCompanionDevSupported && resolveInitialFloatingCompanionDevEnabled(),
   );
   const [dailyRecordPreviewEnabled, setDailyRecordPreviewEnabled] = useState(resolveInitialDailyRecordPreviewEnabled);
-  const [morningBriefBetaEnabled, setMorningBriefBetaEnabled] = useState(resolveInitialMorningBriefBetaEnabled);
   const [teamSubView, setTeamSubView] = useState<TeamProjectsSubView>("dashboards");
   const [pendingTeamInvite, setPendingTeamInvite] = useState<PendingTeamInvite | null>(null);
   // A friend link (drifty://friend?code=…) waiting on the Friends page.
@@ -1085,8 +1084,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     storageKey: WINDOWS_BETA_NEXT_AUTOMATIC_CHECK_STORAGE_KEY,
   });
   const isDailyRecordPreviewActive = isDevModeActive && dailyRecordPreviewEnabled;
-  // The Daily briefing is a Dev mode beta for its first release (owner, 2026-12-08).
-  const isMorningBriefBetaActive = isDevModeActive && morningBriefBetaEnabled;
   // Chat is a beta for everyone on Mac and Windows (owner decisions 2026-10-26; Windows
   // after its CLI path was verified on a Windows 11 test machine). Dev builds only: ?chatPreview=1 (review
   // link) or VITE_DRIFTY_CHAT_PREVIEW=1 (isolated Tauri QA) open Chat at launch.
@@ -6190,9 +6187,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   useEffect(() => {
     persistDailyRecordPreviewEnabled(dailyRecordPreviewEnabled);
   }, [dailyRecordPreviewEnabled]);
-  useEffect(() => {
-    persistMorningBriefBetaEnabled(morningBriefBetaEnabled);
-  }, [morningBriefBetaEnabled]);
   // The Daily record page covers the tab under it; any move to a tab (a link, a shortcut, history) closes it.
   useEffect(() => {
     setDayRecordOpen(false);
@@ -8535,7 +8529,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     () => ({ includeAiClassifications: showAiClassificationImpact, includeBuiltInHeuristics: allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, categoryProductivity, deletedCategories }),
     [categoryProductivity, deletedCategories, allowBuiltInHeuristics, builtInHeuristicsUnavailableSince, showAiClassificationImpact],
   );
-  const morningBrief = useMorningBrief({ startOfDayMinutes, language: localization.effectiveLanguage, classificationProvider: localAiSetup.provider, allowed: isMorningBriefBetaActive, historyRevision: compactHistoryCacheRevision });
+  const morningBrief = useMorningBrief({ startOfDayMinutes, language: localization.effectiveLanguage, classificationProvider: localAiSetup.provider, allowed: hasLoadedOnce && !shouldBlockLocalTrackerAccess && !onboardingOpen && !preparingFirstDay, historyRevision: compactHistoryCacheRevision });
   const achievements = useAchievements({
     enabled: hasLoadedOnce && !shouldBlockLocalTrackerAccess && !preparingFirstDay,
     todayDay,
@@ -12126,7 +12120,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     && !authModalOpen && !feedbackModalOpen && !accountDeletionModalOpen && !aiSetupDialogOpen && !cmdOpen && !deleteHistoryModalOpen
     && !whatsNewOpen
     && achievementDialog === null
-    && !automaticSheetShownThisLaunch
+    && !automaticSheetShownThisLaunch && morningBriefOpen === null
     && authStatus === "authenticated" && (!isEffectiveAuthRequired || hasRequiredAccountAuth)
     && billingEntitlementSupportsUpgrade && !billingEntitlementLoading && billingEntitlementError === null;
   useEffect(() => {
@@ -12166,7 +12160,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     && pendingAchievementAnnouncement !== null
     && achievementHeroReady
     && !isAchievementDesignReview()
-    && achievementDialog === null && achievementSheetShownDay !== todayDay
+    && achievementDialog === null && achievementSheetShownDay !== todayDay && morningBriefOpen === null
     && activeTab === "dashboard" && hasLoadedOnce && !onboardingOpen && !preparingFirstDay && !isDashboardDemoReplayActive
     && !authModalOpen && !feedbackModalOpen && !upgradePlanModalOpen && !accountDeletionModalOpen && !aiSetupDialogOpen
     && !cmdOpen && !deleteHistoryModalOpen && !whatsNewOpen && !trialEndSheetCanOpen && visibleUpdate === null;
@@ -12215,9 +12209,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   };
   // Dev design review only: an arrival scenario starts on the dashboard, where the card greets people.
   const openDashboardForAchievementReview = useCallback(() => navigateToTab("dashboard"), [navigateToTab]);
-  // The morning brief opens by itself once, like Dayflow's daily brief: its introduction, or the
-  // first list when it is on by default, on the dashboard when no other sheet or card is up.
-  const morningBriefCanOpen = (morningBrief.autoOpen === "intro" || (morningBrief.autoOpen === "brief" && morningBrief.firstOpenPending)) && morningBriefOpen === null
+  // The briefing's introduction opens by itself once, on the dashboard when nothing else is up, and
+  // not in a launch that already showed the introduction after setup, or right after another card.
+  const introducedAfterSetupRef = useRef(false);
+  useEffect(() => {
+    if (postOnboardingSidebarGuideActive) introducedAfterSetupRef.current = true;
+  }, [postOnboardingSidebarGuideActive]);
+  const morningBriefCanOpen = morningBrief.autoOpen === "intro" && morningBriefOpen === null
+    && !postOnboardingSidebarGuideActive && !introducedAfterSetupRef.current && !automaticSheetShownThisLaunch && achievementSheetShownDay !== todayDay
+    && !onboardingGitHubStarResult && !sharedWeeklyResult && !recentHistorySelection && !promoHandoffMismatch && phoneAppQrPhase === "ended"
     && activeTab === "dashboard" && hasLoadedOnce && !onboardingOpen && !preparingFirstDay && !isDashboardDemoReplayActive
     && !authModalOpen && !feedbackModalOpen && !upgradePlanModalOpen && !accountDeletionModalOpen && !aiSetupDialogOpen
     && !cmdOpen && !deleteHistoryModalOpen && !whatsNewOpen && !trialEndSheetCanOpen && visibleUpdate === null
@@ -12233,16 +12233,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   useEffect(() => {
     if (activeTab !== "dashboard" && morningBriefOpen !== null) setMorningBriefOpen(null);
   }, [activeTab, morningBriefOpen]);
-  // Escape or leaving Calendar ends the introduction too, so the briefing it held back can be made.
-  useEffect(() => {
-    if (morningBriefOpen === null) morningBrief.closed();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [morningBriefOpen]);
   const openMorningBrief = useCallback(() => {
     setMorningBriefOpen("header");
     morningBrief.markOpened("header");
   }, [morningBrief]);
-  const morningBriefDay = morningBrief.brief?.status === "ready" && (morningBrief.state.consent === "on" || morningBrief.defaultOn) ? morningBrief.brief : null;
+  const morningBriefDay = morningBrief.brief?.status === "ready" && morningBrief.state.consent === "on" ? morningBrief.brief : null;
   const morningBriefSettingShown = morningBrief.allowed && (morningBrief.available || morningBrief.state.consent === "on");
   // Turned off in Settings, the Calendar button goes too; Settings turns it back on.
   const morningBriefEntry = dashPeriod === "Today" && morningBriefSettingShown && morningBrief.state.consent !== "off" ? (
@@ -13710,7 +13705,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     screenContextClient={screenContextClient}
                     deviceSyncEnabled={deviceSyncActive}
                     deviceLabelById={remoteDeviceLabelById}
-                    briefingShown={morningBrief.allowed}
+                    briefingShown={morningBriefSettingShown}
                     onHistoryDeleted={handleHistoryRangeDeleted}
                     onImportedRecordsChanged={() => {
                       clearLocalActivityCaches();
@@ -13863,8 +13858,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                     onAgentsBetaChange={setAgentsBetaEnabled}
                     dailyRecordPreviewEnabled={dailyRecordPreviewEnabled}
                     onDailyRecordPreviewChange={setDailyRecordPreviewEnabled}
-                    morningBriefBetaEnabled={morningBriefBetaEnabled}
-                    onMorningBriefBetaChange={setMorningBriefBetaEnabled}
                     onBreakdownPatternsPreviewChange={setBreakdownPatternsPreviewEnabled}
                     onPreviewDashboardAiUnavailableCase={previewDashboardAiUnavailableCase}
                     onReplayDashboardDemo={handleStartDashboardDemoReplay}
