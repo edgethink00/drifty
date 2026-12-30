@@ -51,7 +51,7 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "browser-publ
 
 from app.capture_health import CaptureHealthPublisher, public_health
 from app.capture_watchdog import CaptureWatchdog
-from app.tracker.capture_contract import WINDOWS_SESSION_LOCKED
+from app.tracker.capture_contract import WINDOWS_INPUT_DESKTOP_ELSEWHERE, WINDOWS_SESSION_LOCKED
 from app.fs_safety import ensure_directory
 from app.daemon_maintenance import DaemonMaintenance
 from app import tracking_pause_gate
@@ -157,6 +157,11 @@ TRACKER_EXIT_POLL_SECONDS = 0.05
 # parent's own cold start (~1s measured for the frozen sidecar).
 TRACKER_START_TIMEOUT_SECONDS = 1.5
 TRACKER_START_POLL_SECONDS = 0.1
+# Requests may wait this long, measured from the launcher's birth, for a Mac
+# daemon that is still unpacking. One shared window keeps a daemon that never
+# becomes ready from delaying every request, and stays inside the native
+# bridge's 30s round trip.
+MACOS_PENDING_START_WAIT_SECONDS = 20.0
 RuntimeMode = Literal["source", "frozen"]
 TrackerProcessOwnership = Literal["tracker", "unrelated", "unknown"]
 SENTRY_SMOKE_MODE = "sentry-smoke-test"
@@ -260,27 +265,75 @@ def _write_pending_mac_start(pid: int, fingerprint: str, start_token: str) -> No
             json.dump(record, target)
 
 
-def _pending_mac_start(processes: dict[int, str], fingerprint: str) -> bool:
+def _read_pending_mac_start() -> dict | None:
+    """Return the recorded launcher while that exact process still lives."""
     try:
         with tracker_pid_lock(), pending_path().open(encoding="utf-8") as source:
             raw = source.read(4097)
         if len(raw) > 4096:
-            return False
+            return None
         record = json.loads(raw)
         if not isinstance(record, dict):
-            return False
+            return None
         pid, birth = record.get("pid"), record.get("birth")
         token = record.get("startToken")
         if (type(pid) is not int or pid <= 0 or type(birth) is not int or birth <= 0
-                or record.get("fingerprint") != fingerprint
                 or not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token)):
-            return False
-        if pid not in _matching_tracker_daemon_pids(processes):
-            return False
-        return (_macos_process_identity(pid)[0] == birth
-                and _running_daemon_matches_current_script(pid))
+            return None
+        return record if _macos_process_identity(pid)[0] == birth else None
     except (OSError, RuntimeError, ValueError):
-        return False
+        return None
+
+
+def _pending_mac_start(processes: dict[int, str], fingerprint: str) -> bool:
+    record = _read_pending_mac_start()
+    # A launch that already published readiness is no longer preparing. If its
+    # PID or readiness is gone, Start must retire what is left, not wait for it.
+    return (record is not None and record.get("published") is not True
+            and record.get("fingerprint") == fingerprint
+            and record["pid"] in _matching_tracker_daemon_pids(processes)
+            and _running_daemon_matches_current_script(record["pid"]))
+
+
+# Start and Stop own the daemon's lifecycle, and the rest never open the DB.
+_NO_PENDING_START_WAIT = frozenset({
+    "start_tracking", "stop_tracking", "verify_current_runtime_running",
+    "list_ssh_agent_sources", "test_ssh_agent_source",
+})
+
+
+def _wait_for_pending_mac_start(command: object) -> None:
+    """Let a cold request outlast a daemon launch that is already under way.
+
+    A onefile daemon is visible to process discovery for seconds before its
+    worker publishes readiness, and the DB guard refuses every request in that
+    gap. This only waits. The guard still decides from a fresh observation, so
+    an unready or unverified daemon is refused and reported as before.
+    """
+    if (not _frozen_macos() or command in _NO_PENDING_START_WAIT
+            or (_DATABASE_CACHE is not None and _DATABASE_CACHE.db_path == DB_PATH)
+            or not pending_path().exists()):
+        return
+    record = _read_pending_mac_start()
+    if record is None:
+        return
+    pid, birth, token = record["pid"], record["birth"], record["startToken"]
+    remaining = min(MACOS_PENDING_START_WAIT_SECONDS,
+                    birth / 1_000_000 + MACOS_PENDING_START_WAIT_SECONDS - time.time())
+    deadline = time.monotonic() + remaining
+    while time.monotonic() < deadline:
+        worker = _read_tracker_pid()
+        if worker is not None and _ready_mac_worker(worker, start_token=token) is not None:
+            return
+        # A saved pause must reach Stop, which queues behind this request.
+        if tracking_pause_gate.pause_requested(DB_PATH):
+            return
+        try:
+            if _macos_process_identity(pid)[0] != birth:
+                return
+        except (OSError, RuntimeError):
+            return
+        time.sleep(TRACKER_START_POLL_SECONDS)
 
 
 def _read_tracker_ready_unlocked() -> dict | None:
@@ -339,6 +392,26 @@ def _publish_tracker_ready(pid: int, fingerprint: str) -> None:
         with os.fdopen(descriptor, "w", encoding="utf-8") as target:
             os.fchmod(target.fileno(), 0o600)
             json.dump(record, target)
+        if token is not None:
+            _mark_pending_mac_start_published_unlocked(token)
+
+
+def _mark_pending_mac_start_published_unlocked(token: str) -> None:
+    """Best effort: an unmarked record only keeps the previous waiting behavior."""
+    temporary = pending_path().with_suffix(".tmp")
+    try:
+        record = json.loads(pending_path().read_text(encoding="utf-8"))
+        if not isinstance(record, dict) or record.get("startToken") != token:
+            return
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as target:
+            json.dump({**record, "published": True}, target)
+        os.replace(temporary, pending_path())
+    except (OSError, ValueError):
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _ready_mac_worker(pid: int, *, fingerprint: str | None = None,
@@ -1435,7 +1508,11 @@ def _start_tracking_locked():
     # Verify an already-running current worker. For a different verified
     # runtime, retire it and confirm exit before opening the database.
     if (len(daemon_pids) == 1
-            and (not _frozen_macos() or _running_daemon_matches_current_script(daemon_pids[0]))
+            and (not _frozen_macos() or (
+                # Without readiness the DB guard refuses this request, so an
+                # orphaned worker could never be replaced.
+                _ready_mac_worker(daemon_pids[0]) is not None
+                and _running_daemon_matches_current_script(daemon_pids[0])))
             and _running_daemon_matches_current_runtime(daemon_pids[0], database())):
         status_response = get_status()
         if status_response.get("ok") is False:
@@ -2542,18 +2619,20 @@ def engagement_decision_for_tick(
     passive_lease_seconds: int = PASSIVE_ACTIVITY_LEASE_SECONDS,
 ) -> EngagementDecision:
     reference_time = now or datetime.now(timezone.utc)
-    if idle_seconds is None:
-        db.set_meta("idle_detection_available", "false")
-    else:
-        db.set_meta("idle_detection_available", "true")
-        db.set_meta("idle_seconds", f"{idle_seconds:.3f}")
+    idle_metadata = {"idle_detection_available": str(idle_seconds is not None).lower()}
+    if idle_seconds is not None:
+        idle_metadata["idle_seconds"] = f"{idle_seconds:.3f}"
 
     if idle_seconds is None or idle_seconds < interactive_threshold_seconds:
-        db.set_meta(PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY, "")
-        reset_foreground_audio_diagnostics(
-            db,
-            "idle_detection_unavailable" if idle_seconds is None else "interactive_input",
-        )
+        # One commit keeps intermediate diagnostic writes from using WAL space
+        # the activity sample needs. Still clear passive grace before capture.
+        db.set_meta_values({
+            **idle_metadata,
+            PASSIVE_AUDIO_LAST_SUPPORTED_AT_META_KEY: "",
+            **_foreground_audio_reset_values(
+                "idle_detection_unavailable" if idle_seconds is None else "interactive_input"
+            ),
+        })
         return decide_engagement(
             idle_seconds=idle_seconds,
             audio_supported=False,
@@ -2563,6 +2642,7 @@ def engagement_decision_for_tick(
             passive_lease_seconds=passive_lease_seconds,
         )
 
+    db.set_meta_values(idle_metadata)
     latest_evidence = db.latest_local_engagement_evidence()
     if latest_evidence != FOREGROUND_AUDIO_EVIDENCE:
         latest_evidence = None
@@ -2662,13 +2742,17 @@ def apply_engagement_stop(
     db.set_meta("tracker_mode", "idle")
 
 
-def reset_foreground_audio_diagnostics(db: TrackerDatabase, reason: str) -> None:
-    db.set_meta_values({
+def _foreground_audio_reset_values(reason: str) -> dict[str, str]:
+    return {
         "foreground_audio_detection_available": "false",
         "foreground_audio_active": "false",
         "foreground_audio_reason": reason,
         "passive_lease_remaining_seconds": "",
-    })
+    }
+
+
+def reset_foreground_audio_diagnostics(db: TrackerDatabase, reason: str) -> None:
+    db.set_meta_values(_foreground_audio_reset_values(reason))
 
 
 def handle_power_state_sample(db: TrackerDatabase, power_state: PowerStateSample,
@@ -2984,7 +3068,8 @@ def _daemon_tick(
     # exited or cooperative Stop arrived while the OS resolved the snapshot.
     if capture_allowed is not None and not capture_allowed():
         return None
-    if snapshot.frontmost_capture_error == WINDOWS_SESSION_LOCKED:
+    if snapshot.frontmost_capture_error in (WINDOWS_SESSION_LOCKED, WINDOWS_INPUT_DESKTOP_ELSEWHERE):
+        # No activity on the user's desktop can span this observation.
         if timeline is not None:
             timeline.pending_capture_boundary = True
         _capture_outcome(db, "suppressed")
@@ -3460,6 +3545,9 @@ def handle_request(raw_request: str):
     request = None
     try:
         request = json.loads(raw_request)
+        # One-shot status reads have their own short native deadline.
+        if _safe_request_command(request) != "get_status":
+            _wait_for_pending_mac_start(_safe_request_command(request))
         serialized = _encode_response(_dispatch(request))
     except Exception as exc:
         if _private_screen_deletion_request(request):
@@ -3506,6 +3594,7 @@ def serve():
         try:
             request = json.loads(line)
             request_id = request.get("id")
+            _wait_for_pending_mac_start(_safe_request_command(request))
             envelope = _dispatch(request)
         except Exception as exc:  # never let a single bad request kill the server
             _release_readonly_serve_handle(exc)

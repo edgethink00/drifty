@@ -35,7 +35,7 @@ import ctypes
 import os
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
 from app.tracker.browser_automation import BrowserMetadata, normalize_domain, youtube_ids
@@ -43,7 +43,9 @@ from app.tracker.browser_content import content_excluded_url, normalize_context
 from app.tracker.browser_description import MAX_DESCRIPTION_UTF16, clip_description
 from app.tracker.browser_content_policy import policy_snapshot
 from app.text_safety import replace_lone_surrogates, without_nul_window_title
-from app.tracker.capture_contract import WINDOWS_SESSION_LOCKED, Snapshot, utc_now_iso
+from app.tracker.capture_contract import (
+    WINDOWS_INPUT_DESKTOP_ELSEWHERE, WINDOWS_SESSION_LOCKED, Snapshot, utc_now_iso,
+)
 from app.tracker.adaptive_context import AdaptiveContextCaptureInput, adaptive_content_context_for_capture
 from app.tracker.windows_app_names import exe_display_name, is_windows_browser_app
 from app.tracker.windows_browser_uia import WindowsBrowserCluesResult, WindowsBrowserUiaResult
@@ -67,6 +69,13 @@ _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _APPMODEL_ERROR_NO_APPLICATION = 15703
 _WTS_SESSION_INFO_EX = 25
 _WTS_SESSIONSTATE_LOCK = 0
+_NO_FOREGROUND_WINDOW = "GetForegroundWindow returned no window."
+_GHOST_WINDOW_CLASS = "Ghost"
+_UOI_IO = 6
+_SYSTEM_PROCESS_ID_INFORMATION = 88
+_CONSENT_PROMPT = "\\system32\\consent.exe"
+# Windows' own surfaces also refuse a handle. They are not apps a person opens.
+_WINDOWS_SURFACES = ("\\system32\\csrss.exe", "\\system32\\dwm.exe", "\\system32\\winlogon.exe")
 _LIVE_UIA_CONFIDENCE = 0.8
 # The Windows port's steady-state capture budget is 1.5s. A longer retry
 # could credit the first window's elapsed tracking interval to a new app.
@@ -97,6 +106,7 @@ class ForegroundWindow:
     hwnd: int
     title: str | None
     pid: int
+    has_edge_private_label: bool = False
 
 
 @dataclass(frozen=True)
@@ -104,6 +114,8 @@ class ProcessIdentity:
     exe_path: str | None
     exe_name: str | None
     aumid: str | None
+    # The process refused access, so only its app name is kept, not its title or page.
+    access_denied: bool = False
 
 
 class _WtsSessionInfoPrefix(ctypes.Structure):
@@ -146,6 +158,26 @@ def _session_is_locked(session_id: int) -> bool:
         return False
 
 
+def _input_is_on_another_desktop() -> bool:
+    """True only when Windows confirms this desktop is not receiving input."""
+    try:
+        user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+        user32.GetThreadDesktop.argtypes = (ctypes.c_uint32,)
+        user32.GetThreadDesktop.restype = ctypes.c_void_p
+        query = user32.GetUserObjectInformationW
+        query.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p,
+                          ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32))
+        query.restype = ctypes.c_int
+        desktop = user32.GetThreadDesktop(kernel32.GetCurrentThreadId())
+        receives_input, size = ctypes.c_int(1), ctypes.c_uint32()
+        if not desktop or not query(desktop, _UOI_IO, ctypes.byref(receives_input),
+                                    ctypes.sizeof(receives_input), ctypes.byref(size)):
+            return False
+        return size.value == ctypes.sizeof(receives_input) and receives_input.value == 0
+    except (AttributeError, OSError):
+        return False
+
+
 def _user32() -> ctypes.WinDLL:  # pragma: no cover - trivial accessor
     return ctypes.windll.user32
 
@@ -176,6 +208,8 @@ def read_foreground_window() -> ForegroundWindow | None:  # pragma: no cover - W
     hwnd = user32.GetForegroundWindow()
     if not hwnd:
         return None
+    if _window_class_name(user32, hwnd) == _GHOST_WINDOW_CLASS:
+        return _read_not_responding_window(user32, hwnd)
     buffer = ctypes.create_unicode_buffer(_TITLE_MAX)
     length = user32.GetWindowTextW(hwnd, buffer, _TITLE_MAX)
     title = buffer.value if length > 0 else None
@@ -184,6 +218,87 @@ def read_foreground_window() -> ForegroundWindow | None:  # pragma: no cover - W
     if pid.value == 0:
         return None
     return ForegroundWindow(hwnd=int(hwnd), title=title, pid=pid.value)
+
+
+def _read_not_responding_window(user32: ctypes.WinDLL, ghost: int) -> ForegroundWindow | None:
+    """The app behind the "(Not Responding)" stand-in Windows draws for it.
+
+    The stand-in belongs to dwm.exe, so its own process is never the app.
+    Never pass through the title. Retain only the presence of Edge's private
+    label so it can suppress recording once the process identity is verified.
+    """
+    try:
+        resolve = user32.HungWindowFromGhostWindow
+    except AttributeError:
+        return None
+    resolve.argtypes = (ctypes.c_void_p,)
+    resolve.restype = ctypes.c_void_p
+    hwnd = resolve(ghost)
+    if not hwnd:
+        return None
+    pid = ctypes.c_ulong()
+    user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
+    if pid.value == 0:
+        return None
+    buffer = ctypes.create_unicode_buffer(_TITLE_MAX)
+    user32.GetWindowTextW(ctypes.c_void_p(hwnd), buffer, _TITLE_MAX)
+    return ForegroundWindow(hwnd=int(hwnd), title=None, pid=pid.value,
+                            has_edge_private_label=buffer.value.endswith(_EDGE_PRIVATE_TITLE_SUFFIXES))
+
+
+class _UnicodeString(ctypes.Structure):
+    _fields_ = [("length", ctypes.c_uint16), ("maximum_length", ctypes.c_uint16),
+                ("buffer", ctypes.c_void_p)]
+
+
+class _SystemProcessIdInformation(ctypes.Structure):
+    _fields_ = [("process_id", ctypes.c_void_p), ("image_name", _UnicodeString)]
+
+
+def dos_path_from_device_path(path: str, drives: dict[str, str]) -> str | None:
+    """Map ``\\Device\\HarddiskVolume3\\...`` to its drive letter, or None."""
+    for device, drive in drives.items():
+        if device and path.lower().startswith(device.lower() + "\\"):
+            return drive + path[len(device):]
+    return None
+
+
+def protected_app_path(device_path: str, drives: dict[str, str]) -> str | None:
+    path = dos_path_from_device_path(device_path, drives)
+    return None if path and path.lower().endswith(_WINDOWS_SURFACES) else path
+
+
+def _device_drives() -> dict[str, str]:  # pragma: no cover - Win32 boundary
+    kernel32 = _kernel32()
+    drives: dict[str, str] = {}
+    mask = kernel32.GetLogicalDrives()
+    for index in range(26):
+        if mask & (1 << index):
+            drive = f"{chr(65 + index)}:"
+            buffer = ctypes.create_unicode_buffer(1024)
+            if kernel32.QueryDosDeviceW(drive, buffer, len(buffer)):
+                drives[buffer.value] = drive
+    return drives
+
+
+def _read_protected_process_exe_path(pid: int) -> str | None:  # pragma: no cover - Win32 boundary
+    """Executable path of a process that refuses even a limited query handle.
+
+    Games with anti-cheat and apps running as another user deny OpenProcess.
+    Windows still names their image by process id, with no handle or privilege.
+    """
+    try:
+        query = ctypes.windll.ntdll.NtQuerySystemInformation
+        query.argtypes = (ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p)
+        query.restype = ctypes.c_int32
+        buffer = ctypes.create_unicode_buffer(_PATH_MAX)
+        info = _SystemProcessIdInformation(
+            pid, _UnicodeString(0, ctypes.sizeof(buffer) - 2, ctypes.addressof(buffer)))
+        if query(_SYSTEM_PROCESS_ID_INFORMATION, ctypes.byref(info), ctypes.sizeof(info), None) != 0:
+            return None
+        return protected_app_path(buffer.value, _device_drives())
+    except (AttributeError, OSError):
+        return None
 
 
 def read_process_exe_path(pid: int) -> str | None:  # pragma: no cover - Win32 boundary
@@ -314,12 +429,22 @@ def build_snapshot(
         app_name = "Unavailable"
 
     # GetWindowTextW truncates at _TITLE_MAX UTF-16 units and can split an emoji.
-    window_title = replace_lone_surrogates(window.title or "").strip() or None
+    raw_title = None if identity.access_denied else window.title
+    window_title = replace_lone_surrogates(raw_title or "").strip() or None
+    has_edge_private_label = window.has_edge_private_label or (
+        identity.access_denied
+        and (without_nul_window_title(window.title) or "").endswith(_EDGE_PRIVATE_TITLE_SUFFIXES)
+    )
+    bundle_id = identity_key_for(identity.exe_path, identity.aumid)
     return Snapshot(
         observed_at=observed,
         app_name=app_name,
-        bundle_id=identity_key_for(identity.exe_path, identity.aumid),
+        bundle_id=bundle_id,
         window_title=window_title,
+        private_window=True if (
+            has_edge_private_label and app_name == "Microsoft Edge"
+            and exe_display_name(bundle_id) == "Microsoft Edge"
+        ) else None,
         source="win32-foreground" if window_title else "win32-foreground-untitled",
         capture_confidence=1.0,
         # Name the mechanism that actually produced this read. Reporting a
@@ -363,8 +488,12 @@ def enrich_browser_snapshot(
     bridge_reader: Callable[[str, str | None], BrowserMetadata | None] = read_browser_bridge_metadata,
     *,
     url_timeout_seconds: float = _URL_SAMPLE_BUDGET_SECONDS,
+    app_name_only: bool = False,
 ) -> Snapshot:
-    """Use a bridge URL only when it matches this foreground window's Document."""
+    """Use a bridge URL only when it matches this foreground window's Document.
+
+    ``app_name_only`` keeps the private-window signal but never the page.
+    """
     # Every named Windows browser gets browser_name even when its UIA URL is
     # unavailable, so an automatic close refuses its tab instead of treating
     # the whole browser as an app.
@@ -377,6 +506,8 @@ def enrich_browser_snapshot(
         live_reader(hwnd, snapshot.app_name) if live_reader is not None else
         read_browser_url_with_budget(hwnd, snapshot.app_name, timeout_seconds=url_timeout_seconds)
     )
+    if app_name_only:
+        live_result = replace(live_result, url=None)
     # Keep the URL reader's confirmed private signal for every browser. The
     # title fallback is only Edge's measured trailing mode label, on an Edge
     # process; ordinary page titles in any browser can mention "[InPrivate]".
@@ -392,7 +523,7 @@ def enrich_browser_snapshot(
     # Opera's measured Document provides its own HWND-local URL. The v1
     # Chromium bridge has no Opera product/HWND binding, so even a same-URL
     # message cannot add trustworthy information about this Opera window.
-    bridge = None if snapshot.app_name == "Opera" else bridge_reader(snapshot.app_name, live_result.url)
+    bridge = None if app_name_only or snapshot.app_name == "Opera" else bridge_reader(snapshot.app_name, live_result.url)
     # Keep this guard at the caller as well: injected readers and future bridge
     # versions must not bypass the exact HWND-local foreground proof.
     if bridge is not None and bridge.site_url != live_result.url:
@@ -483,6 +614,7 @@ def resolve_identity(
     read_aumid: Callable[[int], str | None] | None = None,
     resolve_hosted_pid: Callable[[int, int], int | None] | None = None,
     read_window_class: Callable[[int], str] | None = None,
+    read_protected_exe_path: Callable[[int], str | None] | None = None,
 ) -> tuple[ProcessIdentity, str | None]:
     """Resolve process identity, unwrapping UWP frame hosts.
 
@@ -495,8 +627,17 @@ def resolve_identity(
     class_reader = read_window_class or (lambda hwnd: _window_class_name(_user32(), hwnd))
 
     exe_path = exe_reader(window.pid)
+    access_denied = False
+    if exe_path is None and (read_exe_path is None or read_protected_exe_path is not None):
+        exe_path = (read_protected_exe_path or _read_protected_process_exe_path)(window.pid)
+        access_denied = exe_path is not None
     exe_name = exe_display_name(exe_path)
     diagnostic = None
+
+    # With the secure desktop turned off, the UAC prompt is an ordinary
+    # foreground window. It is the same prompt, not an app the user opened.
+    if exe_path and exe_path.lower().endswith(_CONSENT_PROMPT):
+        return ProcessIdentity(None, None, None), WINDOWS_INPUT_DESKTOP_ELSEWHERE
 
     is_frame_host = bool(exe_path) and exe_path.replace("\\", "/").rsplit("/", 1)[-1].lower() == _APPLICATION_FRAME_HOST
     # The host executable itself can be temporarily unreadable even though
@@ -527,7 +668,9 @@ def resolve_identity(
         )
 
     aumid = aumid_reader(window.pid)
-    return ProcessIdentity(exe_path=exe_path, exe_name=exe_name, aumid=aumid), diagnostic
+    return ProcessIdentity(
+        exe_path=exe_path, exe_name=exe_name, aumid=aumid, access_denied=access_denied,
+    ), diagnostic
 
 
 def _foreground_change_kind(previous: ForegroundWindow, current: ForegroundWindow | None) -> str:
@@ -562,6 +705,9 @@ def current_snapshot() -> Snapshot:  # pragma: no cover - composed Win32 boundar
     # Foreground and browser reads can cross a lock transition.
     if _session_is_locked(session):
         return build_snapshot(None, None, observed, WINDOWS_SESSION_LOCKED)
+    # Asked only when there was no window at all, so it never hides another failure.
+    if snapshot.frontmost_capture_error == _NO_FOREGROUND_WINDOW and _input_is_on_another_desktop():
+        return build_snapshot(None, None, observed, WINDOWS_INPUT_DESKTOP_ELSEWHERE)
     return snapshot
 
 
@@ -580,7 +726,7 @@ def _read_interactive_snapshot(observed: str) -> Snapshot:
             observed = utc_now_iso()
         window = read_foreground_window()
         if window is None:
-            failed = build_snapshot(None, None, observed, "GetForegroundWindow returned no window.")
+            failed = build_snapshot(None, None, observed, _NO_FOREGROUND_WINDOW)
         else:
             identity, diagnostic = resolve_identity(window)
             identity_window = read_foreground_window()
@@ -603,6 +749,7 @@ def _read_interactive_snapshot(observed: str) -> Snapshot:
                             _URL_SAMPLE_BUDGET_SECONDS,
                             max(0.0, remaining - _FOREGROUND_CHECK_RESERVE_SECONDS),
                         ),
+                        app_name_only=identity.access_denied,
                     )
                     # Optional page clues use only what is left of this capture's
                     # budget; the final foreground check below still covers them.

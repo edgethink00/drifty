@@ -137,7 +137,7 @@ class CaptureHealthTests(unittest.TestCase):
         self.assertEqual(self.fixture.deleted_uids(), {original["segment_uid"]})
 
     def test_metadata_failure_before_capture_does_not_claim_a_commit(self):
-        with patch.object(self.fixture.db, "set_meta", side_effect=sqlite3.OperationalError("database or disk is full")):
+        with patch.object(self.fixture.db, "set_meta_values", side_effect=sqlite3.OperationalError("database or disk is full")):
             self.sample(0, idle=0)
         self.assertEqual(self.receipt()["commits"], 0)
         self.assertEqual(self.fixture.rows(), [])
@@ -154,6 +154,26 @@ class CaptureHealthTests(unittest.TestCase):
             self.sample(10, idle=0)
         self.assertEqual(public_health(self.path, True)["captureHealth"], "suppressed")
         self.assertEqual(self.receipt()["commits"], 0)
+
+    def test_another_input_desktop_is_quiet_but_an_unexplained_failed_read_is_a_gap(self):
+        self.sample(0, idle=0)
+        original = self.fixture.rows()
+        snapshot = self.fixture.snapshot
+        for second, error, state in ((5, "Another Windows desktop is receiving input.", "suppressed"),
+                                     (10, "GetForegroundWindow returned no window.", "gap")):
+            def failed(**kwargs):
+                return replace(snapshot(**kwargs), source="unknown",
+                               frontmost_capture_source="unavailable", frontmost_capture_error=error)
+
+            with patch.object(main, "current_snapshot", side_effect=failed):
+                self.sample(second, idle=0)
+            self.assertEqual(self.receipt()["state"], state)
+            self.assertEqual(self.fixture.rows(), original)
+        self.sample(15, idle=0)
+        self.assertEqual(self.receipt()["state"], "recording")
+        self.assertEqual(self.receipt()["commits"], 2)
+        self.assertEqual(self.fixture.rows()[0], original[0])
+        self.assertEqual(self.fixture.rows()[1]["duration_seconds"], 5)
 
     def test_windows_lock_does_not_record_or_extend_the_previous_segment(self):
         self.sample(0, idle=0)
