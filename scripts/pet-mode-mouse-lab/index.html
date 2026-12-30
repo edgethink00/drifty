@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drifty 고양이 마우스</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #6f8594; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+</style>
+<canvas id="stage"></canvas>
+<script type="module">
+import { ACCENT, Rig, clamp, loadShapes } from "./rig.js";
+import { Cat, CurrentCat, Pointer } from "./brain.js";
+
+const query = new URLSearchParams(location.search);
+const canvas = document.getElementById("stage"), ctx = canvas.getContext("2d");
+const rig = new Rig(await loadShapes("shapes.json"));
+const cat = new (query.get("v") === "now" ? CurrentCat : Cat)(rig, { focus: query.get("state") === "focus" });
+const pointer = new Pointer(), scale = Number(query.get("size")) || 1, showPointer = query.has("pointer");
+let W = 0, H = 0, dpr = 1, clock = 0;
+
+const stage = {
+  scale, left: 0, right: 0, floor: 0,
+  hit(p) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    rig.apply(ctx, cat.x, cat.drawY, scale); rig.trace(ctx);
+    // A pointer brushing the fur counts, so allow a few points around the outline.
+    ctx.lineWidth = 6;
+    ctx.restore();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const yes = ctx.isPointInPath(p.x, p.y) || ctx.isPointInStroke(p.x, p.y);
+    ctx.restore();
+    return yes;
+  },
+};
+cat.scale = scale;
+
+function resize() {
+  const first = !W;
+  W = innerWidth; H = innerHeight; dpr = devicePixelRatio || 1;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  const x = first ? .5 : cat.x / (stage.right || W);
+  Object.assign(stage, { right: W, floor: H - 34 });
+  cat.x = x * W; cat.y = stage.floor;
+}
+resize(); addEventListener("resize", resize);
+
+const at = (e) => pointer.move(e.clientX, e.clientY, clock);
+canvas.addEventListener("pointermove", (e) => { for (const c of e.getCoalescedEvents?.() ?? [e]) at(c); });
+canvas.addEventListener("pointerdown", (e) => { if (e.button) return; at(e); pointer.down = true; canvas.setPointerCapture(e.pointerId); cat.down(pointer, scale, stage.hit(pointer)); });
+const up = (e) => { if (!pointer.down) return; at(e); pointer.step(clock); pointer.down = false; cat.up(pointer, scale); };
+canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+document.addEventListener("pointerleave", () => { if (!pointer.down) pointer.on = false; });
+
+function effect(e) {
+  const local = (x, y) => [cat.x + x * rig.facing * scale, cat.drawY + y * scale];
+  const [x, y] = local(e.x, e.y);
+  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+  if (e.hit) {
+    const u = clamp(e.t / .28); ctx.globalAlpha = 1 - u; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.lineCap = "round";
+    for (let i = 0; i < 5; i++) { const a = -2.6 + i * .62, r = 6 + u * 9; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); ctx.lineTo(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4)); ctx.stroke(); }
+  } else {
+    const u = e.t, pop = u < .18 ? u / .18 : 1; ctx.globalAlpha = 1 - clamp((u - .55) / .45); ctx.translate(0, -13 * (1 - (1 - u) ** 3)); ctx.scale(pop, pop);
+    ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.moveTo(0, 5); ctx.bezierCurveTo(-9, -1, -5, -7, 0, -3); ctx.bezierCurveTo(5, -7, 9, -1, 0, 5); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function advance(dt) {
+  clock += dt; pointer.step(clock);
+  cat.step(dt, pointer, stage); rig.step(dt);
+}
+function draw() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  rig.draw(ctx, cat.x, cat.drawY, scale, dpr);
+  cat.effects.forEach(effect);
+  if (!cat.effects.length && cat.mode !== "held") canvas.style.cursor = pointer.on && stage.hit(pointer) ? "grab" : "default";
+  if (cat.mode === "held") canvas.style.cursor = "grabbing";
+  if (showPointer && pointer.on) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.translate(pointer.x, pointer.y); ctx.beginPath();
+    for (const [x, y] of [[0, 0], [0, 17], [4, 13.4], [6.6, 19.4], [9.4, 18.2], [6.8, 12.4], [12, 12]]) ctx.lineTo(x, y);
+    ctx.closePath(); ctx.fillStyle = "#111"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.4; ctx.lineJoin = "round"; ctx.stroke(); ctx.fill();
+  }
+}
+
+if (query.has("manual")) {
+  // Deterministic stepping for tests and recordings.
+  window.lab = { cat, rig, pointer, stage, advance, draw, move: (x, y) => pointer.move(x, y, clock),
+    down() { pointer.down = true; cat.down(pointer, scale, stage.hit(pointer)); }, up() { pointer.step(clock); pointer.down = false; cat.up(pointer, scale); }, time: () => clock };
+  draw();
+} else {
+  let last = performance.now();
+  const frame = (now) => { let dt = Math.min(.05, (now - last) / 1000); last = now; if (dt > 0) { while (dt > 0) { advance(Math.min(1 / 60, dt)); dt -= 1 / 60; } draw(); } requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+}
+document.body.dataset.ready = "1";
+</script>
+</html>
