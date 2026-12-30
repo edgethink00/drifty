@@ -137,7 +137,7 @@ class CaptureHealthTests(unittest.TestCase):
         self.assertEqual(self.fixture.deleted_uids(), {original["segment_uid"]})
 
     def test_metadata_failure_before_capture_does_not_claim_a_commit(self):
-        with patch.object(self.fixture.db, "set_meta", side_effect=sqlite3.OperationalError("database or disk is full")):
+        with patch.object(self.fixture.db, "set_meta_values", side_effect=sqlite3.OperationalError("database or disk is full")):
             self.sample(0, idle=0)
         self.assertEqual(self.receipt()["commits"], 0)
         self.assertEqual(self.fixture.rows(), [])
