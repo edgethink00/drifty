@@ -145,6 +145,15 @@ mod tests {
     }
 
     #[test]
+    fn storage_read_error_keeps_the_text_the_interface_retries() {
+        // trackerErrors.ts matches this exact text to read again later.
+        assert_eq!(
+            activity_read_error(TrackerError::TrackerReturnedError("disk I/O error".into())),
+            "tracker returned an error: disk I/O error"
+        );
+    }
+
+    #[test]
     fn guarded_database_read_distinguishes_uncertainty_from_confirmed_full() {
         for message in [
             "Tracker database is unavailable while tracker activity is running or unconfirmed.",

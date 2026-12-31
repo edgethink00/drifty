@@ -204,6 +204,27 @@ describe("useProjectClassification request ownership", () => {
     }
   });
 
+  it("restores saved assignments after a storage read error once another read succeeds", async () => {
+    const ioError = new TrackerInvokeError("tracker_get_project_assignments", "tracker returned an error: disk I/O error");
+    const getProjects = vi.fn().mockRejectedValueOnce(ioError).mockResolvedValue([storedProject]);
+    const getProjectAssignments = vi.fn().mockRejectedValueOnce(ioError).mockResolvedValue([assignmentA]);
+    const getProjectWindowAssignments = vi.fn(async () => []);
+    const reads = databaseReads();
+    const { hook } = renderClassification(
+      { getProjects, getProjectAssignments, getProjectWindowAssignments } as unknown as TrackerApi,
+      { selectedDayRange: rangeA, ...reads },
+    );
+    await act(async () => {});
+    expect(hook.result.current.assignments).toEqual([]);
+    expect(getProjectAssignments).toHaveBeenCalledTimes(1);
+
+    await act(async () => reads.confirm());
+    expect(hook.result.current.projects.map(project => project.id)).toEqual([storedProject.id]);
+    expect(hook.result.current.assignments).toEqual([assignmentA]);
+    expect(getProjectAssignments).toHaveBeenCalledTimes(2);
+    expect(getProjectWindowAssignments).toHaveBeenCalledTimes(1);
+  });
+
   it("does not poll a permanently unavailable database or retry unrelated errors", async () => {
     vi.useFakeTimers();
     try {
