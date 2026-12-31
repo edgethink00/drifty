@@ -798,13 +798,39 @@ fn working_directory() -> Result<PathBuf, String> {
     Ok(directory)
 }
 
+/// Whether this CLI has ever run for this person: it keeps its settings in a folder of its own.
+/// Costs one file lookup, where finding the CLI itself starts the person's login shell.
+fn has_been_used(provider: ChatCliProvider, home: Option<&Path>, custom: Option<&Path>) -> bool {
+    let folder = match provider {
+        ChatCliProvider::Codex => ".codex",
+        ChatCliProvider::Claude => ".claude",
+    };
+    custom.is_some_and(Path::is_dir) || home.is_some_and(|home| home.join(folder).is_dir())
+}
+
+fn used_on_this_computer(provider: ChatCliProvider) -> bool {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+    let custom = std::env::var_os(match provider {
+        ChatCliProvider::Codex => "CODEX_HOME",
+        ChatCliProvider::Claude => "CLAUDE_CONFIG_DIR",
+    })
+    .map(PathBuf::from);
+    has_been_used(provider, home.as_deref(), custom.as_deref())
+}
+
+/// With `used_only`, a CLI that never ran here counts as not installed and is not looked for.
 #[tauri::command]
-pub async fn chat_cli_status(app: AppHandle) -> Result<ChatCliStatus, String> {
+pub async fn chat_cli_status(
+    app: AppHandle,
+    used_only: Option<bool>,
+) -> Result<ChatCliStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let providers = ChatCliProvider::ALL
             .into_iter()
             .map(|provider| {
-                let executable = resolve_executable(provider.executable_name());
+                let executable = (used_only != Some(true) || used_on_this_computer(provider))
+                    .then(|| resolve_executable(provider.executable_name()))
+                    .flatten();
                 ChatCliAvailability {
                     provider,
                     installed: executable.is_some(),
@@ -1584,6 +1610,20 @@ mod tests {
             exit,
             serde_json::json!({ "kind": "exit", "code": 0, "cancelled": false, "stderrTail": "" })
         );
+    }
+
+    #[test]
+    fn a_cli_counts_as_used_once_it_has_its_own_folder() {
+        let home = std::env::temp_dir().join(format!("drifty-used-cli-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(home.join(".codex")).unwrap();
+        let custom = home.join("elsewhere");
+        assert!(has_been_used(ChatCliProvider::Codex, Some(&home), None));
+        assert!(!has_been_used(ChatCliProvider::Claude, Some(&home), None));
+        assert!(!has_been_used(ChatCliProvider::Claude, Some(&home), Some(&custom)));
+        std::fs::create_dir_all(&custom).unwrap();
+        assert!(has_been_used(ChatCliProvider::Claude, Some(&home), Some(&custom)));
+        assert!(!has_been_used(ChatCliProvider::Codex, None, None));
+        std::fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]

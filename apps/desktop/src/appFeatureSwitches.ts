@@ -20,7 +20,9 @@ export const PET_MODE_DRIFT_REACTION_ENABLED = true;
 
 /**
  * The daily briefing's drifty Cloud route. Closed until the brief-cloud Edge Function is deployed:
- * without it, the briefing is offered only to people with a signed-in Codex or Claude Code.
+ * without it, the briefing is offered only to people with a signed-in Codex or Claude Code. Opening
+ * it also needs the route named again in brief.needsCli, settings.moments.morningBriefDescription
+ * and settings.aiPrivacy.briefingReceipt, which describe only what runs today.
  */
 export const MORNING_BRIEF_CLOUD_ENABLED = false;
 

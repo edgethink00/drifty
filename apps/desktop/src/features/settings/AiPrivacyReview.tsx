@@ -459,7 +459,7 @@ export function AiPrivacyDetails({ briefingShown = false }: { readonly briefingS
             <dd>{t("settings.aiPrivacy.chatReceipt")}</dd>
           </div>
           {/* The briefing also sends agent conversations, which nothing above does. It is
-              listed only where the briefing itself can be used (Dev-mode beta). */}
+              listed only where the briefing itself can be used. */}
           {briefingShown ? (
             <div className="ai-privacy-review__glossary-item">
               <dt>{t("settings.aiPrivacy.briefing")}</dt>

@@ -123,8 +123,8 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
   const { state } = controller;
-  // Asked before it is turned on; shown once to someone it is already on for.
-  const intro = controller.introducing || (state.consent !== "on" && !controller.defaultOn);
+  // Until it is turned on, the button opens the introduction, which asks.
+  const intro = state.consent !== "on";
   const [introPage, setIntroPage] = useState(0);
   const [skipped, setSkipped] = useState(false);
   // Turned off, its button goes too, so the card does not go back into it.
@@ -220,11 +220,9 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
             onPage={(next) => { setIntroPage(next); if (next < INTRO_LAST_PAGE) setSkipped(false); }}
             onSkip={skipIntro}
             controller={controller}
-            on={controller.defaultOn}
             onEnable={openOut(controller.enable)}
             onOff={() => { setTurnedOff(true); controller.setEnabled(false); onClose(); }}
             onLater={() => { controller.later(); onClose(); }}
-            onShow={openOut(controller.showBrief)}
           />
         ) : (
           <BriefDayNavContext.Provider value={nav}>
