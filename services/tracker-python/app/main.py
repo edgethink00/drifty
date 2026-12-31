@@ -15,9 +15,11 @@ import sqlite3
 import stat
 import subprocess
 import sys
+import threading
 import time
 import traceback
 from contextlib import closing, contextmanager, nullcontext
+from contextvars import copy_context
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
@@ -961,28 +963,69 @@ def _unix_process_query_timeout(deadline: float | None) -> float:
     return max(0.0, min(TRACKER_EXIT_TIMEOUT_SECONDS, deadline - time.monotonic()))
 
 
+_MACOS_PS_IN_FLIGHT = threading.Lock()
+# Only persistent serve is owned by a native process group. A short-lived
+# CLI request must not exit with a probe still owned by a daemon thread.
+_BOUND_MACOS_SERVE_PS = False
+
+
+def _run_unix_ps(args: list[str], deadline: float | None) -> subprocess.CompletedProcess | None:
+    timeout = _unix_process_query_timeout(deadline)
+    if timeout <= 0:
+        return None
+
+    def run(timeout: float) -> subprocess.CompletedProcess | None:
+        try:
+            return subprocess.run(
+                ["ps", *args], capture_output=True, text=True, encoding="utf-8",
+                errors="replace", check=False, timeout=timeout,
+            )
+        except Exception:
+            return None
+
+    if not _BOUND_MACOS_SERVE_PS:
+        return run(timeout)
+
+    # subprocess.run's timeout starts after spawn and its SIGKILL path waits
+    # without a deadline for the child to be reaped. Keep both outside the DB
+    # request's deadline. Never launch another ps while the previous query is
+    # still pending; a stalled kernel must not create a new child per request.
+    expires = time.monotonic() + timeout
+    if not _MACOS_PS_IN_FLIGHT.acquire(blocking=False):
+        return None
+    done = threading.Event()
+    result = None
+
+    def query() -> None:
+        nonlocal result
+        try:
+            remaining = expires - time.monotonic()
+            if remaining > 0:
+                result = run(remaining)
+        finally:
+            _MACOS_PS_IN_FLIGHT.release()
+            done.set()
+
+    # Keep subprocess breadcrumbs on the calling serve's diagnostic scope.
+    context = copy_context()
+    try:
+        threading.Thread(target=context.run, args=(query,), name="tracker-ps", daemon=True).start()
+    except RuntimeError:
+        _MACOS_PS_IN_FLIGHT.release()
+        return None
+    if not done.wait(max(0.0, expires - time.monotonic())) or time.monotonic() >= expires:
+        return None
+    return result
+
+
 def _process_command(pid: int, *, deadline: float | None = None) -> str | None:
     if sys.platform == "win32":
         from app.windows_process_table import windows_process_command
 
         return windows_process_command(pid, **({"deadline": deadline} if deadline is not None else {}))
 
-    timeout = _unix_process_query_timeout(deadline)
-    if timeout <= 0:
-        return None
-    try:
-        result = subprocess.run(
-            ["ps", "-p", str(pid), "-o", "command="],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=timeout,
-        )
-    except Exception:
-        return None
-    if result.returncode != 0:
+    result = _run_unix_ps(["-p", str(pid), "-o", "command="], deadline)
+    if result is None or result.returncode != 0:
         return None
     return result.stdout.strip() or None
 
@@ -998,22 +1041,8 @@ def _process_table(*, deadline: float | None = None) -> dict[int, str] | None:
 
         return windows_process_table(**({"deadline": deadline} if deadline is not None else {}))
 
-    timeout = _unix_process_query_timeout(deadline)
-    if timeout <= 0:
-        return None
-    try:
-        result = subprocess.run(
-            ["ps", "-axww", "-o", "pid=", "-o", "command="],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=timeout,
-        )
-    except Exception:
-        return None
-    if result.returncode != 0:
+    result = _run_unix_ps(["-axww", "-o", "pid=", "-o", "command="], deadline)
+    if result is None or result.returncode != 0:
         return None
 
     processes: dict[int, str] = {}
@@ -1325,22 +1354,8 @@ def _process_has_exited(pid: int, *, deadline: float | None = None) -> bool:
         waited_pid = 0
     if waited_pid == pid or not _process_exists(pid):
         return True
-    timeout = _unix_process_query_timeout(deadline)
-    if timeout <= 0:
-        return False
-    try:
-        result = subprocess.run(
-            ["ps", "-p", str(pid), "-o", "state="],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=timeout,
-        )
-    except Exception:
-        return False
-    return result.returncode == 0 and result.stdout.strip().startswith("Z")
+    result = _run_unix_ps(["-p", str(pid), "-o", "state="], deadline)
+    return result is not None and result.returncode == 0 and result.stdout.strip().startswith("Z")
 
 
 def _wait_for_process_exit(pid: int, timeout_seconds: float = TRACKER_EXIT_TIMEOUT_SECONDS) -> bool:
@@ -3702,7 +3717,7 @@ def main():
     if args.smoke_id is not None and args.mode != SENTRY_SMOKE_MODE:
         parser.error("--smoke-id is only valid with sentry-smoke-test mode")
 
-    global DB_PATH
+    global DB_PATH, _BOUND_MACOS_SERVE_PS
     if args.db_path:
         DB_PATH = Path(args.db_path)
 
@@ -3729,7 +3744,11 @@ def main():
         return
 
     if args.mode == "serve":
-        serve()
+        _BOUND_MACOS_SERVE_PS = sys.platform == "darwin"
+        try:
+            serve()
+        finally:
+            _BOUND_MACOS_SERVE_PS = False
         return
 
     if args.request_json:
