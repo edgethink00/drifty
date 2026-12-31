@@ -60,7 +60,8 @@ export function isTeamReviewLink(search: string): boolean {
 function teamReviewScenario(params: URLSearchParams): TeamPreviewScenario | null {
   return parseTeamPreviewScenario({
     ...DEFAULT_TEAM_PREVIEW_SCENARIO,
-    scale: params.get("team"),
+    // ?team=request: someone outside the beta, who sees the request form.
+    ...(params.get("team") === "request" ? { scale: "none", betaRequest: true } : { scale: params.get("team") }),
     scope: params.get("teamScope") ?? DEFAULT_TEAM_PREVIEW_SCENARIO.scope,
     viewer: params.get("teamViewer") ?? DEFAULT_TEAM_PREVIEW_SCENARIO.viewer,
     // ?teamConfirm=1: a team whose people confirm their time before it is sent.
