@@ -1083,6 +1083,11 @@
   z-index: 2;
 }
 
+/* In a narrow window the header reaches under the close button, which has to stay on top of it. */
+.morning-brief[data-frame="cover"] > .modal-x {
+  z-index: 3;
+}
+
 /* The title's date is the Calendar's month button, at the title's own size; the month opens
    under it toward the page, in the app's usual small type. */
 .sb-daytitle .date-jump {
