@@ -17,6 +17,7 @@ import { Avatar, pendingRowLabel } from "./FriendsShared";
 import type { FriendsAddFlow } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
 import {
+  CheckIcon,
   CloseIcon,
   CopyIcon,
   EyeIcon,
@@ -33,7 +34,13 @@ import {
 } from "./friendsModel";
 import type { FriendHandle, FriendRequest } from "./friendsService";
 import type { FriendsController } from "./useFriendsController";
+import { PageTabs } from "../../components/PageTabs";
+import "../../styles/page-tabs.css";
 import "./friends.css";
+import "./friendsAddLab.css";
+
+/** Review only: ?addLab=1..4 are the options, "now" is main, "first" is PR #305. Any value opens the dialog. */
+const ADD_LAB = typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("addLab") ?? "";
 
 export type FriendsInviteLink = {
   /** The personal invite link, once created. */
@@ -94,7 +101,7 @@ export function FriendsPage(props: FriendsPageProps) {
     () => rankFriends(self, controller.friends, windowEndDay, locale, period),
     [controller.friends, locale, period, self, windowEndDay],
   );
-  const [dialog, setDialog] = useState<"add" | "invite" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "invite" | null>(ADD_LAB ? "add" : null);
   const [removeTarget, setRemoveTarget] = useState<FriendStanding | null>(null);
   const [notice, setNoticeState] = useState<PageNotice | null>(null);
   const noticeCount = useRef(0);
@@ -228,7 +235,9 @@ export function FriendsPage(props: FriendsPageProps) {
         {dialog === "add" ? (
           <AddFriendDialog
             flow={flow}
-            me={controller.me}
+            me={ADD_LAB === "now" ? null : controller.me}
+            self={props.self}
+            inviteUrl={props.invite.url}
             sent={outgoing}
             onCancelSent={controller.cancelRequest}
             onAdd={controller.addFriend}
@@ -364,9 +373,11 @@ function Bold({ text }: { readonly text: string }): ReactNode {
   return <>{parts.map((part, index) => (index % 2 === 1 ? <strong key={index}>{part}</strong> : <Fragment key={index}>{part}</Fragment>))}</>;
 }
 
-function AddFriendDialog({ flow, me, sent, onCancelSent, onAdd, onDone, onInvite, onClose }: {
+function AddFriendDialog({ flow, me, self, inviteUrl, sent, onCancelSent, onAdd, onDone, onInvite, onClose }: {
   readonly flow: FriendsAddFlow;
   readonly me: FriendHandle | null;
+  readonly self: { readonly displayName: string; readonly avatarUrl: string | null };
+  readonly inviteUrl: string | null;
   /** Requests the person sent and can still cancel; the earlier page lists them itself. */
   readonly sent: readonly FriendRequest[] | null;
   readonly onCancelSent: (id: string) => Promise<boolean>;
@@ -418,6 +429,123 @@ function AddFriendDialog({ flow, me, sent, onCancelSent, onAdd, onDone, onInvite
         return setError(t("friends.dialog.notFound", { handle: result.target.kind === "handle" ? result.target.handle : target }));
     }
   };
+
+  const { effectiveLanguage } = useLocalization();
+  const ko = effectiveLanguage === "ko";
+  const [labTab, setLabTab] = useState<"add" | "mine">("add");
+  if (["1", "2", "3", "4"].includes(ADD_LAB)) {
+    const id = me?.acceptsRequests ? "@" + me.handle : null;
+    const input = (
+      <input
+        id={inputId}
+        className={ADD_LAB === "4" ? undefined : "fr-field fr-field--input"}
+        data-fr-friend-id
+        value={value}
+        aria-label={ADD_LAB === "4" ? t("friends.dialog.targetLabel") : undefined}
+        placeholder={ADD_LAB === "4" ? t("friends.dialog.targetLabel") : t("friends.dialog.targetPlaceholder")}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? inputId + "-error" : undefined}
+        onChange={(event) => { setValue(event.currentTarget.value); setError(null); }}
+      />
+    );
+    const send = (
+      <button type="submit" className={"app-btn app-btn--primary" + (ADD_LAB === "4" ? " app-btn--compact" : "")} disabled={adding || value.trim() === ""} aria-busy={adding}>
+        <ActionLabel busy={adding} busyLabel={t("friends.dialog.adding")}>{t("friends.dialog.codeSubmit")}</ActionLabel>
+      </button>
+    );
+    const problem = error ? <p id={inputId + "-error"} className="fr-error" role="alert">{error}</p> : null;
+    const label = <label className="fr-label" htmlFor={inputId}>{t("friends.dialog.targetLabel")}</label>;
+    const form = (
+      <form className="fr-dialog__block" onSubmit={(event) => void submit(event)}>
+        {label}
+        <div className="fr-linkrow">{input}{send}</div>
+        {problem}
+      </form>
+    );
+    const requests = sent && sent.length > 0 ? <SentRequests sent={sent} onCancel={onCancelSent} /> : null;
+    const foot = (
+      <p className="frx-foot">
+        <span>{t("friends.dialog.inviteInstead")}</span>
+        <button type="button" className="fr-linkbtn fr-linkbtn--accent" onClick={onInvite}><GiftIcon />{t("friends.dialog.inviteInsteadAction")}</button>
+      </p>
+    );
+    const title = <h2 id="fr-add-title">{t("friends.dialog.title")}</h2>;
+    const body = ADD_LAB === "1" ? (
+      <>
+        {id ? (
+          <div className="frx-card">
+            <Avatar name={self.displayName} src={self.avatarUrl} size={32} />
+            <span className="frx-card__text"><small>{t("friends.dialog.myId")}</small><b className="frx-id" title={id}>{id}</b></span>
+            <LabCopy text={id} label={t("friends.dialog.copyMyId")} className="app-btn app-btn--secondary app-btn--compact" />
+          </div>
+        ) : null}
+        {form}{requests}{foot}
+      </>
+    ) : ADD_LAB === "2" ? (
+      <>
+        <div className="frx-pair">
+          <form onSubmit={(event) => void submit(event)}>{label}{input}{send}{problem}</form>
+          {requests ? <div className="frx-wide">{requests}</div> : null}
+          {id ? (
+            <>
+              <span className="fr-label frx-second">{t("friends.dialog.myId")}</span>
+              <span className="frx-static"><b className="frx-id" title={id}>{id}</b></span>
+              <LabCopy text={id} label={t("friends.dialog.copyMyId")} className="app-btn app-btn--secondary" />
+            </>
+          ) : null}
+        </div>
+        {foot}
+      </>
+    ) : ADD_LAB === "3" ? (
+      <>
+        <div className="frx-tabs">
+          <PageTabs
+            tabs={[{ id: "add" as const, label: ko ? "친구 추가하기" : "Add a friend" }, { id: "mine" as const, label: ko ? "내 아이디 알려주기" : "Share your ID" }]}
+            activeTab={labTab}
+            onChange={setLabTab}
+            ariaLabel={t("friends.dialog.title")}
+            idPrefix="fr-add"
+          />
+        </div>
+        <div className="frx-panels">
+          <div className={labTab === "add" ? undefined : "is-hidden"} aria-hidden={labTab !== "add"}>{form}{requests}</div>
+          <div className={labTab === "mine" ? undefined : "is-hidden"} aria-hidden={labTab !== "mine"}>
+            {id ? <LabField label={t("friends.dialog.myId")} text={id} copyLabel={t("friends.dialog.copyMyId")} /> : null}
+            {inviteUrl
+              ? <LabField label={t("friends.dialog.linkLabel")} text={inviteUrl} copyLabel={t("friends.dialog.linkLabel")} />
+              : foot}
+          </div>
+        </div>
+      </>
+    ) : (
+      <>
+        <form className="fr-dialog__block" onSubmit={(event) => void submit(event)}>
+          <div className="frx-field">{input}{send}</div>
+          {problem}
+        </form>
+        {requests}{foot}
+      </>
+    );
+    return (
+      <div className="auth-modal__overlay" {...overlayDismiss}>
+        <section ref={panelRef} className="auth-modal modal-shell fr-dialog" data-modal-variant="compact" role="dialog" aria-modal="true" aria-labelledby="fr-add-title" data-modal-initial-selector="[data-fr-friend-id]" data-lab={ADD_LAB}>
+          <div className="fr-dialog__head">
+            {ADD_LAB === "4" ? (
+              <div className="frx-title">
+                {title}
+                {id ? <div className="frx-line"><span>{t("friends.dialog.myId")}</span><LabCopy text={id} label={t("friends.dialog.copyMyId")} className="frx-idbtn" shown={id} /></div> : null}
+              </div>
+            ) : title}
+            <button type="button" className="fr-iconbtn" aria-label={t("friends.dialog.close")} onClick={onClose}><CloseIcon /></button>
+          </div>
+          {body}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="auth-modal__overlay" {...overlayDismiss}>
@@ -492,6 +620,37 @@ function MyId({ handle }: { readonly handle: string }) {
         <CopyIcon />{copyState === "copied" ? t("friends.dialog.copied") : t("friends.dialog.copy")}
       </button>
       {copyState === "failed" ? <span className="fr-error" role="alert">{t("profile.embeds.copyError")}</span> : null}
+    </div>
+  );
+}
+
+function LabCopy({ text, label, className, shown }: { readonly text: string; readonly label: string; readonly className: string; readonly shown?: string }) {
+  const { t } = useLocalization();
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className={className + " frx-copy"}
+      aria-label={copied ? t("friends.dialog.copied") : label}
+      title={shown ? label : undefined}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000); }, () => undefined);
+      }}
+    >
+      {shown ? <b className="frx-id">{shown}</b> : null}
+      {copied ? <CheckIcon /> : <CopyIcon />}{copied ? t("friends.dialog.copied") : shown ? null : t("friends.dialog.copy")}
+    </button>
+  );
+}
+
+function LabField({ label, text, copyLabel }: { readonly label: string; readonly text: string; readonly copyLabel: string }) {
+  return (
+    <div className="fr-dialog__block">
+      <span className="fr-label">{label}</span>
+      <div className="fr-linkrow">
+        <span className="frx-static" style={{ flex: 1 }}><b className="frx-id" title={text}>{text}</b></span>
+        <LabCopy text={text} label={copyLabel} className="app-btn app-btn--secondary" />
+      </div>
     </div>
   );
 }
