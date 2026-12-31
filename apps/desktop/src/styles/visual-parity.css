@@ -531,6 +531,16 @@
     background: color-mix(in srgb, var(--text) 7%, transparent);
   }
 
+  /* The keyboard ring goes round that surface, not through it. */
+  .sidebar--collapsed .account-trigger:focus-visible {
+    outline: none;
+  }
+
+  .sidebar--collapsed .account-trigger:focus-visible .account-avatar-wrap::before {
+    outline: 2px solid color-mix(in srgb, var(--accent) 42%, transparent);
+    outline-offset: 1px;
+  }
+
   .sidebar--collapsed .account-avatar-wrap {
     transform: translateX(var(--sidebar-collapse-account-avatar-align-x));
   }

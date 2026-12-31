@@ -124,6 +124,8 @@ describe("sidebar motion styles", () => {
     expect(surfaceBlock).toContain("inset: -6.5px;");
     expect(badgeBlock).toContain("right: -3px;");
     expect(hoverBlock).toContain("background: color-mix(in srgb, var(--text) 7%, transparent);");
+    // The keyboard ring follows the surface; on the smaller row it cuts through it.
+    expect(cssBlock(styles, ".sidebar--collapsed .account-trigger:focus-visible .account-avatar-wrap::before")).toContain("outline: 2px solid");
     // The badge's gap is cut from the avatar; a ring in a fixed colour shows
     // as a dark band against the window tint.
     expect(badgeBlock).not.toContain("box-shadow");
