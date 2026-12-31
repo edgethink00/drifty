@@ -391,6 +391,39 @@ class TrackerMainTests(unittest.TestCase):
                 self.assertIsNone(query(started + 0.1))
                 self.assertLess(time.monotonic() - started, 1.0)
 
+    def test_macos_serve_does_not_queue_process_queries_while_reaping(self) -> None:
+        import threading
+
+        release = threading.Event()
+        entered = threading.Event()
+
+        def delayed_reap(args, **kwargs):
+            entered.set()
+            self.assertTrue(release.wait(3))
+            raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+
+        lock = threading.Lock()
+        with patch.object(tracker_main, "_BOUND_MACOS_SERVE_PS", True), patch.object(
+            tracker_main, "_MACOS_PS_IN_FLIGHT", lock
+        ), patch.object(tracker_main.subprocess, "run", side_effect=delayed_reap) as run:
+            try:
+                start = time.monotonic()
+                self.assertIsNone(tracker_main._run_unix_ps(["-axww"], start + 0.3))
+                self.assertTrue(entered.is_set())
+                self.assertLess(time.monotonic() - start, 1.0)
+                for _ in range(8):
+                    self.assertIsNone(tracker_main._run_unix_ps(["-axww"], None))
+                run.assert_called_once()
+            finally:
+                release.set()
+                if lock.acquire(timeout=2):
+                    lock.release()
+                else:
+                    self.fail("probe still owns the slot after it was released")
+            run.side_effect = None
+            run.return_value = subprocess.CompletedProcess(["ps"], 0, "12345 example\n", "")
+            self.assertEqual(tracker_main._run_unix_ps(["-axww"], None).stdout, "12345 example\n")
+
     @unittest.skipIf(sys.platform == "win32", "Unix process inspection")
     def test_unix_exit_wait_bounds_a_stalled_state_query_without_confirming_exit(self) -> None:
         run = subprocess.run
