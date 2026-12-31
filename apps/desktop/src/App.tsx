@@ -72,6 +72,7 @@ import { useAccountStatsPublisher } from "./features/account-stats/useAccountSta
 import { useDailyProductivitySeries, type DailyProductivityPoint } from "./features/share/dailyProductivity";
 import { isTeamQaMockEnabled, isTeamReviewLink, persistTeamPreviewScenario, resolveEffectiveTeamPreviewScenario, resolveInitialTeamPreviewScenario, useTeamPreviewController, useTeamPreviewFixture, useTeamReviewSwitch } from "./features/team/teamPreview";
 import type { TeamPreviewScenario } from "./features/team/teamPreviewScenarios";
+import { readTeamBetaRequest, requestTeamBeta } from "./features/team/teamBetaRequestService";
 import { useTeamController } from "./features/team/useTeamController";
 import { useTeamNavigation } from "./features/team/useTeamNavigation";
 import type { DetailSourceRef } from "./features/projects/projectDetailModel";
@@ -153,7 +154,7 @@ import { consumePostUpdateRelaunchFocusPending, fallbackUpdatePolicy } from "./f
 import { useDeveloperPreReleaseUpdateController } from "./features/updates/useDeveloperPreReleaseUpdateController";
 import { AppStatusNotice, buildLatestBuildStatusNotice, buildManualUpdateStatusNotice } from "./features/updates/AppUpdateStatusNotice";
 import { trackerClient } from "./lib/api/trackerClient";
-import { isTrackerDatabaseUnavailable, retryTrackerDatabaseRead, subscribeToTrackerDatabaseRead } from "./lib/api/trackerErrors";
+import { isRecoverableTrackerReadError, isTrackerDatabaseUnavailable, retryTrackerDatabaseRead, subscribeToTrackerDatabaseRead } from "./lib/api/trackerErrors";
 import { accessibilityClient } from "./lib/api/accessibilityClient";
 import type { HostPlatform } from "./lib/api/accessibilityClient";
 import { previewDeviceLabels, shouldUsePreviewData } from "./lib/api/previewData";
@@ -698,6 +699,9 @@ const LazySocialPage = lazy(async () => ({
 }));
 const LazyTeamsBetaSurface = lazy(async () => ({
   default: (await import("./features/team/TeamsBetaSurface")).TeamsBetaSurface,
+}));
+const LazyTeamBetaRequest = lazy(async () => ({
+  default: (await import("./features/team/TeamBetaRequest")).TeamBetaRequest,
 }));
 const LazyFriendsSurface = lazy(async () => ({
   default: (await import("./features/friends/FriendsSurface")).FriendsSurface,
@@ -1624,18 +1628,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [navigateToTab]);
 
   useEffect(() => {
-    if (activeTab !== "team" || canOpenTeamsBeta) return;
-
-    setNavigationHistory((current) => {
-      const safeEntry: NavigationHistoryState["entries"][number] = { tabId: "dashboard", dashPeriod: "Today" };
-      if (current.entries.length === 0) return { entries: [safeEntry], index: 0 };
-      const entries = current.entries.slice();
-      entries[current.index] = safeEntry;
-      return { ...current, entries };
-    });
-  }, [activeTab, canOpenTeamsBeta]);
-
-  useEffect(() => {
     if (activeTab !== "friends" || canOpenFriendsBeta) return;
     setNavigationHistory((current) => replaceNavigationHistoryTab(current, "friends", { tabId: "dashboard", dashPeriod: "Today" }));
   }, [activeTab, canOpenFriendsBeta]);
@@ -2056,6 +2048,19 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     hasBlockingAuthConfigurationError,
     isSavedSignInPending = false,
   } = useAuth();
+  // Everyone else gets Teams in the sidebar as a request form. A build without a server has nowhere to send it.
+  const canRequestTeamsBeta = !canOpenTeamsBeta && isSupabaseConfigured;
+  useEffect(() => {
+    if (activeTab !== "team" || canOpenTeamsBeta || canRequestTeamsBeta) return;
+
+    setNavigationHistory((current) => {
+      const safeEntry: NavigationHistoryState["entries"][number] = { tabId: "dashboard", dashPeriod: "Today" };
+      if (current.entries.length === 0) return { entries: [safeEntry], index: 0 };
+      const entries = current.entries.slice();
+      entries[current.index] = safeEntry;
+      return { ...current, entries };
+    });
+  }, [activeTab, canOpenTeamsBeta, canRequestTeamsBeta]);
   const screenContextClient = useScreenContextAccount(authStatus, user?.id ?? null);
   const screenRecordingAvailable = useScreenRecordingAvailable();
   useScreenRecordingStartup(screenContextClient, { mac: hostPlatform === "macos", trackingRunning: status?.running === true && !onboardingOpen, accountKey: user?.id ?? null });
@@ -3037,7 +3042,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const requestTeamAuth = openDefaultAuthModal;
   // Owned here so route gating and team invite deep links share one controller.
   const realTeamController = useTeamController({
-    activeTab,
+    // The request form reads no team.
+    activeTab: activeTab === "team" && !canOpenTeamsBeta ? "dashboard" : activeTab,
     hasRequiredAccountAuth,
     isEffectiveAuthRequired,
     isSupabaseConfigured,
@@ -3056,6 +3062,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     setMemoryOpen(false);
     navigateToTab("team");
   }, [navigateToTab]);
+  const [teamBetaRequestedEmail, setTeamBetaRequestedEmail] = useState(readTeamBetaRequest);
   const teamNavigation = useTeamNavigation({ controller: teamController, t: localization.t, onOpenTeam: openTeamPage });
   // Managed tracking (owner decision 2026-10-17): during a managed team's hours its members cannot
   // pause. The native side refuses a pause from any menu; the app greys its Pause and explains.
@@ -4922,7 +4929,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       const message = toErrorMessage(nextError);
       if (dashboardWeekRefreshKey) setDashboardWeekRefreshState({ key: dashboardWeekRefreshKey, status: "error" });
       const databaseUnavailable = isTrackerDatabaseUnavailable(nextError);
-      pendingFullDayRecoveryRef.current = databaseUnavailable && segmentsLoadedDay !== day ? day : null;
+      pendingFullDayRecoveryRef.current = isRecoverableTrackerReadError(nextError) && segmentsLoadedDay !== day ? day : null;
       if (!databaseUnavailable) setError(message);
       return false;
     } finally {
@@ -12815,6 +12822,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             friendsAttention={friendsSync.attention && activeTab !== "friends"}
             canOpenProfileBeta={canOpenProfileBeta}
             canOpenTeamsBeta={canOpenTeamsBeta}
+            canRequestTeamsBeta={canRequestTeamsBeta}
             team={canOpenTeamsBeta ? teamNavigation.navigation : undefined}
             isCollapsed={isSidebarVisuallyCollapsed}
             projectClassificationFeatureEnabled={projectClassificationFeatureEnabled}
@@ -13416,7 +13424,19 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           />
         ) : null}
 
-        {activeTab === "team" && canOpenTeamsBeta ? (
+        {activeTab === "team" && (canRequestTeamsBeta || effectiveTeamPreviewScenario?.betaRequest) ? (
+          <LazyTeamBetaRequest
+            accountEmail={user?.email ?? null}
+            startOfDayMinutes={startOfDayMinutes}
+            requestedEmail={teamBetaRequestedEmail}
+            onRequest={async (email) => {
+              // A review link shows the form without sending anything.
+              const kept = effectiveTeamPreviewScenario?.betaRequest ? true : await requestTeamBeta(email, localization.effectiveLanguage);
+              if (kept) setTeamBetaRequestedEmail(email);
+              return kept;
+            }}
+          />
+        ) : activeTab === "team" && canOpenTeamsBeta ? (
           <LazyTeamsBetaSurface
             hasRequiredAccountAuth={hasRequiredAccountAuth}
             isPolicySignedIn={isPolicySignedIn}

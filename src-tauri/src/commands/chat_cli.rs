@@ -627,8 +627,20 @@ fn command_for(executable: &ResolvedExecutable) -> Command {
     if let Some(path_env) = &executable.path_env {
         command.env("PATH", path_env);
     }
+    hide_console(&mut command);
     command
 }
+
+/// Drifty has no console, so Windows would open a window for a console program.
+#[cfg(windows)]
+fn hide_console(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console(_command: &mut Command) {}
 
 fn version_of(executable: &ResolvedExecutable) -> Option<String> {
     let mut command = command_for(executable);
@@ -774,6 +786,7 @@ pub async fn chat_tool_call(
         command
             .args(args.iter().map(OsStr::new))
             .stdin(Stdio::null());
+        hide_console(&mut command);
         let output = crate::bounded_process::output(&mut command, TOOL_CALL_TIMEOUT)
             .map_err(|error| format!("The record tool could not run: {error}"))?;
         if !output.status.success() {
@@ -1657,13 +1670,11 @@ mod tests {
     }
 }
 
-/// The login-shell CLI lookup Chat uses, for other features that call a CLI.
-#[cfg_attr(not(unix), allow(dead_code))]
+/// The CLI lookup Chat uses, for other features that call a CLI.
 pub(super) fn resolve_cli(name: &str) -> Option<ResolvedExecutable> {
     resolve_executable(name)
 }
 
-#[cfg_attr(not(unix), allow(dead_code))]
 pub(super) fn command_for_cli(executable: &ResolvedExecutable) -> Command {
     command_for(executable)
 }

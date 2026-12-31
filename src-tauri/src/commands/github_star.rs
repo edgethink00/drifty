@@ -13,7 +13,6 @@ use serde::Serialize;
 
 pub const PUBLIC_REPOSITORY: &str = "edgethink00/drifty";
 const API_TIMEOUT: Duration = Duration::from_secs(8);
-#[cfg(unix)]
 const GH_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -82,7 +81,6 @@ fn password_manager_wraps_shell() -> bool {
         .any(|path| path.exists())
 }
 
-#[cfg(unix)]
 fn gh_api(args: &[&str]) -> Option<std::process::Output> {
     #[cfg(target_os = "macos")]
     if password_manager_wraps_shell() {
@@ -106,20 +104,15 @@ fn classify_star_check(success: bool, stderr: &str) -> GithubStarState {
 
 #[tauri::command]
 pub async fn github_star_status() -> Result<GithubStarState, String> {
-    #[cfg(unix)]
-    {
-        return tauri::async_runtime::spawn_blocking(|| {
-            let path = format!("user/starred/{PUBLIC_REPOSITORY}");
-            Ok(match gh_api(&[path.as_str()]) {
-                Some(output) => classify_star_check(output.status.success(), &String::from_utf8_lossy(&output.stderr)),
-                None => GithubStarState::Unavailable,
-            })
+    tauri::async_runtime::spawn_blocking(|| {
+        let path = format!("user/starred/{PUBLIC_REPOSITORY}");
+        Ok(match gh_api(&[path.as_str()]) {
+            Some(output) => classify_star_check(output.status.success(), &String::from_utf8_lossy(&output.stderr)),
+            None => GithubStarState::Unavailable,
         })
-        .await
-        .map_err(|error| error.to_string())?;
-    }
-    #[cfg(not(unix))]
-    Ok(GithubStarState::Unavailable)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// A GitHub login is 1 to 39 letters, digits or hyphens; anything else is not gh answering.
@@ -134,34 +127,24 @@ fn parse_login(stdout: &str) -> Option<String> {
 /// The account the gh CLI is signed in to, or None when there is no usable gh.
 #[tauri::command]
 pub async fn github_cli_login() -> Result<Option<String>, String> {
-    #[cfg(unix)]
-    {
-        return tauri::async_runtime::spawn_blocking(|| {
-            Ok(gh_api(&["user", "--jq", ".login"])
-                .filter(|output| output.status.success())
-                .and_then(|output| parse_login(&String::from_utf8_lossy(&output.stdout))))
-        })
-        .await
-        .map_err(|error| error.to_string())?;
-    }
-    #[cfg(not(unix))]
-    Ok(None)
+    tauri::async_runtime::spawn_blocking(|| {
+        Ok(gh_api(&["user", "--jq", ".login"])
+            .filter(|output| output.status.success())
+            .and_then(|output| parse_login(&String::from_utf8_lossy(&output.stdout))))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// True when `gh` starred the repository. False means: open the browser instead.
 #[tauri::command]
 pub async fn github_star_repository() -> Result<bool, String> {
-    #[cfg(unix)]
-    {
-        return tauri::async_runtime::spawn_blocking(|| {
-            let path = format!("user/starred/{PUBLIC_REPOSITORY}");
-            Ok(gh_api(&["-X", "PUT", path.as_str()]).is_some_and(|output| output.status.success()))
-        })
-        .await
-        .map_err(|error| error.to_string())?;
-    }
-    #[cfg(not(unix))]
-    Ok(false)
+    tauri::async_runtime::spawn_blocking(|| {
+        let path = format!("user/starred/{PUBLIC_REPOSITORY}");
+        Ok(gh_api(&["-X", "PUT", path.as_str()]).is_some_and(|output| output.status.success()))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]

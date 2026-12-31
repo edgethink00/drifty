@@ -116,6 +116,12 @@ class BrowserContentSettingsFailureTests(unittest.TestCase):
 
 
 class TrackerMainTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # Stop budgets are tested against the slow WMI fallback on every host.
+        native = patch("app.windows_process_table._native_process_table", return_value=None)
+        native.start()
+        self.addCleanup(native.stop)
+
     def assert_audio_diagnostics_reset(self, db: MagicMock, reason: str) -> None:
         db.set_meta_values.assert_any_call({
             "foreground_audio_detection_available": "false",
@@ -1839,6 +1845,12 @@ class TrackerMainTests(unittest.TestCase):
             self.assertTrue(tracker_main.pid_path().exists())
 
     def test_stop_tracking_reaps_actual_duplicate_temp_daemons_without_pid_record(self) -> None:
+        from app.windows_native_process_table import native_process_table
+
+        # Real daemons and a real three-second budget: read them as the app does.
+        reader = patch("app.windows_process_table._native_process_table", native_process_table)
+        reader.start()
+        self.addCleanup(reader.stop)
         processes: list[subprocess.Popen] = []
         with temp_dir_closing_databases() as tmp:
             root = Path(tmp)
@@ -2551,7 +2563,7 @@ class TrackerMainTests(unittest.TestCase):
 
     def test_get_dashboard_week_timeline_uses_compact_range_filter(self) -> None:
         mock_db = MagicMock()
-        mock_db.dashboard_week_timeline.return_value = []
+        mock_db.dashboard_week_timeline.return_value = tracker_main.EncodedTimeline("[]", 0)
         mock_db.timeline.side_effect = AssertionError("dashboard week should use compact timeline")
 
         with patch.object(tracker_main, "database", return_value=mock_db):
@@ -2561,7 +2573,9 @@ class TrackerMainTests(unittest.TestCase):
             })
 
         self.assertTrue(result["ok"])
-        mock_db.dashboard_week_timeline.assert_called_once_with("2026-04-01T00:00:00", "2026-04-07T23:59:59")
+        mock_db.dashboard_week_timeline.assert_called_once_with(
+            "2026-04-01T00:00:00", "2026-04-07T23:59:59", encoded=True,
+        )
         mock_db.timeline.assert_not_called()
 
     def test_get_project_trend_timeline_uses_slim_query(self) -> None:
@@ -4259,18 +4273,19 @@ class TrackerMainTests(unittest.TestCase):
         }
         request = {"id": 7, "command": "get_dashboard_week_timeline", "payload": {}}
         out = io.StringIO()
-        commands = {"get_dashboard_week_timeline": lambda _: tracker_main.response(True, data)}
-        with patch.object(tracker_main, "COMMANDS", commands), patch.object(
+        request["payload"] = {"snapshot": {"reuse": {"token": "fixture"}}}
+        db = MagicMock()
+        db.dashboard_week_timeline_snapshot.return_value = tracker_main.EncodedTimeline(
+            json.dumps(data, separators=(",", ":")), len(data["rows"]),
+        )
+        with patch.object(tracker_main, "database", return_value=db), patch.object(
             tracker_main.sys, "stdin", io.StringIO(json.dumps(request))
         ), patch.object(tracker_main.sys, "stdout", out):
             tracker_main.serve()
 
-        encoded = out.getvalue()
+        db.dashboard_week_timeline_snapshot.assert_called_once_with(None, None, {"token": "fixture"}, encoded=True)
         expected = {**tracker_main.response(True, data), "id": 7}
-        self.assertEqual(json.loads(encoded), expected)
-        self.assertTrue(encoded.isascii())
-        self.assertEqual(encoded.count("\n"), 1)
-        self.assertLess(len(encoded), len(json.dumps(expected) + "\n"))
+        self.assertEqual(out.getvalue(), json.dumps(expected, separators=(",", ":")) + "\n")
 
     def test_timeline_envelope_does_not_allocate_a_second_full_response(self) -> None:
         # Trace in a fresh process so unrelated allocations and an externally

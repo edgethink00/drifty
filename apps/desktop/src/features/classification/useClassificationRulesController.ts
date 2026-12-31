@@ -7,7 +7,7 @@ import type {
 } from "@drifty/domain";
 import type { LocalizationController } from "../localization/LocalizationContext";
 import { trackerClient } from "../../lib/api/trackerClient";
-import { isTrackerDatabaseUnavailable, TRACKER_DATABASE_READ_RETRY_DELAYS_MS } from "../../lib/api/trackerErrors";
+import { isRecoverableTrackerReadError, TRACKER_DATABASE_READ_RETRY_DELAYS_MS } from "../../lib/api/trackerErrors";
 import { toErrorMessage } from "../../lib/formatting";
 import { normalizeClassificationRuleTarget } from "./classificationViewData";
 import { PROJECT_RULE_DEFINITIONS_SYNCED_EVENT, type ProjectRuleDefinitionsSyncedDetail } from "../device-sync/projectRuleSyncEvent";
@@ -69,7 +69,7 @@ export function useClassificationRulesController({
         if (activeLoad.current !== load) return;
         setClassificationRulesError(toErrorMessage(error));
         const delayMs = TRACKER_DATABASE_READ_RETRY_DELAYS_MS[retryIndex];
-        if (delayMs !== undefined && isTrackerDatabaseUnavailable(error)) {
+        if (delayMs !== undefined && isRecoverableTrackerReadError(error)) {
           load.retryTimer = window.setTimeout(() => void readRules(retryIndex + 1), delayMs);
         }
       } finally {

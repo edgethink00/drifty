@@ -65,6 +65,7 @@ import type {
   DAY_REVIEW_NOTIFICATION_OUTCOMES,
   DAY_REVIEW_NOTIFICATION_ROUTES,
   MORNING_BRIEF_ACTIONS,
+  TEAM_BETA_REQUEST_OUTCOMES,
   MORNING_BRIEF_ERRORS,
   MORNING_BRIEF_POSITIONS,
   MORNING_BRIEF_PROVIDERS,
@@ -213,6 +214,9 @@ export type PostHogEventPropertiesByName = {
     readonly outcome: (typeof DAY_REVIEW_NOTIFICATION_OUTCOMES)[number];
     /** "native" is macOS UNUserNotificationCenter; "plugin" the notification plugin (Windows). */
     readonly route?: (typeof DAY_REVIEW_NOTIFICATION_ROUTES)[number];
+  };
+  readonly team_beta_request: {
+    readonly outcome: (typeof TEAM_BETA_REQUEST_OUTCOMES)[number];
   };
   readonly morning_brief: {
     readonly action: (typeof MORNING_BRIEF_ACTIONS)[number];

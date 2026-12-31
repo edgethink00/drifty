@@ -157,6 +157,8 @@ TRACKER_EXIT_POLL_SECONDS = 0.05
 # parent's own cold start (~1s measured for the frozen sidecar).
 TRACKER_START_TIMEOUT_SECONDS = 1.5
 TRACKER_START_POLL_SECONDS = 0.1
+# A busy Windows PC can take seconds to run a visible daemon up to its PID record.
+WINDOWS_PID_RECORD_TIMEOUT_SECONDS = 10.0
 # Requests may wait this long, measured from the launcher's birth, for a Mac
 # daemon that is still unpacking. One shared window keeps a daemon that never
 # becomes ready from delaying every request, and stays inside the native
@@ -1586,6 +1588,11 @@ def _start_tracking_locked():
             return status_response
         status = status_response["data"]
         if status.get("running"):
+            # Process discovery can see the daemon before it records its PID. The
+            # app reads a missing record as a stopped tracker and would recover it.
+            if (sys.platform == "win32" and _read_tracker_pid() is None and process.poll() is None
+                    and time.monotonic() < deadline + WINDOWS_PID_RECORD_TIMEOUT_SECONDS):
+                continue
             return response(True, status)
         if time.monotonic() >= deadline:
             return response(False, status, "Tracker daemon did not start.")
@@ -1881,8 +1888,8 @@ def get_dashboard_week_timeline(payload: dict):
     start, end = day_bounds(payload)
     snapshot = payload.get("snapshot")
     if isinstance(snapshot, dict):
-        return response(True, db.dashboard_week_timeline_snapshot(start, end, snapshot.get("reuse")))
-    return response(True, db.dashboard_week_timeline(start, end))
+        return response(True, db.dashboard_week_timeline_snapshot(start, end, snapshot.get("reuse"), encoded=True))
+    return response(True, db.dashboard_week_timeline(start, end, encoded=True))
 
 
 def get_project_trend_timeline(payload: dict):
@@ -3547,6 +3554,11 @@ SERVE_RESPONSE_UNAVAILABLE = "tracker_response_unavailable"
 def _encode_response(envelope: dict, *, command: str | None = None) -> str:
     data = envelope.get("data")
     if isinstance(data, EncodedTimeline):
+        if command == "get_dashboard_week_timeline":
+            # Keep the compact envelope (including its key order and id),
+            # allocating only once for the final response.
+            prefix, _, suffix = json.dumps({**envelope, "data": None}, separators=(",", ":")).partition('"data":null')
+            return "".join((prefix, '"data":', data.json, suffix))
         header = {key: value for key, value in envelope.items() if key != "data"}
         # Allocate the final envelope once; chained concatenation can keep a
         # second full-size temporary alive while appending the closing brace.
@@ -3574,7 +3586,7 @@ def handle_request(raw_request: str):
         # One-shot status reads have their own short native deadline.
         if _safe_request_command(request) != "get_status":
             _wait_for_pending_mac_start(_safe_request_command(request))
-        serialized = _encode_response(_dispatch(request))
+        serialized = _encode_response(_dispatch(request), command=_safe_request_command(request))
     except Exception as exc:
         if _private_screen_deletion_request(request):
             serialized = json.dumps(response(False, error="screen_activity_deletion_unavailable"))

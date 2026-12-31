@@ -1333,16 +1333,20 @@ describe("App AI classification controls", () => {
     expect(trackerClient.getStatus).not.toHaveBeenCalled();
   });
 
-  it("loads the full day after the tracker database becomes ready while the app stays focused", async () => {
+  it.each([
+    ["the tracker database becomes ready", "tracker_database_unavailable"],
+    ["a storage read error clears", "tracker returned an error: disk I/O error"],
+  ])("loads the full day after %s while the app stays focused", async (_description, failure) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-06-16T10:00:00+09:00"));
     mockAutoAiClassificationEmpty();
+    setRendererFocus(true);
     const dayRange = { start: "2026-06-16T04:00:00", end: "2026-06-17T03:59:59" };
     const recoveredSegment = { ...createSegmentForDay("2026-06-16"), appName: "Recovery Test Editor" };
     let databaseReady = false;
     trackerClient.getTimeline.mockImplementation(async (query: ClassificationQuery) => {
       if (query.start !== dayRange.start || query.end !== dayRange.end) return [];
-      if (!databaseReady) throw new TrackerInvokeError("tracker_get_timeline", "tracker_database_unavailable");
+      if (!databaseReady) throw new TrackerInvokeError("tracker_get_timeline", failure);
       return [recoveredSegment];
     });
     trackerClient.getStatus.mockResolvedValue({
@@ -1354,6 +1358,10 @@ describe("App AI classification controls", () => {
 
     render(<App />);
     await waitFor(() => expect(trackerClient.getTimeline).toHaveBeenCalledWith(dayRange));
+    // Let the launch refreshes settle, so only the regular tick can recover.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
     expect(screen.queryByText("Recovery Test Editor")).toBeNull();
     trackerClient.getTimeline.mockClear();
     databaseReady = true;
@@ -1374,9 +1382,10 @@ describe("App AI classification controls", () => {
   });
 
   it.each([
-    ["restores archived records while Week stays open", false],
-    ["does not retry the archive after the app unmounts", true],
-  ] as const)("%s when the tracker database becomes ready", async (_description, unmountBeforeRetry) => {
+    ["restores archived records while Week stays open", false, "tracker_database_unavailable"],
+    ["restores archived records after a storage read error", false, "tracker returned an error: disk I/O error"],
+    ["does not retry the archive after the app unmounts", true, "tracker_database_unavailable"],
+  ] as const)("%s when the tracker database becomes ready", async (_description, unmountBeforeRetry, failure) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-06-16T10:00:00"));
     mockAutoAiClassificationEmpty();
@@ -1388,7 +1397,7 @@ describe("App AI classification controls", () => {
         throw new Error("Other fixture ranges have no compact archive");
       }
       if (!databaseReady) {
-        throw new TrackerInvokeError("tracker_get_dashboard_week_timeline", "tracker_database_unavailable");
+        throw new TrackerInvokeError("tracker_get_dashboard_week_timeline", failure);
       }
       return [archivedSegment];
     });

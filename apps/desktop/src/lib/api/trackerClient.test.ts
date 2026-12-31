@@ -146,6 +146,34 @@ describe("database availability boundary", () => {
     }
   });
 
+  it("retries a storage read error without hiding it as an unavailable database", async () => {
+    vi.useFakeTimers();
+    try {
+      const failed = new TrackerInvokeError("tracker_get_dashboard_week_timeline", "tracker returned an error: disk I/O error");
+      expect(isTrackerDatabaseUnavailable(failed)).toBe(false);
+      const read = vi.fn<() => Promise<unknown>>().mockRejectedValueOnce(failed).mockResolvedValue(["stored"]);
+      const recovered = retryTrackerDatabaseRead(read, () => true);
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(recovered).resolves.toEqual(["stored"]);
+      expect(read).toHaveBeenCalledTimes(2);
+
+      read.mockReset().mockRejectedValue(failed);
+      const rejection = expect(retryTrackerDatabaseRead(read, () => true)).rejects.toBe(failed);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await rejection;
+      expect(read).toHaveBeenCalledTimes(3);
+
+      for (const message of ["tracker returned an error: database or disk is full", "tracker returned an error: database disk image is malformed", "disk I/O error"]) {
+        const other = new TrackerInvokeError("tracker_get_dashboard_week_timeline", message);
+        read.mockReset().mockRejectedValue(other);
+        await expect(retryTrackerDatabaseRead(read, () => true)).rejects.toBe(other);
+        expect(read).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("confirms only successful native activity reads, not status, errors or fallback values", async () => {
     Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
     const { trackerClient } = await import("./trackerClient");
