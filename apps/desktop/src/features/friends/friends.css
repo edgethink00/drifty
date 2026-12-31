@@ -151,6 +151,19 @@
 .fr-remove .auth-modal__header { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
 .fr-remove__actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 
+/* ---------- "Now friends" notice ---------- */
+/* The new friend's face, then the name over what happened. No countdown line. */
+.fr-added { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.fr-added .notice-card__head { display: contents; }
+.fr-added__face { position: relative; display: inline-grid; grid-row: 1 / span 2; align-self: center; margin: 12px 12px 12px 16px; }
+.fr-added__face .fr-avatar { border: 0; background: color-mix(in srgb, var(--text) 10%, var(--surface)); color: var(--text); }
+.fr-added__tick { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--productivity-focus); box-shadow: 0 0 0 2px var(--surface); color: var(--surface); }
+.fr-added__tick svg { display: block; width: 9px; height: 9px; }
+.fr-added .notice-card__title { align-self: end; overflow: hidden; padding: 13px 16px 0 0; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.fr-added .notice-card__body { grid-column: 2; align-self: start; }
+.fr-added .notice-card__detail { padding: 1px 16px 13px 0; }
+.fr-added .notice-card__timer { display: none; }
+
 /* ---------- Add flows under review (B to E) ---------- */
 .fr-linkcard { position: relative; border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); }
 .fr-linkcard__avatar { width: 40px; height: 40px; font-size: var(--text-md); }

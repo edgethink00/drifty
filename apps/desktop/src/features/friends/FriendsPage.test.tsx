@@ -179,7 +179,7 @@ describe("FriendsPage", () => {
       expect(screen.getByText("@ari")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Become friends" }));
       await waitFor(() => expect(acceptPendingLink).toHaveBeenCalledTimes(1));
-      expect(await screen.findByText("You and Ari are now friends")).toBeTruthy();
+      expect(await screen.findByRole("status", { name: "You and Ari are now friends" })).toBeTruthy();
     });
 
     it("C: a stopped link says so and offers nothing to accept", () => {
@@ -227,7 +227,10 @@ describe("FriendsPage", () => {
       expect(screen.queryByRole("button", { name: "Cancel the request to @doyun" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Accept" }));
       await waitFor(() => expect(respondRequest).toHaveBeenCalledWith("in1", true));
-      expect(await screen.findByText("You and Hana are now friends")).toBeTruthy();
+      const notice = await screen.findByRole("status", { name: "You and Hana are now friends" });
+      expect(within(notice).getByText("Hana")).toBeTruthy();
+      expect(within(notice).getByText("You're now friends")).toBeTruthy();
+      expect(notice.querySelector(".fr-added__face .fr-avatar")?.textContent).toBe("H");
       fireEvent.click(screen.getByRole("button", { name: "Add friend" }));
       fireEvent.click(within(screen.getByRole("dialog", { name: "Add friend" })).getByRole("button", { name: "Cancel the request to @doyun" }));
       await waitFor(() => expect(cancelRequest).toHaveBeenCalledWith("out1"));

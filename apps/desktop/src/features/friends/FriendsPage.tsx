@@ -64,8 +64,10 @@ type PageNotice = {
   readonly detail?: string;
   readonly tone: NoticeTone;
   readonly icon: NoticeIconName;
+  /** A new friend: their face and name lead the notice (owner decision 2026-12-31). */
+  readonly friend?: { readonly name: string; readonly avatarUrl: string | null };
 };
-type PageNoticeLook = Partial<Pick<PageNotice, "title" | "detail" | "tone" | "icon">>;
+type PageNoticeLook = Partial<Pick<PageNotice, "title" | "detail" | "tone" | "icon" | "friend">>;
 
 /** What the add dialog reports when it closes. */
 type AddFriendOutcome =
@@ -103,6 +105,11 @@ export function FriendsPage(props: FriendsPageProps) {
     noticeCount.current += 1;
     setNoticeState({ id: noticeCount.current, text, tone: "ok", icon: "check", ...look });
   };
+  const setFriendAdded = (name: string, avatarUrl: string | null) => {
+    const text = t("friends.dialog.added", { name });
+    // Without a name there is no one to show, so the sentence stands alone.
+    setNotice(text, name.trim() ? { title: name, detail: t("friends.added.detail"), friend: { name, avatarUrl } } : {});
+  };
   const friendIds = standings.filter((entry) => !entry.isSelf).map((entry) => entry.id);
   const selfStanding = standings.find((entry) => entry.isSelf) ?? null;
   const ready = controller.status === "ready";
@@ -113,7 +120,7 @@ export function FriendsPage(props: FriendsPageProps) {
     const result = await controller.respondRequest(request.id, accept);
     if (result.kind !== "done") return false;
     if (result.status === "added") {
-      setNotice(t("friends.dialog.added", { name: result.displayName ?? request.displayName }));
+      setFriendAdded(result.displayName ?? request.displayName, request.avatarUrl);
     }
     return true;
   };
@@ -132,7 +139,7 @@ export function FriendsPage(props: FriendsPageProps) {
   const finishAdd = (outcome: AddFriendOutcome) => {
     setDialog(null);
     if (outcome.kind === "added") {
-      setNotice(t("friends.dialog.added", { name: outcome.name }));
+      setFriendAdded(outcome.name, null);
       return;
     }
     setNotice(t("friends.dialog.requestedTo", { target: outcome.target }), {
@@ -181,7 +188,7 @@ export function FriendsPage(props: FriendsPageProps) {
           onAccept={async () => {
             const result = await controller.acceptPendingLink();
             if (result.kind !== "done" || result.status !== "added") return false;
-            setNotice(t("friends.dialog.added", { name: result.displayName ?? "" }));
+            setFriendAdded(result.displayName ?? controller.pendingLink?.owner?.displayName ?? "", controller.pendingLink?.owner?.avatarUrl ?? null);
             return true;
           }}
           onDismiss={controller.dismissPendingLink}
@@ -197,7 +204,7 @@ export function FriendsPage(props: FriendsPageProps) {
           onAccept={async () => {
             const result = await controller.acceptSuggestion(suggestion.id);
             if (result.kind === "done" && result.status === "added") {
-              setNotice(t("friends.dialog.added", { name: result.displayName ?? suggestion.displayName }));
+              setFriendAdded(result.displayName ?? suggestion.displayName, suggestion.avatarUrl);
               return true;
             }
             return result.kind === "done";
@@ -323,6 +330,8 @@ function FriendsNoticeCard({ notice, onDismiss }: { readonly notice: PageNotice;
   const floating = useFloatingNotice(onDismiss);
   return (
     <NoticeCard
+      className={notice.friend ? "fr-added" : undefined}
+      leading={notice.friend ? <FriendAddedFace friend={notice.friend} /> : undefined}
       tone={notice.tone}
       icon={notice.icon}
       title={notice.title ?? notice.text}
@@ -331,6 +340,17 @@ function FriendsNoticeCard({ notice, onDismiss }: { readonly notice: PageNotice;
       floating={floating}
       timerLabel={t("settings.deleteHistory.noticeTimer")}
     />
+  );
+}
+
+function FriendAddedFace({ friend }: { readonly friend: { readonly name: string; readonly avatarUrl: string | null } }) {
+  return (
+    <span className="fr-added__face">
+      <Avatar name={friend.name} src={friend.avatarUrl} size={36} />
+      <span className="fr-added__tick" aria-hidden="true">
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 6.2 2 2 4-4.4" /></svg>
+      </span>
+    </span>
   );
 }
 
