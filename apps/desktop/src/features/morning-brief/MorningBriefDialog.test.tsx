@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalizationTestProvider } from "../localization/LocalizationContext";
 import { previewBriefDay } from "./briefFixture";
@@ -203,6 +203,41 @@ describe("morning brief dialog before a list is made", () => {
     expect(screen.getByText(/recorded on December 1/)).toBeTruthy();
     expect(screen.getByText("Recent Codex conversations")).toBeTruthy();
     expect(screen.getByText("Keynote")).toBeTruthy();
+  });
+
+  it("reads the mornings before it once its own record is there, no further back than lists are kept", () => {
+    const brief = controller({ consent: "on" }, { earliestDay: "2026-11-30", recordFor: () => record });
+    render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
+    expect(vi.mocked(brief.readRecord).mock.calls.map(([day]) => day)).toEqual(["2026-12-02", "2026-12-01", "2026-11-30"]);
+    cleanup();
+    const unread = controller({ consent: "on" });
+    render(<MorningBriefDialog controller={unread} onClose={vi.fn()} />);
+    expect(vi.mocked(unread.readRecord).mock.calls.map(([day]) => day)).toEqual(["2026-12-02"]);
+  });
+
+  it("keeps the page steady while the next morning's record is read, then shows it is still reading", () => {
+    vi.useFakeTimers();
+    try {
+      const brief = controller({ consent: "on" }, { recordFor: (day: string) => (day === "2026-12-02" ? record : null) });
+      const { container } = render(<MorningBriefDialog controller={brief} onClose={vi.fn()} />);
+      expect(screen.getByRole("dialog").dataset.stepped).toBeUndefined();
+      fireEvent.click(screen.getByRole("button", { name: "Show previous day" }));
+      expect(screen.getByRole("heading", { name: /Tuesday, December 1/ })).toBeTruthy();
+      expect(screen.getByRole("dialog").dataset.stepped).toBe("true");
+      expect(container.querySelector(".sb-ghost-ribbon")).toBeNull();
+      expect(screen.getByText("Keynote")).toBeTruthy();
+      act(() => { vi.advanceTimersByTime(300); });
+      expect(container.querySelector(".sb-ghost-ribbon")).toBeTruthy();
+      expect(screen.queryByText("Keynote")).toBeNull();
+      // The line keeps its room, so the title and button stay where they were.
+      expect(container.querySelector(".sb-wait .sb-reads")).toBeTruthy();
+      // Stepping on while still reading does not bring the old record back.
+      fireEvent.click(screen.getByRole("button", { name: "Show previous day" }));
+      expect(container.querySelector(".sb-ghost-ribbon")).toBeTruthy();
+      expect(screen.queryByText("Keynote")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("marks each step while the list is made", () => {
