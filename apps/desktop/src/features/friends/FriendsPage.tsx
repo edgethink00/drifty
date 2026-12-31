@@ -16,7 +16,6 @@ import { FriendsList } from "./FriendsList";
 import { Avatar, pendingRowLabel } from "./FriendsShared";
 import type { FriendsAddFlow } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
-import { FriendAddedFaces, readFriendNoticeLab } from "./friendNoticeLab";
 import {
   CheckIcon,
   CloseIcon,
@@ -65,10 +64,8 @@ type PageNotice = {
   readonly detail?: string;
   readonly tone: NoticeTone;
   readonly icon: NoticeIconName;
-  /** A new friend: the notice shows their face. */
+  /** A new friend: their face and name lead the notice (owner decision 2026-12-31). */
   readonly friend?: { readonly name: string; readonly avatarUrl: string | null };
-  /** Review only: opens with the page and stays. */
-  readonly held?: boolean;
 };
 type PageNoticeLook = Partial<Pick<PageNotice, "title" | "detail" | "tone" | "icon" | "friend">>;
 
@@ -102,14 +99,17 @@ export function FriendsPage(props: FriendsPageProps) {
   );
   const [dialog, setDialog] = useState<"add" | "invite" | null>(null);
   const [removeTarget, setRemoveTarget] = useState<FriendStanding | null>(null);
-  const lab = readFriendNoticeLab();
-  const [notice, setNoticeState] = useState<PageNotice | null>(() => lab?.name ? { id: 0, text: t("friends.dialog.added", { name: lab.name }), tone: "ok", icon: "check", friend: { name: lab.name, avatarUrl: null }, held: true } : null);
+  const [notice, setNoticeState] = useState<PageNotice | null>(null);
   const noticeCount = useRef(0);
   const setNotice = (text: string, look: PageNoticeLook = {}) => {
     noticeCount.current += 1;
     setNoticeState({ id: noticeCount.current, text, tone: "ok", icon: "check", ...look });
   };
-  const setFriendAdded = (name: string, avatarUrl: string | null) => setNotice(t("friends.dialog.added", { name }), { friend: { name, avatarUrl } });
+  const setFriendAdded = (name: string, avatarUrl: string | null) => {
+    const text = t("friends.dialog.added", { name });
+    // Without a name there is no one to show, so the sentence stands alone.
+    setNotice(text, name.trim() ? { title: name, detail: t("friends.added.detail"), friend: { name, avatarUrl } } : {});
+  };
   const friendIds = standings.filter((entry) => !entry.isSelf).map((entry) => entry.id);
   const selfStanding = standings.find((entry) => entry.isSelf) ?? null;
   const ready = controller.status === "ready";
@@ -180,7 +180,7 @@ export function FriendsPage(props: FriendsPageProps) {
         ) : null}
       </header>
 
-      {notice ? <FriendsNoticeCard key={notice.id} notice={notice} self={props.self} onDismiss={() => setNoticeState(null)} /> : null}
+      {notice ? <FriendsNoticeCard key={notice.id} notice={notice} onDismiss={() => setNoticeState(null)} /> : null}
 
       {ready && controller.pendingLink ? (
         <PendingLinkCard
@@ -325,25 +325,32 @@ function StatusBody({ status, onRetry, onSignIn }: { readonly status: FriendsCon
   return null;
 }
 
-function FriendsNoticeCard({ notice, self, onDismiss }: { readonly notice: PageNotice; readonly self: { readonly displayName: string; readonly avatarUrl: string | null }; readonly onDismiss: () => void }) {
+function FriendsNoticeCard({ notice, onDismiss }: { readonly notice: PageNotice; readonly onDismiss: () => void }) {
   const { t } = useLocalization();
-  const floating = useFloatingNotice(onDismiss, notice.held ? 3_600_000 : undefined);
-  const { effectiveLanguage } = useLocalization();
-  const lab = readFriendNoticeLab();
-  const look = notice.friend ? lab?.look ?? null : null;
-  const twoLines = look === "3" && notice.friend;
+  const floating = useFloatingNotice(onDismiss);
   return (
     <NoticeCard
-      className={[look ? "fr-added fr-added--" + look : "", lab?.line === false && notice.friend ? "fr-added--noline" : "", notice.held ? "fr-added--held" : ""].filter(Boolean).join(" ")}
-      leading={look && notice.friend ? <FriendAddedFaces look={look} friend={notice.friend} self={self} /> : undefined}
+      className={notice.friend ? "fr-added" : undefined}
+      leading={notice.friend ? <FriendAddedFace friend={notice.friend} /> : undefined}
       tone={notice.tone}
       icon={notice.icon}
-      title={twoLines && notice.friend ? notice.friend.name : notice.title ?? notice.text}
+      title={notice.title ?? notice.text}
       ariaLabel={notice.text}
-      detail={twoLines ? (effectiveLanguage === "ko" ? "이제 친구예요" : "You're now friends") : notice.detail}
+      detail={notice.detail}
       floating={floating}
       timerLabel={t("settings.deleteHistory.noticeTimer")}
     />
+  );
+}
+
+function FriendAddedFace({ friend }: { readonly friend: { readonly name: string; readonly avatarUrl: string | null } }) {
+  return (
+    <span className="fr-added__face">
+      <Avatar name={friend.name} src={friend.avatarUrl} size={36} />
+      <span className="fr-added__tick" aria-hidden="true">
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 6.2 2 2 4-4.4" /></svg>
+      </span>
+    </span>
   );
 }
 
