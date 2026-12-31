@@ -11,6 +11,7 @@ import { FRIEND_REACTIONS, FRIEND_WEEK_DAYS, friendWeekDays, isFriendReaction } 
 type RpcError = { readonly message?: string; readonly code?: string } | null;
 export type FriendsClient = {
   rpc(name: string, args?: Record<string, unknown>): PromiseLike<{ data: unknown; error: RpcError }>;
+  readonly functions?: { invoke(name: string, options: { readonly body: Record<string, unknown> }): PromiseLike<unknown> };
 };
 
 export type FriendSuggestion = {
@@ -327,6 +328,19 @@ export function addFriendByHandle(handle: string, client?: FriendsClient | null)
  */
 export function addFriendByEmail(email: string, client?: FriendsClient | null): Promise<AddFriendResult> {
   return runAddRpc("add_friend_by_email", { friend_email: email }, client);
+}
+
+/**
+ * Let the server mail a request it just stored, when no account uses the
+ * address. The server answers the same either way, so the app learns nothing
+ * and shows nothing about it; the request stands even if this call fails.
+ */
+export async function mailFriendRequest(requestId: string, locale: "en" | "ko", client?: FriendsClient | null): Promise<void> {
+  try {
+    await resolveClient(client)?.functions?.invoke("friend-request-mail", { body: { requestId, locale } });
+  } catch {
+    // The request is already waiting; only the mail is lost.
+  }
 }
 
 /** The person's own ID, made from their sign-in email before "@" the first time. */
