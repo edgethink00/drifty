@@ -12,8 +12,8 @@ afterEach(() => cleanup());
 function controller(state: Partial<BriefState>, overrides: Partial<MorningBriefController> = {}): MorningBriefController {
   const full: BriefState = { consent: null, introShownOn: null, days: [], attempts: null, ...state };
   return {
-    allowed: true, available: true, provider: "codex", defaultOn: false, state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
-    running: false, error: null, autoOpen: null, firstOpenPending: false, introducing: false, showBrief: vi.fn(), closed: vi.fn(),
+    allowed: true, available: true, provider: "codex", state: full, today: "2026-12-02", brief: full.days.find((day) => day.day === "2026-12-02") ?? null,
+    running: false, error: null, autoOpen: null,
     earliestDay: "2026-11-19", runningDay: null, reviewDay: null,
     briefFor: (day: string) => full.days.find((entry) => entry.day === day) ?? null, recordFor: () => null, readRecord: vi.fn(), progressFor: () => null, errorFor: () => null, make: vi.fn(), reportPastDay: vi.fn(),
     enable: vi.fn(), later: vi.fn(), switchedOn: true, setEnabled: vi.fn(), retry: vi.fn(), markOpened: vi.fn(), setFeedback: vi.fn(), reportCopy: vi.fn(), reportWhy: vi.fn(),
@@ -53,8 +53,8 @@ describe("morning brief dialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it.each([false, true])("can be turned off from its last page (already on: %s)", (defaultOn) => {
-    const brief = controller({}, { defaultOn, introducing: defaultOn });
+  it("can be turned off from its last page", () => {
+    const brief = controller({});
     const onClose = vi.fn();
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={onClose} /></LocalizationTestProvider>);
     expect(screen.queryByRole("button", { name: "사용 안 함" })).toBeNull();
@@ -90,23 +90,10 @@ describe("morning brief dialog", () => {
     expect(screen.getByRole("button", { name: "켜기" })).toBeTruthy();
   });
 
-  it("introduces a briefing that is already on once, leading to the briefing", () => {
-    const brief = controller({}, { defaultOn: true, introducing: true });
-    const onClose = vi.fn();
-    render(<MorningBriefDialog controller={brief} onClose={onClose} />);
-    expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
-    toChoice("Next");
-    fireEvent.click(screen.getByRole("button", { name: "Show my briefing" }));
-    expect(brief.showBrief).toHaveBeenCalledTimes(1);
-    expect(brief.enable).not.toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
   it("asks for a signed-in CLI instead of offering to turn on without one", () => {
     render(<MorningBriefDialog controller={controller({}, { available: false, provider: null })} onClose={vi.fn()} />);
     toChoice("Next");
-    expect(screen.getByRole("dialog").textContent).toContain("This needs Codex or Claude Code on this computer, or drifty Cloud with a trial or Pro.");
+    expect(screen.getByRole("dialog").textContent).toContain("This needs Codex or Claude Code, signed in on this computer.");
     expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
   });
 
@@ -165,10 +152,10 @@ describe("morning brief dialog", () => {
 });
 
 
-describe("morning brief dialog on by default", () => {
+describe("morning brief dialog once it is on", () => {
   it("opens straight to the list, with no note or switch of its own", () => {
     const today = previewBriefDay("2026-12-02", "2026-12-01", "ko");
-    const brief = controller({ days: [today] }, { defaultOn: true, firstOpenPending: true, provider: "claude" });
+    const brief = controller({ consent: "on", days: [today] }, { provider: "claude" });
     render(<LocalizationTestProvider language="ko"><MorningBriefDialog controller={brief} onClose={vi.fn()} /></LocalizationTestProvider>);
     expect(screen.getAllByText("알림 문구 쓰고 실제 캘린더에서 시험하기").length).toBeGreaterThan(0);
     expect(screen.queryByRole("note")).toBeNull();
@@ -195,7 +182,7 @@ describe("morning brief dialog on by default", () => {
 
   it("closes on Escape", () => {
     const onClose = vi.fn();
-    render(<MorningBriefDialog controller={controller({ days: [previewBriefDay("2026-12-02", "2026-12-01")] }, { defaultOn: true, firstOpenPending: true })} onClose={onClose} />);
+    render(<MorningBriefDialog controller={controller({ consent: "on", days: [previewBriefDay("2026-12-02", "2026-12-01")] })} onClose={onClose} />);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });

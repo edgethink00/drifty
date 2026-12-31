@@ -22,13 +22,13 @@ describe("morning brief provider", () => {
     expect(pickBriefProvider(null, "codex")).toBeNull();
   });
 
-  it("uses Drifty Cloud only without a signed-in CLI, and never on by default", () => {
+  it("uses Drifty Cloud only without a signed-in CLI, and only once turned on", () => {
     const noCli = status({ installed: false }, { installed: true, signedIn: false });
-    expect(planMorningBrief(null, noCli, "cloud", null, true)).toEqual({ provider: "cloud", defaultOn: false, enabled: false });
-    expect(planMorningBrief("on", noCli, null, null, true)).toEqual({ provider: "cloud", defaultOn: false, enabled: true });
-    expect(planMorningBrief("on", noCli, null, null, false)).toEqual({ provider: null, defaultOn: false, enabled: false });
+    expect(planMorningBrief(null, noCli, "cloud", null, true)).toEqual({ provider: "cloud", enabled: false });
+    expect(planMorningBrief("on", noCli, null, null, true)).toEqual({ provider: "cloud", enabled: true });
+    expect(planMorningBrief("on", noCli, null, null, false)).toEqual({ provider: null, enabled: false });
     // A signed-in CLI keeps the briefing on the person's own account.
-    expect(planMorningBrief("on", status({ installed: true }, { installed: false }), null, null, true)).toEqual({ provider: "codex", defaultOn: false, enabled: true });
+    expect(planMorningBrief("on", status({ installed: true }, { installed: false }), null, null, true)).toEqual({ provider: "codex", enabled: true });
   });
 
   it("offers Drifty Cloud when the plan includes its default model", () => {
@@ -47,24 +47,23 @@ describe("morning brief provider", () => {
     expect([0, 1, 4, 12, 30, 80].map(countBucket)).toEqual(["none", "1", "2_5", "6_20", "21_50", "50_plus"]);
   });
 
-  it("is on by default only for someone who connected that CLI in Drifty", () => {
+  it("stays off until turned on, also with a CLI connected in Drifty, which only picks the CLI", () => {
     const both = status({ installed: true }, { installed: true });
-    expect(planMorningBrief(null, both, "claude", null)).toEqual({ provider: "claude", defaultOn: true, enabled: true });
-    expect(planMorningBrief(null, both, "cloud", "codex_cli")).toEqual({ provider: "codex", defaultOn: true, enabled: true });
+    expect(planMorningBrief(null, both, "claude", null)).toEqual({ provider: "claude", enabled: false });
+    expect(planMorningBrief(null, both, "cloud", "codex_cli")).toEqual({ provider: "codex", enabled: false });
     // Installed but never connected in Drifty: the introduction asks first.
-    expect(planMorningBrief(null, both, "cloud", "managed_local")).toEqual({ provider: "codex", defaultOn: false, enabled: false });
-    // Connected, but that CLI is signed out: nothing runs by itself on the other one.
-    expect(planMorningBrief(null, status({ installed: true }, { installed: true, signedIn: false }), "claude", null)).toEqual({ provider: "codex", defaultOn: false, enabled: false });
+    expect(planMorningBrief(null, both, "cloud", "managed_local")).toEqual({ provider: "codex", enabled: false });
+    // Connected, but that CLI is signed out: the other one is offered.
+    expect(planMorningBrief(null, status({ installed: true }, { installed: true, signedIn: false }), "claude", null)).toEqual({ provider: "codex", enabled: false });
     // A choice always wins.
-    expect(planMorningBrief("off", both, "codex", null)).toEqual({ provider: "codex", defaultOn: false, enabled: false });
-    expect(planMorningBrief("on", both, "cloud", null)).toEqual({ provider: "codex", defaultOn: false, enabled: true });
+    expect(planMorningBrief("off", both, "codex", null)).toEqual({ provider: "codex", enabled: false });
+    expect(planMorningBrief("on", both, "cloud", null)).toEqual({ provider: "codex", enabled: true });
   });
 
   it("introduces itself once, before any choice", () => {
     const fresh = { consent: null, introShownOn: null, days: [], attempts: null };
     expect(introductionPending(fresh)).toBe(true);
     expect(introductionPending({ ...fresh, introShownOn: "2026-12-10" })).toBe(false);
-    expect(introductionPending({ ...fresh, firstOpened: true })).toBe(false);
     expect(introductionPending({ ...fresh, consent: "off" })).toBe(false);
   });
 });

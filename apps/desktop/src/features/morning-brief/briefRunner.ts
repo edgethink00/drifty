@@ -52,8 +52,6 @@ export type BriefRunInput = {
   /** A past morning's brief reads the threads only up to this time, the start of that day. */
   readonly untilMs?: number;
   readonly sshHosts: readonly string[];
-  /** Only threads from these apps; absent reads both Codex and Claude Code. */
-  readonly apps?: readonly ("codex" | "claude")[];
   /** Window and page titles may go to the CLI (Settings › Privacy › AI requests); absent, they may. */
   readonly windowTitles?: boolean;
 };
@@ -162,14 +160,11 @@ export async function generateMorningBrief(input: BriefRunInput, deps: BriefRunD
   const sinceMs = logicalDayStartMs(shiftIsoDate(sourceDay, 1 - BRIEF_LOOKBACK_DAYS), input.startOfDayMinutes);
   const timeline = (day: string) => deps.getTimeline(getLogicalDayRange(day, day, input.startOfDayMinutes)).catch(() => [] as readonly ActivitySegment[]);
   const noThreads: AgentThreadsResult = { threads: [], sources: [] };
-  const [allThreads, dayBefore, twoDaysBefore] = await Promise.all([
+  const [threadResult, dayBefore, twoDaysBefore] = await Promise.all([
     cloud ? Promise.resolve(noThreads) : input.untilMs === undefined ? deps.readThreads(sinceMs, input.sshHosts) : deps.readThreads(sinceMs, input.sshHosts, input.untilMs),
     timeline(shiftIsoDate(sourceDay, -1)),
     timeline(shiftIsoDate(sourceDay, -2)),
   ]);
-  const threadResult = input.apps
-    ? { ...allThreads, threads: allThreads.threads.filter((thread) => input.apps?.includes(thread.app)) }
-    : allThreads;
   deps.onProgress?.({ stage: "writing", record, threads: threadResult.threads.length });
   const failedHosts = threadResult.sources.filter((source) => !source.ok).map((source) => source.host);
   const sourceDayRange = { start: logicalDayStartMs(sourceDay, input.startOfDayMinutes), end: logicalDayEndExclusiveMs(sourceDay, input.startOfDayMinutes) };

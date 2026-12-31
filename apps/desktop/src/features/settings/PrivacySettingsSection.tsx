@@ -26,7 +26,7 @@ type PrivacySettingsSectionProps = {
   readonly screenContextClient?: ScreenContextClient;
   /** Names of the user's other synced computers, for the export's device column. */
   readonly deviceLabelById?: ReadonlyMap<string, string>;
-  /** The daily briefing beta can be used here, so what it sends is listed with the other AI requests. */
+  /** The daily briefing can be used here, so what it sends is listed with the other AI requests. */
   readonly briefingShown?: boolean;
 };
 

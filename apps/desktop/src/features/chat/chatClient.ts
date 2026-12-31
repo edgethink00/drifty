@@ -57,7 +57,8 @@ export type ChatClient = {
   readonly kind: "native" | "preview" | "unavailable";
   readonly beginMemory?: () => Promise<string | null>;
   readonly endMemory?: (sessionId: string) => Promise<void>;
-  readonly getStatus: () => Promise<ChatRuntimeStatus>;
+  /** With usedOnly, a CLI that never ran on this computer is reported missing without looking for it. */
+  readonly getStatus: (options?: { readonly usedOnly?: boolean }) => Promise<ChatRuntimeStatus>;
   readonly send: (request: ChatSendRequest, onLine: (line: string) => void) => Promise<ChatRunExit>;
   readonly cancel: (requestId: string) => Promise<void>;
   readonly runTool: (call: ChatToolCall) => Promise<ChatToolResult>;
@@ -175,7 +176,7 @@ function nativeClient(): ChatClient {
     kind: "native",
     beginMemory: () => SCREEN_CONTEXT_BUILD_ENABLED ? invoke<string | null>("chat_memory_session") : Promise.resolve(null),
     endMemory: (sessionId) => SCREEN_CONTEXT_BUILD_ENABLED ? invoke<void>("chat_memory_end", { sessionId }) : Promise.resolve(),
-    getStatus: async () => parseChatRuntimeStatus(await invoke(chatInvokeCommands.status)),
+    getStatus: async (options) => parseChatRuntimeStatus(await (options?.usedOnly ? invoke(chatInvokeCommands.status, { usedOnly: true }) : invoke(chatInvokeCommands.status))),
     send: (request, onLine) => new Promise<ChatRunExit>((resolve, reject) => {
       const channel = new Channel<unknown>();
       channel.onmessage = (message) => {

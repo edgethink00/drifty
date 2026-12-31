@@ -82,20 +82,16 @@ function Stage({ page, provider }: { readonly page: number; readonly provider: B
   );
 }
 
-export function MorningBriefIntro({ page, skipped, onPage, onSkip, controller, on, onEnable, onOff, onLater, onShow }: {
+export function MorningBriefIntro({ page, skipped, onPage, onSkip, controller, onEnable, onOff, onLater }: {
   readonly page: number;
   /** Skipped to the choice: the page between is left out of the progress. */
   readonly skipped: boolean;
   readonly onPage: (page: number) => void;
   readonly onSkip: () => void;
   readonly controller: MorningBriefController;
-  /** Already on for this person (a CLI they connected in Drifty): the choice is to see it or turn it off. */
-  readonly on: boolean;
   readonly onEnable: () => void;
   readonly onOff: () => void;
   readonly onLater: () => void;
-  /** Already on: from the introduction to the briefing. */
-  readonly onShow: () => void;
 }) {
   const { provider } = controller;
   const { effectiveLanguage, t } = useLocalization();
@@ -137,8 +133,8 @@ export function MorningBriefIntro({ page, skipped, onPage, onSkip, controller, o
             <button type="button" className="app-btn app-btn--quiet" onClick={() => (page === 0 ? onSkip() : onPage(page - 1))}>{t(page === 0 ? "brief.intro.skip" : "postOnboarding.sidebarGuide.back")}</button>
           )}
           {last && provider === null ? null : (
-            <button type="button" className="app-btn app-btn--primary morning-brief__initial" onClick={() => (!last ? onPage(page + 1) : on ? onShow() : onEnable())}>
-              {!last ? t("postOnboarding.sidebarGuide.next") : t(on ? "brief.intro.show" : "brief.intro.enable")}
+            <button type="button" className="app-btn app-btn--primary morning-brief__initial" onClick={() => (last ? onEnable() : onPage(page + 1))}>
+              {t(last ? "brief.intro.enable" : "postOnboarding.sidebarGuide.next")}
               {last ? null : <svg viewBox="0 0 16 16" width={13} height={13} aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
             </button>
           )}
