@@ -68,6 +68,16 @@ describe("native update policy fetch", () => {
     const policy = await fetchUpdatePolicy(VERSION, createNativeUpdatePolicyFetch(invoke), "macos");
     expect(policy.backgroundDownloadEligible).toBe(false);
     expect(policy.installBehavior).toBe("manual");
+    expect(policy.readFailed).toBe(true);
+  });
+
+  it("marks a failed read only when no repository answered with a usable policy", async () => {
+    const missing = vi.fn().mockResolvedValue(null);
+    expect((await fetchUpdatePolicy(VERSION, createNativeUpdatePolicyFetch(missing), "windows")).readFailed).toBeUndefined();
+    const oneFailed = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(null);
+    expect((await fetchUpdatePolicy(VERSION, createNativeUpdatePolicyFetch(oneFailed), "windows")).readFailed).toBe(true);
+    const recovered = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(V2_POLICY);
+    expect((await fetchUpdatePolicy(VERSION, createNativeUpdatePolicyFetch(recovered), "windows")).readFailed).toBeUndefined();
   });
 
   it("refuses any URL other than a release policy asset without invoking the command", async () => {

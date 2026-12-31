@@ -43,6 +43,16 @@ fn policy_url(base: &str, tag: &str) -> String {
     format!("{base}/{tag}/update-policy.json")
 }
 
+/// Only a missing asset means the release has no policy. A rate limit or server
+/// error says nothing about it, so the caller must be able to retry.
+fn policy_published(status: reqwest::StatusCode) -> Result<bool, String> {
+    match status {
+        status if status.is_success() => Ok(true),
+        reqwest::StatusCode::NOT_FOUND => Ok(false),
+        status => Err(format!("Update policy request failed: {status}")),
+    }
+}
+
 /// Returns the release's policy JSON, or `None` when the release does not
 /// publish one. Transport failures are errors so the caller can try its next
 /// candidate and then fall back to the safe manual policy.
@@ -72,7 +82,7 @@ pub async fn update_policy_fetch(
         .send()
         .await
         .map_err(|e| e.to_string())?;
-    if !response.status().is_success() {
+    if !policy_published(response.status())? {
         return Ok(None);
     }
     if response
@@ -93,6 +103,23 @@ pub async fn update_policy_fetch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_missing_asset_means_no_policy() {
+        use reqwest::StatusCode;
+        assert_eq!(policy_published(StatusCode::OK), Ok(true));
+        assert_eq!(policy_published(StatusCode::NOT_FOUND), Ok(false));
+        for status in [
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::BAD_GATEWAY,
+            StatusCode::FORBIDDEN,
+        ] {
+            assert!(
+                policy_published(status).is_err(),
+                "{status} should be retried"
+            );
+        }
+    }
 
     #[test]
     fn accepts_only_stable_release_tags() {
