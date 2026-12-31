@@ -132,8 +132,8 @@
 .fr-sentlist .fr-linkbtn { margin-right: -6px; }
 .fr-sentlist li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-dialog__switch { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); color: var(--text-soft); font-size: var(--text-sm); }
-.fr-dialog--add { gap: 18px; }
-.fr-dialog--add .fr-linkrow .app-btn { --btn-h: 2.25rem; }
+.fr-dialog[data-flow] { gap: 18px; }
+.fr-dialog[data-flow] .fr-linkrow .app-btn { --btn-h: 2.25rem; }
 .fr-dialog__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); color: var(--text-soft); font-size: var(--text-sm); }
 .fr-dialog__foot .fr-linkbtn { flex: none; margin-right: -6px; }
 .fr-myid { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 10px 10px 12px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--text) 5%, transparent); }

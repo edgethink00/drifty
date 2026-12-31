@@ -426,7 +426,7 @@ function AddFriendDialog({ flow, me, self, sent, onCancelSent, onAdd, onDone, on
     <div className="auth-modal__overlay" {...overlayDismiss}>
       <section
         ref={panelRef}
-        className="auth-modal modal-shell fr-dialog fr-dialog--add"
+        className="auth-modal modal-shell fr-dialog"
         data-modal-variant="compact"
         role="dialog"
         aria-modal="true"
