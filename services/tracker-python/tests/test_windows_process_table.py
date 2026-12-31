@@ -31,12 +31,19 @@ def _completed(stdout: str, returncode: int = 0, *, encoding: str = "utf-16le") 
     return subprocess.CompletedProcess(args=[], returncode=returncode, stdout=stdout.encode(encoding))
 
 
+def _without_native_reader(test: unittest.TestCase) -> None:
+    """Exercise the WMI fallback, on Windows as well."""
+    native = patch.object(wpt, "_native_process_table", return_value=None)
+    native.start()
+    test.addCleanup(native.stop)
+
+
 class WindowsProcessTableTests(unittest.TestCase):
     def setUp(self) -> None:
         # The module caches its snapshot, so each case starts from a cold one.
         wpt.invalidate_process_table_cache()
-
-    tearDown = setUp
+        self.addCleanup(wpt.invalidate_process_table_cache)
+        _without_native_reader(self)
 
     def test_parses_pid_and_command_line_pairs(self) -> None:
         payload = (
@@ -339,8 +346,8 @@ class ProcessTableCacheTests(unittest.TestCase):
 
     def setUp(self) -> None:
         wpt.invalidate_process_table_cache()
-
-    tearDown = setUp
+        self.addCleanup(wpt.invalidate_process_table_cache)
+        _without_native_reader(self)
 
     def test_repeated_reads_share_one_snapshot(self) -> None:
         payload = '[{"ProcessId":1,"CommandLine":"a.exe"}]'

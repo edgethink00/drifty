@@ -29,6 +29,8 @@ class RepeatedStartTests(unittest.TestCase):
         self.now = 100.0
         self.alive: dict[int, str] = {}
         self.launched = []
+        self.pid_delay = 0.0
+        self.pending_pid: tuple[float, int] | None = None
         self.stopped = []
         for target, name, value in (
             (tracker, "DB_PATH", root / "tracker.sqlite3"),
@@ -43,6 +45,7 @@ class RepeatedStartTests(unittest.TestCase):
             (tracker, "_stop_verified_tracker_daemon", self.stop),
             (tracker, "accessibility_granted", lambda: True),
             (tracker, "_detached_spawn_kwargs", dict),
+            (process_table, "_native_process_table", lambda **_: None),
             (process_table.subprocess, "run", self.query),
             (tracker.subprocess, "Popen", self.launch),
         ):
@@ -56,6 +59,9 @@ class RepeatedStartTests(unittest.TestCase):
 
     def advance(self, seconds: float) -> None:
         self.now += seconds
+        if self.pending_pid is not None and self.now >= self.pending_pid[0]:
+            tracker._write_tracker_pid(self.pending_pid[1])
+            self.pending_pid = None
 
     def query(self, args, **_kwargs):
         rows = [{"ProcessId": pid, "CommandLine": command} for pid, command in self.alive.items()]
@@ -76,7 +82,10 @@ class RepeatedStartTests(unittest.TestCase):
         self.launched.append(pid)
         self.alive[pid] = subprocess.list2cmdline(command)
         # The daemon publishes its PID well inside the 0.75 s table cache.
-        tracker._write_tracker_pid(pid)
+        if self.pid_delay:
+            self.pending_pid = (self.now + self.pid_delay, pid)
+        else:
+            tracker._write_tracker_pid(pid)
         return Process()
 
     def stop(self, pid, **_kwargs):
@@ -92,6 +101,20 @@ class RepeatedStartTests(unittest.TestCase):
         result = tracker.start_tracking()
         self.assertTrue(result["ok"], result)
         self.assertTrue(result["data"]["running"])
+
+    def test_start_replies_only_after_the_daemon_records_its_pid(self) -> None:
+        for delay in (1.2, 6.0):  # After the cached table expires; on a busy PC.
+            with self.subTest(delay=delay):
+                self.pid_delay = delay
+                self.start()
+                self.assertEqual(tracker._read_tracker_pid(), self.launched[-1])
+                self.stop(self.launched[-1])
+
+    def test_a_slow_pid_record_does_not_fail_a_running_daemon(self) -> None:
+        self.pid_delay = 60.0
+        self.start()
+        self.assertLess(self.now, 100.0 + 15.0)
+        self.assertEqual((self.launched, self.stopped), ([DAEMON], []))
 
     def test_second_start_keeps_the_pid_record_of_a_ready_daemon(self) -> None:
         self.start()

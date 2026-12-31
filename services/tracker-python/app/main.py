@@ -155,6 +155,8 @@ TRACKER_EXIT_POLL_SECONDS = 0.05
 # parent's own cold start (~1s measured for the frozen sidecar).
 TRACKER_START_TIMEOUT_SECONDS = 1.5
 TRACKER_START_POLL_SECONDS = 0.1
+# A busy Windows PC can take seconds to run a visible daemon up to its PID record.
+WINDOWS_PID_RECORD_TIMEOUT_SECONDS = 10.0
 RuntimeMode = Literal["source", "frozen"]
 TrackerProcessOwnership = Literal["tracker", "unrelated", "unknown"]
 SENTRY_SMOKE_MODE = "sentry-smoke-test"
@@ -1494,6 +1496,11 @@ def _start_tracking_locked():
             return status_response
         status = status_response["data"]
         if status.get("running"):
+            # Process discovery can see the daemon before it records its PID. The
+            # app reads a missing record as a stopped tracker and would recover it.
+            if (sys.platform == "win32" and _read_tracker_pid() is None and process.poll() is None
+                    and time.monotonic() < deadline + WINDOWS_PID_RECORD_TIMEOUT_SECONDS):
+                continue
             return response(True, status)
         if time.monotonic() >= deadline:
             return response(False, status, "Tracker daemon did not start.")
