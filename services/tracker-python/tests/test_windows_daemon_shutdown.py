@@ -238,6 +238,8 @@ class WindowsDaemonShutdownTests(unittest.TestCase):
         started = time.monotonic()
         try:
             with patch.object(shutdown, "_NativeApi", return_value=api), patch.object(
+                process_table, "_native_process_table", return_value=None
+            ), patch.object(
                 process_table.subprocess, "run", side_effect=slow_query
             ), self.assertRaisesRegex(TimeoutError, "ownership verification"):
                 shutdown.stop_windows_tracker_daemon(
@@ -275,7 +277,9 @@ class WindowsDaemonShutdownTests(unittest.TestCase):
         try:
             with patch.object(shutdown, "_NativeApi", return_value=api), patch.object(
                 shutdown, "_COOPERATIVE_SECONDS", 0.05
-            ), patch.object(process_table.subprocess, "run", side_effect=query), self.assertRaisesRegex(
+            ), patch.object(process_table, "_native_process_table", return_value=None), patch.object(
+                process_table.subprocess, "run", side_effect=query
+            ), self.assertRaisesRegex(
                 TimeoutError, "before force"
             ):
                 shutdown.stop_windows_tracker_daemon(

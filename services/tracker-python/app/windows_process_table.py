@@ -7,9 +7,10 @@ path. The Unix implementation gets that from ``ps -axww -o command=``.
 
 Windows has no ``ps``, and the Toolhelp32 snapshot used elsewhere in this port
 exposes only the executable name. Full command lines live in the process
-environment block, reachable through `Win32_Process.CommandLine`. This module
-reads it through CIM/WMI, which is present on every supported Windows install
-and needs no third-party package, keeping the tracker stdlib-only.
+environment block. This module asks the kernel for them first, and falls back
+to `Win32_Process.CommandLine` through CIM/WMI, which is present on every
+supported Windows install but takes a second or more per query. Neither needs
+a third-party package, keeping the tracker stdlib-only.
 
 Failure is reported as ``None`` rather than an empty table. The caller treats
 an empty table as "no daemon is running" and would happily start a second one;
@@ -68,7 +69,7 @@ for (; !cursor.atEnd(); cursor.moveNext()) {
 WScript.StdOut.Write('[' + rows.join(',') + ']');
 '''
 
-# A CIM snapshot costs ~480ms on the Phase 1 test host, and that cost is
+# The fallback CIM snapshot costs ~480ms on the Phase 1 test host, and that is
 # PowerShell start-up rather than the query: an equivalent WQL projection
 # measured the same. Lifecycle operations read the table more than once by
 # design (inspect, act, then confirm the result), and `is_running` sits behind
@@ -107,7 +108,9 @@ def windows_process_table(*, deadline: float | None = None) -> dict | None:
     if _cached_table is not None and now - _cached_at < _CACHE_TTL_SECONDS:
         return dict(_cached_table)
 
-    processes = _script_host_process_table(query_deadline)
+    processes = _native_process_table()
+    if processes is None:
+        processes = _script_host_process_table(query_deadline)
     if processes is None:
         processes = _powershell_process_table(query_deadline)
     completed_at = time.monotonic()
@@ -116,6 +119,12 @@ def windows_process_table(*, deadline: float | None = None) -> dict | None:
     _cached_table = processes
     _cached_at = completed_at
     return dict(processes)
+
+
+def _native_process_table(*, pid: int | None = None) -> dict | None:
+    from app.windows_native_process_table import native_process_table
+
+    return native_process_table(pid=pid)
 
 
 def _script_host_process_table(deadline: float, *, pid: int | None = None) -> dict | None:
@@ -224,7 +233,9 @@ def windows_process_command(pid: int, *, deadline: float | None = None) -> str |
         return None
     if _cached_table is not None and now - _cached_at < _CACHE_TTL_SECONDS:
         return _cached_table.get(pid)
-    processes = _script_host_process_table(query_deadline, pid=pid)
+    processes = _native_process_table(pid=pid)
+    if processes is None:
+        processes = _script_host_process_table(query_deadline, pid=pid)
     if processes is None:
         processes = _powershell_process_table(query_deadline, pid=pid)
     if processes is None or time.monotonic() >= query_deadline:
