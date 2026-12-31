@@ -314,6 +314,9 @@ export function useMorningBrief({ startOfDayMinutes, language, classificationPro
       .catch(() => { recordReads.current.delete(day); });
   }, [allowed, preview, startOfDayMinutes]);
 
+  // Records may have changed, a deletion included: a morning's is read again when it is next shown.
+  useEffect(() => { recordReads.current.clear(); }, [historyRevision]);
+
   const update = useCallback((change: (current: BriefState) => BriefState) => {
     setState((current) => {
       const next = change(current);

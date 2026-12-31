@@ -102,6 +102,9 @@ function useOpenOut(panel: RefObject<HTMLElement>, frame: "card" | "cover", plac
   };
 }
 
+/** Mornings read ahead of the one shown, so stepping back finds its record already there. */
+const MORNINGS_READ_AHEAD = 3;
+
 export type MorningBriefDialogProps = {
   readonly controller: MorningBriefController;
   readonly onClose: () => void;
@@ -136,6 +139,8 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
   const overlayDismiss = useOverlayDismiss(dismiss);
   // It opens on this morning and follows it until the person steps to another.
   const [picked, setPicked] = useState<string | null>(null);
+  // The parts settle in as the briefing opens; a morning stepped to is simply there.
+  const [stepped, setStepped] = useState(false);
   const day = picked ?? controller.today;
   const reportedPast = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
@@ -146,6 +151,7 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
     focusAfterStep.current = used?.dataset.nav ?? null;
     const clamped = next > controller.today ? controller.today : next < controller.earliestDay ? controller.earliestDay : next;
     setPicked(clamped === controller.today ? null : clamped);
+    setStepped(true);
     if (clamped < controller.today && !reportedPast.current) {
       reportedPast.current = true;
       controller.reportPastDay();
@@ -156,6 +162,16 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
   // Design review: a forced empty-day state shows over a made list too (?briefEmptyState=).
   const forcedEmpty = useBriefReviewValue("briefEmptyState");
   const standup = !forcedEmpty && shown?.status === "ready" && (shown.items.length > 0 || (shown.done?.length ?? 0) > 0) ? shown : null;
+  // Once this morning has what it shows, the ones before it are read, from this computer's records only.
+  const { earliestDay, readRecord } = controller;
+  const settled = !intro && (standup !== null || controller.recordFor(day) !== null);
+  useEffect(() => {
+    if (!settled) return;
+    for (let back = 1; back <= MORNINGS_READ_AHEAD; back += 1) {
+      const earlier = shiftIsoDate(day, -back);
+      if (earlier >= earliestDay) readRecord(earlier);
+    }
+  }, [day, earliestDay, readRecord, settled]);
   const goRef = useRef(go);
   goRef.current = go;
   const dayRef = useRef(day);
@@ -202,6 +218,7 @@ export function MorningBriefDialog({ controller, onClose, appIcons: loadedIcons 
         data-modal-initial-selector={intro ? ".morning-brief__initial" : ".morning-brief"}
         data-layout={intro ? "intro" : standup ? "standup" : "status"}
         data-frame={frame}
+        data-stepped={stepped || undefined}
         style={intro ? (entry ? { "--mbn-from": entry.origin } as CSSProperties : undefined) : panelStyle}
         lang={effectiveLanguage}
         role="dialog"

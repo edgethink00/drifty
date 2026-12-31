@@ -906,6 +906,11 @@
   animation-delay: calc(30ms + var(--brief-step, 0) * 45ms);
 }
 
+/* Stepping to another morning swaps the page in place: settling in again would blink. */
+.morning-brief[data-frame="cover"][data-stepped] :is(.sb > *, .sb-pane, .mb-list > .morning-brief__hero, .mb-drawer__list > li) {
+  animation: none;
+}
+
 .sb > :nth-child(2) { --brief-step: 1; }
 .sb > :nth-child(3),
 .sb-pane--today { --brief-step: 2; }

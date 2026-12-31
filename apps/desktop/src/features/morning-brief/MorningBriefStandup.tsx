@@ -529,9 +529,27 @@ export function NamedRibbon({ record, icons }: { readonly record: BriefRecord; r
   );
 }
 
-/** What the briefing reads: the day's record, with the icons of what took most of it, and the agent's recent conversations. */
+/** How long the morning just left stays in place while the next one's record is read, before the ghost ribbon. */
+const RECORD_HOLD_MS = 300;
+
+/** The morning's record or, for a moment while it is read, the one that was showing: stepping quickly then never blinks through an empty page. */
+function useSteadyRecord(day: string, record: BriefRecord | null): BriefRecord | null {
+  const [held, setHeld] = useState<BriefRecord | null>(record);
+  useEffect(() => {
+    if (record) { setHeld(record); return; }
+    // Once let go it stays gone, so a further step does not bring it back.
+    const timer = window.setTimeout(() => setHeld(null), RECORD_HOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [day, record]);
+  return record ?? held;
+}
+
+/**
+ * What the briefing reads: the day's record, with the icons of what took most of it, and the agent's
+ * recent conversations. Before the record is read the line keeps its room, so nothing around it moves.
+ */
 function ReadsLine({ record, provider, providerName, icons }: {
-  readonly record: BriefRecord;
+  readonly record: BriefRecord | null;
   readonly provider: MorningBriefController["provider"];
   readonly providerName: string;
   readonly icons: AppIconLookup;
@@ -541,6 +559,7 @@ function ReadsLine({ record, provider, providerName, icons }: {
   const span = useSpan();
   // Codex lives in the ChatGPT app on a Mac without the Codex app.
   const agent = provider === "claude" ? "Claude" : icons.Codex ? "Codex" : "ChatGPT";
+  if (!record) return <p className="sb-reads" aria-hidden="true">{"\u00a0"}</p>;
   return (
     <p className="sb-reads">
       {record.seconds > 0 ? (
@@ -612,6 +631,7 @@ export function StandupEmptyDay({ day, controller, icons: shownIcons = {} }: { r
   const forced = EMPTY_STATES.find((candidate) => candidate === forcedValue) ?? null;
   const brief = controller.briefFor(day);
   const record = controller.recordFor(day);
+  const shownRecord = useSteadyRecord(day, record);
   const running = forced ? forced === "running" : controller.runningDay === day;
   const error = forced === "error" ? "timeout" : forced ? null : controller.errorFor(day);
   const busy = controller.runningDay !== null;
@@ -636,9 +656,9 @@ export function StandupEmptyDay({ day, controller, icons: shownIcons = {} }: { r
   }
   // Design review only: the review's own icons for the apps and sites of the day's record.
   const icons = useMemo(() => {
-    const uses = record ? [...record.uses, ...record.stretches] : [];
+    const uses = shownRecord ? [...shownRecord.uses, ...shownRecord.stretches] : [];
     return { ...shownIcons, ...previewAppIcons(uses.map((use) => use.app), uses.map((use) => use.site).filter(Boolean)) };
-  }, [record, shownIcons]);
+  }, [shownRecord, shownIcons]);
   const label = state === "error" ? t("brief.retry") : state === "quiet" ? s.remake : t("brief.day.make");
   const action = state === "running" || state === "unavailable" ? null : (
     <button type="button" className="app-btn app-btn--secondary" disabled={!controller.available || busy} onClick={makeIt}>{label}</button>
@@ -649,7 +669,7 @@ export function StandupEmptyDay({ day, controller, icons: shownIcons = {} }: { r
       <div className="sb-split">
         <section className="sb-pane sb-pane--yesterday">
           <h3 className="sb-pane__title">{s.yesterday}</h3>
-          {!record ? <GhostRibbon /> : record.dayRuns.length > 0 ? <NamedRibbon record={record} icons={icons} /> : <Empty>{t("brief.day.noRecord")}</Empty>}
+          {!shownRecord ? <GhostRibbon /> : shownRecord.dayRuns.length > 0 ? <NamedRibbon record={shownRecord} icons={icons} /> : <Empty>{t("brief.day.noRecord")}</Empty>}
         </section>
         <section className="sb-pane sb-pane--today">
           <h3 className="sb-pane__title">{s.today}</h3>
@@ -658,7 +678,7 @@ export function StandupEmptyDay({ day, controller, icons: shownIcons = {} }: { r
             {body ? <p className="sb-wait__body">{body}</p> : null}
             {state === "running"
               ? <ReadSteps record={record} progress={controller.progressFor(day)} providerName={providerName} cloud={controller.provider === "cloud"} />
-              : record && (state === "none" || state === "error") ? <ReadsLine record={record} provider={controller.provider} providerName={providerName} icons={icons} /> : null}
+              : state === "none" || state === "error" ? <ReadsLine record={shownRecord} provider={controller.provider} providerName={providerName} icons={icons} /> : null}
             {action}
           </div>
         </section>

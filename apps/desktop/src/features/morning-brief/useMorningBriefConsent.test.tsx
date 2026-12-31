@@ -150,3 +150,24 @@ describe("morning brief look for a CLI", () => {
     expect(client.getStatus).toHaveBeenLastCalledWith({ usedOnly: false });
   });
 });
+
+describe("morning brief records", () => {
+  it("reads a morning once, and again after this computer's records changed", async () => {
+    const client = codexClient();
+    const { result, rerender } = renderHook(
+      ({ historyRevision }) => useMorningBrief({ startOfDayMinutes: 240, language: "en", client, historyRevision }),
+      { initialProps: { historyRevision: 0 } },
+    );
+    act(() => result.current.readRecord("2026-12-11"));
+    await waitFor(() => expect(result.current.recordFor("2026-12-11")).not.toBeNull());
+    const reads = vi.mocked(trackerClient.getTimeline).mock.calls.length;
+    act(() => result.current.readRecord("2026-12-11"));
+    await settle();
+    expect(trackerClient.getTimeline).toHaveBeenCalledTimes(reads);
+    rerender({ historyRevision: 1 });
+    act(() => result.current.readRecord("2026-12-11"));
+    await settle();
+    expect(vi.mocked(trackerClient.getTimeline).mock.calls.length).toBeGreaterThan(reads);
+    expect(result.current.recordFor("2026-12-11")).not.toBeNull();
+  });
+});
