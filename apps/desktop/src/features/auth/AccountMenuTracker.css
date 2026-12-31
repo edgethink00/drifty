@@ -75,7 +75,15 @@
   position: absolute;
   right: -3px;
   bottom: -3px;
-  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* The gap around the badge is cut out of the avatar, so whatever lies behind
+   shows through: the window tint at rest, the hover surface under the pointer.
+   23px is the badge's centre on the 27px avatar. */
+.account-avatar-wrap:has(> .account-avatar-status) > .account-avatar {
+  position: relative;
+  -webkit-mask: radial-gradient(circle at 23px 23px, transparent 8.5px, var(--text) 9.3px);
+  mask: radial-gradient(circle at 23px 23px, transparent 8.5px, var(--text) 9.3px);
 }
 
 /* Menu block: grouped by its fill alone, with no outline (owner choice,

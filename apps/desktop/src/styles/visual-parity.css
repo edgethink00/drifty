@@ -474,10 +474,9 @@
     transition: opacity var(--sidebar-fade-duration) ease-out var(--sidebar-duration);
   }
 
-  /* The account row hugs the rail instead of keeping its expanded box. Its
-     hover and focus surface is a whole chip, the same size as a nav chip,
-     instead of a rectangle sheared off at the rail edge, and its own clip keeps
-     anything from overflowing the rail, so no scroll can push the avatar out. */
+  /* The account row hugs the rail instead of keeping its expanded box. The
+     rail itself clips (and has no scrollport), so the row does not: the status
+     badge reaches past the chip and must stay whole. */
   .sidebar--collapsed .account-trigger {
     width: var(--sidebar-collapsed-account-width);
     min-width: var(--sidebar-collapsed-account-width);
@@ -509,12 +508,27 @@
     margin-inline: 0;
     padding: calc((var(--sidebar-collapsed-chip-size) - 27px) / 2) 7px;
     border-radius: var(--sidebar-collapsed-chip-radius);
-    overflow: clip;
+    overflow: visible;
     transform: translateX(var(--sidebar-collapse-account-align-x));
   }
 
-  .sidebar--collapsed .account-trigger:hover:not(:focus-visible) {
-    background: color-mix(in srgb, var(--shell-floating-surface-strong) 80%, transparent);
+  /* Hover sits on the avatar instead of the row: a rounded square like the nav
+     chips, large enough to hold the avatar and its badge with room around. */
+  .sidebar--collapsed .account-trigger:is(:hover, :focus-visible) {
+    background: transparent;
+  }
+
+  .sidebar--collapsed .account-avatar-wrap::before {
+    content: "";
+    position: absolute;
+    inset: -6.5px;
+    border-radius: calc(var(--sidebar-collapsed-chip-radius) + 3px);
+    background: transparent;
+    transition: background var(--transition-fast);
+  }
+
+  .sidebar--collapsed .account-trigger:is(:hover, [aria-expanded="true"]) .account-avatar-wrap::before {
+    background: color-mix(in srgb, var(--text) 7%, transparent);
   }
 
   .sidebar--collapsed .account-avatar-wrap {
