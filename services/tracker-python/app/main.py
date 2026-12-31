@@ -1483,7 +1483,30 @@ def start_tracking():
         return _start_tracking_locked()
 
 
+# The daemon this process launched last, with the runtime it was launched from.
+# Holding the Popen keeps its Windows handle open, so the PID cannot be reused.
+_LAUNCHED_DAEMON: tuple[subprocess.Popen, Path, str] | None = None
+
+
+def _is_launched_current_daemon(pid: int) -> bool:
+    """Whether ``pid`` is our own launch of this runtime, even while preparing.
+
+    A daemon publishes its PID before it records its runtime in the database.
+    Another start in that gap must not retire it as an older runtime.
+    """
+    if _LAUNCHED_DAEMON is None or _frozen_macos():
+        return False
+    process, db_path, fingerprint = _LAUNCHED_DAEMON
+    return (process.pid == pid and db_path == DB_PATH and process.poll() is None
+            and fingerprint == _tracker_runtime_fingerprint())
+
+
 def _start_tracking_locked():
+    global _LAUNCHED_DAEMON
+    # A previous start can return while Windows discovery still caches the
+    # table read before its daemon appeared. Acting on that table would delete
+    # the live daemon's PID record and then refuse because it is running.
+    _invalidate_process_table()
     processes = _process_table()
     if processes is None:
         return response(
@@ -1513,7 +1536,8 @@ def _start_tracking_locked():
                 # orphaned worker could never be replaced.
                 _ready_mac_worker(daemon_pids[0]) is not None
                 and _running_daemon_matches_current_script(daemon_pids[0])))
-            and _running_daemon_matches_current_runtime(daemon_pids[0], database())):
+            and (_is_launched_current_daemon(daemon_pids[0])
+                 or _running_daemon_matches_current_runtime(daemon_pids[0], database()))):
         status_response = get_status()
         if status_response.get("ok") is False:
             return status_response
@@ -1536,6 +1560,7 @@ def _start_tracking_locked():
     start_token = secrets.token_hex(16) if _frozen_macos() else None
     if start_token is not None:
         spawn_kwargs["env"] = {**spawn_kwargs.get("env", os.environ), _START_TOKEN_ENV: start_token}
+    fingerprint = _tracker_runtime_fingerprint()
     process = subprocess.Popen(
         command,
         stdout=subprocess.DEVNULL,
@@ -1543,9 +1568,10 @@ def _start_tracking_locked():
         stdin=subprocess.DEVNULL,
         **spawn_kwargs,
     )
+    _LAUNCHED_DAEMON = (process, DB_PATH, fingerprint)
     deadline = time.monotonic() + TRACKER_START_TIMEOUT_SECONDS
     if start_token is not None:
-        _write_pending_mac_start(process.pid, _tracker_runtime_fingerprint(), start_token)
+        _write_pending_mac_start(process.pid, fingerprint, start_token)
     while True:
         time.sleep(TRACKER_START_POLL_SECONDS)
         if _frozen_macos():
