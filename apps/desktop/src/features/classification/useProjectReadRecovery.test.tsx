@@ -182,6 +182,24 @@ describe("useProjectReadRecovery", () => {
     }
   });
 
+  it("reads again after a timeout once another read succeeds, but not after other errors", async () => {
+    for (const [message, expectedReads] of [["tracker serve request timed out after 30s", 2], ["tracker returned no data", 1]] as const) {
+      const reads = databaseReads();
+      const read = vi.fn()
+        .mockRejectedValueOnce(new TrackerInvokeError("tracker_get_projects", message))
+        .mockResolvedValue("recovered");
+      const apply = vi.fn();
+      const { hook } = renderRecovery({ subscribe: reads.subscribeToDatabaseRead });
+      await act(async () => { await hook.result.current("projects", read, apply, vi.fn()); });
+      expect(read).toHaveBeenCalledTimes(1);
+
+      await act(async () => reads.confirm());
+      expect(read).toHaveBeenCalledTimes(expectedReads);
+      expect(apply).toHaveBeenCalledTimes(expectedReads - 1);
+      hook.unmount();
+    }
+  });
+
   it("retries a failed read only once while the retry is still pending", async () => {
     const nowSpy = vi.spyOn(performance, "now").mockReturnValue(100);
     try {

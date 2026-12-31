@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { TrackerApi } from "@drifty/domain";
-import { isRecoverableTrackerReadError, type SubscribeToDatabaseRead } from "../../lib/api/trackerErrors";
+import { canReadAfterDatabaseAnswers, type SubscribeToDatabaseRead } from "../../lib/api/trackerErrors";
 
 type ProjectReadKey = "projects" | "team" | "runs" | "review" | "day-segments" | "day-windows" | "insight-segments" | "insight-windows";
 
@@ -72,7 +72,7 @@ export function useProjectReadRecovery(
     } catch (error) {
       if (!isCurrent()) return;
       fail();
-      if (!recoveryEnabled.current || !isRecoverableTrackerReadError(error)) return;
+      if (!recoveryEnabled.current || !canReadAfterDatabaseAnswers(error)) return;
       request.resume = (confirmedReadStartedAt) => {
         // An older activity read can finish after the rejection. Only a read
         // started after this project request can confirm subsequent recovery.

@@ -7,7 +7,7 @@ import type {
 } from "@drifty/domain";
 import type { LocalizationController } from "../localization/LocalizationContext";
 import { trackerClient } from "../../lib/api/trackerClient";
-import { isRecoverableTrackerReadError, TRACKER_DATABASE_READ_RETRY_DELAYS_MS } from "../../lib/api/trackerErrors";
+import { afterNextTrackerDatabaseRead, isRecoverableTrackerReadError, TRACKER_DATABASE_READ_RETRY_DELAYS_MS } from "../../lib/api/trackerErrors";
 import { toErrorMessage } from "../../lib/formatting";
 import { normalizeClassificationRuleTarget } from "./classificationViewData";
 import { PROJECT_RULE_DEFINITIONS_SYNCED_EVENT, type ProjectRuleDefinitionsSyncedDetail } from "../device-sync/projectRuleSyncEvent";
@@ -44,16 +44,17 @@ export function useClassificationRulesController({
   const [classificationRuleSavingKind, setClassificationRuleSavingKind] = useState<ClassificationRuleTargetKind | null>(null);
   const [classificationRuleDeletingId, setClassificationRuleDeletingId] = useState<string | null>(null);
   const [classificationRuleApplyResult, setClassificationRuleApplyResult] = useState<ClassificationRuleApplyResult | null>(null);
-  const activeLoad = useRef<{ retryTimer?: number } | null>(null);
+  const activeLoad = useRef<{ retryTimer?: number; stopRecovery?: () => void } | null>(null);
 
   const cancelLoad = useCallback(() => {
     window.clearTimeout(activeLoad.current?.retryTimer);
+    activeLoad.current?.stopRecovery?.();
     activeLoad.current = null;
   }, []);
 
   const loadClassificationRules = useCallback(async () => {
     cancelLoad();
-    const load: { retryTimer?: number } = {};
+    const load: { retryTimer?: number; stopRecovery?: () => void } = {};
     activeLoad.current = load;
     setClassificationRulesLoading(true);
     setClassificationRulesError(null);
@@ -71,6 +72,9 @@ export function useClassificationRulesController({
         const delayMs = TRACKER_DATABASE_READ_RETRY_DELAYS_MS[retryIndex];
         if (delayMs !== undefined && isRecoverableTrackerReadError(error)) {
           load.retryTimer = window.setTimeout(() => void readRules(retryIndex + 1), delayMs);
+        } else if (retryIndex <= TRACKER_DATABASE_READ_RETRY_DELAYS_MS.length) {
+          // The timed retries are over. Read once more when the tracker answers.
+          load.stopRecovery = afterNextTrackerDatabaseRead(error, () => void readRules(TRACKER_DATABASE_READ_RETRY_DELAYS_MS.length + 1));
         }
       } finally {
         if (activeLoad.current === load) setClassificationRulesLoading(false);
