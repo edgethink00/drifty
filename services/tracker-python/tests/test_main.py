@@ -116,6 +116,12 @@ class BrowserContentSettingsFailureTests(unittest.TestCase):
 
 
 class TrackerMainTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # Stop budgets are tested against the slow WMI fallback on every host.
+        native = patch("app.windows_process_table._native_process_table", return_value=None)
+        native.start()
+        self.addCleanup(native.stop)
+
     def assert_audio_diagnostics_reset(self, db: MagicMock, reason: str) -> None:
         db.set_meta_values.assert_any_call({
             "foreground_audio_detection_available": "false",
@@ -1839,6 +1845,12 @@ class TrackerMainTests(unittest.TestCase):
             self.assertTrue(tracker_main.pid_path().exists())
 
     def test_stop_tracking_reaps_actual_duplicate_temp_daemons_without_pid_record(self) -> None:
+        from app.windows_native_process_table import native_process_table
+
+        # Real daemons and a real three-second budget: read them as the app does.
+        reader = patch("app.windows_process_table._native_process_table", native_process_table)
+        reader.start()
+        self.addCleanup(reader.stop)
         processes: list[subprocess.Popen] = []
         with temp_dir_closing_databases() as tmp:
             root = Path(tmp)
