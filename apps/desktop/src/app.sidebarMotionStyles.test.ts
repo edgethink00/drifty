@@ -109,7 +109,27 @@ describe("sidebar motion styles", () => {
     expect(collapsedAccountWidthBlock).toContain("max-width: var(--sidebar-collapsed-account-width);");
     expect(collapsedAccountWidthBlock).not.toContain("var(--sidebar-expanded-width)");
     expect(collapsedAccountTriggerBlock).toContain("grid-template-columns: 30px calc(var(--sidebar-content-width) - 76px) 16px;");
-    expect(collapsedAccountTriggerBlock).toContain("overflow: clip;");
+    // The rail clips; the row must not, or it shears the avatar's status badge.
+    expect(collapsedAccountTriggerBlock).toContain("overflow: visible;");
+  });
+
+  it("puts the collapsed account hover on a surface that holds the avatar and its badge", () => {
+    const styles = readStyles();
+    const surfaceBlock = cssBlock(styles, ".sidebar--collapsed .account-avatar-wrap::before");
+    const hoverBlock = cssBlock(styles, '.sidebar--collapsed .account-trigger:is(:hover, [aria-expanded="true"]) .account-avatar-wrap::before');
+    const badgeStyles = readFileSync(resolve("src/features/auth/AccountMenuTracker.css"), "utf8");
+    const badgeBlock = cssBlock(badgeStyles, ".account-status-mark.account-avatar-status");
+
+    // The badge reaches 3px past the avatar, so the surface has to reach further.
+    expect(surfaceBlock).toContain("inset: -6.5px;");
+    expect(badgeBlock).toContain("right: -3px;");
+    expect(hoverBlock).toContain("background: color-mix(in srgb, var(--text) 7%, transparent);");
+    // The keyboard ring follows the surface; on the smaller row it cuts through it.
+    expect(cssBlock(styles, ".sidebar--collapsed .account-trigger:focus-visible .account-avatar-wrap::before")).toContain("outline: 2px solid");
+    // The badge's gap is cut from the avatar; a ring in a fixed colour shows
+    // as a dark band against the window tint.
+    expect(badgeBlock).not.toContain("box-shadow");
+    expect(badgeStyles).toMatch(/\.account-avatar-wrap:has\(> \.account-avatar-status\) > \.account-avatar \{[\s\S]*?mask: radial-gradient/);
   });
 
   it("pins collapsed rail boxes while their marks ride onto one center axis", () => {
