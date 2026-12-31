@@ -17,6 +17,7 @@ import { Avatar, pendingRowLabel } from "./FriendsShared";
 import type { FriendsAddFlow } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
 import {
+  CheckIcon,
   CloseIcon,
   CopyIcon,
   EyeIcon,
@@ -228,6 +229,8 @@ export function FriendsPage(props: FriendsPageProps) {
         {dialog === "add" ? (
           <AddFriendDialog
             flow={flow}
+            me={controller.me}
+            self={props.self}
             sent={outgoing}
             onCancelSent={controller.cancelRequest}
             onAdd={controller.addFriend}
@@ -363,8 +366,10 @@ function Bold({ text }: { readonly text: string }): ReactNode {
   return <>{parts.map((part, index) => (index % 2 === 1 ? <strong key={index}>{part}</strong> : <Fragment key={index}>{part}</Fragment>))}</>;
 }
 
-function AddFriendDialog({ flow, sent, onCancelSent, onAdd, onDone, onInvite, onClose }: {
+function AddFriendDialog({ flow, me, self, sent, onCancelSent, onAdd, onDone, onInvite, onClose }: {
   readonly flow: FriendsAddFlow;
+  readonly me: FriendHandle | null;
+  readonly self: { readonly displayName: string; readonly avatarUrl: string | null };
   /** Requests the person sent and can still cancel; the earlier page lists them itself. */
   readonly sent: readonly FriendRequest[] | null;
   readonly onCancelSent: (id: string) => Promise<boolean>;
@@ -433,6 +438,7 @@ function AddFriendDialog({ flow, sent, onCancelSent, onAdd, onDone, onInvite, on
           <h2 id="fr-add-title">{t("friends.dialog.title")}</h2>
           <button type="button" className="fr-iconbtn" aria-label={t("friends.dialog.close")} onClick={onClose}><CloseIcon /></button>
         </div>
+        {me?.acceptsRequests ? <MyIdCard handle={me.handle} name={self.displayName} avatarUrl={self.avatarUrl} /> : null}
         <form className="fr-dialog__block" onSubmit={(event) => void submit(event)}>
           <label className="fr-label" htmlFor={inputId}>{t("friends.dialog.targetLabel")}</label>
           <div className="fr-linkrow">
@@ -446,25 +452,48 @@ function AddFriendDialog({ flow, sent, onCancelSent, onAdd, onDone, onInvite, on
               autoCapitalize="none"
               spellCheck={false}
               aria-invalid={error ? true : undefined}
-              aria-describedby={inputId + (error ? "-error" : "-hint")}
+              aria-describedby={error ? inputId + "-error" : undefined}
               onChange={(event) => { setValue(event.currentTarget.value); setError(null); }}
             />
             <button type="submit" className="app-btn app-btn--primary" disabled={adding || value.trim() === ""} aria-busy={adding}>
               <ActionLabel busy={adding} busyLabel={t("friends.dialog.adding")}>{t("friends.dialog.codeSubmit")}</ActionLabel>
             </button>
           </div>
-          {error
-            ? <p id={inputId + "-error"} className="fr-error" role="alert">{error}</p>
-            : <p id={inputId + "-hint"} className="fr-hint">{t("friends.dialog.targetHint")}</p>}
+          {error ? <p id={inputId + "-error"} className="fr-error" role="alert">{error}</p> : null}
         </form>
         {sent && sent.length > 0 ? <SentRequests sent={sent} onCancel={onCancelSent} /> : null}
-        <p className="fr-dialog__switch">
+        <p className="fr-dialog__foot">
           <span>{flow === "c" ? copy("c.addSwitch") : t("friends.dialog.inviteInstead")}</span>
           <button type="button" className="fr-linkbtn fr-linkbtn--accent" onClick={onInvite}>
             {flow === "c" ? <LinkIcon /> : <GiftIcon />}{flow === "c" ? copy("c.emptyPrimary") : t("friends.dialog.inviteInsteadAction")}
           </button>
         </p>
       </section>
+    </div>
+  );
+}
+
+/**
+ * The person's own ID, to hand to a friend instead of asking for theirs. Left
+ * out while they take no requests by ID, when it would find no one.
+ */
+function MyIdCard({ handle, name, avatarUrl }: { readonly handle: string; readonly name: string; readonly avatarUrl: string | null }) {
+  const { t } = useLocalization();
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const copyId = () => {
+    if (!navigator.clipboard) return setCopyState("failed");
+    navigator.clipboard.writeText("@" + handle).then(() => setCopyState("copied"), () => setCopyState("failed"));
+  };
+  return (
+    <div className="fr-dialog__block">
+      <div className="fr-myid">
+        <Avatar name={name} src={avatarUrl} size={32} />
+        <span className="fr-myid__text"><small>{t("friends.dialog.myId")}</small><b title={"@" + handle}>@{handle}</b></span>
+        <button type="button" className="app-btn app-btn--secondary app-btn--compact" aria-label={copyState === "copied" ? t("friends.dialog.copied") : t("friends.dialog.copyMyId")} onClick={copyId}>
+          {copyState === "copied" ? <CheckIcon /> : <CopyIcon />}{copyState === "copied" ? t("friends.dialog.copied") : t("friends.dialog.copy")}
+        </button>
+      </div>
+      {copyState === "failed" ? <p className="fr-error" role="alert">{t("profile.embeds.copyError")}</p> : null}
     </div>
   );
 }
