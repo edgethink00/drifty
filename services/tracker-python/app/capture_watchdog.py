@@ -22,12 +22,13 @@ MAX_RETIREMENTS = 3
 
 class CaptureWatchdog:
     def __init__(self, database: Path, allowed, *, clock=time.monotonic,
-                 wall_clock=time.time, retire=None):
+                 wall_clock=time.time, retire=None, on_poll=None):
         self.path = database.parent / ".state" / "tracker.capture-recovery.json"
         self.allowed = allowed
         self.clock = clock
         self.wall_clock = wall_clock
         self.retire = retire if retire is not None else lambda: os._exit(75)
+        self.on_poll = on_poll
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
         self.started_at = None
@@ -121,6 +122,11 @@ class CaptureWatchdog:
 
     def _run(self):
         while not self.stop_event.wait(POLL_SECONDS):
+            if self.on_poll is not None:
+                try:
+                    self.on_poll()
+                except Exception:  # noqa: BROAD_EXCEPT_OK - a diagnostic note must not stop recovery.
+                    self.on_poll = None
             self.check()
 
     def close(self):

@@ -278,15 +278,13 @@ fn recovery_tick(
         }
     };
     if tracker_running && !tracking_pause::snapshot(app).is_active() {
-        let receipt = read_receipt(&crate::tracker::resolve_db_path(app));
+        let db = crate::tracker::resolve_db_path(app);
+        let receipt = read_receipt(&db);
         match schedule.capture_health.observe(receipt.as_ref(), Instant::now()) {
             Some(Transition::Failed(reason)) => {
                 eprintln!("[tracker-health] Capture unavailable while daemon is alive: {reason}");
-                // Fixed state only: no record IDs, paths, apps, sites or titles.
-                sentry::with_scope(|scope| {
-                    scope.set_tag("component", "tracker-capture-health");
-                    scope.set_tag("capture_health", reason);
-                }, || { sentry::capture_message("Tracker capture health unavailable", sentry::Level::Warning); });
+                let clues = schedule.capture_health.failure_clues(reason, &db, receipt.as_ref());
+                report_capture_failure(reason, clues);
             }
             Some(Transition::Recovered) => {
                 eprintln!("[tracker-health] Capture health recovered");
@@ -304,6 +302,17 @@ fn recovery_tick(
     drive_recovery(schedule, tracking_pause::snapshot(app).is_active(), tracker_running, || {
         attempt_tracker_recovery(app, stopping, TrackerController::recover_start)
     })
+}
+
+/// Fixed codes and seconds only: no record IDs, paths, apps, sites or titles.
+fn report_capture_failure(reason: &str, clues: Vec<(&'static str, String)>) {
+    sentry::with_scope(|scope| {
+        scope.set_tag("component", "tracker-capture-health");
+        scope.set_tag("capture_health", reason);
+        for (name, value) in clues {
+            scope.set_tag(name, value);
+        }
+    }, || { sentry::capture_message("Tracker capture health unavailable", sentry::Level::Warning); });
 }
 
 fn drive_recovery(
@@ -586,5 +595,41 @@ mod tests {
             .start(|_| panic!("duplicate worker must not start"))
             .expect("duplicate start is a no-op"));
         assert!(!worker.shutdown());
+    }
+
+    #[test]
+    fn capture_failure_clues_are_tags_on_the_unchanged_message() {
+        use std::sync::Arc;
+        struct Capturing(Arc<Mutex<Vec<sentry::Envelope>>>);
+        impl sentry::Transport for Capturing {
+            fn send_envelope(&self, envelope: sentry::Envelope) {
+                self.0.lock().unwrap().push(envelope);
+            }
+        }
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let sink = sent.clone();
+        let options = sentry::ClientOptions {
+            dsn: "https://public@example.invalid/1".parse().ok(),
+            transport: Some(Arc::new(move |_: &sentry::ClientOptions| {
+                Arc::new(Capturing(sink.clone())) as Arc<dyn sentry::Transport>
+            })),
+            ..Default::default()
+        };
+        let hub = sentry::Hub::new(Some(Arc::new(sentry::Client::with_options(options))), Default::default());
+        sentry::Hub::run(Arc::new(hub), || {
+            report_capture_failure("gap", vec![("capture_gap_cause", "no_window".into())]);
+            report_capture_failure("stalled", vec![("capture_stalled_step", "foreground".into())]);
+        });
+        let sent = sent.lock().unwrap();
+        let events: Vec<_> = sent.iter().filter_map(|envelope| envelope.event()).collect();
+        assert_eq!(events.len(), 2);
+        for event in &events {
+            assert_eq!(event.message.as_deref(), Some("Tracker capture health unavailable"));
+            assert_eq!(event.tags.len(), 3);
+            println!("{:?}", event.tags);
+        }
+        assert_eq!(events[0].tags["capture_gap_cause"], "no_window");
+        // Clues of one report do not stay on the next one.
+        assert_eq!(events[1].tags["capture_stalled_step"], "foreground");
     }
 }

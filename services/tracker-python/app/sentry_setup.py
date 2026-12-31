@@ -6,6 +6,7 @@ import re
 import shutil
 import sqlite3
 import stat
+import sys
 import threading
 import time
 import warnings
@@ -372,6 +373,28 @@ def _tracker_storage_context(database_path: Path) -> dict[str, JsonValue]:
     return context
 
 
+def _failure_context(error: BaseException, database_path: Path) -> dict[str, JsonValue]:
+    context: dict[str, JsonValue] = {}
+    if isinstance(error, sqlite3.Error):
+        context.update(_tracker_storage_context(database_path))
+    if isinstance(error, MemoryError):
+        progress = getattr(error, "response_progress", None)
+        if isinstance(progress, tuple) and len(progress) == 2 and all(type(n) is int for n in progress):
+            context.update(response_rows=progress[0], response_kib=(progress[1] + 1023) // 1024)
+    code = getattr(error, "sqlite_errorcode", None) if isinstance(error, sqlite3.Error) else None
+    read_failed = type(code) is int and code & 0xFF == 10  # SQLITE_IOERR
+    if sys.platform == "win32" and (read_failed or isinstance(error, MemoryError)):
+        try:
+            from app.windows_failure_probe import memory_context, unreadable_file_context
+
+            context.update(memory_context())
+            if read_failed:
+                context.update(unreadable_file_context(database_path))
+        except Exception:  # noqa: BROAD_EXCEPT_OK - keep the clues already read.
+            context["windows_probe_failed"] = True
+    return context
+
+
 def scrub_sentry_event(
     event: dict[str, JsonValue], _hint: Mapping[str, JsonValue] | None = None,
     *, database_path: Path | None = None,
@@ -387,9 +410,10 @@ def scrub_sentry_event(
     # SDK exception hints cover both handled request/tick errors and uncaught
     # startup failures. Never trust an event's text/type label as an exception.
     exc_info = (_hint or {}).get("exc_info")
-    if database_path is not None and isinstance(exc_info, tuple) and len(exc_info) == 3 and isinstance(exc_info[1], sqlite3.Error):
+    if database_path is not None and isinstance(exc_info, tuple) and len(exc_info) == 3 and isinstance(
+            exc_info[1], (sqlite3.Error, MemoryError)):
         try:
-            context = _tracker_storage_context(database_path)
+            context = _failure_context(exc_info[1], database_path)
             extras = scrubbed.get("extra")
             scrubbed["extra"] = {**(extras if isinstance(extras, dict) else {}), **context}
         except Exception:  # noqa: BROAD_EXCEPT_OK - diagnostic failure must preserve the original event.

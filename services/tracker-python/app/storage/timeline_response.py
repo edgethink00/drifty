@@ -23,6 +23,14 @@ class TimelineTooLarge(ValueError):
         super().__init__(TIMELINE_TOO_LARGE)
 
 
+def note_memory_error(error: MemoryError, rows: int, size: int) -> None:
+    """Leave how far the response got, as two numbers, for the error report."""
+    try:
+        error.response_progress = (rows, size)
+    except Exception:  # noqa: BROAD_EXCEPT_OK - out of memory already; keep the original error.
+        pass
+
+
 @dataclass(frozen=True)
 class EncodedTimeline:
     # Internal validated JSON; the existing full command remains an array.
@@ -40,18 +48,22 @@ def encode_dashboard_week_rows(rows: Iterable[dict | str], snapshot: dict | None
     """
     encode = json.JSONEncoder(separators=(",", ":")).encode
     with BytesIO() as buffer:
-        buffer.write(b'{"rows":[' if snapshot is not None else b"[")
         count = 0
-        for row in rows:
-            if count:
+        try:
+            buffer.write(b'{"rows":[' if snapshot is not None else b"[")
+            for row in rows:
+                if count:
+                    buffer.write(b",")
+                buffer.write(encode(row).encode("ascii"))
+                count += 1
+            buffer.write(b"]")
+            if snapshot is not None:
                 buffer.write(b",")
-            buffer.write(encode(row).encode("ascii"))
-            count += 1
-        buffer.write(b"]")
-        if snapshot is not None:
-            buffer.write(b",")
-            buffer.write(encode(snapshot)[1:].encode("ascii"))
-        return EncodedTimeline(buffer.getvalue().decode("ascii"), count)
+                buffer.write(encode(snapshot)[1:].encode("ascii"))
+            return EncodedTimeline(buffer.getvalue().decode("ascii"), count)
+        except MemoryError as error:
+            note_memory_error(error, count, buffer.tell())
+            raise
 
 
 class TimelineJsonBuilder:
@@ -70,6 +82,10 @@ class TimelineJsonBuilder:
         self._buffer.write(separator)
         self._buffer.write(encoded)
         self._count += 1
+
+    @property
+    def count(self) -> int:
+        return self._count
 
     @property
     def encoded_bytes(self) -> int:
