@@ -61,6 +61,8 @@ export type TeamPreviewScenario = {
   readonly managerSharing?: TeamManagerSharing;
   /** People confirm their time before it is sent; otherwise the team shares automatically. */
   readonly confirmed?: boolean;
+  /** Teams is by request: the page is the beta form, and nothing of a team shows. */
+  readonly betaRequest?: boolean;
 };
 
 export const DEFAULT_TEAM_PREVIEW_SCENARIO: TeamPreviewScenario = {
@@ -448,6 +450,7 @@ export function parseTeamPreviewScenario(value: unknown): TeamPreviewScenario | 
     ...(managerReach ? { managerReach } : {}),
     ...(managerSharing ? { managerSharing } : {}),
     ...(record.confirmed === true ? { confirmed: true } : {}),
+    ...(record.betaRequest === true ? { betaRequest: true } : {}),
   };
 }
 

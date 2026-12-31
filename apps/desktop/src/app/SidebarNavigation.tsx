@@ -31,6 +31,8 @@ type SidebarNavigationProps = {
   readonly friendsAttention?: boolean;
   readonly canOpenProfileBeta: boolean;
   readonly canOpenTeamsBeta: boolean;
+  /** Teams is by request here: one item, in the place a team would take. */
+  readonly canRequestTeamsBeta?: boolean;
   readonly isCollapsed: boolean;
   readonly projectClassificationFeatureEnabled: boolean;
   readonly socialSection: "leaderboard" | "profile";
@@ -93,7 +95,6 @@ function TeamDestination({ activeTab, collapsed, t, onNavigate }: Pick<SidebarNa
         collapsed={collapsed}
         icon="team"
         label={t("team.nav.teams")}
-        badge={t("common.beta")}
         onClick={() => onNavigate("team")}
       />
     </nav>
@@ -101,8 +102,8 @@ function TeamDestination({ activeTab, collapsed, t, onNavigate }: Pick<SidebarNa
 }
 
 export function SidebarNavigation(props: SidebarNavigationProps) {
-  const teamSection = props.canOpenTeamsBeta && props.team ? <TeamSidebarSection team={props.team} active={props.activeTab === "team"} collapsed={props.isCollapsed} t={props.t} /> : null;
-  const weekTab = teamSection ? props.team?.tabs.find((tab) => tab.id === "week") : undefined;
+  const teamSection = props.canOpenTeamsBeta && props.team ? <TeamSidebarSection team={props.team} active={props.activeTab === "team"} collapsed={props.isCollapsed} t={props.t} /> : props.canRequestTeamsBeta ? <TeamDestination {...props} collapsed={props.isCollapsed} /> : null;
+  const weekTab = props.canOpenTeamsBeta ? props.team?.tabs.find((tab) => tab.id === "week") : undefined;
   const teamDestination = props.canOpenTeamsBeta && !teamSection ? <TeamDestination {...props} collapsed={props.isCollapsed} /> : null;
   return (
     <>

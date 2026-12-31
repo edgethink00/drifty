@@ -6,13 +6,14 @@ import { SidebarNavigation } from "./SidebarNavigation";
 
 const t = ((key: TranslationKey) => ENGLISH_TRANSLATIONS[key] ?? key) as Parameters<typeof SidebarNavigation>[0]["t"];
 
-function renderNavigation(isCollapsed: boolean) {
+function renderNavigation(isCollapsed: boolean, canRequestTeamsBeta = false) {
   return render(
     <SidebarNavigation
       activeTab="classification"
       canOpenAgentsBeta={false}
       canOpenProfileBeta={false}
       canOpenTeamsBeta={false}
+      canRequestTeamsBeta={canRequestTeamsBeta}
       isCollapsed={isCollapsed}
       projectClassificationFeatureEnabled
       socialSection="leaderboard"
@@ -42,5 +43,13 @@ describe("SidebarNavigation rail names", () => {
     // A name that already fits keeps its own text and needs no override.
     const projects = screen.getByRole("button", { name: "Projects" });
     expect(projects.getAttribute("aria-label")).toBeNull();
+  });
+
+  it("lists Teams as one plain item while it is by request, and not at all without it", () => {
+    renderNavigation(false, true);
+    expect(screen.getByRole("button", { name: "Teams" }).textContent).toBe("Teams");
+    cleanup();
+    renderNavigation(false);
+    expect(screen.queryByRole("button", { name: "Teams" })).toBeNull();
   });
 });

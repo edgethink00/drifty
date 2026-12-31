@@ -113,6 +113,15 @@ export const TEAM_CONFIRMED_EN = {
   "team.confirmed.overview.noTeam": "No team",
   "team.confirmed.overview.search": "Search",
   "team.confirmed.overview.noMatches": "No matches.",
+  "team.request.title": "drifty for Teams",
+  "team.request.body": "See your team’s time by project. The team sees only the time each person checks and sends.",
+  "team.request.email": "Email",
+  "team.request.submit": "Join waitlist",
+  "team.request.sending": "Sending…",
+  "team.request.sentTitle": "You’re on the waitlist",
+  "team.request.sentBody": "We’ll email {{email}} when it’s your turn.",
+  "team.request.problem.email": "Enter a valid email address.",
+  "team.request.problem.failed": "Couldn’t send your request. Try again.",
 };
 
 export const TEAM_CONFIRMED_KO = {
@@ -225,6 +234,15 @@ export const TEAM_CONFIRMED_KO = {
   "team.confirmed.overview.noTeam": "팀 없음",
   "team.confirmed.overview.search": "검색",
   "team.confirmed.overview.noMatches": "일치하는 항목이 없어요.",
+  "team.request.title": "팀 시간을 프로젝트별로 한눈에",
+  "team.request.body": "각자 확인하고 보낸 시간만 팀에 보여요. 지금은 몇 팀씩 베타로 열고 있어요.",
+  "team.request.email": "이메일",
+  "team.request.submit": "베타 신청",
+  "team.request.sending": "보내는 중…",
+  "team.request.sentTitle": "신청했어요",
+  "team.request.sentBody": "순서가 되면 {{email}}로 알려 드릴게요.",
+  "team.request.problem.email": "이메일 주소를 확인해 주세요.",
+  "team.request.problem.failed": "신청을 보내지 못했어요. 다시 시도해 주세요.",
 };
 
 export const TEAM_CONFIRMED_ES = {
@@ -337,6 +355,15 @@ export const TEAM_CONFIRMED_ES = {
   "team.confirmed.overview.noTeam": "Sin equipo",
   "team.confirmed.overview.search": "Buscar",
   "team.confirmed.overview.noMatches": "Sin coincidencias.",
+  "team.request.title": "El tiempo de tu equipo, por proyecto",
+  "team.request.body": "El equipo solo ve el tiempo que cada persona revisa y envía. Abrimos la beta a unos pocos equipos cada vez.",
+  "team.request.email": "Correo electrónico",
+  "team.request.submit": "Solicitar acceso",
+  "team.request.sending": "Enviando…",
+  "team.request.sentTitle": "Solicitud recibida",
+  "team.request.sentBody": "Escribiremos a {{email}} cuando sea tu turno.",
+  "team.request.problem.email": "Introduce un correo electrónico válido.",
+  "team.request.problem.failed": "No se pudo enviar la solicitud. Inténtalo de nuevo.",
 };
 
 export const TEAM_CONFIRMED_JA = {
@@ -449,6 +476,15 @@ export const TEAM_CONFIRMED_JA = {
   "team.confirmed.overview.noTeam": "チームなし",
   "team.confirmed.overview.search": "検索",
   "team.confirmed.overview.noMatches": "一致する項目がありません。",
+  "team.request.title": "チームの時間をプロジェクト別に",
+  "team.request.body": "チームに見えるのは、各自が確認して送った時間だけです。ベータは数チームずつ公開しています。",
+  "team.request.email": "メールアドレス",
+  "team.request.submit": "ベータに申し込む",
+  "team.request.sending": "送信中…",
+  "team.request.sentTitle": "申し込みました",
+  "team.request.sentBody": "順番が来たら {{email}} にお知らせします。",
+  "team.request.problem.email": "メールアドレスを確認してください。",
+  "team.request.problem.failed": "申し込みを送信できませんでした。もう一度お試しください。",
 };
 
 export const TEAM_CONFIRMED_PTBR = {
@@ -561,6 +597,15 @@ export const TEAM_CONFIRMED_PTBR = {
   "team.confirmed.overview.noTeam": "Sem equipe",
   "team.confirmed.overview.search": "Buscar",
   "team.confirmed.overview.noMatches": "Nenhum resultado.",
+  "team.request.title": "O tempo da sua equipe, por projeto",
+  "team.request.body": "A equipe só vê o tempo que cada pessoa confere e envia. Estamos abrindo o beta para poucas equipes por vez.",
+  "team.request.email": "E-mail",
+  "team.request.submit": "Solicitar acesso",
+  "team.request.sending": "Enviando…",
+  "team.request.sentTitle": "Solicitação recebida",
+  "team.request.sentBody": "Vamos escrever para {{email}} quando chegar a sua vez.",
+  "team.request.problem.email": "Digite um e-mail válido.",
+  "team.request.problem.failed": "Não foi possível enviar a solicitação. Tente novamente.",
 };
 
 export const TEAM_CONFIRMED_ZHHANS = {
@@ -673,6 +718,15 @@ export const TEAM_CONFIRMED_ZHHANS = {
   "team.confirmed.overview.noTeam": "无团队",
   "team.confirmed.overview.search": "搜索",
   "team.confirmed.overview.noMatches": "没有匹配项。",
+  "team.request.title": "按项目查看团队时间",
+  "team.request.body": "团队只能看到每个人确认并发送的时间。测试版正在分批向少量团队开放。",
+  "team.request.email": "邮箱",
+  "team.request.submit": "申请试用",
+  "team.request.sending": "正在发送…",
+  "team.request.sentTitle": "已收到申请",
+  "team.request.sentBody": "轮到你时，我们会发邮件到 {{email}}。",
+  "team.request.problem.email": "请输入有效的邮箱地址。",
+  "team.request.problem.failed": "无法发送申请，请重试。",
 };
 
 export const TEAM_CONFIRMED_FR = {
@@ -785,6 +839,15 @@ export const TEAM_CONFIRMED_FR = {
   "team.confirmed.overview.noTeam": "Sans équipe",
   "team.confirmed.overview.search": "Rechercher",
   "team.confirmed.overview.noMatches": "Aucun résultat.",
+  "team.request.title": "Le temps de votre équipe, par projet",
+  "team.request.body": "L’équipe ne voit que le temps vérifié et envoyé par chacun. Nous ouvrons la bêta à quelques équipes à la fois.",
+  "team.request.email": "E-mail",
+  "team.request.submit": "Demander l’accès",
+  "team.request.sending": "Envoi…",
+  "team.request.sentTitle": "Demande reçue",
+  "team.request.sentBody": "Nous écrirons à {{email}} quand ce sera votre tour.",
+  "team.request.problem.email": "Saisissez une adresse e-mail valide.",
+  "team.request.problem.failed": "Impossible d’envoyer la demande. Réessayez.",
 };
 
 export const TEAM_CONFIRMED_DE = {
@@ -897,4 +960,13 @@ export const TEAM_CONFIRMED_DE = {
   "team.confirmed.overview.noTeam": "Kein Team",
   "team.confirmed.overview.search": "Suchen",
   "team.confirmed.overview.noMatches": "Keine Treffer.",
+  "team.request.title": "Die Zeit deines Teams nach Projekt",
+  "team.request.body": "Das Team sieht nur die Zeit, die jede Person prüft und sendet. Wir öffnen die Beta für wenige Teams auf einmal.",
+  "team.request.email": "E-Mail",
+  "team.request.submit": "Zugang anfragen",
+  "team.request.sending": "Wird gesendet…",
+  "team.request.sentTitle": "Anfrage erhalten",
+  "team.request.sentBody": "Wir schreiben an {{email}}, sobald du an der Reihe bist.",
+  "team.request.problem.email": "Gib eine gültige E-Mail-Adresse ein.",
+  "team.request.problem.failed": "Die Anfrage konnte nicht gesendet werden. Versuche es erneut.",
 };
