@@ -72,7 +72,7 @@ export function TeamSidebarSection({ team, active, collapsed, t }: { readonly te
   if (!current) {
     return (
       <nav className="sidebar-nav sidebar-nav--teams" aria-label={t("team.nav.teams")}>
-        <SidebarNavButton active={active} collapsed={collapsed} icon="team" label={t("team.nav.teams")} badge={t("common.beta")} onClick={() => team.open(null)} />
+        <SidebarNavButton active={active} collapsed={collapsed} icon="team" label={t("team.nav.teams")} onClick={() => team.open(null)} />
       </nav>
     );
   }

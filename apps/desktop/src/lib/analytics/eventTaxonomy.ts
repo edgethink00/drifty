@@ -33,6 +33,7 @@ export const POSTHOG_EVENT_NAMES = [
   "day_review_notification",
   "chat_attempt",
   "morning_brief",
+  "team_beta_request",
   "pet_accessory_changed",
   "pet_accessory_season_started",
 ] as const;
@@ -57,6 +58,9 @@ export const MORNING_BRIEF_SOURCES = ["automatic", "header"] as const;
 export const MORNING_BRIEF_PROVIDERS = ["codex", "claude", "cloud"] as const;
 export const MORNING_BRIEF_POSITIONS = ["1", "2", "3", "4", "5", "6"] as const;
 export const MORNING_BRIEF_ERRORS = ["no_threads", "not_installed", "authentication", "rate_limited", "timeout", "invalid_response", "unavailable", "credits", "plan"] as const;
+
+/** Whether the server kept a request for the Teams beta; never the address. */
+export const TEAM_BETA_REQUEST_OUTCOMES = ["kept", "failed"] as const;
 
 export const APP_SURFACES = ["dashboard", "agents", "classification", "projects", "history", "trends", "leaderboard", "profile", "friends", "team", "settings", "onboarding", "billing", "auth"] as const;
 export const DASHBOARD_PERIODS = ["day", "week", "month"] as const;
@@ -516,6 +520,9 @@ export const POSTHOG_EVENT_PROPERTY_ALLOWLIST: {
   day_review_notification: {
     outcome: DAY_REVIEW_NOTIFICATION_OUTCOMES,
     route: DAY_REVIEW_NOTIFICATION_ROUTES,
+  },
+  team_beta_request: {
+    outcome: TEAM_BETA_REQUEST_OUTCOMES,
   },
   morning_brief: {
     action: MORNING_BRIEF_ACTIONS,
