@@ -80,9 +80,12 @@ pub(crate) enum Transition {
 pub(crate) struct CaptureHealthMonitor {
     identity: Option<(u32, String)>,
     sequence: u64,
-    progressed_at: Option<Instant>,
+    /// Time this process was seen running, summed over consecutive polls.
+    awake: Duration,
     observed_at: Option<Instant>,
-    unhealthy_since: Option<Instant>,
+    /// Both are points on the `awake` clock.
+    progressed_at: Option<Duration>,
+    unhealthy_since: Option<Duration>,
     last_report: Option<Instant>,
     reported_failure: bool,
 }
@@ -100,30 +103,28 @@ impl CaptureHealthMonitor {
         receipt: Option<&Receipt>,
         now: Instant,
     ) -> Option<Transition> {
-        let resumed = self
-            .observed_at
-            .replace(now)
-            .is_some_and(|last| now.saturating_duration_since(last) > MAX_POLL_GAP);
-        if resumed && !self.reported_failure {
-            // Time nobody ran is not evidence of a stalled tracker. Measure
-            // again from here; a tracker that stays stuck is still reported.
-            // An already reported failure keeps its clock, so only real
-            // progress can count as its recovery.
-            self.progressed_at = self.progressed_at.map(|_| now);
-            self.unhealthy_since = None;
+        // Time nobody ran is not evidence of a stalled tracker, so it is left
+        // out. Awake time still adds up across sleeps: a tracker that stays
+        // stuck is reported even if the computer keeps dozing off.
+        if let Some(last) = self.observed_at.replace(now) {
+            let gap = now.saturating_duration_since(last);
+            if gap <= MAX_POLL_GAP {
+                self.awake += gap;
+            }
         }
+        let awake = self.awake;
         if let Some(receipt) = receipt {
             let identity = (receipt.pid, receipt.run_id.clone());
             if self.identity.as_ref() != Some(&identity) || self.sequence != receipt.sequence {
                 self.identity = Some(identity);
                 self.sequence = receipt.sequence;
-                self.progressed_at = Some(now);
+                self.progressed_at = Some(awake);
             }
         }
         // An older sidecar has no receipt protocol. Do not infer failure from
         // its absence; once observed, a disappearing receipt does expire.
         let last_progress = self.progressed_at?;
-        let reason = if now.saturating_duration_since(last_progress) >= STALE_AFTER {
+        let reason = if awake - last_progress >= STALE_AFTER {
             Some("stalled")
         } else {
             match receipt.map(|r| (r.state, r.commits)) {
@@ -137,8 +138,8 @@ impl CaptureHealthMonitor {
             }
         };
         if let Some(reason) = reason {
-            let since = *self.unhealthy_since.get_or_insert(now);
-            if now.saturating_duration_since(since) >= CONFIRM_FAILURE
+            let since = *self.unhealthy_since.get_or_insert(awake);
+            if awake - since >= CONFIRM_FAILURE
                 && !self.reported_failure
                 && self.last_report.map_or(true, |last| {
                     now.saturating_duration_since(last) >= REPORT_COOLDOWN
@@ -227,6 +228,37 @@ mod tests {
                 [(100, Transition::Failed("stalled"))]
             );
         }
+    }
+    #[test]
+    fn stall_is_reported_even_when_the_computer_keeps_dozing_off() {
+        // Awake for 30 seconds (four polls), asleep for five minutes, repeated.
+        let mut monitor = CaptureHealthMonitor::default();
+        let now = Instant::now();
+        let r = receipt(1, CaptureState::Recording);
+        let reports: Vec<_> = (0..6)
+            .flat_map(|nap| {
+                let from = now + Duration::from_secs(nap * 330);
+                poll(&mut monitor, &r, from, 4)
+                    .into_iter()
+                    .map(move |(at, t)| (nap, at, t))
+            })
+            .collect();
+        // 100 awake seconds end 10 seconds into the fourth waking period.
+        assert_eq!(reports, [(3, 10, Transition::Failed("stalled"))]);
+    }
+    #[test]
+    fn a_gap_seen_once_before_sleep_is_not_confirmed_by_the_sleep() {
+        let mut monitor = CaptureHealthMonitor::default();
+        let now = Instant::now();
+        let gap = receipt(1, CaptureState::Gap);
+        assert_eq!(monitor.observe(Some(&gap), now), None);
+        let wake = now + Duration::from_secs(3600);
+        assert_eq!(monitor.observe(Some(&gap), wake), None);
+        // Still a gap after 10 awake seconds: a real one.
+        assert_eq!(
+            monitor.observe(Some(&gap), wake + CONFIRM_FAILURE),
+            Some(Transition::Failed("gap"))
+        );
     }
     #[test]
     fn sleep_after_a_reported_stall_is_not_a_recovery() {
