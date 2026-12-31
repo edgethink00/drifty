@@ -7,7 +7,8 @@ import atexit
 atexit.register(owned_temp.cleanup)
 out = Path(owned_temp.name)
 assert (repo / 'services/tracker-python/app/storage/screen_activity_reader.py').is_file()
-sys.path[:0] = [str(repo / 'services/tracker-python'), str(repo / 'services/tracker-python/tests')]
+sys.path[:0] = [str(repo / 'services/tracker-python'), str(repo / 'services/tracker-python/tests'), str(Path(__file__).resolve().parent)]
+from fixed_clock import FixedClock, HANG_SECONDS
 from app.storage.screen_activity_reader import run as python_run
 from app.storage.screen_activity_fence import prepare
 from test_screen_activity_reader import ScreenActivityReaderTests
@@ -16,6 +17,10 @@ assert exe.is_file() and (not exe.is_symlink())
 state = out / 'semantic-parity-result-v3.json'
 assert not state.exists()
 rows = []
+clock = FixedClock(out)
+# The fixture, the oracle and the helper share one wall clock, so an observed
+# point does not age past the 10-second limit while the machine is busy.
+clock.wall().start()
 
 def packet(value):
     raw = value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()
@@ -34,7 +39,7 @@ def change(case, sql, args=()):
         connection.execute(sql, args)
         connection.commit()
 
-def test(name, operation=None, mutation=None, raw=None, stream=None, cli=None):
+def test(name, operation=None, mutation=None, raw=None, stream=None, cli=None, advance_ms=0, expected_records=None):
     case = ScreenActivityReaderTests('test_resolve_and_read_have_exact_minimal_wire_and_preserve_database')
     case.setUp()
     try:
@@ -44,13 +49,17 @@ def test(name, operation=None, mutation=None, raw=None, stream=None, cli=None):
         incoming = stream(case, value) if stream else packet(raw(case, value) if callable(raw) else raw if raw is not None else value)
         before = record_hash(case.path)
         expected = bytearray()
-        expected_code = python_run(case.path, io.BytesIO(incoming), expected.extend)
+        with clock.oracle(advance_ms):
+            expected_code = python_run(case.path, io.BytesIO(incoming), expected.extend)
+        if expected_records is not None:
+            answered = json.loads(expected[8:-40])['records'] if len(expected) > 4 else None
+            assert (None if answered is None else len(answered)) == expected_records[0], f'{name}: oracle {answered}'
         command = [str(exe), *(cli or ['screen-context-activity-reader-v2', '--db', str(case.path)])]
         if cli:
             expected_code = 2
             expected = bytearray()
         started = time.monotonic()
-        result = subprocess.run(command, input=incoming, capture_output=True, timeout=2)
+        result = subprocess.run(command, input=incoming, capture_output=True, timeout=HANG_SECONDS, env=clock.helper_env(advance_ms))
         same = result.returncode == expected_code and result.stdout == expected and (result.stderr == b'') and (record_hash(case.path) == before)
         entry = {'case': name, 'passed': same, 'expectedExit': expected_code, 'actualExit': result.returncode, 'expectedWireBytes': len(expected), 'actualWireBytes': len(result.stdout), 'stderrBytes': len(result.stderr), 'databaseBytesUnchanged': record_hash(case.path) == before, 'elapsedMs': (time.monotonic() - started) * 1000}
         rows.append(entry)
@@ -68,6 +77,11 @@ def test(name, operation=None, mutation=None, raw=None, stream=None, cli=None):
 try:
     test('resolve-valid', lambda c: c.resolve_operation())
     test('read-valid')
+    # Both sides keep the same 50 ms limit. Past it a read is unavailable, never
+    # an empty snapshot, while a resolve finds no link.
+    for (name, operation, late) in [('read', None, None), ('resolve', lambda c: c.resolve_operation(), 0)]:
+        test(name + '-deadline-inside', operation, advance_ms=49, expected_records=(1,))
+        test(name + '-deadline-passed', operation, advance_ms=51, expected_records=(late,))
     test('replay-valid', {'kind':'read_replay','recordIds':['1']})
     test('replay-titleless', {'kind':'read_replay','recordIds':['1']}, lambda c: change(c, "UPDATE activity_segments SET source='nsworkspace',window_title=NULL WHERE id=1"))
     test('replay-safari-address', {'kind':'read_replay','recordIds':['1']}, lambda c: change(c, "UPDATE activity_segments SET confidence=0.6 WHERE id=1"))
@@ -86,7 +100,7 @@ try:
             "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); "
             "c.execute('BEGIN EXCLUSIVE'); print('locked',flush=True); sys.stdin.read()",
             str(case.path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        case.addCleanup(lambda: lock.communicate(timeout=2))
+        case.addCleanup(lambda: lock.communicate(timeout=HANG_SECONDS))
         assert lock.stdout.readline() == b'locked\n'
     test('read-database-locked', mutation=lock_database)
     test('ambiguous', lambda c: c.resolve_operation(), lambda c: change(c, 'INSERT INTO activity_segments SELECT 2,?,started_at,ended_at,platform,source,bundle_id,window_title,origin_device_id,exclusion_source,engagement_evidence,confidence,site_domain,site_source FROM activity_segments WHERE id=1', (str(uuid.uuid4()),)))
