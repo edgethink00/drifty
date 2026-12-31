@@ -7,7 +7,8 @@ owned_temp = tempfile.TemporaryDirectory(prefix='drifty-native-preparer-contract
 import atexit
 atexit.register(owned_temp.cleanup)
 out = Path(owned_temp.name)
-sys.path[:0] = [str(repo / 'services/tracker-python')]
+sys.path[:0] = [str(repo / 'services/tracker-python'), str(Path(__file__).resolve().parent)]
+from fixed_clock import FixedClock, HANG_SECONDS
 from app.screen_activity_main import main as python_main
 from app.storage.screen_activity_fence import prepare as python_prepare, SCHEMA, read_state
 from app.storage.screen_activity_prepare import runtime_fingerprint
@@ -15,6 +16,7 @@ exe = Path(sys.argv[1])
 report = out / 'prepare-parity-result-v3.json'
 assert not report.exists()
 cases = []
+clock = FixedClock(out)
 
 def connect(path):
     db = sqlite3.connect(path)
@@ -39,18 +41,18 @@ def snapshot(path):
             data[name] = rows
         return {'objects': objects, 'data': data}
 
-def oracle(db, producer, extra=None):
+def oracle(db, producer, extra=None, advance_ms=0):
     output = bytearray()
 
     def write(fd, data):
         assert fd == 1
         output.extend(data)
         return len(data)
-    with patch('os.write', write):
+    with patch('os.write', write), clock.oracle(advance_ms):
         code = python_main(extra or ['screen-context-activity-prepare-v1', '--db', str(db), '--producer-runtime', str(producer)])
     return (code, bytes(output))
 
-def one(name, kind):
+def one(name, kind, advance_ms=0, expected_state=None):
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         root = Path(tmp)
         producer = root / 'producer-한글.bin'
@@ -110,9 +112,9 @@ def one(name, kind):
                 lock.execute('BEGIN EXCLUSIVE')
                 locks.append(lock)
         try:
-            (expected_code, expected) = oracle(a, producer)
+            (expected_code, expected) = oracle(a, producer, advance_ms=advance_ms)
             start = time.monotonic()
-            result = subprocess.run([str(exe), 'screen-context-activity-prepare-v1', '--db', str(b), '--producer-runtime', str(producer)], capture_output=True, timeout=2)
+            result = subprocess.run([str(exe), 'screen-context-activity-prepare-v1', '--db', str(b), '--producer-runtime', str(producer)], capture_output=True, timeout=HANG_SECONDS, env=clock.helper_env(advance_ms))
         finally:
             for lock in locks:
                 lock.rollback()
@@ -123,6 +125,7 @@ def one(name, kind):
         else:
             same = same and a.is_file() == b.is_file() and (a.is_dir() == b.is_dir())
         state = expected[-1] if expected.startswith(b'SBP1') and len(expected) == 5 else None
+        assert expected_state is None or state == expected_state, f'{name}: oracle state {state}'
         if state != 0 or kind in ['existing', 'existing-new-producer', 'readonly-existing']:
             if a.is_file():
                 same = same and hashlib.sha256(a.read_bytes()).hexdigest() == before_hash_a
@@ -141,9 +144,12 @@ def one(name, kind):
 try:
     for kind in ['new', 'missing-marker', 'mismatch', 'existing', 'existing-new-producer', 'partial', 'unknown', 'bad-epoch', 'missing-db', 'directory-db', 'producer-symlink', 'producer-missing', 'producer-relative', 'readonly-new', 'readonly-existing', 'locked']:
         one(kind, kind)
+    # Both sides keep the same 200 ms limit: just inside prepares, just past rolls back.
+    one('deadline-inside', 'new', 199, 0)
+    one('deadline-passed', 'new', 201, 3)
     for (i, args) in enumerate([['serve'], ['screen-context-activity-prepare-v1', '--db', '/synthetic-missing'], ['screen-context-activity-prepare-v1', '--db', '/synthetic-missing', '--producer-runtime', '/synthetic-missing', 'extra']]):
         (code, expected) = oracle(Path('/unused'), Path('/unused'), args)
-        actual = subprocess.run([str(exe), *args], capture_output=True, timeout=2)
+        actual = subprocess.run([str(exe), *args], capture_output=True, timeout=HANG_SECONDS, env=clock.helper_env())
         same = actual.returncode == code and actual.stdout == expected and (actual.stderr == b'')
         cases.append({'case': 'invalid-cli-' + str(i), 'passed': same})
         assert same
@@ -158,20 +164,20 @@ try:
         before = db.execute('SELECT * FROM activity_segments').fetchall()
         db.close()
         command = [str(exe), 'screen-context-activity-prepare-v1', '--db', str(path), '--producer-runtime', str(producer)]
-        processes = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)]
+        processes = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=clock.helper_env()) for _ in range(2)]
         try:
-            results = [(process, process.communicate(timeout=2)) for process in processes]
+            results = [(process, process.communicate(timeout=HANG_SECONDS)) for process in processes]
         finally:
             for process in processes:
                 if process.poll() is None:
                     process.kill()
-                process.communicate(timeout=2)
+                process.communicate(timeout=HANG_SECONDS)
         assert all((process.returncode == 0 and stdout in (b'SBP1\x00', b'SBP1\x03') and (not stderr) for (process, (stdout, stderr)) in results))
         assert any((stdout == b'SBP1\x00' for (_, (stdout, _)) in results))
         with sqlite3.connect(path) as db:
             epoch = read_state(db, ()).epoch
             assert db.execute('SELECT * FROM activity_segments').fetchall() == before
-        followup = subprocess.run(command, capture_output=True, timeout=2)
+        followup = subprocess.run(command, capture_output=True, timeout=HANG_SECONDS, env=clock.helper_env())
         assert (followup.returncode, followup.stdout, followup.stderr) == (0, b'SBP1\x00', b'')
         with sqlite3.connect(path) as db:
             assert read_state(db, ()).epoch == epoch
