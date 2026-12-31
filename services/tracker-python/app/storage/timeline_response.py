@@ -5,6 +5,7 @@ including surrogate pairs, and the default separators. No record is clipped.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from io import BytesIO
 import json
@@ -27,6 +28,30 @@ class EncodedTimeline:
     # Internal validated JSON; the existing full command remains an array.
     json: str
     count: int
+
+
+def encode_dashboard_week_rows(rows: Iterable[dict | str], snapshot: dict | None = None) -> EncodedTimeline:
+    """Encode each row as it is read instead of retaining all Python row objects.
+
+    Preserve the dashboard's compact wire format and leave the existing
+    full-response limit to the native reader; don't clip rows or add row limits.
+    Build the whole response before writing a line, so a query failure cannot
+    leave a partial reply on the pipe.
+    """
+    encode = json.JSONEncoder(separators=(",", ":")).encode
+    with BytesIO() as buffer:
+        buffer.write(b'{"rows":[' if snapshot is not None else b"[")
+        count = 0
+        for row in rows:
+            if count:
+                buffer.write(b",")
+            buffer.write(encode(row).encode("ascii"))
+            count += 1
+        buffer.write(b"]")
+        if snapshot is not None:
+            buffer.write(b",")
+            buffer.write(encode(snapshot)[1:].encode("ascii"))
+        return EncodedTimeline(buffer.getvalue().decode("ascii"), count)
 
 
 class TimelineJsonBuilder:

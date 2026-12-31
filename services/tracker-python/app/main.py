@@ -1881,8 +1881,8 @@ def get_dashboard_week_timeline(payload: dict):
     start, end = day_bounds(payload)
     snapshot = payload.get("snapshot")
     if isinstance(snapshot, dict):
-        return response(True, db.dashboard_week_timeline_snapshot(start, end, snapshot.get("reuse")))
-    return response(True, db.dashboard_week_timeline(start, end))
+        return response(True, db.dashboard_week_timeline_snapshot(start, end, snapshot.get("reuse"), encoded=True))
+    return response(True, db.dashboard_week_timeline(start, end, encoded=True))
 
 
 def get_project_trend_timeline(payload: dict):
@@ -3547,6 +3547,11 @@ SERVE_RESPONSE_UNAVAILABLE = "tracker_response_unavailable"
 def _encode_response(envelope: dict, *, command: str | None = None) -> str:
     data = envelope.get("data")
     if isinstance(data, EncodedTimeline):
+        if command == "get_dashboard_week_timeline":
+            # Keep the compact envelope (including its key order and id),
+            # allocating only once for the final response.
+            prefix, _, suffix = json.dumps({**envelope, "data": None}, separators=(",", ":")).partition('"data":null')
+            return "".join((prefix, '"data":', data.json, suffix))
         header = {key: value for key, value in envelope.items() if key != "data"}
         # Allocate the final envelope once; chained concatenation can keep a
         # second full-size temporary alive while appending the closing brace.
@@ -3574,7 +3579,7 @@ def handle_request(raw_request: str):
         # One-shot status reads have their own short native deadline.
         if _safe_request_command(request) != "get_status":
             _wait_for_pending_mac_start(_safe_request_command(request))
-        serialized = _encode_response(_dispatch(request))
+        serialized = _encode_response(_dispatch(request), command=_safe_request_command(request))
     except Exception as exc:
         if _private_screen_deletion_request(request):
             serialized = json.dumps(response(False, error="screen_activity_deletion_unavailable"))
