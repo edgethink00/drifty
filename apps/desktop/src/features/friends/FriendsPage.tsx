@@ -16,6 +16,7 @@ import { FriendsList } from "./FriendsList";
 import { Avatar, pendingRowLabel } from "./FriendsShared";
 import type { FriendsAddFlow } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
+import { FriendAddedFaces, readFriendNoticeLab } from "./friendNoticeLab";
 import {
   CheckIcon,
   CloseIcon,
@@ -64,8 +65,12 @@ type PageNotice = {
   readonly detail?: string;
   readonly tone: NoticeTone;
   readonly icon: NoticeIconName;
+  /** A new friend: the notice shows their face. */
+  readonly friend?: { readonly name: string; readonly avatarUrl: string | null };
+  /** Review only: opens with the page and stays. */
+  readonly held?: boolean;
 };
-type PageNoticeLook = Partial<Pick<PageNotice, "title" | "detail" | "tone" | "icon">>;
+type PageNoticeLook = Partial<Pick<PageNotice, "title" | "detail" | "tone" | "icon" | "friend">>;
 
 /** What the add dialog reports when it closes. */
 type AddFriendOutcome =
@@ -97,12 +102,14 @@ export function FriendsPage(props: FriendsPageProps) {
   );
   const [dialog, setDialog] = useState<"add" | "invite" | null>(null);
   const [removeTarget, setRemoveTarget] = useState<FriendStanding | null>(null);
-  const [notice, setNoticeState] = useState<PageNotice | null>(null);
+  const lab = readFriendNoticeLab();
+  const [notice, setNoticeState] = useState<PageNotice | null>(() => lab?.name ? { id: 0, text: t("friends.dialog.added", { name: lab.name }), tone: "ok", icon: "check", friend: { name: lab.name, avatarUrl: null }, held: true } : null);
   const noticeCount = useRef(0);
   const setNotice = (text: string, look: PageNoticeLook = {}) => {
     noticeCount.current += 1;
     setNoticeState({ id: noticeCount.current, text, tone: "ok", icon: "check", ...look });
   };
+  const setFriendAdded = (name: string, avatarUrl: string | null) => setNotice(t("friends.dialog.added", { name }), { friend: { name, avatarUrl } });
   const friendIds = standings.filter((entry) => !entry.isSelf).map((entry) => entry.id);
   const selfStanding = standings.find((entry) => entry.isSelf) ?? null;
   const ready = controller.status === "ready";
@@ -113,7 +120,7 @@ export function FriendsPage(props: FriendsPageProps) {
     const result = await controller.respondRequest(request.id, accept);
     if (result.kind !== "done") return false;
     if (result.status === "added") {
-      setNotice(t("friends.dialog.added", { name: result.displayName ?? request.displayName }));
+      setFriendAdded(result.displayName ?? request.displayName, request.avatarUrl);
     }
     return true;
   };
@@ -132,7 +139,7 @@ export function FriendsPage(props: FriendsPageProps) {
   const finishAdd = (outcome: AddFriendOutcome) => {
     setDialog(null);
     if (outcome.kind === "added") {
-      setNotice(t("friends.dialog.added", { name: outcome.name }));
+      setFriendAdded(outcome.name, null);
       return;
     }
     setNotice(t("friends.dialog.requestedTo", { target: outcome.target }), {
@@ -173,7 +180,7 @@ export function FriendsPage(props: FriendsPageProps) {
         ) : null}
       </header>
 
-      {notice ? <FriendsNoticeCard key={notice.id} notice={notice} onDismiss={() => setNoticeState(null)} /> : null}
+      {notice ? <FriendsNoticeCard key={notice.id} notice={notice} self={props.self} onDismiss={() => setNoticeState(null)} /> : null}
 
       {ready && controller.pendingLink ? (
         <PendingLinkCard
@@ -181,7 +188,7 @@ export function FriendsPage(props: FriendsPageProps) {
           onAccept={async () => {
             const result = await controller.acceptPendingLink();
             if (result.kind !== "done" || result.status !== "added") return false;
-            setNotice(t("friends.dialog.added", { name: result.displayName ?? "" }));
+            setFriendAdded(result.displayName ?? controller.pendingLink?.owner?.displayName ?? "", controller.pendingLink?.owner?.avatarUrl ?? null);
             return true;
           }}
           onDismiss={controller.dismissPendingLink}
@@ -197,7 +204,7 @@ export function FriendsPage(props: FriendsPageProps) {
           onAccept={async () => {
             const result = await controller.acceptSuggestion(suggestion.id);
             if (result.kind === "done" && result.status === "added") {
-              setNotice(t("friends.dialog.added", { name: result.displayName ?? suggestion.displayName }));
+              setFriendAdded(result.displayName ?? suggestion.displayName, suggestion.avatarUrl);
               return true;
             }
             return result.kind === "done";
@@ -318,16 +325,22 @@ function StatusBody({ status, onRetry, onSignIn }: { readonly status: FriendsCon
   return null;
 }
 
-function FriendsNoticeCard({ notice, onDismiss }: { readonly notice: PageNotice; readonly onDismiss: () => void }) {
+function FriendsNoticeCard({ notice, self, onDismiss }: { readonly notice: PageNotice; readonly self: { readonly displayName: string; readonly avatarUrl: string | null }; readonly onDismiss: () => void }) {
   const { t } = useLocalization();
-  const floating = useFloatingNotice(onDismiss);
+  const floating = useFloatingNotice(onDismiss, notice.held ? 3_600_000 : undefined);
+  const { effectiveLanguage } = useLocalization();
+  const lab = readFriendNoticeLab();
+  const look = notice.friend ? lab?.look ?? null : null;
+  const twoLines = look === "3" && notice.friend;
   return (
     <NoticeCard
+      className={[look ? "fr-added fr-added--" + look : "", lab?.line === false && notice.friend ? "fr-added--noline" : "", notice.held ? "fr-added--held" : ""].filter(Boolean).join(" ")}
+      leading={look && notice.friend ? <FriendAddedFaces look={look} friend={notice.friend} self={self} /> : undefined}
       tone={notice.tone}
       icon={notice.icon}
-      title={notice.title ?? notice.text}
+      title={twoLines && notice.friend ? notice.friend.name : notice.title ?? notice.text}
       ariaLabel={notice.text}
-      detail={notice.detail}
+      detail={twoLines ? (effectiveLanguage === "ko" ? "이제 친구예요" : "You're now friends") : notice.detail}
       floating={floating}
       timerLabel={t("settings.deleteHistory.noticeTimer")}
     />

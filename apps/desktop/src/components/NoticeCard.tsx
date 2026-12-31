@@ -25,6 +25,8 @@ function NoticeIcon({ name }: { readonly name: NoticeIconName }) {
 type NoticeCardProps = {
   readonly tone: NoticeTone;
   readonly icon: NoticeIconName;
+  /** Stands in for the icon when the notice is about a person: their face. */
+  readonly leading?: ReactNode;
   readonly title: string;
   /** Accessible name when it should say more than the title. */
   readonly ariaLabel?: string;
@@ -58,7 +60,7 @@ type NoticeCardProps = {
  * focus) or with Escape; one that cannot be dismissed folds to its head.
  */
 export function NoticeCard({
-  tone, icon, title, ariaLabel, detail, children, role = "status", className, persistentRank,
+  tone, icon, leading, title, ariaLabel, detail, children, role = "status", className, persistentRank,
   floating, timerLabel, phase, onAnimationEnd, fold,
 }: NoticeCardProps) {
   const bodyId = useId();
@@ -105,7 +107,7 @@ export function NoticeCard({
         } : undefined}
       >
         <div className="notice-card__head" onClick={fold?.onToggle}>
-          <span className="notice-card__icon"><NoticeIcon name={icon} /></span>
+          {leading ?? <span className="notice-card__icon"><NoticeIcon name={icon} /></span>}
           <strong className="notice-card__title">{title}</strong>
         </div>
         {fold ? (
