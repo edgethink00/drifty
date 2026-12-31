@@ -18,13 +18,25 @@ class Matrix {
   at(x, y) { const m = this.m; return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; }
 }
 
+const inside = (p, x, y) => { let yes = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [c, d] = p[j]; if (b > y !== d > y && x < (c - a) * (y - b) / (d - b) + a) yes = !yes; } return yes; };
+/** Silhouette as spans on every other row: comparable even when the outline points are different ones. */
+function spans(o, cx, cy) {
+  const rows = [];
+  for (let y = -130; y < 60; y += 2) { let lo = 1e9, hi = -1e9; for (const p of o.lines) for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [c, d] = p[j], Y = y + cy; if (b > Y !== d > Y) { const x = (c - a) * (Y - b) / (d - b) + a - cx; lo = Math.min(lo, x); hi = Math.max(hi, x); } } rows.push(hi > lo ? [lo, hi] : null); }
+  return rows;
+}
+/** Mean edge travel between two silhouettes, in points. */
+export const travel = (a, b) => { let s = 0, n = 0; a.forEach((q, i) => { if (q && b[i]) { s += Math.abs(q[0] - b[i][0]) + Math.abs(q[1] - b[i][1]); n += 2; } }); return s / n; };
+export { spans };
+
 export function world(seed = 7, focus = false) {
   let s = seed; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const rig = new Rig(shapes), cat = new Cat(rig, { focus }), pointer = new Pointer();
   cat.scale = 1; cat.x = 600; cat.y = 700; rig.step(1 / 60);
   let clock = 0;
-  const outline = () => { const m = new Matrix(); rig.apply(m, cat.x, cat.drawY, 1); const p = []; for (let i = 0; i < rig.n; i++) p.push(m.at(rig.out[i * 2], rig.out[i * 2 + 1])); return { p, face: rig.marks().map((k) => m.at(k.x, k.y)) }; };
-  const stage = { scale: 1, left: 0, right: 1200, floor: 700, hit(q) { const { p } = outline(); let yes = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [c, d] = p[j]; if (b > q.y !== d > q.y && q.x < (c - a) * (q.y - b) / (d - b) + a) yes = !yes; } return yes; } };
+  const outline = () => { const m = new Matrix(); rig.apply(m, cat.x, cat.drawY, 1); const p = []; for (let i = 0; i < rig.n; i++) p.push(m.at(rig.out[i * 2], rig.out[i * 2 + 1])); const lines = (rig.parts ?? [rig.out]).map((line) => { const q = []; for (let i = 0; i < line.length; i += 2) q.push(m.at(line[i], line[i + 1])); return q; });
+    return { p, lines, turning: rig.turn < 1, face: rig.marks().map((k) => m.at(k.x, k.y)) }; };
+  const stage = { scale: 1, left: 0, right: 1200, floor: 700, hit(q) { return outline().lines.some((p) => inside(p, q.x, q.y)); } };
   return { rig, cat, pointer, stage, outline, time: () => clock,
     move: (x, y) => pointer.move(x, y, clock),
     down() { pointer.down = true; cat.down(pointer, 1, stage.hit(pointer)); },
@@ -62,20 +74,19 @@ export const SCRIPTS = {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   for (const focus of [false, true]) for (const [name, script] of Object.entries(SCRIPTS)) {
-    const w = world(7, focus); let last = null, move = null, side = w.rig.facing; const jumps = [], modes = []; let head = 0, slide = 0, eyes = [9, 0];
+    const w = world(7, focus); let last = null, move = null; const turns = [];
+    const jumps = [], modes = []; let head = 0, slide = 0, eyes = [9, 0];
     for (let i = 0; i < 9 * 60; i++) {
       script(w, i / 60); w.tick();
       const o = w.outline(), size = (a, b) => Math.max(...a.map(([x, y], k) => Math.hypot(x - b[k][0], y - b[k][1])));
       if (last) {
-        // Change of per-frame motion: smooth travel scores low however fast it is, a teleport scores high.
-        if (w.rig.facing !== side) {
-          // The mirror swaps which point is which, so compare the drawn shapes instead of the points.
-          side = w.rig.facing; move = null;
-          const gap = (a, b) => Math.max(...a.map(([x, y]) => Math.min(...b.map(([u, v]) => Math.hypot(x - u, y - v)))));
-          const body = Math.max(gap(o.p, last.p), gap(last.p, o.p)), face = gap(o.face, last.face);
-          if (body > 6 || face > 4) jumps.push(`${(i / 60).toFixed(2)}s mirror body ${body.toFixed(0)} face ${face.toFixed(0)}`);
-          last = o; continue;
+        // While turning, the outline is rebuilt every frame, so silhouettes are compared instead of points.
+        if (o.turning || last.turning) {
+          const a = spans(o, w.cat.x, w.cat.drawY), b = spans(last, w.cat.x, w.cat.drawY), body = travel(a, b), gap = (a, b) => Math.max(...a.map(([x, y]) => Math.min(...b.map(([u, v]) => Math.hypot(x - u, y - v))))), face = gap(o.face, last.face);
+          turns.push(body); if (body > 9 || face > 7) jumps.push(`${(i / 60).toFixed(2)}s turning body ${body.toFixed(1)} face ${face.toFixed(1)}`);
+          move = null; last = o; continue;
         }
+        // Change of per-frame motion: smooth travel scores low however fast it is, a teleport scores high.
         const step = { p: o.p.map(([x, y], k) => [x - last.p[k][0], y - last.p[k][1]]), face: o.face.map(([x, y], k) => [x - last.face[k][0], y - last.face[k][1]]) };
         if (move) { const body = size(step.p, move.p), face = size(step.face, move.face); if (body > 9 || face > 7) jumps.push(`${(i / 60).toFixed(2)}s ${w.cat.mode} body ${body.toFixed(0)} face ${face.toFixed(0)}`); }
         move = step;
@@ -83,6 +94,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (w.rig.turn === 1) { const e = headError(w.rig); head = Math.max(head, e.outline); slide = Math.max(slide, e.face); eyes = [Math.min(eyes[0], e.eyes), Math.max(eyes[1], e.eyes)]; }
       last = o; if (modes.at(-1) !== w.cat.mode) modes.push(w.cat.mode);
     }
-    console.log(`${focus ? "focus " : ""}${name}: ${modes.join(">")} | head bent ${head.toFixed(1)}, face slid ${slide.toFixed(1)}, eye gap ${eyes.map((v) => v.toFixed(2)).join("-")}${jumps.length ? `\n   ${jumps.slice(0, 9).join("\n   ")}${jumps.length > 9 ? `\n   +${jumps.length - 9}` : ""}` : ""}`);
+    console.log(`${focus ? "focus " : ""}${name}: ${modes.join(">")} | head bent ${head.toFixed(1)}, face slid ${slide.toFixed(1)}, eye gap ${eyes.map((v) => v.toFixed(2)).join("-")}${turns.length ? `, turn step ${Math.max(...turns).toFixed(1)}` : ""}${jumps.length ? `\n   ${jumps.slice(0, 9).join("\n   ")}${jumps.length > 9 ? `\n   +${jumps.length - 9}` : ""}` : ""}`);
   }
 }
