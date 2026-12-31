@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gc
+import json
 import os
 import sqlite3
 import sys
@@ -2059,6 +2060,9 @@ class TrackerDatabaseTests(unittest.TestCase):
         by_id = {row["id"]: row for row in cached["rows"]}
         hint = {"token": cached["token"], "start": suffix, "end": end}
         reused = self.database.dashboard_week_timeline_snapshot(start, end, hint)
+        encoded_reuse = self.database.dashboard_week_timeline_snapshot(start, end, hint, encoded=True)
+        self.assertEqual(encoded_reuse.json, json.dumps(reused, separators=(",", ":")))
+        self.assertEqual(encoded_reuse.count, len(reused["rows"]))
         self.assertEqual(len(by_id), 2)
         self.assertEqual([item for item in reused["rows"] if isinstance(item, str)], list(by_id))
         self.assertEqual(
@@ -2203,6 +2207,32 @@ class TrackerDatabaseTests(unittest.TestCase):
         self.assertNotIn("youtubeKeywords", compact)
         self.assertNotIn("model", compact["classification"])
         self.assertNotIn("reason", compact["classification"])
+        start, end = "2026-04-06T00:00:00", "2026-04-06T23:59:59"
+        encoded = self.database.dashboard_week_timeline(start, end, encoded=True)
+        self.assertEqual(encoded.json, json.dumps(rows, separators=(",", ":")))
+        self.assertEqual(encoded.count, 1)
+        snapshot = self.database.dashboard_week_timeline_snapshot(start, end)
+        self.assertEqual(
+            self.database.dashboard_week_timeline_snapshot(start, end, encoded=True).json,
+            json.dumps(snapshot, separators=(",", ":")),
+        )
+        empty = self.database.dashboard_week_timeline("2026-04-07T00:00:00", encoded=True)
+        self.assertEqual((empty.json, empty.count), ("[]", 0))
+
+    def test_dashboard_week_preserves_title_based_site_filter(self) -> None:
+        for index, (source, title) in enumerate([
+            ("extension", "Unrelated"),
+            ("applescript-front-window", "Unrelated"),
+            ("applescript-front-window", "Fixture page — Browser"),
+        ]):
+            self._insert_activity_segment(
+                index, site_source=source, window_title=title, site_title="Fixture page",
+                site_domain="example.test", site_url="https://example.test/fixture",
+            )
+        rows = json.loads(self.database.dashboard_week_timeline(encoded=True).json)
+        self.assertEqual([row.get("siteTitle") for row in rows], ["Fixture page", None, "Fixture page"])
+        self.assertEqual([row.get("siteUrl") for row in rows], ["https://example.test/fixture", None, "https://example.test/fixture"])
+        self.assertTrue(all("windowTitle" not in row for row in rows))
 
     def test_project_trend_timeline_returns_slim_rows(self) -> None:
         self.database.record_snapshot(

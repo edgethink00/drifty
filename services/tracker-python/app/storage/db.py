@@ -25,7 +25,7 @@ from app.storage.activity_segment_serialization import serialize_youtube_metadat
 from app.storage.project_assignment_correction import correct_project_assignment, project_assignment_from_row
 from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
-    EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge,
+    EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge, encode_dashboard_week_rows,
 )
 from app.storage import activity_block_labels, activity_timeline_cards, bounded_history_store, bounded_sync_inbox, capture_cleanup, external_history
 from app.storage.ai_review_schema import ensure_ai_review_schema
@@ -6468,14 +6468,16 @@ class TrackerDatabase:
             } if cursor_row else None,
         }
 
-    def dashboard_week_timeline(self, start: str | None = None, end: str | None = None) -> list[dict[str, Any]]:
+    def dashboard_week_timeline(
+        self, start: str | None = None, end: str | None = None, *, encoded: bool = False,
+    ) -> list[dict[str, Any]] | EncodedTimeline:
         query, params = self._dashboard_week_timeline_query(start, end)
-        with self.connect() as conn:
-            return fetch_row_dicts(conn, query, params, serialize=serialize_dashboard_week_activity_row)
+        with self.connect() as conn, closing(self._dashboard_week_rows(conn, query, params)) as rows:
+            return encode_dashboard_week_rows(rows) if encoded else list(rows)
 
     def dashboard_week_timeline_snapshot(
-        self, start: str | None, end: str | None, reuse: object = None,
-    ) -> dict[str, Any]:
+        self, start: str | None, end: str | None, reuse: object = None, *, encoded: bool = False,
+    ) -> dict[str, Any] | EncodedTimeline:
         with self.connect() as conn:
             if not conn.in_transaction:
                 conn.execute("BEGIN")
@@ -6492,24 +6494,27 @@ class TrackerDatabase:
             normalized_end = self._normalize_range_bound(end) if end else None
             reuse_start = self._matching_history_suffix(reuse, normalized_start, normalized_end, read_version)
             query, params = self._dashboard_week_timeline_query(normalized_start, normalized_end, reuse_start)
-            rows: list[Any]
-            if reuse_start is None:
-                rows = fetch_row_dicts(conn, query, params, serialize=serialize_dashboard_week_activity_row)
-            else:
-                # Emit cached identities in the original order. Reusing a
-                # suffix must also handle segments that start before its
-                # boundary but overlap it, including sampled point records.
-                with closing(conn.cursor()) as cursor:
-                    cursor.row_factory = None
-                    cursor.execute(query, params)
-                    columns = [column[0] for column in cursor.description][1:]
-                    rows = [
-                        str(row[1]) if row[0]
-                        else serialize_dashboard_week_activity_row(dict(zip(columns, row[1:])))
-                        for row in cursor
-                    ]
-            return {"rows": rows, "revision": revision,
-                    "token": self._history_read_token(normalized_start, normalized_end, read_version)}
+            token = self._history_read_token(normalized_start, normalized_end, read_version)
+            with closing(self._dashboard_week_rows(conn, query, params, reuse_start is not None)) as rows:
+                if encoded:
+                    return encode_dashboard_week_rows(rows, {"revision": revision, "token": token})
+                return {"rows": list(rows), "revision": revision, "token": token}
+
+    @staticmethod
+    def _dashboard_week_rows(
+        conn: sqlite3.Connection, query: str, params: tuple[Any, ...], reuse: bool = False,
+    ) -> Iterator[dict[str, Any] | str]:
+        # A reused suffix emits cached identities in the original order,
+        # including sampled records overlapping the suffix boundary.
+        with closing(conn.cursor()) as cursor:
+            cursor.row_factory = None
+            cursor.execute(query, params)
+            columns = [column[0] for column in cursor.description][int(reuse):]
+            for row in cursor:
+                if reuse and row[0]:
+                    yield str(row[1])
+                else:
+                    yield serialize_dashboard_week_activity_row(dict(zip(columns, row[1:] if reuse else row)))
 
     @staticmethod
     def _history_read_token(start: str | None, end: str | None, version: tuple[str, int, int]) -> str:
@@ -6540,6 +6545,8 @@ class TrackerDatabase:
         if reuse_start is not None:
             marker = f"({self._sampled_effective_end_sql('activity_segments')}) >= julianday(?) AS reused, "
             params.append(reuse_start)
+        # Only the AppleScript title match needs the raw title. Keep it out of
+        # the SQLite sort records for other sources; it is not part of the DTO.
         query = f"""
             SELECT {marker}
                 activity_segments.id,
@@ -6549,7 +6556,8 @@ class TrackerDatabase:
                 activity_segments.duration_seconds,
                 activity_segments.app_name,
                 activity_segments.bundle_id,
-                activity_segments.window_title,
+                CASE WHEN activity_segments.site_source = 'applescript-front-window'
+                     THEN activity_segments.window_title END AS window_title,
                 activity_segments.browser_name,
                 activity_segments.site_domain,
                 activity_segments.site_title,
