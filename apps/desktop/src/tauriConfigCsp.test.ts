@@ -98,4 +98,15 @@ describe("Tauri connect content security policy", () => {
       expect(sources, `${key} must allow ${rootRelativeFetches.join(", ")}`).toContain("'self'");
     }
   });
+
+  // The policy predates Sentry by a day and was never updated, so every release
+  // build refused to send interface errors and none arrived for months.
+  it("allows interface error reports to reach this app's Sentry project and nothing wider", () => {
+    for (const key of ["csp", "devCsp"] as const) {
+      const sources = directiveSources(tauriConfig.app?.security?.[key] as string, "connect-src");
+      expect(sources.filter((source) => source.includes("sentry"))).toEqual([
+        "https://o4511705708036096.ingest.us.sentry.io/api/4511705753845765/envelope/",
+      ]);
+    }
+  });
 });
