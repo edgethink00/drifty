@@ -9,6 +9,7 @@ describe("saved OpenRouter models that are no longer served", () => {
     ["the next saved model takes over", "xiaomi/mimo-v2.5-pro", ["xiaomi/mimo-v2.5", "qwen/qwen3.6-27b", flash], "qwen/qwen3.6-27b", [flash]],
     ["a retired fallback is dropped", flash, ["xiaomi/mimo-v2.5", "qwen/qwen3.6-27b"], flash, ["qwen/qwen3.6-27b"]],
     ["retired fallbacks do not use up the model limit", flash, ["xiaomi/mimo-v2.5", "xiaomi/mimo-v2.5-pro", "a/one", "a/two"], flash, ["a/one", "a/two"]],
+    ["models that left the recommendations but are still served stay", "qwen/qwen3.6-35b-a3b", ["z-ai/glm-4.7-flash", "mistralai/mistral-small-2603"], "qwen/qwen3.6-35b-a3b", ["z-ai/glm-4.7-flash", "mistralai/mistral-small-2603"]],
     ["other MiMo models stay", "xiaomi/mimo-v2.6-flash", ["openrouter/auto", " a/one "], "xiaomi/mimo-v2.6-flash", ["a/one"]],
   ])("%s", (_name, openRouterModel, openRouterFallbackModels, expectedModel, expectedFallbacks) => {
     expect(restoreOpenRouterModels({ openRouterModel, openRouterFallbackModels }))

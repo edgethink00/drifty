@@ -107,13 +107,13 @@ describe("AiSetupPanel", () => {
     expect(screen.getByRole("group", { name: /OpenRouter BYOK settings/i })).toBeTruthy();
     expect(screen.queryByRole("group", { name: /Custom endpoint settings/i })).toBeNull();
 
-    chooseOption(modelBeingUsed, /^AI model$/i, /^Qwen 3\.6 27B$/i);
-    expect(modelSelect.textContent).toContain("Qwen 3.6 27B");
+    chooseOption(modelBeingUsed, /^AI model$/i, /^Qwen 3\.8 27B$/i);
+    expect(modelSelect.textContent).toContain("Qwen 3.8 27B");
 
     fireEvent.click(customRow);
     expect(customRow.getAttribute("aria-expanded")).toBe("true");
     expect(providerSelect.textContent).toContain("OpenRouter");
-    expect(modelSelect.textContent).toContain("Qwen 3.6 27B");
+    expect(modelSelect.textContent).toContain("Qwen 3.8 27B");
     expect(screen.getByRole("group", { name: /Custom endpoint settings/i })).toBeTruthy();
     expect(screen.queryByRole("group", { name: /OpenRouter BYOK settings/i })).toBeNull();
 
