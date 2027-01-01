@@ -94,5 +94,5 @@ export function RailLab({ lab, extras, ...props }: SidebarNavigationProps & { re
     const rest = [...ai, ...social];
     return <nav className="rl" data-lab={lab}><div className="rl-group">{[...calendar, ...review].map((item) => item.render(true))}<Flyout group={{ id: "more", name: ko ? "더보기" : "More", icon: ICON.more, items: rest }} /></div></nav>;
   }
-  return <nav className="rl" data-lab={lab}>{full.map((group) => <div key={group.id} className="rl-group" data-group={group.id}>{group.items.map((item) => item.render(true))}</div>)}{lab === "icons" ? <CollapsedRailTooltip active /> : null}</nav>;
+  return <nav className="rl" data-lab={lab}>{full.map((group) => <div key={group.id} className="rl-group" data-group={group.id}>{lab === "heads" && group.name ? <div className="rl-head">{group.name}</div> : null}{group.items.map((item) => item.render(true))}</div>)}{["icons", "heads", "pair"].includes(lab) ? <CollapsedRailTooltip active /> : null}</nav>;
 }
