@@ -151,9 +151,10 @@ export function captureAiClassificationRunOncePerDay(
 export function captureScheduledProjectPass(
   trigger: PostHogEventPropertiesByName["project_classification_run"]["trigger"],
   outcome: ScheduledProjectPassOutcome,
+  provider: AiProviderAnalytics,
 ): void {
   if (outcome.status === "skipped") return;
-  const properties = toScheduledProjectPassAnalytics(trigger, outcome);
+  const properties = { ...toScheduledProjectPassAnalytics(trigger, outcome), ...provider };
   capturePostHogDailyEvent(
     "project_classification_run",
     toDailyDedupKey(properties),
@@ -188,6 +189,7 @@ export function toScheduledProjectPassAnalytics(
         assignment_count_bucket: "none",
         correction_count_bucket: "none",
         error_kind: outcome.category,
+        ...(outcome.failureKind ? { failure_kind: outcome.failureKind } : {}),
       };
     default:
       return assertNever(outcome);

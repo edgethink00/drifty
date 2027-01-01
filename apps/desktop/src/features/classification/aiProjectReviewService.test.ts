@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_ANALYSIS_AI_SETUP } from "../settings/analysisModelSetup";
 import { resolveIntelligenceRoute } from "../settings/intelligenceRouting";
-import { createProjectPassInference } from "./projectPassInference";
+import { createProjectPassInference, projectPassBatchLimits } from "./projectPassInference";
 import { buildProjectPassAnalysisWindows, type ActivityCategory, type ActivityClassificationRecord, type ActivitySegment, type Project, type ProjectWindowAssignmentRecord, type ProductivityLabel, type StoredClassificationSource, type TrackerApi } from "@drifty/domain";
 import {
   chunkProjectPassWindows,
@@ -62,6 +62,12 @@ describe("parseProjectPassOutput", () => {
   it("returns null on garbage", () => {
     expect(parseProjectPassOutput("not json at all")).toBeNull();
     expect(parseProjectPassOutput('{"assignments": oops}')).toBeNull();
+  });
+
+  it("reads an answer with a trailing comma or a missing last brace", () => {
+    const row = { id: "w0", projectId: "p1", confidence: 0.9 };
+    expect(parseProjectPassOutput('{"assignments":[{"id":"w0","projectId":"p1","confidence":0.9},],"corrections":[],}')).toEqual({ assignments: [row], corrections: [] });
+    expect(parseProjectPassOutput('{"assignments":[{"id":"w0","projectId":"p1","confidence":0.9}],"corrections":[]')).toEqual({ assignments: [row], corrections: [] });
   });
 
   it("rejects an unfinished response even when an inner assignment is complete", () => {
@@ -281,6 +287,51 @@ describe("runProjectPass orchestration", () => {
     expect(saved.every(row => row.decisionUnit === "segment" && row.segmentOverlaps.length === 1)).toBe(true);
     expect(await runProjectPass(options)).toMatchObject({ ran: false, skippedReason: "already analyzed" });
     expect(inference).toHaveBeenCalledTimes(4);
+  });
+
+  it("drops decisions about read-only neighbours without rejecting the batch", async () => {
+    const raw = Array.from({ length: 16 }, (_, i) => classified(String(i),
+      new Date(Date.parse("2026-04-06T09:00:00Z") + i * 60000).toISOString(),
+      new Date(Date.parse("2026-04-06T09:00:00Z") + (i + 1) * 60000).toISOString(), "Code", "workspace", "focus"));
+    const { tracker, spies } = mockTracker({ getTimeline: vi.fn(async () => raw) });
+    const inference = vi.fn<ProjectPassInference>(async (_prompt, input) => {
+      const context = [...input!.beforeContextWindows, ...input!.afterContextWindows];
+      expect(context).toHaveLength(1);
+      return { output: {
+        assignments: [...input!.coreWindows.map(unit => ({ id: unit.id, projectId: null, confidence: 0.9 })), { id: context[0]!.id, projectId: "p1", confidence: 0.99 }],
+        corrections: [{ id: context[0]!.id, category: "learning", productivity: "drift", confidence: 0.99 }],
+      }, usage: {} };
+    });
+    expect(await runProjectPass({ range: { start: "2026-04-06T00:00:00Z", end: "2026-04-07T00:00:00Z" }, ...projectPassBatchLimits("managed_local"),
+      tracker, inference, trigger: "manual", contextPolicy: CONTEXT_POLICY, now: () => "2026-04-07T00:00:00Z" }))
+      .toMatchObject({ assignments: 16, corrections: 0, failedChunks: 0 });
+    const saved = spies.saveProjectWindowAssignments.mock.calls[0]![0] as ProjectWindowAssignmentRecord[];
+    expect(saved.every(row => row.projectId === null)).toBe(true);
+    expect(inference).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps every finished small batch when one fails and retries only that one", async () => {
+    const raw = Array.from({ length: 24 }, (_, i) => classified(String(i),
+      new Date(Date.parse("2026-04-06T09:00:00Z") + i * 60000).toISOString(),
+      new Date(Date.parse("2026-04-06T09:00:00Z") + (i + 1) * 60000).toISOString(), "Code", "workspace", "focus"));
+    const stored = new Map<string, ProjectWindowAssignmentRecord>();
+    const { tracker } = mockTracker({ getTimeline: vi.fn(async () => raw), getProjectWindowAssignments: vi.fn(async () => [...stored.values()]),
+      saveProjectWindowAssignments: vi.fn(async rows => { for (const row of rows) stored.set(row.segmentOverlaps[0]!.segmentId, row); return { saved: rows.length, skippedManual: 0 }; }) });
+    let broken = true;
+    const inference = vi.fn<ProjectPassInference>(async (_prompt, input) => {
+      expect(input!.coreWindows.length).toBeLessThanOrEqual(8);
+      expect(input!.beforeContextWindows.length).toBeLessThanOrEqual(1);
+      expect(input!.afterContextWindows.length).toBeLessThanOrEqual(1);
+      if (broken && input!.coreWindows[0]!.id === "w8") return { output: null, failureKind: "content", usage: {} };
+      return { output: { assignments: input!.coreWindows.map(unit => ({ id: unit.id, projectId: "p1", confidence: 0.9 })), corrections: [] }, usage: {} };
+    });
+    const options = { range: { start: "2026-04-06T00:00:00Z", end: "2026-04-07T00:00:00Z" }, ...projectPassBatchLimits("managed_local"),
+      tracker, inference, trigger: "schedule" as const, contextPolicy: CONTEXT_POLICY, now: () => "2026-04-07T00:00:00Z" };
+    expect(await runProjectPass(options)).toMatchObject({ chunks: 3, assignments: 16, failedChunks: 1, failureKind: "content" });
+    broken = false;
+    expect(await runProjectPass(options)).toMatchObject({ assignments: 8, failedChunks: 0 });
+    expect(inference).toHaveBeenCalledTimes(4);
+    expect(stored.size).toBe(24);
   });
 
   it.each([false, true])("bounds incomplete-output retries without saving a partial batch (one half succeeds: %s)", async oneHalfSucceeds => {

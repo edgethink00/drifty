@@ -25,6 +25,7 @@ export function toAiRoute(provider: string | null | undefined): AiRoute | undefi
     case "codex_cli":
     case "claude_cli":
       return provider;
+    case "openrouter":
     case "openrouter_byok":
       return "openrouter";
     default:
