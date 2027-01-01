@@ -53,6 +53,26 @@ describe("Sentry desktop privacy boundary", () => {
     expect(redacted).toContain("drifty://auth/callback");
   });
 
+  it.each([
+    [String.raw`open C:\Users\Morgan\AppData\db`, String.raw`open C:\Users\[user]\AppData\db`],
+    [String.raw`open \\?\c:\users\Morgan Lee\AppData\db`, String.raw`open \\?\c:\users\[user]\AppData\db`],
+    [String.raw`'\\Device\\Disk3\\Users\\Morgan O'Lee\\db'`, String.raw`'\\Device\\Disk3\\Users\\[user]\\db'`],
+    [String.raw`'C:\Users\Morgan Lee' is missing`, String.raw`'C:\Users\[user]`],
+    ["at run (C:/Users/Morgan/app/main.js:10:5)", "at run (C:/Users/[user]/app/main.js:10:5)"],
+    ["file:///C:/Users/Morgan%20Lee/app/main.js", "file://[path]/C:/Users/[user]/app/main.js"],
+    ["open /Users/Morgan Lee/Library/db", "open /Users/[user]/Library/db"],
+    [String.raw`C:\Users\Morgan (os error 5)`, String.raw`C:\Users\[user]`],
+    [String.raw`copy C:\Users\Morgan to D:\backup`, String.raw`copy C:\Users\[user]:\backup`],
+  ])("hides the account folder in %s", (text, expected) => {
+    expect(redactSentryText(text)).toBe(expected);
+  });
+
+  it("leaves paths that name no account as they are", () => {
+    for (const path of [String.raw`C:\Program Files\drifty\drifty.exe`, String.raw`D:\superusers\bin`, String.raw`C:\Users`]) {
+      expect(redactSentryText(path)).toBe(path);
+    }
+  });
+
   it("filters raw activity and credential-shaped structured fields", () => {
     const value = sanitizeSentryValue({
       action: "classification",

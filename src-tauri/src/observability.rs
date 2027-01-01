@@ -1,13 +1,20 @@
-use std::sync::Mutex;
+use regex::Regex;
+use std::sync::{LazyLock, Mutex};
 
 const DEFAULT_SENTRY_ENVIRONMENT: &str = "development";
 const SENTRY_RELEASE_PREFIX: &str = "drifty-mac@";
 const SHORT_COMMIT_LENGTH: usize = 12;
 const REDACTED_USER: &str = "[user]";
+const REDACTED_EMAIL: &str = "[Email]";
 /// Crates whose error logs explain a failed native window or WebView.
 const RUNTIME_LOG_TARGETS: [&str; 3] = ["tauri_runtime_wry", "wry", "tao"];
 const RUNTIME_LOG_MESSAGE_MAX_CHARS: usize = 400;
 const WEBVIEW_VERSION_TAG: &str = "webview.version";
+
+/// The same shape the interface and the tracker redact.
+static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}").expect("email pattern compiles")
+});
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct NativeSentryConfig {
@@ -95,7 +102,7 @@ fn is_runtime_log_target(target: &str) -> bool {
 }
 
 fn runtime_log_message(message: &str) -> String {
-    let redacted = redact_user_home(message.trim());
+    let redacted = redact_text(message.trim());
     match redacted.char_indices().nth(RUNTIME_LOG_MESSAGE_MAX_CHARS) {
         Some((end, _)) => format!("{}…", &redacted[..end]),
         None => redacted,
@@ -144,20 +151,43 @@ fn native_client_options(config: &NativeSentryConfig) -> sentry::ClientOptions {
     }
 }
 
-/// Remove device and account identity that the SDK attaches on its own:
-/// the hostname (`server_name`, e.g. "Jane-MacBook-Air.local") and the
-/// profile directory inside module and frame paths (e.g. a Windows build run
-/// from `C:\Users\<name>\Downloads\drifty.exe`).
+/// Remove device and account identity from everything the event carries: the
+/// hostname the SDK attaches on its own (`server_name`, e.g.
+/// "Jane-MacBook-Air.local"), and emails and profile directories inside any
+/// free text, including tags, extras and breadcrumb data. The fingerprint is
+/// left alone because it decides how Sentry groups reports.
 fn scrub_native_event(mut event: sentry::protocol::Event<'static>) -> sentry::protocol::Event<'static> {
-    use sentry::protocol::DebugImage;
+    use sentry::protocol::{Context, DebugImage};
 
     event.server_name = None;
-    event.message = event.message.take().map(|message| redact_user_home(&message));
+    event.user = None;
+    event.request = None;
+    scrub_text(&mut event.message);
+    scrub_text(&mut event.culprit);
+    scrub_text(&mut event.transaction);
+    if let Some(logentry) = event.logentry.as_mut() {
+        logentry.message = redact_text(&logentry.message);
+        logentry.params.iter_mut().for_each(scrub_value);
+    }
+    for tag in event.tags.values_mut() {
+        *tag = redact_text(tag);
+    }
+    event.extra.values_mut().for_each(scrub_value);
+    for context in event.contexts.values_mut() {
+        if let Context::Other(fields) = context {
+            fields.values_mut().for_each(scrub_value);
+        }
+    }
     for breadcrumb in event.breadcrumbs.values.iter_mut() {
-        breadcrumb.message = breadcrumb.message.take().map(|message| redact_user_home(&message));
+        scrub_text(&mut breadcrumb.message);
+        breadcrumb.data.values_mut().for_each(scrub_value);
     }
     for exception in event.exception.values.iter_mut() {
-        exception.value = exception.value.take().map(|value| redact_user_home(&value));
+        scrub_text(&mut exception.value);
+        if let Some(mechanism) = exception.mechanism.as_mut() {
+            scrub_text(&mut mechanism.description);
+            mechanism.data.values_mut().for_each(scrub_value);
+        }
         scrub_stacktrace(exception.stacktrace.as_mut());
         scrub_stacktrace(exception.raw_stacktrace.as_mut());
     }
@@ -168,13 +198,34 @@ fn scrub_native_event(mut event: sentry::protocol::Event<'static>) -> sentry::pr
     scrub_stacktrace(event.stacktrace.as_mut());
     for image in event.debug_meta.to_mut().images.iter_mut() {
         match image {
-            DebugImage::Apple(image) => image.name = redact_user_home(&image.name),
-            DebugImage::Symbolic(image) => image.name = redact_user_home(&image.name),
-            DebugImage::Wasm(image) => image.code_file = redact_user_home(&image.code_file),
+            DebugImage::Apple(image) => image.name = redact_text(&image.name),
+            DebugImage::Symbolic(image) => {
+                image.name = redact_text(&image.name);
+                scrub_text(&mut image.debug_file);
+            }
+            DebugImage::Wasm(image) => {
+                image.code_file = redact_text(&image.code_file);
+                scrub_text(&mut image.debug_file);
+            }
             _ => {}
         }
     }
     event
+}
+
+fn scrub_text(text: &mut Option<String>) {
+    if let Some(value) = text.as_mut() {
+        *value = redact_text(value);
+    }
+}
+
+fn scrub_value(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::String(text) => *text = redact_text(text),
+        serde_json::Value::Array(items) => items.iter_mut().for_each(scrub_value),
+        serde_json::Value::Object(fields) => fields.values_mut().for_each(scrub_value),
+        _ => {}
+    }
 }
 
 fn scrub_stacktrace(stacktrace: Option<&mut sentry::protocol::Stacktrace>) {
@@ -183,16 +234,22 @@ fn scrub_stacktrace(stacktrace: Option<&mut sentry::protocol::Stacktrace>) {
     };
     for frame in stacktrace.frames.iter_mut() {
         for path in [&mut frame.package, &mut frame.filename, &mut frame.abs_path] {
-            if let Some(value) = path.as_mut() {
-                *value = redact_user_home(value);
-            }
+            scrub_text(path);
         }
     }
 }
 
+/// Hide emails and profile directories in free text. Shorten text only after
+/// this: half an email no longer reads as one.
+pub(crate) fn redact_text(text: &str) -> String {
+    EMAIL
+        .replace_all(&redact_user_home(text), REDACTED_EMAIL)
+        .into_owned()
+}
+
 /// Replace the account segment after a `Users` directory in either separator
 /// style: `/Users/<name>/…` and `C:\Users\<name>\…` become `…/Users/[user]/…`.
-pub(crate) fn redact_user_home(path: &str) -> String {
+fn redact_user_home(path: &str) -> String {
     const USERS: &str = "users";
     let is_separator = |byte: u8| byte == b'/' || byte == b'\\';
     // ASCII lowercasing keeps byte offsets identical to `path`.
@@ -347,8 +404,8 @@ mod tests {
     };
     use log::Log;
     use sentry::protocol::{
-        Breadcrumb, DebugImage, DebugMeta, Event, Exception, Frame, Stacktrace,
-        SymbolicDebugImage,
+        Breadcrumb, Context, DebugImage, DebugMeta, Event, Exception, Frame, LogEntry,
+        Mechanism, Stacktrace, SymbolicDebugImage, User,
     };
     use std::borrow::Cow;
     use std::sync::{Arc, Mutex};
@@ -400,6 +457,131 @@ mod tests {
             event.message.as_deref(),
             Some("could not open /Users/[user]/Library/Application Support/so.drifty.mac")
         );
+    }
+
+    #[test]
+    fn native_client_sends_no_email_or_profile_name_in_any_text_it_attaches() {
+        let envelopes = Arc::new(Mutex::new(Vec::new()));
+        let sink = envelopes.clone();
+        let mut options = native_client_options(&NativeSentryConfig {
+            dsn: "https://public@example.invalid/1".to_string(),
+            environment: "test".to_string(),
+            release: "drifty-mac@1.2.3+abcdef".to_string(),
+        });
+        options.dsn = "https://public@example.invalid/1".parse().ok();
+        options.transport = Some(Arc::new(move |_: &sentry::ClientOptions| {
+            Arc::new(CapturingTransport(sink.clone())) as Arc<dyn sentry::Transport>
+        }));
+        let client = Arc::new(sentry::Client::with_options(sentry::apply_defaults(options)));
+        let hub = sentry::Hub::new(Some(client.clone()), Arc::new(Default::default()));
+        let private = r"jane.doe+x@example.com at C:\Users\Morgan Lee\AppData\db";
+        let nested = serde_json::json!({ "list": [private, 7], "map": { "note": private } });
+        let fields = || [("detail".to_string(), nested.clone())].into_iter().collect();
+
+        hub.capture_event(Event {
+            message: Some(private.to_string()),
+            logentry: Some(LogEntry {
+                message: private.to_string(),
+                params: vec![nested.clone()],
+            }),
+            culprit: Some(private.to_string()),
+            transaction: Some(private.to_string()),
+            user: Some(User {
+                email: Some("jane.doe+x@example.com".to_string()),
+                ..Default::default()
+            }),
+            fingerprint: vec!["fixed-group".into()].into(),
+            tags: [
+                ("note".to_string(), private.to_string()),
+                ("capture_health".to_string(), "gap".to_string()),
+            ]
+            .into_iter()
+            .collect(),
+            extra: fields(),
+            contexts: [("custom".to_string(), Context::Other(fields()))]
+                .into_iter()
+                .collect(),
+            breadcrumbs: vec![Breadcrumb {
+                message: Some(private.to_string()),
+                data: fields(),
+                ..Default::default()
+            }]
+            .into(),
+            exception: vec![Exception {
+                ty: "Error".to_string(),
+                value: Some(private.to_string()),
+                mechanism: Some(Mechanism {
+                    ty: "test".to_string(),
+                    description: Some(private.to_string()),
+                    data: fields(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }]
+            .into(),
+            debug_meta: Cow::Owned(DebugMeta {
+                images: vec![SymbolicDebugImage {
+                    name: "drifty.exe".to_string(),
+                    arch: None,
+                    image_addr: 0.into(),
+                    image_size: 0,
+                    image_vmaddr: 0.into(),
+                    id: Default::default(),
+                    code_id: None,
+                    debug_file: Some(r"C:\Users\Morgan Lee\build\drifty.pdb".to_string()),
+                }
+                .into()],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        client.flush(Some(Duration::from_secs(2)));
+
+        let envelopes = envelopes.lock().unwrap();
+        assert_eq!(envelopes.len(), 1, "redaction never drops or repeats a report");
+        let event = envelopes[0].event().expect("captured event");
+        let sent = serde_json::to_value(event).unwrap();
+        let leaks = leaking_fields(&sent, "");
+        assert!(leaks.is_empty(), "identity left in {leaks:?}");
+
+        // What a report is for, and how Sentry groups it, stays as it was.
+        assert_eq!(sent["fingerprint"], serde_json::json!(["fixed-group"]));
+        assert_eq!(sent["tags"]["capture_health"], "gap");
+        assert_eq!(sent["release"], "drifty-mac@1.2.3+abcdef");
+        assert_eq!(sent["extra"]["detail"]["list"][1], 7);
+        assert_eq!(
+            sent["message"],
+            r"[Email] at C:\Users\[user]\AppData\db"
+        );
+    }
+
+    fn leaking_fields(value: &serde_json::Value, path: &str) -> Vec<String> {
+        match value {
+            serde_json::Value::String(text) => ["jane", "example.com", "Morgan", "Lee"]
+                .iter()
+                .any(|private| text.contains(private))
+                .then(|| path.to_string())
+                .into_iter()
+                .collect(),
+            serde_json::Value::Array(items) => items
+                .iter()
+                .flat_map(|item| leaking_fields(item, &format!("{path}[]")))
+                .collect(),
+            serde_json::Value::Object(map) => map
+                .iter()
+                .flat_map(|(key, item)| leaking_fields(item, &format!("{path}.{key}")))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_shortened_log_message_cannot_keep_half_an_email() {
+        // Cutting first would leave "jane.doe@exam…", which no longer reads as
+        // an email to the scrubber that runs when the event is sent.
+        let filler = "x".repeat(super::RUNTIME_LOG_MESSAGE_MAX_CHARS - 14);
+        let message = super::runtime_log_message(&format!("{filler} jane.doe@example.com failed"));
+        assert!(!message.contains("jane"), "{message}");
     }
 
     #[test]

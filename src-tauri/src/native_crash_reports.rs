@@ -11,7 +11,7 @@
 // Only macOS writes these reports; other platforms keep the parser for tests.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
-use crate::observability::{redact_user_home, release_for_app_version};
+use crate::observability::{redact_text, release_for_app_version};
 use sentry::protocol::{
     Addr, Context, DebugImage, DebugMeta, Event, Exception, Frame, Level, Mechanism, OsContext,
     Stacktrace, SymbolicDebugImage,
@@ -256,7 +256,7 @@ fn exception_value(body: &Value) -> Option<String> {
     if parts.is_empty() {
         return None;
     }
-    let joined = redact_user_home(&parts.join("\n"));
+    let joined = redact_text(&parts.join("\n"));
     Some(joined.chars().take(MAX_VALUE_CHARS).collect())
 }
 

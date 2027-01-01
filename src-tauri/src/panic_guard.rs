@@ -117,7 +117,7 @@ fn describe_objc_exception(
     // Display yields the NSException reason, or a placeholder without one.
     let reason = exception.to_string();
     let reason = (reason != "unknown exception").then(|| {
-        crate::observability::redact_user_home(&reason)
+        crate::observability::redact_text(&reason)
             .chars()
             .take(500)
             .collect()

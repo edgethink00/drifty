@@ -592,5 +592,21 @@ class TempNameGroupingTests(unittest.TestCase):
         self.assertEqual(sentry_setup.redact_text("C:\\\\data\\\\tmpfile_backup.db"), "C:\\\\data\\\\tmpfile_backup.db")
 
 
+class AccountFolderTests(unittest.TestCase):
+    def test_account_folder_names_are_hidden_whole(self) -> None:
+        for text, expected in (
+            (r"open C:\Users\Morgan Lee\AppData\db", r"open C:\Users\[user]\AppData\db"),
+            (r"open \Device\Disk3\users\Morgan O'Lee\db", r"open \Device\Disk3\users\[user]\db"),
+            (r"'C:\\Users\\Morgan Lee'", r"'C:\\Users\\[user]"),
+            ("open /Users/Morgan Lee/Library/db", "open /Users/[user]/Library/db"),
+            (r"C:\Users\Morgan (os error 5)", r"C:\Users\[user]"),
+            (r"copy C:\Users\Morgan to D:\backup", r"copy C:\Users\[user]:\backup"),
+            (r"C:\Program Files\drifty\drifty.exe", r"C:\Program Files\drifty\drifty.exe"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(sentry_setup.redact_text(text), expected)
+                self.assertEqual(sentry_setup.redact_text(expected), expected)
+
+
 if __name__ == "__main__":
     unittest.main()

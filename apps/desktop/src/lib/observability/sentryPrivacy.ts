@@ -10,7 +10,11 @@ const MAX_RECURSION_DEPTH = 6;
 
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi;
-const USER_PATH_PATTERN = /\/Users\/[^/\s)]+/g;
+// An account folder name can contain spaces, apostrophes and parentheses, so it
+// runs to the next separator or to a character no Windows name may contain.
+// Lowercase /users/ with forward slashes is left alone: web addresses use it.
+const USER_PATH_PATTERN = /(\/Users\/)[^\\/\r\n"<>|:*?]+/g;
+const WINDOWS_USER_PATH_PATTERN = /((?:\b[A-Z]:[\\/]+|\\+)Users[\\/]+)[^\\/\r\n"<>|:*?]+/gi;
 const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi;
 const SENSITIVE_QUERY_KEY_PATTERN = /(access_token|refresh_token|token|apikey|api_key|key|secret|code|state|session|password)/i;
 const SENSITIVE_FIELD_PATTERN =
@@ -21,7 +25,8 @@ export function redactSentryText(value: string): string {
     .replace(URL_PATTERN, (url) => sanitizeUrl(url))
     .replace(EMAIL_PATTERN, REDACTED_EMAIL)
     .replace(UUID_PATTERN, REDACTED_ID)
-    .replace(USER_PATH_PATTERN, "/Users/[user]");
+    .replace(USER_PATH_PATTERN, "$1[user]")
+    .replace(WINDOWS_USER_PATH_PATTERN, "$1[user]");
 }
 
 export function sanitizeSentryValue(value: unknown, key = "", depth = 0): unknown {
