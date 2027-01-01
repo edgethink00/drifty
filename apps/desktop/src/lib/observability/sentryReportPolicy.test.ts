@@ -127,12 +127,9 @@ describe("interface error reports", () => {
     expect(exceptionText()[1]).toEqual(["TypeError: undefined is not an object (evaluating 'row.segments')"]);
   });
 
-  it.each([["MacIntel", "macOS"], ["Win32", "Windows"]])("names the operating system on %s and sends no other context", async (platform, name) => {
-    vi.stubGlobal("__TAURI_INTERNALS__", {});
-    vi.spyOn(window.navigator, "platform", "get").mockReturnValue(platform);
+  it.each([["macos", "macOS"], ["windows", "Windows"]])("names the operating system on %s and sends no other context", async (platform, name) => {
+    vi.stubEnv("VITE_DRIFTY_HOST_PLATFORM", platform);
     await report("failed");
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
 
     expect(sent[0].contexts).toEqual({ os: { name } });
   });
