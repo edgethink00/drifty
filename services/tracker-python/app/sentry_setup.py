@@ -49,10 +49,12 @@ MECHANISM_FIELDS = ("type", "handled")
 
 EMAIL_PATTERN = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.IGNORECASE)
 UUID_PATTERN = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b", re.IGNORECASE)
-USER_PATH_PATTERN = re.compile(r"/Users/[^/\s)]+")
+# An account folder name can contain spaces, apostrophes and parentheses, so it
+# runs to the next separator or to a character no Windows name may contain.
+USER_PATH_PATTERN = re.compile(r"/Users/[^\\/\r\n\"<>|:*?]+")
 # Windows profile paths name the account: C:\Users\<name>\..., including the
-# \\?\ long-path prefix and forward-slash spellings.
-WINDOWS_USER_PATH_PATTERN = re.compile(r"\b([A-Z]:[\\/]+Users[\\/]+)[^\\/\s\"'<>|:*?)]+", re.IGNORECASE)
+# \\?\ long-path prefix, \Device\... spellings and forward slashes.
+WINDOWS_USER_PATH_PATTERN = re.compile(r"((?:\b[A-Z]:[\\/]+|\\+)Users[\\/]+)[^\\/\r\n\"<>|:*?]+", re.IGNORECASE)
 # tempfile names (tmpab12_cd3) differ on every run; left in an error message they
 # split one failure into a new Sentry issue per occurrence (DRIFTY-MAC-NATIVE-A..Z).
 TEMP_NAME_PATTERN = re.compile(r"(?<=[\\/])tmp[a-z0-9_]{8}(?![a-z0-9_])", re.IGNORECASE)
