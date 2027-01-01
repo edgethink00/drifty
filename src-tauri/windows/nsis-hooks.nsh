@@ -1,6 +1,10 @@
 ; Capture this at include time. Inside a hook macro, ${__FILEDIR__} points at
 ; Tauri's generated NSIS directory rather than this source directory.
 !define DRIFTY_NSIS_HOOK_DIR "${__FILEDIR__}"
+; Tauri includes this file before it registers the uninstaller signing command,
+; and NSIS runs these commands in order. Removing the release version first keeps
+; an unchanged uninstaller byte-identical, so its signed copy can be reused.
+!uninstfinalize 'node "${DRIFTY_NSIS_HOOK_DIR}\..\..\scripts\normalize-nsis-uninstaller.mjs" "%1"' = 0
 !define DRIFTY_VC_REDIST_X64_KEY "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
 !define DRIFTY_VC_REDIST_MAJOR 14
 !define DRIFTY_VC_REDIST_MINOR 51
