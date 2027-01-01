@@ -10,6 +10,10 @@ from app.storage.db import TrackerDatabase, TrackerRequestFileUnavailable
 from tests.support_cleanup import temp_dir_closing_databases
 
 
+REAL_PLATFORM = sys.platform
+REAL_AWAKE_SECONDS = tracker._awake_seconds
+
+
 @unittest.skipIf(sys.platform == "win32", "Mac onefile lifecycle uses POSIX process identities and file modes")
 class FrozenDaemonLifecycleTests(unittest.TestCase):
     def setUp(self):
@@ -20,6 +24,10 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
             p = patch.object(sys, name, value, create=True)
             p.start()
             self.addCleanup(p.stop)
+        # The real clock exists only on macOS, and these tests run everywhere.
+        p = patch.object(tracker, "_awake_seconds", return_value=50.0)
+        p.start()
+        self.addCleanup(p.stop)
 
     def commands(self):
         return f"{sys.executable} daemon --db {tracker.DB_PATH}"
@@ -413,6 +421,12 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
             self.assertFalse(envelope["ok"])
             report.assert_called_once()
             self.assertAlmostEqual(elapsed, tracker.MACOS_PENDING_START_WAIT_SECONDS - 3, delta=0.2)
+
+    @unittest.skipUnless(REAL_PLATFORM == "darwin", "reads the macOS clock")
+    def test_awake_clock_is_readable_and_advances(self):
+        first = REAL_AWAKE_SECONDS()
+        self.assertGreater(first, 0)
+        self.assertGreaterEqual(REAL_AWAKE_SECONDS(), first)
 
     def test_launch_record_without_awake_time_keeps_the_wall_clock_window(self):
         for age in (1.0, 500.0):
