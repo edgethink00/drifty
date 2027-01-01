@@ -19,7 +19,7 @@ export const ANTHROPIC_MODEL_SUGGESTIONS = ["claude-haiku-5-5", "claude-sonnet-5
 const RETIRED_OPENAI_MODEL = /^gpt-5(-mini|-nano)?(-2025-08-07)?$/i;
 
 /**
- * Moves a saved retired model to the default, which costs less than each of them.
+ * Moves a saved retired model to the evaluated default.
  * Apply it when settings load, not while typing: "gpt-5" is also how "gpt-5.4" starts.
  */
 export function replaceRetiredOpenAiModel(model: string): string {
