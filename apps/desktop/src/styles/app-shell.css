@@ -772,9 +772,10 @@
   background: color-mix(in srgb, var(--text) 14%, transparent);
 }
 
+/* Kept inside the chip's edge so the ring never crosses the name below it. */
 .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item:focus-visible::before {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -1px;
 }
 
 .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item > svg {

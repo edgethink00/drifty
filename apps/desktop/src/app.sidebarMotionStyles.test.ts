@@ -491,6 +491,7 @@ describe("sidebar motion styles", () => {
       expect(cssBlock(styles, `${rail} .nav-item:hover::before`)).toContain("color-mix(in srgb, var(--text) 6%, transparent)");
       expect(cssBlock(styles, `${rail} .nav-item.active::before`)).toContain("color-mix(in srgb, var(--text) 14%, transparent)");
       expect(cssBlock(styles, `${rail} .nav-item:focus-visible::before`)).toContain("outline: 2px solid var(--focus-ring);");
+      expect(cssBlock(styles, `${rail} .nav-item:focus-visible::before`)).toContain("outline-offset: -1px;");
     });
 
     it("changes row heights at once and times the names around the slide", () => {
