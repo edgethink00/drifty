@@ -423,12 +423,11 @@ describe("sidebar motion styles", () => {
     const rail = ".app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings)";
     const mac = ".app-shell--sidebar-only";
 
-    it("names each icon underneath, one even gap apart, a little above the middle", () => {
+    it("names each icon underneath, a little above the middle", () => {
       const styles = readStyles();
       const scrollBlock = cssBlock(styles, `${rail} .sidebar-scroll`);
 
       expect(cssBlock(styles, `${rail} .nav-label`)).toContain("display: none;");
-      expect(styles).not.toContain("--sidebar-collapsed-group-gap");
       expect(scrollBlock).toContain("gap: var(--sidebar-collapsed-chip-gap);");
       expect(scrollBlock).toContain("container-type: size;");
       expect(cssBlock(styles, `${rail} .sidebar-scroll::before`)).toContain("flex: var(--sidebar-rail-space-above) 1 0px;");
@@ -436,6 +435,18 @@ describe("sidebar motion styles", () => {
       expect(styles).toContain("--sidebar-rail-space-above: 45;");
       expect(styles).toContain("--sidebar-rail-space-below: 55;");
       expect(cssBlock(styles, `${rail} .brand`)).toContain("border-bottom-color: transparent;");
+    });
+
+    it("leaves a little room where a group starts and counts it in the row height", () => {
+      const styles = readStyles();
+
+      expect(styles).toContain("--sidebar-rail-group-gap: 10px;");
+      // The people group follows the menu directly when Teams is listed, or
+      // after its hidden heading when it is not.
+      expect(styles).toContain(`${rail} .sidebar-nav--primary .sidebar-guide-section + .sidebar-guide-section,`);
+      expect(styles).toContain(`${rail} .sidebar-nav--primary + .sidebar-nav,`);
+      expect(cssBlock(styles, `${rail} .sidebar-nav--primary + .nav-label + .sidebar-nav`)).toContain("margin-top: var(--sidebar-rail-group-gap);");
+      expect(cssBlock(styles, `${rail} .nav-item`)).toContain("(var(--rail-item-count, 9) + 1) * var(--sidebar-collapsed-chip-gap) - 2 * var(--sidebar-rail-group-gap)");
     });
 
     it("hides the mark under the window controls in every theme", () => {
@@ -453,9 +464,9 @@ describe("sidebar motion styles", () => {
       const labelBlock = cssBlock(styles, `${rail} .nav-item > span:not(.nav-item__hover-label):not(.status-badge)`);
 
       expect(styles).toContain("--sidebar-rail-item-height: 50px;");
-      expect(styles).toContain("--sidebar-rail-item-min-height: 42px;");
-      expect(styles).toContain("--sidebar-rail-icon-top: 7px;");
-      expect(styles).toContain("--sidebar-rail-label-gap: 10px;");
+      expect(styles).toContain("--sidebar-rail-item-min-height: 40px;");
+      expect(styles).toContain("--sidebar-rail-icon-top: 8px;");
+      expect(styles).toContain("--sidebar-rail-label-gap: 7.5px;");
       expect(styles).toContain("--type-rail-label-size: 0.65625rem;");
       expect(itemBlock).toContain("flex-direction: column;");
       expect(itemBlock).toContain("var(--sidebar-rail-item-min-height),");
@@ -472,10 +483,13 @@ describe("sidebar motion styles", () => {
       const styles = readStyles();
       const chipBlock = cssBlock(styles, `${rail} .nav-item::before`);
 
+      const railBlock = cssBlock(styles, rail);
+      expect(railBlock).toContain("--sidebar-collapsed-chip-size: 28px;");
+      expect(railBlock).toContain("--sidebar-collapsed-chip-radius: 8px;");
       expect(chipBlock).toContain("width: var(--sidebar-collapsed-chip-size);");
       expect(chipBlock).toContain("border-radius: var(--sidebar-collapsed-chip-radius);");
       expect(cssBlock(styles, `${rail} .nav-item:hover::before`)).toContain("color-mix(in srgb, var(--text) 6%, transparent)");
-      expect(cssBlock(styles, `${rail} .nav-item.active::before`)).toContain("color-mix(in srgb, var(--text) 10%, transparent)");
+      expect(cssBlock(styles, `${rail} .nav-item.active::before`)).toContain("color-mix(in srgb, var(--text) 14%, transparent)");
       expect(cssBlock(styles, `${rail} .nav-item:focus-visible::before`)).toContain("outline: 2px solid var(--focus-ring);");
     });
 
