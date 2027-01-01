@@ -70,6 +70,10 @@ _APPMODEL_ERROR_NO_APPLICATION = 15703
 _WTS_SESSION_INFO_EX = 25
 _WTS_SESSIONSTATE_LOCK = 0
 _NO_FOREGROUND_WINDOW = "GetForegroundWindow returned no window."
+_HUNG_WINDOW_UNRESOLVED = "The app behind a not-responding window could not be found."
+_WINDOW_WITHOUT_PROCESS = "The foreground window has no owning process."
+# Why the latest foreground read found no window; the sampling thread is its only user.
+_missing_window_error = _NO_FOREGROUND_WINDOW
 _GHOST_WINDOW_CLASS = "Ghost"
 _UOI_IO = 6
 _SYSTEM_PROCESS_ID_INFORMATION = 88
@@ -204,11 +208,14 @@ def process_session_id(pid: int | None = None) -> int | None:
 
 
 def read_foreground_window() -> ForegroundWindow | None:  # pragma: no cover - Win32 boundary
+    global _missing_window_error
     user32 = _user32()
     hwnd = user32.GetForegroundWindow()
+    _missing_window_error = _NO_FOREGROUND_WINDOW
     if not hwnd:
         return None
     if _window_class_name(user32, hwnd) == _GHOST_WINDOW_CLASS:
+        _missing_window_error = _HUNG_WINDOW_UNRESOLVED
         return _read_not_responding_window(user32, hwnd)
     buffer = ctypes.create_unicode_buffer(_TITLE_MAX)
     length = user32.GetWindowTextW(hwnd, buffer, _TITLE_MAX)
@@ -216,6 +223,7 @@ def read_foreground_window() -> ForegroundWindow | None:  # pragma: no cover - W
     pid = ctypes.c_ulong()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     if pid.value == 0:
+        _missing_window_error = _WINDOW_WITHOUT_PROCESS
         return None
     return ForegroundWindow(hwnd=int(hwnd), title=title, pid=pid.value)
 
@@ -708,6 +716,8 @@ def current_snapshot() -> Snapshot:  # pragma: no cover - composed Win32 boundar
     # Asked only when there was no window at all, so it never hides another failure.
     if snapshot.frontmost_capture_error == _NO_FOREGROUND_WINDOW and _input_is_on_another_desktop():
         return build_snapshot(None, None, observed, WINDOWS_INPUT_DESKTOP_ELSEWHERE)
+    if snapshot.frontmost_capture_error == _NO_FOREGROUND_WINDOW:
+        snapshot.frontmost_capture_error = _missing_window_error
     return snapshot
 
 

@@ -47,7 +47,7 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "browser-publ
     from app.tracker.browser_public_description import main as description_reader_main
     raise SystemExit(description_reader_main(sys.argv[2:]))
 
-from app.capture_health import CaptureHealthPublisher, public_health
+from app.capture_health import CaptureHealthPublisher, gap_cause, public_health
 from app.capture_watchdog import CaptureWatchdog
 from app.tracker.capture_contract import WINDOWS_INPUT_DESKTOP_ELSEWHERE, WINDOWS_SESSION_LOCKED
 from app.fs_safety import ensure_directory
@@ -2925,10 +2925,16 @@ def _capture_health(db) -> CaptureHealthPublisher | None:
     return value if isinstance(value, CaptureHealthPublisher) else None
 
 
-def _capture_outcome(db, state: str) -> None:
+def _capture_outcome(db, state: str, cause: str | None = None) -> None:
     health = _capture_health(db)
     if health is not None:
-        health.outcome(state)
+        health.outcome(state, cause)
+
+
+def _capture_step(db, step: str) -> None:
+    health = _capture_health(db)
+    if health is not None:
+        health.step = step
 
 
 def _daemon_tick(
@@ -2949,6 +2955,7 @@ def _daemon_tick(
     timeline = db.capture_timeline if isinstance(db.capture_timeline, CaptureTimeline) else None
     if timeline is not None:
         db.restore_capture_cleanup()
+    _capture_step(db, "power")
     power_state = current_power_state()
     power_suppressed = (handle_power_state_sample(db, power_state, timeline=timeline)
                         if timeline is not None else handle_power_state_sample(db, power_state))
@@ -2956,6 +2963,7 @@ def _daemon_tick(
         _capture_outcome(db, "suppressed")
         return None
 
+    _capture_step(db, "input")
     idle_seconds = seconds_since_last_input()
     input_tick = time.monotonic() if timeline is not None else None
     reference_time = datetime.now(timezone.utc)
@@ -2989,8 +2997,10 @@ def _daemon_tick(
     # Pair it with monotonic time before a potentially blocking foreground read.
     snapshot_tick = time.monotonic() if timeline is not None else None
     watchdog = getattr(db, "capture_watchdog", None)
+    _capture_step(db, "foreground")
     with watchdog.snapshot() if isinstance(watchdog, CaptureWatchdog) else nullcontext():
         snapshot = current_snapshot(include_system_transient=False)
+    _capture_step(db, "save")
     # Foreground inspection can block. Discard its result if the owning app
     # exited or cooperative Stop arrived while the OS resolved the snapshot.
     if capture_allowed is not None and not capture_allowed():
@@ -3003,7 +3013,7 @@ def _daemon_tick(
         return None
     if _failed_foreground_capture(snapshot):
         # A failed foreground read is a gap, not an app the user opened.
-        _capture_outcome(db, "gap")
+        _capture_outcome(db, "gap", gap_cause(snapshot.frontmost_capture_error))
         return None
     decision = capture_decision(snapshot, load_capture_policy(db), datetime.now().astimezone())
     if decision == "skip":
@@ -3077,6 +3087,7 @@ def _daemon_tick(
         timeline.remember(mutation, snapshot_tick,
                           input_tick - idle_seconds if idle_seconds is not None else None,
                           passive=engagement.is_passive, continuous=last_capture_tick is not None)
+    _capture_step(db, "after_save")
     backfill_browser_history_context(db, snapshot.observed_at)
     db.set_meta("last_event_at", snapshot.observed_at)
     # Preserve the existing public tracker-mode vocabulary. Passive support is
@@ -3255,7 +3266,8 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
             db.capture_health = health
             health.publish()
         if owner is not None:
-            watchdog = CaptureWatchdog(DB_PATH, capture_allowed).start()
+            watchdog = CaptureWatchdog(
+                DB_PATH, capture_allowed, on_poll=health.note_stall if health is not None else None).start()
             db.capture_watchdog = watchdog
         last_capture_tick: float | None = None
         maintenance = DaemonMaintenance(DB_PATH, backfill_days=DEV_SIGNALS_BACKFILL_DAYS,
@@ -3298,6 +3310,7 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
                 break
             if health is not None:
                 health.begin_tick()
+                health.step = "prepare"
             try:
                 last_capture_tick = _daemon_tick(db, last_capture_tick, capture_allowed=capture_allowed)
             except Exception as exc:
@@ -3307,6 +3320,7 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
                 # KeyboardInterrupt/SystemExit still propagate and stop the loop.
                 if health is not None:
                     health.failed(exc)
+                    health.step = "report"
                 capture_tracker_exception(exc, {"phase": "daemon_tick"}, sqlite_repeat_frame=_DAEMON_TICK_CODE)
                 print("tracker daemon tick failed:", file=sys.stderr)
                 traceback.print_exc(file=sys.stderr)
@@ -3317,8 +3331,11 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
                     db.capture_timeline.pending_capture_boundary = True
             if health is not None:
                 health.publish()
+                health.step = "wait"
             if not capture_allowed() or wait_for_next_tick():
                 break
+            if health is not None:
+                health.step = "maintenance"
         if tracking_pause_gate.pause_requested(DB_PATH):
             # A saved pause ends capture here even when Stop is late or fails.
             # Remove the little that may have landed after the pause began.

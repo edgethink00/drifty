@@ -26,6 +26,7 @@ from app.storage.project_assignment_correction import correct_project_assignment
 from app.storage.timeline_response import (
     MAX_TIMELINE_SOURCE_BATCH_BYTES, MAX_TIMELINE_SOURCE_ROW_BYTES,
     EncodedTimeline, TimelineJsonBuilder, TimelineTooLarge, encode_dashboard_week_rows,
+    note_memory_error,
 )
 from app.storage import activity_block_labels, activity_timeline_cards, bounded_history_store, bounded_sync_inbox, capture_cleanup, external_history
 from app.storage.ai_review_schema import ensure_ai_review_schema
@@ -6237,6 +6238,9 @@ class TrackerDatabase:
                         if detail_ids:
                             self._append_encoded_timeline_batch(conn, query, detail_ids, day, builder)
             return builder.finish()
+        except MemoryError as error:
+            note_memory_error(error, builder.count, builder.encoded_bytes)
+            raise
         finally:
             builder.close()
 

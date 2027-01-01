@@ -288,7 +288,7 @@ class CaptureHealthTests(unittest.TestCase):
         self.fixture.context = "PRIVATE DOCUMENT TITLE"
         self.sample(0, idle=0)
         self.assertNotIn("PRIVATE", self.health.path.read_text())
-        self.assertEqual(set(self.receipt()), {"version", "pid", "runId", "sequence", "commits", "lastCommitAt", "state", "reason", "updatedAt"})
+        self.assertEqual(set(self.receipt()), {"version", "pid", "runId", "sequence", "commits", "lastCommitAt", "state", "reason", "gapCause", "updatedAt"})
         if sys.platform != "win32":
             self.assertEqual(self.health.path.stat().st_mode & 0o777, 0o600)
 
