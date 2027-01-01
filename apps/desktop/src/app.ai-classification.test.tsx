@@ -9,7 +9,7 @@ import type { AiClassificationSummary, AiClassificationUsageSummary } from "./fe
 import { BUILT_IN_HEURISTICS_UNAVAILABLE_SINCE_STORAGE_KEY } from "./features/settings/settingsStorage";
 import { beginClassificationRun, endClassificationRun } from "./features/classification/classificationActivity";
 import { localAiInvalidResponseError } from "./features/classification/localAiClassificationFailure";
-import { TrackerInvokeError } from "./lib/api/trackerErrors";
+import { confirmTrackerDatabaseRead, TrackerInvokeError } from "./lib/api/trackerErrors";
 
 // Browser fixtures have no native store. A keyless endpoint has a confirmed
 // absent key, rather than a failed OS read; failed reads are covered separately.
@@ -1336,6 +1336,7 @@ describe("App AI classification controls", () => {
   it.each([
     ["the tracker database becomes ready", "tracker_database_unavailable"],
     ["a storage read error clears", "tracker returned an error: disk I/O error"],
+    ["timed-out reads are answered again", "tracker serve request timed out after 30s"],
   ])("loads the full day after %s while the app stays focused", async (_description, failure) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-06-16T10:00:00+09:00"));
@@ -1352,8 +1353,9 @@ describe("App AI classification controls", () => {
     trackerClient.getStatus.mockResolvedValue({
       running: true, accessibilityGranted: true, trackerMode: "tracking",
     });
-    trackerClient.getLiveTail.mockResolvedValue({
-      running: true, trackerMode: "tracking", lastEventAt: null, segments: [],
+    trackerClient.getLiveTail.mockImplementation(async () => {
+      if (databaseReady) confirmTrackerDatabaseRead(performance.now());
+      return { running: true, trackerMode: "tracking", lastEventAt: null, segments: [] };
     });
 
     render(<App />);
@@ -1366,8 +1368,10 @@ describe("App AI classification controls", () => {
     trackerClient.getTimeline.mockClear();
     databaseReady = true;
 
+    // After a timeout, one tick sees the tracker answer and the next reads the day.
+    const ticks = failure.includes("timed out") ? 2 : 1;
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(APP_REFRESH_INTERVAL_MS);
+      await vi.advanceTimersByTimeAsync(ticks * APP_REFRESH_INTERVAL_MS);
     });
     expect(trackerClient.start).not.toHaveBeenCalled();
     expect(trackerClient.getTimeline).toHaveBeenCalledWith(dayRange);
@@ -1420,6 +1424,150 @@ describe("App AI classification controls", () => {
       });
       expect(readWeek.mock.calls.filter(([query]) => query.start === weekRange.start)).toHaveLength(unmountBeforeRetry ? 1 : 2);
       if (!unmountBeforeRetry) expect(screen.getAllByText("Archive Test Editor").length).toBeGreaterThan(0);
+    } finally {
+      trackerClient.getDashboardWeekTimeline.mockResolvedValue([]);
+    }
+  });
+
+  it.each([
+    ["the day read also failed", "tracker returned an error: disk I/O error", false],
+    ["the day was already loaded", "tracker returned an error: disk I/O error", true],
+    ["the reads timed out", "tracker serve request timed out after 30s", false],
+  ] as const)("restores an open Week after a minute of failed reads when %s", async (_description, failure, dayLoaded) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-06-16T10:00:00"));
+    mockAutoAiClassificationEmpty();
+    setRendererFocus(true);
+    const weekRange = { start: "2026-06-15T04:00:00", end: "2026-06-17T03:59:59" };
+    const archivedSegment = { ...createSegmentForDay("2026-06-15"), appName: "Archive Test Editor", bundleId: "test.archive.editor" };
+    const storageAnswers = { value: dayLoaded };
+    // The real client confirms a guarded activity read the same way.
+    const guardedRead = async <T,>(command: string, value: T): Promise<T> => {
+      const startedAt = performance.now();
+      await Promise.resolve();
+      if (!storageAnswers.value) throw new TrackerInvokeError(command, failure);
+      confirmTrackerDatabaseRead(startedAt);
+      return value;
+    };
+    trackerClient.getTimeline.mockImplementation(() => guardedRead("tracker_get_timeline", []));
+    trackerClient.getLiveTail.mockImplementation(() => guardedRead("tracker_get_live_tail", {
+      running: true, trackerMode: "tracking", lastEventAt: null, segments: [],
+    }));
+    trackerClient.getStatus.mockResolvedValue({ running: true, accessibilityGranted: true, trackerMode: "tracking" });
+    let weekAnswers = false;
+    const readWeek = vi.fn(async (query: ClassificationQuery) => {
+      if (query.start !== weekRange.start || query.end !== weekRange.end) {
+        throw new Error("Other fixture ranges have no compact archive");
+      }
+      if (!weekAnswers) throw new TrackerInvokeError("tracker_get_dashboard_week_timeline", failure);
+      return [archivedSegment];
+    });
+    trackerClient.getDashboardWeekTimeline.mockImplementation(readWeek);
+
+    try {
+      render(<App />);
+      const week = await screen.findByRole("button", { name: "Week" });
+      await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+      storageAnswers.value = false;
+      fireEvent.click(week);
+      await waitFor(() => expect(readWeek).toHaveBeenCalledWith(weekRange));
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(64_000); });
+      expect(screen.queryByText("Archive Test Editor")).toBeNull();
+      // A failure that lasts is shown as one, not as endless loading.
+      expect(screen.getAllByText("Update failed").length).toBeGreaterThan(0);
+
+      storageAnswers.value = true;
+      weekAnswers = true;
+      await act(async () => { await vi.advanceTimersByTimeAsync(2 * APP_REFRESH_INTERVAL_MS); });
+      expect(screen.getAllByText("Archive Test Editor").length).toBeGreaterThan(0);
+      expect(screen.queryByText("Update failed")).toBeNull();
+    } finally {
+      trackerClient.getDashboardWeekTimeline.mockResolvedValue([]);
+    }
+  });
+
+  it("restores project time, not only project names, once failed reads are answered", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-06-16T10:00:00"));
+    mockAutoAiClassificationEmpty();
+    setRendererFocus(true);
+    let storageAnswers = true;
+    const guardedRead = async <T,>(value: T): Promise<T> => {
+      if (!storageAnswers) throw new TrackerInvokeError("tracker_get_projects", "tracker returned an error: disk I/O error");
+      return value;
+    };
+    const segment = { ...createSegmentForDay("2026-06-15"), durationSeconds: 7_200 };
+    const projectReads = {
+      getProjects: vi.fn(() => guardedRead([{
+        id: "project-atlas", name: "Atlas", description: "", color: "#3b82f6", status: "active", origin: "user", evidence: [], memory: null,
+        createdAt: "2026-06-01", updatedAt: "2026-06-01",
+      }])),
+      getProjectTrendTimeline: vi.fn(() => guardedRead([segment])),
+      getProjectAssignments: vi.fn(() => guardedRead([{
+        segmentId: segment.id, projectId: "project-atlas", source: "user", confidence: 1, reason: null, updatedAt: "2026-06-15",
+      }])),
+      getProjectWindowAssignments: vi.fn(() => guardedRead([])),
+    };
+    Object.assign(trackerClient, projectReads);
+    trackerClient.getStatus.mockResolvedValue({ running: true, accessibilityGranted: true, trackerMode: "tracking" });
+    trackerClient.getLiveTail.mockImplementation(async () => {
+      const startedAt = performance.now();
+      await guardedRead(null);
+      confirmTrackerDatabaseRead(startedAt);
+      return { running: true, trackerMode: "tracking", lastEventAt: null, segments: [] };
+    });
+
+    try {
+      render(<App />);
+      const projects = await screen.findByRole("button", { name: "Projects" });
+      await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+      storageAnswers = false;
+      projectReads.getProjectTrendTimeline.mockClear();
+      fireEvent.click(projects);
+      // The page is a lazy chunk; it asks for its window once it renders.
+      await waitFor(() => expect(projectReads.getProjectTrendTimeline).toHaveBeenCalled(), { timeout: 10_000 });
+      await act(async () => { await vi.advanceTimersByTimeAsync(64_000); });
+      expect(projectReads.getProjectTrendTimeline).toHaveBeenCalledTimes(1);
+
+      storageAnswers = true;
+      await act(async () => { await vi.advanceTimersByTimeAsync(2 * APP_REFRESH_INTERVAL_MS); });
+      expect(projectReads.getProjectTrendTimeline).toHaveBeenCalledTimes(2);
+      expect(screen.getAllByText("Atlas").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("2h").length).toBeGreaterThan(0);
+    } finally {
+      for (const key of Object.keys(projectReads)) Reflect.deleteProperty(trackerClient, key);
+    }
+  });
+
+  it("reads a failing Week a bounded number of times while the tracker answers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-06-16T10:00:00"));
+    mockAutoAiClassificationEmpty();
+    setRendererFocus(true);
+    const weekRange = { start: "2026-06-15T04:00:00", end: "2026-06-17T03:59:59" };
+    const failure = "tracker returned an error: disk I/O error";
+    trackerClient.getStatus.mockResolvedValue({ running: true, accessibilityGranted: true, trackerMode: "tracking" });
+    trackerClient.getLiveTail.mockImplementation(async () => {
+      confirmTrackerDatabaseRead(performance.now());
+      return { running: true, trackerMode: "tracking", lastEventAt: null, segments: [] };
+    });
+    const readWeek = vi.fn(async (_query: ClassificationQuery) => {
+      throw new TrackerInvokeError("tracker_get_dashboard_week_timeline", failure);
+    });
+    trackerClient.getDashboardWeekTimeline.mockImplementation(readWeek);
+    const weekReads = () => readWeek.mock.calls.filter(([query]) => query.start === weekRange.start).length;
+
+    try {
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Week" }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(5 * APP_REFRESH_INTERVAL_MS); });
+      const settledReads = weekReads();
+      // Three tries for the request and three once the tracker answered.
+      expect(settledReads).toBeLessThanOrEqual(6);
+      await act(async () => { await vi.advanceTimersByTimeAsync(5 * APP_REFRESH_INTERVAL_MS); });
+      expect(weekReads()).toBe(settledReads);
+      expect(screen.getAllByText("Update failed").length).toBeGreaterThan(0);
     } finally {
       trackerClient.getDashboardWeekTimeline.mockResolvedValue([]);
     }
