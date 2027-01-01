@@ -205,17 +205,42 @@ class CaptureHealthTests(unittest.TestCase):
         with patch("app.capture_health.time.time", return_value=self.receipt()["updatedAt"] + 91):
             self.assertEqual(public_health(self.path, True)["captureHealth"], "unknown")
 
-    def test_stale_wrong_pid_invalid_and_future_receipts_are_unknown(self):
+    def test_a_daemon_without_its_own_receipt_is_starting(self):
+        starting = {"captureHealth": "starting", "captureFailureReason": None}
+        # First launch: the process is visible before it writes anything.
+        self.assertEqual(public_health(self.path, True), starting)
+        # Relaunch: the previous daemon's receipt is still there, even a failed one.
+        self.health.failed(sqlite3.OperationalError("database is locked"))
+        self.health.publish()
+        self.health.path.write_text(json.dumps({**self.receipt(), "pid": os.getpid() + 1}))
+        self.assertEqual(public_health(self.path, True), starting)
+        self.sample(0, idle=0)
+        self.assertEqual(public_health(self.path, True)["captureHealth"], "recording")
+        # The process can also be seen before its PID record exists.
+        pid = self.path.parent / ".state" / "tracker.pid"
+        pid.unlink()
+        self.assertEqual(public_health(self.path, True), starting)
+        self.assertEqual(public_health(self.path, False), {})
+
+    def test_unreadable_receipt_or_pid_record_is_unknown(self):
+        self.sample(0, idle=0)
+        original = Path.open
+        with patch.object(Path, "open", autospec=True, side_effect=lambda path, *a, **k: (
+                (_ for _ in ()).throw(PermissionError("owned denial")) if path == self.health.path
+                else original(path, *a, **k))):
+            self.assertEqual(public_health(self.path, True)["captureHealth"], "unknown")
+        (self.path.parent / ".state" / "tracker.pid").write_text("not a pid")
+        self.assertEqual(public_health(self.path, True)["captureHealth"], "unknown")
+
+    def test_stale_invalid_and_future_receipts_are_unknown(self):
         self.sample(0, idle=0)
         original = self.receipt()
-        for changes in ({"pid": os.getpid()+1}, {"version": 2}, {"state": "secret"},
+        for changes in ({"pid": 0}, {"pid": "secret"}, {"version": 2}, {"state": "secret"},
                         {"updatedAt": 0}, {"updatedAt": float("nan")}, {"updatedAt": 1e20}):
             with self.subTest(changes=changes):
                 self.health.path.write_text(json.dumps({**original, **changes}))
                 self.assertEqual(public_health(self.path, True)["captureHealth"], "unknown")
         self.assertEqual(public_health(self.path, False), {})
-        self.health.path.unlink()
-        self.assertEqual(public_health(self.path, True)["captureHealth"], "unknown")
 
     def test_receipt_contains_only_fixed_state_counters_and_timestamps(self):
         self.fixture.context = "PRIVATE DOCUMENT TITLE"

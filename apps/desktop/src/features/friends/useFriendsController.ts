@@ -35,6 +35,7 @@ import {
   fetchFriendRequests,
   fetchFriendSuggestions,
   fetchFriendsWeek,
+  mailFriendRequest,
   publishFriendFocusWeek,
   removeFriend,
   respondFriendRequest,
@@ -223,8 +224,11 @@ export function useFriendsController(options: FriendsControllerOptions): Friends
     }
     const result = target.kind === "handle" ? await addFriendByHandle(target.handle, client) : await addFriendByEmail(target.email, client);
     if (result.kind === "done" && (result.status === "requested" || result.status === "added")) reload();
+    if (target.kind === "email" && result.kind === "done" && result.status === "requested" && result.friendId) {
+      void mailFriendRequest(result.friendId, language === "ko" ? "ko" : "en", client);
+    }
     return { ...result, target };
-  }, [client, friends, me, preview, reload, requests, windowEndDay]);
+  }, [client, friends, language, me, preview, reload, requests, windowEndDay]);
 
   const regenerateFriendLink = useCallback(async (): Promise<boolean> => {
     if (!preview) return false;

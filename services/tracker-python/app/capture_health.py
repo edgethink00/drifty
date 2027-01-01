@@ -148,12 +148,23 @@ def public_health(database: Path, running: bool) -> dict:
         return {}
     path = health_path(database)
     try:
-        with path.open("rb") as stream:
-            raw = stream.read(4097)
+        try:
+            recorded_pid = (path.parent / "tracker.pid").read_text()
+            with path.open("rb") as stream:
+                raw = stream.read(4097)
+        except FileNotFoundError:
+            # A daemon that has not published yet is still starting. The app
+            # excuses "starting" only briefly, so one that never publishes is
+            # still reported.
+            return {"captureHealth": "starting", "captureFailureReason": None}
         if len(raw) > 4096:
             raise ValueError("oversized receipt")
         value = json.loads(raw)
-        pid = int((path.parent / "tracker.pid").read_text())
+        pid = int(recorded_pid)
+        if (value["version"] == 1 and pid > 0 and type(value["pid"]) is int
+                and value["pid"] > 0 and value["pid"] != pid):
+            # The previous daemon's receipt: this one has not published yet.
+            return {"captureHealth": "starting", "captureFailureReason": None}
         age = time.time() - float(value["updatedAt"])
         if (value["version"] != 1 or value["pid"] != pid or pid <= 0
                 or value["state"] not in STATES or not math.isfinite(age)
