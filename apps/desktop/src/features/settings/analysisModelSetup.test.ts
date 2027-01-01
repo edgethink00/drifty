@@ -4,6 +4,8 @@ import {
   DEFAULT_ANALYSIS_AI_SETUP,
   DEFAULT_ANALYSIS_MODEL,
   resolveLegacyAnalysisCustomEndpointConnection,
+  isLegacyDefaultAnalysisSetup,
+  replaceRetiredAnalysisModels,
   resolveInitialAnalysisAiSetup,
   toPersistedAnalysisAiSetup,
 } from "./analysisModelSetup";
@@ -60,6 +62,18 @@ describe("analysis model setup", () => {
     expect(setup.anthropicModel).toBe("claude-opus-5");
     expect(setup.openaiApiKey).toBe("");
     expect(setup.anthropicApiKey).toBe("");
+  });
+
+  it("moves a saved retired OpenAI model to the default only where OpenAI answers", () => {
+    const saved = { ...DEFAULT_ANALYSIS_AI_SETUP, openaiModel: "gpt-5-mini", selfHostedModel: "gpt-5", openRouterModel: "openai/gpt-5-mini" };
+    expect(replaceRetiredAnalysisModels(saved)).toMatchObject({ openaiModel: "gpt-6-luna", selfHostedModel: "gpt-6-luna", openRouterModel: "openai/gpt-5-mini" });
+    expect(replaceRetiredAnalysisModels(saved, "https://example.openai.azure.com/openai/v1").selfHostedModel).toBe("gpt-5");
+  });
+
+  it("still recognises the setup older builds saved by default", () => {
+    const legacy = { ...DEFAULT_ANALYSIS_AI_SETUP, provider: "openai" as const, openRouterModel: "openai/gpt-5-mini", selfHostedModel: "gpt-5-mini" };
+    expect(isLegacyDefaultAnalysisSetup(legacy)).toBe(true);
+    expect(isLegacyDefaultAnalysisSetup({ ...legacy, selfHostedModel: "my-model" })).toBe(false);
   });
 
   it("returns the default when nothing is stored", () => {
