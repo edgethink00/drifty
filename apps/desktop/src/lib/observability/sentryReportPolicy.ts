@@ -1,10 +1,13 @@
 import type { ErrorEvent, EventHint } from "@sentry/react";
 
+import { detectHostPlatform } from "../api/accessibilityClient";
 import { sanitizeSentryEvent } from "./sentryPrivacy";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_REPORTS_PER_DAY = 10;
 const MAX_TRACKED_FAILURES = 64;
+// The names native reports use, so both kinds are counted per operating system.
+const OS_NAMES: Readonly<Record<string, string>> = { macos: "macOS", windows: "Windows" };
 
 const SAFE_CODE_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
 // Parser errors, Rust debug output and JSON.stringify quote the data they
@@ -48,6 +51,8 @@ export function createSentryBeforeSend({ now = Date.now }: ReportLimit = {}) {
     }
 
     const report = sanitizeSentryEvent(event);
+    const osName = OS_NAMES[detectHostPlatform()];
+    if (osName) report.contexts = { os: { name: osName } };
     report.message = withoutActivityText(report.message);
     for (const value of report.exception?.values ?? []) value.value = withoutActivityText(value.value);
 
