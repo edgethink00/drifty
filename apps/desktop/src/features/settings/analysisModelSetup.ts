@@ -2,6 +2,7 @@ import {
   OPENROUTER_MAX_MODEL_IDS,
   normalizeOpenRouterFallbackModels,
   normalizeOpenRouterPrimaryModel,
+  restoreOpenRouterModels,
   type OpenRouterModelMetadata,
 } from "./localAiSetup";
 
@@ -192,15 +193,11 @@ export function resolveInitialAnalysisAiSetup(): AnalysisAiSetupState {
     if (!savedValue) return DEFAULT_ANALYSIS_AI_SETUP;
     const record = JSON.parse(savedValue) as Record<string, unknown>;
     if (!record || typeof record !== "object") return DEFAULT_ANALYSIS_AI_SETUP;
-    const openRouterModel = normalizeOpenRouterPrimaryModel(typeof record.openRouterModel === "string" ? record.openRouterModel : "");
     return {
       provider: parseAnalysisProvider(record.provider),
       selectionSource: record.selectionSource === "automatic" || record.selectionSource === "manual" ? record.selectionSource : "legacy",
       openRouterApiKey: "",
-      openRouterModel,
-      openRouterFallbackModels: Array.isArray(record.openRouterFallbackModels)
-        ? normalizeOpenRouterFallbackModels(openRouterModel, record.openRouterFallbackModels.filter((model): model is string => typeof model === "string"))
-        : [],
+      ...restoreOpenRouterModels(record, DEFAULT_ANALYSIS_MODEL),
       selfHostedBaseUrl:
         typeof record.selfHostedBaseUrl === "string" && record.selfHostedBaseUrl.trim() ? record.selfHostedBaseUrl : DEFAULT_ANALYSIS_AI_SETUP.selfHostedBaseUrl,
       selfHostedApiKey: "",
