@@ -120,8 +120,9 @@ def _error_text(error: RuntimeError) -> str:
     return str(error).strip() or type(error).__name__
 
 
-def _onscreen_window_rows(run_command=None) -> list[OnScreenWindowRow]:
-    return onscreen_window_rows(run_command or _run_command)
+def _onscreen_window_rows(timeout: float = COMMAND_TIMEOUT_SECONDS,
+                          cancelled: Callable[[], bool] = lambda: False) -> list[OnScreenWindowRow]:
+    return onscreen_window_rows(timeout=timeout, cancelled=cancelled)
 
 
 def _system_transient_activity_from_rows(rows: Sequence[OnScreenWindowRow]) -> SystemTransientActivity | None:
@@ -317,7 +318,11 @@ def _capture_snapshot(
 
     check_current()
     system_transient_activity = (
-        _system_transient_activity_from_rows(_onscreen_window_rows(checked_command) if native else _onscreen_window_rows())
+        _system_transient_activity_from_rows(_onscreen_window_rows(
+            COMMAND_TIMEOUT_SECONDS if command_scope is None
+            else min(COMMAND_TIMEOUT_SECONDS, command_scope.deadline - time.monotonic()),
+            lambda: not capture_allowed(),
+        ))
         if include_system_transient
         else None
     )

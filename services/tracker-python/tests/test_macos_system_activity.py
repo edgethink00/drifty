@@ -1,52 +1,154 @@
 from __future__ import annotations
 
+import os
+import sys
+import tempfile
+import threading
+import time
 from pathlib import Path
-from unittest import TestCase
+from unittest import TestCase, skipIf
 from unittest.mock import patch
 
-from app.tracker.macos_system_activity import onscreen_window_rows
+from app.tracker import macos_system_activity as activity
+from app.tracker.macos_system_activity import OnscreenWindowReader, onscreen_window_rows
+
+HELPER = Path("/Applications/drifty.app/Contents/MacOS/chatgpt-session-ax")
+
+
+class FixedReader:
+    def __init__(self, reply: str | RuntimeError) -> None:
+        self.reply = reply
+        self.helpers: list[Path] = []
+
+    def read(self, helper, *, timeout, cancelled):
+        self.helpers.append(helper)
+        if isinstance(self.reply, RuntimeError):
+            raise self.reply
+        return self.reply
 
 
 class OnscreenWindowRowsTests(TestCase):
+    def rows(self, reply, **kwargs):
+        reader = FixedReader(reply)
+        return onscreen_window_rows(timeout=1, reader=reader, **kwargs), reader
+
     def test_uses_the_packaged_native_helper_instead_of_swift(self) -> None:
-        commands: list[list[str]] = []
-        helper = Path("/Applications/drifty.app/Contents/MacOS/chatgpt-session-ax")
-
-        def run_command(command: list[str]) -> str:
-            commands.append(command)
-            return '[{"owner_name":"Dock","layer":18,"name":"Mission Control"}]'
-
-        rows = onscreen_window_rows(run_command, helper_path=helper)
-
-        self.assertEqual(
-            commands,
-            [[str(helper), "--onscreen-windows"]],
-        )
+        rows, reader = self.rows('[{"owner_name":"Dock","layer":18,"name":"Mission Control"}]', helper_path=HELPER)
+        self.assertEqual(reader.helpers, [HELPER])
         self.assertEqual(rows, [{"owner_name": "Dock", "layer": 18, "name": "Mission Control"}])
 
     def test_returns_no_rows_without_a_native_helper(self) -> None:
-        with patch("app.tracker.macos_system_activity.compiled_helper_path", return_value=None):
-            rows = onscreen_window_rows(lambda _command: self.fail("must not invoke a runtime compiler"))
-
-        self.assertEqual(rows, [])
+        with patch.object(activity, "compiled_helper_path", return_value=None):
+            rows, reader = self.rows("[]")
+        self.assertEqual((rows, reader.helpers), ([], []))
 
     def test_uses_the_default_packaged_helper_resolver(self) -> None:
-        commands: list[list[str]] = []
-        helper = Path("/Applications/drifty.app/Contents/MacOS/chatgpt-session-ax")
-
-        with patch("app.tracker.macos_system_activity.compiled_helper_path", return_value=helper):
-            rows = onscreen_window_rows(lambda command: commands.append(command) or "[]")
-
-        self.assertEqual(commands, [[str(helper), "--onscreen-windows"]])
-        self.assertEqual(rows, [])
+        with patch.object(activity, "compiled_helper_path", return_value=HELPER):
+            rows, reader = self.rows("[]")
+        self.assertEqual((rows, reader.helpers), ([], [HELPER]))
 
     def test_rejects_malformed_helper_output(self) -> None:
-        rows = onscreen_window_rows(lambda _command: "not-json", helper_path=Path("/tmp/native-helper"))
-
-        self.assertEqual(rows, [])
+        self.assertEqual(self.rows("not-json", helper_path=HELPER)[0], [])
 
     def test_treats_a_failed_helper_as_no_transient_activity(self) -> None:
-        def fail(_command: list[str]) -> str:
-            raise RuntimeError("helper unavailable")
+        self.assertEqual(self.rows(RuntimeError("helper unavailable"), helper_path=HELPER)[0], [])
 
-        self.assertEqual(onscreen_window_rows(fail, helper_path=Path("/tmp/native-helper")), [])
+
+@skipIf(sys.platform == "win32", "the Mac helper uses POSIX pipes")
+class OnscreenWindowReaderTests(TestCase):
+    """Real child processes standing in for the Swift helper."""
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.reader = OnscreenWindowReader()
+        self.addCleanup(self.reader.close)
+
+    def helper(self, body: str) -> Path:
+        path = self.root / "helper"
+        path.write_text(
+            f"#!{sys.executable}\nimport os,sys,time\n"
+            f"open({str(self.root / 'starts')!r},'a').write(str(os.getpid())+'\\n')\n"
+            f"assert sys.argv[1:] == ['--onscreen-windows-stdio']\n"
+            f"for n, _ in enumerate(sys.stdin):\n    {body}\n", encoding="utf-8")
+        path.chmod(0o755)
+        return path
+
+    def starts(self) -> list[int]:
+        path = self.root / "starts"
+        return [int(line) for line in path.read_text().split()] if path.exists() else []
+
+    def assert_gone(self, pid: int) -> None:
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
+    def test_repeated_reads_share_one_helper(self) -> None:
+        helper = self.helper("print([n], flush=True)")
+        replies = [self.reader.read(helper, timeout=5).strip() for _ in range(20)]
+        self.assertEqual(replies, [f"[{n}]" for n in range(20)])
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_a_large_reply_arrives_whole(self) -> None:
+        helper = self.helper("print('x' * 300_000, flush=True)")
+        self.assertEqual(len(self.reader.read(helper, timeout=5).strip()), 300_000)
+
+    def test_a_timeout_stops_the_helper_and_delays_its_replacement(self) -> None:
+        helper = self.helper("time.sleep(30)")
+        started = time.monotonic()
+        with self.assertRaises(RuntimeError):
+            self.reader.read(helper, timeout=1)
+        self.assertLess(time.monotonic() - started, 5)
+        for pid in self.starts():
+            self.assert_gone(pid)
+        before = len(self.starts())
+        with self.assertRaises(RuntimeError):
+            self.reader.read(helper, timeout=1)
+        self.assertEqual(len(self.starts()), before)
+
+    def test_a_crashed_helper_is_replaced_after_the_delay(self) -> None:
+        helper = self.helper("print('[]', flush=True); sys.exit(1)")
+        self.reader.read(helper, timeout=5)
+        self.reader._child.wait(5)
+        with self.assertRaises(RuntimeError):
+            self.reader.read(helper, timeout=5)
+        self.reader._retry_at = 0
+        self.assertEqual(self.reader.read(helper, timeout=5).strip(), "[]")
+        self.assertEqual(len(self.starts()), 2)
+
+    def test_cancelling_one_read_never_leaks_its_reply_into_the_next(self) -> None:
+        helper = self.helper("time.sleep(.5 if n == 1 else 0); print([n], flush=True)")
+        self.reader.read(helper, timeout=5)
+        with self.assertRaises(RuntimeError):
+            polls = iter([False, False])
+            self.reader.read(helper, timeout=5, cancelled=lambda: next(polls, True))
+        self.reader._retry_at = 0
+        self.assertEqual(self.reader.read(helper, timeout=5).strip(), "[0]")
+
+    def test_close_interrupts_a_read_and_allows_no_new_helper(self) -> None:
+        helper = self.helper("print('[]', flush=True) if n == 0 else time.sleep(30)")
+        self.reader.read(helper, timeout=5)
+        errors: list[RuntimeError] = []
+
+        def read() -> None:
+            try:
+                self.reader.read(helper, timeout=20)
+            except RuntimeError as error:
+                errors.append(error)
+
+        thread = threading.Thread(target=read)
+        thread.start()
+        time.sleep(0.2)
+        self.reader.close()
+        thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(len(errors), 1)
+        self.assert_gone(self.starts()[0])
+        self.reader._retry_at = 0
+        with self.assertRaises(RuntimeError):
+            self.reader.read(helper, timeout=5)
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_a_missing_helper_is_reported_as_unavailable(self) -> None:
+        with self.assertRaises(RuntimeError):
+            self.reader.read(self.root / "missing", timeout=1)

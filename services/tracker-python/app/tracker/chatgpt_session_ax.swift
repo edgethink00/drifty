@@ -1095,7 +1095,7 @@ if CommandLine.arguments.count == 3, ["--safari-url", "--gecko-url"].contains(Co
     exit(0)
 }
 
-if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--onscreen-windows" {
+func onscreenWindowsJSON() -> String? {
     let rawRows = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
     let rows = rawRows.map { row -> [String: Any] in
         [
@@ -1104,18 +1104,35 @@ if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--onscreen-win
             "name": row[kCGWindowName as String] as? String ?? NSNull(),
         ]
     }
-    do {
-        let data = try JSONSerialization.data(withJSONObject: rows)
-        print(String(data: data, encoding: .utf8) ?? "[]")
-        exit(0)
-    } catch {
+    guard let data = try? JSONSerialization.data(withJSONObject: rows) else { return nil }
+    return String(data: data, encoding: .utf8)
+}
+
+if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--onscreen-windows" {
+    guard let json = onscreenWindowsJSON() else {
         fputs("could not serialize onscreen windows\n", stderr)
         exit(1)
     }
+    print(json)
+    exit(0)
+}
+
+// macOS 27 keeps a WindowServer port for every process that has listed windows,
+// even after that process exits. Live views ask repeatedly, so one process
+// answers them all: one JSON line per input line, until its owner closes stdin.
+if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--onscreen-windows-stdio" {
+    while readLine() != nil {
+        autoreleasepool {
+            guard let json = onscreenWindowsJSON() else { exit(1) }
+            print(json)
+            fflush(stdout)
+        }
+    }
+    exit(0)
 }
 
 guard CommandLine.arguments.count >= 2, let pid = Int32(CommandLine.arguments[1]) else {
-    fputs("usage: chatgpt_ax_helper <pid>|--onscreen-windows|--frontmost-app|--safari-url <pid>|--gecko-url <pid>\n", stderr)
+    fputs("usage: chatgpt_ax_helper <pid>|--onscreen-windows|--onscreen-windows-stdio|--frontmost-app|--safari-url <pid>|--gecko-url <pid>\n", stderr)
     exit(2)
 }
 let app = AXUIElementCreateApplication(pid)
