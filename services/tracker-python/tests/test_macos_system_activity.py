@@ -10,7 +10,8 @@ from unittest import TestCase, skipIf
 from unittest.mock import patch
 
 from app.tracker import macos_system_activity as activity
-from app.tracker.macos_system_activity import OnscreenWindowReader, onscreen_window_rows
+from app.tracker.macos_system_activity import onscreen_window_rows
+from app.tracker.macos_helper_stream import HelperStream, run_applescript
 
 HELPER = Path("/Applications/drifty.app/Contents/MacOS/chatgpt-session-ax")
 
@@ -55,14 +56,14 @@ class OnscreenWindowRowsTests(TestCase):
 
 
 @skipIf(sys.platform == "win32", "the Mac helper uses POSIX pipes")
-class OnscreenWindowReaderTests(TestCase):
+class HelperStreamTests(TestCase):
     """Real child processes standing in for the Swift helper."""
 
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.reader = OnscreenWindowReader()
+        self.reader = HelperStream("--onscreen-windows-stdio", "window list")
         self.addCleanup(self.reader.close)
 
     def helper(self, body: str) -> Path:
@@ -70,8 +71,8 @@ class OnscreenWindowReaderTests(TestCase):
         path.write_text(
             f"#!{sys.executable}\nimport os,sys,time\n"
             f"open({str(self.root / 'starts')!r},'a').write(str(os.getpid())+'\\n')\n"
-            f"assert sys.argv[1:] == ['--onscreen-windows-stdio']\n"
-            f"for n, _ in enumerate(sys.stdin):\n    {body}\n", encoding="utf-8")
+            f"assert sys.argv[1:] == [{self.reader._argument!r}]\n"
+            f"for n, line in enumerate(sys.stdin):\n    {body}\n", encoding="utf-8")
         path.chmod(0o755)
         return path
 
@@ -152,3 +153,43 @@ class OnscreenWindowReaderTests(TestCase):
     def test_a_missing_helper_is_reported_as_unavailable(self) -> None:
         with self.assertRaises(RuntimeError):
             self.reader.read(self.root / "missing", timeout=1)
+
+
+@skipIf(sys.platform == "win32", "the Mac helper uses POSIX pipes")
+class RunAppleScriptTests(HelperStreamTests):
+    """The same process rules, plus the script request and its answers."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reader = HelperStream("--applescript-stdio", "AppleScript", retry_seconds=60)
+        self.addCleanup(self.reader.close)
+
+    def run_script(self, script: str, helper: Path | None, timeout: float = 5) -> str | None:
+        return run_applescript(script, timeout=timeout, helper=helper, reader=self.reader)
+
+    def test_multiline_scripts_share_one_helper(self) -> None:
+        helper = self.helper("import json; print(json.dumps({'ok': True, 'value': json.loads(line)['script'] + '\\n'}), flush=True)")
+        for script in ("one\ntwo", "제목 \"é\"", "three"):
+            self.assertEqual(self.run_script(script, helper), script)
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_a_script_error_keeps_its_text_and_the_helper(self) -> None:
+        helper = self.helper("print('{\"ok\": false, \"error\": \"Not authorized (-1743)\"}', flush=True)")
+        for _ in range(2):
+            with self.assertRaisesRegex(RuntimeError, "-1743"):
+                self.run_script("x", helper)
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_a_stuck_script_is_stopped_and_the_next_one_answered_at_once(self) -> None:
+        self.reader._retry_seconds = 0
+        helper = self.helper("time.sleep(30) if 'stuck' in line else print('{\"ok\": true, \"value\": \"v\"}', flush=True)")
+        self.assertEqual(self.run_script("fine", helper), "v")
+        with self.assertRaises(RuntimeError):
+            self.run_script("stuck", helper, timeout=0.5)
+        self.assert_gone(self.starts()[0])
+        self.assertEqual(self.run_script("fine", helper), "v")
+        self.assertEqual(len(self.starts()), 2)
+
+    def test_no_usable_helper_leaves_the_caller_to_run_osascript(self) -> None:
+        self.assertIsNone(self.run_script("x", None))
+        self.assertIsNone(self.run_script("x", self.root / "missing"))

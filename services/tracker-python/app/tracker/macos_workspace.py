@@ -41,7 +41,7 @@ from app.tracker.browser_history import (
     browser_history_metadata,
     is_browser_history_supported_app,
 )
-from app.tracker.chatgpt_session import apply_native_chatgpt_session_title
+from app.tracker.chatgpt_session import apply_native_chatgpt_session_title, packaged_helper_path
 from app.tracker.macos_frontmost import (
     frontmost_via_lsappinfo,
     frontmost_via_system_events,
@@ -51,6 +51,7 @@ from app.tracker.macos_capture import (
     CommandScope, FrontmostApplication, context_worker, read_frontmost_application, read_chrome_front_window,
 )
 from app.tracker.macos_app_names import canonical_macos_app_name
+from app.tracker.macos_helper_stream import run_applescript
 from app.tracker.macos_system_activity import (
     OnScreenWindowRow,
     SystemTransientActivity,
@@ -77,6 +78,9 @@ _canonical_macos_app_name = canonical_macos_app_name
 
 
 def _run_osascript(script: str) -> str:
+    shared = run_applescript(script, timeout=OSASCRIPT_TIMEOUT_SECONDS, helper=packaged_helper_path())
+    if shared is not None:
+        return shared
     try:
         result = subprocess.run(
             ["osascript", "-e", script],
@@ -236,6 +240,12 @@ def _capture_snapshot(
     def checked_osascript(script: str) -> str:
         check_current()
         if command_scope is not None:
+            shared = run_applescript(
+                script, timeout=min(OSASCRIPT_TIMEOUT_SECONDS, command_scope.deadline - time.monotonic()),
+                cancelled=lambda: not capture_allowed(), helper=packaged_helper_path(),
+            )
+            if shared is not None:
+                return shared
             return command_scope.run(["osascript", "-e", script], timeout=OSASCRIPT_TIMEOUT_SECONDS)
         return _run_osascript(script)
 
