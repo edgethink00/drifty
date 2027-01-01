@@ -978,13 +978,15 @@ _PS_FAILURE: dict | None = None
 
 
 def _ps_blocked_step(thread: threading.Thread) -> str:
-    """Whether an unfinished ps query is starting, running or being reaped."""
+    """Whether an unfinished query is in the kernel read, or ps is starting, running or being reaped."""
     frame = sys._current_frames().get(thread.ident)
     names = set()
     module = subprocess.list2cmdline.__code__.co_filename
     while frame is not None:
         if frame.f_code.co_filename == module:
             names.add(frame.f_code.co_name)
+        elif frame.f_globals.get("__name__") == "app.macos_process_table":
+            return "kernel"
         frame = frame.f_back
     # communicate() itself waits for exit, so look for it before wait().
     for name, step in (("_execute_child", "start"), ("communicate", "run"), ("wait", "reap")):
@@ -1013,7 +1015,12 @@ def _process_check_clue(error: Exception) -> dict:
     return dict(_PS_FAILURE) if _PS_FAILURE and isinstance(error, TrackerRequestFileUnavailable) else {}
 
 
-def _run_unix_ps(args: list[str], deadline: float | None) -> subprocess.CompletedProcess | None:
+def _run_unix_ps(args: list[str], deadline: float | None, *, native=None):
+    """Run ps within the deadline, unless ``native`` answers without it.
+
+    ``native`` takes the monotonic time to stop at and returns ``None`` when ps
+    must decide. It shares the bound below because a kernel read can stall too.
+    """
     global _PS_FAILURE, _PS_PENDING
     started = time.monotonic()
     timeout = _unix_process_query_timeout(deadline)
@@ -1024,7 +1031,15 @@ def _run_unix_ps(args: list[str], deadline: float | None) -> subprocess.Complete
 
     # Only the caller records a failure: a query that ends after its caller gave
     # up must not describe a later request.
-    def run(timeout: float) -> tuple[subprocess.CompletedProcess | None, tuple[str, dict] | None]:
+    def run(timeout: float) -> tuple[object, tuple[str, dict] | None]:
+        if native is not None:
+            stop = time.monotonic() + timeout
+            answer = native(stop)
+            if answer is not None:
+                return answer, None
+            timeout = stop - time.monotonic()
+            if timeout <= 0:
+                return None, ("timed_out", {})
         try:
             completed = subprocess.run(
                 ["ps", *args], capture_output=True, text=True, encoding="utf-8",
@@ -1040,7 +1055,7 @@ def _run_unix_ps(args: list[str], deadline: float | None) -> subprocess.Complete
             return completed, ("exited", {"process_check_exit": completed.returncode})
         return completed, None
 
-    def finish(completed, failure) -> subprocess.CompletedProcess | None:
+    def finish(completed, failure):
         if failure is not None:
             _note_ps_failure(failure[0], started, **failure[1])
         return completed
@@ -1093,7 +1108,16 @@ def _process_command(pid: int, *, deadline: float | None = None) -> str | None:
 
         return windows_process_command(pid, **({"deadline": deadline} if deadline is not None else {}))
 
-    result = _run_unix_ps(["-p", str(pid), "-o", "command="], deadline)
+    native = None
+    if sys.platform == "darwin":
+        from app.macos_process_table import macos_process_command
+
+        def native(_stop: float) -> str | None:
+            return macos_process_command(pid)
+
+    result = _run_unix_ps(["-p", str(pid), "-o", "command="], deadline, native=native)
+    if isinstance(result, str):
+        return result
     if result is None or result.returncode != 0:
         return None
     return result.stdout.strip() or None
@@ -1110,7 +1134,16 @@ def _process_table(*, deadline: float | None = None) -> dict[int, str] | None:
 
         return windows_process_table(**({"deadline": deadline} if deadline is not None else {}))
 
-    result = _run_unix_ps(["-axww", "-o", "pid=", "-o", "command="], deadline)
+    native = None
+    if sys.platform == "darwin":
+        from app.macos_process_table import macos_process_table
+
+        def native(stop: float) -> dict[int, str] | None:
+            return macos_process_table(deadline=stop)
+
+    result = _run_unix_ps(["-axww", "-o", "pid=", "-o", "command="], deadline, native=native)
+    if isinstance(result, dict):
+        return result
     if result is None or result.returncode != 0:
         return None
 
@@ -1423,7 +1456,16 @@ def _process_has_exited(pid: int, *, deadline: float | None = None) -> bool:
         waited_pid = 0
     if waited_pid == pid or not _process_exists(pid):
         return True
-    result = _run_unix_ps(["-p", str(pid), "-o", "state="], deadline)
+    native = None
+    if sys.platform == "darwin":
+        from app.macos_process_table import macos_process_is_zombie
+
+        def native(_stop: float) -> bool | None:
+            return macos_process_is_zombie(pid)
+
+    result = _run_unix_ps(["-p", str(pid), "-o", "state="], deadline, native=native)
+    if isinstance(result, bool):
+        return result
     return result is not None and result.returncode == 0 and result.stdout.strip().startswith("Z")
 
 

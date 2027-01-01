@@ -390,7 +390,10 @@ class TrackerMainTests(unittest.TestCase):
             lambda deadline: tracker_main._process_table(deadline=deadline),
             lambda deadline: tracker_main._process_command(12345, deadline=deadline),
         ):
-            with self.subTest(query=query), patch.object(
+            # ps still decides whenever the Mac kernel read has no answer.
+            with self.subTest(query=query), patch(
+                "app.macos_process_table._Kernel", side_effect=OSError
+            ), patch.object(
                 tracker_main.subprocess, "run", side_effect=stalled_ps
             ):
                 started = time.monotonic()
@@ -438,7 +441,9 @@ class TrackerMainTests(unittest.TestCase):
             self.assertEqual(command[-1], "state=")
             return run([sys.executable, "-c", "import time; time.sleep(2)"], **kwargs)
 
-        with patch.object(tracker_main.os, "waitpid", side_effect=ChildProcessError), patch.object(
+        with patch.object(tracker_main.os, "waitpid", side_effect=ChildProcessError), patch(
+            "app.macos_process_table._Kernel", side_effect=OSError
+        ), patch.object(
             tracker_main, "_process_exists", return_value=True
         ), patch.object(tracker_main.subprocess, "run", side_effect=stalled_ps):
             started = time.monotonic()
@@ -458,11 +463,13 @@ class TrackerMainTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "Unix process inspection")
     def test_unix_default_process_query_timeout_preserves_unknown_ownership(self) -> None:
-        with patch.object(
+        with patch("app.macos_process_table._Kernel", side_effect=OSError), patch.object(
             tracker_main.subprocess, "run", side_effect=subprocess.TimeoutExpired("ps", 3)
         ) as run:
             self.assertEqual(tracker_main._tracker_process_ownership(12345), "unknown")
-        self.assertEqual(run.call_args.kwargs["timeout"], tracker_main.TRACKER_EXIT_TIMEOUT_SECONDS)
+        # The Mac kernel read that came first spends from the same allowance.
+        self.assertLessEqual(run.call_args.kwargs["timeout"], tracker_main.TRACKER_EXIT_TIMEOUT_SECONDS)
+        self.assertGreater(run.call_args.kwargs["timeout"], tracker_main.TRACKER_EXIT_TIMEOUT_SECONDS - 1)
 
     def test_status_reads_committed_metadata_under_a_real_writer_lock(self) -> None:
         for platform in ("darwin", "win32"):
@@ -1497,14 +1504,14 @@ class TrackerMainTests(unittest.TestCase):
         self.assertIn("did not start", result["error"])
 
     def test_tracker_process_ownership_is_unknown_when_ps_fails(self) -> None:
-        with patch("app.main.subprocess.run", side_effect=OSError("ps failed")):
+        with patch("app.macos_process_table._Kernel", side_effect=OSError), patch("app.main.subprocess.run", side_effect=OSError("ps failed")):
             ownership = tracker_main._tracker_process_ownership(12345)
 
         self.assertEqual(ownership, "unknown")
 
     def test_tracker_process_ownership_is_unknown_when_ps_returns_empty_output(self) -> None:
         ps_result = MagicMock(returncode=0, stdout=" \n")
-        with patch("app.main.subprocess.run", return_value=ps_result):
+        with patch("app.macos_process_table._Kernel", side_effect=OSError), patch("app.main.subprocess.run", return_value=ps_result):
             ownership = tracker_main._tracker_process_ownership(12345)
 
         self.assertEqual(ownership, "unknown")
