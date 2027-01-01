@@ -5,8 +5,20 @@ import { constants } from "node:os";
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkRoot, configuredRoot, runInScratch } from "./rust-test-scratch.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+const scratchRoot = process.platform === "darwin" ? configuredRoot() : null;
+if (scratchRoot) {
+  try {
+    checkRoot(scratchRoot);
+  } catch (error) {
+    // Falling back to the startup disk is what this setting exists to prevent.
+    console.error(`[rust tests] not started: ${error.message}`);
+    process.exit(75);
+  }
+}
 
 // Tauri validates configured resource roots while compiling its test manifest.
 // The real onedir bundle is intentionally gitignored and is built by run-tauri;
@@ -35,11 +47,9 @@ if (process.platform === "win32") {
 
 let result;
 try {
-  result = spawnSync(
-    "cargo",
-    ["test", "--manifest-path", "src-tauri/Cargo.toml", ...process.argv.slice(2)],
-    { cwd: repoRoot, env: process.env, stdio: "inherit" },
-  );
+  const args = ["test", "--manifest-path", "src-tauri/Cargo.toml", ...process.argv.slice(2)];
+  const options = { cwd: repoRoot, env: process.env, stdio: "inherit" };
+  result = scratchRoot ? await runInScratch(scratchRoot, args, options) : spawnSync("cargo", args, options);
 } finally {
   if (temporaryHelper) rmSync(temporaryHelper);
 }
