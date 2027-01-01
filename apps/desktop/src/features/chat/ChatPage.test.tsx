@@ -1177,7 +1177,7 @@ describe("Chat through Drifty Cloud", () => {
             { key: "sonnet", label: "Sonnet 5.5", allowed: true, minimumCredits: 5 },
             { key: "haiku", label: "Haiku 5.5", allowed: true, minimumCredits: 1 },
             { key: "opus", label: "Opus 5.5", allowed: plan === "active", minimumCredits: 10 },
-            { key: "fable", label: "Fable 5.1", allowed: plan === "active", minimumCredits: 25 },
+            { key: "fable", label: "Fable 5.2", allowed: plan === "active", minimumCredits: 25 },
           ],
         } };
       }
@@ -1224,7 +1224,7 @@ describe("Chat through Drifty Cloud", () => {
     // Plenty left: Settings › Account shows the credits, the composer does not.
     expect(screen.queryByText(/drifty Cloud 크레딧/)).toBeNull();
     const models = openPicker("drifty Cloud 모델");
-    expect(within(models).getByRole("option", { name: "Fable 5.1" }).textContent).toContain("5배 차감");
+    expect(within(models).getByRole("option", { name: "Fable 5.2" }).textContent).toContain("4배 차감");
     fireEvent.click(screen.getByRole("combobox", { name: "drifty Cloud 모델" }));
     const input = screen.getByLabelText("기록에 대해 물어보세요…");
     fireEvent.change(input, { target: { value: "어제 뭐 했어?" } });
@@ -1456,7 +1456,7 @@ describe("Chat through Drifty Cloud", () => {
     const option = (name: string) => within(models).getByRole("option", { name }) as HTMLButtonElement;
     expect(option("Opus 5.5").disabled).toBe(true);
     expect(option("Opus 5.5").textContent).toContain("Pro");
-    expect(option("Fable 5.1").disabled).toBe(true);
+    expect(option("Fable 5.2").disabled).toBe(true);
     expect(option("Haiku 5.5").disabled).toBe(false);
     fireEvent.click(option("Haiku 5.5"));
     expect(screen.getByRole("combobox", { name: "drifty Cloud model" }).textContent).toBe("Haiku 5.5");
