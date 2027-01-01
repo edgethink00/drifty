@@ -10,8 +10,13 @@ vi.mock("./updatePolicy", async (importOriginal) => {
 });
 import { acquireUpdateOperation, pauseUpdatesForVersionTest, resumeUpdatesAfterVersionTest } from "./versionSwitchState";
 import { useUpdateController, WINDOWS_INSTALL_ATTEMPT_STORAGE_KEY } from "./useUpdateController";
-import { POST_UPDATE_RELAUNCH_FOCUS_STORAGE_KEY, fetchUpdatePolicy, fallbackUpdatePolicy } from "./updatePolicy";
-import { WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY } from "./useAutomaticUpdateScheduler";
+import { POST_UPDATE_RELAUNCH_FOCUS_STORAGE_KEY, UPDATE_INTERACTION_STORAGE_KEY, fetchUpdatePolicy, fallbackUpdatePolicy } from "./updatePolicy";
+import {
+  AUTO_UPDATE_CHECK_INTERVAL_MS,
+  AUTO_UPDATE_CHECK_RETRY_MS,
+  nextAutomaticCheckAtAfterResult,
+  WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY,
+} from "./useAutomaticUpdateScheduler";
 import { BUILD_INFO } from "../../buildInfo";
 type DownloadEvent =
   | { readonly event: "Started"; readonly data: { readonly contentLength?: number } }
@@ -975,5 +980,90 @@ describe("macOS prepared update", () => {
     await act(async () => { await result.current.handleInstallUpdate(); });
     expect(result.current.updaterError).toContain("update failed");
     expect(restartInvocations()).toHaveLength(0);
+  });
+});
+
+describe("release policy that could not be read", () => {
+  const readFailure = { ...fallbackUpdatePolicy("1.26.1"), readFailed: true as const };
+
+  it("retries soon and then prepares the update instead of waiting for the daily check", async () => {
+    checkMock.mockResolvedValue(update("1.26.1"));
+    vi.mocked(fetchUpdatePolicy).mockResolvedValueOnce(readFailure).mockResolvedValueOnce({
+      ...fallbackUpdatePolicy("1.26.1"), policyVersion: 2, backgroundDownloadEligible: true, installBehavior: "idle",
+    });
+    const { result } = renderHook(() => useUpdateController({ backgroundPreparationSupported: true, hostPlatform: "windows" }));
+
+    let first: Awaited<ReturnType<typeof result.current.handleCheckForUpdates>> = undefined;
+    await act(async () => { first = await result.current.handleCheckForUpdates("automatic"); });
+    expect(nextAutomaticCheckAtAfterResult(first, 0)).toBe(AUTO_UPDATE_CHECK_RETRY_MS);
+    expect(result.current.availableUpdate?.version).toBe("1.26.1");
+    expect(result.current.updaterError).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("windows_download_stable_update", expect.anything());
+
+    let second: Awaited<ReturnType<typeof result.current.handleCheckForUpdates>> = undefined;
+    await act(async () => { second = await result.current.handleCheckForUpdates("automatic"); });
+    expect(nextAutomaticCheckAtAfterResult(second, 0)).toBe(AUTO_UPDATE_CHECK_INTERVAL_MS);
+    expect(result.current.preparedUpdateVersion).toBe("1.26.1");
+  });
+
+  it("keeps the daily interval for a release without a policy and still offers a manual check", async () => {
+    checkMock.mockResolvedValue(update("1.26.1"));
+    vi.mocked(fetchUpdatePolicy).mockResolvedValueOnce(fallbackUpdatePolicy("1.26.1"));
+    const { result } = renderHook(() => useUpdateController({ backgroundPreparationSupported: true, hostPlatform: "windows" }));
+    await act(async () => {
+      expect(await result.current.handleCheckForUpdates("automatic")).toEqual({ kind: "available", version: "1.26.1" });
+    });
+    vi.mocked(fetchUpdatePolicy).mockResolvedValueOnce(readFailure);
+    await act(async () => {
+      expect(await result.current.handleCheckForUpdates("manual")).toEqual({ kind: "available", version: "1.26.1" });
+    });
+    expect(result.current.shouldShowAvailableUpdateDialog).toBe(true);
+  });
+
+  it("keeps the pending Windows package so a later readable policy restages it", async () => {
+    localStorage.setItem(WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY, "1.26.1");
+    checkMock.mockResolvedValue(update("1.26.1"));
+    vi.mocked(fetchUpdatePolicy).mockResolvedValueOnce(readFailure);
+    const { result } = renderHook(() => useUpdateController({ backgroundPreparationSupported: true, hostPlatform: "windows" }));
+    await act(async () => { await result.current.handleCheckForUpdates("automatic"); });
+    expect(localStorage.getItem(WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY)).toBe("1.26.1");
+  });
+});
+
+describe("background preparation cut short by quitting", () => {
+  // What a process that exits during the download leaves behind.
+  const leaveInterruptedAttempt = (failures: number) => localStorage.setItem(UPDATE_INTERACTION_STORAGE_KEY, JSON.stringify({
+    "1.26.1": {
+      firstSeenAtMs: Date.now() - 100 * 60 * 60 * 1000,
+      interactedAtMs: null,
+      backgroundPreparationAttemptedAtMs: Date.now() - 60_000,
+      backgroundPreparationFailureCount: failures,
+    },
+  }));
+
+  it.each([
+    ["windows", "idle", "windows_download_stable_update"],
+    ["macos", "next-launch", "macos_download_stable_update"],
+  ] as const)("retries on %s, and prompts once three attempts were lost", async (hostPlatform, installBehavior, command) => {
+    checkMock.mockImplementation(async () => update("1.26.1"));
+    const policy = { ...fallbackUpdatePolicy("1.26.1"), policyVersion: 2 as const, backgroundDownloadEligible: true, installBehavior };
+    vi.mocked(fetchUpdatePolicy).mockResolvedValueOnce(policy).mockResolvedValueOnce(policy);
+    const downloads = () => invokeMock.mock.calls.filter(([name]) => name === command).length;
+    const launch = () => renderHook(() => useUpdateController({ backgroundPreparationSupported: true, hostPlatform }));
+
+    leaveInterruptedAttempt(0);
+    const retried = launch();
+    await act(async () => { await retried.result.current.handleCheckForUpdates("automatic"); });
+    expect(downloads()).toBe(1);
+    expect(retried.result.current.preparedUpdateVersion).toBe("1.26.1");
+    retried.unmount();
+
+    localStorage.clear();
+    leaveInterruptedAttempt(2);
+    const last = launch();
+    await act(async () => { await last.result.current.handleCheckForUpdates("automatic"); });
+    expect(downloads()).toBe(1);
+    expect(last.result.current.canAutoUpdateSilently).toBe(false);
+    expect(last.result.current.shouldShowAvailableUpdateDialog).toBe(true);
   });
 });

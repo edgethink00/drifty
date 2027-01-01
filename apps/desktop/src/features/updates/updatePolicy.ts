@@ -9,6 +9,8 @@ export type UpdatePolicy = {
   readonly backgroundDownloadEligible: boolean;
   readonly installBehavior: UpdateInstallBehavior;
   readonly message: string | null;
+  /** Set only on the fallback used because the published policy was unreachable. */
+  readonly readFailed?: true;
 };
 
 export type UpdateInteraction = {
@@ -103,6 +105,7 @@ export async function fetchUpdatePolicy(
 ): Promise<UpdatePolicy> {
   if (typeof fetcher !== "function") return fallbackUpdatePolicy(version);
 
+  let readFailed = false;
   for (const url of updatePolicyUrls(version, hostPlatform)) {
     // Each repository gets its own deadline so a timeout can still fall back.
     const controller = typeof AbortController === "function" ? new AbortController() : null;
@@ -121,11 +124,13 @@ export async function fetchUpdatePolicy(
       if (policy) return policy;
     } catch {
       // Try the other repository before using the safe manual policy.
+      readFailed = true;
     } finally {
       if (timeoutId !== null) globalThis.clearTimeout(timeoutId);
     }
   }
-  return fallbackUpdatePolicy(version);
+  const fallback = fallbackUpdatePolicy(version);
+  return readFailed ? { ...fallback, readFailed: true } : fallback;
 }
 
 export function parseUpdateInteractionMap(savedValue: string | null): UpdateInteractionMap {

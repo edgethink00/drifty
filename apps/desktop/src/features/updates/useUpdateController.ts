@@ -442,7 +442,7 @@ export function useUpdateController({
           const seenInteractions = upsertUpdateSeen(currentInteractions, nextUpdate.version, nowMs, BUILD_INFO.version);
           return manualCheckRequestedRef.current ? markUpdateInteracted(seenInteractions, nextUpdate.version, nowMs) : seenInteractions;
         });
-        const nextInteraction = nextInteractions[nextUpdate.version] ?? null;
+        let nextInteraction = nextInteractions[nextUpdate.version] ?? null;
         reportUpdateStep("detected", {
           source: manualCheckRequestedRef.current ? "manual" : "automatic",
           backgroundUpdatesEnabled,
@@ -465,6 +465,17 @@ export function useUpdateController({
         // pending marker permits restaging that exact candidate after a normal
         // quit, while the policy and failure-count gates still apply.
         const restageLostWindowsPackage = pendingWindowsVersion === nextUpdate.version;
+        const policyReadFailed = nextPolicy.readFailed === true;
+        // An attempt with neither a prepared package nor a recorded failure was
+        // cut short, for example by quitting during the download. Count it as a
+        // failure so it is retried, and prompts normally after repeated ones,
+        // instead of staying silent for as long as this version is the latest.
+        if (!manualCheckRequestedRef.current && !needsWindowsManualRecovery && !restageLostWindowsPackage
+          && !policyReadFailed && nextInteraction?.backgroundPreparationAttemptedAtMs != null) {
+          nextInteraction = updateStoredInteractions((currentInteractions) => (
+            markUpdateBackgroundPreparationFailed(currentInteractions, nextUpdate.version)
+          ))[nextUpdate.version] ?? null;
+        }
         if (!manualCheckRequestedRef.current && !needsWindowsManualRecovery && nextPolicy.urgency === "general"
           && nextPolicy.installBehavior === (hostPlatform === "windows" ? "idle" : "next-launch")
           && shouldPrepareUpdateInBackground({
@@ -484,8 +495,12 @@ export function useUpdateController({
             if (restageLostWindowsPackage) window.localStorage.removeItem(WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY);
             return { kind: "error", message: `Unable to prepare drifty ${nextUpdate.version}.` };
           }
-        } else if (restageLostWindowsPackage) {
+        } else if (restageLostWindowsPackage && !policyReadFailed) {
           window.localStorage.removeItem(WINDOWS_PENDING_AUTO_UPDATE_STORAGE_KEY);
+        }
+        if (policyReadFailed && !manualCheckRequestedRef.current) {
+          // The scheduler retries errors within the hour, not the next day.
+          return { kind: "error", message: `Unable to read the update policy for drifty ${nextUpdate.version}.` };
         }
         return { kind: "available", version: nextUpdate.version };
       }
