@@ -60,7 +60,6 @@ export const ANALYSIS_RECOMMENDED_MODELS = [
   { id: "openai/gpt-6-luna", label: "GPT-6 Luna", detail: "Recommended — 0 false corrections, ~$0.001/day", supportsZdr: true, badges: ["Default", "ZDR"] },
   { id: "anthropic/claude-sonnet-5", label: "Claude Sonnet 5", detail: "Premium — same safety, higher cost", supportsZdr: true, badges: ["ZDR"] },
   { id: "anthropic/claude-haiku-5.5", label: "Claude Haiku 5.5", detail: "Conservative — 0 false corrections, assigns less time to projects", supportsZdr: true, badges: ["ZDR"] },
-  { id: "google/gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite", detail: "Cheapest frontier — verify correction quality", supportsZdr: true, badges: ["ZDR"] },
 ] as const satisfies readonly OpenRouterModelMetadata[];
 
 /** Direct-key model suggestions (bare ids) for the OpenAI / Anthropic cards. */
