@@ -56,9 +56,8 @@ describe("estimateProjectPassSpend", () => {
     expect(spend.monthlyUsd).toBeCloseTo((0.006 / 7) * 30, 6);
   });
 
-  it("prices Claude Sonnet 5 the same through OpenRouter and a direct key", () => {
-    expect(pricingForModel("anthropic/claude-sonnet-5")).toEqual({ in: 2, out: 10 });
-    expect(pricingForModel("claude-sonnet-5")).toEqual({ in: 2, out: 10 });
+  it.each(["anthropic/claude-sonnet-5.6", "claude-sonnet-5-6", "anthropic/claude-sonnet-5", "claude-sonnet-5"])("prices %s the same through OpenRouter and a direct key", (model) => {
+    expect(pricingForModel(model)).toEqual({ in: 2, out: 10 });
   });
 
   it("falls back to the default tier for unknown models and dedupes the model list", () => {
