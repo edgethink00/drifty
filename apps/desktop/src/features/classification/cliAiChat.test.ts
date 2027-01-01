@@ -24,12 +24,39 @@ describe("CLI classification transport", () => {
       line('{"type":"turn.completed"}');
       return { code: 0, cancelled: false, stderrTail: "" };
     });
-    await invokeCliAiChat({ cliProvider: "codex", cliModel: "gpt-6.1-sol", messages: [{}] }, () => true, "classification", client(send));
-    expect(send.mock.calls[0]?.[0].model).toBe("gpt-6.1-sol");
+    await invokeCliAiChat({ cliProvider: "codex", cliModel: "gpt-6.2-sol", messages: [{}] }, () => true, "classification", client(send));
+    expect(send.mock.calls[0]?.[0].model).toBe("gpt-6.2-sol");
     await invokeCliAiChat({ cliProvider: "codex", cliModel: "codex-default", messages: [{}] }, () => true, "classification", client(send));
     expect(send.mock.calls[1]?.[0]).not.toHaveProperty("model");
     await invokeCliAiChat({ cliProvider: "codex", cliModel: "claude-haiku-5-5", messages: [{}] }, () => true, "classification", client(send));
     expect(send.mock.calls[2]?.[0]).not.toHaveProperty("model");
+  });
+  it("keeps classifying with the earlier model when the installed CLI is too old for the chosen one", async () => {
+    vi.resetModules();
+    const { invokeCliAiChat: invoke } = await import("./cliAiChat");
+    const send = vi.fn<ChatClient["send"]>(async (request, line) => {
+      if (request.model === "gpt-6.2-sol") {
+        // codex-cli 0.163.0's own refusal, 2027-01-01.
+        line(JSON.stringify({ type: "turn.failed", error: { message: "{\"type\":\"error\",\"status\":400,\"error\":{\"message\":\"The 'gpt-6.2-sol' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\"}}" } }));
+        return { code: 1, cancelled: false, stderrTail: "" };
+      }
+      line(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: '{"results":[]}' } }));
+      line('{"type":"turn.completed"}');
+      return { code: 0, cancelled: false, stderrTail: "" };
+    });
+    const ask = () => invoke({ cliProvider: "codex", cliModel: "gpt-6.2-sol", messages: [{}] }, () => true, "classification", client(send));
+    expect(JSON.parse(String((await ask()).body)).choices[0].message.content).toBe('{"results":[]}');
+    await ask();
+    // The refusal is remembered: the second batch goes straight to the earlier model.
+    expect(send.mock.calls.map(([request]) => request.model)).toEqual(["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-sol"]);
+    expect(new Set(send.mock.calls.map(([request]) => request.requestId)).size).toBe(3);
+  });
+  it("does not change the model for any other failure", async () => {
+    vi.resetModules();
+    const { invokeCliAiChat: invoke } = await import("./cliAiChat");
+    const send = vi.fn<ChatClient["send"]>(async () => ({ code: 1, cancelled: false, stderrTail: "usage limit reached" }));
+    await expect(invoke({ cliProvider: "codex", cliModel: "gpt-6.2-sol", messages: [{}] }, () => true, "classification", client(send))).rejects.toMatchObject({ reason: "rate_limited" });
+    expect(send).toHaveBeenCalledTimes(1);
   });
   it("rejects malformed or unfinished output instead of accepting a connection", async () => {
     const connection = client(async (_, line) => {

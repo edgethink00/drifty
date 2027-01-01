@@ -29,30 +29,46 @@ export type ChatCliModel = {
 
 /**
  * Models offered per agent CLI; the composer starts at CHAT_CLI_DEFAULTS. Codex's are the
- * first listed models of its bundled catalog (codex debug models --bundled,
- * codex-cli 0.162). Claude Code gets the same full model ids and versions as
- * Drifty Cloud, because its aliases lag behind: claude-code 2.1.215 resolves
- * opus to claude-opus-4-8 and haiku to claude-haiku-4-5, so a versioned label
- * would not name the model that answers. A model the person's plan does not
- * include fails with the CLI's own message.
+ * newest of each line in its bundled catalog (codex debug models --bundled,
+ * codex-cli 0.177). Claude Code gets full model ids, because its aliases lag
+ * behind: claude-code 2.1.215 resolves opus to claude-opus-4-8 and haiku to
+ * claude-haiku-4-5, so a versioned label would not name the model that answers.
+ *
+ * Measured 2027-01-01 with installed CLIs: GPT-6.2-Sol and GPT-6.3-Astra need
+ * codex-cli 0.166 and Fable 5.2 needs claude-code 2.1.290; Sonnet 5.6 and
+ * Opus 5.6 already answer on 2.1.215. An older CLI, or a plan without the
+ * model, fails with the CLI's own message.
  */
 export const CHAT_CLI_MODELS: Readonly<Record<ChatProvider, readonly ChatCliModel[]>> = {
   codex: [
-    { id: "gpt-6.1-sol", label: "GPT-6.1-Sol", hint: "everyday" },
-    { id: "gpt-6-astra", label: "GPT-6-Astra", hint: "smartest" },
+    { id: "gpt-6.2-sol", label: "GPT-6.2-Sol", hint: "everyday" },
+    { id: "gpt-6.3-astra", label: "GPT-6.3-Astra", hint: "smartest" },
     { id: "gpt-6-luna", label: "GPT-6-Luna", hint: "fast" },
   ],
   claude: [
-    { id: "claude-sonnet-5-5", label: "Sonnet 5.5", hint: "balanced" },
-    { id: "claude-opus-5-5", label: "Opus 5.5", hint: "deeper" },
-    { id: "claude-fable-5-1", label: "Fable 5.1", hint: "smartest" },
+    { id: "claude-sonnet-5-6", label: "Sonnet 5.6", hint: "balanced" },
+    { id: "claude-opus-5-6", label: "Opus 5.6", hint: "deeper" },
+    { id: "claude-fable-5-2", label: "Fable 5.2", hint: "smartest" },
     { id: "claude-haiku-5-5", label: "Haiku 5.5", hint: "fast" },
   ],
 };
 
-/** Claude Code aliases remembered before the composer named versions, mapped to the model they stood for. */
-export const CHAT_CLI_FORMER_MODEL_IDS: Readonly<Partial<Record<ChatProvider, Readonly<Record<string, string>>>>> = {
-  claude: { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5", fable: "claude-fable-5-1", haiku: "claude-haiku-5-5" },
+/** Choices remembered by earlier versions, mapped to the current model of the same line. */
+export const CHAT_CLI_FORMER_MODEL_IDS: Readonly<Record<ChatProvider, Readonly<Record<string, string>>>> = {
+  codex: {
+    "gpt-6.1-sol": "gpt-6.2-sol",
+    "gpt-6-astra": "gpt-6.3-astra",
+  },
+  claude: {
+    "claude-sonnet-5-5": "claude-sonnet-5-6",
+    "claude-opus-5-5": "claude-opus-5-6",
+    "claude-fable-5-1": "claude-fable-5-2",
+    // Aliases remembered before the composer named versions.
+    sonnet: "claude-sonnet-5-6",
+    opus: "claude-opus-5-6",
+    fable: "claude-fable-5-2",
+    haiku: "claude-haiku-5-5",
+  },
 };
 
 /** An omitted model or effort lets the CLI choose. */
@@ -75,7 +91,7 @@ export function isChatCliModelSelection(provider: ChatProvider, model: string): 
  * record questions light. Both use the effort selected in the composer. */
 export const CHAT_CLI_DEFAULTS: Readonly<Record<ChatProvider, ChatCliSelection>> = {
   codex: { model: CODEX_AUTOMATIC_MODEL, effort: "medium" },
-  claude: { model: "claude-sonnet-5-5", effort: "medium" },
+  claude: { model: "claude-sonnet-5-6", effort: "medium" },
 };
 
 /** A model id is one plain argument: never empty, never read as a flag, no spaces or quotes. */
