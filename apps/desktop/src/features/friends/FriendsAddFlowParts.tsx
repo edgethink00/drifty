@@ -1,8 +1,9 @@
 import { useId, useState } from "react";
+import { CloseGlyph } from "../../components/CloseGlyph";
 import type { FriendRequestScope } from "./friendsAddFlow";
 import { FRIEND_REQUEST_SCOPES } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
-import { CloseIcon, LinkIcon } from "./friendsIcons";
+import { LinkIcon } from "./friendsIcons";
 import type { PendingFriendLink } from "./useFriendsController";
 
 /**
@@ -32,7 +33,7 @@ export function PendingLinkCard({ link, onAccept, onDismiss }: {
           <strong>{title}</strong>
           {body ? <p>{body}</p> : null}
         </div>
-        <button type="button" className="fr-iconbtn fr-linkcard__close" aria-label={copy("c.link.dismiss")} onClick={onDismiss}><CloseIcon /></button>
+        <button type="button" className="fr-iconbtn fr-linkcard__close" aria-label={copy("c.link.dismiss")} onClick={onDismiss}><CloseGlyph /></button>
       </section>
     );
   }

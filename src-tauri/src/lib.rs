@@ -39,6 +39,8 @@ mod tracking_activation;
 mod tracking_pause;
 mod tracking_pause_log;
 mod tray;
+#[cfg(target_os = "macos")]
+mod webview_process_recovery;
 #[cfg(any(target_os = "windows", test))]
 mod windows_previous_instance;
 
@@ -1147,7 +1149,10 @@ pub fn run() {
     }));
 
     #[cfg(target_os = "macos")]
-    let builder = builder.plugin(tauri_nspanel::init());
+    let builder = builder
+        .plugin(tauri_nspanel::init())
+        .plugin(webview_process_recovery::plugin())
+        .on_web_content_process_terminate(webview_process_recovery::on_process_ended);
 
     let builder = builder
         .plugin(tauri_plugin_notification::init())

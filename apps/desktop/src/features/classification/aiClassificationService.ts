@@ -105,7 +105,7 @@ const AI_MODEL_TOKEN_PRICES_USD_PER_MILLION: Record<string, { input: number; out
   "anthropic/claude-haiku-5.5": { input: 0.1, output: 0.5 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5 },
   "deepseek/deepseek-v4-flash:free": { input: 0, output: 0 },
-  "deepseek/deepseek-v4-flash": { input: 0.14, output: 0.28 },
+  "deepseek/deepseek-v4-flash": { input: 0.09, output: 0.18 },
 };
 
 const ACTIVITY_CATEGORIES = new Set<ActivityCategory>([

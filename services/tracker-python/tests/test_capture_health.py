@@ -222,6 +222,48 @@ class CaptureHealthTests(unittest.TestCase):
         self.assertEqual(public_health(self.path, True), starting)
         self.assertEqual(public_health(self.path, False), {})
 
+    def test_status_during_the_first_capture_after_a_long_time_off_uses_its_commit_time(self):
+        old = "2020-01-01T00:00:00+00:00"
+        self.fixture.db.set_meta("last_event_at", old)
+        replies = []
+
+        def read_status(*_args):
+            # The commit is published; last_event_at is not written yet.
+            self.assertEqual(self.fixture.db.get_meta("last_event_at"), old)
+            with patch.object(main, "DB_PATH", self.path), patch.object(main, "is_running", return_value=True), \
+                 patch.object(main, "_observed_tracker_running", return_value=True), \
+                 patch.object(main, "database", return_value=self.fixture.db), \
+                 patch.object(main, "accessibility_granted", return_value=True):
+                replies.append(main._status_from_database(self.fixture.db)["data"])
+                replies.append(main.get_live_tail({"date": "2020-01-01"})["data"])
+
+        with patch.object(main, "backfill_browser_history_context", side_effect=read_status):
+            self.sample(0, idle=0)
+        committed = self.receipt()["lastCommitAt"]
+        self.assertEqual([(r["captureHealth"], r["lastEventAt"]) for r in replies], [("recording", committed)] * 2)
+        # Only a current capture brings its time; any other state keeps the saved one.
+        self.sample(5, idle=1000)
+        self.assertEqual(public_health(self.path, True), {"captureHealth": "idle", "captureFailureReason": None})
+
+    def test_a_read_that_meets_the_daemon_writing_is_repeated(self):
+        self.sample(0, idle=0)
+        original_open, original_read = Path.open, Path.read_text
+        denied, empty = [1, 1], [""]
+
+        def open_file(path, *args, **kwargs):
+            if path == self.health.path and denied:
+                denied.pop()
+                raise PermissionError(13, "owned replace in progress")
+            return original_open(path, *args, **kwargs)
+
+        with patch.object(Path, "open", autospec=True, side_effect=open_file):
+            self.assertEqual(public_health(self.path, True)["captureHealth"], "recording")
+        self.assertEqual(denied, [])
+        with patch.object(Path, "read_text", autospec=True, side_effect=lambda path, *a, **k: (
+                empty.pop() if path.name == "tracker.pid" and empty else original_read(path, *a, **k))):
+            self.assertEqual(public_health(self.path, True)["captureHealth"], "recording")
+        self.assertEqual(empty, [])
+
     def test_unreadable_receipt_or_pid_record_is_unknown(self):
         self.sample(0, idle=0)
         original = Path.open

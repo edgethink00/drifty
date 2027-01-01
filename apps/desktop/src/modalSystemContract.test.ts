@@ -188,15 +188,23 @@ describe("modal system v2 contract", () => {
 
   /* A fixed corner offset lines the close control up with nothing. Anchoring it
    * to the header's first line is what lets one rule serve both a title-only
-   * header and a title + subtitle header, and anchoring `right` to the content
-   * inset is what puts it on the same vertical line as the fields below it. */
+   * header and a title + subtitle header, and ending the
+   * mark itself (not its larger box) on the content inset is what puts it on
+   * the same vertical line as the fields below it. */
   it("anchors the close control to the header's first line and the content inset", () => {
     const chrome = read("./styles/modal-chrome.css");
 
     expect(chrome).toContain("--modal-close-anchor: 1.44rem;");
     expect(chrome).toMatch(
-      /\.modal-shell \.modal-x \{[^}]*top: var\(--modal-close-top\);[^}]*right: var\(--modal-shell-inset\);/,
+      /\.modal-shell \.modal-x \{[^}]*top: var\(--modal-close-top\);[^}]*right: calc\(var\(--modal-shell-inset\) - var\(--modal-close-overhang\)\);/,
     );
+    // The overhang is the box's empty margin around the 9px mark; the three move together.
+    const tokens = read("./styles/tokens-base.css");
+    const glyph = read("./components/CloseGlyph.tsx");
+    const box = Number(/--modal-close-size: (\d+)px;/.exec(tokens)?.[1]);
+    const overhang = Number(/--modal-close-overhang: (\d+)px;/.exec(tokens)?.[1]);
+    const mark = (Number(/width="(\d+)"/.exec(glyph)?.[1]) * 12) / 24;
+    expect(Math.abs((box - mark) / 2 - overhang)).toBeLessThanOrEqual(0.5);
     // Headers that open on something taller than a text line restate the anchor.
     expect(chrome).toContain(".modal-shell:has(.profile-modal__crest)");
     expect(chrome).toMatch(/\.dashboard-ai-recovery__panel\.modal-shell \{[^}]*--modal-close-anchor:/);

@@ -1,4 +1,4 @@
-import { DEFAULT_ANTHROPIC_MODEL, DEFAULT_OPENAI_MODEL, normalizeDirectProviderModel } from "./directProviderModels";
+import { DEFAULT_ANTHROPIC_MODEL, DEFAULT_OPENAI_MODEL, normalizeDirectProviderModel, replaceRetiredCustomEndpointModel, replaceRetiredOpenAiModel } from "./directProviderModels";
 
 export type LocalAiProvider = "managed_local" | "openrouter_byok" | "openai" | "anthropic" | "self_hosted" | "codex_cli" | "claude_cli";
 export type DriftyAiRoute = "cloud" | "local";
@@ -63,13 +63,14 @@ export const FORBIDDEN_OPENROUTER_MODEL_IDS = new Set(["openrouter/auto"]);
 
 export const OPENROUTER_RECOMMENDED_MODELS = [
   { id: "deepseek/deepseek-v4-flash", label: "DeepSeek V4 Flash", detail: "Default, fast paid route", supportsZdr: true, badges: ["Default", "ZDR"] },
-  { id: "xiaomi/mimo-v2.5", label: "MiMo V2.5", detail: "Strict-ZDR MiMo route", supportsZdr: true, badges: ["ZDR"] },
-  { id: "xiaomi/mimo-v2.5-pro", label: "MiMo V2.5 Pro", detail: "Strict-ZDR MiMo Pro route", supportsZdr: true, badges: ["ZDR"] },
   { id: "qwen/qwen3.6-35b-a3b", label: "Qwen 3.6 35B A3B", detail: "Efficient Qwen 3.6 MoE route", supportsZdr: true, badges: ["ZDR"] },
   { id: "qwen/qwen3.6-27b", label: "Qwen 3.6 27B", detail: "Compact Qwen 3.6 route", supportsZdr: true, badges: ["ZDR"] },
   { id: "z-ai/glm-4.7-flash", label: "GLM 4.7 Flash", detail: "Strict-ZDR GLM route", supportsZdr: true, badges: ["ZDR"] },
   { id: "mistralai/mistral-small-2603", label: "Mistral Small 2603", detail: "Strict-ZDR Mistral route", supportsZdr: true, badges: ["ZDR"] },
 ] as const satisfies readonly OpenRouterModelMetadata[];
+
+/** OpenRouter answers 404 for these: no provider serves them anymore (checked 2027-01-01). */
+const RETIRED_OPENROUTER_MODEL_IDS: ReadonlySet<string> = new Set(["xiaomi/mimo-v2.5", "xiaomi/mimo-v2.5-pro"]);
 
 const OPENROUTER_KNOWN_NON_ZDR_MODELS = [
   { id: "qwen/qwen3.6-flash", label: "Qwen 3.6 Flash", detail: "Unavailable with strict privacy", supportsZdr: false, badges: ["No ZDR"] },
@@ -110,6 +111,22 @@ export function normalizeOpenRouterFallbackModels(primaryModel: string, fallback
     .slice(0, OPENROUTER_MAX_MODEL_IDS - 1);
 }
 
+/**
+ * Reads the saved OpenRouter choice and drops models OpenRouter no longer serves.
+ * The person's own next fallback takes over; the default is used only when none is left.
+ */
+export function restoreOpenRouterModels(
+  record: Readonly<Record<string, unknown>>,
+  defaultModel: string = DEFAULT_LOCAL_AI_SETUP.openRouterModel,
+): Pick<LocalAiSetupState, "openRouterModel" | "openRouterFallbackModels"> {
+  const savedModel = normalizeOpenRouterPrimaryModel(typeof record.openRouterModel === "string" ? record.openRouterModel : "");
+  const savedFallbacks: readonly unknown[] = Array.isArray(record.openRouterFallbackModels) ? record.openRouterFallbackModels : [];
+  const fallbackModels = uniqueOpenRouterModels(savedFallbacks.filter((model): model is string => typeof model === "string"))
+    .filter((model) => !RETIRED_OPENROUTER_MODEL_IDS.has(model));
+  const openRouterModel = RETIRED_OPENROUTER_MODEL_IDS.has(savedModel) ? fallbackModels[0] ?? defaultModel : savedModel;
+  return { openRouterModel, openRouterFallbackModels: normalizeOpenRouterFallbackModels(openRouterModel, fallbackModels) };
+}
+
 export function isRecommendedOpenRouterModel(model: string): boolean {
   return OPENROUTER_RECOMMENDED_MODELS.some((option) => option.id === model);
 }
@@ -146,6 +163,7 @@ export function resolveInitialLocalAiSetup(): LocalAiSetupState {
     const record = parsedValue as Record<string, unknown>;
     const provider = parseLocalAiProvider(record.provider);
     const legacyDriftyRoute = legacyDriftyRouteForPersistedSetup(provider, record);
+    const selfHostedBaseUrl = typeof record.selfHostedBaseUrl === "string" && record.selfHostedBaseUrl.trim() ? record.selfHostedBaseUrl : DEFAULT_LOCAL_AI_SETUP.selfHostedBaseUrl;
     return {
       provider,
       driftyRoute: parseDriftyAiRoute(record.driftyRoute, legacyDriftyRoute),
@@ -153,18 +171,14 @@ export function resolveInitialLocalAiSetup(): LocalAiSetupState {
       managedLocalBaseUrl: typeof record.managedLocalBaseUrl === "string" ? record.managedLocalBaseUrl.trim() : "",
       managedLocalModel: typeof record.managedLocalModel === "string" ? record.managedLocalModel.trim() : "",
       openRouterApiKey: "",
-      openRouterModel: normalizeOpenRouterPrimaryModel(typeof record.openRouterModel === "string" ? record.openRouterModel : ""),
-      openRouterFallbackModels: Array.isArray(record.openRouterFallbackModels) ? normalizeOpenRouterFallbackModels(
-        typeof record.openRouterModel === "string" ? record.openRouterModel : "",
-        record.openRouterFallbackModels.filter((model): model is string => typeof model === "string"),
-      ) : [],
+      ...restoreOpenRouterModels(record),
       openaiApiKey: "",
-      openaiModel: normalizeDirectProviderModel(typeof record.openaiModel === "string" ? record.openaiModel : "", DEFAULT_OPENAI_MODEL),
+      openaiModel: replaceRetiredOpenAiModel(normalizeDirectProviderModel(typeof record.openaiModel === "string" ? record.openaiModel : "", DEFAULT_OPENAI_MODEL)),
       anthropicApiKey: "",
       anthropicModel: normalizeDirectProviderModel(typeof record.anthropicModel === "string" ? record.anthropicModel : "", DEFAULT_ANTHROPIC_MODEL),
-      selfHostedBaseUrl: typeof record.selfHostedBaseUrl === "string" && record.selfHostedBaseUrl.trim() ? record.selfHostedBaseUrl : DEFAULT_LOCAL_AI_SETUP.selfHostedBaseUrl,
+      selfHostedBaseUrl,
       selfHostedApiKey: "",
-      selfHostedModel: typeof record.selfHostedModel === "string" ? record.selfHostedModel.trim() : "",
+      selfHostedModel: typeof record.selfHostedModel === "string" ? replaceRetiredCustomEndpointModel(selfHostedBaseUrl, record.selfHostedModel.trim()) : "",
     };
   } catch {
     return DEFAULT_LOCAL_AI_SETUP;

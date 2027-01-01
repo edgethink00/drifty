@@ -128,6 +128,29 @@ describe("createProjectPassInference", () => {
     expect(request).not.toHaveProperty("useMaxCompletionTokens");
   });
 
+  it("asks a self-hosted server to answer without thinking and resends without the field when refused", async () => {
+    const invokeChat = vi.fn()
+      .mockResolvedValueOnce({ status: 400, body: '{"error":{"message":"Unrecognized request argument supplied: chat_template_kwargs"}}' })
+      .mockResolvedValueOnce(chatBody(OUTPUT_JSON));
+    const inference = createProjectPassInference({ ...DEFAULT_ANALYSIS_AI_SETUP, provider: "self_hosted", selfHostedBaseUrl: "http://localhost:8080/v1", selfHostedModel: "qwen" }, { invokeChat });
+    expect((await inference("prompt")).output?.assignments).toHaveLength(1);
+    expect(invokeChat.mock.calls[0][0]).toMatchObject({ chatTemplateKwargs: { enable_thinking: false } });
+    expect(invokeChat.mock.calls[1][0]).not.toHaveProperty("chatTemplateKwargs");
+    expect(invokeChat).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not send the thinking field to OpenAI", async () => {
+    const invokeChat = vi.fn(async (_request: Record<string, unknown>) => chatBody(OUTPUT_JSON));
+    await createProjectPassInference({ ...DEFAULT_ANALYSIS_AI_SETUP, provider: "openai", openaiApiKey: "test-key", openaiModel: "gpt-6-luna" }, { invokeChat })("prompt");
+    expect(invokeChat.mock.calls[0][0]).not.toHaveProperty("chatTemplateKwargs");
+  });
+
+  it("says whether the request failed or the answer was unusable", async () => {
+    const setup = { ...DEFAULT_ANALYSIS_AI_SETUP, provider: "self_hosted" as const, selfHostedBaseUrl: "http://localhost:8080/v1", selfHostedModel: "qwen" };
+    expect(await createProjectPassInference(setup, { invokeChat: vi.fn(async () => ({ status: 500, body: "" })) })("prompt")).toMatchObject({ output: null, failureKind: "transport" });
+    expect(await createProjectPassInference(setup, { invokeChat: vi.fn(async () => chatBody("no decision")) })("prompt")).toMatchObject({ output: null, failureKind: "content" });
+  });
+
   it("returns null output without an OpenAI key", async () => {
     const invokeChat = vi.fn(async (_request: Record<string, unknown>) => chatBody(OUTPUT_JSON));
     const inference = createProjectPassInference({ ...DEFAULT_ANALYSIS_AI_SETUP, provider: "openai", openaiApiKey: "", openaiModel: "gpt-5-mini" }, { invokeChat });

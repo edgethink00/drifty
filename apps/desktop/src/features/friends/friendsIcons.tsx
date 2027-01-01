@@ -8,7 +8,6 @@ export function EyeIcon() { return <svg {...iconProps} width="14" height="14"><p
 export function EyeOffIcon() { return <svg {...iconProps} width="15" height="15"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a16 16 0 0 1-3 3.6M6.6 6.6C3.9 8.3 2.5 12 2.5 12S6 18 12 18c1.6 0 3-.4 4.2-1" /><path d="M9.9 10a3 3 0 0 0 4.1 4.1" /></svg>; }
 export function DotsIcon() { return <svg {...iconProps} width="16" height="16"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg>; }
 export function CopyIcon() { return <svg {...iconProps} width="14" height="14"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>; }
-export function CloseIcon() { return <svg {...iconProps} width="16" height="16"><path d="M6 6l12 12M18 6 6 18" /></svg>; }
 export function FlameIcon() { return <svg {...iconProps} width="14" height="14"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5Z" /></svg>; }
 export function SmileIcon() { return <svg {...iconProps} width="16" height="16"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.2a4.2 4.2 0 0 0 7 0M9 9.6v.01M15 9.6v.01" /></svg>; }
 export function LinkIcon() { return <svg {...iconProps} width="16" height="16"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>; }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { CloseGlyph } from "../../components/CloseGlyph";
 import type { MemoryWikiPage } from "../screen-context/memoryWire";
 import type { MemoryCopy } from "./memoryCopy";
 import { changedToday, currentLineCount, linkedPageIds, pageMatches, replayOrder, type WikiLink } from "./memoryWikiModel";
@@ -569,7 +570,7 @@ function GraphPanel({ page, pages, links, headingId, width, bounds, onResize, ca
         </div>
         <div className="work-memory-graph-panel__end">
           {connectionCount !== undefined && <span className="work-memory-graph-panel__connections">{copy.directLinks(connectionCount)}</span>}
-          <button type="button" className="work-memory-icon-btn" aria-label={copy.closePanel} title={copy.closePanel} onClick={onClose}><Icon name="close" size={15} /></button>
+          <button type="button" className="work-memory-icon-btn" aria-label={copy.closePanel} title={copy.closePanel} onClick={onClose}><CloseGlyph /></button>
         </div>
       </div>
       <div ref={scroll} className="work-memory-graph-panel__scroll">

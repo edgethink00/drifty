@@ -340,6 +340,17 @@ describe("IntelligenceSetupPanel", () => {
     }));
   });
 
+  it("shows a saved model that is no longer recommended by name", () => {
+    renderPanel({ setup: buildSetup({ provider: "openrouter", openRouterModel: "google/gemini-3.1-flash-lite" }), openRouterConnected: true });
+    const model = within(summaryRegion()).getByRole("combobox", { name: "Analysis model" });
+    expect(model.textContent).toContain("Gemini 3.1 Flash Lite");
+    fireEvent.click(model);
+    expect(within(summaryRegion()).getAllByRole("option", { name: "Gemini 3.1 Flash Lite" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Choose OpenRouter models" }));
+    expect(within(screen.getByRole("dialog")).getByText("Gemini 3.1 Flash Lite")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Use google/gemini-3.1-flash-lite as primary" })).toHaveProperty("checked", true);
+  });
+
   it("edits the OpenRouter analysis model immutably through onChange", () => {
     const onChange = vi.fn();
     const setup = buildSetup({ provider: "openrouter" });
