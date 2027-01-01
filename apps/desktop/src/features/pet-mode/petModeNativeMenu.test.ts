@@ -36,6 +36,7 @@ vi.mock("@tauri-apps/api/menu", () => ({
   },
   MenuItem: { new: nativeItems.create },
   Submenu: { new: nativeItems.create },
+  CheckMenuItem: { new: nativeItems.create },
 }));
 
 beforeEach(() => {
@@ -62,11 +63,11 @@ describe("openNativePetModeMenu", () => {
     });
   });
 
-  it("keeps six top-level actions and nests auto-close durations under their current status", async () => {
+  it("groups duration and presence choices into native submenus", async () => {
     const actions = {
       onOpenDashboard: vi.fn(),
       onOpenSettings: vi.fn(),
-      onHideForOneHour: vi.fn(),
+      onHide: vi.fn(),
       onPresenceModeChange: vi.fn(),
       onTurnOffPet: vi.fn(),
     };
@@ -82,42 +83,50 @@ describe("openNativePetModeMenu", () => {
       { text: "Open Drifty" },
       { text: "Pet Settings…" },
       { text: "Separator" },
-      { text: "Auto-close · On" },
-      { text: "Hide Pet for 1 Hour" },
-      { text: "Show Only When Drifting" },
-      { text: "Separator" },
-      { text: "Turn Off Pet" },
+      { text: "Pause Auto-close" },
+      { text: "Hide Pet" },
     ]);
     expect(options.items[3].items.map((child: { text: string }) => child.text)).toEqual([
-      "Pause for 15 Minutes", "Pause for 1 Hour", "Pause Until Midnight", "Pause Until Resumed",
+      "15 Minutes", "1 Hour", "Until Midnight", "Until You Resume",
     ]);
+    const hide = options.items[4].items;
+    expect(hide.map((child: { text?: string; item?: string }) => child.text ?? child.item)).toEqual([
+      "15 Minutes", "30 Minutes", "1 Hour", "Separator", "Show Only When Drifting", "Turn Off Pet",
+    ]);
+    for (const choice of hide.slice(0, 3)) choice.action();
+    expect(actions.onHide.mock.calls).toEqual([["hide15Minutes"], ["hide30Minutes"], ["hideOneHour"]]);
+    expect(hide[4].checked).toBe(false);
+    hide[4].action();
+    expect(actions.onPresenceModeChange).toHaveBeenCalledWith("drift_only");
+    hide[5].action();
+    expect(actions.onTurnOffPet).toHaveBeenCalledOnce();
     options.items[1].action();
     expect(actions.onOpenSettings).toHaveBeenCalledOnce();
-    options.items[5].action();
-    expect(actions.onPresenceModeChange).toHaveBeenCalledWith("drift_only");
   });
 
-  it("offers accessories right after Pet Settings, titled with what the cat wears", async () => {
+  it("shows the selected accessory inside the submenu", async () => {
     const onAccessoryChange = vi.fn();
     const actions = {
-      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHideForOneHour: vi.fn(),
+      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHide: vi.fn(),
       onPresenceModeChange: vi.fn(), onTurnOffPet: vi.fn(), onAccessoryChange,
     };
     const available = ["santa-hat", "blue-earmuffs", "bee-wings"] as const;
     await openNativePetModeMenu(actions, { language: "ko", accessory: { shown: "santa-hat", available } });
-    let submenu = nativeMenu.create.mock.calls[0][0].items[2];
-    expect(submenu.text).toBe("액세서리 · 산타 모자");
-    expect(submenu.items.map((item: { text?: string; item?: string }) => item.text ?? item.item)).toEqual(["벗기기", "Separator", "귀마개", "꿀벌 날개"]);
+    let submenu = nativeMenu.create.mock.calls[0][0].items[3];
+    expect(submenu.text).toBe("액세서리");
+    expect(submenu.items.map((item: { text?: string; item?: string }) => item.text ?? item.item)).toEqual(["없음", "Separator", "산타 모자", "귀마개", "꿀벌 날개"]);
+    expect(submenu.items[2].checked).toBe(true);
     submenu.items[0].action();
     expect(onAccessoryChange).toHaveBeenLastCalledWith(null);
-    submenu.items[3].action();
+    submenu.items[4].action();
     expect(onAccessoryChange).toHaveBeenLastCalledWith("bee-wings");
 
     await openNativePetModeMenu(actions, { language: "en", accessory: { shown: null, available } });
-    submenu = nativeMenu.create.mock.calls[1][0].items[2];
-    expect(submenu.text).toBe("Accessory · None");
-    expect(submenu.items.map((item: { text: string }) => item.text)).toEqual(["Santa hat", "Earmuffs", "Bee wings"]);
-    submenu.items[0].action();
+    submenu = nativeMenu.create.mock.calls[1][0].items[3];
+    expect(submenu.text).toBe("Accessory");
+    expect(submenu.items.slice(2).map((item: { text: string }) => item.text)).toEqual(["Santa hat", "Earmuffs", "Bee wings"]);
+    expect(submenu.items[0].checked).toBe(true);
+    submenu.items[2].action();
     expect(onAccessoryChange).toHaveBeenLastCalledWith("santa-hat");
 
     // Without anything to wear the menu keeps its usual shape.
@@ -134,26 +143,27 @@ describe("openNativePetModeMenu", () => {
     } });
     const onAccessoryChange = vi.fn();
     const actions = {
-      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHideForOneHour: vi.fn(),
+      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHide: vi.fn(),
       onPresenceModeChange: vi.fn(), onTurnOffPet: vi.fn(), onAccessoryChange,
     };
     const available = ["santa-hat", "blue-earmuffs", "amber-glasses"] as const;
     await openNativePetModeMenu(actions, { language: "ko", accessory: { shown: null, available, locked: ["blue-earmuffs"] } });
     const calls = nativeMenu.create.mock.calls;
-    const submenu = calls[calls.length - 1][0].items[2];
-    expect(submenu.items.map((item: { text: string }) => item.text)).toEqual(["산타 모자", "귀마개 · Pro", "뿔테 안경"]);
-    submenu.items[1].action();
+    const submenu = calls[calls.length - 1][0].items[3];
+    expect(submenu.items.slice(2).map((item: { text: string }) => item.text)).toEqual(["산타 모자", "귀마개 · Pro", "뿔테 안경"]);
+    expect(submenu.items[3].checked).toBeUndefined();
+    submenu.items[3].action();
     expect(onAccessoryChange).not.toHaveBeenCalled();
     expect(actions.onOpenSettings).toHaveBeenCalledOnce();
     expect(JSON.parse(stored.get("drifty.pet.accessoryTryOnRequest")!)).toMatchObject({ id: "blue-earmuffs" });
-    submenu.items[2].action();
+    submenu.items[4].action();
     expect(onAccessoryChange).toHaveBeenLastCalledWith("amber-glasses");
     vi.unstubAllGlobals();
   });
 
   it("retains action resources until native selection and releases them after dismissal", async () => {
     const actions = {
-      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHideForOneHour: vi.fn(),
+      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHide: vi.fn(),
       onPresenceModeChange: vi.fn(), onTurnOffPet: vi.fn(),
     };
     let dismiss!: () => void;
@@ -162,8 +172,8 @@ describe("openNativePetModeMenu", () => {
     await vi.waitFor(() => expect(nativeMenu.popup).toHaveBeenCalledOnce());
     const items = nativeMenu.create.mock.calls[0][0].items;
     const resources = items.filter((item: { rid?: number }) => typeof item.rid === "number");
-    expect(resources).toHaveLength(6);
-    resources.push(...items[3].items);
+    expect(resources).toHaveLength(4);
+    resources.push(...items[3].items, ...items[4].items.filter((item: { rid?: number }) => typeof item.rid === "number"));
     for (const item of resources) expect(item.close).not.toHaveBeenCalled();
     items[3].items[1].action();
     expect(bridge.dispatch).toHaveBeenCalledWith("automaticClosePause60");
@@ -177,7 +187,7 @@ describe("openNativePetModeMenu", () => {
 
   it("releases partial construction and preserves a popup failure despite cleanup failure", async () => {
     const actions = {
-      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHideForOneHour: vi.fn(),
+      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHide: vi.fn(),
       onPresenceModeChange: vi.fn(), onTurnOffPet: vi.fn(),
     };
     const partial = { rid: 777, close: vi.fn().mockResolvedValue(undefined) };
@@ -195,7 +205,7 @@ describe("openNativePetModeMenu", () => {
 
   it("re-reads a running pause and restores the saved choice when the deadline passes", async () => {
     const actions = {
-      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHideForOneHour: vi.fn(),
+      onOpenDashboard: vi.fn(), onOpenSettings: vi.fn(), onHide: vi.fn(),
       onPresenceModeChange: vi.fn(), onTurnOffPet: vi.fn(),
     };
     const deadline = new Date(2026, 10, 20, 15, 42).getTime();
@@ -207,14 +217,15 @@ describe("openNativePetModeMenu", () => {
     try {
       await openNativePetModeMenu(actions, { language: "ko" });
       let submenu = nativeMenu.create.mock.calls[0][0].items[3];
-      expect(submenu.text).toBe("자동 닫기 · 오후 3:42까지 멈춤");
-      expect(submenu.items).toHaveLength(1);
-      submenu.items[0].action();
+      expect(submenu.text).toBe("자동 닫기 다시 켜기");
+      expect(submenu.items).toBeUndefined();
+      expect(nativeMenu.create.mock.calls[0][0].items[4]).toMatchObject({ text: "오후 3:42까지 멈춤", enabled: false });
+      submenu.action();
       expect(bridge.dispatch).toHaveBeenCalledWith("automaticCloseRestore");
       now.mockReturnValue(deadline);
       await openNativePetModeMenu(actions, { language: "ko" });
       submenu = nativeMenu.create.mock.calls[1][0].items[3];
-      expect(submenu.text).toBe("자동 닫기 · 켬");
+      expect(submenu.text).toBe("자동 닫기 멈추기");
       expect(submenu.items).toHaveLength(4);
     } finally {
       now.mockRestore();
@@ -225,7 +236,7 @@ describe("openNativePetModeMenu", () => {
     const actions = {
       onOpenDashboard: vi.fn(),
       onOpenSettings: vi.fn(),
-      onHideForOneHour: vi.fn(),
+      onHide: vi.fn(),
       onPresenceModeChange: vi.fn(),
       onTurnOffPet: vi.fn(),
     };
@@ -233,8 +244,9 @@ describe("openNativePetModeMenu", () => {
     await openNativePetModeMenu(actions, { language: "ko", presenceMode: "drift_only" });
 
     const options = nativeMenu.create.mock.calls[0]?.[0];
-    expect(options.items[5].text).toBe("항상 함께 있기");
-    options.items[5].action();
+    const choice = options.items[4].items[4];
+    expect(choice).toMatchObject({ text: "딴짓할 때만 나타나기", checked: true });
+    choice.action();
     expect(actions.onPresenceModeChange).toHaveBeenCalledWith("always");
   });
 
@@ -242,7 +254,7 @@ describe("openNativePetModeMenu", () => {
     await openNativePetModeMenu({
       onOpenDashboard: vi.fn(),
       onOpenSettings: vi.fn(),
-      onHideForOneHour: vi.fn(),
+      onHide: vi.fn(),
       onPresenceModeChange: vi.fn(),
       onTurnOffPet: vi.fn(),
     }, { language: "ko" });
@@ -252,11 +264,8 @@ describe("openNativePetModeMenu", () => {
       "Drifty 열기",
       "펫 설정…",
       "Separator",
-      "자동 닫기 · 켬",
-      "펫 1시간 숨기기",
-      "딴짓할 때만 나타나기",
-      "Separator",
-      "펫 끄기",
+      "자동 닫기 멈추기",
+      "펫 숨기기",
     ]);
   });
 

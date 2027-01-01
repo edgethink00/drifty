@@ -350,12 +350,12 @@ describe("pet promoted out of Dev", () => {
     expect(interventionBlock.slice(0, 200)).not.toContain("petModeEnabled");
   });
 
-  it("keeps the native visibility action authoritative over both hide choices", () => {
+  it("keeps the native visibility action authoritative over all hide and turn-off choices", () => {
     // Rust hides the panel immediately; the main window owns persistence. If the
     // command stopped validating, an unknown action would silently hide the pet
     // with nothing recording why.
     expect(petModeRustContract).toContain("fn validate_pet_visibility_action");
-    expect(petModeRustContract).toContain('"hideOneHour" | "turnOff" => Ok(())');
+    expect(petModeRustContract).toContain('"hide15Minutes" | "hide30Minutes" | "hideOneHour" | "turnOff" => Ok(())');
     expect(petModeRustContract).toContain('main.emit("pet-visibility-action"');
     expect(petModeRustContract).toContain("keep_quick_controls_visible");
     expect(petQuickControlsRustContract).toContain("PET_QUICK_CONTROLS_ACKNOWLEDGEMENT_HELD");

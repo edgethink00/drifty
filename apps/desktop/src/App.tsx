@@ -453,7 +453,8 @@ import {
   buildPetModeSnapshot,
   getPetModeWindowSize,
   PET_MODE_GUIDES_STORAGE_KEY,
-  PET_MODE_HIDE_ONE_HOUR_MS,
+  isPetHideAction,
+  PET_HIDE_ACTION_MS,
   persistPetModeFloorHomePt,
   persistPetModeHiddenUntil,
   PET_MODE_FLOOR_HOME_PT,
@@ -539,7 +540,6 @@ import {
   sendAutomaticCloseOverrideExpiredNotification,
   type AutomaticCloseOverrideKind,
 } from "./features/companion/automaticCloseOverride";
-import { buildPetModeHidePause } from "./features/pet-mode/petModeHidePause";
 import { getDashboardCurrentPeriodLabel, getDashboardPeriodRange, getInsightPeriodRange, getSafeClassificationNavigationDay, resolveDashboardPeriodAnchorDay, shiftDashboardPeriodDay, shiftInsightPeriodDay } from "./features/dashboard/dashboardPeriods";
 import type { ClassificationRange, InsightRange } from "./features/dashboard/dashboardPeriods";
 import { buildActivityRefreshPlan } from "./features/dashboard/activityRefreshPlan";
@@ -1290,6 +1290,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const cardFailureNotifiedAlertKeyRef = useRef<string | null>(null);
   /** The last alert already recorded as suppressed by the current quiet window. */
   const quietHoursSuppressedAlertKeyRef = useRef<string | null>(null);
+  // A hidden pet suspends automatic closing without replacing a manual pause.
+  const [petModeHiddenUntil, setPetModeHiddenUntil] = useState(resolveInitialPetModeHiddenUntil);
+  const petHideDeadlineRef = useRef(petModeHiddenUntil);
   const [automaticCloseOverride, setAutomaticCloseOverride] = useState(resolveInitialAutomaticCloseOverride);
   // Persist only the committed choice. Writing inside queued updaters can
   // overwrite a newer explicit choice while leaving React on the newer state.
@@ -1313,6 +1316,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const automaticCloseShownMode: AutoCloseMode = !automaticCloseEnabled ? "off" : automaticCloseSavedEnabled ? autoCloseScope : "always";
   // A temporary quick-control choice applies outside sessions too; the saved choice follows its scope.
   const automaticCloseRuntimeEnabled = automaticCloseEnabled
+    && petModeHiddenUntil === null
     && (activeAutomaticCloseOverride ? focusCat.catAllowed : focusCat.autoCloseAllowed);
   const driftAlertsRuntimeEnabled = focusCat.catAllowed
     && (driftAlertsEnabled || automaticCloseRuntimeEnabled || focusCat.alertsForced);
@@ -1320,8 +1324,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   automaticCloseEnabledRef.current = automaticCloseRuntimeEnabled;
   const automaticCloseExpiryHandledRef = useRef<string | null>(null);
   const handleAutomaticCloseSettingsChange = useCallback((enabled: boolean) => {
-    // A direct Settings choice replaces any temporary quick-control override.
-    automaticCloseEnabledRef.current = enabled;
+    // A direct Settings choice replaces a temporary override, not the pet hide.
+    automaticCloseEnabledRef.current = enabled && petHideDeadlineRef.current === null;
     if (!enabled) pendingExtremeNudgeRef.current = null;
     automaticCloseExpiryHandledRef.current = null;
     setAutomaticCloseOverride(null);
@@ -1336,7 +1340,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       return;
     }
     setAutoCloseScope(mode);
-    automaticCloseEnabledRef.current = true;
+    automaticCloseEnabledRef.current = petHideDeadlineRef.current === null;
     automaticCloseExpiryHandledRef.current = null;
     setAutomaticCloseOverride(null);
     if (mode === "always") setDriftAlertsEnabled(true);
@@ -1344,13 +1348,13 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [handleAutomaticCloseSettingsChange, setDriftAlertsEnabled, setExtremeNudgeEnabled]);
   const setTemporaryAutomaticClose = useCallback((enabled: boolean, kind: AutomaticCloseOverrideKind) => {
     const next = buildAutomaticCloseOverride(enabled, kind);
-    automaticCloseEnabledRef.current = enabled;
+    automaticCloseEnabledRef.current = enabled && petHideDeadlineRef.current === null;
     if (!enabled) pendingExtremeNudgeRef.current = null;
     automaticCloseExpiryHandledRef.current = null;
     setAutomaticCloseOverride(next);
   }, []);
   const restoreSavedAutomaticClose = useCallback(() => {
-    automaticCloseEnabledRef.current = automaticCloseSavedEnabled;
+    automaticCloseEnabledRef.current = automaticCloseSavedEnabled && petHideDeadlineRef.current === null;
     automaticCloseExpiryHandledRef.current = null;
     setAutomaticCloseOverride(null);
   }, [automaticCloseSavedEnabled]);
@@ -1369,6 +1373,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       if (automaticCloseExpiryHandledRef.current === expiryKey) return;
       automaticCloseExpiryHandledRef.current = expiryKey;
       setAutomaticCloseOverride(null);
+      // Closing stays suspended when a manual pause ends during a pet hide.
+      if (petHideDeadlineRef.current !== null && automaticCloseSavedEnabled) return;
       void sendAutomaticCloseOverrideExpiredNotification(
         automaticCloseOverride,
         automaticCloseSavedEnabled,
@@ -1388,11 +1394,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [automaticCloseOverride, automaticCloseSavedEnabled, localization.effectiveLanguage]);
   // No Dev gate: the pet ships as a production surface and is controlled from
   // the account menu and Desktop pet settings.
-  const [petModeHiddenUntil, setPetModeHiddenUntil] = useState(resolveInitialPetModeHiddenUntil);
   const clearPetModeTemporaryHide = useCallback(() => {
-    setPetModeHiddenUntil((hiddenUntil) => (
-      hiddenUntil === null ? hiddenUntil : persistPetModeHiddenUntil(null)
-    ));
+    if (petHideDeadlineRef.current === null) return;
+    petHideDeadlineRef.current = null;
+    setPetModeHiddenUntil(persistPetModeHiddenUntil(null));
   }, []);
   const {
     petModeRevealRevision,
@@ -1402,9 +1407,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     petModeEnabled,
     setPetModeEnabled,
     clearPetModeTemporaryHide,
+    petModeHiddenUntil !== null,
   );
   // A temporary hide suppresses the pet without touching its on/off preference,
-  // so the one-hour timer below can restore exactly what the user had.
+  // so the timer below can restore exactly what the user had.
   const petModeActive = petModeEnabled && petModeHiddenUntil === null;
   petOccupancyRef.current = {
     enabled: petModeEnabled,
@@ -1430,39 +1436,41 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     };
   }, []);
 
-  const handleHidePetForOneHour = useCallback(() => {
+  const handleHidePet = useCallback((durationMs: number) => {
     const now = Date.now();
+    const hiddenUntil = now + durationMs;
     // Set the guard synchronously: an already-running approach can settle before
     // React publishes the new override to the next alarm evaluation.
     automaticCloseEnabledRef.current = false;
     pendingExtremeNudgeRef.current = null;
-    automaticCloseExpiryHandledRef.current = null;
-    // Native choices can arrive before the preceding state update commits.
-    // Preserve the newest queued pause rather than this render's snapshot.
-    setAutomaticCloseOverride((current) => buildPetModeHidePause(current, now));
-    setPetModeHiddenUntil(persistPetModeHiddenUntil(now + PET_MODE_HIDE_ONE_HOUR_MS));
+    petHideDeadlineRef.current = hiddenUntil;
+    setPetModeHiddenUntil(persistPetModeHiddenUntil(hiddenUntil));
   }, []);
 
   const handlePetVisibilityAction = useCallback((action: PetVisibilityAction) => {
-    if (action === "hideOneHour") {
-      handleHidePetForOneHour();
+    if (isPetHideAction(action)) {
+      handleHidePet(PET_HIDE_ACTION_MS[action]);
       return;
     }
     requestPetModeEnabled(false);
-  }, [handleHidePetForOneHour, requestPetModeEnabled]);
+  }, [handleHidePet, requestPetModeEnabled]);
 
   useEffect(() => {
     if (petModeHiddenUntil === null) return undefined;
-    const remainingMs = petModeHiddenUntil - Date.now();
-    if (remainingMs <= 0) {
-      setPetModeHiddenUntil(persistPetModeHiddenUntil(null));
-      return undefined;
-    }
-    const timer = window.setTimeout(() => {
-      setPetModeHiddenUntil(persistPetModeHiddenUntil(null));
-    }, remainingMs);
-    return () => window.clearTimeout(timer);
-  }, [petModeHiddenUntil]);
+    const expireIfDue = () => {
+      if (petHideDeadlineRef.current === petModeHiddenUntil && Date.now() >= petModeHiddenUntil) {
+        clearPetModeTemporaryHide();
+      }
+    };
+    const timer = window.setTimeout(expireIfDue, Math.max(0, petModeHiddenUntil - Date.now()));
+    window.addEventListener("focus", expireIfDue);
+    document.addEventListener("visibilitychange", expireIfDue);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", expireIfDue);
+      document.removeEventListener("visibilitychange", expireIfDue);
+    };
+  }, [clearPetModeTemporaryHide, petModeHiddenUntil]);
 
   const [petModeLabPointerStatus, setPetModeLabPointerStatus] = useState<string | null>(null);
   const [petModeLabInputBounds, setPetModeLabInputBounds] = useState<string | null>(null);
@@ -13015,7 +13023,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               onOpenStorage: openTrackerStorageSettings,
             }}
             isDarkMode={theme === "dark"}
-            isPetVisible={petModeEnabled}
+            isPetVisible={petModeActive}
             showPetNewBadge={featureNewBadges.showPet}
             onToggle={toggleAccountMenu}
             showProfile={canOpenProfileBeta}
@@ -13752,7 +13760,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
                 )}
                 {settingsSection === "pet" && (
                   <PetSettingsSection
-                    enabled={petModeEnabled}
+                    enabled={petModeActive}
                     coat={petModeCoat}
                     size={petModeSize}
                     automaticCloseMode={automaticCloseShownMode}

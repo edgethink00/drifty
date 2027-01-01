@@ -308,12 +308,15 @@ export function PetModeQuickControlsWindowApp() {
           onOpenSettings: () => {
             handleQuickControlsAction("openSettings");
           },
-          onHideForOneHour: handleHideOneHour,
+          onHide: (action) => {
+            if (action === "hideOneHour") handleHideOneHour();
+            else void triggerNativePetVisibilityAction(action).catch(failAction);
+          },
           onPresenceModeChange: persistPetPresenceMode,
           onTurnOffPet: handleTurnOffPet,
           onAccessoryChange: savePetAccessoryFromMenu,
         }, { language, presenceMode, accessory: petAccessoryMenuState() }));
-  }, [handleHideOneHour, handleQuickControlsAction, handleTurnOffPet, language, presenceMode, runNativeMenu]);
+  }, [failAction, handleHideOneHour, handleQuickControlsAction, handleTurnOffPet, language, presenceMode, runNativeMenu]);
 
   const handleOpenAutomaticCloseMenu = useCallback(() => {
     void runNativeMenu("automaticClose", () => openNativeAutomaticCloseMenu((action) => {
