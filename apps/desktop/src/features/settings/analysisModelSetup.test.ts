@@ -33,6 +33,14 @@ describe("analysis model setup", () => {
     expect(ANALYSIS_RECOMMENDED_MODELS.every((model) => model.supportsZdr)).toBe(true);
   });
 
+  it("no longer recommends Gemini 3.1 Flash Lite but keeps a saved choice", () => {
+    expect(ANALYSIS_RECOMMENDED_MODELS.map((model) => model.id)).not.toContain("google/gemini-3.1-flash-lite");
+    const saved = { provider: "openrouter", openRouterModel: "google/gemini-3.1-flash-lite", openRouterFallbackModels: ["openai/gpt-6-luna"] };
+    stubLocalStorage({ "drifty.analysisAiSetup.v1": JSON.stringify(saved) });
+    expect(resolveInitialAnalysisAiSetup()).toMatchObject(saved);
+    expect(toPersistedAnalysisAiSetup(resolveInitialAnalysisAiSetup())).toMatchObject(saved);
+  });
+
   it("omits every direct-provider secret from the persisted shape", () => {
     const persisted = toPersistedAnalysisAiSetup({
       ...DEFAULT_ANALYSIS_AI_SETUP,

@@ -242,6 +242,8 @@ export function IntelligenceSetupPanel({ providerCredentials, setup, effectiveSe
     const next = typeof update === "function" ? update(pickerSetup) : update;
     onChange({ ...setup, openRouterModel: next.openRouterModel, openRouterFallbackModels: next.openRouterFallbackModels });
   }, ANALYSIS_RECOMMENDED_MODELS);
+  // A saved model that is no longer recommended keeps its name instead of showing the raw id.
+  const openRouterModelOptions = modelPickers.openRouterModelOptions.map(option => option.label === option.id ? { ...option, label: analysisModelDisplayLabel(option.id) } : option);
   const cloud: CloudBilling = { selectable: cloudSelectable, upgradeLabel: cloudSubscribeActionLabel, upgradeDisabled: cloudSubscribeActionDisabled, upgradeBusyLabel: cloudSubscribeActionBusyLabel, upgradeBusy: cloudSubscribeActionBusy, canManageBilling, onStartCloudSetup, onManageCloudBilling };
   // Whether a provider is ready to be the active analysis provider. Key-based
   // providers need their credentials first; Drifty Cloud is gated by subscription
@@ -330,7 +332,7 @@ export function IntelligenceSetupPanel({ providerCredentials, setup, effectiveSe
   // tab): a provider dropdown + a model dropdown that write straight to setup.
   const selectedModelValue = summaryModelValue(effectiveSetup, cloud);
   const modelOptions = effectiveSetup.provider === "openrouter"
-    ? modelPickers.openRouterModelOptions.map(option => ({ value: option.id, label: option.label }))
+    ? openRouterModelOptions.map(option => ({ value: option.id, label: option.label }))
     : summaryModelOptions(effectiveSetup, cloud, t);
 
   const handleProviderChange = (provider: AnalysisProvider) => {
@@ -500,7 +502,7 @@ export function IntelligenceSetupPanel({ providerCredentials, setup, effectiveSe
         {modelPickers.openRouterModelPickerOpen ? <OpenRouterModelDialog
           customModel={modelPickers.openRouterCustomModel}
           openRouterPrimaryModel={modelPickers.openRouterPrimaryModel}
-          options={modelPickers.openRouterModelOptions}
+          options={openRouterModelOptions}
           selectedModels={modelPickers.openRouterSelectedModels}
           onAddCustomModel={modelPickers.handleAddOpenRouterCustomModel}
           onClose={() => modelPickers.setOpenRouterModelPickerOpen(false)}
