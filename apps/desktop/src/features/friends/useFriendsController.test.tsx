@@ -126,6 +126,23 @@ describe("useFriendsController", () => {
   });
 
 
+  it("lets the server mail a new email request in the app's language, and keeps the request when that fails", async () => {
+    let status = "requested";
+    const rpc = vi.fn(async (name: string) => ({ data: name.startsWith("add_friend_by_") ? [{ status, friend_id: "r9", display_name: null }] : [], error: null }));
+    const invoke = vi.fn(async () => { throw new Error("offline"); });
+    const mailing = { rpc, functions: { invoke } } as unknown as FriendsClient;
+    const view = renderHook(() => useFriendsController({ ...options(mailing), language: "ko" }));
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    await act(async () => {
+      expect(await view.result.current.addFriend("Jun@Example.com")).toMatchObject({ kind: "done", status: "requested" });
+    });
+    expect(invoke.mock.calls).toEqual([["friend-request-mail", { body: { requestId: "r9", locale: "ko" } }]]);
+    await act(async () => { await view.result.current.addFriend("hana"); });
+    status = "already_requested";
+    await act(async () => { await view.result.current.addFriend("jun@example.com"); });
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
   it("reads a refused session as signed out", async () => {
     const rpc = vi.fn(async () => ({ data: null, error: { code: "28000", message: "Sign in with a full Drifty account to use friends." } }));
     const refused = { rpc } as unknown as FriendsClient;
