@@ -181,7 +181,7 @@
 }
 
 /* ---- The Calendar header's brief button ----
-   Sized to the Day/Week switch beside it (28px tall, 8px corners), and 12px
+   Sized to the Day/Week switch beside it (24px tall, 8px corners), and 12px
    from it: the row spaces its controls 8px apart, so 4px more sets the brief
    apart as its own thing. */
 
@@ -193,10 +193,10 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-width: 28px;
-  height: 28px;
+  min-width: 24px;
+  height: 24px;
   margin-right: var(--space-1);
-  padding: 0 6px;
+  padding: 0 3px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -224,8 +224,8 @@
 
 .morning-brief__entry-dot {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: 2px;
+  right: 2px;
   width: 6px;
   height: 6px;
   border-radius: var(--radius-pill);
@@ -239,7 +239,7 @@
 @media (max-width: 1120px) {
   .morning-brief__entry,
   .morning-brief__entry[data-count] {
-    width: 28px;
+    width: 24px;
     margin-right: 0;
     padding: 0;
   }
