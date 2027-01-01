@@ -672,7 +672,8 @@
   grid-template-columns: 28px minmax(0, 1fr) 28px;
   align-items: center;
   gap: 10px;
-  padding: 10px 8px 9px 12px;
+  /* The close mark ends on the body's own 12px inset. */
+  padding: 10px calc(12px - var(--modal-close-overhang)) 9px 12px;
   border-bottom: 1px solid var(--correction-divider);
 }
 
@@ -737,9 +738,9 @@
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--text-soft);
+  color: var(--text-muted);
   cursor: pointer;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
@@ -747,15 +748,6 @@
 .classification-correction__close:hover:not(:disabled) {
   background: var(--bg-2);
   color: var(--text);
-}
-
-.classification-correction__close svg {
-  width: 13px;
-  height: 13px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
 }
 
 .classification-correction__section {

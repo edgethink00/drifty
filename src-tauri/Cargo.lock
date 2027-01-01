@@ -971,7 +971,7 @@ dependencies = [
 
 [[package]]
 name = "drifty"
-version = "1.26.3"
+version = "1.27.0"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -1041,6 +1041,18 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "drifty-browser-host"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri-winres",
+ "tempfile",
+ "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

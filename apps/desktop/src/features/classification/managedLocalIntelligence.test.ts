@@ -27,7 +27,7 @@ describe("Local Intelligence delivery", () => {
     expect(result.output?.assignments).toHaveLength(1);
     expect(result.usage).toMatchObject({ provider: "managed_local", tokensIn: 12 });
     expect(native.invoke).toHaveBeenCalledWith("managed_ai_status");
-    expect(invokeChat.mock.calls[0]?.[0]).toMatchObject({ baseUrl: local.baseUrl, model: local.model, reasoningFormat: "none", maxTokens: 768 });
+    expect(invokeChat.mock.calls[0]?.[0]).toMatchObject({ baseUrl: local.baseUrl, model: local.model, reasoningFormat: "none", maxTokens: 1536 });
     expect(invokeChat.mock.calls[0]?.[0]).not.toHaveProperty("apiKey");
   });
 
@@ -81,6 +81,22 @@ describe("Local Intelligence delivery", () => {
     const result = await createProjectPassInference(setup, { invokeChat })(buildProjectPassPrompt(input), input);
     expect(result.output?.assignments.map(a => a.id)).toEqual(input.coreWindows.map(w => w.id));
     expect(invokeChat).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops after the smallest input times out instead of waiting on every other part", async () => {
+    const segments = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, startedAt: new Date(Date.UTC(2026, 9, 20, 9, i * 3)).toISOString(), endedAt: new Date(Date.UTC(2026, 9, 20, 9, (i + 1) * 3)).toISOString(), durationSeconds: 180, appName: "Code" } as ActivitySegment));
+    const input: ProjectPassPromptInput = { coreWindows: buildProjectPassAnalysisWindows(segments), beforeContextWindows: [], afterContextWindows: [], projects: [], workProfile: null };
+    const invokeChat = vi.fn().mockRejectedValue(new ManagedLocalAiChatTimeoutError());
+    await expect(createProjectPassInference(setup, { invokeChat })(buildProjectPassPrompt(input), input)).rejects.toThrow("timed out");
+    expect(invokeChat).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not ask the caller to split again after trying smaller inputs", async () => {
+    const segments = Array.from({ length: 2 }, (_, i) => ({ id: `s${i}`, startedAt: new Date(Date.UTC(2026, 9, 20, 9, i * 3)).toISOString(), endedAt: new Date(Date.UTC(2026, 9, 20, 9, (i + 1) * 3)).toISOString(), durationSeconds: 180, appName: "Code" } as ActivitySegment));
+    const input: ProjectPassPromptInput = { coreWindows: buildProjectPassAnalysisWindows(segments), beforeContextWindows: [], afterContextWindows: [], projects: [], workProfile: null };
+    const invokeChat = vi.fn(async () => answer("not a decision"));
+    expect(await createProjectPassInference(setup, { invokeChat })(buildProjectPassPrompt(input), input))
+      .toMatchObject({ output: null, retrySmallerInput: false, failureKind: "content" });
   });
 
   it("does not persist a partial timeline window when a smaller request also fails", async () => {

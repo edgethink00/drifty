@@ -1,16 +1,23 @@
+import { parseModelJson } from "./modelJson";
 import type { ProjectPassAssignment, ProjectPassCorrection, ProjectPassOutput } from "./aiProjectReviewService";
 
 export function parseProjectPassOutput(content: string): ProjectPassOutput | null {
   for (let start = content.indexOf("{"); start !== -1;) {
     const end = findJsonObjectEnd(content, start);
-    // An unfinished outer response must not turn an inner assignment into an
-    // apparently successful empty project pass.
-    if (end === null) return null;
+    if (end === null) break;
     const output = parseProjectPassCandidate(content.slice(start, end + 1));
     if (output) return output;
     start = content.indexOf("{", end + 1);
   }
-  return null;
+  // Models also leave a trailing comma or drop the last brace. The repair adds no
+  // values, and both top-level lists are still required, so an unfinished answer
+  // or a lone inner assignment never becomes an empty but successful pass.
+  try {
+    return normalizeProjectPassOutput(parseModelJson(content));
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
 }
 
 function findJsonObjectEnd(content: string, start: number): number | null {

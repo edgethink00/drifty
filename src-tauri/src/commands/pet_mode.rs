@@ -1997,13 +1997,13 @@ pub fn pet_mode_update(app: AppHandle, snapshot: Value) -> Result<(), String> {
 
 fn validate_pet_visibility_action(action: &str) -> Result<(), String> {
     match action {
-        "hideOneHour" | "turnOff" => Ok(()),
+        "hide15Minutes" | "hide30Minutes" | "hideOneHour" | "turnOff" => Ok(()),
         _ => Err(format!("unknown pet visibility action: {action}")),
     }
 }
 
 /// Hide the pet immediately, then let the main window persist the user's choice
-/// and own the one-hour restore timer. A one-hour hide may retain only the
+/// and own the restore timer. A one-hour hide may retain only the
 /// quick-controls panel long enough to acknowledge success. Like the Companion
 /// path this never reveals the dashboard: dismissing the cat from its own
 /// context menu should not replace one interruption with a bigger one.
@@ -7428,6 +7428,8 @@ mod tests {
     /// generic dismissal the main window never records.
     #[test]
     fn accepts_only_pet_visibility_menu_actions() {
+        assert!(validate_pet_visibility_action("hide15Minutes").is_ok());
+        assert!(validate_pet_visibility_action("hide30Minutes").is_ok());
         assert!(validate_pet_visibility_action("hideOneHour").is_ok());
         assert!(validate_pet_visibility_action("turnOff").is_ok());
         assert!(validate_pet_visibility_action("openDashboard").is_err());

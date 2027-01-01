@@ -3,6 +3,7 @@ import { isDisplayLanguage } from "../localization/languageCatalog";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { isTauriRuntime } from "../companion/watcherBridge";
+import { isPetHideAction, type PetHideAction } from "./petModeData";
 import type {
   PetModeContactAlignment,
   PetModeInterventionTarget,
@@ -34,14 +35,14 @@ type PetModePointerEvent = {
 
 type PetModeAlignmentEvent = PetModeContactAlignment;
 
-export type PetVisibilityAction = "hideOneHour" | "turnOff";
+export type PetVisibilityAction = PetHideAction | "turnOff";
 
 type PetVisibilityActionEvent = {
   readonly action?: unknown;
 };
 
 function isPetVisibilityAction(value: unknown): value is PetVisibilityAction {
-  return value === "hideOneHour" || value === "turnOff";
+  return isPetHideAction(value) || value === "turnOff";
 }
 
 /** Memory-only, process-lifetime receipts; messages and policy attempts do not confirm applied DPI. */

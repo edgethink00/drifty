@@ -25,6 +25,12 @@ npm run lint
 npm test
 ```
 
+Rust test builds take several GiB in `src-tauri/target`. On macOS,
+to build them on another disk and remove them after each run, put the path of an
+existing folder on that disk in `~/.config/drifty/rust-test-root`. `npm run
+test:rust` then stops before building if the disk is missing or short of space.
+Set `CARGO_TARGET_DIR` to keep and reuse a build instead.
+
 Keep each pull request to one change, add or update tests for the behavior
 you change, and describe what a person using Drifty will notice.
 

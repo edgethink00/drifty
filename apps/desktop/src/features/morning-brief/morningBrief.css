@@ -1088,8 +1088,15 @@
   z-index: 2;
 }
 
-/* In a narrow window the header reaches under the close button, which has to stay on top of it. */
+.morning-brief[data-frame="cover"] .mb-list .sb-head {
+  padding-right: calc(var(--space-4) - var(--modal-close-overhang) + var(--modal-close-size) + var(--space-2));
+}
+
+/* The close button closes the header's row: level with ‹ Today ›, its mark ending on the column's
+   right edge like the cards below. It stays put while the page scrolls, so it sits over it. */
 .morning-brief[data-frame="cover"] > .modal-x {
+  top: calc(2 * var(--space-5));
+  right: calc(max(0px, (100% - 62rem) / 2) + var(--space-4) - var(--modal-close-overhang));
   z-index: 3;
 }
 

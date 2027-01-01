@@ -5,19 +5,6 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export function browserHostBuildEnvironment(environment = process.env) {
-  const config = environment.TAURI_CONFIG ? JSON.parse(environment.TAURI_CONFIG) : {};
-  // This standalone build still runs this package's Tauri build.rs. Requiring
-  // the not-yet-created tracker resource here forms a clean-checkout dependency
-  // cycle, so skip bundle resources only in this child process.
-  return {
-    ...environment,
-    TAURI_CONFIG: JSON.stringify({
-      ...config,
-      bundle: { ...config.bundle, resources: [] },
-    }),
-  };
-}
 
 export function browserHostOutputPath(release, environment = process.env) {
   const configuredTargetDirectory = environment.CARGO_TARGET_DIR;
@@ -44,13 +31,12 @@ function main() {
     "build",
     "--manifest-path",
     "src-tauri/Cargo.toml",
-    "--bin",
+    "--package",
     "drifty-browser-host",
     ...(release ? ["--release"] : []),
   ];
   const result = spawnSync("cargo", args, {
     cwd: repoRoot,
-    env: browserHostBuildEnvironment(),
     stdio: "inherit",
   });
   if (result.error) throw result.error;

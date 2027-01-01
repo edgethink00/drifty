@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectPassRun } from "@drifty/domain";
-import { estimateProjectPassSpend, summarizeProjectPassCost } from "./projectPassCostModel";
+import { estimateProjectPassSpend, pricingForModel, summarizeProjectPassCost } from "./projectPassCostModel";
 
 function run(fields: Partial<ProjectPassRun> & Pick<ProjectPassRun, "id" | "ranAt">): ProjectPassRun {
   return { rangeStart: "", rangeEnd: "", trigger: "schedule", promptVersion: "pp-v1", ...fields };
@@ -54,6 +54,11 @@ describe("estimateProjectPassSpend", () => {
     expect(spend.models).toEqual(["openai/gpt-5-mini"]);
     // The range spans 7 activity-days → monthly = 0.006 / 7 * 30.
     expect(spend.monthlyUsd).toBeCloseTo((0.006 / 7) * 30, 6);
+  });
+
+  it("prices Claude Sonnet 5 the same through OpenRouter and a direct key", () => {
+    expect(pricingForModel("anthropic/claude-sonnet-5")).toEqual({ in: 2, out: 10 });
+    expect(pricingForModel("claude-sonnet-5")).toEqual({ in: 2, out: 10 });
   });
 
   it("falls back to the default tier for unknown models and dedupes the model list", () => {

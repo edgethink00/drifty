@@ -1,11 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULT_LOCAL_AI_SETUP,
+  LOCAL_AI_SETUP_STORAGE_KEY,
   OPENROUTER_RECOMMENDED_MODELS,
   normalizeOpenAiCompatibleBaseUrl,
   normalizeOpenRouterFallbackModels,
   normalizeOpenRouterPrimaryModel,
+  resolveInitialLocalAiSetup,
   shouldPreferLegacyAnalysisCustomConnection,
   toPersistedLocalAiSetup,
 } from "./localAiSetup";
@@ -65,8 +67,6 @@ describe("OpenRouter setup normalization", () => {
   it("recommends exactly the strict-ZDR OpenRouter BYOK catalog", () => {
     expect(OPENROUTER_RECOMMENDED_MODELS.map((model) => model.id)).toEqual([
       "deepseek/deepseek-v4-flash",
-      "xiaomi/mimo-v2.5",
-      "xiaomi/mimo-v2.5-pro",
       "qwen/qwen3.6-35b-a3b",
       "qwen/qwen3.6-27b",
       "z-ai/glm-4.7-flash",
@@ -134,5 +134,32 @@ describe("direct provider setup", () => {
     const persisted = toPersistedLocalAiSetup({ ...DEFAULT_LOCAL_AI_SETUP, openaiModel: " ", anthropicModel: "" });
     expect(persisted.openaiModel).toBe(DEFAULT_LOCAL_AI_SETUP.openaiModel);
     expect(persisted.anthropicModel).toBe(DEFAULT_LOCAL_AI_SETUP.anthropicModel);
+  });
+});
+
+describe("models OpenAI retired", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const restore = (saved: Record<string, unknown>) => {
+    vi.stubGlobal("window", { localStorage: { getItem: (key: string) => key === LOCAL_AI_SETUP_STORAGE_KEY ? JSON.stringify(saved) : null } });
+    return resolveInitialLocalAiSetup();
+  };
+
+  it.each(["gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-5-mini-2025-08-07"])("moves a saved direct %s to the default", (openaiModel) => {
+    expect(restore({ provider: "openai", openaiModel }).openaiModel).toBe("gpt-6-luna");
+  });
+
+  it.each(["gpt-5.4-mini", "gpt-5-pro", "gpt-6-luna", "my-gpt-5"])("keeps %s", (openaiModel) => {
+    expect(restore({ provider: "openai", openaiModel }).openaiModel).toBe(openaiModel);
+  });
+
+  it("moves a custom endpoint model only when the address is OpenAI's", () => {
+    const custom = { provider: "self_hosted", selfHostedModel: "gpt-5-mini" };
+    expect(restore({ ...custom, selfHostedBaseUrl: "https://api.openai.com/v1" }).selfHostedModel).toBe("gpt-6-luna");
+    expect(restore({ ...custom, selfHostedBaseUrl: "https://example.openai.azure.com/openai/v1" }).selfHostedModel).toBe("gpt-5-mini");
+    expect(restore({ ...custom, selfHostedBaseUrl: "not a url" }).selfHostedModel).toBe("gpt-5-mini");
+  });
+
+  it("keeps a saved OpenRouter model, which another host still serves", () => {
+    expect(restore({ provider: "openrouter_byok", openRouterModel: "openai/gpt-5-mini" }).openRouterModel).toBe("openai/gpt-5-mini");
   });
 });

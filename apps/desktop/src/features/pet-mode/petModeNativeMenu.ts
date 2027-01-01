@@ -1,6 +1,6 @@
 import { isAdditionalDisplayLanguage, supplementalText } from "../localization/supplementalCopy";
 import type { DisplayLanguage } from "../localization/languageCatalog";
-import { Menu, MenuItem, Submenu, type MenuItemOptions, type MenuOptions } from "@tauri-apps/api/menu";
+import { CheckMenuItem, Menu, MenuItem, Submenu, type CheckMenuItemOptions, type MenuItemOptions, type MenuOptions } from "@tauri-apps/api/menu";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTauriRuntime } from "../companion/watcherBridge";
 import { resolveInitialDisplayLanguage } from "../localization/languagePreference";
@@ -8,6 +8,7 @@ import { resolveInitialAutomaticCloseOverride } from "../companion/automaticClos
 import { resolveInitialDriftAlertsEnabled, resolveInitialExtremeNudgeEnabled } from "../companion/driftAlarmData";
 import { automaticClosePausedStateLabel, copyFor } from "./petModeQuickControlsCopy";
 import { getNativePetQuickControlsState, triggerNativePetQuickControlsAction } from "./petModeBridge";
+import type { PetHideAction } from "./petModeData";
 import type { PetPresenceMode } from "./petPresenceMode";
 import { requestPetAccessoryTryOn, type PetAccessoryId, type PetAccessoryMenuState } from "./petAccessories";
 import { PET_ACCESSORY_MENU_LABEL_KEYS } from "./petAccessoryLabels";
@@ -19,7 +20,7 @@ import type {
 export type PetModeNativeMenuActions = {
   readonly onOpenDashboard: () => void;
   readonly onOpenSettings: () => void;
-  readonly onHideForOneHour: () => void;
+  readonly onHide: (action: PetHideAction) => void;
   readonly onPresenceModeChange: (mode: PetPresenceMode) => void;
   readonly onTurnOffPet: () => void;
   /** Puts the item on (an id) or takes it off (null). */
@@ -41,7 +42,7 @@ export type PetModeAutomaticCloseMenuState = {
 
 type MenuItems = NonNullable<MenuOptions["items"]>;
 
-async function retainMenuItems(items: MenuItems, owned: (MenuItem | Submenu)[]): Promise<MenuItems> {
+async function retainMenuItems(items: MenuItems, owned: (CheckMenuItem | MenuItem | Submenu)[]): Promise<MenuItems> {
   const retained: MenuItems = [];
   for (const item of items) {
     // Tauri drops inline action channels after append. Own every actionable
@@ -52,7 +53,9 @@ async function retainMenuItems(items: MenuItems, owned: (MenuItem | Submenu)[]):
       owned.push(submenu);
       retained.push(submenu);
     } else if (!("rid" in item) && "action" in item && typeof item.action === "function") {
-      const resource = await MenuItem.new(item as MenuItemOptions);
+      const resource = "checked" in item
+        ? await CheckMenuItem.new(item as CheckMenuItemOptions)
+        : await MenuItem.new(item as MenuItemOptions);
       owned.push(resource);
       retained.push(resource);
     } else {
@@ -63,7 +66,7 @@ async function retainMenuItems(items: MenuItems, owned: (MenuItem | Submenu)[]):
 }
 
 async function popupPetMenu(items: MenuItems): Promise<boolean> {
-  const ownedItems: (MenuItem | Submenu)[] = [];
+  const ownedItems: (CheckMenuItem | MenuItem | Submenu)[] = [];
   let menu: Menu | undefined;
   let operationFailed = false;
   try {
@@ -90,9 +93,17 @@ function legacyPetModeMenuCopy(language: "en" | "ko" | "es") {
     return {
       openDashboard: "Drifty 열기",
       openSettings: "펫 설정…",
-      hideOneHour: "펫 1시간 숨기기",
+      hide: "펫 숨기기",
+      minutes15: "15분",
+      minutes30: "30분",
+      hour1: "1시간",
+      untilMidnight: "자정까지",
+      untilResumed: "직접 다시 켤 때까지",
+      pauseAutoClose: "자동 닫기 멈추기",
+      resumeAutoClose: "자동 닫기 다시 켜기",
+      turnOnAutoClose: "자동 닫기 켜기",
+      turnOffAutoClose: "자동 닫기 끄기",
       showOnlyOnDrift: "딴짓할 때만 나타나기",
-      stayAlways: "항상 함께 있기",
       turnOffPet: "펫 끄기",
       turnOffSuggestionHeader: "펫을 완전히 끌까요?",
       turnOffSuggestionDriftOnly: "딴짓할 때만 나타나기",
@@ -103,9 +114,17 @@ function legacyPetModeMenuCopy(language: "en" | "ko" | "es") {
     return {
       openDashboard: "Abrir Drifty",
       openSettings: "Configuración de la mascota…",
-      hideOneHour: "Ocultar la mascota 1 hora",
+      hide: "Ocultar la mascota",
+      minutes15: "15 minutos",
+      minutes30: "30 minutos",
+      hour1: "1 hora",
+      untilMidnight: "Hasta medianoche",
+      untilResumed: "Hasta que lo reanudes",
+      pauseAutoClose: "Pausar cierre automático",
+      resumeAutoClose: "Reanudar cierre automático",
+      turnOnAutoClose: "Activar cierre automático",
+      turnOffAutoClose: "Desactivar cierre automático",
       showOnlyOnDrift: "Mostrar solo al distraerme",
-      stayAlways: "Mantener en pantalla",
       turnOffPet: "Desactivar la mascota",
       turnOffSuggestionHeader: "¿Desactivar la mascota por completo?",
       turnOffSuggestionDriftOnly: "Mostrar solo al distraerme",
@@ -115,9 +134,17 @@ function legacyPetModeMenuCopy(language: "en" | "ko" | "es") {
   return {
     openDashboard: "Open Drifty",
     openSettings: "Pet Settings…",
-    hideOneHour: "Hide Pet for 1 Hour",
+    hide: "Hide Pet",
+    minutes15: "15 Minutes",
+    minutes30: "30 Minutes",
+    hour1: "1 Hour",
+    untilMidnight: "Until Midnight",
+    untilResumed: "Until You Resume",
+    pauseAutoClose: "Pause Auto-close",
+    resumeAutoClose: "Resume Auto-close",
+    turnOnAutoClose: "Turn On Auto-close",
+    turnOffAutoClose: "Turn Off Auto-close",
     showOnlyOnDrift: "Show Only When Drifting",
-    stayAlways: "Stay On Screen",
     turnOffPet: "Turn Off Pet",
     turnOffSuggestionHeader: "Turn the pet off completely?",
     turnOffSuggestionDriftOnly: "Show Only When Drifting",
@@ -189,24 +216,44 @@ export async function openNativeAutomaticCloseMenu(
   return popupPetMenu(automaticCloseMenuItems(onAction, state));
 }
 
-async function automaticCloseSubmenu(language: DisplayLanguage) {
+/**
+ * Auto-close as the one thing that can be done about it now: pause it while it
+ * runs, resume it while it is paused, turn it on while it is off. Only the
+ * pause has lengths to choose from, so only the pause opens a submenu.
+ */
+async function automaticCloseRows(language: DisplayLanguage, copy: PetModeMenuCopy): Promise<MenuItems> {
   const current = await getNativePetQuickControlsState().catch(() => null);
   const savedEnabled = current?.automaticCloseSavedEnabled
     ?? (resolveInitialDriftAlertsEnabled() && resolveInitialExtremeNudgeEnabled());
   let override = current ? current.automaticCloseOverride : resolveInitialAutomaticCloseOverride();
   if (override?.endsAtMs != null && override.endsAtMs <= Date.now()) override = null;
-  const status = override
-    ? override.enabled
-      ? copyFor(language, "pet.quickControls.automaticCloseTemporaryOn")
-      : automaticClosePausedStateLabel(language, override)
-    : copyFor(language, savedEnabled ? "pet.quickControls.automaticCloseOn" : "pet.quickControls.automaticCloseOff");
-  return {
-    id: "pet-automatic-close",
-    text: `${copyFor(language, "pet.quickControls.automaticClose")} · ${status}`,
-    items: automaticCloseMenuItems((action) => {
-      void triggerNativePetQuickControlsAction(action).catch(() => undefined);
-    }, { savedEnabled, override, language }),
-  };
+  const item = (id: string, text: string, action: PetQuickControlsAction) => ({
+    id, text, action: () => void triggerNativePetQuickControlsAction(action).catch(() => undefined),
+  });
+  if (!savedEnabled) {
+    return [override?.enabled
+      ? item("pet-auto-close-restore", copy.turnOffAutoClose, "automaticCloseRestore")
+      : item("pet-auto-close-turn-on", copy.turnOnAutoClose, "automaticCloseTurnOn")];
+  }
+  if (override && !override.enabled) {
+    return [
+      item("pet-auto-close-restore", copy.resumeAutoClose, "automaticCloseRestore"),
+      // A pause with no end has no time to show; Resume already says it is paused.
+      ...(override.endsAtMs === null ? [] : [{
+        id: "pet-auto-close-status", text: automaticClosePausedStateLabel(language, override), enabled: false,
+      }]),
+    ];
+  }
+  return [{
+    id: "pet-auto-close-pause",
+    text: copy.pauseAutoClose,
+    items: [
+      item("pet-auto-close-pause-15", copy.minutes15, "automaticClosePause15"),
+      item("pet-auto-close-pause-60", copy.hour1, "automaticClosePause60"),
+      item("pet-auto-close-pause-today", copy.untilMidnight, "automaticClosePauseToday"),
+      item("pet-auto-close-pause-forever", copy.untilResumed, "automaticClosePauseForever"),
+    ],
+  }];
 }
 
 function accessorySubmenu(
@@ -216,20 +263,23 @@ function accessorySubmenu(
   onLockedPick: (id: PetAccessoryId) => void,
 ) {
   const name = (id: PetAccessoryId) => copyFor(language, PET_ACCESSORY_MENU_LABEL_KEYS[id]);
-  const current = shown ? name(shown) : copyFor(language, "settings.pet.accessoryNone");
   return {
     id: "pet-accessory",
-    text: `${copyFor(language, "settings.pet.accessory")} · ${current}`,
+    text: copyFor(language, "settings.pet.accessory"),
     items: [
-      ...(shown ? [
-        { id: "pet-accessory-off", text: copyFor(language, "settings.pet.accessoryTakeOff"), action: () => onChange(null) },
-        { item: "Separator" as const },
-      ] : []),
-      ...available.filter((id) => id !== shown).map((id) => ({
+      {
+        id: "pet-accessory-none",
+        text: copyFor(language, "settings.pet.accessoryNone"),
+        checked: shown === null,
+        action: () => onChange(null),
+      },
+      { item: "Separator" as const },
+      ...available.map((id) => ({
         id: `pet-accessory-${id}`,
         // A Pro item the person cannot use yet says so, and opens its try-on in
         // Settings instead of going on.
         text: locked.includes(id) ? `${name(id)} · Pro` : name(id),
+        ...(locked.includes(id) ? {} : { checked: id === shown }),
         action: () => (locked.includes(id) ? onLockedPick(id) : onChange(id)),
       })),
     ],
@@ -268,36 +318,29 @@ export async function openNativePetModeMenu(
       text: copy.openSettings,
       action: actions.onOpenSettings,
     },
-    // Like Automatic close, the submenu title says what the cat wears now.
+    { item: "Separator" },
     ...(accessory && onAccessoryChange ? [accessorySubmenu(language, accessory, onAccessoryChange, (id) => {
       requestPetAccessoryTryOn(id);
       actions.onOpenSettings();
     })] : []),
-    { item: "Separator" },
-    await automaticCloseSubmenu(language),
+    ...await automaticCloseRows(language, copy),
+    // Every way to see less of the cat, from a few minutes to off.
     {
-      id: "pet-hide-one-hour",
-      text: copy.hideOneHour,
-      action: actions.onHideForOneHour,
-    },
-    // The ladder reads top to bottom as escalating quiet: hide for an hour,
-    // only come when needed, off. Each step keeps drift alerts working.
-    presenceMode === "drift_only"
-      ? {
-        id: "pet-presence-always",
-        text: copy.stayAlways,
-        action: () => actions.onPresenceModeChange("always"),
-      }
-      : {
-        id: "pet-presence-drift-only",
-        text: copy.showOnlyOnDrift,
-        action: () => actions.onPresenceModeChange("drift_only"),
-      },
-    { item: "Separator" },
-    {
-      id: "pet-turn-off",
-      text: copy.turnOffPet,
-      action: actions.onTurnOffPet,
+      id: "pet-hide",
+      text: copy.hide,
+      items: [
+        { id: "pet-hide-15", text: copy.minutes15, action: () => actions.onHide("hide15Minutes") },
+        { id: "pet-hide-30", text: copy.minutes30, action: () => actions.onHide("hide30Minutes") },
+        { id: "pet-hide-60", text: copy.hour1, action: () => actions.onHide("hideOneHour") },
+        { item: "Separator" },
+        {
+          id: "pet-presence-drift-only",
+          text: copy.showOnlyOnDrift,
+          checked: presenceMode === "drift_only",
+          action: () => actions.onPresenceModeChange(presenceMode === "drift_only" ? "always" : "drift_only"),
+        },
+        { id: "pet-turn-off", text: copy.turnOffPet, action: actions.onTurnOffPet },
+      ],
     },
   ]);
 }
@@ -335,7 +378,8 @@ export async function openNativePetTurnOffSuggestionMenu(
 function translatedMenu<T extends Record<string, string>>(copy: T, language: DisplayLanguage): T {
   return Object.fromEntries(Object.entries(copy).map(([key, value]) => [key, supplementalText(language, value)])) as T;
 }
-function petModeMenuCopy(language: DisplayLanguage) {
+type PetModeMenuCopy = ReturnType<typeof legacyPetModeMenuCopy>;
+function petModeMenuCopy(language: DisplayLanguage): PetModeMenuCopy {
   return isAdditionalDisplayLanguage(language) ? translatedMenu(legacyPetModeMenuCopy("en"), language) : legacyPetModeMenuCopy(language);
 }
 function automaticCloseMenuCopy(language: DisplayLanguage) {

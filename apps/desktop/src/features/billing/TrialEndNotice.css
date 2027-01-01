@@ -60,27 +60,19 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  margin-top: -5px;
+  /* The mark ends 18px from the card edge, the copy's own inset on the left. */
+  margin: -5px -5px 0 0;
   padding: 0;
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: var(--text-soft);
+  color: var(--text-muted);
   cursor: pointer;
 }
 
 .trial-end-notice__dismiss:hover {
   background: color-mix(in srgb, var(--text) 7%, transparent);
   color: var(--text);
-}
-
-.trial-end-notice__dismiss svg {
-  width: 10px;
-  height: 10px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
 }
 
 .trial-end-notice__actions {

@@ -1,4 +1,5 @@
 import { Fragment, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { CloseGlyph } from "../../components/CloseGlyph";
 import { ActionLabel } from "../../components/ActionLabel";
 import { DayWeekToggle } from "../../components/DayWeekToggle";
 import { KeyHint } from "../../components/KeyHint";
@@ -18,7 +19,6 @@ import type { FriendsAddFlow } from "./friendsAddFlow";
 import { useFriendsFlowCopy } from "./friendsAddFlowCopy";
 import {
   CheckIcon,
-  CloseIcon,
   CopyIcon,
   EyeIcon,
   GiftIcon,
@@ -456,7 +456,7 @@ function AddFriendDialog({ flow, me, self, sent, onCancelSent, onAdd, onDone, on
       >
         <div className="fr-dialog__head">
           <h2 id="fr-add-title">{t("friends.dialog.title")}</h2>
-          <button type="button" className="fr-iconbtn" aria-label={t("friends.dialog.close")} onClick={onClose}><CloseIcon /></button>
+          <button type="button" className="fr-iconbtn fr-dialog__close" aria-label={t("friends.dialog.close")} onClick={onClose}><CloseGlyph /></button>
         </div>
         {me?.acceptsRequests ? <MyIdCard handle={me.handle} name={self.displayName} avatarUrl={self.avatarUrl} /> : null}
         <form className="fr-dialog__block" onSubmit={(event) => void submit(event)}>
@@ -584,7 +584,7 @@ function InviteDialog({ invite, me, onAddById, onClose }: {
       >
         <div className="fr-dialog__head">
           <h2 id="fr-invite-title">{t("friends.invite.title")}</h2>
-          <button type="button" className="fr-iconbtn" aria-label={t("friends.dialog.close")} onClick={onClose}><CloseIcon /></button>
+          <button type="button" className="fr-iconbtn fr-dialog__close" aria-label={t("friends.dialog.close")} onClick={onClose}><CloseGlyph /></button>
         </div>
         <div className="fr-dialog__block">
           <span className="fr-label">{t("friends.dialog.linkLabel")}</span>
@@ -662,7 +662,7 @@ function FriendLinkDialog({ link, durationDays, showGift, onRegenerate, onAddByI
       >
         <div className="fr-dialog__head">
           <h2 id="fr-link-title">{t("friends.invite.title")}</h2>
-          <button type="button" className="fr-iconbtn" aria-label={t("friends.dialog.close")} onClick={onClose}><CloseIcon /></button>
+          <button type="button" className="fr-iconbtn fr-dialog__close" aria-label={t("friends.dialog.close")} onClick={onClose}><CloseGlyph /></button>
         </div>
         <div className="fr-dialog__block">
           <span className="fr-label">{copy("c.invite.linkLabel")}</span>

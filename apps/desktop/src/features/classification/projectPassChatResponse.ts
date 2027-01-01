@@ -71,11 +71,11 @@ export async function dispatchAnalysisChat<T>(
   const parsed = parseNativeBody(response.body);
   const usage = usageForShape(options.shape, parsed, options.fallbackModel);
   const content = contentForShape(options.shape, parsed);
-  if (responseWasTruncated(options.shape, parsed) && protocol.retryTruncatedInput) return { output: null, retrySmallerInput: true,
+  if (responseWasTruncated(options.shape, parsed) && protocol.retryTruncatedInput) return { output: null, retrySmallerInput: true, failureKind: "content",
     usage: usagePayload(options.provider, usage, latencyMs) };
   const output = responseWasTruncated(options.shape, parsed) ? null : protocol.parse(content);
   if (output) return { output, usage: usagePayload(options.provider, usage, latencyMs) };
-  if (options.jsonRepair === false) return { output: null, retrySmallerInput: options.provider === "managed_local", usage: usagePayload(options.provider, usage, latencyMs) };
+  if (options.jsonRepair === false) return { output: null, failureKind: "content", retrySmallerInput: options.provider === "managed_local", usage: usagePayload(options.provider, usage, latencyMs) };
 
   return (
     (await repairAnalysisChat(invokeChat, {
@@ -83,7 +83,7 @@ export async function dispatchAnalysisChat<T>(
       malformedContent: content,
       firstUsage: usage,
       firstLatencyMs: latencyMs,
-    }, protocol)) ?? { output: null, usage: usagePayload(options.provider, usage, latencyMs) }
+    }, protocol)) ?? { output: null, failureKind: "content", usage: usagePayload(options.provider, usage, latencyMs) }
   );
 }
 
@@ -106,7 +106,7 @@ function httpFailure(options: ProjectPassChatDispatchOptions, response: NativeOp
   if (options.throwHttpError) throw options.throwHttpError(status, detail);
   console.warn(`[project-pass] ${options.provider} analysis model HTTP ${status}: ${detail}`);
   const unavailableReason = analysisUnavailableReasonFromHttp(status, response.body);
-  return { output: null, ...(options.provider === "managed_local" && status === 400 && /context|token.{0,30}(?:limit|exceed)|exceed.{0,30}token/i.test(detail) ? { retrySmallerInput: true } : {}), usage: { provider: options.provider, latencyMs }, ...(unavailableReason ? { unavailableReason } : {}) };
+  return { output: null, failureKind: "transport", ...(options.provider === "managed_local" && status === 400 && /context|token.{0,30}(?:limit|exceed)|exceed.{0,30}token/i.test(detail) ? { retrySmallerInput: true } : {}), usage: { provider: options.provider, latencyMs }, ...(unavailableReason ? { unavailableReason } : {}) };
 }
 
 async function repairAnalysisChat<T>(
@@ -123,13 +123,15 @@ async function repairAnalysisChat<T>(
   if (status < 200 || status >= 300) {
     const detail = typeof response.body === "string" ? response.body.slice(0, 300) : "";
     console.warn(`[project-pass] ${options.provider} JSON repair HTTP ${status}: ${detail}`);
-    return { output: null, usage: usagePayload(options.provider, options.firstUsage, latencyMs) };
+    return { output: null, failureKind: "transport", usage: usagePayload(options.provider, options.firstUsage, latencyMs) };
   }
 
   const parsed = parseNativeBody(response.body);
   const repairUsage = usageForShape(options.shape, parsed, options.fallbackModel);
+  const output = responseWasTruncated(options.shape, parsed) ? null : protocol.parse(contentForShape(options.shape, parsed));
   return {
-    output: responseWasTruncated(options.shape, parsed) ? null : protocol.parse(contentForShape(options.shape, parsed)),
+    output,
+    ...(output ? {} : { failureKind: "content" as const }),
     usage: usagePayload(options.provider, mergeChatUsage(options.firstUsage, repairUsage), latencyMs),
   };
 }

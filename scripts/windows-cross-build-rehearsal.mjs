@@ -261,11 +261,11 @@ export function runCrossRehearsal(options) {
     const config = { ...windows, build: { frontendDist: frontendDistForTauri(repo, frontend.dist), beforeBuildCommand: "" } };
     // Tauri CLI's production build adds this dependency feature automatically.
     // Direct Cargo release builds otherwise still load devUrl instead of assets.
-    const build = (name, bin, overlay) => phase(name, "cargo-xwin", ["build", "--release", "--locked", "--offline",
-      "--features", "tauri/custom-protocol",
-      "--manifest-path", "src-tauri/Cargo.toml", "--target", TARGET, "--bin", bin], { TAURI_CONFIG: JSON.stringify(overlay) });
-    build("browser-build", "drifty-browser-host", { ...config, bundle: { ...config.bundle, resources: [] } });
-    build("app-build", "drifty", config);
+    const build = (name, bin, env) => phase(name, "cargo-xwin", ["build", "--release", "--locked", "--offline",
+      ...(bin === "drifty" ? ["--features", "tauri/custom-protocol"] : []),
+      "--manifest-path", "src-tauri/Cargo.toml", "--target", TARGET, "--package", bin, "--bin", bin], env);
+    build("browser-build", "drifty-browser-host", {});
+    build("app-build", "drifty", { TAURI_CONFIG: JSON.stringify(config) });
     manifest.compiler.productionTauriFeatures = verifyProductionTauriFeatures(path.join(candidate, "target"));
     verifyPreparedFrontend(options.frontend, options.frontendHash, expected);
     verifyTrackerInputs(trackerRoot, options.tracker, options.trackerHash, options.commit);

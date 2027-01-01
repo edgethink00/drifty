@@ -357,10 +357,12 @@ html {
      26px shell that the two read as one family. */
   --modal-action-height: 2.25rem;
   --modal-action-radius: 11px;
-  /* The close control is sized to the WCAG 2.2 minimum target (24px) and is
-     placed by `--modal-close-anchor` in modal-chrome.css, not by a fixed
-     corner offset. */
-  --modal-close-size: 24px;
+  /* The close control's box. The mark inside it is 9px wide, so the box
+     overhangs the mark by `--modal-close-overhang` on each side; placement in
+     modal-chrome.css takes that off so the mark, not the empty box, ends on
+     the content edge. */
+  --modal-close-size: 28px;
+  --modal-close-overhang: 9px;
   --week-calendar-event-radius: 4px;
   /* Shared Day/Week calendar surface. Your Day's flow chart and Your Week's
      calendar draw the same plot surface and axis text from these tokens. */

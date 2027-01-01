@@ -39,6 +39,17 @@ describe("useAnalysisModelSetup OpenRouter key gating", () => {
     window.localStorage.clear();
   });
 
+  it("keeps an explicit OpenAI choice on OpenAI across launches after its model retired", () => {
+    const save = (setup: object) => window.localStorage.setItem(ANALYSIS_AI_SETUP_STORAGE_KEY, JSON.stringify(setup));
+    save({ provider: "openai", openaiModel: "gpt-5-mini", openRouterModel: "openai/gpt-5-mini", openRouterFallbackModels: [], anthropicModel: "claude-sonnet-5", selfHostedModel: "gpt-5-mini" });
+    const first = renderHook(() => useAnalysisModelSetup(true));
+    expect(first.result.current.analysisSetup).toMatchObject({ provider: "openai", openaiModel: "gpt-6-luna" });
+    save(toPersistedAnalysisAiSetup(first.result.current.analysisSetup));
+    first.unmount();
+    const second = renderHook(() => useAnalysisModelSetup(true));
+    expect(second.result.current.analysisSetup).toMatchObject({ provider: "openai", openaiModel: "gpt-6-luna" });
+  });
+
   it("does not touch the Keychain on mount when the analysis provider is not OpenRouter", async () => {
     const { result } = renderHook(() => useAnalysisModelSetup(true));
 

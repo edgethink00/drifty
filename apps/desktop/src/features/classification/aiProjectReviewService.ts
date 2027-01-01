@@ -62,9 +62,13 @@ export interface ProjectPassInferenceUsage {
   readonly latencyMs?: number | null;
 }
 
+export type ProjectPassFailureKind = "transport" | "content";
+
 export interface ProjectPassInferenceResult {
   /** Local requests may retry smaller evidence sets after context/output exhaustion. */
   readonly retrySmallerInput?: boolean;
+  /** Why output is null: the request failed, or the model answered with nothing usable. */
+  readonly failureKind?: ProjectPassFailureKind;
   readonly unavailableReason?: import("../settings/intelligenceRouting").AnalysisUnavailableReason;
   readonly output: ProjectPassOutput | null;
   readonly usage: ProjectPassInferenceUsage;
@@ -98,16 +102,24 @@ export function projectPassOutputComplete(output: ProjectPassOutput, input: Proj
   return true;
 }
 
+/** Small models also answer for the read-only neighbours. Drop those; any other unknown id stays and fails the answer. */
+function withoutContextDecisions(output: ProjectPassOutput, input: ProjectPassPromptInput): ProjectPassOutput {
+  const context = new Set([...input.beforeContextWindows, ...input.afterContextWindows].map(unit => unit.id));
+  for (const unit of input.coreWindows) context.delete(unit.id);
+  return { assignments: output.assignments.filter(item => !context.has(item.id)), corrections: output.corrections.filter(item => !context.has(item.id)) };
+}
+
 /** Retry only incomplete model answers, at most128 ->64 ->32 targets. */
 async function inferCompleteProjectChunk(
   inference: ProjectPassInference, prompt: string, input: ProjectPassPromptInput,
   assertCurrent: () => void, depth = 0,
 ): Promise<ProjectPassInferenceResult> {
   assertCurrent();
-  const result = await inference(prompt, input);
+  const answer = await inference(prompt, input);
   assertCurrent();
+  const result = answer.output ? { ...answer, output: withoutContextDecisions(answer.output, input) } : answer;
   if (result.output && projectPassOutputComplete(result.output, input)) return result;
-  if (depth >= 2 || input.coreWindows.length < 2 || (!result.output && !result.retrySmallerInput)) return { ...result, output: null };
+  if (depth >= 2 || input.coreWindows.length < 2 || (!result.output && !result.retrySmallerInput)) return { ...result, output: null, failureKind: result.output ? "content" : result.failureKind };
   const middle = Math.ceil(input.coreWindows.length / 2);
   const left = input.coreWindows.slice(0, middle), right = input.coreWindows.slice(middle);
   const part = (coreWindows: ProjectPassAnalysisWindow[], before: readonly ProjectPassAnalysisWindow[], after: readonly ProjectPassAnalysisWindow[]): ProjectPassPromptInput => {
@@ -121,16 +133,17 @@ async function inferCompleteProjectChunk(
   const outputs: ProjectPassOutput[] = [];
   let usage = result.usage;
   let complete = true;
+  let failureKind: ProjectPassFailureKind | undefined;
   for (const part of parts) {
     const next = await inferCompleteProjectChunk(inference, buildProjectPassPrompt(part), part, assertCurrent, depth + 1);
     usage = { model: next.usage.model ?? usage.model, provider: next.usage.provider ?? usage.provider,
       tokensIn: (usage.tokensIn ?? 0) + (next.usage.tokensIn ?? 0),
       tokensOut: (usage.tokensOut ?? 0) + (next.usage.tokensOut ?? 0),
       latencyMs: (usage.latencyMs ?? 0) + (next.usage.latencyMs ?? 0) };
-    if (next.output) outputs.push(next.output); else complete = false;
+    if (next.output) outputs.push(next.output); else { complete = false; failureKind = next.failureKind ?? failureKind; }
   }
   return { output: complete ? { assignments: outputs.flatMap(output => output.assignments),
-    corrections: outputs.flatMap(output => output.corrections) } : null, usage };
+    corrections: outputs.flatMap(output => output.corrections) } : null, failureKind, usage };
 }
 
 export function chunkProjectPassWindows(windows: ProjectPassAnalysisWindow[], maxWindows = PROJECT_PASS_MAX_CHUNK_WINDOWS): ProjectPassAnalysisWindow[][] {
@@ -152,6 +165,7 @@ export function planProjectPassChunks(
   windows: ProjectPassAnalysisWindow[],
   maxWindows = PROJECT_PASS_MAX_CHUNK_WINDOWS,
   contextWindowOverlap = PROJECT_PASS_CONTEXT_WINDOW_OVERLAP,
+  maxContextWindows = PROJECT_PASS_MAX_CHUNK_WINDOWS,
 ): ProjectPassChunkPlan[] {
   const chunks = chunkProjectPassWindows(windows, maxWindows);
   return chunks.map((coreWindows, index) => {
@@ -162,8 +176,8 @@ export function planProjectPassChunks(
       const end = Math.max(...coreWindows.map(unit => Date.parse(unit.endedAt)));
       return {
         coreWindows,
-        beforeContextWindows: windows.slice(0, coreStart).flatMap(unit => clipContextUnit(unit, start - 720_000, start)).slice(-128),
-        afterContextWindows: windows.slice(coreEnd).flatMap(unit => clipContextUnit(unit, end, end + 720_000)).slice(0, 128),
+        beforeContextWindows: windows.slice(0, coreStart).flatMap(unit => clipContextUnit(unit, start - 720_000, start)).slice(-maxContextWindows),
+        afterContextWindows: windows.slice(coreEnd).flatMap(unit => clipContextUnit(unit, end, end + 720_000)).slice(0, maxContextWindows),
       };
     }
     return {
@@ -326,7 +340,15 @@ export function resolveProjectPassApply(args: ResolveProjectApplyArgs): Resolved
   return { windowAssignments, correctionClassifications, correctionEvents };
 }
 
-export interface RunProjectPassOptions {
+export interface ProjectPassBatchLimits {
+  readonly maxParallelChunks?: number;
+  /** Activities decided in one batch. */
+  readonly maxChunkWindows?: number;
+  /** Read-only activities shown on each side of a batch. */
+  readonly maxContextWindows?: number;
+}
+
+export interface RunProjectPassOptions extends ProjectPassBatchLimits {
   readonly range: { readonly start: string; readonly end: string };
   readonly trigger: ProjectPassTrigger;
   readonly tracker: TrackerApi;
@@ -338,7 +360,6 @@ export interface RunProjectPassOptions {
   readonly workProfile?: string | null;
   /** Reports chunk progress: (completed, total). Fired once with (0, total) up front. */
   readonly onProgress?: (done: number, total: number) => void;
-  readonly maxParallelChunks?: number;
   readonly requestScopeKey?: string;
   readonly persistenceAllowed?: () => boolean;
 }
@@ -359,6 +380,8 @@ export interface ProjectPassSummary {
    * present them as a completed empty result.
    */
   readonly failedChunks: number;
+  /** Cause of the last failed chunk, when the provider path knows it. */
+  readonly failureKind?: ProjectPassFailureKind;
 }
 
 interface ProjectPassChunkResult {
@@ -368,6 +391,7 @@ interface ProjectPassChunkResult {
   readonly correctionEvents: Array<Omit<AiReviewEventInput, "passId">>;
   readonly cached: boolean;
   readonly failed?: boolean;
+  readonly failureKind?: ProjectPassFailureKind;
 }
 
 class ProjectPassChunksError extends Error {
@@ -484,7 +508,7 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
     })
     .catch(() => new Map<string, Set<string>>());
 
-  const chunks = planProjectPassChunks(windows);
+  const chunks = planProjectPassChunks(windows, options.maxChunkWindows, undefined, options.maxContextWindows);
   options.onProgress?.(0, chunks.length);
   const bufferedWindowAssignments: ProjectWindowAssignmentRecord[] = [];
   const bufferedClassifications: ActivityClassificationRecord[] = [];
@@ -519,11 +543,11 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
     };
     assertProjectPassCurrent(options);
     const prompt = buildProjectPassPrompt(promptInput);
-    const { output, usage } = await inferCompleteProjectChunk(inference, prompt, promptInput, () => assertProjectPassCurrent(options));
+    const { output, usage, failureKind } = await inferCompleteProjectChunk(inference, prompt, promptInput, () => assertProjectPassCurrent(options));
     // A null output means the provider call failed or returned something we
     // could not parse. Recording it as an ordinary empty chunk would make a
     // transport failure indistinguishable from "no project matched".
-    if (!output) return { usage, windowAssignments: [], correctionClassifications: [], correctionEvents: [], cached: false, failed: true };
+    if (!output) return { usage, windowAssignments: [], correctionClassifications: [], correctionEvents: [], cached: false, failed: true, failureKind };
     const resolved = resolveProjectPassApply({
       output,
       windows: chunk.coreWindows,
@@ -552,6 +576,7 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
     bufferedWindowAssignments.push(...result.windowAssignments);
     bufferedClassifications.push(...result.correctionClassifications);
   }
+  const failureKind = results.filter(result => result.failed && result.failureKind).pop()?.failureKind;
   const failedChunks = results.reduce((count, result) => (result.failed ? count + 1 : count), 0);
 
   if (results.length > 0 && results.every((result) => result.cached)) {
@@ -619,6 +644,7 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
     tokensIn,
     tokensOut,
     failedChunks,
+    ...(failureKind ? { failureKind } : {}),
   };
 }
 

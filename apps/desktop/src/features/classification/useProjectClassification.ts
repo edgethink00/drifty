@@ -17,9 +17,9 @@ import {
 } from "@drifty/domain";
 import { NO_PROJECT_COLOR, projectColorBySegment as deriveColorBySegment, projectColorMap, projectFlowLegend, type ProjectLegendEntry } from "../flow-chart/projectFlowView";
 import type { AnalysisAiSetupState } from "../settings/analysisModelSetup";
-import { createProjectPassInference } from "./projectPassInference";
+import { createProjectPassInference, projectPassBatchLimits } from "./projectPassInference";
 import { resolveClassificationWorkProfileForPrompt } from "./aiClassificationService";
-import { runProjectPass, type ProjectPassSummary } from "./aiProjectReviewService";
+import { runProjectPass, type ProjectPassFailureKind, type ProjectPassSummary } from "./aiProjectReviewService";
 import { readAiPrivacyRequestSettings } from "../settings/aiPrivacyRequestSettings";
 
 /** Canonical project-pass run messages; ProjectsPage localizes them for display. */
@@ -46,6 +46,7 @@ export type ScheduledProjectPassOutcome =
   | {
     readonly status: "failed";
     readonly category: ScheduledProjectPassFailureCategory;
+    readonly failureKind?: ProjectPassFailureKind;
   };
 
 function scheduledProjectPassFailureCategory(error: unknown): ScheduledProjectPassFailureCategory {
@@ -418,7 +419,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
         // Privacy-gated; never let a work-profile read failure block the pass.
         const workProfile = await resolveClassificationWorkProfileForPrompt(privacySettings.optional.workProfile).catch(() => null);
         const summary = await runProjectPass({
-          maxParallelChunks: analysisSetup.provider === "managed_local" ? 1 : undefined,
+          ...projectPassBatchLimits(analysisSetup.provider),
           range: effectiveRange,
           trigger: options.trigger,
           tracker,
@@ -489,7 +490,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
         const privacySettings = readAiPrivacyRequestSettings();
         const workProfile = await resolveClassificationWorkProfileForPrompt(privacySettings.optional.workProfile).catch(() => null);
         const summary = await runProjectPass({
-          maxParallelChunks: analysisSetup.provider === "managed_local" ? 1 : undefined,
+          ...projectPassBatchLimits(analysisSetup.provider),
           range,
           trigger,
           tracker,
@@ -512,7 +513,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
           await Promise.all([loadAssignments(), loadInsightAssignments(), loadPassRuns()]);
           // Chunks that produced no usable output are provider failures, so the
           // tick must not be reported (or measured) as a clean completion.
-          if (summary.failedChunks > 0) return { status: "failed", category: "provider_error" };
+          if (summary.failedChunks > 0) return { status: "failed", category: "provider_error", ...(summary.failureKind ? { failureKind: summary.failureKind } : {}) };
           setLastSuccessfulPassAtMs(Date.now());
           return { status: "completed", summary };
         }
