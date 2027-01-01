@@ -151,6 +151,10 @@ mod tests {
             activity_read_error(TrackerError::TrackerReturnedError("disk I/O error".into())),
             "tracker returned an error: disk I/O error"
         );
+        assert!(
+            activity_read_error(TrackerError::ServeTimedOut(std::time::Duration::from_secs(30)))
+                .starts_with("tracker serve request timed out after ")
+        );
     }
 
     #[test]
