@@ -123,10 +123,10 @@ function readCliChoices(): ChatCliChoices {
       const entry = stored && typeof stored === "object" ? (stored as Record<string, unknown>)[provider] : null;
       if (!entry || typeof entry !== "object") continue;
       const { model: storedModel, effort } = entry as Record<string, unknown>;
-      let model = typeof storedModel === "string" ? CHAT_CLI_FORMER_MODEL_IDS[provider]?.[storedModel] ?? storedModel : null;
+      let model = typeof storedModel === "string" ? CHAT_CLI_FORMER_MODEL_IDS[provider][storedModel] ?? storedModel : null;
       // v1 wrote the previous default even before the user chose a model.
       // Allow someone to explicitly choose Sol again once on v2.
-      if (current == null && provider === "codex" && model === LEGACY_CODEX_DEFAULT_MODEL) model = CODEX_AUTOMATIC_MODEL;
+      if (current == null && provider === "codex" && storedModel === LEGACY_CODEX_DEFAULT_MODEL) model = CODEX_AUTOMATIC_MODEL;
       choices[provider] = {
         model: model && isChatCliModelSelection(provider, model) ? model : CHAT_CLI_DEFAULTS[provider].model,
         effort: isChatCliEffort(effort) ? effort : CHAT_CLI_DEFAULTS[provider].effort,

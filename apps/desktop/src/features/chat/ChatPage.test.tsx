@@ -531,9 +531,9 @@ describe("Chat page", () => {
     await waitFor(() => expect(screen.getByText("GPT-6-Luna · High")).toBeTruthy());
     expect(JSON.parse(window.localStorage.getItem(CHAT_CLI_CHOICE_STORAGE_KEY) ?? "{}").codex).toEqual({ model: "gpt-6-luna", effort: "high" });
 
-    // Claude Code keeps its own choice and starts at Sonnet 5.5, which is sent like any other choice.
+    // Claude Code keeps its own choice and starts at Sonnet 5.6, which is sent like any other choice.
     fireEvent.click(within(openPicker("Connection")).getByRole("option", { name: "Claude Code" }));
-    expect(screen.getByRole("combobox", { name: "Model" }).textContent).toBe("Sonnet 5.5");
+    expect(screen.getByRole("combobox", { name: "Model" }).textContent).toBe("Sonnet 5.6");
     expect(screen.getByRole("combobox", { name: "Effort" }).textContent).toBe("Medium");
   });
 
@@ -555,18 +555,35 @@ describe("Chat page", () => {
     expect(await screen.findByText("Automatic · High")).toBeTruthy();
   });
 
+  it.each([
+    ["codex", "gpt-6.1-sol", "GPT-6.2-Sol"],
+    ["codex", "gpt-6-astra", "GPT-6.3-Astra"],
+    ["codex", "gpt-6-luna", "GPT-6-Luna"],
+    ["codex", "automatic", "Automatic"],
+    ["claude", "claude-sonnet-5-5", "Sonnet 5.6"],
+    ["claude", "claude-opus-5-5", "Opus 5.6"],
+    ["claude", "claude-fable-5-1", "Fable 5.2"],
+    ["claude", "claude-haiku-5-5", "Haiku 5.5"],
+  ])("moves a remembered %s choice of %s to %s and keeps its effort", async (provider, model, label) => {
+    window.localStorage.setItem("drifty.chat.connection", provider);
+    window.localStorage.setItem(CHAT_CLI_CHOICE_STORAGE_KEY, JSON.stringify({ [provider]: { model, effort: "high" } }));
+    render(<LocalizationTestProvider language="en"><ChatPage client={fakeClient(BOTH_INSTALLED).client} /></LocalizationTestProvider>);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Model" }).textContent).toBe(label));
+    expect(screen.getByRole("combobox", { name: "Effort" }).textContent).toBe("High");
+  });
+
   it("keeps an explicitly selected model, shows a refusal as an error and retries only when asked", async () => {
-    window.localStorage.setItem(CHAT_CLI_CHOICE_STORAGE_KEY, JSON.stringify({ codex: { model: "gpt-6.1-sol", effort: "medium" } }));
+    window.localStorage.setItem(CHAT_CLI_CHOICE_STORAGE_KEY, JSON.stringify({ codex: { model: "gpt-6.2-sol", effort: "medium" } }));
     const { client, pending } = fakeClient();
     render(<LocalizationTestProvider language="en"><ChatPage client={client} /></LocalizationTestProvider>);
     const chip = await screen.findByRole("button", { name: "Today so far" });
     await waitFor(() => expect((chip as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(chip);
     await waitFor(() => expect(pending).toHaveLength(1));
-    expect(pending[0].request.model).toBe("gpt-6.1-sol");
+    expect(pending[0].request.model).toBe("gpt-6.2-sol");
     act(() => {
       pending[0].onLine(message("progress", "I will check the records."));
-      pending[0].onLine(line({ type: "turn.failed", error: { message: "The 'gpt-6.1-sol' model is not supported when using Codex with a ChatGPT account." } }));
+      pending[0].onLine(line({ type: "turn.failed", error: { message: "The 'gpt-6.2-sol' model is not supported when using Codex with a ChatGPT account." } }));
       pending[0].finish({ code: 1, cancelled: false, stderrTail: "" });
     });
     expect(await screen.findByText(/Choose Automatic in the model menu and ask again/)).toBeTruthy();
@@ -719,8 +736,8 @@ describe("Chat page", () => {
     render(<LocalizationTestProvider language="en"><ChatPage client={client} /></LocalizationTestProvider>);
     const input = await screen.findByLabelText("Ask about your records…");
     await waitFor(() => expect((screen.getByRole("button", { name: "Today so far" }) as HTMLButtonElement).disabled).toBe(false));
-    expect(screen.getByRole("combobox", { name: "Model" }).textContent).toBe("Opus 5.5");
-    expect(within(openPicker("Model")).getAllByRole("option").map((option) => option.getAttribute("aria-label"))).toEqual(["Sonnet 5.5", "Opus 5.5", "Fable 5.1", "Haiku 5.5"]);
+    expect(screen.getByRole("combobox", { name: "Model" }).textContent).toBe("Opus 5.6");
+    expect(within(openPicker("Model")).getAllByRole("option").map((option) => option.getAttribute("aria-label"))).toEqual(["Sonnet 5.6", "Opus 5.6", "Fable 5.2", "Haiku 5.5"]);
     fireEvent.keyDown(screen.getByRole("listbox", { name: "Model" }), { key: "Escape" });
     const efforts = within(openPicker("Effort")).getAllByRole("option");
     expect(efforts.map((option) => option.textContent)).toEqual(["Light", "Medium", "High", "Extra High", "Max"]);
@@ -729,7 +746,7 @@ describe("Chat page", () => {
     fireEvent.change(input, { target: { value: "What did I do yesterday?" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(pending).toHaveLength(1));
-    expect(pending[0].request).toMatchObject({ provider: "claude", model: "claude-opus-5-5", effort: "high" });
+    expect(pending[0].request).toMatchObject({ provider: "claude", model: "claude-opus-5-6", effort: "high" });
   });
 
   it("sends attached documents with the question and shows them under it", async () => {
@@ -976,7 +993,7 @@ describe("Chat page", () => {
     expect(getStatus).toHaveBeenCalledTimes(3);
     expect(screen.queryByText(CHAT_COPY.en.missingClaude)).toBeNull();
     expect(screen.getByLabelText(CHAT_COPY.en.placeholder)).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "Model" }).textContent).toBe("Sonnet 5.5");
+    expect(screen.getByRole("combobox", { name: "Model" }).textContent).toBe("Sonnet 5.6");
   });
 });
 
