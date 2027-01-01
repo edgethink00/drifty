@@ -257,9 +257,15 @@ def _macos_process_identity(pid: int) -> tuple[int, int]:
     return macos_process_identity(pid)
 
 
+def _awake_seconds() -> float:
+    """Seconds since boot, not counting time the Mac spent asleep."""
+    return time.clock_gettime(time.CLOCK_UPTIME_RAW)
+
+
 def _write_pending_mac_start(pid: int, fingerprint: str, start_token: str) -> None:
     birth, _ = _macos_process_identity(pid)
-    record = {"pid": pid, "birth": birth, "fingerprint": fingerprint, "startToken": start_token}
+    record = {"pid": pid, "birth": birth, "fingerprint": fingerprint, "startToken": start_token,
+              "launchedAwakeSeconds": _awake_seconds()}
     with tracker_pid_lock():
         descriptor = os.open(pending_path(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as target:
@@ -320,9 +326,12 @@ def _wait_for_pending_mac_start(command: object) -> None:
     if record is None:
         return
     pid, birth, token = record["pid"], record["birth"], record["startToken"]
-    remaining = min(MACOS_PENDING_START_WAIT_SECONDS,
-                    birth / 1_000_000 + MACOS_PENDING_START_WAIT_SECONDS - time.time())
-    deadline = time.monotonic() + remaining
+    # A launch makes no progress while the Mac sleeps. Counting that time would
+    # end the wait on wake, before the daemon had its seconds to prepare.
+    launched = record.get("launchedAwakeSeconds")
+    age = (_awake_seconds() - launched if type(launched) in (int, float)
+           else time.time() - birth / 1_000_000)
+    deadline = time.monotonic() + MACOS_PENDING_START_WAIT_SECONDS - max(0.0, age)
     while time.monotonic() < deadline:
         worker = _read_tracker_pid()
         if worker is not None and _ready_mac_worker(worker, start_token=token) is not None:
