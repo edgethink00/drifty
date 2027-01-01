@@ -670,10 +670,16 @@
 }
 
 /* ── Collapsed macOS rail ──
-   Every row is its icon over a short name, one even gap apart: the rail drops
-   the group labels. The square chip that marks hover and the current place is
-   drawn behind the icon, so the row can be as wide as the rail (less 4px a
-   side) and still hold the name. Windows keeps its icon-only rail. */
+   Every row is its icon over a short name: the rail drops the group labels and
+   leaves a little more room where a group starts. The square chip that marks
+   hover and the current place is drawn behind the icon, so the row can be as
+   wide as the rail (less 4px a side) and still hold the name. It is smaller
+   here than on the icon-only rails (Windows, Settings) to clear the name. */
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) {
+  --sidebar-collapsed-chip-size: 28px;
+  --sidebar-collapsed-chip-radius: 8px;
+}
+
 .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-label {
   display: none;
 }
@@ -690,6 +696,14 @@
   margin-inline: calc(4px - var(--sidebar-collapsed-gutter));
   padding-inline: 0;
   gap: var(--sidebar-collapsed-chip-gap);
+}
+
+/* A little air where the activity group and then the people group start. The
+   row height below makes room for both. */
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .sidebar-nav--primary .sidebar-guide-section + .sidebar-guide-section,
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .sidebar-nav--primary + .sidebar-nav,
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .sidebar-nav--primary + .nav-label + .sidebar-nav {
+  margin-top: var(--sidebar-rail-group-gap);
 }
 
 /* The menu sits a little above the middle of the space it has. */
@@ -713,7 +727,7 @@
      30% of the squeeze so chip and name keep their relationship. */
   --rail-row-height: clamp(
     var(--sidebar-rail-item-min-height),
-    calc((100cqh - (var(--rail-item-count, 9) - 1) * var(--sidebar-collapsed-chip-gap) - 6px) / var(--rail-item-count, 9)),
+    calc((100cqh - (var(--rail-item-count, 9) + 1) * var(--sidebar-collapsed-chip-gap) - 2 * var(--sidebar-rail-group-gap)) / var(--rail-item-count, 9)),
     var(--sidebar-rail-item-height)
   );
   --rail-row-squeeze: calc(var(--sidebar-rail-item-height) - var(--rail-row-height));
@@ -755,12 +769,13 @@
 }
 
 .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item.active::before {
-  background: color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 14%, transparent);
 }
 
+/* Kept inside the chip's edge so the ring never crosses the name below it. */
 .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item:focus-visible::before {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -1px;
 }
 
 .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item > svg {

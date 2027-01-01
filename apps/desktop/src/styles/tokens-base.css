@@ -222,9 +222,10 @@ html {
      menu scrolls; the space over the icon and before the name give back 40%
      and 30% of that squeeze. */
   --sidebar-rail-item-height: 50px;
-  --sidebar-rail-item-min-height: 42px;
-  --sidebar-rail-icon-top: 7px;
-  --sidebar-rail-label-gap: 10px;
+  --sidebar-rail-item-min-height: 40px;
+  --sidebar-rail-icon-top: 8px;
+  --sidebar-rail-label-gap: 7.5px;
+  --sidebar-rail-group-gap: 10px;
   /* The menu sits a little above the middle of the space it has (45:55). */
   --sidebar-rail-space-above: 45;
   --sidebar-rail-space-below: 55;
