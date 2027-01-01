@@ -54,11 +54,15 @@ const LEGACY_DEFAULT_SELF_HOSTED_MODEL = "gpt-5-mini";
 /** Direct-key defaults use the bare (non OpenRouter-prefixed) model ids. */
 // Matches the OpenRouter/Cloud default (GPT-6 Luna, eval-backed 2026-10-09).
 export const DEFAULT_ANALYSIS_OPENAI_MODEL = "gpt-6-luna";
-export const DEFAULT_ANALYSIS_ANTHROPIC_MODEL = "claude-sonnet-5";
+// Sonnet 5.6 fixed 17 of 20 wrong labels against 10 for Sonnet 5, with no false
+// corrections, in about half the time at the same price (15 synthetic days, 2027-01-02).
+export const DEFAULT_ANALYSIS_ANTHROPIC_MODEL = "claude-sonnet-5-6";
+/** The default every build before 2027-01 saved, also for people who never used Anthropic. */
+const LEGACY_DEFAULT_ANALYSIS_ANTHROPIC_MODEL = "claude-sonnet-5";
 
 export const ANALYSIS_RECOMMENDED_MODELS = [
   { id: "openai/gpt-6-luna", label: "GPT-6 Luna", detail: "Recommended — 0 false corrections, ~$0.001/day", supportsZdr: true, badges: ["Default", "ZDR"] },
-  { id: "anthropic/claude-sonnet-5", label: "Claude Sonnet 5", detail: "Premium — same safety, higher cost", supportsZdr: true, badges: ["ZDR"] },
+  { id: "anthropic/claude-sonnet-5.6", label: "Claude Sonnet 5.6", detail: "Premium — same safety, higher cost", supportsZdr: true, badges: ["ZDR"] },
   { id: "anthropic/claude-haiku-5.5", label: "Claude Haiku 5.5", detail: "Conservative — 0 false corrections, assigns less time to projects", supportsZdr: true, badges: ["ZDR"] },
 ] as const satisfies readonly OpenRouterModelMetadata[];
 
@@ -67,7 +71,7 @@ export const ANALYSIS_RECOMMENDED_MODELS = [
 export const ANALYSIS_OPENAI_MODEL_SUGGESTIONS = ["gpt-6-luna"] as const;
 // Anthropic API aliases use dashes ("claude-haiku-4-5"); the dotted form is
 // OpenRouter's slug convention and is NOT a valid Anthropic API id.
-export const ANALYSIS_ANTHROPIC_MODEL_SUGGESTIONS = ["claude-sonnet-5", "claude-haiku-5-5"] as const;
+export const ANALYSIS_ANTHROPIC_MODEL_SUGGESTIONS = ["claude-sonnet-5-6", "claude-haiku-5-5"] as const;
 
 /**
  * Human display names for known model ids (both bare and OpenRouter-prefixed),
@@ -82,6 +86,7 @@ const ANALYSIS_MODEL_DISPLAY_LABELS: Readonly<Record<string, string>> = {
   "gpt-5-nano": "GPT-5 nano",
   "claude-sonnet-5": "Claude Sonnet 5",
   "claude-sonnet-5-5": "Claude Sonnet 5.5",
+  "claude-sonnet-5.6": "Claude Sonnet 5.6",
   "claude-sonnet-5-6": "Claude Sonnet 5.6",
   "claude-haiku-5.5": "Claude Haiku 5.5",
   "claude-haiku-5-5": "Claude Haiku 5.5",
@@ -169,7 +174,7 @@ export function isLegacyDefaultAnalysisSetup(setup: AnalysisAiSetupState): boole
     setup.openaiModel === DEFAULT_ANALYSIS_OPENAI_MODEL &&
     setup.openRouterModel === LEGACY_DEFAULT_ANALYSIS_MODEL &&
     setup.openRouterFallbackModels.length === 0 &&
-    setup.anthropicModel === DEFAULT_ANALYSIS_ANTHROPIC_MODEL &&
+    (setup.anthropicModel === LEGACY_DEFAULT_ANALYSIS_ANTHROPIC_MODEL || setup.anthropicModel === DEFAULT_ANALYSIS_ANTHROPIC_MODEL) &&
     (setup.selfHostedModel === LEGACY_DEFAULT_SELF_HOSTED_MODEL || setup.selfHostedModel === DEFAULT_ANALYSIS_AI_SETUP.selfHostedModel) &&
     setup.selfHostedBaseUrl === DEFAULT_ANALYSIS_AI_SETUP.selfHostedBaseUrl
   );
@@ -214,7 +219,8 @@ export function resolveInitialAnalysisAiSetup(): AnalysisAiSetupState {
 }
 
 /**
- * Keeps a saved OpenAI choice working after OpenAI retired its model. Kept apart from
+ * Keeps a saved OpenAI choice working after OpenAI retired its model, and moves the former
+ * Anthropic default along while Anthropic is not in use. Kept apart from
  * resolveInitialAnalysisAiSetup because the legacy fingerprint compares the values as saved.
  */
 export function replaceRetiredAnalysisModels(setup: AnalysisAiSetupState, customBaseUrl = setup.selfHostedBaseUrl): AnalysisAiSetupState {
@@ -224,6 +230,9 @@ export function replaceRetiredAnalysisModels(setup: AnalysisAiSetupState, custom
     // With the new model id, an older explicit choice would match the legacy fingerprint on the next launch.
     ...(openaiModel !== setup.openaiModel && setup.selectionSource === "legacy" ? { selectionSource: "manual" as const } : {}),
     openaiModel,
+    // Someone analysing with Anthropic may have picked Sonnet 5, and it still answers, so theirs stays.
+    ...(setup.provider !== "anthropic" && setup.anthropicModel === LEGACY_DEFAULT_ANALYSIS_ANTHROPIC_MODEL
+      ? { anthropicModel: DEFAULT_ANALYSIS_ANTHROPIC_MODEL } : {}),
     selfHostedModel: replaceRetiredCustomEndpointModel(customBaseUrl, setup.selfHostedModel),
   };
 }

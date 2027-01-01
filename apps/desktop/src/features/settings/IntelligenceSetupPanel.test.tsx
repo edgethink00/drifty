@@ -325,9 +325,9 @@ describe("IntelligenceSetupPanel", () => {
 
     const summary = summaryRegion();
     fireEvent.click(within(summary).getByRole("combobox", { name: "Analysis model" }));
-    fireEvent.click(within(summary).getByRole("option", { name: "Claude Sonnet 5" }));
+    fireEvent.click(within(summary).getByRole("option", { name: "Claude Sonnet 5.6" }));
 
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ provider: "openrouter", openRouterModel: "anthropic/claude-sonnet-5", openRouterFallbackModels: ["openai/gpt-6-luna"] }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ provider: "openrouter", openRouterModel: "anthropic/claude-sonnet-5.6", openRouterFallbackModels: ["openai/gpt-6-luna"] }));
   });
 
   it("offers a custom fallback in the summary and preserves the previous primary when selected", () => {
@@ -398,7 +398,7 @@ describe("IntelligenceSetupPanel", () => {
     const keyInput = screen.getByLabelText("Anthropic API key") as HTMLInputElement;
     expect(keyInput.type).toBe("password");
     const modelInput = screen.getByLabelText("Anthropic model id") as HTMLInputElement;
-    expect(modelInput.value).toBe("claude-sonnet-5");
+    expect(modelInput.value).toBe("claude-sonnet-5-6");
     expect(within(summaryRegion()).getAllByText("Anthropic").length).toBeGreaterThan(0);
   });
 
@@ -457,5 +457,5 @@ it("shows the effective Cloud destination while retaining the saved Anthropic co
   const setup = buildSetup({ provider: "anthropic" });
   renderPanel({ setup, effectiveSetup: { ...setup, provider: "cloud" } });
   expect(within(summaryRegion()).getAllByText("drifty Cloud").length).toBeGreaterThan(0);
-  expect(screen.getByLabelText("Anthropic model id")).toHaveProperty("value", "claude-sonnet-5");
+  expect(screen.getByLabelText("Anthropic model id")).toHaveProperty("value", "claude-sonnet-5-6");
 });

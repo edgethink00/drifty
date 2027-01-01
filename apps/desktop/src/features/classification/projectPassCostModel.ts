@@ -85,6 +85,8 @@ export const PROJECT_PASS_MODEL_PRICING: Record<string, { readonly in: number; r
   // Direct OpenAI and Claude API ids, as Drifty Cloud and own-key runs report them.
   "gpt-6-luna": { in: 0.1, out: 0.5 },
   "openai/gpt-5-mini": { in: 0.25, out: 2.0 },
+  "anthropic/claude-sonnet-5.6": { in: 2.0, out: 10.0 },
+  "claude-sonnet-5-6": { in: 2.0, out: 10.0 },
   "anthropic/claude-sonnet-5": { in: 2.0, out: 10.0 },
   "claude-sonnet-5": { in: 2.0, out: 10.0 },
   "anthropic/claude-haiku-5.5": { in: 0.1, out: 0.5 },

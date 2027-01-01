@@ -10,7 +10,7 @@ export const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
 /** Evaluated models only; any other id can still be typed. */
 export const OPENAI_MODEL_SUGGESTIONS = ["gpt-6-luna"] as const;
 // Anthropic API aliases use dashes; the dotted form is OpenRouter's slug convention.
-export const ANTHROPIC_MODEL_SUGGESTIONS = ["claude-haiku-5-5", "claude-sonnet-5"] as const;
+export const ANTHROPIC_MODEL_SUGGESTIONS = ["claude-haiku-5-5", "claude-sonnet-5-6"] as const;
 
 /**
  * OpenAI stopped serving these on its own API on 2026-12-11. OpenRouter and other

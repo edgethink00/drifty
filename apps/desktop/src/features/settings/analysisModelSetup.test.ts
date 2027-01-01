@@ -81,7 +81,17 @@ describe("analysis model setup", () => {
   it("still recognises the setup older builds saved by default", () => {
     const legacy = { ...DEFAULT_ANALYSIS_AI_SETUP, provider: "openai" as const, openRouterModel: "openai/gpt-5-mini", selfHostedModel: "gpt-5-mini" };
     expect(isLegacyDefaultAnalysisSetup(legacy)).toBe(true);
+    expect(isLegacyDefaultAnalysisSetup({ ...legacy, anthropicModel: "claude-sonnet-5" })).toBe(true);
     expect(isLegacyDefaultAnalysisSetup({ ...legacy, selfHostedModel: "my-model" })).toBe(false);
+    expect(isLegacyDefaultAnalysisSetup({ ...legacy, anthropicModel: "claude-opus-5" })).toBe(false);
+  });
+
+  it("moves the former Anthropic default to Sonnet 5.6 unless Anthropic is in use", () => {
+    const saved = { ...DEFAULT_ANALYSIS_AI_SETUP, anthropicModel: "claude-sonnet-5" };
+    expect(DEFAULT_ANALYSIS_AI_SETUP.anthropicModel).toBe("claude-sonnet-5-6");
+    expect(replaceRetiredAnalysisModels(saved)).toMatchObject({ provider: "cloud", anthropicModel: "claude-sonnet-5-6" });
+    expect(replaceRetiredAnalysisModels({ ...saved, provider: "anthropic" }).anthropicModel).toBe("claude-sonnet-5");
+    expect(replaceRetiredAnalysisModels({ ...saved, anthropicModel: "claude-haiku-5-5" }).anthropicModel).toBe("claude-haiku-5-5");
   });
 
   it("returns the default when nothing is stored", () => {
