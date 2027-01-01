@@ -10,10 +10,10 @@ import { fetchFriendCheers, fetchFriendRequests, publishFriendFocusWeek } from "
  * here notifies outside the app.
  */
 export type FriendsBackgroundSyncOptions = {
-  /** Dev-mode Friends beta on, a full account signed in and the cloud reachable. */
+  /** Friends open to this person, a full account signed in and the cloud reachable. */
   readonly enabled: boolean;
   readonly day: string;
-  /** Today's focus total from local records; null while it cannot be vouched for. */
+  /** Today's focus total from local records; null while it cannot be vouched for or must not be sent. */
   readonly focusSecondsToday: number | null;
   readonly displayName: string | null;
   readonly client?: FriendsClient | null;

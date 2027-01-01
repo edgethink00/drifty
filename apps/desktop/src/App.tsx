@@ -161,6 +161,7 @@ import { previewDeviceLabels, shouldUsePreviewData } from "./lib/api/previewData
 import { readFriendsPreviewScenario } from "./features/friends/friendsPreview";
 import { readFriendsAddFlow } from "./features/friends/friendsAddFlow";
 import { useFriendsBackgroundSync } from "./features/friends/useFriendsBackgroundSync";
+import { useFriendsInvited } from "./features/friends/useFriendsInvited";
 import { FRIENDS_BETA_STORAGE_KEY, resolveInitialFriendsBetaEnabled } from "./features/settings/settingsStorage";
 import { setMainWindowThemeAppearance, setOnboardingWindowPresentation } from "./lib/api/windowChromeClient";
 import {
@@ -1115,8 +1116,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // Teams is a beta anyone can turn on in General settings (owner decision 2026-11-08), no longer behind Dev mode.
   // Teams stays a Dev-mode beta until it launches (owner decision 2026-11-14, reversing the 2026-11-08 move to General settings).
   const canOpenTeamsBeta = (devModeEnabled && teamsBetaEnabled) || isTeamQaMockEnabled();
-  // Friends is a Dev-mode beta until its server section ships.
-  const canOpenFriendsBeta = (devModeEnabled && friendsBetaEnabled) || friendsPreviewScenario !== null;
   const effectiveTeamPreviewScenario = resolveEffectiveTeamPreviewScenario(isDevModeActive, teamPreviewScenario);
   useEffect(() => {
     persistTeamPreviewScenario(teamPreviewScenario);
@@ -1628,11 +1627,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [navigateToTab]);
 
   useEffect(() => {
-    if (activeTab !== "friends" || canOpenFriendsBeta) return;
-    setNavigationHistory((current) => replaceNavigationHistoryTab(current, "friends", { tabId: "dashboard", dashPeriod: "Today" }));
-  }, [activeTab, canOpenFriendsBeta]);
-
-  useEffect(() => {
     const handleTeamInvite = (event: Event) => {
       const pendingInvite = readPendingTeamInviteFromEvent(event);
       if (!pendingInvite) return;
@@ -1650,16 +1644,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     navigateToTab("team");
   }, [canOpenTeamsBeta, navigateToTab, pendingTeamInvite]);
 
-  useEffect(() => {
-    const handleFriendLink = (event: Event) => {
-      const code = readFriendLinkCodeFromEvent(event);
-      if (!code) return;
-      setPendingFriendLink(code);
-      if (canOpenFriendsBeta) navigateToTab("friends");
-    };
-    window.addEventListener(FRIEND_LINK_DEEP_LINK_EVENT, handleFriendLink);
-    return () => window.removeEventListener(FRIEND_LINK_DEEP_LINK_EVENT, handleFriendLink);
-  }, [canOpenFriendsBeta, navigateToTab]);
   const {
     replayState: dashboardDemoReplayState,
     restartReplay: restartDashboardDemoReplay,
@@ -2048,6 +2032,29 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     hasBlockingAuthConfigurationError,
     isSavedSignInPending = false,
   } = useAuth();
+  // Friends is a beta: on for a Dev-mode switch, and for anyone a friend asked, who could not answer otherwise.
+  const friendsInvited = useFriendsInvited({
+    enabled: friendsPreviewScenario === null && isSupabaseConfigured && authStatus === "authenticated" && hasRequiredAccountAuth && !isSavedSignInPending
+      && (reportedCloudConnectionStatus ?? "online") === "online",
+    accountId: hasRequiredAccountAuth ? user?.id ?? null : null,
+    isFriendsOpen: activeTab === "friends",
+  });
+  const friendsSwitchedOn = devModeEnabled && friendsBetaEnabled;
+  const canOpenFriendsBeta = friendsSwitchedOn || friendsInvited !== "none" || friendsPreviewScenario !== null;
+  useEffect(() => {
+    if (activeTab !== "friends" || canOpenFriendsBeta) return;
+    setNavigationHistory((current) => replaceNavigationHistoryTab(current, "friends", { tabId: "dashboard", dashPeriod: "Today" }));
+  }, [activeTab, canOpenFriendsBeta]);
+  useEffect(() => {
+    const handleFriendLink = (event: Event) => {
+      const code = readFriendLinkCodeFromEvent(event);
+      if (!code) return;
+      setPendingFriendLink(code);
+      if (canOpenFriendsBeta) navigateToTab("friends");
+    };
+    window.addEventListener(FRIEND_LINK_DEEP_LINK_EVENT, handleFriendLink);
+    return () => window.removeEventListener(FRIEND_LINK_DEEP_LINK_EVENT, handleFriendLink);
+  }, [canOpenFriendsBeta, navigateToTab]);
   // Everyone else gets Teams in the sidebar as a request form. A build without a server has nowhere to send it.
   const canRequestTeamsBeta = !canOpenTeamsBeta && isSupabaseConfigured;
   useEffect(() => {
@@ -9110,7 +9117,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const friendsSync = useFriendsBackgroundSync({
     enabled: canOpenFriendsBeta && friendsPreviewScenario === null && isSupabaseConfigured && isCloudOnline && isPolicySignedIn && hasRequiredAccountAuth,
     day: todayDay,
-    focusSecondsToday: classificationAssessmentReady && companionDailyFocusEvaluable ? companionTodaySnapshot.focusSecondsToday : null,
+    // Someone who was only asked sends no total until they have a friend.
+    focusSecondsToday: (friendsSwitchedOn || friendsInvited === "friend") && classificationAssessmentReady && companionDailyFocusEvaluable ? companionTodaySnapshot.focusSecondsToday : null,
     displayName: leaderboardProfileDisplayName,
   });
 
