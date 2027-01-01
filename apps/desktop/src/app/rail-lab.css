@@ -1,0 +1,28 @@
+/* Design review only. Everything sits under .rl, so "now" is untouched. */
+.rl { display: flex; flex-direction: column; width: 100%; gap: 0; }
+.rl-group { display: flex; flex-direction: column; gap: var(--sidebar-collapsed-chip-gap); width: 100%; }
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .rl .nav-item.active::before,
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .rl .nav-item.active:hover::before { background: color-mix(in srgb, var(--text) 16%, transparent); }
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .rl .nav-item:not(.active):is(:hover, .is-open)::before { background: color-mix(in srgb, var(--text) 6%, transparent); }
+
+/* gap: the same rows, parted by what they are for. The parting counts toward
+   the height a short window shares out. */
+.rl[data-lab="gap"] { --part: clamp(8px, calc((100cqh - 440px) * 0.09), 18px); gap: var(--part); }
+.rl[data-lab="gap"] .rl-group { gap: 2px; }
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .rl[data-lab="gap"] .nav-item {
+  --rail-row-height: clamp(38px, calc((100cqh - 2px * var(--rail-item-count, 9) - 3 * var(--part) - 6px) / var(--rail-item-count, 9)), 50px);
+}
+
+/* icons: names beside the icon on hover, as the Windows rail does */
+.rl[data-lab="icons"] { gap: 16px; }
+.rl[data-lab="icons"] .rl-group { gap: 4px; }
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .rl[data-lab="icons"] .nav-item { height: 34px; min-height: 34px; padding-top: 9px; }
+.app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .rl[data-lab="icons"] .nav-item > span:not(.nav-item__hover-label) { display: none; }
+
+/* four / more: a menu opens beside the rail */
+.rl:is([data-lab="four"], [data-lab="more"]) .rl-group { gap: 6px; }
+.rl[data-lab="more"] .rl-group { gap: 4px; }
+.rl-fly { width: 100%; }
+.rl-pop { position: fixed; z-index: 75; display: none; flex-direction: column; gap: 1px; width: 168px; padding: 5px; border-radius: 12px; background: var(--surface-raised, var(--surface-strong)); border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); box-shadow: 0 10px 30px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.1); }
+.rl-pop[data-open] { display: flex; }
+.rl-pop .nav-item { width: 100%; }

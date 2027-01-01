@@ -5,6 +5,7 @@ import type { TeamNavigation } from "../features/team/useTeamNavigation";
 import { flowNav, reviewNav, type TabId } from "./navigation";
 import { SidebarNavButton } from "./SidebarNavButton";
 import { TeamSidebarSection } from "./TeamSidebarSection";
+import { RailLab, readRailLab, type RailLabExtras } from "./RailLab";
 
 export type SidebarTeamReviewVariant = "leaderboard-first" | "teams-first" | "people-labeled";
 
@@ -20,7 +21,9 @@ export function resolveSidebarTeamReviewVariant(
     : "leaderboard-first";
 }
 
-type SidebarNavigationProps = {
+export type SidebarNavigationProps = {
+  /** Design review only. */
+  readonly labExtras?: RailLabExtras;
   readonly activeTab: TabId;
   /** Dev-server design review only: one more item at the end of the activity group. */
   readonly activityExtra?: ReactNode;
@@ -102,6 +105,8 @@ function TeamDestination({ activeTab, collapsed, t, onNavigate }: Pick<SidebarNa
 }
 
 export function SidebarNavigation(props: SidebarNavigationProps) {
+  const lab = readRailLab();
+  if (lab !== "now" && props.isCollapsed && props.labExtras) return <RailLab {...props} lab={lab} extras={props.labExtras} />;
   const teamSection = props.canOpenTeamsBeta && props.team ? <TeamSidebarSection team={props.team} active={props.activeTab === "team"} collapsed={props.isCollapsed} t={props.t} /> : props.canRequestTeamsBeta ? <TeamDestination {...props} collapsed={props.isCollapsed} /> : null;
   const weekTab = props.canOpenTeamsBeta ? props.team?.tabs.find((tab) => tab.id === "week") : undefined;
   const teamDestination = props.canOpenTeamsBeta && !teamSection ? <TeamDestination {...props} collapsed={props.isCollapsed} /> : null;

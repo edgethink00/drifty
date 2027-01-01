@@ -12895,6 +12895,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             teamReviewVariant={sidebarTeamReviewVariant}
             t={localization.t}
             onNavigate={(tabId, period) => { setDayNotePageOpen(false); setDayRecordOpen(false); setChatOpen(false); setMemoryOpen(false); navigateToTab(tabId, period); }}
+            labExtras={{
+              current: chatVisible ? "chat" : memoryVisible ? "memory" : null,
+              chat: (collapsed) => <Suspense key="chat" fallback={null}><LazyChatNavItem active={chatVisible} collapsed={collapsed} onOpen={() => { setDayRecordOpen(false); setMemoryOpen(false); setChatDraft(null); setChatOpen(true); }} /></Suspense>,
+              memory: memoryClient ? (collapsed) => <Suspense key="memory" fallback={null}><LazyMemoryNavItem active={memoryVisible} collapsed={collapsed} onOpen={openMemoryPage} /></Suspense> : null,
+            }}
             activityExtra={DayNoteNavItemPreview && dayNotePreview?.place === "page" ? (
               <Suspense fallback={null}>
                 <DayNoteNavItemPreview active={dayNotePageOpen} collapsed={isSidebarVisuallyCollapsed} onOpen={() => setDayNotePageOpen(true)} />
