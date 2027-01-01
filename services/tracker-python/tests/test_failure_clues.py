@@ -86,7 +86,8 @@ class ProcessCheckClueTests(unittest.TestCase):
             def run(_args, **kwargs):
                 if step == "run":
                     kwargs["timeout"] = 1.5
-                return real_run(["/bin/sleep", "30"], **kwargs)
+                # A bare name like "ps": with a path, Linux uses posix_spawn and never reads.
+                return real_run(["sleep", "30"], **kwargs)
 
             with self.subTest(step=step), patch.object(os, "read", read), patch.object(
                     subprocess.Popen, "_wait", wait), patch.object(main.subprocess, "run", side_effect=run):
