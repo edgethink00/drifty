@@ -65,8 +65,6 @@ describe("OpenRouter setup normalization", () => {
   it("recommends exactly the strict-ZDR OpenRouter BYOK catalog", () => {
     expect(OPENROUTER_RECOMMENDED_MODELS.map((model) => model.id)).toEqual([
       "deepseek/deepseek-v4-flash",
-      "xiaomi/mimo-v2.5",
-      "xiaomi/mimo-v2.5-pro",
       "qwen/qwen3.6-35b-a3b",
       "qwen/qwen3.6-27b",
       "z-ai/glm-4.7-flash",

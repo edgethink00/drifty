@@ -7,6 +7,7 @@ import {
   resolveInitialAnalysisAiSetup,
   toPersistedAnalysisAiSetup,
 } from "./analysisModelSetup";
+import { resolveInitialLocalAiSetup } from "./localAiSetup";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -87,5 +88,12 @@ describe("analysis model setup", () => {
     expect(resolveLegacyAnalysisCustomEndpointConnection()).toEqual({
       baseUrl: "https://legacy-custom.example/v1",
     });
+  });
+
+  it("replaces a saved OpenRouter model that is no longer served in both settings", () => {
+    const getItem = () => JSON.stringify({ provider: "openrouter", openRouterModel: "xiaomi/mimo-v2.5", openRouterFallbackModels: ["xiaomi/mimo-v2.5-pro"] });
+    vi.stubGlobal("window", { localStorage: { getItem } });
+    expect(resolveInitialAnalysisAiSetup()).toMatchObject({ provider: "openrouter", openRouterModel: "openai/gpt-6-luna", openRouterFallbackModels: [] });
+    expect(resolveInitialLocalAiSetup()).toMatchObject({ openRouterModel: "deepseek/deepseek-v4-flash", openRouterFallbackModels: [] });
   });
 });
