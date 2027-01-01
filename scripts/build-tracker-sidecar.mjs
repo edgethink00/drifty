@@ -131,7 +131,8 @@ function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: repoRoot,
     encoding: "utf8",
-    stdio: options.capture ? ["ignore", "pipe", "pipe"] : "inherit",
+    stdio: options.capture ? [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] : "inherit",
+    input: options.input,
     env: options.env ?? process.env,
     timeout: options.timeoutMs,
   });
@@ -410,6 +411,22 @@ function assertMacosNativeHelperSmokeTest(path, target) {
     && (typeof row.name === "string" || row.name === null);
   if (!Array.isArray(parsed) || !parsed.every(validRow)) {
     fail(`native helper smoke test did not return a window array: ${result.stdout}`);
+  }
+  // Live views keep one helper open: one reply per line, exit on closed stdin.
+  try {
+    result = run(path, ["--onscreen-windows-stdio"], { capture: true, timeoutMs: 5_000, input: "\n\n" });
+  } catch (error) {
+    fail(`native window list helper smoke test could not run: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  let replies = [];
+  try {
+    replies = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  } catch {
+    fail("native window list helper smoke test produced non-JSON output");
+  }
+  if (result.status !== 0 || replies.length !== 2
+      || !replies.every((rows) => Array.isArray(rows) && rows.every(validRow))) {
+    fail(`native window list helper smoke test did not answer each request (exit ${result.status})`);
   }
   // Verify the identity-only mode in the exact binary that will be packaged.
   // A logged-out build host may have no frontmost app; it must still return
