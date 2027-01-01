@@ -11078,8 +11078,11 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   // render (its `now` closure), so we call it through a ref and keep the effect's
   // deps stable — otherwise the interval would reset every render and never fire.
   const runScheduledProjectPassRef = useRef(projectClassification.runScheduledPass);
+  const projectPassProviderRef = useRef(toAiProviderAnalytics(null, false));
   useEffect(() => {
     runScheduledProjectPassRef.current = projectClassification.runScheduledPass;
+    const { provider } = analysisModel.effectiveAnalysisSetup;
+    projectPassProviderRef.current = toAiProviderAnalytics(provider === "cloud" ? null : provider, provider === "cloud");
   });
   // Matching has nothing to attribute to until at least one active project
   // exists, so an empty library is the gate that keeps a fresh install from
@@ -11102,7 +11105,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         trigger,
         getLogicalDayRange(day, day, startOfDayMinutes),
       ).then((outcome) => {
-        captureScheduledProjectPass(trigger, outcome);
+        captureScheduledProjectPass(trigger, outcome, projectPassProviderRef.current);
         if (outcome.status === "failed") {
           console.warn("[project-pass] Scheduled pass failed", {
             trigger,

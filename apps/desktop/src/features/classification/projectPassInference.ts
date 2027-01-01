@@ -9,9 +9,9 @@ import {
 } from "../settings/localAiSetup";
 import type { AnalysisAiSetupState } from "../settings/analysisModelSetup";
 import { supabase } from "../../lib/supabase/client";
-import { managedLocalRuntimeRequestOptions } from "./localAiProviderRequest";
+import { managedLocalRuntimeRequestOptions, SELF_HOSTED_THINKING_OFF } from "./localAiProviderRequest";
 import { invokeOpenAiChatWithManagedLocalRetry, ManagedLocalAiChatTimeoutError, type NativeOpenAiChatResponse } from "./managedLocalAiChat";
-import { parseProjectPassOutput, projectPassOutputComplete, type ProjectPassInference, type ProjectPassOutput } from "./aiProjectReviewService";
+import { parseProjectPassOutput, projectPassOutputComplete, type ProjectPassBatchLimits, type ProjectPassInference, type ProjectPassOutput } from "./aiProjectReviewService";
 import { parseLocalProjectVerdict, recoverLocalProjectNames } from "./localProjectNameRecovery";
 import { dispatchAnalysisChat, type AnalysisChatProtocol, type AnalysisChatResult } from "./projectPassChatResponse";
 
@@ -62,6 +62,8 @@ function openRouterModels(setup: AnalysisAiSetupState): string[] {
 export interface AnalysisInferenceProtocol<T, I = ProjectPassPromptInput> extends AnalysisChatProtocol<T> {
   readonly maxTokens: number;
   readonly timeoutMs: number;
+  /** Output limit on the bundled runtime, whose context holds 4096 tokens in all. */
+  readonly localMaxTokens?: number;
   /** Local admission budget and structured recovery; preserve each part’s evidence boundaries. */
   readonly localInputFits?: (input: I) => boolean;
   readonly localOutputComplete?: (output: T, input: I) => boolean;
@@ -269,7 +271,7 @@ function createProviderAnalysisInference<T, I>(
       if (!local?.modelId) return { output: null, usage: { provider: "managed_local" } };
       const request = {
         ...buildOpenAiCompatibleRequest(local.baseUrl, null, [local.model], prompt, false, budget),
-        ...managedLocalRuntimeRequestOptions(768, 90_000),
+        ...managedLocalRuntimeRequestOptions(protocol.localMaxTokens ?? 768, 90_000),
         responseFormat: { type: "json_object" },
       };
       return dispatchAnalysisChat(request => invokeOpenAiChatWithManagedLocalRetry(request,
@@ -314,8 +316,12 @@ function createProviderAnalysisInference<T, I>(
     const baseUrl = normalizeOpenAiCompatibleBaseUrl(setup.selfHostedBaseUrl);
     const model = setup.selfHostedModel.trim();
     if (!baseUrl || !model) return { output: null, usage: { provider: "self_hosted" } };
-    return dispatchAnalysisChat(invokeChat, {
-      request: buildOpenAiCompatibleRequest(baseUrl, setup.selfHostedApiKey.trim() || null, [model], prompt, false, budget),
+    // Thinking off, as in activity classification: a small model otherwise spends
+    // the whole output limit thinking and never answers. The shared sender resends
+    // without the field to a server that refuses it.
+    return dispatchAnalysisChat(request => invokeOpenAiChatWithManagedLocalRetry(request, null,
+      () => !deps.isRequestCurrent || deps.isRequestCurrent(), { invokeChat }), {
+      request: { ...buildOpenAiCompatibleRequest(baseUrl, setup.selfHostedApiKey.trim() || null, [model], prompt, false, budget), ...SELF_HOSTED_THINKING_OFF },
       fallbackModel: model,
       provider: "self_hosted",
       shape: "openai",
@@ -323,11 +329,29 @@ function createProviderAnalysisInference<T, I>(
   };
 }
 
+const MANAGED_LOCAL_CHUNK_WINDOWS = 8;
+
+/**
+ * How much of the day one batch covers. A batch is saved only when complete, so a
+ * model on the person's own computer gets small ones: a failure then costs a few
+ * records instead of the day, and an answer fits its time and context limits.
+ */
+export function projectPassBatchLimits(provider: AnalysisAiSetupState["provider"]): ProjectPassBatchLimits {
+  switch (provider) {
+    case "managed_local": return { maxParallelChunks: 1, maxChunkWindows: MANAGED_LOCAL_CHUNK_WINDOWS, maxContextWindows: 1 };
+    // Many of these servers answer one request at a time; a queued one would spend its deadline waiting.
+    case "self_hosted": return { maxParallelChunks: 1, maxChunkWindows: 16, maxContextWindows: 2 };
+    default: return {};
+  }
+}
+
 const PROJECT_PASS_INFERENCE_PROTOCOL: AnalysisInferenceProtocol<ProjectPassOutput> = {
   retryTruncatedInput: true,
   parse: (content) => parseProjectPassOutput(content),
-  // Reserve room for corrections/JSON framing as well as each core assignment.
-  localInputFits: input => input.coreWindows.length * 80 + 128 <= 768,
+  // Eight decisions took about 650 tokens on the bundled 4B model, so a limit of
+  // 768 cut off every answer that also carried corrections.
+  localMaxTokens: 1536,
+  localInputFits: input => input.coreWindows.length <= MANAGED_LOCAL_CHUNK_WINDOWS,
   localOutputComplete: (output, input) => {
     // A corrections-only pass without projects explicitly permits no assignments.
     if (input.projects.length === 0 && output.assignments.length === 0) return true;
@@ -412,13 +436,14 @@ export function createAnalysisTextInference<T, I = ProjectPassPromptInput>(
         || (part !== undefined && protocol.localInputFits?.(part) === false));
       let result: AnalysisChatResult<T> = { output: null, retrySmallerInput: true, usage: { provider: "managed_local" } };
       if (!splitFirst) {
-        if (++requests > 32) throw new Error("Local analysis input is too large. Try a smaller range.");
+        if (++requests > 32) return { output: null, failureKind: "content", usage: { provider: "managed_local" } };
         try { result = await invokePreferred(text, part); }
-        catch (error) { if (!(error instanceof ManagedLocalAiChatTimeoutError)) throw error; }
+        // Nothing smaller is left to try, and every later request would wait as long.
+        catch (error) { if (!(error instanceof ManagedLocalAiChatTimeoutError) || parts.length < 2) throw error; }
       }
       if (deps.isRequestCurrent && !deps.isRequestCurrent()) throw new Error("Intelligence settings changed during analysis.");
       if (result.output !== null && part !== undefined && protocol.localOutputComplete?.(result.output, part) === false) {
-        result = { ...result, output: null, retrySmallerInput: true };
+        result = { ...result, output: null, retrySmallerInput: true, failureKind: "content" };
       }
       if (result.output !== null || !result.retrySmallerInput || part === undefined || !protocol.localPrompt || !protocol.localMerge || parts.length < 2) return result;
       const outputs: T[] = [];
@@ -434,6 +459,8 @@ export function createAnalysisTextInference<T, I = ProjectPassPromptInput>(
       }
       return { output: protocol.localMerge(outputs, parts), usage: { ...result.usage, model, tokensIn, tokensOut, latencyMs } };
     };
-    return visit(prompt, input);
+    const result = await visit(prompt, input);
+    // Smaller inputs were already tried here; the caller must not split again.
+    return result.output === null ? { ...result, retrySmallerInput: false } : result;
   };
 }
