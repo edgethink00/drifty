@@ -2849,8 +2849,10 @@ describe("PetModeWindowApp", () => {
 
     const actions = bridge.openNativePetModeMenu.mock.calls[0][0];
 
-    actions.onHideForOneHour();
-    expect(bridge.triggerNativePetVisibilityAction).toHaveBeenCalledWith("hideOneHour");
+    for (const action of ["hide15Minutes", "hide30Minutes", "hideOneHour"]) {
+      actions.onHide(action);
+      expect(bridge.triggerNativePetVisibilityAction).toHaveBeenLastCalledWith(action);
+    }
 
     // The one-time quieter-step suggestion has already been shown here; the
     // first Turn Off is covered separately.

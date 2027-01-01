@@ -19,6 +19,7 @@ export function usePetModeVisibilityRequests(
   petModeEnabled: boolean,
   setPetModeEnabled: Dispatch<SetStateAction<boolean>>,
   onReveal?: () => void,
+  temporarilyHidden = false,
 ): UsePetModeVisibilityRequestsResult {
   const requestedEnabledRef = useRef(petModeEnabled);
   const [petModeRevealRevision, setPetModeRevealRevision] = useState(0);
@@ -38,7 +39,8 @@ export function usePetModeVisibilityRequests(
   }, [onReveal, setPetModeEnabled]);
 
   const togglePetModeEnabled = useCallback(() => {
-    const enabled = !requestedEnabledRef.current;
+    // A hidden pet reads as off, so the switch brings it back.
+    const enabled = temporarilyHidden || !requestedEnabledRef.current;
     requestedEnabledRef.current = enabled;
     setPetModeEnabled(enabled);
     if (enabled) {
@@ -46,7 +48,7 @@ export function usePetModeVisibilityRequests(
       setPetModeRevealRevision((revision) => revision + 1);
     }
     return enabled;
-  }, [onReveal, setPetModeEnabled]);
+  }, [onReveal, setPetModeEnabled, temporarilyHidden]);
 
   return {
     petModeRevealRevision,

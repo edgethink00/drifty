@@ -3141,8 +3141,8 @@ export function PetModeWindowApp() {
       onOpenSettings: () => {
         void triggerNativePetQuickControlsAction("openSettings").catch(() => undefined);
       },
-      onHideForOneHour: () => {
-        void triggerNativePetVisibilityAction("hideOneHour").catch(() => undefined);
+      onHide: (action) => {
+        void triggerNativePetVisibilityAction(action).catch(() => undefined);
       },
       onPresenceModeChange: (mode) => {
         persistPetPresenceMode(mode);
