@@ -1,4 +1,5 @@
 import type { ActivityCategory, ProductivityLabel } from "@drifty/domain";
+import { CloseGlyph } from "../../components/CloseGlyph";
 import { useCategoryChoices, useProductivityChoices, useDeletedCategories } from "../settings/categoryCustomizationStore";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -79,13 +80,6 @@ function moveRadioValue<T>(values: readonly T[], current: T, key: string): T | n
   return null;
 }
 
-function CloseGlyph() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-      <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-    </svg>
-  );
-}
 
 function ArrowGlyph() {
   return (

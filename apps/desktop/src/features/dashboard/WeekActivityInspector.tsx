@@ -11,6 +11,7 @@ import {
   type ExclusionSource,
   type ProductivityLabel,
 } from "@drifty/domain";
+import { CloseGlyph } from "../../components/CloseGlyph";
 import { useCategoryChoices, useProductivityChoices, useDeletedCategories } from "../settings/categoryCustomizationStore";
 import type { CategoryEditorTarget } from "../categories/categoryEditorModel";
 import {
@@ -223,10 +224,6 @@ const iconProps: SVGProps<SVGSVGElement> = {
   "aria-hidden": true,
   focusable: false,
 };
-
-function CloseIcon() {
-  return <svg {...iconProps}><path d="m6.5 6.5 11 11M17.5 6.5l-11 11" /></svg>;
-}
 
 function ChevronIcon({ direction = "right" }: { readonly direction?: "down" | "left" | "right" }) {
   const path = direction === "left"
@@ -636,7 +633,7 @@ function ActivityInspectorHeader({
         </span>
       </div>
       {panel ? null : readOnly ? (
-        <span className="week-activity-inspector__icon-button" aria-hidden="true"><CloseIcon /></span>
+        <span className="week-activity-inspector__icon-button" aria-hidden="true"><CloseGlyph /></span>
       ) : (
         <button
           type="button"
@@ -645,7 +642,7 @@ function ActivityInspectorHeader({
           onClick={onClose}
           disabled={closeDisabled}
         >
-          <CloseIcon />
+          <CloseGlyph />
         </button>
       )}
       {devices.length > 0 ? (
@@ -1971,7 +1968,7 @@ export function WeekActivityInspector({
             <span>{isPanel && event.day ? `${formatLocalizedDayLabel(event.day, effectiveLanguage)} · ` : ""}{event.startLabel}–{event.endLabel}</span>
           </div>
           <button type="button" className="week-activity-inspector__icon-button" aria-label={t("dashboard.week.inspector.close")} onClick={close} disabled={busy}>
-            <CloseIcon />
+            <CloseGlyph />
           </button>
         </header>
       )}
