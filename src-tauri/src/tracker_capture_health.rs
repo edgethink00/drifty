@@ -24,6 +24,18 @@ pub(crate) struct Receipt {
     sequence: u64,
     commits: u64,
     state: CaptureState,
+    #[serde(default)]
+    gap_cause: Option<String>,
+}
+
+/// Written by the tracker's own watchdog thread when sampling is late.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StallNote {
+    version: u8,
+    run_id: String,
+    sequence: u64,
+    step: String,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -44,16 +56,8 @@ pub(crate) fn read_receipt(db: &Path) -> Option<Receipt> {
         .trim()
         .parse()
         .ok()?;
-    let mut bytes = Vec::new();
-    File::open(state.join("tracker.capture-health.json"))
-        .ok()?
-        .take(4097)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    if bytes.len() > 4096 {
-        return None;
-    }
-    let receipt: Receipt = serde_json::from_slice(&bytes).ok()?;
+    let receipt: Receipt =
+        serde_json::from_slice(&read_small(&state.join("tracker.capture-health.json"))?).ok()?;
     if receipt.version != 1
         || receipt.pid != pid
         || pid == 0
@@ -70,6 +74,35 @@ pub(crate) fn read_receipt(db: &Path) -> Option<Receipt> {
     Some(receipt)
 }
 
+fn read_small(path: &Path) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    File::open(path).ok()?.take(4097).read_to_end(&mut bytes).ok()?;
+    (bytes.len() <= 4096).then_some(bytes)
+}
+
+/// The tracker writes fixed codes. Anything else in the file is not sent.
+fn fixed_code(value: &str) -> Option<String> {
+    let valid = (1..=40).contains(&value.len())
+        && value.bytes().all(|c| c.is_ascii_lowercase() || c == b'_');
+    valid.then(|| value.to_string())
+}
+
+/// The step a stalled tracker is stuck in. `not_noted` means its watchdog
+/// thread did not run either, or that it could not write its state files.
+fn stalled_step(db: &Path, receipt: Option<&Receipt>) -> String {
+    let note = || -> Option<StallNote> {
+        let path = db.parent()?.join(".state").join("tracker.capture-stall.json");
+        serde_json::from_slice(&read_small(&path)?).ok()
+    };
+    note()
+        .filter(|note| {
+            note.version == 1
+                && receipt.is_some_and(|r| r.run_id == note.run_id && r.sequence == note.sequence)
+        })
+        .and_then(|note| fixed_code(&note.step))
+        .unwrap_or_else(|| "not_noted".into())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Transition {
     Failed(&'static str),
@@ -83,6 +116,8 @@ pub(crate) struct CaptureHealthMonitor {
     /// Time this process was seen running, summed over consecutive polls.
     awake: Duration,
     observed_at: Option<Instant>,
+    /// The latest silence longer than `MAX_POLL_GAP`, and when it ended.
+    interruption: Option<(Duration, Duration)>,
     /// Both are points on the `awake` clock.
     progressed_at: Option<Duration>,
     unhealthy_since: Option<Duration>,
@@ -98,6 +133,34 @@ impl CaptureHealthMonitor {
         self.reported_failure = false;
     }
 
+    /// Fixed codes and seconds that tell apart the causes of one report.
+    pub(crate) fn failure_clues(
+        &self,
+        reason: &str,
+        db: &Path,
+        receipt: Option<&Receipt>,
+    ) -> Vec<(&'static str, String)> {
+        let mut clues = Vec::new();
+        if reason == "gap" {
+            let cause = receipt.and_then(|r| fixed_code(r.gap_cause.as_deref()?));
+            clues.push(("capture_gap_cause", cause.unwrap_or_else(|| "unknown".into())));
+        }
+        if reason == "stalled" {
+            clues.push(("capture_stalled_step", stalled_step(db, receipt)));
+        }
+        // Windows counts sleep in `Instant`; on a Mac this clock stops with it,
+        // so a missing interruption there would say nothing.
+        if cfg!(windows) {
+            if let Some((length, ended)) = self.interruption {
+                clues.push(("capture_last_sleep_seconds", length.as_secs().to_string()));
+                clues.push(("capture_awake_since_sleep_seconds", (self.awake - ended).as_secs().to_string()));
+            } else {
+                clues.push(("capture_last_sleep_seconds", "none".into()));
+            }
+        }
+        clues
+    }
+
     pub(crate) fn observe(
         &mut self,
         receipt: Option<&Receipt>,
@@ -110,6 +173,8 @@ impl CaptureHealthMonitor {
             let gap = now.saturating_duration_since(last);
             if gap <= MAX_POLL_GAP {
                 self.awake += gap;
+            } else {
+                self.interruption = Some((gap, self.awake));
             }
         }
         let awake = self.awake;
@@ -171,6 +236,7 @@ mod tests {
             sequence,
             commits: 1,
             state,
+            gap_cause: None,
         }
     }
     #[test]
@@ -356,5 +422,61 @@ mod tests {
             std::fs::write(state.join("tracker.capture-health.json"), invalid).unwrap();
             assert!(read_receipt(&db).is_none());
         }
+    }
+    #[test]
+    fn a_report_names_its_cause_with_fixed_codes_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join(".state");
+        std::fs::create_dir(&state).unwrap();
+        let db = dir.path().join("tracker.sqlite3");
+        let monitor = CaptureHealthMonitor::default();
+        let first = |reason: &str, r: &Receipt| monitor.failure_clues(reason, &db, Some(r))[0].clone();
+
+        let mut gap = receipt(7, CaptureState::Gap);
+        assert_eq!(first("gap", &gap), ("capture_gap_cause", "unknown".into()));
+        gap.gap_cause = Some("no_window".into());
+        assert_eq!(first("gap", &gap), ("capture_gap_cause", "no_window".into()));
+        gap.gap_cause = Some("Jane's private title".into());
+        assert_eq!(first("gap", &gap), ("capture_gap_cause", "unknown".into()));
+
+        let stuck = receipt(7, CaptureState::Recording);
+        let step = |text: String| {
+            std::fs::write(state.join("tracker.capture-stall.json"), text).unwrap();
+            first("stalled", &stuck)
+        };
+        let note = format!(
+            r#"{{"version":1,"runId":"{}","sequence":7,"step":"foreground"}}"#,
+            stuck.run_id
+        );
+        assert_eq!(first("stalled", &stuck), ("capture_stalled_step", "not_noted".into()));
+        assert_eq!(step(note.clone()), ("capture_stalled_step", "foreground".into()));
+        // A note from an earlier stall, another run or a damaged file is not evidence.
+        for other in [
+            note.replace(":7", ":6"),
+            note.replace("aaaa", "bbbb"),
+            note.replace("foreground", "C:/Users/jane"),
+            "{".into(),
+        ] {
+            assert_eq!(step(other), ("capture_stalled_step", "not_noted".into()));
+        }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn a_report_says_how_long_ago_the_computer_slept() {
+        let mut monitor = CaptureHealthMonitor::default();
+        let now = Instant::now();
+        let r = receipt(1, CaptureState::Recording);
+        let clues = |m: &CaptureHealthMonitor| m.failure_clues("failed", Path::new("x"), Some(&r));
+        monitor.observe(Some(&r), now);
+        assert_eq!(clues(&monitor), [("capture_last_sleep_seconds", "none".into())]);
+        let wake = now + Duration::from_secs(3600);
+        poll(&mut monitor, &r, wake, 4);
+        assert_eq!(
+            clues(&monitor),
+            [
+                ("capture_last_sleep_seconds", "3600".into()),
+                ("capture_awake_since_sleep_seconds", "30".into())
+            ]
+        );
     }
 }

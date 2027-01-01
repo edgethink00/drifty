@@ -49,7 +49,7 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "browser-publ
     from app.tracker.browser_public_description import main as description_reader_main
     raise SystemExit(description_reader_main(sys.argv[2:]))
 
-from app.capture_health import CaptureHealthPublisher, public_health
+from app.capture_health import CaptureHealthPublisher, gap_cause, public_health
 from app.capture_watchdog import CaptureWatchdog
 from app.tracker.capture_contract import WINDOWS_INPUT_DESKTOP_ELSEWHERE, WINDOWS_SESSION_LOCKED
 from app.fs_safety import ensure_directory
@@ -971,22 +971,82 @@ _MACOS_PS_IN_FLIGHT = threading.Lock()
 _BOUND_MACOS_SERVE_PS = False
 
 
+# The running bounded query (thread, monotonic start, wall start), and what is
+# known about the latest failed one. Fixed codes and numbers for error reports.
+_PS_PENDING: tuple[threading.Thread, float, float] | None = None
+_PS_FAILURE: dict | None = None
+
+
+def _ps_blocked_step(thread: threading.Thread) -> str:
+    """Whether an unfinished ps query is starting, running or being reaped."""
+    frame = sys._current_frames().get(thread.ident)
+    names = set()
+    module = subprocess.list2cmdline.__code__.co_filename
+    while frame is not None:
+        if frame.f_code.co_filename == module:
+            names.add(frame.f_code.co_name)
+        frame = frame.f_back
+    # communicate() itself waits for exit, so look for it before wait().
+    for name, step in (("_execute_child", "start"), ("communicate", "run"), ("wait", "reap")):
+        if name in names:
+            return step
+    return "other"
+
+
+def _note_ps_failure(result: str, started: float, *, pending=None, **numbers: int) -> None:
+    global _PS_FAILURE
+    try:
+        clue = {"process_check": result, "process_check_ms": int((time.monotonic() - started) * 1000), **numbers}
+        if pending is not None:
+            thread, pending_started, wall_started = pending
+            clue["process_check_blocked"] = _ps_blocked_step(thread)
+            # The Mac monotonic clock stops during sleep and the wall clock does
+            # not, so the two ages also show whether the Mac slept meanwhile.
+            clue["process_check_pending_awake_ms"] = int((time.monotonic() - pending_started) * 1000)
+            clue["process_check_pending_wall_ms"] = int((time.time() - wall_started) * 1000)
+        _PS_FAILURE = clue
+    except Exception:  # noqa: BROAD_EXCEPT_OK - a clue must not change the process check.
+        _PS_FAILURE = None
+
+
+def _process_check_clue(error: Exception) -> dict:
+    return dict(_PS_FAILURE) if _PS_FAILURE and isinstance(error, TrackerRequestFileUnavailable) else {}
+
+
 def _run_unix_ps(args: list[str], deadline: float | None) -> subprocess.CompletedProcess | None:
+    global _PS_FAILURE, _PS_PENDING
+    started = time.monotonic()
     timeout = _unix_process_query_timeout(deadline)
     if timeout <= 0:
+        _note_ps_failure("no_time_left", started)
         return None
+    _PS_FAILURE = None
 
-    def run(timeout: float) -> subprocess.CompletedProcess | None:
+    # Only the caller records a failure: a query that ends after its caller gave
+    # up must not describe a later request.
+    def run(timeout: float) -> tuple[subprocess.CompletedProcess | None, tuple[str, dict] | None]:
         try:
-            return subprocess.run(
+            completed = subprocess.run(
                 ["ps", *args], capture_output=True, text=True, encoding="utf-8",
                 errors="replace", check=False, timeout=timeout,
             )
+        except subprocess.TimeoutExpired:
+            return None, ("timed_out", {})
+        except OSError as error:
+            return None, ("start_failed", {"process_check_errno": error.errno or 0})
         except Exception:
-            return None
+            return None, ("failed", {})
+        if completed.returncode != 0:
+            return completed, ("exited", {"process_check_exit": completed.returncode})
+        return completed, None
+
+    def finish(completed, failure) -> subprocess.CompletedProcess | None:
+        if failure is not None:
+            _note_ps_failure(failure[0], started, **failure[1])
+        return completed
 
     if not _BOUND_MACOS_SERVE_PS:
-        return run(timeout)
+        return finish(*run(timeout))
 
     # subprocess.run's timeout starts after spawn and its SIGKILL path waits
     # without a deadline for the child to be reaped. Keep both outside the DB
@@ -994,9 +1054,10 @@ def _run_unix_ps(args: list[str], deadline: float | None) -> subprocess.Complete
     # still pending; a stalled kernel must not create a new child per request.
     expires = time.monotonic() + timeout
     if not _MACOS_PS_IN_FLIGHT.acquire(blocking=False):
+        _note_ps_failure("previous_unfinished", started, pending=_PS_PENDING)
         return None
     done = threading.Event()
-    result = None
+    result = (None, ("no_time_left", {}))
 
     def query() -> None:
         nonlocal result
@@ -1011,13 +1072,19 @@ def _run_unix_ps(args: list[str], deadline: float | None) -> subprocess.Complete
     # Keep subprocess breadcrumbs on the calling serve's diagnostic scope.
     context = copy_context()
     try:
-        threading.Thread(target=context.run, args=(query,), name="tracker-ps", daemon=True).start()
+        thread = threading.Thread(target=context.run, args=(query,), name="tracker-ps", daemon=True)
+        _PS_PENDING = (thread, time.monotonic(), time.time())
+        thread.start()
     except RuntimeError:
         _MACOS_PS_IN_FLIGHT.release()
+        _note_ps_failure("thread_failed", started)
         return None
-    if not done.wait(max(0.0, expires - time.monotonic())) or time.monotonic() >= expires:
+    if not done.wait(max(0.0, expires - time.monotonic())):
+        _note_ps_failure("unfinished", started, pending=_PS_PENDING)
         return None
-    return result
+    if time.monotonic() >= expires:
+        return finish(None, result[1] or ("finished_late", {}))
+    return finish(*result)
 
 
 def _process_command(pid: int, *, deadline: float | None = None) -> str | None:
@@ -3031,10 +3098,16 @@ def _capture_health(db) -> CaptureHealthPublisher | None:
     return value if isinstance(value, CaptureHealthPublisher) else None
 
 
-def _capture_outcome(db, state: str) -> None:
+def _capture_outcome(db, state: str, cause: str | None = None) -> None:
     health = _capture_health(db)
     if health is not None:
-        health.outcome(state)
+        health.outcome(state, cause)
+
+
+def _capture_step(db, step: str) -> None:
+    health = _capture_health(db)
+    if health is not None:
+        health.step = step
 
 
 def _daemon_tick(
@@ -3055,6 +3128,7 @@ def _daemon_tick(
     timeline = db.capture_timeline if isinstance(db.capture_timeline, CaptureTimeline) else None
     if timeline is not None:
         db.restore_capture_cleanup()
+    _capture_step(db, "power")
     power_state = current_power_state()
     power_suppressed = (handle_power_state_sample(db, power_state, timeline=timeline)
                         if timeline is not None else handle_power_state_sample(db, power_state))
@@ -3062,6 +3136,7 @@ def _daemon_tick(
         _capture_outcome(db, "suppressed")
         return None
 
+    _capture_step(db, "input")
     idle_seconds = seconds_since_last_input()
     input_tick = time.monotonic() if timeline is not None else None
     reference_time = datetime.now(timezone.utc)
@@ -3095,8 +3170,10 @@ def _daemon_tick(
     # Pair it with monotonic time before a potentially blocking foreground read.
     snapshot_tick = time.monotonic() if timeline is not None else None
     watchdog = getattr(db, "capture_watchdog", None)
+    _capture_step(db, "foreground")
     with watchdog.snapshot() if isinstance(watchdog, CaptureWatchdog) else nullcontext():
         snapshot = current_snapshot(include_system_transient=False)
+    _capture_step(db, "save")
     # Foreground inspection can block. Discard its result if the owning app
     # exited or cooperative Stop arrived while the OS resolved the snapshot.
     if capture_allowed is not None and not capture_allowed():
@@ -3109,7 +3186,7 @@ def _daemon_tick(
         return None
     if _failed_foreground_capture(snapshot):
         # A failed foreground read is a gap, not an app the user opened.
-        _capture_outcome(db, "gap")
+        _capture_outcome(db, "gap", gap_cause(snapshot.frontmost_capture_error))
         return None
     decision = capture_decision(snapshot, load_capture_policy(db), datetime.now().astimezone())
     if decision == "skip":
@@ -3183,6 +3260,7 @@ def _daemon_tick(
         timeline.remember(mutation, snapshot_tick,
                           input_tick - idle_seconds if idle_seconds is not None else None,
                           passive=engagement.is_passive, continuous=last_capture_tick is not None)
+    _capture_step(db, "after_save")
     backfill_browser_history_context(db, snapshot.observed_at)
     db.set_meta("last_event_at", snapshot.observed_at)
     # Preserve the existing public tracker-mode vocabulary. Passive support is
@@ -3361,7 +3439,8 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
             db.capture_health = health
             health.publish()
         if owner is not None:
-            watchdog = CaptureWatchdog(DB_PATH, capture_allowed).start()
+            watchdog = CaptureWatchdog(
+                DB_PATH, capture_allowed, on_poll=health.note_stall if health is not None else None).start()
             db.capture_watchdog = watchdog
         last_capture_tick: float | None = None
         maintenance = DaemonMaintenance(DB_PATH, backfill_days=DEV_SIGNALS_BACKFILL_DAYS,
@@ -3404,6 +3483,7 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
                 break
             if health is not None:
                 health.begin_tick()
+                health.step = "prepare"
             try:
                 last_capture_tick = _daemon_tick(db, last_capture_tick, capture_allowed=capture_allowed)
             except Exception as exc:
@@ -3413,6 +3493,7 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
                 # KeyboardInterrupt/SystemExit still propagate and stop the loop.
                 if health is not None:
                     health.failed(exc)
+                    health.step = "report"
                 capture_tracker_exception(exc, {"phase": "daemon_tick"}, sqlite_repeat_frame=_DAEMON_TICK_CODE)
                 print("tracker daemon tick failed:", file=sys.stderr)
                 traceback.print_exc(file=sys.stderr)
@@ -3423,8 +3504,11 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
                     db.capture_timeline.pending_capture_boundary = True
             if health is not None:
                 health.publish()
+                health.step = "wait"
             if not capture_allowed() or wait_for_next_tick():
                 break
+            if health is not None:
+                health.step = "maintenance"
         if tracking_pause_gate.pause_requested(DB_PATH):
             # A saved pause ends capture here even when Stop is late or fails.
             # Remove the little that may have landed after the pause began.
@@ -3591,7 +3675,9 @@ def handle_request(raw_request: str):
         if _private_screen_deletion_request(request):
             serialized = json.dumps(response(False, error="screen_activity_deletion_unavailable"))
         else:
-            capture_tracker_exception(exc, {"phase": "request", "command": _safe_request_command(request)})
+            capture_tracker_exception(exc, {
+                "phase": "request", "command": _safe_request_command(request), **_process_check_clue(exc),
+            })
             serialized = json.dumps(response(False, error=str(exc)))
     # A completed command is not a failed command when its caller disconnects.
     # Use the same response-write boundary as the persistent server, including
@@ -3623,12 +3709,14 @@ def serve():
     reconfigure_output = getattr(sys.stdout, "reconfigure", None)
     if callable(reconfigure_output):
         reconfigure_output(encoding="utf-8")
+    global _PS_FAILURE
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
             continue
         request_id = None
         request = None
+        _PS_FAILURE = None
         try:
             request = json.loads(line)
             request_id = request.get("id")
@@ -3639,7 +3727,9 @@ def serve():
             if _private_screen_deletion_request(request):
                 envelope = response(False, error="screen_activity_deletion_unavailable")
             else:
-                capture_tracker_exception(exc, {"phase": "serve", "command": _safe_request_command(request)})
+                capture_tracker_exception(exc, {
+                    "phase": "serve", "command": _safe_request_command(request), **_process_check_clue(exc),
+                })
                 envelope = response(False, error=str(exc))
         if request_id is not None:
             envelope = {**envelope, "id": request_id}

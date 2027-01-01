@@ -13,10 +13,33 @@ from pathlib import Path
 STATES = {"starting", "recording", "idle", "suppressed", "gap", "failed"}
 REASONS = {"storageFull", "storageBusy", "storageIo", "capture"}
 MAX_AGE_SECONDS = 90
+# Why a foreground read produced nothing, as fixed codes for error reports.
+# Unlisted text becomes "other", so no captured text can pass through.
+GAP_CAUSES = {
+    "GetForegroundWindow returned no window.": "no_window",
+    "The app behind a not-responding window could not be found.": "hung_window_unresolved",
+    "The foreground window has no owning process.": "window_without_process",
+    "Foreground process identity unavailable.": "identity_unreadable",
+    "ApplicationFrameHost child window did not resolve to a hosted app.": "hosted_app_unresolved",
+    "Foreground capture exceeded time budget.": "over_time_budget",
+    "Capture refused: Windows session is unknown or has no interactive desktop.": "no_interactive_session",
+    "System Events returned no frontmost app name.": "no_frontmost_name",
+    **{f"Foreground window changed during {read} capture ({kind}).": f"changed_during_{read}_{kind}"
+       for read in ("identity", "browser") for kind in ("missing", "handle", "process", "title", "unknown")},
+}
+STALL_NOTE_SECONDS = 45
 
 
 def health_path(database: Path) -> Path:
     return database.parent / ".state" / "tracker.capture-health.json"
+
+
+def gap_cause(capture_error: str | None) -> str:
+    return GAP_CAUSES.get(capture_error, "other") if isinstance(capture_error, str) else "other"
+
+
+def stall_path(database: Path) -> Path:
+    return database.parent / ".state" / "tracker.capture-stall.json"
 
 
 def failure_reason(error: Exception) -> str:
@@ -34,6 +57,12 @@ def failure_reason(error: Exception) -> str:
 class CaptureHealthPublisher:
     def __init__(self, database: Path):
         self.path = health_path(database)
+        self.stall_path = stall_path(database)
+        self.gap_cause = None
+        # The step the sampling thread is in. Only note_stall() writes it.
+        self.step = "startup"
+        self._published_at = time.monotonic()
+        self._noted = None
         self.run_id = str(uuid.uuid4())
         self.sequence = 0
         self.commits = 0
@@ -46,6 +75,7 @@ class CaptureHealthPublisher:
         self.committed_this_tick = False
         self.state = "starting"
         self.reason = None
+        self.gap_cause = None
 
     def recorded(self, observed_at: str) -> None:
         # Called only after record_snapshot's transaction has committed, before
@@ -57,11 +87,12 @@ class CaptureHealthPublisher:
         self.reason = None
         self.publish()
 
-    def outcome(self, state: str) -> None:
+    def outcome(self, state: str, gap_cause: str | None = None) -> None:
         if state not in STATES:
             raise ValueError("unsupported capture outcome")
         self.state = state
         self.reason = None
+        self.gap_cause = gap_cause
 
     def failed(self, error: Exception) -> None:
         if not self.committed_this_tick:
@@ -71,19 +102,35 @@ class CaptureHealthPublisher:
 
     def publish(self) -> None:
         self.sequence += 1
+        self._published_at = time.monotonic()
         value = {"version": 1, "pid": os.getpid(), "runId": self.run_id,
                  "sequence": self.sequence, "commits": self.commits,
                  "lastCommitAt": self.last_commit_at, "state": self.state,
-                 "reason": self.reason, "updatedAt": time.time()}
+                 "reason": self.reason, "gapCause": self.gap_cause, "updatedAt": time.time()}
+        self._write(self.path, value)
+
+    def note_stall(self) -> None:
+        """Name the step a late sampling thread is stuck in, from another thread.
+
+        Healthy sampling never writes this. It is separate from the receipt so
+        that it cannot look like progress; run and sequence tie the two together.
+        """
+        sequence, step = self.sequence, self.step
+        if time.monotonic() - self._published_at < STALL_NOTE_SECONDS or self._noted == (sequence, step):
+            return
+        self._noted = (sequence, step)
+        self._write(self.stall_path, {"version": 1, "runId": self.run_id, "sequence": sequence, "step": step})
+
+    def _write(self, path: Path, value: dict) -> None:
         temporary = None
         try:
             # The daemon PID publisher already owns/creates .state. Never
             # create a missing database directory to report health.
-            with tempfile.NamedTemporaryFile(mode="w", dir=self.path.parent,
+            with tempfile.NamedTemporaryFile(mode="w", dir=path.parent,
                                              prefix=".capture-health-", delete=False) as stream:
                 temporary = Path(stream.name)
                 json.dump(value, stream, separators=(",", ":"))
-            os.replace(temporary, self.path)
+            os.replace(temporary, path)
         except OSError:
             # A full/unwritable volume can prevent the receipt too. Consumers
             # expire the old receipt; telemetry must never suppress capture.

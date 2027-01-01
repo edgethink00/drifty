@@ -56,6 +56,14 @@ class CompactTimelineBuilder:
         self._count += 1
         self._require_budget()
 
+    @property
+    def count(self) -> int:
+        return self._count
+
+    @property
+    def encoded_bytes(self) -> int:
+        return self._items.encoded_bytes + self._metadata.encoded_bytes
+
     def finish(self) -> EncodedTimeline:
         self._require_budget()
         items = self._items.finish().json
