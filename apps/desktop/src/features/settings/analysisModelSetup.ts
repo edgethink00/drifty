@@ -5,6 +5,7 @@ import {
   restoreOpenRouterModels,
   type OpenRouterModelMetadata,
 } from "./localAiSetup";
+import { replaceRetiredCustomEndpointModel, replaceRetiredOpenAiModel } from "./directProviderModels";
 
 /**
  * Optional task overrides for project analysis and Day/Week titles. Automatic
@@ -48,6 +49,7 @@ export const ANALYSIS_AI_SETUP_STORAGE_KEY = "drifty.analysisAiSetup.v1";
 export const DEFAULT_ANALYSIS_MODEL = "openai/gpt-6-luna";
 /** The default persisted by builds before 2026-10; only used to recognise the legacy fingerprint. */
 const LEGACY_DEFAULT_ANALYSIS_MODEL = "openai/gpt-5-mini";
+const LEGACY_DEFAULT_SELF_HOSTED_MODEL = "gpt-5-mini";
 
 /** Direct-key defaults use the bare (non OpenRouter-prefixed) model ids. */
 // Matches the OpenRouter/Cloud default (GPT-6 Luna, eval-backed 2026-10-09).
@@ -56,8 +58,6 @@ export const DEFAULT_ANALYSIS_ANTHROPIC_MODEL = "claude-sonnet-5";
 
 export const ANALYSIS_RECOMMENDED_MODELS = [
   { id: "openai/gpt-6-luna", label: "GPT-6 Luna", detail: "Recommended — 0 false corrections, ~$0.001/day", supportsZdr: true, badges: ["Default", "ZDR"] },
-  { id: "openai/gpt-5-mini", label: "GPT-5 mini", detail: "Previous default — same assignment quality, ~5× the cost", supportsZdr: true, badges: ["ZDR"] },
-  { id: "openai/gpt-5", label: "GPT-5", detail: "Stronger corrections — higher cost", supportsZdr: true, badges: ["ZDR"] },
   { id: "anthropic/claude-sonnet-5", label: "Claude Sonnet 5", detail: "Premium — same safety, higher cost", supportsZdr: true, badges: ["ZDR"] },
   { id: "anthropic/claude-haiku-5.5", label: "Claude Haiku 5.5", detail: "Conservative — 0 false corrections, assigns less time to projects", supportsZdr: true, badges: ["ZDR"] },
   { id: "google/gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite", detail: "Cheapest frontier — verify correction quality", supportsZdr: true, badges: ["ZDR"] },
@@ -65,7 +65,7 @@ export const ANALYSIS_RECOMMENDED_MODELS = [
 
 /** Direct-key model suggestions (bare ids) for the OpenAI / Anthropic cards. */
 // Keep this list short: only evaluated models are suggested; any other id can still be typed.
-export const ANALYSIS_OPENAI_MODEL_SUGGESTIONS = ["gpt-6-luna", "gpt-5-mini"] as const;
+export const ANALYSIS_OPENAI_MODEL_SUGGESTIONS = ["gpt-6-luna"] as const;
 // Anthropic API aliases use dashes ("claude-haiku-4-5"); the dotted form is
 // OpenRouter's slug convention and is NOT a valid Anthropic API id.
 export const ANALYSIS_ANTHROPIC_MODEL_SUGGESTIONS = ["claude-sonnet-5", "claude-haiku-5-5"] as const;
@@ -106,7 +106,7 @@ export const DEFAULT_ANALYSIS_AI_SETUP: AnalysisAiSetupState = {
   openRouterFallbackModels: [],
   selfHostedBaseUrl: "https://api.openai.com/v1",
   selfHostedApiKey: "",
-  selfHostedModel: "gpt-5-mini",
+  selfHostedModel: DEFAULT_ANALYSIS_OPENAI_MODEL,
   openaiApiKey: "",
   openaiModel: DEFAULT_ANALYSIS_OPENAI_MODEL,
   anthropicApiKey: "",
@@ -171,7 +171,7 @@ export function isLegacyDefaultAnalysisSetup(setup: AnalysisAiSetupState): boole
     setup.openRouterModel === LEGACY_DEFAULT_ANALYSIS_MODEL &&
     setup.openRouterFallbackModels.length === 0 &&
     setup.anthropicModel === DEFAULT_ANALYSIS_ANTHROPIC_MODEL &&
-    setup.selfHostedModel === DEFAULT_ANALYSIS_AI_SETUP.selfHostedModel &&
+    (setup.selfHostedModel === LEGACY_DEFAULT_SELF_HOSTED_MODEL || setup.selfHostedModel === DEFAULT_ANALYSIS_AI_SETUP.selfHostedModel) &&
     setup.selfHostedBaseUrl === DEFAULT_ANALYSIS_AI_SETUP.selfHostedBaseUrl
   );
 }
@@ -212,6 +212,21 @@ export function resolveInitialAnalysisAiSetup(): AnalysisAiSetupState {
   } catch {
     return DEFAULT_ANALYSIS_AI_SETUP;
   }
+}
+
+/**
+ * Keeps a saved OpenAI choice working after OpenAI retired its model. Kept apart from
+ * resolveInitialAnalysisAiSetup because the legacy fingerprint compares the values as saved.
+ */
+export function replaceRetiredAnalysisModels(setup: AnalysisAiSetupState, customBaseUrl = setup.selfHostedBaseUrl): AnalysisAiSetupState {
+  const openaiModel = replaceRetiredOpenAiModel(setup.openaiModel);
+  return {
+    ...setup,
+    // With the new model id, an older explicit choice would match the legacy fingerprint on the next launch.
+    ...(openaiModel !== setup.openaiModel && setup.selectionSource === "legacy" ? { selectionSource: "manual" as const } : {}),
+    openaiModel,
+    selfHostedModel: replaceRetiredCustomEndpointModel(customBaseUrl, setup.selfHostedModel),
+  };
 }
 
 export const ANALYSIS_MAX_MODEL_IDS = OPENROUTER_MAX_MODEL_IDS;
