@@ -16,6 +16,17 @@ export const PET_MODE_LEGACY_COAT_STORAGE_KEY = "drifty.dev.petModeCoat";
 /** A timestamp keeps a temporary hide reliable across an app restart. */
 export const PET_MODE_HIDDEN_UNTIL_STORAGE_KEY = "drifty.pet.hiddenUntil.v1";
 export const PET_MODE_HIDE_ONE_HOUR_MS = 60 * 60 * 1000;
+/** The lengths the pet's menu offers. One hour is the longest a hide can be. */
+export const PET_HIDE_ACTION_MS = {
+  hide15Minutes: 15 * 60 * 1000,
+  hide30Minutes: 30 * 60 * 1000,
+  hideOneHour: PET_MODE_HIDE_ONE_HOUR_MS,
+} as const;
+export type PetHideAction = keyof typeof PET_HIDE_ACTION_MS;
+
+export function isPetHideAction(value: unknown): value is PetHideAction {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(PET_HIDE_ACTION_MS, value);
+}
 export const PET_MODE_PRESENCE_RATIO = 0.6;
 export const PET_MODE_PRESENT_MS = 9 * 60 * 1000;
 export const PET_MODE_AWAY_MS = 6 * 60 * 1000;
@@ -704,7 +715,7 @@ export function resolveInitialPetModeFastRunEnabled(): boolean {
 }
 
 /**
- * A one-hour hide is deliberately separate from the on/off preference: the pet
+ * A temporary hide is deliberately separate from the on/off preference: the pet
  * stays enabled, so it returns on its own instead of being silently lost to a
  * user who only wanted it out of the way for a screen share.
  */
@@ -714,7 +725,7 @@ export function resolveInitialPetModeHiddenUntil(now = Date.now()): number | nul
     const stored = window.localStorage.getItem(PET_MODE_HIDDEN_UNTIL_STORAGE_KEY);
     if (stored === null) return null;
     const hiddenUntil = Number(stored);
-    /* A hide is only ever one hour long. Anything further out came from a
+    /* A hide is never longer than one hour. Anything further out came from a
        corrupted write or a clock that moved backwards, and honouring it would
        retire the pet for years with no visible way back: the account-menu
        toggle already reads on, so the user has nothing left to switch. Treat an

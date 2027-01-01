@@ -42,6 +42,24 @@ describe("usePetModeVisibilityRequests", () => {
     expect(result.current.petModeRevealRevision).toBe(0);
   });
 
+  it("brings a temporarily hidden pet back in one click without first turning it off", () => {
+    const setPetModeEnabled = vi.fn();
+    const onReveal = vi.fn();
+    const { result, rerender } = renderHook(({ hidden }) => (
+      usePetModeVisibilityRequests(true, setPetModeEnabled, onReveal, hidden)
+    ), { initialProps: { hidden: true } });
+
+    act(() => result.current.togglePetModeEnabled());
+    expect(setPetModeEnabled.mock.calls).toEqual([[true]]);
+    expect(onReveal).toHaveBeenCalledOnce();
+    expect(result.current.petModeRevealRevision).toBe(1);
+
+    rerender({ hidden: false });
+    act(() => result.current.togglePetModeEnabled());
+    expect(setPetModeEnabled.mock.calls).toEqual([[true], [false]]);
+    expect(onReveal).toHaveBeenCalledOnce();
+  });
+
   it("clears a temporary visibility suppression on every explicit reveal", () => {
     const setPetModeEnabled = vi.fn();
     const onReveal = vi.fn();
