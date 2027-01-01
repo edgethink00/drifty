@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import { CloseGlyph } from "../../components/CloseGlyph";
 import { MetricTile } from "../../components/MetricTile";
 import { formatLocalizedCompactDurationFromSeconds, formatLocalizedDateRangeLabel } from "../../lib/formatting";
 import { useLocalization } from "../localization/LocalizationContext";
@@ -27,7 +28,7 @@ export function TeamMemberProjectDetail({ model, project, window: range, onClose
   }, []);
   return (
     <div id={TEAM_MEMBER_PROJECT_DETAIL_ID} ref={detailRef} className="team-project-detail">
-      <TeamCard id="team-project-detail-heading" title={name} aside={<button type="button" className="team-icon-btn" aria-label={t("team.member.closeProjectDetail")} onClick={onClose}>×</button>}>
+      <TeamCard id="team-project-detail-heading" title={name} aside={<button type="button" className="modal-x team-project-detail__close" aria-label={t("team.member.closeProjectDetail")} onClick={onClose}><CloseGlyph /></button>}>
         <div className="team-project-detail__body">
           <div className="team-project-detail__chart">
             <p className="label-mono">{t("team.focus.projectByDay")}</p>

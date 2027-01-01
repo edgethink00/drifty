@@ -3212,6 +3212,8 @@ button.team-refresh-status {
 
 .content--team .team-project-detail { min-width: 0; scroll-margin-block: var(--space-4); }
 .content--team .team-project-detail .insight-panel-head { flex-direction: row; align-items: center; }
+/* In the card's header row, its mark ending on the card's content edge. */
+.content--team .team-project-detail__close { position: static; margin-block: -6px; margin-right: calc(var(--modal-close-overhang) * -1); }
 .content--team .team-project-detail__body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); gap: var(--space-4); align-items: center; }
 .content--team .team-project-detail__chart { min-width: 0; }
 .content--team .team-project-detail__chart > p { margin: 0 0 var(--space-2); }

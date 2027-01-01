@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type AnimationEvent } from "react";
+import { CloseGlyph } from "../../components/CloseGlyph";
 import { FloatingNoticePortal } from "../../components/FloatingNoticePortal";
 import { formatLocalizedDuration, localeForDisplayLanguage } from "../../lib/formatting";
 import { recordProFunnelStep } from "../../lib/analytics/proFunnel";
@@ -21,9 +22,6 @@ type TrialEndNoticeProps = {
 
 const LEAVE_FALLBACK_MS = 260;
 
-function CloseGlyph() {
-  return <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" /></svg>;
-}
 
 /**
  * The daily two-line notice after a Pro trial ended: today's unclassified time,

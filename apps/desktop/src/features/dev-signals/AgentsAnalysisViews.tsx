@@ -6,6 +6,7 @@
 
 import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 
+import { CloseGlyph } from "../../components/CloseGlyph";
 import { CompactClassificationBar } from "../dashboard/CompactClassificationBar";
 import { MetricTile } from "../../components/MetricTile";
 import {
@@ -633,7 +634,7 @@ function SelectionHead({ title, onClose, t, icon }: { readonly title: string; re
       {icon ? <span className="agents-view__tool"><AgentToolLabel label={icon} /></span> : null}
       <span className="agents-view__detail-title">{title}</span>
       <button type="button" className="agents-view__close" aria-label={t("agentsView.clearSelection")} onClick={onClose}>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
+        <CloseGlyph />
       </button>
     </div>
   );

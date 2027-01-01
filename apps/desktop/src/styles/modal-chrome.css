@@ -132,8 +132,8 @@
 /* ── Close control ───────────────────────────────────────────────────────
    The glyph is the whole control: no chip, no ring, no plate at rest. What
    was wrong with it was never the styling, it was that nothing agreed with
-   it. It is sized to the WCAG 2.2 minimum target so the hit area does not
-   depend on decoration, and the round hover wash only appears on pointer.
+   it. The hit area does not depend on decoration, and the round hover wash
+   only appears on pointer.
 
    Surfaces outside `.modal-shell` (the full-bleed share card, where the mark
    floats over artwork rather than beside a title) keep the corner offset
@@ -142,8 +142,8 @@
   position: absolute;
   top: 0.85rem;
   right: 0.85rem;
-  width: var(--modal-close-size, 24px);
-  height: var(--modal-close-size, 24px);
+  width: var(--modal-close-size, 28px);
+  height: var(--modal-close-size, 28px);
   padding: 0;
   border-radius: 999px;
   border: 1px solid transparent;
@@ -162,14 +162,16 @@
     border-color var(--transition-fast);
 }
 
-/* Anchored placement. `right` is the content inset, so the control's box ends
-   on the same vertical line as every input, button and divider in the dialog.
+/* Anchored placement. `right` is the content inset less the box's overhang, so
+   the mark itself ends on the same vertical line as every input, button and
+   divider in the dialog. The box alone ending there left the mark floating
+   9px short of everything under it.
    `top` centres it on the header's first line rather than on the header as a
    whole — centring on the whole header would sink the control by half the
    subtitle whenever one exists. */
 .modal-shell .modal-x {
   top: var(--modal-close-top);
-  right: var(--modal-shell-inset);
+  right: calc(var(--modal-shell-inset) - var(--modal-close-overhang));
 }
 
 /* Headers that lead with something other than a title line restate the anchor
@@ -201,13 +203,9 @@
   outline-offset: 1px;
 }
 
-.modal-x svg {
-  /* 13px at 2.3 stroke. The old 12px at stroke 2 rendered under one device
-     pixel of ink next to a 600-weight title, so the mark looked unfinished
-     rather than quiet. */
-  width: 13px;
-  height: 13px;
+.close-glyph {
   display: block;
+  flex: none;
 }
 
 /* ── Unified header: title + optional one-line subtitle ─────────────────── */

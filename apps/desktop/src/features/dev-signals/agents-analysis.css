@@ -680,9 +680,11 @@ button.agents-view__rows-row:hover {
   place-items: center;
   width: 24px;
   height: 24px;
+  /* The mark, not its box, ends on the panel's content edge. */
+  margin-right: -7px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-soft);
   cursor: pointer;
@@ -691,15 +693,6 @@ button.agents-view__rows-row:hover {
 .agents-view__close:hover {
   background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text);
-}
-
-.agents-view__close svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 1.5;
 }
 
 .agents-view__detail-meta {

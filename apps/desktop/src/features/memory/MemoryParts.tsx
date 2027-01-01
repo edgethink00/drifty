@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { CloseGlyph } from "../../components/CloseGlyph";
 import type { MemoryWikiLine, MemoryWikiPage } from "../screen-context/memoryWire";
 import { appName, type MemoryCopy } from "./memoryCopy";
 import { changedToday, lineState, startOfLocalDay, type PageEntry } from "./memoryWikiModel";
@@ -38,13 +39,12 @@ export function useTimeFormat(ko: boolean, now: Date): TimeFormat {
 
 const STROKE = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
-export type IconName = "search" | "trash" | "close" | "chat" | "chevron" | "down" | "back" | "image" | "book" | "flow" | "manage" | "graph" | "sliders" | "plus" | "minus" | "fit" | "copy" | "more" | "replay";
+export type IconName = "search" | "trash" | "chat" | "chevron" | "down" | "back" | "image" | "book" | "flow" | "manage" | "graph" | "sliders" | "plus" | "minus" | "fit" | "copy" | "more" | "replay";
 
 export function Icon({ name, size = 16 }: { readonly name: IconName; readonly size?: number }) {
   const paths: Record<IconName, string[]> = {
     search: ["M11 17.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13Z", "M20 20l-4-4"],
     trash: ["M4 7h16", "M10 11v6", "M14 11v6", "M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12", "M9 7V4h6v3"],
-    close: ["M6 6l12 12", "M18 6L6 18"],
     chat: ["M5 18.5V6.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3Z"],
     chevron: ["M9 6l6 6-6 6"],
     down: ["M6 9l6 6 6-6"],
@@ -275,7 +275,7 @@ export function LineDetail({ item, copy, time, retentionHours, actions, onClose 
     <aside className="work-memory-side" aria-label={copy.lineDetail}>
       <PanelHead
         start={<button type="button" className="work-memory-page-link" onClick={() => actions.onSelectPage(page.id)}>{page.title}</button>}
-        end={<button type="button" className="work-memory-icon-btn" aria-label={copy.closeDetail} title={copy.closeDetail} onClick={onClose}><Icon name="close" size={15} /></button>} />
+        end={<button type="button" className="work-memory-icon-btn" aria-label={copy.closeDetail} title={copy.closeDetail} onClick={onClose}><CloseGlyph /></button>} />
       <p className="work-memory-side__text">{line.text}</p>
       <p className="work-memory-meta">{appName(line.app) + " · " + time(line.observedAt)}</p>
       <div className="work-memory-actions">

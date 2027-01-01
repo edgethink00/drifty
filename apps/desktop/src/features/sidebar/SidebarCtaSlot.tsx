@@ -1,3 +1,4 @@
+import { CloseGlyph } from "../../components/CloseGlyph";
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import { ExternalLinkIcon } from "../../components/ExternalLinkIcon";
 import { useProFunnelExposure } from "../../lib/analytics/useProFunnelExposure";
@@ -764,9 +765,7 @@ export function SidebarCtaSlot({
           disabled={state.disabled}
           onClick={onDismiss}
         >
-          <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-            <path d="m3 3 6 6M9 3 3 9" />
-          </svg>
+          <CloseGlyph />
         </button>
       ) : null}
     </div>

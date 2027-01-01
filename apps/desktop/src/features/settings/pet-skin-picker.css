@@ -68,10 +68,8 @@
 }
 .pet-skin-dialog .modal-x {
   position: absolute;
-  top: 24px;
-  right: 24px;
-  width: 28px;
-  height: 28px;
+  top: calc(24px - var(--modal-close-overhang));
+  right: calc(24px - var(--modal-close-overhang));
   z-index: 2
 }
 .pet-skin-preview {
@@ -285,8 +283,8 @@
     grid-template-columns: 40px minmax(0,1fr)
   }
   .pet-skin-dialog .modal-x {
-    top: 20px;
-    right: 20px
+    top: calc(20px - var(--modal-close-overhang));
+    right: calc(20px - var(--modal-close-overhang))
   }
 }
 @media(max-width:700px) {

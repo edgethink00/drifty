@@ -71,15 +71,16 @@
 .sidebar-cta-slot__dismiss {
   position: absolute;
   z-index: 2;
-  inset-block-start: 11px;
-  inset-inline-end: 11px;
+  /* On the title's line, its mark ending over the action's right edge. */
+  inset-block-start: 22px;
+  inset-inline-end: 14px;
   width: 22px;
   height: 22px;
   display: grid;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-faint);
   cursor: pointer;
@@ -90,20 +91,15 @@
     background var(--transition-fast);
 }
 
-.sidebar-cta-slot__dismiss svg {
-  width: 10px;
-  height: 10px;
-}
-
 .sidebar-cta-slot-wrap[data-dismissible="true"]:hover .sidebar-cta-slot__dismiss,
 .sidebar-cta-slot-wrap[data-dismissible="true"]:focus-within .sidebar-cta-slot__dismiss {
   opacity: 1;
 }
 
 .sidebar-cta-slot-wrap[data-dismissible="true"] .sidebar-cta-slot__copy {
-  /* The hover-only dismiss button covers the card's top-right 22px (1px past
-     the edge). Keep the copy 25px from the card edge: 6px frame + 19px. */
-  padding-inline-end: 19px;
+  /* The hover-only dismiss button covers the card's top-right 24px. Keep the
+     copy 27px from the card edge: 6px frame + 21px. */
+  padding-inline-end: 21px;
 }
 
 .sidebar-cta-slot__dismiss:hover,
