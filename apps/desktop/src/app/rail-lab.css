@@ -56,3 +56,17 @@
 .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .rl[data-lab="quiet"] .nav-item { --rail-row-height: clamp(38px, calc((100cqh - 2px * var(--rail-item-count, 9) - 3 * var(--part) - 6px) / var(--rail-item-count, 9)), 50px); }
 .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .rl[data-lab="quiet"] .nav-item:not(.active) > span:not(.nav-item__hover-label):not(.status-badge) { opacity: 0; transition: opacity 140ms ease-out; }
 .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .rl[data-lab="quiet"]:is(:hover, :focus-within:has(:focus-visible)) .nav-item > span:not(.nav-item__hover-label):not(.status-badge) { opacity: 1; }
+
+/* ── Small adjustments to the rail as it is: same rows, same order ── */
+:root:is([data-rail-lab="s1"], [data-rail-lab="s2"], [data-rail-lab="s3"], [data-rail-lab="s4"]) .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item.active::before { background: color-mix(in srgb, var(--text) 14%, transparent); }
+/* name closer to its icon, the saved room between rows */
+:root:is([data-rail-lab="s1"], [data-rail-lab="s4"]) .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) { --sidebar-collapsed-chip-size: 28px; --sidebar-collapsed-chip-radius: 8px; --sidebar-rail-label-gap: 7.5px; --sidebar-rail-icon-top: 8px; }
+/* a little air where the groups change */
+:root:is([data-rail-lab="s2"], [data-rail-lab="s4"]) .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .sidebar-nav--primary .sidebar-guide-section + .sidebar-guide-section { margin-top: var(--part); }
+:root:is([data-rail-lab="s2"], [data-rail-lab="s4"]) .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .sidebar-nav--primary ~ .sidebar-nav:not(.sidebar-nav ~ .sidebar-nav ~ .sidebar-nav) { margin-top: var(--part); }
+:root:is([data-rail-lab="s2"], [data-rail-lab="s4"]) .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .sidebar-scroll { --part: 10px; }
+:root:is([data-rail-lab="s2"], [data-rail-lab="s4"]) .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item { --rail-row-height: clamp(40px, calc((100cqh - (var(--rail-item-count, 9) - 1) * var(--sidebar-collapsed-chip-gap) - 26px) / var(--rail-item-count, 9)), var(--sidebar-rail-item-height)); }
+/* names a step quieter than the icons */
+:root[data-rail-lab="s3"] .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item:not(.active):not(:hover) > span:not(.nav-item__hover-label):not(.status-badge) { color: color-mix(in srgb, var(--text) 50%, transparent); }
+:root[data-rail-lab="s3"] .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item > span:not(.nav-item__hover-label):not(.status-badge) { font-size: 0.625rem; }
+:root[data-rail-lab="s3"] .app-shell--sidebar-only .sidebar--collapsed:not(.sidebar--settings) .nav-item:not(.active) > svg { color: color-mix(in srgb, var(--text) 84%, transparent); }
