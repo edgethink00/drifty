@@ -1,4 +1,4 @@
-import { DEFAULT_ANTHROPIC_MODEL, DEFAULT_OPENAI_MODEL, normalizeDirectProviderModel } from "./directProviderModels";
+import { DEFAULT_ANTHROPIC_MODEL, DEFAULT_OPENAI_MODEL, normalizeDirectProviderModel, replaceRetiredCustomEndpointModel, replaceRetiredOpenAiModel } from "./directProviderModels";
 
 export type LocalAiProvider = "managed_local" | "openrouter_byok" | "openai" | "anthropic" | "self_hosted" | "codex_cli" | "claude_cli";
 export type DriftyAiRoute = "cloud" | "local";
@@ -146,6 +146,7 @@ export function resolveInitialLocalAiSetup(): LocalAiSetupState {
     const record = parsedValue as Record<string, unknown>;
     const provider = parseLocalAiProvider(record.provider);
     const legacyDriftyRoute = legacyDriftyRouteForPersistedSetup(provider, record);
+    const selfHostedBaseUrl = typeof record.selfHostedBaseUrl === "string" && record.selfHostedBaseUrl.trim() ? record.selfHostedBaseUrl : DEFAULT_LOCAL_AI_SETUP.selfHostedBaseUrl;
     return {
       provider,
       driftyRoute: parseDriftyAiRoute(record.driftyRoute, legacyDriftyRoute),
@@ -159,12 +160,12 @@ export function resolveInitialLocalAiSetup(): LocalAiSetupState {
         record.openRouterFallbackModels.filter((model): model is string => typeof model === "string"),
       ) : [],
       openaiApiKey: "",
-      openaiModel: normalizeDirectProviderModel(typeof record.openaiModel === "string" ? record.openaiModel : "", DEFAULT_OPENAI_MODEL),
+      openaiModel: replaceRetiredOpenAiModel(normalizeDirectProviderModel(typeof record.openaiModel === "string" ? record.openaiModel : "", DEFAULT_OPENAI_MODEL)),
       anthropicApiKey: "",
       anthropicModel: normalizeDirectProviderModel(typeof record.anthropicModel === "string" ? record.anthropicModel : "", DEFAULT_ANTHROPIC_MODEL),
-      selfHostedBaseUrl: typeof record.selfHostedBaseUrl === "string" && record.selfHostedBaseUrl.trim() ? record.selfHostedBaseUrl : DEFAULT_LOCAL_AI_SETUP.selfHostedBaseUrl,
+      selfHostedBaseUrl,
       selfHostedApiKey: "",
-      selfHostedModel: typeof record.selfHostedModel === "string" ? record.selfHostedModel.trim() : "",
+      selfHostedModel: typeof record.selfHostedModel === "string" ? replaceRetiredCustomEndpointModel(selfHostedBaseUrl, record.selfHostedModel.trim()) : "",
     };
   } catch {
     return DEFAULT_LOCAL_AI_SETUP;

@@ -6,6 +6,7 @@ import {
   ANALYSIS_AI_SETUP_STORAGE_KEY,
   hasStoredAnalysisAiSetup,
   isLegacyDefaultAnalysisSetup,
+  replaceRetiredAnalysisModels,
   resolveLegacyAnalysisCustomEndpointConnection,
   resolveInitialAnalysisAiSetup,
   toPersistedAnalysisAiSetup,
@@ -61,7 +62,13 @@ export function useAnalysisModelSetup(
   },
   sharedDirectKeys?: ReturnType<typeof useDirectAnalysisKeys>,
 ): UseAnalysisModelSetupResult {
-  const [storedSetup, setStoredSetup] = useState<AnalysisAiSetupState>(resolveInitialAnalysisAiSetup);
+  const [storedSetup, setStoredSetup] = useState<AnalysisAiSetupState>(
+    () => {
+      // A legacy address still waiting to move into the shared connection is the one that will be called.
+      const legacyBaseUrl = sharedCustomEndpoint?.preferStoredConnection ? resolveLegacyAnalysisCustomEndpointConnection()?.baseUrl : undefined;
+      return replaceRetiredAnalysisModels(resolveInitialAnalysisAiSetup(), legacyBaseUrl || sharedCustomEndpoint?.baseUrl);
+    },
+  );
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
