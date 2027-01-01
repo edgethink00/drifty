@@ -324,6 +324,9 @@ export type PostHogEventPropertiesByName = {
     readonly assignment_count_bucket?: (typeof COUNT_BUCKETS)[number];
     readonly correction_count_bucket?: (typeof COUNT_BUCKETS)[number];
     readonly error_kind?: (typeof ERROR_KINDS)[number];
+    readonly provider_kind?: (typeof AI_PROVIDER_KINDS)[number];
+    readonly ai_route?: (typeof AI_ROUTES)[number];
+    readonly failure_kind?: (typeof CLASSIFICATION_FAILURE_KINDS)[number];
   };
   readonly memory_suggestion_run: {
     readonly provider_kind: (typeof AI_PROVIDER_KINDS)[number];

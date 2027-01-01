@@ -473,6 +473,9 @@ export const POSTHOG_EVENT_PROPERTY_ALLOWLIST: {
     assignment_count_bucket: COUNT_BUCKETS,
     correction_count_bucket: COUNT_BUCKETS,
     error_kind: ERROR_KINDS,
+    provider_kind: AI_PROVIDER_KINDS,
+    ai_route: AI_ROUTES,
+    failure_kind: CLASSIFICATION_FAILURE_KINDS,
   },
   memory_suggestion_run: {
     provider_kind: AI_PROVIDER_KINDS,

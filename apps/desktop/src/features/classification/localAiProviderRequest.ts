@@ -112,10 +112,11 @@ export const MANAGED_LOCAL_AI_CONNECTION_TEST_MAX_TOKENS = 64;
 // the chat template. llama.cpp, vLLM and SGLang read it, most others ignore it,
 // and one that refuses the field gets the request again without it. With thinking
 // on, a 4B model spent about 80 s and its whole context thinking and answered
-// nothing; with it off the same batch finished in 23.5 s. The output limit only
-// stops a runaway answer: a 20-item batch needs about 1,500 tokens even from a
-// model that indents its JSON. The deadline matches the bundled runtime's, so a
-// server on a CPU is not cut off at the 60 s default.
+// nothing; with it off the same batch finished in 23.5 s.
+export const SELF_HOSTED_THINKING_OFF = { chatTemplateKwargs: { enable_thinking: false } } as const;
+// The output limit only stops a runaway answer: a 20-item batch needs about 1,500
+// tokens even from a model that indents its JSON. The deadline matches the bundled
+// runtime's, so a server on a CPU is not cut off at the 60 s default.
 export const SELF_HOSTED_AI_CLASSIFICATION_MAX_TOKENS = 4096;
 export const SELF_HOSTED_AI_CLASSIFICATION_TIMEOUT_MS = MANAGED_LOCAL_AI_CLASSIFICATION_TIMEOUT_MS;
 
@@ -251,7 +252,7 @@ function buildLocalProviderRequest(input: {
         {
           maxTokens: SELF_HOSTED_AI_CLASSIFICATION_MAX_TOKENS,
           timeoutMs: SELF_HOSTED_AI_CLASSIFICATION_TIMEOUT_MS,
-          chatTemplateKwargs: { enable_thinking: false },
+          ...SELF_HOSTED_THINKING_OFF,
         },
       );
     case "openrouter_byok": {
