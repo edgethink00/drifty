@@ -4,6 +4,7 @@ import { supabaseIntegration } from "@supabase/sentry-js-integration";
 import type { BrowserOptions } from "@sentry/react";
 
 import { BUILD_INFO } from "../../buildInfo";
+import { createSentryBeforeSend } from "./sentryReportPolicy";
 import {
   FILTERED_VALUE,
   sanitizeSentryBreadcrumb,
@@ -53,9 +54,10 @@ export function createSentryBrowserOptions(): BrowserOptions | null {
     Sentry.inboundFiltersIntegration(),
     Sentry.functionToStringIntegration(),
     Sentry.browserApiErrorsIntegration(),
-    Sentry.globalHandlersIntegration(),
+    // main.tsx and auxiliary.tsx report unhandled rejections with the surface and
+    // phase. Leaving this on would report every rejected string a second time.
+    Sentry.globalHandlersIntegration({ onerror: true, onunhandledrejection: false }),
     Sentry.linkedErrorsIntegration(),
-    Sentry.dedupeIntegration(),
     supabaseIntegration(SupabaseClient, Sentry, {
       breadcrumbs: false,
       errors: true,
@@ -85,7 +87,7 @@ export function createSentryBrowserOptions(): BrowserOptions | null {
     tracesSampleRate,
     tracePropagationTargets: [],
     integrations,
-    beforeSend: sanitizeSentryEvent,
+    beforeSend: createSentryBeforeSend(),
     beforeSendTransaction: sanitizeSentryEvent,
     beforeSendSpan: sanitizeSentrySpan,
     beforeBreadcrumb: sanitizeSentryBreadcrumb,
