@@ -1598,7 +1598,7 @@ mod tests {
             effort: effort.map(String::from),
             ..request("turn-1", "hello")
         };
-        assert!(validate_request(&chosen(Some("gpt-6.1-sol"), Some("xhigh"))).is_ok());
+        assert!(validate_request(&chosen(Some("gpt-6.2-sol"), Some("xhigh"))).is_ok());
         assert!(validate_request(&chosen(Some("opus"), None)).is_ok());
         for model in ["-c", "--model", "gpt 6", "a\"b", ""] {
             assert!(

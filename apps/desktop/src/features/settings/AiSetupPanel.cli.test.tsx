@@ -58,9 +58,9 @@ describe("AiSetupPanel CLI connections inside their providers", () => {
     expect(within(card).getByRole("combobox", { name: /^AI provider$/i }).textContent).toContain("Anthropic");
     // A model the CLI cannot run falls back to the lightest one without changing the saved choice.
     expect(within(card).getByRole("combobox", { name: /^AI model$/i }).textContent).toContain("Claude Haiku 5.5");
-    expect(menuOptions(/^AI model$/i)).toEqual(["Claude Haiku 5.5", "Claude Sonnet 5.5"]);
-    fireEvent.click(within(card).getByRole("option", { name: "Claude Sonnet 5.5" }));
-    expect(panel.getLocalAiSetup()).toMatchObject({ provider: "claude_cli", anthropicModel: "claude-sonnet-5-5" });
+    expect(menuOptions(/^AI model$/i)).toEqual(["Claude Haiku 5.5", "Claude Sonnet 5.6"]);
+    fireEvent.click(within(card).getByRole("option", { name: "Claude Sonnet 5.6" }));
+    expect(panel.getLocalAiSetup()).toMatchObject({ provider: "claude_cli", anthropicModel: "claude-sonnet-5-6" });
   });
 
   it("connects Claude Code from the Anthropic card and records the plan state after the trial ended", () => {
@@ -100,7 +100,7 @@ describe("AiSetupPanel CLI connections inside their providers", () => {
       result: "success",
       entitlement_status: "trialing",
     });
-    expect(menuOptions(/^AI model$/i)).toEqual(["GPT-6 Luna", "GPT-6.1 Sol"]);
+    expect(menuOptions(/^AI model$/i)).toEqual(["GPT-6 Luna", "GPT-6.2 Sol"]);
   });
 
   it("sets out the API key like the CLI row and switches back to a saved key from it", () => {
