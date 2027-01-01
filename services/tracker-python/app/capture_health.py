@@ -13,6 +13,8 @@ from pathlib import Path
 STATES = {"starting", "recording", "idle", "suppressed", "gap", "failed"}
 REASONS = {"storageFull", "storageBusy", "storageIo", "capture"}
 MAX_AGE_SECONDS = 90
+READ_ATTEMPTS = 6
+READ_RETRY_SECONDS = 0.02
 
 
 def health_path(database: Path) -> Path:
@@ -96,15 +98,41 @@ class CaptureHealthPublisher:
                     pass
 
 
+def _read_state(path: Path) -> tuple[str, bytes]:
+    """Read the PID record and the receipt while the daemon may replace them.
+
+    Windows denies an open that meets os.replace(), and the PID record is
+    briefly empty while it is written. Either passes within milliseconds.
+    """
+    for attempt in range(READ_ATTEMPTS):
+        last = attempt == READ_ATTEMPTS - 1
+        try:
+            recorded_pid = (path.parent / "tracker.pid").read_text()
+            with path.open("rb") as stream:
+                raw = stream.read(4097)
+            if recorded_pid or last:
+                return recorded_pid, raw
+        except PermissionError:
+            if last:
+                raise
+        time.sleep(READ_RETRY_SECONDS)
+    raise AssertionError("unreachable")
+
+
 def public_health(database: Path, running: bool) -> dict:
+    """Capture fields for a status reply. Spread them after ``lastEventAt``.
+
+    The receipt is published right after a capture commits and before the
+    database's own ``last_event_at``, so "recording" brings its commit time.
+    Otherwise a reply could pair it with the time of the last capture before
+    the app was closed, which reads as a recording that stopped long ago.
+    """
     if not running:
         return {}
     path = health_path(database)
     try:
         try:
-            recorded_pid = (path.parent / "tracker.pid").read_text()
-            with path.open("rb") as stream:
-                raw = stream.read(4097)
+            recorded_pid, raw = _read_state(path)
         except FileNotFoundError:
             # A daemon that has not published yet is still starting. The app
             # excuses "starting" only briefly, so one that never publishes is
@@ -123,7 +151,10 @@ def public_health(database: Path, running: bool) -> dict:
                 or value["state"] not in STATES or not math.isfinite(age)
                 or not 0 <= age < MAX_AGE_SECONDS):
             raise ValueError("unverified receipt")
-        return {"captureHealth": value["state"],
-                "captureFailureReason": value.get("reason") if value.get("reason") in REASONS else None}
+        health = {"captureHealth": value["state"],
+                  "captureFailureReason": value.get("reason") if value.get("reason") in REASONS else None}
+        if value["state"] == "recording" and isinstance(value.get("lastCommitAt"), str):
+            health["lastEventAt"] = value["lastCommitAt"]
+        return health
     except (OSError, ValueError, TypeError, KeyError):
         return {"captureHealth": "unknown", "captureFailureReason": None}
