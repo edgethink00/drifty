@@ -429,7 +429,8 @@ export async function inspectInstalledBrowserHost(appPath, options, readers = {}
   const authenticode = await (readers.authenticode ?? authenticodeDetails)(hostPath);
   validateAuthenticodeDetails(authenticode, options, "Installed browser host");
   const nativeVersion = await (readers.fileVersion ?? windowsFileVersionDetails)(hostPath);
-  validateWindowsFileVersion(nativeVersion, options.expectedAppVersion, "Installed browser host");
+  // The browser host keeps one version so an unchanged build stays identical.
+  validateWindowsFileVersion(nativeVersion, "0.0.0", "Installed browser host");
   return { path: redactEvidencePath(hostPath), sha256, authenticodeStatus: authenticode.status, authenticode, nativeVersion };
 }
 

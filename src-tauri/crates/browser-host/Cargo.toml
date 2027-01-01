@@ -1,0 +1,31 @@
+# Its own package so that an app release does not change its bytes: the app
+# package's build script stamps the app version into every binary it links.
+# Keep the version at 0.0.0. The release signer reuses the signed copy of a
+# byte-identical file, and native crash reports read 0.0.0.0 as "this install".
+[package]
+name = "drifty-browser-host"
+version = "0.0.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+description = "Drifty Browser Bridge"
+
+# The source stays in the app's src/bin, where the Tauri bundler looks for
+# additional binaries to package next to the app.
+[[bin]]
+name = "drifty-browser-host"
+path = "../../src/bin/drifty-browser-host.rs"
+
+[build-dependencies]
+tauri-winres = "0.3.6"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+tempfile = "3"
