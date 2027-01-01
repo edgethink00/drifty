@@ -6,7 +6,7 @@ import { basename, isAbsolute, join } from "node:path";
 const GIB = 1024 ** 3;
 const PREFIX = "drifty-rust-test-";
 const OWNER = "owner.json";
-const IMAGE = "build.asif";
+const IMAGE = "build.sparsebundle";
 // A full debug test build takes several GiB; the rest keeps the disk usable.
 const OUTPUT_FREE_GIB = 20;
 const TEMP_FREE_GIB = 2;
@@ -54,10 +54,11 @@ function alive(pid) {
   }
 }
 
-function diskutil(...args) {
-  const run = spawnSync("/usr/sbin/diskutil", args, { encoding: "utf8" });
-  if (run.status !== 0) throw new Error(`diskutil ${args.slice(0, 2).join(" ")} failed: ${(run.stderr || run.stdout || run.error?.message || "").trim()}`);
+function command(path, ...args) {
+  const run = spawnSync(path, args, { encoding: "utf8" });
+  if (run.status !== 0) throw new Error(`${basename(path)} ${args[0]} failed: ${(run.stderr || run.stdout || run.error?.message || "").trim()}`);
 }
+const hdiutil = (...args) => command("/usr/bin/hdiutil", ...args);
 
 const mountOf = (folder) => join("/Volumes", basename(folder));
 const mounted = (folder) => existsSync(mountOf(folder)) && statSync(mountOf(folder)).dev !== statSync("/Volumes").dev;
@@ -65,22 +66,24 @@ const mounted = (folder) => existsSync(mountOf(folder)) && statSync(mountOf(fold
 /**
  * Builds go into a throwaway APFS image: an external disk is often ExFAT, where
  * the many small files of a build are far slower, and the whole build then goes
- * away with one file. ASIF (macOS 26) keeps up with the internal disk there; the
- * older sparse images do not. The image mounts under /Volumes,
+ * away with one folder. Not ASIF, although it is faster: its driver
+ * (AppleDiskImages2) crashed a Mac running macOS 27.0 while it served an ASIF
+ * image on an ExFAT disk. Sparse bundles use the older driver, and are much
+ * faster there than single-file sparse images. The image mounts under /Volumes,
  * which only root can write to, so losing the disk cannot send the build to the
  * startup disk.
  */
 function attachImage(folder) {
   const image = join(folder, IMAGE);
-  diskutil("image", "create", "blank", "--format", "ASIF", "--size", "60G", "--fs", "APFS", "--volumeName", basename(folder), image);
-  diskutil("image", "attach", "--mountOptions", "nobrowse", image);
+  hdiutil("create", "-quiet", "-type", "SPARSEBUNDLE", "-size", "60g", "-fs", "APFS", "-volname", basename(folder), image);
+  hdiutil("attach", "-quiet", "-nobrowse", "-owners", "on", image);
   if (!mounted(folder)) throw new Error(`${image} did not mount`);
   return join(mountOf(folder), "target");
 }
 
 function removeFolder(folder) {
   // Never delete an image that would not detach.
-  if (mounted(folder)) diskutil("eject", mountOf(folder));
+  if (mounted(folder)) command("/usr/sbin/diskutil", "eject", mountOf(folder));
   rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 
