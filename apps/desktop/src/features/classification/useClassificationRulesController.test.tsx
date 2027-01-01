@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClassificationRule, ClassificationRuleInput } from "@drifty/domain";
 import { trackerClient } from "../../lib/api/trackerClient";
-import { TrackerInvokeError } from "../../lib/api/trackerErrors";
+import { confirmTrackerDatabaseRead, TrackerInvokeError } from "../../lib/api/trackerErrors";
 import type { LocalizationController } from "../localization/LocalizationContext";
 import { useClassificationRulesController } from "./useClassificationRulesController";
 
@@ -70,6 +70,24 @@ describe("classification rule read recovery", () => {
     const { result } = renderRules();
     await act(async () => vi.advanceTimersByTimeAsync(60_000));
     expect(read).toHaveBeenCalledTimes(attempts);
+    expect(result.current.classificationRulesError).toBe(error.message);
+  });
+
+  it.each([
+    { error: unavailable, attempts: 3 },
+    { error: new TrackerInvokeError("get_classification_rules", "tracker returned an error: disk I/O error"), attempts: 3 },
+    { error: new TrackerInvokeError("get_classification_rules", "tracker serve request timed out after 30s"), attempts: 1 },
+  ])("reads rules once more after giving up when the tracker answers again: $error.message", async ({ error, attempts }) => {
+    const read = vi.spyOn(trackerClient, "getClassificationRules").mockRejectedValue(error);
+    const { result } = renderRules();
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(read).toHaveBeenCalledTimes(attempts);
+
+    await act(async () => confirmTrackerDatabaseRead(performance.now()));
+    expect(read).toHaveBeenCalledTimes(attempts + 1);
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    await act(async () => confirmTrackerDatabaseRead(performance.now()));
+    expect(read).toHaveBeenCalledTimes(attempts + 1);
     expect(result.current.classificationRulesError).toBe(error.message);
   });
 

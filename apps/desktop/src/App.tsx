@@ -154,7 +154,7 @@ import { consumePostUpdateRelaunchFocusPending, fallbackUpdatePolicy } from "./f
 import { useDeveloperPreReleaseUpdateController } from "./features/updates/useDeveloperPreReleaseUpdateController";
 import { AppStatusNotice, buildLatestBuildStatusNotice, buildManualUpdateStatusNotice } from "./features/updates/AppUpdateStatusNotice";
 import { trackerClient } from "./lib/api/trackerClient";
-import { isRecoverableTrackerReadError, isTrackerDatabaseUnavailable, retryTrackerDatabaseRead, subscribeToTrackerDatabaseRead } from "./lib/api/trackerErrors";
+import { afterNextTrackerDatabaseRead, isRecoverableTrackerReadError, isTrackerDatabaseUnavailable, isTrackerReadTimeout, retryTrackerDatabaseRead, subscribeToTrackerDatabaseRead } from "./lib/api/trackerErrors";
 import { accessibilityClient } from "./lib/api/accessibilityClient";
 import type { HostPlatform } from "./lib/api/accessibilityClient";
 import { previewDeviceLabels, shouldUsePreviewData } from "./lib/api/previewData";
@@ -3499,6 +3499,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const lastFullDayRefreshAtRef = useRef(0);
   const pendingFullDayRecoveryRef = useRef<string | null>(null);
   const historyRefreshRequestRef = useRef(0);
+  // Stops waiting to read a failed history range or day again.
+  const stopHistoryRecoveryRef = useRef<(() => void) | null>(null);
+  const stopDayRecoveryRef = useRef<(() => void) | null>(null);
+  const timedOutDayRetriedRef = useRef<string | null>(null);
   const historyLoadMoreRequestRef = useRef(0);
   const historySearchRequestRef = useRef(0);
   const dashboardRefreshInputsRef = useRef<DashboardRefreshInputs | null>(null);
@@ -4717,7 +4721,14 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     timelineRefreshEpochRef.current = timelineRefreshEpoch;
     fullTimelineRefreshEpochRef.current = timelineRefreshEpoch;
     const trackerMutationGeneration = trackerMutationGenerationRef.current;
-    historyRefreshRequestRef.current += 1;
+    // A background refresh reads only the day. It must not disown a history
+    // read that is still retrying: that read's failure would be dropped and
+    // the view would stay on "loading" with nothing left to finish it.
+    if (isForegroundRefresh) {
+      historyRefreshRequestRef.current += 1;
+      timedOutDayRetriedRef.current = null;
+    }
+    const historyRequestId = historyRefreshRequestRef.current;
     if (isRequiredCurrentSnapshotRefresh) requiredCurrentSnapshotRefreshInFlightRef.current = true;
     // The live snapshot is a fresh capture of the frontmost app (several
     // osascript round trips), usually the slowest request here. Only a
@@ -4875,6 +4886,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       }
       if (ownsTimeline) {
         pendingFullDayRecoveryRef.current = null;
+        timedOutDayRetriedRef.current = null;
+        stopDayRecoveryRef.current?.();
+        stopDayRecoveryRef.current = null;
         // A window return or an empty classification batch usually re-reads
         // the same day; keeping the array spares every derived model a rebuild.
         const nextSegments = reuseUnchangedSegments(segmentsRef.current, materializedTimeline.segments);
@@ -4925,11 +4939,25 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       }
       return true;
     } catch (nextError) {
+      // A later background refresh owns the day, but not this history read.
+      if (shouldLoadHistory && historyRefreshRequestRef.current === historyRequestId) {
+        if (dashboardWeekRefreshKey) setDashboardWeekRefreshState({ key: dashboardWeekRefreshKey, status: "error" });
+        readHistoryAfterRecovery(nextError, historyRequestId);
+      }
       if (refreshRequestRef.current !== requestId) return false;
       const message = toErrorMessage(nextError);
-      if (dashboardWeekRefreshKey) setDashboardWeekRefreshState({ key: dashboardWeekRefreshKey, status: "error" });
       const databaseUnavailable = isTrackerDatabaseUnavailable(nextError);
       pendingFullDayRecoveryRef.current = isRecoverableTrackerReadError(nextError) && segmentsLoadedDay !== day ? day : null;
+      stopDayRecoveryRef.current?.();
+      stopDayRecoveryRef.current = null;
+      if (isTrackerReadTimeout(nextError) && segmentsLoadedDay !== day && timedOutDayRetriedRef.current !== day) {
+        // The live tail adds only the latest records to a day that never
+        // loaded. Once it answers, let the next tick read the whole day, once.
+        stopDayRecoveryRef.current = afterNextTrackerDatabaseRead(nextError, () => {
+          timedOutDayRetriedRef.current = day;
+          pendingFullDayRecoveryRef.current = day;
+        });
+      }
       if (!databaseUnavailable) setError(message);
       return false;
     } finally {
@@ -5143,7 +5171,16 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const historyAwaitingFirstPage = !shouldBlockLocalTrackerAccess && !isHistorySearchActive
     && !historyFirstPageSettled && historySegments.length === 0;
 
-  async function refreshHistoryData(day = selectedDay): Promise<boolean> {
+  /** Reads the open history range once more when the tracker answers again. */
+  function readHistoryAfterRecovery(error: unknown, requestId: number) {
+    stopHistoryRecoveryRef.current?.();
+    stopHistoryRecoveryRef.current = afterNextTrackerDatabaseRead(error, () => {
+      if (historyRefreshRequestRef.current !== requestId) return;
+      void refreshHistoryDataRef.current(selectedDayRef.current, { recovering: true });
+    });
+  }
+
+  async function refreshHistoryData(day = selectedDay, options: { recovering?: boolean } = {}): Promise<boolean> {
     if (shouldBlockLocalTrackerAccess) {
       historyRefreshRequestRef.current += 1;
       setHistoryLoadingMore(false);
@@ -5237,6 +5274,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       if (historyRefreshRequestRef.current !== requestId) return false;
       const message = nextError instanceof Error ? nextError.message : toErrorMessage(nextError);
       if (dashboardWeekRefreshKey) setDashboardWeekRefreshState({ key: dashboardWeekRefreshKey, status: "error" });
+      // One more read per failed request, so a range that keeps failing stays
+      // on its error instead of being read on every tick.
+      if (!options.recovering) readHistoryAfterRecovery(nextError, requestId);
       if (activeTab === "history") setHistoryFirstPageSettled(true);
       setError(message);
       return false;
@@ -5777,15 +5817,21 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   }, [hostPlatform, shouldBlockLocalTrackerAccess, status?.running]);
 
   const refreshRef = useRef(refresh);
+  const refreshHistoryDataRef = useRef(refreshHistoryData);
   const refreshLiveTailRef = useRef(refreshLiveTail);
   const refreshWindowsLiveSnapshotRef = useRef(refreshWindowsLiveSnapshot);
   const selectTodayAfterDateRolloverRef = useRef(selectTodayAfterDateRollover);
   useLayoutEffect(() => {
     refreshRef.current = refresh;
+    refreshHistoryDataRef.current = refreshHistoryData;
     refreshLiveTailRef.current = refreshLiveTail;
     refreshWindowsLiveSnapshotRef.current = refreshWindowsLiveSnapshot;
     selectTodayAfterDateRolloverRef.current = selectTodayAfterDateRollover;
   });
+  useEffect(() => () => {
+    stopHistoryRecoveryRef.current?.();
+    stopDayRecoveryRef.current?.();
+  }, [shouldBlockLocalTrackerAccess]);
 
   useEffect(() => {
     window.__DRIFTY_SET_BOOT_STATUS__?.("Renderer mounted. Showing minimal shell\u2026");
@@ -9739,28 +9785,32 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     }
 
     let cancelled = false;
-    void retryTrackerDatabaseRead(
-      () => Promise.all([
-        trackerClient.getProjectAssignments?.(dashboardProjectRange) ?? Promise.resolve<ProjectAssignmentRecord[]>([]),
-        trackerClient.getProjectWindowAssignments?.(dashboardProjectRange) ?? Promise.resolve([]),
-      ]),
-      () => !cancelled,
-    ).then(([assignments, windowAssignments]) => {
+    let stopRecovery: (() => void) | null = null;
+    const readAssignments = () => Promise.all([
+      trackerClient.getProjectAssignments?.(dashboardProjectRange) ?? Promise.resolve<ProjectAssignmentRecord[]>([]),
+      trackerClient.getProjectWindowAssignments?.(dashboardProjectRange) ?? Promise.resolve([]),
+    ]);
+    const load = (recovering: boolean) => void retryTrackerDatabaseRead(readAssignments, () => !cancelled).then(([assignments, windowAssignments]) => {
       if (cancelled) return;
       setDashboardProjectAssignmentLoad({
         key: dashboardProjectRangeKey,
         assignments: assignments ?? [],
         windowAssignments,
       });
-    }).catch(() => {
+    }).catch((error) => {
       if (cancelled) return;
+      if (!recovering) stopRecovery = afterNextTrackerDatabaseRead(error, () => load(true));
       setDashboardProjectAssignmentLoad({
         key: dashboardProjectRangeKey,
         assignments: [],
         windowAssignments: [],
       });
     });
-    return () => { cancelled = true; };
+    load(false);
+    return () => {
+      cancelled = true;
+      stopRecovery?.();
+    };
   }, [
     activeTab,
     dashPeriod,
@@ -9912,7 +9962,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     let cancelled = false;
     const { startDay, endDay } = projectsTrendRange;
     const range = getLogicalDayRange(startDay, endDay, startOfDayMinutes);
-    void (async () => {
+    let stopRecovery: (() => void) | null = null;
+    const load = async (recovering: boolean) => {
       try {
         const [segments, assignments, windowAssignments] = await Promise.all([
           // Slim per-segment view (identity/timing/app/site only): the full
@@ -9923,11 +9974,18 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           trackerClient.getProjectWindowAssignments(range),
         ]);
         if (!cancelled) setProjectsTrend({ segments, assignments: assignments ?? [], windowAssignments, loadedRange: { startDay, endDay } });
-      } catch {
-        if (!cancelled) setProjectsTrend({ segments: [], assignments: [], windowAssignments: [], loadedRange: { startDay, endDay } });
+      } catch (error) {
+        if (cancelled) return;
+        // Otherwise the projects come back with no time in any of them.
+        if (!recovering) stopRecovery = afterNextTrackerDatabaseRead(error, () => void load(true));
+        setProjectsTrend({ segments: [], assignments: [], windowAssignments: [], loadedRange: { startDay, endDay } });
       }
-    })();
-    return () => { cancelled = true; };
+    };
+    void load(false);
+    return () => {
+      cancelled = true;
+      stopRecovery?.();
+    };
   }, [activeTab, startOfDayMinutes, projectClassification.running, projectsTrendRange, trackerClient]); // eslint-disable-line react-hooks/exhaustive-deps
   const projectsTrendProjection = useMemo(
     () => buildPersonalProjectSliceProjection(
@@ -9965,7 +10023,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     let cancelled = false;
     const endDay = logicalTodayIsoDate(startOfDayMinutes);
     const range = getLogicalDayRange(shiftIsoDate(endDay, -(PROJECT_LIBRARY_WINDOW_DAYS - 1)), endDay, startOfDayMinutes);
-    void (async () => {
+    let stopRecovery: (() => void) | null = null;
+    const load = async (recovering: boolean) => {
       try {
         const [segments, assignments, windowAssignments] = await Promise.all([
           trackerClient.getProjectTrendTimeline?.(range) ?? trackerClient.getTimeline(range),
@@ -9985,11 +10044,17 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           byKey.set(key, entry);
         }
         setEditorProjectDays([...byKey.values()]);
-      } catch {
-        if (!cancelled) setEditorProjectDays([]);
+      } catch (error) {
+        if (cancelled) return;
+        if (!recovering) stopRecovery = afterNextTrackerDatabaseRead(error, () => void load(true));
+        setEditorProjectDays([]);
       }
-    })();
-    return () => { cancelled = true; };
+    };
+    void load(false);
+    return () => {
+      cancelled = true;
+      stopRecovery?.();
+    };
   }, [editorProjectsOpen, projectClassification.running, startOfDayMinutes]);
   // Counted as the Projects list counts it: once Intelligence stopped, later days belong to no project.
   const editorProjectRecentSeconds = useMemo(() => {
