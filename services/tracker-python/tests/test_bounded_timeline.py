@@ -188,6 +188,34 @@ class BoundedTimelineTests(unittest.TestCase):
         self.assertEqual(healthy, {"ok": True, "data": [], "error": None, "id": 42})
         capture.assert_not_called()
 
+    def test_serve_keeps_large_responses_atomic_after_a_late_read_failure(self):
+        self.seed(405)
+        expected = self.expected()
+        self.assertGreater(len(json.dumps(expected)), 64 * 1024)
+        lines = "".join(json.dumps({"id": i, "command": "get_timeline", "payload": {}}) + "\n"
+                        for i in (1, 2))
+        reads = 0
+
+        def fail_once(conn, query, params):
+            nonlocal reads
+            reads += 1
+            if reads == 3:
+                raise sqlite3.OperationalError("synthetic late read failure")
+            return fetch_row_dicts(conn, query, params)
+
+        output = io.StringIO()
+        with patch.object(main, "database", return_value=self.db), \
+                patch("app.storage.db.fetch_row_dicts", side_effect=fail_once), \
+                patch.object(main.sys, "stdin", io.StringIO(lines)), \
+                patch.object(main.sys, "stdout", output), \
+                patch.object(main, "capture_tracker_exception") as capture:
+            main.serve()
+        failure = {"ok": False, "data": None, "error": "synthetic late read failure", "id": 1}
+        success = {"ok": True, "error": None, "id": 2, "data": expected}
+        self.assertEqual(output.getvalue(), json.dumps(failure) + "\n" + json.dumps(success) + "\n")
+        capture.assert_called_once()
+        self.assertFalse(self.db.connect().in_transaction)
+
     def test_source_batches_obey_byte_budget(self):
         self.seed(405)
         sizes = []
@@ -205,6 +233,31 @@ class BoundedTimelineTests(unittest.TestCase):
 
 
 class TimelineJsonBuilderTests(unittest.TestCase):
+    def test_exact_total_limit_across_chunks_and_large_rows(self):
+        items = [{"text": "abc"}, {"text": "한글 😀" * 12}, {"text": "defghijklmn"}]
+        wire = json.dumps(items)
+        for budget in (len(wire), len(wire) - 1):
+            with self.subTest(budget=budget), \
+                    patch("app.storage.timeline_response._TIMELINE_CHUNK_BYTES", 24), \
+                    patch("app.storage.timeline_response.MAX_TIMELINE_JSON_BYTES", budget):
+                builder = TimelineJsonBuilder()
+                try:
+                    for item in items[:-1]:
+                        builder.append(item)
+                    if budget < len(wire):
+                        with self.assertRaises(TimelineTooLarge):
+                            builder.append(items[-1])
+                        self.assertEqual(builder.encoded_bytes, len(json.dumps(items[:-1])))
+                        continue
+                    builder.append(items[-1])
+                    self.assertEqual(builder.encoded_bytes, len(wire))
+                    result = builder.finish()
+                finally:
+                    builder.close()
+                self.assertGreater(len(result.parts), 1)
+                self.assertEqual("".join(result.parts), wire)
+                self.assertEqual(result.count, len(items))
+
     def test_ascii_escaping_and_exact_row_limit(self):
         item = {"text": "한글 😀 \"\\\x00\n"}
         size = len(json.dumps(item).encode("ascii"))
