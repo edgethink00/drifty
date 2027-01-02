@@ -10,6 +10,10 @@ from app.storage.db import TrackerDatabase, TrackerRequestFileUnavailable
 from tests.support_cleanup import temp_dir_closing_databases
 
 
+REAL_PLATFORM = sys.platform
+REAL_AWAKE_SECONDS = tracker._awake_seconds
+
+
 @unittest.skipIf(sys.platform == "win32", "Mac onefile lifecycle uses POSIX process identities and file modes")
 class FrozenDaemonLifecycleTests(unittest.TestCase):
     def setUp(self):
@@ -20,6 +24,10 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
             p = patch.object(sys, name, value, create=True)
             p.start()
             self.addCleanup(p.stop)
+        # The real clock exists only on macOS, and these tests run everywhere.
+        p = patch.object(tracker, "_awake_seconds", return_value=50.0)
+        p.start()
+        self.addCleanup(p.stop)
 
     def commands(self):
         return f"{sys.executable} daemon --db {tracker.DB_PATH}"
@@ -311,10 +319,14 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
                         native_identity.return_value = identity
                     self.assertFalse(tracker._pending_mac_start(processes, fingerprint))
 
-    def run_cold_request(self, on_sleep, *, command="get_projects", age=1.0):
-        """Serve one request while launcher 2001 is alive and still unpacking."""
+    def run_cold_request(self, on_sleep, *, command="get_projects", age=1.0, asleep=0.0, recorded=True):
+        """Serve one request while launcher 2001 is alive and still unpacking.
+
+        ``age`` is wall time since the launch, of which ``asleep`` was spent
+        with the Mac asleep. ``recorded=False`` is a record from older builds.
+        """
         now = 1_000.0
-        clock = [0.0]
+        clock, awake = [0.0], [50.0]
         birth = int((now - age) * 1_000_000)
         births = {2001: (birth, 50), 2002: (birth + 1, 2001)}
         processes = {2001: self.commands()}
@@ -335,11 +347,17 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
                 patch.object(tracker, "_macos_process_identity", side_effect=identity), \
                 patch.object(tracker.time, "time", return_value=now), \
                 patch.object(tracker.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(tracker, "_awake_seconds", side_effect=lambda: awake[0] + clock[0]), \
                 patch.object(tracker.time, "sleep", side_effect=sleep), \
                 patch.object(tracker, "capture_tracker_exception") as report, \
                 patch.object(tracker, "_write_response_line", side_effect=lambda line: output(json.loads(line)) or True), \
                 patch.object(sys, "stdin", [json.dumps({"id": 1, "command": command, "payload": {}})]):
             tracker._write_pending_mac_start(2001, "a" * 64, "b" * 32)
+            awake[0] += age - asleep
+            if not recorded:
+                record = json.loads(tracker.pending_path().read_text(encoding="utf-8"))
+                del record["launchedAwakeSeconds"]
+                tracker.pending_path().write_text(json.dumps(record), encoding="utf-8")
             tracker.serve()
         return output.call_args.args[0], report, clock[0]
 
@@ -380,6 +398,42 @@ class FrozenDaemonLifecycleTests(unittest.TestCase):
                 self.assertFalse(envelope["ok"])
                 self.assertIsInstance(report.call_args.args[0], TrackerRequestFileUnavailable)
                 # The window belongs to the launch, not to each request.
+                self.assertAlmostEqual(
+                    elapsed, max(0, tracker.MACOS_PENDING_START_WAIT_SECONDS - age), delta=0.2)
+
+    def test_time_asleep_does_not_use_up_the_launch_window(self):
+        # Launched 3 s before the Mac slept for over 16 minutes.
+        with temp_dir_closing_databases() as tmp:
+            self.seed_project(tmp)
+
+            def step(elapsed, births, processes):
+                if elapsed >= 5 and 2002 not in processes:
+                    self.publish_ready(births, processes)
+
+            envelope, report, elapsed = self.run_cold_request(step, age=983.0, asleep=980.0)
+            self.assertTrue(envelope["ok"], envelope)
+            self.assertLess(elapsed, 6)
+            report.assert_not_called()
+
+        with temp_dir_closing_databases() as tmp:
+            self.seed_project(tmp)
+            envelope, report, elapsed = self.run_cold_request(lambda *_: None, age=983.0, asleep=980.0)
+            self.assertFalse(envelope["ok"])
+            report.assert_called_once()
+            self.assertAlmostEqual(elapsed, tracker.MACOS_PENDING_START_WAIT_SECONDS - 3, delta=0.2)
+
+    @unittest.skipUnless(REAL_PLATFORM == "darwin", "reads the macOS clock")
+    def test_awake_clock_is_readable_and_advances(self):
+        first = REAL_AWAKE_SECONDS()
+        self.assertGreater(first, 0)
+        self.assertGreaterEqual(REAL_AWAKE_SECONDS(), first)
+
+    def test_launch_record_without_awake_time_keeps_the_wall_clock_window(self):
+        for age in (1.0, 500.0):
+            with self.subTest(age=age), temp_dir_closing_databases() as tmp:
+                self.seed_project(tmp)
+                envelope, _, elapsed = self.run_cold_request(lambda *_: None, age=age, recorded=False)
+                self.assertFalse(envelope["ok"])
                 self.assertAlmostEqual(
                     elapsed, max(0, tracker.MACOS_PENDING_START_WAIT_SECONDS - age), delta=0.2)
 

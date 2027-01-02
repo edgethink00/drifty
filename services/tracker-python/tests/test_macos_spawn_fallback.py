@@ -28,8 +28,33 @@ class MacosSpawnFallbackTests(unittest.TestCase):
         self.assertEqual(recovered.frontmost_capture_source, 'system-events')
         self.assertIsNone(recovered.frontmost_capture_error)
 
-    def test_both_spawn_paths_unavailable_return_diagnostic_snapshot(self):
+    def test_app_is_still_named_when_no_process_can_start(self):
         with patch.object(workspace, 'read_frontmost_application', return_value=None), \
+             patch.object(workspace, 'read_native_frontmost', return_value=('firefox', 'org.mozilla.firefox', 42)), \
+             patch.object(workspace, 'request_accessibility_tree'), \
+             patch.object(workspace, 'read_front_window_title') as title, \
+             patch.object(workspace.subprocess, 'run', side_effect=BlockingIOError(errno.EAGAIN, 'resource busy')):
+            snapshot = workspace.current_snapshot(include_system_transient=False)
+
+        self.assertEqual((snapshot.app_name, snapshot.bundle_id), ('Firefox', 'org.mozilla.firefox'))
+        self.assertEqual(snapshot.frontmost_capture_source, 'lsappinfo')
+        # Only the app is known, so no title or site may be attached to it.
+        self.assertIsNone(snapshot.window_title)
+        self.assertIsNone(snapshot.site_url)
+        title.assert_not_called()
+
+    def test_in_process_read_is_not_used_while_a_process_read_answers(self):
+        with patch.object(workspace, 'read_frontmost_application', return_value=None), \
+             patch.object(workspace, '_run_osascript', side_effect=RuntimeError('osascript timed out')), \
+             patch.object(workspace, '_frontmost_via_lsappinfo', return_value=(None, None, 'lsappinfo front returned NULL.', None)), \
+             patch.object(workspace, 'read_native_frontmost') as native:
+            snapshot = workspace.current_snapshot(include_system_transient=False)
+        native.assert_not_called()
+        self.assertEqual(snapshot.frontmost_capture_source, 'unavailable')
+
+    def test_every_path_unavailable_returns_diagnostic_snapshot(self):
+        with patch.object(workspace, 'read_frontmost_application', return_value=None), \
+             patch.object(workspace, 'read_native_frontmost', return_value=None), \
              patch.object(workspace.subprocess, 'run', side_effect=BlockingIOError(errno.EAGAIN, 'resource busy')):
             snapshot = workspace.current_snapshot(include_system_transient=False)
 

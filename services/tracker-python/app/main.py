@@ -257,9 +257,15 @@ def _macos_process_identity(pid: int) -> tuple[int, int]:
     return macos_process_identity(pid)
 
 
+def _awake_seconds() -> float:
+    """Seconds since boot, not counting time the Mac spent asleep."""
+    return time.clock_gettime(time.CLOCK_UPTIME_RAW)
+
+
 def _write_pending_mac_start(pid: int, fingerprint: str, start_token: str) -> None:
     birth, _ = _macos_process_identity(pid)
-    record = {"pid": pid, "birth": birth, "fingerprint": fingerprint, "startToken": start_token}
+    record = {"pid": pid, "birth": birth, "fingerprint": fingerprint, "startToken": start_token,
+              "launchedAwakeSeconds": _awake_seconds()}
     with tracker_pid_lock():
         descriptor = os.open(pending_path(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as target:
@@ -320,9 +326,12 @@ def _wait_for_pending_mac_start(command: object) -> None:
     if record is None:
         return
     pid, birth, token = record["pid"], record["birth"], record["startToken"]
-    remaining = min(MACOS_PENDING_START_WAIT_SECONDS,
-                    birth / 1_000_000 + MACOS_PENDING_START_WAIT_SECONDS - time.time())
-    deadline = time.monotonic() + remaining
+    # A launch makes no progress while the Mac sleeps. Counting that time would
+    # end the wait on wake, before the daemon had its seconds to prepare.
+    launched = record.get("launchedAwakeSeconds")
+    age = (_awake_seconds() - launched if type(launched) in (int, float)
+           else time.time() - birth / 1_000_000)
+    deadline = time.monotonic() + MACOS_PENDING_START_WAIT_SECONDS - max(0.0, age)
     while time.monotonic() < deadline:
         worker = _read_tracker_pid()
         if worker is not None and _ready_mac_worker(worker, start_token=token) is not None:
@@ -978,13 +987,15 @@ _PS_FAILURE: dict | None = None
 
 
 def _ps_blocked_step(thread: threading.Thread) -> str:
-    """Whether an unfinished ps query is starting, running or being reaped."""
+    """Whether an unfinished query is in the kernel read, or ps is starting, running or being reaped."""
     frame = sys._current_frames().get(thread.ident)
     names = set()
     module = subprocess.list2cmdline.__code__.co_filename
     while frame is not None:
         if frame.f_code.co_filename == module:
             names.add(frame.f_code.co_name)
+        elif frame.f_globals.get("__name__") == "app.macos_process_table":
+            return "kernel"
         frame = frame.f_back
     # communicate() itself waits for exit, so look for it before wait().
     for name, step in (("_execute_child", "start"), ("communicate", "run"), ("wait", "reap")):
@@ -1013,7 +1024,12 @@ def _process_check_clue(error: Exception) -> dict:
     return dict(_PS_FAILURE) if _PS_FAILURE and isinstance(error, TrackerRequestFileUnavailable) else {}
 
 
-def _run_unix_ps(args: list[str], deadline: float | None) -> subprocess.CompletedProcess | None:
+def _run_unix_ps(args: list[str], deadline: float | None, *, native=None):
+    """Run ps within the deadline, unless ``native`` answers without it.
+
+    ``native`` takes the monotonic time to stop at and returns ``None`` when ps
+    must decide. It shares the bound below because a kernel read can stall too.
+    """
     global _PS_FAILURE, _PS_PENDING
     started = time.monotonic()
     timeout = _unix_process_query_timeout(deadline)
@@ -1024,7 +1040,15 @@ def _run_unix_ps(args: list[str], deadline: float | None) -> subprocess.Complete
 
     # Only the caller records a failure: a query that ends after its caller gave
     # up must not describe a later request.
-    def run(timeout: float) -> tuple[subprocess.CompletedProcess | None, tuple[str, dict] | None]:
+    def run(timeout: float) -> tuple[object, tuple[str, dict] | None]:
+        if native is not None:
+            stop = time.monotonic() + timeout
+            answer = native(stop)
+            if answer is not None:
+                return answer, None
+            timeout = stop - time.monotonic()
+            if timeout <= 0:
+                return None, ("timed_out", {})
         try:
             completed = subprocess.run(
                 ["ps", *args], capture_output=True, text=True, encoding="utf-8",
@@ -1040,7 +1064,7 @@ def _run_unix_ps(args: list[str], deadline: float | None) -> subprocess.Complete
             return completed, ("exited", {"process_check_exit": completed.returncode})
         return completed, None
 
-    def finish(completed, failure) -> subprocess.CompletedProcess | None:
+    def finish(completed, failure):
         if failure is not None:
             _note_ps_failure(failure[0], started, **failure[1])
         return completed
@@ -1093,7 +1117,16 @@ def _process_command(pid: int, *, deadline: float | None = None) -> str | None:
 
         return windows_process_command(pid, **({"deadline": deadline} if deadline is not None else {}))
 
-    result = _run_unix_ps(["-p", str(pid), "-o", "command="], deadline)
+    native = None
+    if sys.platform == "darwin":
+        from app.macos_process_table import macos_process_command
+
+        def native(_stop: float) -> str | None:
+            return macos_process_command(pid)
+
+    result = _run_unix_ps(["-p", str(pid), "-o", "command="], deadline, native=native)
+    if isinstance(result, str):
+        return result
     if result is None or result.returncode != 0:
         return None
     return result.stdout.strip() or None
@@ -1110,7 +1143,16 @@ def _process_table(*, deadline: float | None = None) -> dict[int, str] | None:
 
         return windows_process_table(**({"deadline": deadline} if deadline is not None else {}))
 
-    result = _run_unix_ps(["-axww", "-o", "pid=", "-o", "command="], deadline)
+    native = None
+    if sys.platform == "darwin":
+        from app.macos_process_table import macos_process_table
+
+        def native(stop: float) -> dict[int, str] | None:
+            return macos_process_table(deadline=stop)
+
+    result = _run_unix_ps(["-axww", "-o", "pid=", "-o", "command="], deadline, native=native)
+    if isinstance(result, dict):
+        return result
     if result is None or result.returncode != 0:
         return None
 
@@ -1423,7 +1465,16 @@ def _process_has_exited(pid: int, *, deadline: float | None = None) -> bool:
         waited_pid = 0
     if waited_pid == pid or not _process_exists(pid):
         return True
-    result = _run_unix_ps(["-p", str(pid), "-o", "state="], deadline)
+    native = None
+    if sys.platform == "darwin":
+        from app.macos_process_table import macos_process_is_zombie
+
+        def native(_stop: float) -> bool | None:
+            return macos_process_is_zombie(pid)
+
+    result = _run_unix_ps(["-p", str(pid), "-o", "state="], deadline, native=native)
+    if isinstance(result, bool):
+        return result
     return result is not None and result.returncode == 0 and result.stdout.strip().startswith("Z")
 
 
@@ -1671,11 +1722,13 @@ def stop_tracking(payload: dict | None = None):
     discard_after = tracking_pause_gate.unix_seconds_cutoff(
         payload.get("discardCaptureAfter") if isinstance(payload, dict) else None
     )
+    # The Mac updater only needs every daemon gone before it replaces the app.
+    exit_only = isinstance(payload, dict) and payload.get("exitOnly") is True
     with tracker_lifecycle_lock():
-        return _stop_tracking_locked(discard_after)
+        return _stop_tracking_locked(discard_after, exit_only=exit_only)
 
 
-def _stop_tracking_locked(discard_after: datetime | None = None):
+def _stop_tracking_locked(discard_after: datetime | None = None, *, exit_only: bool = False):
     # Discovery has one 3s allowance. A readable same-DB PID set then determines
     # a single start-anchored budget: discovery + 3s per native Stop + 3s final
     # confirmation, capped below the controller's default 30s round trip.
@@ -1685,6 +1738,12 @@ def _stop_tracking_locked(discard_after: datetime | None = None):
     deadline = started + TRACKER_EXIT_TIMEOUT_SECONDS if started is not None else None
     query_kwargs = {"deadline": deadline} if deadline is not None else {}
     status_kwargs = {"process_deadline": deadline} if deadline is not None else {}
+
+    def failed(error: str):
+        if exit_only:
+            return response(False, error=error)
+        return response(False, get_status(**status_kwargs)["data"], error)
+
     # A successful start can return while Windows process discovery still
     # caches the empty table read before the new daemon appeared. A new stop
     # operation must inspect a fresh table or it may miss that daemon, remove
@@ -1692,19 +1751,11 @@ def _stop_tracking_locked(discard_after: datetime | None = None):
     _invalidate_process_table()
     processes = _process_table(**query_kwargs)
     if processes is None:
-        return response(
-            False,
-            get_status(**status_kwargs)["data"],
-            "Unable to inspect tracker processes; refusing to report a successful stop.",
-        )
+        return failed("Unable to inspect tracker processes; refusing to report a successful stop.")
     daemon_pids = _matching_tracker_daemon_pids(processes)
     if started is not None:
         if time.monotonic() >= deadline:
-            return response(
-                False,
-                get_status(**status_kwargs)["data"],
-                "Tracker daemon stop deadline expired during process discovery.",
-            )
+            return failed("Tracker daemon stop deadline expired during process discovery.")
         # The parsed dictionary supplies distinct original same-DB PIDs only.
         # More than six cannot extend the current 24s cap, nor can a retry.
         deadline = started + min(
@@ -1720,15 +1771,15 @@ def _stop_tracking_locked(discard_after: datetime | None = None):
         query_kwargs = {"deadline": deadline}
         status_kwargs = {"process_deadline": deadline}
     if stop_errors:
-        return response(False, get_status(**status_kwargs)["data"], " ".join(stop_errors))
+        return failed(" ".join(stop_errors))
 
     _invalidate_process_table()
     remaining_processes = _process_table(**query_kwargs)
     if remaining_processes is None:
-        return response(False, get_status(**status_kwargs)["data"], "Unable to confirm that tracker daemons exited.")
+        return failed("Unable to confirm that tracker daemons exited.")
     remaining_pids = _matching_tracker_daemon_pids(remaining_processes)
     if remaining_pids:
-        return response(False, get_status(**status_kwargs)["data"], "Tracker daemons are still running.")
+        return failed("Tracker daemons are still running.")
 
     recorded_pid = _read_tracker_pid()
     if recorded_pid is not None:
@@ -1736,6 +1787,11 @@ def _stop_tracking_locked(discard_after: datetime | None = None):
     if _frozen_macos():
         with tracker_pid_lock():
             pending_path().unlink(missing_ok=True)
+    if exit_only:
+        # Reading the front window's title and preparing the database (check,
+        # daily backup) can outlast the updater's wait although recording has
+        # already stopped. The next daemon start resets the same metadata.
+        return response(True, _stopped_status(False, "Tracker stopped."))
     status_response = get_status(**status_kwargs)
     if status_response.get("ok") is False:
         return status_response
@@ -1779,17 +1835,25 @@ def get_status(payload: dict | None = None, *, process_deadline: float | None = 
             raise
         # Confirm stopped only from process observation. Report no DB metadata.
         native_accessibility_supplied = sys.platform == "darwin" and (payload or {}).get("skipAccessibilityProbe") is True
-        return response(True, {
-            "running": False,
-            "accessibilityGranted": False if native_accessibility_supplied else accessibility_granted(),
-            "lastEventAt": None,
-            "databasePath": str(DB_PATH),
-            "trackerMode": "idle",
-            "idleSeconds": None,
-            "idleDetectionAvailable": None,
-            "storageFreeBytes": _tracker_storage_free_bytes(),
-            "message": "Tracker stopped. Its database is unavailable.",
-        })
+        return response(True, _stopped_status(
+            False if native_accessibility_supplied else accessibility_granted(),
+            "Tracker stopped. Its database is unavailable.",
+        ))
+
+
+def _stopped_status(accessibility: bool, message: str) -> dict:
+    """Status of a confirmed stop, without reading the database."""
+    return {
+        "running": False,
+        "accessibilityGranted": accessibility,
+        "lastEventAt": None,
+        "databasePath": str(DB_PATH),
+        "trackerMode": "idle",
+        "idleSeconds": None,
+        "idleDetectionAvailable": None,
+        "storageFreeBytes": _tracker_storage_free_bytes(),
+        "message": message,
+    }
 
 
 def _status_from_database(

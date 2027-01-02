@@ -1157,6 +1157,51 @@ class OtherInputDesktopTests(unittest.TestCase):
         self.assertEqual(snapshot.frontmost_capture_error, windows_workspace.WINDOWS_INPUT_DESKTOP_ELSEWHERE)
 
 
+class PermissionPromptTests(unittest.TestCase):
+    def capture(self, error, covered):
+        failed = build_snapshot(None, None, capture_error="GetForegroundWindow returned no window.")
+        with (
+            patch.object(windows_workspace, "is_windows", return_value=True),
+            patch.object(windows_workspace, "process_session_id", return_value=4),
+            patch.object(windows_workspace, "_session_is_locked", return_value=False),
+            patch.object(windows_workspace, "_read_interactive_snapshot", return_value=failed),
+            patch.object(windows_workspace, "_input_is_on_another_desktop", return_value=False),
+            patch.object(windows_workspace, "_missing_window_error", error),
+            patch.object(windows_workspace, "_permission_prompt_covers_desktop", return_value=covered),
+        ):
+            return windows_workspace.current_snapshot().frontmost_capture_error
+
+    def test_only_an_empty_foreground_under_a_prompt_is_not_a_gap(self) -> None:
+        missing = windows_workspace._NO_FOREGROUND_WINDOW
+        hung = windows_workspace._HUNG_WINDOW_UNRESOLVED
+        self.assertEqual(self.capture(missing, True), windows_workspace.WINDOWS_INPUT_DESKTOP_ELSEWHERE)
+        self.assertEqual(self.capture(missing, False), missing)
+        self.assertEqual(self.capture(hung, True), hung)
+
+    def covers(self, hwnd=7, visible=1, cloaked=0, cloak_result=0, path=r"C:\Windows\System32\PickerHost.exe"):
+        windll = Mock()
+        windll.user32.FindWindowExW.return_value = hwnd
+        windll.user32.IsWindowVisible.return_value = visible
+
+        def cloak(_hwnd, _attribute, value, _size):
+            value._obj.value = cloaked
+            return cloak_result
+
+        windll.dwmapi.DwmGetWindowAttribute.side_effect = cloak
+        with (
+            patch.object(windows_workspace.ctypes, "windll", windll, create=True),
+            patch.object(windows_workspace, "read_process_exe_path", return_value=path),
+        ):
+            return windows_workspace._permission_prompt_covers_desktop()
+
+    def test_prompt_must_be_on_screen_and_belong_to_windows(self) -> None:
+        self.assertTrue(self.covers())
+        for change in ({"hwnd": None}, {"visible": 0}, {"cloaked": 2}, {"cloak_result": -1},
+                       {"path": None}, {"path": r"C:\Apps\PickerHost.exe"}):
+            with self.subTest(change=change):
+                self.assertFalse(self.covers(**change))
+
+
 class NotRespondingWindowTests(unittest.TestCase):
     def read(self, hung, title="Private-looking page - Google Chrome"):
         user32 = Mock()
