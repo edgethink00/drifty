@@ -21,7 +21,7 @@ export class LocalAiClassificationError extends Error {
   readonly connectionEvidence: LocalAiClassificationFailure["connectionEvidence"];
   readonly retryWithSmallerBatch: boolean;
   readonly issueKind?: AiConnectionIssueKind;
-  /** Set only for the managed runtime's pre-generation context budget refusal. */
+  /** The request did not fit the model's context window, so a smaller batch may. */
   contextBudgetExceeded = false;
 
   constructor(failure: LocalAiClassificationFailure, retryWithSmallerBatch = false) {
