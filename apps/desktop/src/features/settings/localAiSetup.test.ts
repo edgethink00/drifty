@@ -70,7 +70,6 @@ describe("OpenRouter setup normalization", () => {
     expect(OPENROUTER_RECOMMENDED_MODELS.map((model) => model.id)).toEqual([
       "deepseek/deepseek-v4-flash",
       "qwen/qwen4-35b-a3b",
-      "qwen/qwen3.8-27b",
       "mistralai/mistral-5-nano",
     ]);
 
