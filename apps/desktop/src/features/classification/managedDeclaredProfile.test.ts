@@ -36,6 +36,7 @@ import {
   runAiClassificationForUnknownThreshold,
   toMinimizedPayload,
 } from "./aiClassificationService";
+import { DESKTOP_AUTH_STORAGE_KEY } from "../../lib/supabase/authStorageKey";
 import { memoryContextForItems } from "./classificationMemoryContext";
 import { toLocalProviderRequest, type LocalAiProviderConfig } from "./localAiProviderRequest";
 import { readAiPrivacyRequestSettings } from "../settings/aiPrivacyRequestSettings";
@@ -75,8 +76,8 @@ const memory: LiveClassificationMemoryContext = {
 };
 let activeMemory = memory;
 
-function setProfile(profile: string) {
-  localStorage.setItem("drifty:onboarding:v2:local", JSON.stringify({
+function setProfile(profile: string, userId = "local") {
+  localStorage.setItem(`drifty:onboarding:v2:${userId}`, JSON.stringify({
     version: 2, completed: true, displayName: "Synthetic QA", workType: null, workTypeOther: "",
     workDomain: null, workDomainOther: "", jobType: null, jobTypeOther: "", workDescription: profile,
     focusGoalHours: null, driftThresholdMinutes: null, purpose: null, completedAt: "2026-10-20T00:00:00Z",
@@ -208,5 +209,43 @@ describe("managed declared work profile through optional context shedding", () =
     expect(sentPrompts()[0]).not.toContain("<living_soul>");
     expect(sentPrompts()[0]).not.toContain(PROFILE);
     expect(sentPrompts()[0]).not.toContain("User work profile:");
+  });
+});
+
+describe("work profile while the sign-in cannot be refreshed", () => {
+  const ACCOUNT_PROFILE = "I edit synthetic travel guides and check their maps.";
+  const saveSignIn = (userId: string) => localStorage.setItem(DESKTOP_AUTH_STORAGE_KEY, JSON.stringify({
+    access_token: "a.b.c", refresh_token: "r", expires_at: 1, user: { id: userId },
+  }));
+
+  beforeEach(() => {
+    activeMemory = { soul: null, episodeByItemId: {} };
+    // Offline, auth-js keeps retrying an expired sign-in before it answers.
+    mocks.session.mockReturnValue(new Promise(() => {}));
+    setProfile(ACCOUNT_PROFILE, "account-a");
+  });
+
+  it.each(modes)("sends a %s request to the person's own AI with the saved account's profile", async (mode) => {
+    saveSignIn("account-a");
+    await run(mode, custom);
+    expect(mocks.session).not.toHaveBeenCalled();
+    expect(sentPrompts()).toHaveLength(1);
+    expect(sentPrompts()[0]).toContain(ACCOUNT_PROFILE);
+    expect(sentPrompts()[0]).not.toContain(PROFILE);
+  });
+
+  it("uses this computer's profile when no account is saved", async () => {
+    await run("manual", custom);
+    expect(sentPrompts()).toHaveLength(1);
+    expect(sentPrompts()[0]).toContain(PROFILE);
+    expect(sentPrompts()[0]).not.toContain(ACCOUNT_PROFILE);
+  });
+
+  it("still waits for a confirmed sign-in before a Drifty Cloud request", async () => {
+    saveSignIn("account-a");
+    void runAiClassification({ day: "2026-10-26" }, 20);
+    await vi.waitFor(() => expect(mocks.session).toHaveBeenCalled());
+    expect(mocks.cloud).not.toHaveBeenCalled();
+    expect(mocks.native).not.toHaveBeenCalledWith("ai_classification_openai_chat", expect.anything());
   });
 });

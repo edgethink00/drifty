@@ -8,10 +8,14 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Final, Literal, TypeVar
+
+from app.macos_process_table import macos_process_command
+from app.tracker.macos_process_parents import native_parent_reader, read_parents
 
 
 CommandRunner = Callable[[list[str]], str]
+_Answer = TypeVar("_Answer")
 AudioProbeReason = Literal[
     "active_output_owned_by_frontmost",
     "coreaudio_unavailable",
@@ -24,12 +28,14 @@ AudioProbeReason = Literal[
 CORE_AUDIO_FRAMEWORK: Final = "/System/Library/Frameworks/CoreAudio.framework/CoreAudio"
 COMMAND_TIMEOUT_SECONDS: Final = 2.0
 CORE_AUDIO_PROBE_TIMEOUT_SECONDS: Final = 1.0
+PROCESS_OWNERSHIP_TIMEOUT_SECONDS: Final = 1.0
 FOREGROUND_AUDIO_SAMPLE_TIMEOUT_SECONDS: Final = 4.0
 LSAPPINFO_PATH: Final = "/usr/bin/lsappinfo"
-PS_PATH: Final = "/bin/ps"
+SAFARI_BUNDLE_ID: Final = "com.apple.Safari"
 _AUDIO_OBJECT_SYSTEM_OBJECT: Final = 1
 _AUDIO_OBJECT_PROPERTY_ELEMENT_MAIN: Final = 0
 _CORE_AUDIO_PROBE_LOCK = threading.Lock()
+_PROCESS_OWNERSHIP_LOCK = threading.Lock()
 
 
 def _fourcc(value: str) -> int:
@@ -64,7 +70,7 @@ class FrontmostProcess:
 class ProcessRow:
     pid: int
     parent_pid: int
-    command: str
+    command: str | None = None
 
 
 @dataclass(frozen=True)
@@ -278,23 +284,15 @@ def current_frontmost_process(run_command: CommandRunner = _run_command) -> Fron
     )
 
 
-def process_rows(run_command: CommandRunner = _run_command) -> tuple[ProcessRow, ...] | None:
-    try:
-        output = run_command([PS_PATH, "-axo", "pid=,ppid=,command="])
-    except RuntimeError:
-        return None
-    rows: list[ProcessRow] = []
-    for line in output.splitlines():
-        parts = line.strip().split(maxsplit=2)
-        if len(parts) < 3:
-            continue
-        try:
-            pid = int(parts[0])
-            parent_pid = int(parts[1])
-        except ValueError:
-            continue
-        rows.append(ProcessRow(pid=pid, parent_pid=parent_pid, command=parts[2]))
-    return tuple(rows)
+def process_rows(pids: frozenset[int], frontmost: FrontmostProcess) -> tuple[ProcessRow, ...]:
+    """The processes playing sound and their ancestors. ``OSError`` if unknown."""
+    parents = read_parents(pids, native_parent_reader())
+    # Only Safari's path fallback looks at a command line.
+    needs_command = frontmost.bundle_id == SAFARI_BUNDLE_ID
+    return tuple(
+        ProcessRow(pid, parent, macos_process_command(pid) if needs_command and pid in pids else None)
+        for pid, parent in parents.items()
+    )
 
 
 def process_is_owned_by_frontmost(
@@ -321,18 +319,20 @@ def process_is_owned_by_frontmost(
     # under the visible Safari process. Restrict the path fallback to Safari so
     # two independent Chrome profiles sharing one app bundle cannot claim each
     # other's output.
-    if frontmost.bundle_id != "com.apple.Safari" or not frontmost.bundle_path:
+    if frontmost.bundle_id != SAFARI_BUNDLE_ID or not frontmost.bundle_path:
         return False
     row = rows_by_pid.get(candidate_pid)
     bundle_prefix = f"{frontmost.bundle_path.rstrip('/')}/Contents/"
-    return bool(row and row.command.startswith(bundle_prefix))
+    return bool(row and row.command and row.command.startswith(bundle_prefix))
 
 
 def foreground_audio_sample(
     *,
     run_command: CommandRunner = _run_command,
     reader_factory: Callable[[], CoreAudioProcessReader | None] | None = None,
+    read_rows: Callable[[frozenset[int], FrontmostProcess], Iterable[ProcessRow]] = process_rows,
     audio_probe_timeout_seconds: float = CORE_AUDIO_PROBE_TIMEOUT_SECONDS,
+    ownership_timeout_seconds: float = PROCESS_OWNERSHIP_TIMEOUT_SECONDS,
     sample_timeout_seconds: float = FOREGROUND_AUDIO_SAMPLE_TIMEOUT_SECONDS,
 ) -> ForegroundAudioSample:
     if sys.platform != "darwin":
@@ -350,8 +350,10 @@ def foreground_audio_sample(
         reader = factory()
         if reader is None:
             return ForegroundAudioSample(False, False, "coreaudio_unavailable")
-        output_pids = _running_output_process_ids_with_timeout(
-            reader,
+        output_pids = _read_with_timeout(
+            reader.running_output_process_ids,
+            _CORE_AUDIO_PROBE_LOCK,
+            name="drifty-coreaudio-probe",
             timeout_seconds=min(
                 audio_probe_timeout_seconds,
                 max(0.0, deadline - time.monotonic()),
@@ -366,8 +368,14 @@ def foreground_audio_sample(
         return ForegroundAudioSample(True, True, "active_output_owned_by_frontmost")
     if output_pids.intersection(frontmost.coalition_pids):
         return ForegroundAudioSample(True, True, "active_output_owned_by_frontmost")
-    rows = process_rows(bounded_run_command)
-    if rows is None:
+    try:
+        rows = _read_with_timeout(
+            lambda: tuple(read_rows(output_pids, frontmost)),
+            _PROCESS_OWNERSHIP_LOCK,
+            name="drifty-audio-ownership",
+            timeout_seconds=min(ownership_timeout_seconds, max(0.0, deadline - time.monotonic())),
+        )
+    except (AttributeError, OSError, RuntimeError, ValueError):
         return ForegroundAudioSample(False, False, "process_ownership_unavailable")
     for pid in output_pids:
         if process_is_owned_by_frontmost(pid, frontmost, rows):
@@ -375,54 +383,51 @@ def foreground_audio_sample(
     return ForegroundAudioSample(True, False, "active_output_not_owned_by_frontmost")
 
 
-def _running_output_process_ids_with_timeout(
-    reader: CoreAudioProcessReader,
+def _read_with_timeout(
+    read: Callable[[], _Answer],
+    lock: threading.Lock,
     *,
+    name: str,
     timeout_seconds: float,
-) -> frozenset[int]:
-    """Bound HAL reads while allowing at most one stuck probe per daemon.
+) -> _Answer:
+    """Bound a system read while allowing at most one stuck worker per lock.
 
     ctypes calls cannot be interrupted safely in-process. A daemon worker lets
     the capture loop fail closed on deadline; the non-blocking lock prevents a
-    wedged CoreAudio call from accumulating another worker every sample tick.
+    wedged call from accumulating another worker every sample tick.
     The lock is released if the system call eventually returns.
     """
 
     if timeout_seconds <= 0:
-        raise ValueError("CoreAudio probe timeout must be positive")
-    probe_lock = _CORE_AUDIO_PROBE_LOCK
-    if not probe_lock.acquire(blocking=False):
-        raise TimeoutError("A previous CoreAudio probe is still running")
+        raise ValueError("The read timeout must be positive")
+    if not lock.acquire(blocking=False):
+        raise TimeoutError("A previous read is still running")
 
     completed = threading.Event()
-    result: list[frozenset[int]] = []
+    result: list[_Answer] = []
     errors: list[Exception] = []
 
-    def read_output_processes() -> None:
+    def work() -> None:
         try:
-            result.append(reader.running_output_process_ids())
+            result.append(read())
         except Exception as error:
             errors.append(error)
         finally:
-            probe_lock.release()
+            lock.release()
             completed.set()
 
-    worker = threading.Thread(
-        target=read_output_processes,
-        name="drifty-coreaudio-probe",
-        daemon=True,
-    )
+    worker = threading.Thread(target=work, name=name, daemon=True)
     try:
         worker.start()
     except Exception:
-        probe_lock.release()
+        lock.release()
         raise
     if not completed.wait(timeout_seconds):
-        raise TimeoutError("CoreAudio output-state probe timed out")
+        raise TimeoutError("The system read timed out")
     if errors:
         raise errors[0]
     if not result:
-        raise RuntimeError("CoreAudio probe completed without a result")
+        raise RuntimeError("The system read completed without a result")
     return result[0]
 
 

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import unittest
 import threading
-from unittest.mock import patch
+import time
+import unittest
+from unittest.mock import Mock, patch
 
 from app.tracker import macos_audio_activity
 
@@ -10,7 +11,6 @@ from app.tracker.macos_audio_activity import (
     ForegroundAudioSample,
     FrontmostProcess,
     LSAPPINFO_PATH,
-    PS_PATH,
     ProcessRow,
     current_frontmost_process,
     foreground_audio_sample,
@@ -50,14 +50,12 @@ class BlockingReader:
         return frozenset({397})
 
 
-def runner_for(*, process_rows: str = ""):
+def runner_for():
     def run(command: list[str]) -> str:
         if command == [LSAPPINFO_PATH, "front"]:
             return "[ ASN:0x0-0x123 ]"
         if command[:2] == [LSAPPINFO_PATH, "info"]:
             return FRONT_INFO
-        if command == [PS_PATH, "-axo", "pid=,ppid=,command="]:
-            return process_rows
         raise AssertionError(command)
 
     return run
@@ -205,10 +203,9 @@ class MacosAudioActivityTests(unittest.TestCase):
     @patch("app.tracker.macos_audio_activity.sys.platform", "darwin")
     def test_reports_frontmost_owned_output(self) -> None:
         sample = foreground_audio_sample(
-            run_command=runner_for(
-                process_rows="9287 397 /Applications/Google Chrome.app/Contents/Helpers/Chrome Helper"
-            ),
-            reader_factory=lambda: FakeReader({9287}),
+            run_command=runner_for(),
+            reader_factory=lambda: FakeReader({9300}),
+            read_rows=lambda pids, front: (ProcessRow(9300, 9299), ProcessRow(9299, 397)),
         )
 
         self.assertEqual(
@@ -218,49 +215,79 @@ class MacosAudioActivityTests(unittest.TestCase):
 
     @patch("app.tracker.macos_audio_activity.sys.platform", "darwin")
     def test_exact_frontmost_output_does_not_need_process_table(self) -> None:
-        commands: list[list[str]] = []
-
-        def run(command: list[str]) -> str:
-            commands.append(command)
-            return runner_for()(command)
-
+        read_rows = Mock()
         sample = foreground_audio_sample(
-            run_command=run,
+            run_command=runner_for(),
             reader_factory=lambda: FakeReader({397}),
+            read_rows=read_rows,
         )
 
         self.assertEqual(sample, ForegroundAudioSample(True, True, "active_output_owned_by_frontmost"))
-        self.assertNotIn([PS_PATH, "-axo", "pid=,ppid=,command="], commands)
+        read_rows.assert_not_called()
 
     @patch("app.tracker.macos_audio_activity.sys.platform", "darwin")
     def test_coalition_owned_output_does_not_need_process_table(self) -> None:
-        commands: list[list[str]] = []
-
-        def run(command: list[str]) -> str:
-            commands.append(command)
-            return runner_for()(command)
-
+        read_rows = Mock()
         sample = foreground_audio_sample(
-            run_command=run,
+            run_command=runner_for(),
             reader_factory=lambda: FakeReader({9287}),
+            read_rows=read_rows,
         )
 
         self.assertEqual(sample, ForegroundAudioSample(True, True, "active_output_owned_by_frontmost"))
-        self.assertNotIn([PS_PATH, "-axo", "pid=,ppid=,command="], commands)
+        read_rows.assert_not_called()
 
     @patch("app.tracker.macos_audio_activity.sys.platform", "darwin")
     def test_process_table_failure_makes_child_ownership_unavailable(self) -> None:
-        def run(command: list[str]) -> str:
-            if command == [PS_PATH, "-axo", "pid=,ppid=,command="]:
-                raise RuntimeError("ps unavailable")
-            return runner_for()(command)
-
         sample = foreground_audio_sample(
-            run_command=run,
+            run_command=runner_for(),
             reader_factory=lambda: FakeReader({9999}),
+            read_rows=Mock(side_effect=PermissionError("denied")),
         )
 
         self.assertEqual(sample, ForegroundAudioSample(False, False, "process_ownership_unavailable"))
+
+    @patch("app.tracker.macos_audio_activity.sys.platform", "darwin")
+    def test_sound_of_another_app_is_not_the_frontmost_apps(self) -> None:
+        sample = foreground_audio_sample(
+            run_command=runner_for(),
+            reader_factory=lambda: FakeReader({9999}),
+            read_rows=lambda pids, front: (ProcessRow(9999, 1),),
+        )
+
+        self.assertEqual(sample, ForegroundAudioSample(True, False, "active_output_not_owned_by_frontmost"))
+
+    @patch("app.tracker.macos_audio_activity.sys.platform", "darwin")
+    def test_stuck_ownership_read_neither_holds_the_sample_nor_adds_workers(self) -> None:
+        release = threading.Event()
+        second = Mock()
+
+        def stuck(pids, front):
+            release.wait(10)
+            return ()
+
+        def sample(read_rows, pid=9999):
+            return foreground_audio_sample(
+                run_command=runner_for(), reader_factory=lambda: FakeReader({pid}),
+                read_rows=read_rows, ownership_timeout_seconds=0.05,
+            )
+
+        lock = threading.Lock()
+        with patch.object(macos_audio_activity, "_PROCESS_OWNERSHIP_LOCK", lock):
+            try:
+                started = time.monotonic()
+                unavailable = ForegroundAudioSample(False, False, "process_ownership_unavailable")
+                self.assertEqual(sample(stuck), unavailable)
+                self.assertEqual(sample(second), unavailable)
+                second.assert_not_called()
+                # Sound from the app itself never needs the stuck read.
+                self.assertTrue(sample(second, pid=397).active)
+                self.assertLess(time.monotonic() - started, 5)
+            finally:
+                release.set()
+            self.assertTrue(lock.acquire(timeout=5))
+            lock.release()
+            self.assertTrue(sample(lambda pids, front: (ProcessRow(9999, 397),)).active)
 
     @patch("app.tracker.macos_audio_activity.sys.platform", "darwin")
     def test_fails_closed_when_coreaudio_reader_is_unavailable(self) -> None:
