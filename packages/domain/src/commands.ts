@@ -879,6 +879,8 @@ export interface TeamProjectAssignmentsSaveResult {
 export type ProjectPassTrigger = "schedule" | "open" | "eod" | "manual" | "backfill" | "discovery";
 
 export interface ProjectPassRunInput {
+  /** Adds to a pass recorded earlier instead of starting a new one. */
+  id?: number;
   rangeStart: string;
   rangeEnd: string;
   trigger: ProjectPassTrigger;

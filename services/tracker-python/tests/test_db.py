@@ -4274,6 +4274,21 @@ class TrackerDatabaseTests(unittest.TestCase):
         self.assertEqual(runs[0]["tokensIn"], 1000)
         self.assertEqual(runs[0]["trigger"], "manual")
 
+    def test_record_project_pass_updates_a_running_pass(self) -> None:
+        first = {
+            "rangeStart": "2026-04-06T00:00:00+00:00", "rangeEnd": "2026-04-06T23:59:59+00:00",
+            "trigger": "schedule", "tokensIn": 10, "tokensOut": 2, "promptVersion": "pp-v1",
+        }
+        started = self.database.record_project_pass(first)
+        with self.database.connect() as conn:
+            conn.execute("UPDATE project_pass_runs SET assignments_count = 8, corrections_count = 1")
+        updated = self.database.record_project_pass(
+            {**first, "id": started["id"], "tokensIn": 30, "tokensOut": 6, "assignmentsCount": 0, "correctionsCount": 0}
+        )
+        self.assertEqual(updated, started)
+        runs = self.database.get_project_pass_runs()
+        self.assertEqual([(run["tokensIn"], run["tokensOut"], run["assignmentsCount"], run["correctionsCount"]) for run in runs], [(30, 6, 8, 1)])
+
     def test_ai_review_event_save_and_revert(self) -> None:
         seg = self._insert_classified_segment(
             "2026-04-06T09:00:00+00:00", "fp-review", category="workspace", productivity="focus", source="llm"

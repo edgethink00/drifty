@@ -338,7 +338,7 @@ const MANAGED_LOCAL_CHUNK_WINDOWS = 8;
  */
 export function projectPassBatchLimits(provider: AnalysisAiSetupState["provider"]): ProjectPassBatchLimits {
   switch (provider) {
-    case "managed_local": return { maxParallelChunks: 1, maxChunkWindows: MANAGED_LOCAL_CHUNK_WINDOWS, maxContextWindows: 1 };
+    case "managed_local": return { maxParallelChunks: 1, maxChunkWindows: MANAGED_LOCAL_CHUNK_WINDOWS, maxContextWindows: 1, saveEachBatch: true };
     // Many of these servers answer one request at a time; a queued one would spend its deadline waiting.
     case "self_hosted": return { maxParallelChunks: 1, maxChunkWindows: 16, maxContextWindows: 2 };
     default: return {};

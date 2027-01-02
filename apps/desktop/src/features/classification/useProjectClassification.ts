@@ -440,7 +440,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
         setLastRunSummary(summary);
         // Only a clean pass makes the window fresh; a partially failed one must
         // not start a cooldown that hides the retry the user needs.
-        if (summary.ran && summary.failedChunks === 0) setLastSuccessfulPassAtMs(Date.now());
+        if (summary.ran && summary.failedChunks === 0 && !summary.incomplete) setLastSuccessfulPassAtMs(Date.now());
         // A pass can "succeed" with nothing to show — surface that instead of
         // silently returning to the button so the user isn't left guessing.
         if (!options.quiet && !summary.ran && summary.skippedReason !== "already analyzed") {
@@ -514,7 +514,7 @@ export function useProjectClassification(args: UseProjectClassificationArgs): Us
           // Chunks that produced no usable output are provider failures, so the
           // tick must not be reported (or measured) as a clean completion.
           if (summary.failedChunks > 0) return { status: "failed", category: "provider_error", ...(summary.failureKind ? { failureKind: summary.failureKind } : {}) };
-          setLastSuccessfulPassAtMs(Date.now());
+          if (!summary.incomplete) setLastSuccessfulPassAtMs(Date.now());
           return { status: "completed", summary };
         }
 
