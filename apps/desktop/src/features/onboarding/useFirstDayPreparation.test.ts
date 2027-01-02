@@ -53,6 +53,15 @@ vi.mock("../settings/managedLocalAiClient", () => ({
 
 const CLASSIFY_STALL_MS = 75 * 1000;
 
+/** What the classification queries send for a day that starts at midnight, as these tests configure it. */
+function dayQuery(day: string) {
+  return { start: `${day}T00:00:00`, end: `${day}T23:59:59` };
+}
+
+function queryDay(query: { readonly start?: string }): string {
+  return query.start?.slice(0, 10) ?? "";
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason?: unknown) => void;
@@ -352,7 +361,7 @@ describe("useFirstDayPreparation", () => {
       await flushAsync(40);
     });
     expect(background).toHaveBeenCalledWith(
-      expect.objectContaining({ day: "2026-07-03" }),
+      expect.objectContaining(dayQuery("2026-07-03")),
       undefined,
       expect.objectContaining({ localProvider: expect.objectContaining({ provider: "self_hosted" }) }),
     );
@@ -411,7 +420,7 @@ describe("useFirstDayPreparation", () => {
       await vi.advanceTimersByTimeAsync(60_000);
       await flushAsync(40);
     });
-    expect(background).toHaveBeenCalledWith(expect.objectContaining({ day: "2026-07-03" }), undefined, expect.anything());
+    expect(background).toHaveBeenCalledWith(expect.objectContaining(dayQuery("2026-07-03")), undefined, expect.anything());
   });
 
   it("opens the day once a batch past the time limit lets the intro tell it", async () => {
@@ -521,13 +530,13 @@ describe("useFirstDayPreparation", () => {
 
     expect(options.onReveal).toHaveBeenCalledWith("complete");
     expect(runAiClassification.mock.calls.map(([query]) => query)).toEqual([
-      { day: "2026-07-03", order: "longest_first" },
-      { day: "2026-07-03", order: "longest_first" },
+      { ...dayQuery("2026-07-03"), order: "longest_first" },
+      { ...dayQuery("2026-07-03"), order: "longest_first" },
     ]);
     // The older imported day finishes in the background the same way.
-    expect(background).toHaveBeenCalledWith({ day: "2026-07-02", order: "longest_first" }, undefined, expect.anything());
+    expect(background).toHaveBeenCalledWith({ ...dayQuery("2026-07-02"), order: "longest_first" }, undefined, expect.anything());
     // Progress and completion are still read for the whole day.
-    expect(trackerMocks.getClassificationMetrics).toHaveBeenCalledWith({ day: "2026-07-03" });
+    expect(trackerMocks.getClassificationMetrics).toHaveBeenCalledWith(dayQuery("2026-07-03"));
   });
 
   it("classifies the whole target day instead of limiting batches to visible flow blocks", async () => {
@@ -570,8 +579,8 @@ describe("useFirstDayPreparation", () => {
 
   it("reports the day it prepares before selecting it, so the screen narrates that day and not the one on screen", async () => {
     // Today has too little activity; yesterday is the day worth preparing.
-    trackerMocks.getClassificationMetrics.mockImplementation(async (query: { day?: string }) => (
-      query?.day === "2026-07-04" ? metrics(3, 0) : metrics(20, 3)
+    trackerMocks.getClassificationMetrics.mockImplementation(async (query: { start?: string }) => (
+      queryDay(query) === "2026-07-04" ? metrics(3, 0) : metrics(20, 3)
     ));
     const setPreparedDay = vi.fn();
     const options = makeOptions({ setPreparedDay, runAiClassification: vi.fn().mockResolvedValue(emptySummary) });
@@ -617,8 +626,8 @@ describe("useFirstDayPreparation", () => {
       appName: "Google Chrome", bundleId: "com.google.Chrome", source: "browser-history-import",
     }]);
     const order: string[] = [];
-    const runAiClassificationUntilEmpty = vi.fn(async (query: { day?: string }) => {
-      order.push("classify " + query.day);
+    const runAiClassificationUntilEmpty = vi.fn(async (query: { start?: string }) => {
+      order.push("classify " + queryDay(query));
       return emptySummary;
     });
     const onReveal = vi.fn(() => { order.push("reveal"); });
@@ -653,9 +662,9 @@ describe("useFirstDayPreparation", () => {
     }]);
     // The day before yesterday never finishes, as on a slow local model.
     const classified: string[] = [];
-    const runAiClassificationUntilEmpty = vi.fn((query: { day?: string }) => {
-      classified.push(query.day ?? "");
-      return query.day === "2026-07-02" ? new Promise<never>(() => undefined) : Promise.resolve(emptySummary);
+    const runAiClassificationUntilEmpty = vi.fn((query: { start?: string }) => {
+      classified.push(queryDay(query));
+      return queryDay(query) === "2026-07-02" ? new Promise<never>(() => undefined) : Promise.resolve(emptySummary);
     });
     const onReveal = vi.fn();
     renderHook(() => useFirstDayPreparation(makeOptions({
@@ -1045,7 +1054,7 @@ describe("useFirstDayPreparation", () => {
     // Initial quota, target-day retry, then the day before. The day older than that is only partly
     // imported and stays unclassified.
     expect(background).toHaveBeenCalledTimes(3);
-    const days = background.mock.calls.map(([query]) => (query as { day: string }).day);
+    const days = background.mock.calls.map(([query]) => queryDay(query as { start: string }));
     expect(days[2]).toBe(shiftIsoDate(days[0], -1));
   });
 
@@ -1485,8 +1494,8 @@ describe("resolveFirstDayTargetDay", () => {
   });
 
   function mockMetricsByDay(totals: Record<string, number>) {
-    trackerMocks.getClassificationMetrics.mockImplementation((query: { day?: string }) =>
-      Promise.resolve(metrics(totals[query.day ?? ""] ?? 0)),
+    trackerMocks.getClassificationMetrics.mockImplementation((query: { start?: string }) =>
+      Promise.resolve(metrics(totals[queryDay(query)] ?? 0)),
     );
   }
 
@@ -1573,9 +1582,9 @@ describe("resolveFirstDayTargetDay", () => {
   });
 
   it("skips candidates whose metrics lookup fails", async () => {
-    trackerMocks.getClassificationMetrics.mockImplementation((query: { day?: string }) => {
-      if (query.day === "2026-07-04") return Promise.reject(new Error("tracker offline"));
-      return Promise.resolve(metrics(query.day === "2026-07-03" ? 20 : 0));
+    trackerMocks.getClassificationMetrics.mockImplementation((query: { start?: string }) => {
+      if (queryDay(query) === "2026-07-04") return Promise.reject(new Error("tracker offline"));
+      return Promise.resolve(metrics(queryDay(query) === "2026-07-03" ? 20 : 0));
     });
     await expect(resolveFirstDayTargetDay("2026-07-04")).resolves.toBe("2026-07-03");
   });

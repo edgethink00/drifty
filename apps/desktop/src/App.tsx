@@ -104,7 +104,7 @@ import {
   currentTimeZone,
   isPhoneAppSettingsShown,
   openPhoneAppStore,
-  openAndroidWaitlist,
+  openAndroidBeta,
   phoneAppPhase,
   readPhoneAppCtaDismissed,
   resolvePhoneAppCtaSlot,
@@ -10885,7 +10885,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         ? { ...options.query, limit: threshold }
         : probeRecoveryBacklog
           ? { start: recoveryCutoff, end: new Date().toISOString(), limit: threshold }
-          : toClassificationQueryForDay(today, threshold);
+          : toClassificationQueryForDay(today, startOfDayMinutes, threshold);
       const analyticsRange = options.analyticsRange ?? (probeRecoveryBacklog ? "recent" : "current_day");
       const runOptions = {
         ...(selectedLocalAiClassificationOptions ?? {}),
@@ -10893,7 +10893,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         persistenceAllowed: () => currentAiClassificationProviderKeyRef.current === providerKeyAtStart,
       };
       const summary = forceBacklogBatch
-        ? await runAiClassificationUntilEmpty(query, threshold, { ...runOptions, ...(selectedClassificationRoute === "cloud" ? { maxBatches: 1, priorityQuery: toClassificationQueryForDay(today, threshold) } : {}) })
+        ? await runAiClassificationUntilEmpty(query, threshold, { ...runOptions, ...(selectedClassificationRoute === "cloud" ? { maxBatches: 1, priorityQuery: toClassificationQueryForDay(today, startOfDayMinutes, threshold) } : {}) })
         : probeRecoveryBacklog
           ? await runAiClassification(query, threshold, runOptions)
           : await runAiClassificationForUnknownThreshold(query, threshold, runOptions);
@@ -10999,7 +10999,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             const summary = await firstDayResumeBatchRef.current({
               forceBacklogBatch: true,
               firstDayResume: true,
-              query: toClassificationQueryForDay(day),
+              query: toClassificationQueryForDay(day, startOfDayMinutes),
               analyticsRange: day === logicalTodayIsoDate(startOfDayMinutes) ? "current_day" : "recent",
             });
             if (summary?.failureKind === "content") nextAttemptAt = Date.now() + 30 * 60 * 1000;
@@ -11007,7 +11007,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             return summary;
           },
           hasRemainingCandidates: async (day) => {
-            const remaining = await trackerClient.getUnclassifiedSegments({ ...toClassificationQueryForDay(day), limit: 1 });
+            const remaining = await trackerClient.getUnclassifiedSegments({ ...toClassificationQueryForDay(day, startOfDayMinutes), limit: 1 });
             return remaining.length > 0;
           },
         });
@@ -11615,8 +11615,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     try {
       const usageBefore = await loadAiClassificationUsage(executionUsageDay);
       const summary = selectedLocalAiClassificationOptions
-        ? await runAiClassification(toClassificationQueryForDay(selectedDay), undefined, { ...selectedLocalAiClassificationOptions, allowProviderlessPersistence: !classificationAvailabilityGateEnabled || classificationAvailability.state === "ready", persistenceAllowed: () => currentAiClassificationProviderKeyRef.current === providerKeyAtStart })
-        : await runAiClassification(toClassificationQueryForDay(selectedDay), undefined, { allowProviderlessPersistence: !classificationAvailabilityGateEnabled || classificationAvailability.state === "ready", bypassCloudRequestBackoff: true, persistenceAllowed: () => currentAiClassificationProviderKeyRef.current === providerKeyAtStart });
+        ? await runAiClassification(toClassificationQueryForDay(selectedDay, startOfDayMinutes), undefined, { ...selectedLocalAiClassificationOptions, allowProviderlessPersistence: !classificationAvailabilityGateEnabled || classificationAvailability.state === "ready", persistenceAllowed: () => currentAiClassificationProviderKeyRef.current === providerKeyAtStart })
+        : await runAiClassification(toClassificationQueryForDay(selectedDay, startOfDayMinutes), undefined, { allowProviderlessPersistence: !classificationAvailabilityGateEnabled || classificationAvailability.state === "ready", bypassCloudRequestBackoff: true, persistenceAllowed: () => currentAiClassificationProviderKeyRef.current === providerKeyAtStart });
       if (selectedLocalAiClassificationOptions) recordLocalAiClassificationSummary(summary);
       else recordCloudAiClassificationSummary(summary, cloudAiConnectionGeneration);
       setClassificationSummary(summary);
@@ -11669,8 +11669,8 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     try {
       const usageBefore = await loadAiClassificationUsage(executionUsageDay);
       const summary = selectedLocalAiClassificationOptions
-        ? await runAiClassificationUntilEmpty(toClassificationQueryForDay(targetDay), undefined, { ...selectedLocalAiClassificationOptions, allowProviderlessPersistence: !classificationAvailabilityGateEnabled || classificationAvailability.state === "ready", persistenceAllowed: () => currentAiClassificationProviderKeyRef.current === providerKeyAtStart })
-        : await runAiClassificationUntilEmpty(toClassificationQueryForDay(targetDay), undefined, { allowProviderlessPersistence: !classificationAvailabilityGateEnabled || classificationAvailability.state === "ready", bypassCloudRequestBackoff: true, persistenceAllowed: () => currentAiClassificationProviderKeyRef.current === providerKeyAtStart });
+        ? await runAiClassificationUntilEmpty(toClassificationQueryForDay(targetDay, startOfDayMinutes), undefined, { ...selectedLocalAiClassificationOptions, allowProviderlessPersistence: !classificationAvailabilityGateEnabled || classificationAvailability.state === "ready", persistenceAllowed: () => currentAiClassificationProviderKeyRef.current === providerKeyAtStart })
+        : await runAiClassificationUntilEmpty(toClassificationQueryForDay(targetDay, startOfDayMinutes), undefined, { allowProviderlessPersistence: !classificationAvailabilityGateEnabled || classificationAvailability.state === "ready", bypassCloudRequestBackoff: true, persistenceAllowed: () => currentAiClassificationProviderKeyRef.current === providerKeyAtStart });
       if (selectedLocalAiClassificationOptions) recordLocalAiClassificationSummary(summary);
       else recordCloudAiClassificationSummary(summary, cloudAiConnectionGeneration);
       setClassificationSummary({
@@ -14193,7 +14193,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           phase={phoneAppQrPhase}
           onClose={() => setPhoneAppQrOpen(false)}
           onOpenStore={() => { void openPhoneAppStore().catch(() => undefined); }}
-          onOpenAndroidWaitlist={() => { void openAndroidWaitlist(localization.effectiveLanguage, "qr_dialog").catch(() => undefined); }}
+          onOpenAndroidBeta={() => { void openAndroidBeta(localization.effectiveLanguage, "qr_dialog").catch(() => undefined); }}
         />
       ) : null}</ModalPresence>
       <ModalPresence>{deleteHistoryModalOpen ? (

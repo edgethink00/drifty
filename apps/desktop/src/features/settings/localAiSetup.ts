@@ -63,14 +63,20 @@ export const FORBIDDEN_OPENROUTER_MODEL_IDS = new Set(["openrouter/auto"]);
 
 export const OPENROUTER_RECOMMENDED_MODELS = [
   { id: "deepseek/deepseek-v4-flash", label: "DeepSeek V4 Flash", detail: "Default, fast paid route", supportsZdr: true, badges: ["Default", "ZDR"] },
+  { id: "qwen/qwen4-35b-a3b", label: "Qwen 4 35B A3B", detail: "Fast, low-cost Qwen route", supportsZdr: true, badges: ["ZDR"] },
+  { id: "mistralai/mistral-5-nano", label: "Mistral 5 Nano", detail: "Served by Mistral", supportsZdr: true, badges: ["ZDR"] },
+] as const satisfies readonly OpenRouterModelMetadata[];
+
+/** OpenRouter answers 404 for these: no provider serves them anymore (checked 2027-01-01). */
+const RETIRED_OPENROUTER_MODEL_IDS: ReadonlySet<string> = new Set(["xiaomi/mimo-v2.5", "xiaomi/mimo-v2.5-pro"]);
+
+/** Still served, so a saved choice keeps running under its own name; new setups are offered the list above. */
+const OPENROUTER_PREVIOUSLY_RECOMMENDED_MODELS = [
   { id: "qwen/qwen3.6-35b-a3b", label: "Qwen 3.6 35B A3B", detail: "Efficient Qwen 3.6 MoE route", supportsZdr: true, badges: ["ZDR"] },
   { id: "qwen/qwen3.6-27b", label: "Qwen 3.6 27B", detail: "Compact Qwen 3.6 route", supportsZdr: true, badges: ["ZDR"] },
   { id: "z-ai/glm-4.7-flash", label: "GLM 4.7 Flash", detail: "Strict-ZDR GLM route", supportsZdr: true, badges: ["ZDR"] },
   { id: "mistralai/mistral-small-2603", label: "Mistral Small 2603", detail: "Strict-ZDR Mistral route", supportsZdr: true, badges: ["ZDR"] },
 ] as const satisfies readonly OpenRouterModelMetadata[];
-
-/** OpenRouter answers 404 for these: no provider serves them anymore (checked 2027-01-01). */
-const RETIRED_OPENROUTER_MODEL_IDS: ReadonlySet<string> = new Set(["xiaomi/mimo-v2.5", "xiaomi/mimo-v2.5-pro"]);
 
 const OPENROUTER_KNOWN_NON_ZDR_MODELS = [
   { id: "qwen/qwen3.6-flash", label: "Qwen 3.6 Flash", detail: "Unavailable with strict privacy", supportsZdr: false, badges: ["No ZDR"] },
@@ -81,6 +87,7 @@ const OPENROUTER_KNOWN_NON_ZDR_MODELS = [
 
 const OPENROUTER_KNOWN_MODEL_METADATA = [
   ...OPENROUTER_RECOMMENDED_MODELS,
+  ...OPENROUTER_PREVIOUSLY_RECOMMENDED_MODELS,
   ...OPENROUTER_KNOWN_NON_ZDR_MODELS,
 ] as const satisfies readonly OpenRouterModelMetadata[];
 

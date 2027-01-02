@@ -11,6 +11,7 @@ import {
   diffAiClassificationUsageSummary,
   estimateAiClassificationCostUsd,
   projectAiClassificationCost,
+  toClassificationQueryForDay,
   type AiClassificationUsageSummary,
 } from "./aiClassificationService";
 import { MANAGED_LOCAL_AI_CLASSIFICATION_MAX_PROMPT_BYTES } from "./localAiProviderRequest";
@@ -55,6 +56,20 @@ const baseMetrics: ClassificationMetrics = {
   aiClassifiedSegments: 10,
   staleClassifications: 0,
 };
+
+describe("toClassificationQueryForDay", () => {
+  it("reads on past midnight until the next logical day starts", () => {
+    expect(toClassificationQueryForDay("2026-12-31", 240, 20)).toEqual({
+      start: "2026-12-31T00:00:00", end: "2027-01-01T03:59:59", limit: 20,
+    });
+  });
+
+  it("covers the calendar day when the day starts at midnight", () => {
+    expect(toClassificationQueryForDay("2026-12-31", 0)).toEqual({
+      start: "2026-12-31T00:00:00", end: "2026-12-31T23:59:59",
+    });
+  });
+});
 
 describe("describeAiClassificationFailure", () => {
   it("preserves structured diagnostics for concurrent and repeated reads of one error", async () => {
@@ -2408,6 +2423,45 @@ describe("runAiClassification cloud contract", () => {
         expect(prompts).toHaveLength(mode === "child-refusal" ? 2 : 1);
         expect(saveClassifications).not.toHaveBeenCalled();
       }
+    } finally { cleanupServiceMocks(); }
+  });
+
+  it.each([
+    ["llama-server refusal", "self_hosted", { status: 400, body: { error: { code: 400, type: "exceed_context_size_error", message: "request (5024 tokens) exceeds the available context size (4096 tokens), try increasing it" } } }, [4, 2, 2]],
+    ["LM Studio refusal", "self_hosted", { status: 400, body: { error: "Trying to keep the first 5024 tokens when context the overflows." } }, [4, 2, 2]],
+    ["answer cut off by the context window", "self_hosted", { status: 200, body: { choices: [{ finish_reason: "length", message: { content: '{"results":[' } }], usage: { completion_tokens: 172 } } }, [4, 2, 2]],
+    ["answer at the requested output limit", "self_hosted", { status: 200, body: { choices: [{ finish_reason: "length", message: { content: '{"results":[' } }], usage: { completion_tokens: 4096 } } }, [4]],
+    ["cut-off answer without usage", "self_hosted", { status: 200, body: { choices: [{ finish_reason: "length", message: { content: '{"results":[' } }] } }, [4]],
+    ["malformed answer", "self_hosted", { status: 200, body: { choices: [{ finish_reason: "stop", message: { content: '{"results":[' } }] } }, [4]],
+    ["other 400", "self_hosted", { status: 400, body: { error: { code: "invalid_request", message: "Bad request" } } }, [4]],
+    ["rate limit", "self_hosted", { status: 429, body: { error: { message: "Slow down" } } }, [4]],
+    ["server error", "self_hosted", { status: 503, body: { error: { message: "Loading model" } } }, [4]],
+    ["direct OpenAI refusal", "openai", { status: 400, body: { error: { code: "context_length_exceeded" } } }, [4]],
+  ] as const)("splits a custom endpoint batch once only when it did not fit the context window: %s", async (_name, kind, firstResponse, expectedSizes) => {
+    const segments = Array.from({ length: 4 }, (_, index) => createUnknownSegment(index + 1));
+    try {
+      const { runAiClassification, nativeInvoke, saveClassifications } = await importServiceWithSegments(segments, { session: null });
+      const sizes: number[] = [];
+      nativeInvoke.mockReset().mockImplementation(async (command: string, args?: { request?: { messages?: Array<{ content?: unknown }> } }) => {
+        if (command !== "ai_classification_openai_chat") throw new Error(`Unexpected command: ${command}`);
+        const prompt = (args?.request?.messages ?? []).map(message => String(message.content ?? "")).join("\n");
+        const ids = segments.filter(segment => prompt.includes(`"id":"${segment.id}"`)).map(segment => segment.id);
+        sizes.push(ids.length);
+        if (sizes.length === 1) return { status: firstResponse.status, body: JSON.stringify(firstResponse.body) };
+        return { status: 200, body: JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ results: ids.map(id => ({ id, category: "workspace", intent: "work_execution", confidence: 0.99, reason: "Work context" })) }) } }] }) };
+      });
+      const localProvider = kind === "openai"
+        ? { provider: "openai" as const, apiKey: "sk-test", model: "gpt-test" }
+        : { provider: "self_hosted" as const, baseUrl: "http://localhost:11434/v1", model: "test" };
+      const run = runAiClassification({ day: "2026-05-22" }, 20, { localProvider });
+      if (expectedSizes.length > 1) {
+        expect((await run).status).toBe("saved");
+        expect((saveClassifications.mock.calls[0]?.[0] as ActivityClassificationRecord[]).map(record => record.segmentId).sort()).toEqual(segments.map(segment => segment.id));
+      } else {
+        await expect(run).rejects.toThrow();
+        expect(saveClassifications).not.toHaveBeenCalled();
+      }
+      expect(sizes).toEqual(expectedSizes);
     } finally { cleanupServiceMocks(); }
   });
 

@@ -12,7 +12,7 @@ use std::{
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use super::{TrackerError, TrackerRuntime, TrackerStatus};
+use super::{macos_processes, TrackerError, TrackerRuntime, TrackerStatus};
 
 const RECORD_LIMIT: u64 = 4096;
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -289,6 +289,45 @@ fn poll<F: FnMut() -> bool>(
     }
 }
 
+/// ps decides when the kernel read is not certain.
+fn ps_processes(
+    deadline: Instant,
+    mut continue_read: impl FnMut() -> bool,
+) -> Result<Vec<(u32, String)>, TrackerError> {
+    let mut command = Command::new("/bin/ps");
+    command.args(["-axww", "-o", "pid=", "-o", "command="]);
+    let output = crate::bounded_process::output_cancellable(
+        &mut command,
+        deadline
+            .saturating_duration_since(Instant::now())
+            .min(Duration::from_secs(1)),
+        &mut continue_read,
+    )
+    .map_err(|error| {
+        if error.kind() == io::ErrorKind::Interrupted {
+            super::superseded_start_error()
+        } else {
+            failure("tracker process inspection unavailable")
+        }
+    })?;
+    if !output.status.success() {
+        return Err(failure("tracker process inspection failed"));
+    }
+    let table = String::from_utf8(output.stdout)
+        .map_err(|_| failure("invalid tracker process table"))?;
+    Ok(table
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let split = line.find(char::is_whitespace)?;
+            Some((
+                line[..split].parse::<u32>().ok()?,
+                line[split..].trim().to_string(),
+            ))
+        })
+        .collect())
+}
+
 pub(super) fn wait(
     runtime: &TrackerRuntime,
     db: &Path,
@@ -338,36 +377,10 @@ pub(super) fn wait(
         let Some(snapshot) = read_snapshot(db)? else {
             return Ok(None);
         };
-        let mut command = Command::new("/bin/ps");
-        command.args(["-axww", "-o", "pid=", "-o", "command="]);
-        let output = crate::bounded_process::output_cancellable(
-            &mut command,
-            remaining.min(Duration::from_secs(1)),
-            &mut *continue_read,
-        )
-        .map_err(|error| {
-            if error.kind() == io::ErrorKind::Interrupted {
-                super::superseded_start_error()
-            } else {
-                failure("tracker process inspection unavailable")
-            }
-        })?;
-        if !output.status.success() {
-            return Err(failure("tracker process inspection failed"));
-        }
-        let table = String::from_utf8(output.stdout)
-            .map_err(|_| failure("invalid tracker process table"))?;
-        let processes: Vec<_> = table
-            .lines()
-            .filter_map(|line| {
-                let line = line.trim();
-                let split = line.find(char::is_whitespace)?;
-                Some((
-                    line[..split].parse::<u32>().ok()?,
-                    line[split..].trim().to_string(),
-                ))
-            })
-            .collect();
+        let processes = match macos_processes::tracker_processes(remaining, &mut *continue_read) {
+            Some(processes) => processes,
+            None => ps_processes(deadline, continue_read)?,
+        };
         if !verified(
             &snapshot,
             &runtime.executable_path,

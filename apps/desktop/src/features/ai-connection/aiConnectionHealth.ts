@@ -2,7 +2,7 @@ import {
   isManagedLocalAiRoute,
   normalizeOpenAiCompatibleBaseUrl,
   normalizeOpenRouterPrimaryModel,
-  OPENROUTER_RECOMMENDED_MODELS,
+  openRouterModelMetadata,
   type LocalAiProvider,
   type LocalAiSetupState,
 } from "../settings/localAiSetup";
@@ -294,7 +294,7 @@ function managedLocalModelStatusLabel(setup: LocalAiSetupState): string {
 
 function openRouterModelStatusLabel(setup: LocalAiSetupState): string {
   const modelId = normalizeOpenRouterPrimaryModel(setup.openRouterModel);
-  return OPENROUTER_RECOMMENDED_MODELS.find((model) => model.id === modelId)?.label ?? modelId;
+  return openRouterModelMetadata(modelId)?.label ?? modelId;
 }
 
 function selfHostedModelStatusLabel(setup: LocalAiSetupState): string {

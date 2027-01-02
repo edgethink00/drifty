@@ -19,6 +19,7 @@ import type {
 import { trackerClient } from "../../lib/api/trackerClient";
 import { readUserOnboardingState } from "../onboarding/onboardingState";
 import { cloudApiClientMetadata } from "../../lib/cloudContract";
+import { getLogicalDayRange } from "../../lib/formatting";
 import { supabase } from "../../lib/supabase/client";
 import { withCloudDevicePayload } from "../cloud-devices/cloudDeviceIdentity";
 import { saveLiveClassificationIfRequested } from "./liveAiClassificationPersistence";
@@ -833,8 +834,18 @@ async function runAiClassificationUntilEmptyImpl(query: UnclassifiedSegmentsQuer
   };
 }
 
-export function toClassificationQueryForDay(day: string, limit?: number): UnclassifiedSegmentsQuery {
-  return limit ? { day, limit } : { day };
+/**
+ * The activity to classify for a logical day: from its calendar midnight until the next logical day
+ * starts. A bare `{ day }` ends at midnight, so with the default 04:00 start nothing recorded after
+ * midnight was selected until 04:00. The hours before the logical day starts stay in the range on
+ * purpose: a night that ended with too few rows for a batch is still picked up the next morning.
+ */
+export function toClassificationQueryForDay(day: string, startOfDayMinutes: number, limit?: number): UnclassifiedSegmentsQuery {
+  const range = {
+    start: getLogicalDayRange(day, day).start,
+    end: getLogicalDayRange(day, day, startOfDayMinutes).end,
+  };
+  return limit ? { ...range, limit } : range;
 }
 
 export async function getAiClassificationUsageSummary(day: string): Promise<AiClassificationUsageSummary | null> {
@@ -1984,11 +1995,39 @@ async function requestLocalClassificationBatchWithFallback(
     // One split means at most three requests for a top-level batch: the
     // original request plus two smaller children. Do not recursively fan out
     // malformed responses into up to nineteen long-running local requests.
-    if (!allowSplit || provider.provider !== "managed_local" || payload.length <= 1 || !shouldRetryLocalAiWithSmallerBatch(error)) throw error;
+    if (!allowSplit || payload.length <= 1 || !canSplitLocalBatchAfter(error, provider)) throw error;
     const midpoint = Math.ceil(payload.length / 2);
     const first = await requestLocalClassificationBatchWithFallback(payload.slice(0, midpoint), provider, workProfile, memoryContext, canSend, false);
     const second = await requestLocalClassificationBatchWithFallback(payload.slice(midpoint), provider, workProfile, memoryContext, canSend, false);
     return mergeLocalClassificationResponses([first, second]);
+  }
+}
+
+/**
+ * A custom endpoint may bill or queue every request, so only a batch that did
+ * not fit its context window is split. Other failures keep a single request.
+ */
+function canSplitLocalBatchAfter(error: unknown, provider: LocalAiProviderConfig): boolean {
+  if (provider.provider === "managed_local") return shouldRetryLocalAiWithSmallerBatch(error);
+  return provider.provider === "self_hosted" && isLocalAiContextBudgetError(error);
+}
+
+/**
+ * A server that accepts a prompt but runs out of context while answering stops
+ * with "length" before the output limit we asked for. Reaching that limit
+ * itself is not a context problem, and without usage we cannot tell.
+ */
+function ranOutOfContextWhileAnswering(response: NativeOpenAiChatResponse, maxTokens: unknown): boolean {
+  if (typeof response.body !== "string" || typeof maxTokens !== "number") return false;
+  try {
+    const body: unknown = JSON.parse(response.body);
+    if (!isRecord(body) || !Array.isArray(body.choices) || !isRecord(body.usage)) return false;
+    const choice: unknown = body.choices[0];
+    const completionTokens = body.usage.completion_tokens;
+    return isRecord(choice) && choice.finish_reason === "length"
+      && typeof completionTokens === "number" && completionTokens < maxTokens;
+  } catch {
+    return false;
   }
 }
 
@@ -2142,12 +2181,20 @@ async function requestLocalClassificationResponse(
     if (budgetError) throw budgetError;
   }
   const responseFailure = localProviderResponseFailure(response, provider);
-  if (responseFailure) throw localAiProviderResponseError(responseFailure.message, responseFailure.issueKind);
+  if (responseFailure) {
+    const error = localAiProviderResponseError(responseFailure.message, responseFailure.issueKind);
+    error.contextBudgetExceeded = responseFailure.contextExceeded === true;
+    throw error;
+  }
 
   try {
     return toLocalClassificationResponse(response, providerRequest.model);
-  } catch (error) {
-    throw localAiInvalidResponseError(error);
+  } catch (cause) {
+    const error = localAiInvalidResponseError(cause);
+    if (provider.provider === "self_hosted") {
+      error.contextBudgetExceeded = ranOutOfContextWhileAnswering(response, providerRequest.request.maxTokens);
+    }
+    throw error;
   }
 }
 
@@ -2429,6 +2476,8 @@ function isBareLocalClassification(value: unknown): value is EdgeClassification 
 type LocalProviderResponseFailure = {
   readonly message: string;
   readonly issueKind?: AiConnectionIssueKind;
+  /** A custom endpoint refused the request because it does not fit its context window. */
+  readonly contextExceeded?: boolean;
 };
 
 function localProviderResponseFailure(
@@ -2459,8 +2508,9 @@ function localProviderResponseFailure(
     // agree. Messages here can reach diagnostics, so they never carry the
     // server's own error text.
     if (httpFailed) {
-      const message = customEndpointFailureMessage(endpointHttpFailureDetail(status, response.body), { model: provider.model });
-      if (message) return { message, issueKind: "provider" };
+      const detail = endpointHttpFailureDetail(status, response.body);
+      const message = customEndpointFailureMessage(detail, { model: provider.model });
+      if (message) return { message, issueKind: "provider", contextExceeded: detail.errorCode === "context_length" };
     } else {
       // A web page or plain text is not an API answer. Treating it as
       // malformed model output marked the connection healthy and retried with
