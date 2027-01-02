@@ -66,9 +66,9 @@ class CompactTimelineBuilder:
 
     def finish(self) -> EncodedTimeline:
         self._require_budget()
-        items = self._items.finish().json
-        metadata = self._metadata.finish().json
-        return EncodedTimeline(self.PREFIX + items + self.SEPARATOR + metadata + self.SUFFIX, self._count)
+        items = self._items.finish().parts
+        metadata = self._metadata.finish().parts
+        return EncodedTimeline((self.PREFIX, *items, self.SEPARATOR, *metadata, self.SUFFIX), self._count)
 
     def close(self) -> None:
         self._items.close()

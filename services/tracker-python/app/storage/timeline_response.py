@@ -16,6 +16,7 @@ MAX_TIMELINE_SOURCE_BATCH_BYTES = 256 * 1024
 MAX_TIMELINE_JSON_ROW_BYTES = 2 * 1024 * 1024
 MAX_TIMELINE_JSON_BYTES = 32 * 1024 * 1024
 TIMELINE_TOO_LARGE = "tracker_timeline_too_large"
+_TIMELINE_CHUNK_BYTES = 64 * 1024
 
 
 class TimelineTooLarge(ValueError):
@@ -34,8 +35,16 @@ def note_memory_error(error: MemoryError, rows: int, size: int) -> None:
 @dataclass(frozen=True)
 class EncodedTimeline:
     # Internal validated JSON; the existing full command remains an array.
-    json: str
+    body: str | tuple[str, ...]
     count: int
+
+    @property
+    def parts(self) -> tuple[str, ...]:
+        return (self.body,) if isinstance(self.body, str) else self.body
+
+    @property
+    def json(self) -> str:
+        return self.body if isinstance(self.body, str) else "".join(self.body)
 
 
 def encode_dashboard_week_rows(rows: Iterable[dict | str], snapshot: dict | None = None) -> EncodedTimeline:
@@ -70,17 +79,37 @@ class TimelineJsonBuilder:
     def __init__(self):
         self._buffer = BytesIO()
         self._buffer.write(b"[")
+        self._chunks: list[str] = []
+        self._chunk_bytes = 0
         self._count = 0
 
+    def _seal_chunk(self) -> None:
+        size = self._buffer.tell()
+        self._chunks.append(self._buffer.getvalue().decode("ascii"))
+        self._chunk_bytes += size
+        self._buffer.seek(0)
+        self._buffer.truncate()
+
     def append(self, item: dict) -> None:
-        encoded = json.dumps(item).encode("ascii")
+        encoded = json.dumps(item)
         separator = b", " if self._count else b""
-        # Reserve the closing bracket, and reject the whole result on excess.
-        if (len(encoded) > MAX_TIMELINE_JSON_ROW_BYTES
-                or self._buffer.tell() + len(separator) + len(encoded) + 1 > MAX_TIMELINE_JSON_BYTES):
+        added = len(separator) + len(encoded)
+        # JSON is ASCII. Reserve the closing bracket and reject the whole result on excess.
+        if len(encoded) > MAX_TIMELINE_JSON_ROW_BYTES or self.encoded_bytes + added > MAX_TIMELINE_JSON_BYTES:
             raise TimelineTooLarge()
+        if self._buffer.tell() + added > _TIMELINE_CHUNK_BYTES:
+            if self._buffer.tell():
+                self._seal_chunk()
+            if added >= _TIMELINE_CHUNK_BYTES:
+                # A legal large row is already encoded. Keep it without copying it into the buffer.
+                if separator:
+                    self._chunks.append(", ")
+                self._chunks.append(encoded)
+                self._chunk_bytes += added
+                self._count += 1
+                return
         self._buffer.write(separator)
-        self._buffer.write(encoded)
+        self._buffer.write(encoded.encode("ascii"))
         self._count += 1
 
     @property
@@ -89,11 +118,15 @@ class TimelineJsonBuilder:
 
     @property
     def encoded_bytes(self) -> int:
-        return self._buffer.tell() + 1  # include the closing bracket
+        return self._chunk_bytes + self._buffer.tell() + 1  # include the closing bracket
 
     def finish(self) -> EncodedTimeline:
         self._buffer.write(b"]")
-        return EncodedTimeline(self._buffer.getvalue().decode("ascii"), self._count)
+        if not self._chunks:
+            return EncodedTimeline(self._buffer.getvalue().decode("ascii"), self._count)
+        self._seal_chunk()
+        return EncodedTimeline(tuple(self._chunks), self._count)
 
     def close(self) -> None:
         self._buffer.close()
+        self._chunks.clear()

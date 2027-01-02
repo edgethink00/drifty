@@ -3713,6 +3713,20 @@ def _safe_request_command(request: dict | None) -> str:
 SERVE_RESPONSE_UNAVAILABLE = "tracker_response_unavailable"
 
 
+def _timeline_response_parts(envelope: dict, data: EncodedTimeline) -> tuple[str, ...]:
+    header = {key: value for key, value in envelope.items() if key != "data"}
+    return (json.dumps(header)[:-1], ', "data": ', *data.parts, '}')
+
+
+def _prepare_response(envelope: dict, *, command: str | None) -> str | tuple[str, ...]:
+    data = envelope.get("data")
+    if isinstance(data, EncodedTimeline) and isinstance(data.body, tuple) and command != "get_dashboard_week_timeline":
+        # Finish all SQLite reads, validation and serialization before writing
+        # anything. Parts form the same single line without a whole-body copy.
+        return _timeline_response_parts(envelope, data)
+    return _encode_response(envelope, command=command)
+
+
 def _encode_response(envelope: dict, *, command: str | None = None) -> str:
     data = envelope.get("data")
     if isinstance(data, EncodedTimeline):
@@ -3721,10 +3735,7 @@ def _encode_response(envelope: dict, *, command: str | None = None) -> str:
             # allocating only once for the final response.
             prefix, _, suffix = json.dumps({**envelope, "data": None}, separators=(",", ":")).partition('"data":null')
             return "".join((prefix, '"data":', data.json, suffix))
-        header = {key: value for key, value in envelope.items() if key != "data"}
-        # Allocate the final envelope once; chained concatenation can keep a
-        # second full-size temporary alive while appending the closing brace.
-        return "".join((json.dumps(header)[:-1], ', "data": ', data.json, '}'))
+        return "".join(_timeline_response_parts(envelope, data))
     if command == "get_dashboard_week_timeline":
         # These responses can cross the native pipe and webview with tens of
         # thousands of rows. Keep the same JSON values with fewer bytes.
@@ -3748,7 +3759,7 @@ def handle_request(raw_request: str):
         # One-shot status reads have their own short native deadline.
         if _safe_request_command(request) != "get_status":
             _wait_for_pending_mac_start(_safe_request_command(request))
-        serialized = _encode_response(_dispatch(request), command=_safe_request_command(request))
+        serialized = _prepare_response(_dispatch(request), command=_safe_request_command(request))
     except Exception as exc:
         if _private_screen_deletion_request(request):
             serialized = json.dumps(response(False, error="screen_activity_deletion_unavailable"))
@@ -3812,7 +3823,7 @@ def serve():
         if request_id is not None:
             envelope = {**envelope, "id": request_id}
         try:
-            serialized = _encode_response(envelope, command=_safe_request_command(request))
+            serialized = _prepare_response(envelope, command=_safe_request_command(request))
         except (MemoryError, TypeError, ValueError, RecursionError) as exc:
             shape = _response_shape(envelope)
             # Clear both our reference and completed encoder frames before
@@ -3839,9 +3850,13 @@ def serve():
         del serialized
 
 
-def _write_response_line(serialized: str) -> bool:
+def _write_response_line(serialized: str | tuple[str, ...]) -> bool:
     try:
-        sys.stdout.write(serialized)
+        if isinstance(serialized, str):
+            sys.stdout.write(serialized)
+        else:
+            for part in serialized:
+                sys.stdout.write(part)
         sys.stdout.write("\n")
         sys.stdout.flush()
     except OSError as exc:
