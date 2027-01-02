@@ -1132,35 +1132,8 @@ if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--onscreen-win
     exit(0)
 }
 
-// The same scripts that `osascript -e` would run. The caller owns the timeout
-// and kills this process when a reply is late.
-if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--applescript-stdio" {
-    while let line = readLine() {
-        autoreleasepool {
-            guard let request = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-                  let source = request["script"] as? String, let script = NSAppleScript(source: source) else { exit(1) }
-            var failure: NSDictionary?
-            let value = script.executeAndReturnError(&failure)
-            let reply: [String: Any]
-            if let failure {
-                // Callers read the number out of the text, as osascript prints it.
-                let message = failure[NSAppleScript.errorMessage] as? String ?? "AppleScript failed"
-                let number = failure[NSAppleScript.errorNumber] as? Int ?? 0
-                reply = ["ok": false, "error": "\(message) (\(number))"]
-            } else {
-                reply = ["ok": true, "value": value.stringValue ?? ""]
-            }
-            guard let data = try? JSONSerialization.data(withJSONObject: reply),
-                  let json = String(data: data, encoding: .utf8) else { exit(1) }
-            print(json)
-            fflush(stdout)
-        }
-    }
-    exit(0)
-}
-
 guard CommandLine.arguments.count >= 2, let pid = Int32(CommandLine.arguments[1]) else {
-    fputs("usage: chatgpt_ax_helper <pid>|--onscreen-windows|--onscreen-windows-stdio|--applescript-stdio|--frontmost-app|--safari-url <pid>|--gecko-url <pid>\n", stderr)
+    fputs("usage: chatgpt_ax_helper <pid>|--onscreen-windows|--onscreen-windows-stdio|--frontmost-app|--safari-url <pid>|--gecko-url <pid>\n", stderr)
     exit(2)
 }
 let app = AXUIElementCreateApplication(pid)

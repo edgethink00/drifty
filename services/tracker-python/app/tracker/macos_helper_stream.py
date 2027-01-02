@@ -15,6 +15,40 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from app.tracker.chatgpt_session import _runtime_is_frozen
+
+OSASCRIPT = Path("/usr/bin/osascript")
+# osascript runs this once and then answers the scripts it is sent. It has to
+# be osascript: a program inside drifty.app that scripts another app is
+# registered by macOS as a second running Drifty, with its own Dock icon, and
+# receives the quit requests meant for the app.
+APPLESCRIPT_HOST = """
+use framework "Foundation"
+use scripting additions
+set input to current application's NSFileHandle's fileHandleWithStandardInput()
+set output to current application's NSFileHandle's fileHandleWithStandardOutput()
+set pending to current application's NSMutableData's |data|()
+set lineEnd to (current application's NSString's stringWithString:linefeed)'s dataUsingEncoding:4
+repeat
+  set part to input's availableData()
+  set partLength to (part's |length|()) as integer
+  if partLength is 0 then exit repeat
+  pending's appendData:part
+  if ((part's subdataWithRange:{partLength - 1, 1})'s isEqualToData:lineEnd) as boolean then
+    set request to current application's NSJSONSerialization's JSONObjectWithData:pending options:0 |error|:(missing value)
+    pending's setLength:0
+    try
+      set answer to {ok:true, value:(run script ((request's objectForKey:"script") as text)) as text}
+    on error message number code
+      set answer to {ok:false, |error|:message & " (" & code & ")"}
+    end try
+    set reply to (current application's NSJSONSerialization's dataWithJSONObject:answer options:0 |error|:(missing value))'s mutableCopy()
+    reply's appendData:lineEnd
+    output's writeData:reply
+  end if
+end repeat
+"""
+
 # A helper that just failed is not replaced at once: on macOS 27.2 each new one
 # costs WindowServer a port that it does not give back.
 HELPER_RETRY_SECONDS = 60.0
@@ -33,8 +67,8 @@ class HelperStream:
     write end of its stdin, goes away.
     """
 
-    def __init__(self, argument: str, label: str, retry_seconds: float = HELPER_RETRY_SECONDS) -> None:
-        self._argument = argument
+    def __init__(self, arguments: tuple[str, ...], label: str, retry_seconds: float = HELPER_RETRY_SECONDS) -> None:
+        self._arguments = arguments
         self._label = label
         self._retry_seconds = retry_seconds
         self._lock = threading.Lock()
@@ -59,7 +93,7 @@ class HelperStream:
                 self._retry_at = time.monotonic() + self._retry_seconds
                 try:
                     self._child = subprocess.Popen(
-                        [str(helper), self._argument],
+                        [str(helper), *self._arguments],
                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0,
                     )
                 except OSError as error:
@@ -112,16 +146,22 @@ class HelperStream:
             self._stop()
 
 
-onscreen_window_reader = HelperStream("--onscreen-windows-stdio", "window list")
+onscreen_window_reader = HelperStream(("--onscreen-windows-stdio",), "window list")
 # Titles come from here every sample, so a stuck app must not cost a minute of them.
-applescript_reader = HelperStream("--applescript-stdio", "AppleScript", retry_seconds=0.0)
+applescript_reader = HelperStream(("-e", APPLESCRIPT_HOST), "AppleScript", retry_seconds=0.0)
 atexit.register(onscreen_window_reader.close)
 atexit.register(applescript_reader.close)
 
 
+def shared_osascript() -> Path | None:
+    """The installed app keeps one osascript open. A source run starts one per script."""
+    return OSASCRIPT if _runtime_is_frozen() else None
+
+
 def run_applescript(script: str, *, timeout: float, cancelled: Callable[[], bool] = lambda: False,
-                    helper: Path | None, reader: HelperStream | None = None) -> str | None:
-    """Run one script in the shared helper. None means there is no helper to ask."""
+                    helper: Path | None = None, reader: HelperStream | None = None) -> str | None:
+    """Run one script in the shared osascript. None means the caller has to start its own."""
+    helper = helper or shared_osascript()
     if helper is None:
         return None
     try:

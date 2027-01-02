@@ -3,7 +3,6 @@ from __future__ import annotations
 import subprocess
 import sys
 
-from app.tracker.chatgpt_session import packaged_helper_path
 from app.tracker.macos_helper_stream import run_applescript
 
 OSASCRIPT_TIMEOUT_SECONDS = 5.0
@@ -28,7 +27,7 @@ def read_front_window_title() -> str | None:
     """
 
     try:
-        shared = run_applescript(script, timeout=OSASCRIPT_TIMEOUT_SECONDS, helper=packaged_helper_path())
+        shared = run_applescript(script, timeout=OSASCRIPT_TIMEOUT_SECONDS)
     except RuntimeError:
         return None
     if shared is not None:

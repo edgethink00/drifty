@@ -428,15 +428,6 @@ function assertMacosNativeHelperSmokeTest(path, target) {
       || !replies.every((rows) => Array.isArray(rows) && rows.every(validRow))) {
     fail(`native window list helper smoke test did not answer each request (exit ${result.status})`);
   }
-  // Scripts that touch no other app need no permission: a value, then an error.
-  const scripts = ['return "a" & linefeed & "\u00e9"', 'error "no" number -1743'];
-  result = run(path, ["--applescript-stdio"], {
-    capture: true, timeoutMs: 10_000, input: scripts.map((script) => `${JSON.stringify({ script })}\n`).join(""),
-  });
-  if (result.status !== 0 || result.stdout.trim().split("\n").map((line) => JSON.parse(line))
-    .map((reply) => reply.ok ? reply.value : reply.error).join("|") !== "a\n\u00e9|no (-1743)") {
-    fail(`native AppleScript helper smoke test failed (exit ${result.status}): ${result.stdout}`);
-  }
   // Verify the identity-only mode in the exact binary that will be packaged.
   // A logged-out build host may have no frontmost app; it must still return
   // the versioned nullable contract without taking an Accessibility path.

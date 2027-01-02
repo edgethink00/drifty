@@ -41,7 +41,7 @@ from app.tracker.browser_history import (
     browser_history_metadata,
     is_browser_history_supported_app,
 )
-from app.tracker.chatgpt_session import apply_native_chatgpt_session_title, packaged_helper_path
+from app.tracker.chatgpt_session import apply_native_chatgpt_session_title
 from app.tracker.macos_frontmost import (
     frontmost_via_lsappinfo,
     frontmost_via_system_events,
@@ -78,7 +78,7 @@ _canonical_macos_app_name = canonical_macos_app_name
 
 
 def _run_osascript(script: str) -> str:
-    shared = run_applescript(script, timeout=OSASCRIPT_TIMEOUT_SECONDS, helper=packaged_helper_path())
+    shared = run_applescript(script, timeout=OSASCRIPT_TIMEOUT_SECONDS)
     if shared is not None:
         return shared
     try:
@@ -242,7 +242,7 @@ def _capture_snapshot(
         if command_scope is not None:
             shared = run_applescript(
                 script, timeout=min(OSASCRIPT_TIMEOUT_SECONDS, command_scope.deadline - time.monotonic()),
-                cancelled=lambda: not capture_allowed(), helper=packaged_helper_path(),
+                cancelled=lambda: not capture_allowed(),
             )
             if shared is not None:
                 return shared

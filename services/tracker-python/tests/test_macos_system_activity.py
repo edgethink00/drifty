@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from app.tracker import macos_system_activity as activity
 from app.tracker.macos_system_activity import onscreen_window_rows
-from app.tracker.macos_helper_stream import HelperStream, run_applescript
+from app.tracker.macos_helper_stream import APPLESCRIPT_HOST, OSASCRIPT, HelperStream, run_applescript, shared_osascript
 
 HELPER = Path("/Applications/drifty.app/Contents/MacOS/chatgpt-session-ax")
 
@@ -63,7 +63,7 @@ class HelperStreamTests(TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.reader = HelperStream("--onscreen-windows-stdio", "window list")
+        self.reader = HelperStream(("--onscreen-windows-stdio",), "window list")
         self.addCleanup(self.reader.close)
 
     def helper(self, body: str) -> Path:
@@ -71,7 +71,7 @@ class HelperStreamTests(TestCase):
         path.write_text(
             f"#!{sys.executable}\nimport os,sys,time\n"
             f"open({str(self.root / 'starts')!r},'a').write(str(os.getpid())+'\\n')\n"
-            f"assert sys.argv[1:] == [{self.reader._argument!r}]\n"
+            f"assert sys.argv[1:] == {list(self.reader._arguments)!r}\n"
             f"for n, line in enumerate(sys.stdin):\n    {body}\n", encoding="utf-8")
         path.chmod(0o755)
         return path
@@ -161,7 +161,7 @@ class RunAppleScriptTests(HelperStreamTests):
 
     def setUp(self) -> None:
         super().setUp()
-        self.reader = HelperStream("--applescript-stdio", "AppleScript", retry_seconds=60)
+        self.reader = HelperStream(("-e", "host script"), "AppleScript", retry_seconds=60)
         self.addCleanup(self.reader.close)
 
     def run_script(self, script: str, helper: Path | None, timeout: float = 5) -> str | None:
@@ -193,3 +193,41 @@ class RunAppleScriptTests(HelperStreamTests):
     def test_no_usable_helper_leaves_the_caller_to_run_osascript(self) -> None:
         self.assertIsNone(self.run_script("x", None))
         self.assertIsNone(self.run_script("x", self.root / "missing"))
+
+
+@skipIf(sys.platform != "darwin", "needs osascript")
+class AppleScriptHostTests(TestCase):
+    """The real osascript. These scripts touch no other app, so they need no permission."""
+
+    def setUp(self) -> None:
+        self.reader = HelperStream(("-e", APPLESCRIPT_HOST), "AppleScript", retry_seconds=0)
+        self.addCleanup(self.reader.close)
+
+    def run_script(self, script: str) -> str | None:
+        return run_applescript(script, timeout=20, helper=OSASCRIPT, reader=self.reader)
+
+    def test_answers_match_osascript_and_come_from_one_process(self) -> None:
+        self.assertEqual(self.run_script('return "a" & linefeed & "é 제목 \\"q\\""'), 'a\né 제목 "q"')
+        child = self.reader._child
+        self.assertEqual(self.run_script("set x to 1\nset y to x + 1\nreturn y"), "2")
+        self.assertEqual(self.run_script("if false then return 1"), "")
+        self.assertEqual(self.run_script(f'return "{"x" * 200_000}"'), "x" * 200_000)
+        for script, number in (('error "no" number -1743', "-1743"), ("syntax (", "-27")):
+            with self.assertRaisesRegex(RuntimeError, number):
+                self.run_script(script)
+        self.assertEqual(self.run_script('return "after"'), "after")
+        self.assertIs(self.reader._child, child)
+
+    def test_it_exits_when_the_tracker_goes_away(self) -> None:
+        self.run_script("return 1")
+        child = self.reader._child
+        child.stdin.close()
+        self.assertEqual(child.wait(10), 0)
+
+
+class SharedOsascriptTests(TestCase):
+    def test_only_the_installed_app_shares_an_osascript_outside_its_bundle(self) -> None:
+        with patch("app.tracker.macos_helper_stream._runtime_is_frozen", return_value=True):
+            self.assertEqual(shared_osascript(), Path("/usr/bin/osascript"))
+        with patch("app.tracker.macos_helper_stream._runtime_is_frozen", return_value=False):
+            self.assertIsNone(shared_osascript())
