@@ -4,11 +4,13 @@ import http.client
 import http.server
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
 import types
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from app import sentry_setup
@@ -30,6 +32,47 @@ class TrackerSentrySetupTests(unittest.TestCase):
         sentry_setup._deferred_mode = None
         sentry_setup._deferred_database_path = None
         sentry_setup._repeat_limiter.reset()
+
+    def test_platform_name_keeps_the_reported_values(self) -> None:
+        for name, expected in (("win32", "Windows"), ("darwin", "macOS"), ("linux", "Linux"), ("freebsd14", "freebsd14"), ("", "unknown")):
+            with self.subTest(platform=name), patch.object(sentry_setup.sys, "platform", name):
+                self.assertEqual(sentry_setup._platform_name(), expected)
+
+    def test_tracker_startup_never_queries_windows_management(self) -> None:
+        # platform.system() and its siblings run a WMI query on Windows. A fresh
+        # process is needed because the standard library caches the first answer.
+        script = """
+import sys, types
+calls = []
+sys.addaudithook(lambda event, args: calls.append(event) if event == "_wmi.exec_query" else None)
+try:
+    import sentry_sdk
+except ImportError:
+    sentry_sdk = sys.modules["sentry_sdk"] = types.ModuleType("sentry_sdk")
+    sentry_sdk.capture_exception = sentry_sdk.flush = sentry_sdk.init = lambda *a, **k: None
+tags = {}
+sentry_sdk.set_tag = tags.__setitem__
+from app import main
+from app.sentry_setup import init_tracker_sentry
+from app.tracker.power_state import current_power_state
+# Patched after the imports: uuid reads platform.system() while loading on Linux.
+import platform
+def refuse(*args, **kwargs):
+    calls.append("platform.uname")
+    raise AssertionError("platform.uname")
+platform.uname = refuse
+assert init_tracker_sentry("daemon")
+if sys.platform != "darwin":
+    current_power_state()
+print(tags["os.name"], calls)
+"""
+        environment = {**os.environ, "DRIFTY_TRACKER_SENTRY_DSN": "https://public@127.0.0.1:9/0"}
+        result = subprocess.run(
+            [sys.executable, "-c", script], cwd=Path(__file__).resolve().parents[1], env=environment,
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), f"{sentry_setup._platform_name()} []")
 
     def test_init_without_dsn_is_noop(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
@@ -227,7 +270,7 @@ class TrackerSentrySetupTests(unittest.TestCase):
 
         with patch.dict(sys.modules, {"sentry_sdk": fake_sdk}), patch.dict(
             os.environ, {"DRIFTY_TRACKER_SENTRY_DSN": "https://public@example.invalid/1"}, clear=True
-        ), patch.object(sentry_setup.platform, "system", return_value="Windows"):
+        ), patch.object(sentry_setup.sys, "platform", "win32"):
             self.assertTrue(sentry_setup.init_tracker_sentry("serve"))
 
         fake_sdk.set_tag.assert_any_call("os.name", "Windows")

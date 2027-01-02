@@ -1735,6 +1735,50 @@ class TrackerMainTests(unittest.TestCase):
             kill.assert_called_once_with(12345, tracker_main.signal.SIGTERM)
             self.assertFalse(pid_file.exists())
 
+    def test_exit_only_stop_confirms_exit_without_status_or_database_work(self) -> None:
+        with temp_dir_closing_databases() as tmp, patch.object(tracker_main, "DB_PATH", Path(tmp) / "tracker.sqlite3"):
+            tracker_main.state_dir().mkdir(parents=True)
+            pid_file = tracker_main.pid_path()
+            pid_file.write_text("12345")
+            command = f"{sys.executable} {tracker_main._current_script_path()} daemon --db {tracker_main.DB_PATH}"
+            with patch.object(tracker_main, "_process_table", side_effect=[{12345: command}, {}]), patch.object(
+                tracker_main, "_stop_tracker_daemons", return_value=[]
+            ) as stop, patch.object(tracker_main, "_process_exists", return_value=False), patch.object(
+                tracker_main, "get_status"
+            ) as status, patch.object(tracker_main, "database") as database, patch.object(
+                tracker_main, "accessibility_granted"
+            ) as accessibility:
+                result = tracker_main.stop_tracking({"exitOnly": True})
+
+            self.assertTrue(result["ok"])
+            self.assertIs(result["data"]["running"], False)
+            self.assertEqual(stop.call_args.args[0], [12345])
+            self.assertFalse(pid_file.exists())
+            for skipped in (status, database, accessibility):
+                skipped.assert_not_called()
+
+    def test_exit_only_stop_still_fails_when_exit_is_not_confirmed(self) -> None:
+        command = f"{sys.executable} {tracker_main._current_script_path()} daemon --db {tracker_main.DB_PATH}"
+        cases = (
+            ("unreadable before", [None], []),
+            ("daemon refuses to exit", [{12345: command}], ["Tracker daemon 12345 did not exit after SIGTERM."]),
+            ("unreadable after", [{12345: command}, None], []),
+            ("still running after", [{12345: command}, {12345: command}], []),
+        )
+        for name, tables, errors in cases:
+            with self.subTest(name), temp_dir_closing_databases() as tmp, patch.object(
+                tracker_main, "DB_PATH", Path(tmp) / "tracker.sqlite3"
+            ), patch.object(tracker_main, "_process_table", side_effect=tables), patch.object(
+                tracker_main, "_matching_tracker_daemon_pids", side_effect=list
+            ), patch.object(tracker_main, "_reconcile_pid_record"), patch.object(
+                tracker_main, "_stop_tracker_daemons", return_value=errors
+            ), patch.object(tracker_main, "get_status") as status:
+                result = tracker_main.stop_tracking({"exitOnly": True})
+
+                self.assertFalse(result["ok"])
+                self.assertTrue(result["error"])
+                status.assert_not_called()
+
     def test_stop_tracking_clears_active_passive_diagnostics_after_confirmed_exit(self) -> None:
         with temp_dir_closing_databases() as tmp:
             db_path = Path(tmp) / "tracker.sqlite3"
