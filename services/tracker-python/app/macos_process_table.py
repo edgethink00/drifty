@@ -2,14 +2,22 @@
 
 Right after a restart or under heavy load a new ps can take longer than a
 request may wait, and even a killed one can take seconds to go away. The kernel
-calls below are the ones ps makes itself, minus the new process.
+calls below do not need that new process.
+
+They must not ask for every process's full record (KERN_PROC_ALL), as ps does.
+While the kernel builds that list it waits, without a limit, for any program
+that is just being started. After a restart launchd starts hundreds, and one
+slow start held the list for 37 seconds. Listing only the numbers and asking for
+each short record waits only for the brief moment a program is swapped in, not
+for the whole start.
 
 ``None`` means the answer is unknown and the caller must ask ps instead. ps is
 set-uid root, so it can also read other accounts' processes, which these calls
 cannot.
 
-ABI source: macOS SDK sys/sysctl.h (kinfo_proc, KERN_PROC, KERN_PROCARGS2) and
-sys/proc.h (SZOMB). The native test compares the offsets with compiled headers.
+ABI source: macOS SDK libproc.h, sys/proc_info.h (proc_bsdshortinfo),
+sys/sysctl.h (KERN_PROCARGS2) and sys/proc.h (SZOMB). The native test compares
+the offsets with compiled headers. ``macos_processes.rs`` uses the same calls.
 """
 
 from __future__ import annotations
@@ -19,23 +27,22 @@ import errno
 import os
 import sys
 import time
+from collections.abc import Iterator
 from typing import Final, NamedTuple
 
 __all__ = ["macos_process_command", "macos_process_is_zombie", "macos_process_table"]
 
 _CTL_KERN: Final = 1
-_KERN_PROC: Final = 14
-_KERN_PROC_ALL: Final = 0
-_KERN_PROC_PID: Final = 1
 _KERN_PROCARGS2: Final = 49
 _ARG_MAX: Final = 1 << 20
 _SZOMB: Final = 5
-_KINFO_SIZE: Final = 648
-_STAT_OFFSET: Final = 36
-_PID_OFFSET: Final = 40
-_COMM_OFFSET: Final = 243
-_COMM_SIZE: Final = 17
-_UID_OFFSET: Final = 420
+_PROC_PIDT_SHORTBSDINFO: Final = 13
+_INFO_SIZE: Final = 64
+_PID_OFFSET: Final = 0
+_STAT_OFFSET: Final = 12
+_COMM_OFFSET: Final = 16
+_COMM_SIZE: Final = 16
+_UID_OFFSET: Final = 36
 # A process replacing its image or exiting is unreadable for a moment.
 _TRANSIENT_RETRIES: Final = 10
 _TRANSIENT_WAIT_SECONDS: Final = 0.005
@@ -54,61 +61,69 @@ class _Unknown(Exception):
 
 class _Kernel:
     def __init__(self) -> None:
-        self._sysctl = ctypes.CDLL(None, use_errno=True).sysctl
+        library = ctypes.CDLL(None, use_errno=True)
+        self._sysctl = library.sysctl
         self._sysctl.argtypes = (
             ctypes.POINTER(ctypes.c_int), ctypes.c_uint, ctypes.c_void_p,
             ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t,
         )
         self._sysctl.restype = ctypes.c_int
+        self._list = library.proc_listallpids
+        self._list.argtypes = (ctypes.c_void_p, ctypes.c_int)
+        self._list.restype = ctypes.c_int
+        self._info = library.proc_pidinfo
+        self._info.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int)
+        self._info.restype = ctypes.c_int
         self._arguments = ctypes.create_string_buffer(_ARG_MAX)
+        self._record_buffer = ctypes.create_string_buffer(_INFO_SIZE)
 
-    def _read(self, query: tuple[int, ...], buffer, capacity: int) -> int:
-        size = ctypes.c_size_t(capacity)
-        ctypes.set_errno(0)
-        if self._sysctl((ctypes.c_int * len(query))(*query), len(query), buffer, ctypes.byref(size), None, 0):
-            raise OSError(ctypes.get_errno() or errno.EIO, "sysctl")
-        return size.value
-
-    def _records(self, *query: int) -> list[_Process]:
+    def pids(self) -> list[int]:
         for _ in range(3):
-            # The size-only answer already has headroom; double it for bursts.
-            capacity = max(self._read((_CTL_KERN, _KERN_PROC, *query), None, 0), _KINFO_SIZE) * 2
-            buffer = ctypes.create_string_buffer(capacity)
-            try:
-                data = ctypes.string_at(buffer, self._read((_CTL_KERN, _KERN_PROC, *query), buffer, capacity))
-            except OSError as error:
-                if error.errno == errno.ENOMEM:
-                    continue
-                raise
-            if len(data) % _KINFO_SIZE:
+            # Leave room for processes that start between the two calls.
+            capacity = self._list(None, 0) * 2
+            if capacity <= 0:
                 raise _Unknown
-            return [self._record(data[start:start + _KINFO_SIZE]) for start in range(0, len(data), _KINFO_SIZE)]
+            found = (ctypes.c_int * capacity)()
+            count = self._list(found, ctypes.sizeof(found))
+            if count <= 0:
+                raise _Unknown
+            if count < capacity:
+                # An incomplete or misread list must not look like a missing daemon.
+                if os.getpid() not in found[:count]:
+                    raise _Unknown
+                return [pid for pid in found[:count] if pid > 0]
         raise _Unknown
 
-    @staticmethod
-    def _record(data: bytes) -> _Process:
+    def process(self, pid: int) -> _Process | None:
+        """The process, a zombie included, or ``None`` only when it is gone."""
+        ctypes.set_errno(0)
+        # The 1 asks for a process that has exited but is not reaped as well.
+        size = self._info(pid, _PROC_PIDT_SHORTBSDINFO, 1, self._record_buffer, _INFO_SIZE)
+        if size <= 0 and ctypes.get_errno() == errno.ESRCH:
+            return None
+        data = self._record_buffer.raw
+
         def number(offset: int) -> int:
             return int.from_bytes(data[offset:offset + 4], sys.byteorder)
 
-        name = data[_COMM_OFFSET:_COMM_OFFSET + _COMM_SIZE].partition(b"\0")[0]
-        return _Process(number(_PID_OFFSET), data[_STAT_OFFSET] == _SZOMB, number(_UID_OFFSET), os.fsdecode(name))
-
-    def processes(self) -> list[_Process]:
-        found = self._records(_KERN_PROC_ALL)
-        # An incomplete or misread list must not look like a missing daemon.
-        if not any(process.pid == os.getpid() and process.uid == os.geteuid() for process in found):
+        if size != _INFO_SIZE or number(_PID_OFFSET) != pid:
             raise _Unknown
-        return found
+        name = data[_COMM_OFFSET:_COMM_OFFSET + _COMM_SIZE].partition(b"\0")[0]
+        return _Process(pid, number(_STAT_OFFSET) == _SZOMB, number(_UID_OFFSET), os.fsdecode(name))
 
-    def process(self, pid: int) -> _Process | None:
-        return next((process for process in self._records(_KERN_PROC_PID, pid) if process.pid == pid), None)
+    def processes(self) -> Iterator[_Process]:
+        for pid in self.pids():
+            process = self.process(pid)
+            if process is not None:
+                yield process
 
     def command(self, pid: int) -> str | None:
         """The arguments joined as ps prints them, or ``None`` if unreadable."""
-        try:
-            size = self._read((_CTL_KERN, _KERN_PROCARGS2, pid), self._arguments, _ARG_MAX)
-        except OSError:
+        query = (ctypes.c_int * 3)(_CTL_KERN, _KERN_PROCARGS2, pid)
+        length = ctypes.c_size_t(_ARG_MAX)
+        if self._sysctl(query, len(query), self._arguments, ctypes.byref(length), None, 0):
             return None
+        size = length.value
         if not 4 < size < _ARG_MAX:
             return None
         # The environment follows the arguments. Never read past the count.
