@@ -11,6 +11,7 @@ import {
   diffAiClassificationUsageSummary,
   estimateAiClassificationCostUsd,
   projectAiClassificationCost,
+  toClassificationQueryForDay,
   type AiClassificationUsageSummary,
 } from "./aiClassificationService";
 import { MANAGED_LOCAL_AI_CLASSIFICATION_MAX_PROMPT_BYTES } from "./localAiProviderRequest";
@@ -55,6 +56,20 @@ const baseMetrics: ClassificationMetrics = {
   aiClassifiedSegments: 10,
   staleClassifications: 0,
 };
+
+describe("toClassificationQueryForDay", () => {
+  it("reads on past midnight until the next logical day starts", () => {
+    expect(toClassificationQueryForDay("2026-12-31", 240, 20)).toEqual({
+      start: "2026-12-31T00:00:00", end: "2027-01-01T03:59:59", limit: 20,
+    });
+  });
+
+  it("covers the calendar day when the day starts at midnight", () => {
+    expect(toClassificationQueryForDay("2026-12-31", 0)).toEqual({
+      start: "2026-12-31T00:00:00", end: "2026-12-31T23:59:59",
+    });
+  });
+});
 
 describe("describeAiClassificationFailure", () => {
   it("preserves structured diagnostics for concurrent and repeated reads of one error", async () => {

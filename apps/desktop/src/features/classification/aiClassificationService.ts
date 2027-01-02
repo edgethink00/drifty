@@ -19,6 +19,7 @@ import type {
 import { trackerClient } from "../../lib/api/trackerClient";
 import { readUserOnboardingState } from "../onboarding/onboardingState";
 import { cloudApiClientMetadata } from "../../lib/cloudContract";
+import { getLogicalDayRange } from "../../lib/formatting";
 import { supabase } from "../../lib/supabase/client";
 import { withCloudDevicePayload } from "../cloud-devices/cloudDeviceIdentity";
 import { saveLiveClassificationIfRequested } from "./liveAiClassificationPersistence";
@@ -833,8 +834,18 @@ async function runAiClassificationUntilEmptyImpl(query: UnclassifiedSegmentsQuer
   };
 }
 
-export function toClassificationQueryForDay(day: string, limit?: number): UnclassifiedSegmentsQuery {
-  return limit ? { day, limit } : { day };
+/**
+ * The activity to classify for a logical day: from its calendar midnight until the next logical day
+ * starts. A bare `{ day }` ends at midnight, so with the default 04:00 start nothing recorded after
+ * midnight was selected until 04:00. The hours before the logical day starts stay in the range on
+ * purpose: a night that ended with too few rows for a batch is still picked up the next morning.
+ */
+export function toClassificationQueryForDay(day: string, startOfDayMinutes: number, limit?: number): UnclassifiedSegmentsQuery {
+  const range = {
+    start: getLogicalDayRange(day, day).start,
+    end: getLogicalDayRange(day, day, startOfDayMinutes).end,
+  };
+  return limit ? { ...range, limit } : range;
 }
 
 export async function getAiClassificationUsageSummary(day: string): Promise<AiClassificationUsageSummary | null> {
