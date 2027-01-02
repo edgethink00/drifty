@@ -1949,14 +1949,37 @@ fn tracker_bundle_access() -> Result<std::sync::RwLockReadGuard<'static, ()>, Tr
     Ok(guard)
 }
 
+/// Ordinary tracker reads finish well within this. One of them being in flight
+/// must not fail the automatic install until the next daily check.
+#[cfg(target_os = "macos")]
+const UPDATE_BUNDLE_WAIT: Duration = Duration::from_secs(5);
+
+#[cfg(target_os = "macos")]
+fn lock_tracker_bundle_for_update(
+    bundle: &std::sync::RwLock<()>,
+    wait: Duration,
+) -> Option<std::sync::RwLockWriteGuard<'_, ()>> {
+    let deadline = Instant::now() + wait;
+    loop {
+        match bundle.try_write() {
+            Ok(guard) => return Some(guard),
+            Err(TryLockError::Poisoned(_)) => return None,
+            Err(TryLockError::WouldBlock) if Instant::now() >= deadline => return None,
+            // Poll instead of queueing: a waiting writer could refuse the
+            // reads that the app still needs if the update does not proceed.
+            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(20)),
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn replace_tracker_bundle(
     app: &AppHandle,
     resume_on_error: bool,
     replace: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
-    let bundle = TRACKER_BUNDLE.try_write()
-        .map_err(|_| "Drifty is still using the tracker. Try installing again.".to_string())?;
+    let bundle = lock_tracker_bundle_for_update(&TRACKER_BUNDLE, UPDATE_BUNDLE_WAIT)
+        .ok_or_else(|| "Drifty is still using the tracker. Try installing again.".to_string())?;
     if TRACKER_BUNDLE_REPLACED.load(Ordering::Acquire) {
         return Err("Drifty needs to restart to finish the previous update.".into());
     }
@@ -1968,7 +1991,7 @@ pub(crate) fn replace_tracker_bundle(
     let result = (|| {
         shutdown_serve_process();
         let db = resolve_db_path(app);
-        let request = json!({ "command": "stop_tracking", "payload": {} });
+        let request = json!({ "command": "stop_tracking", "payload": { "exitOnly": true } });
         let reply = invoke_one_shot_with_timeout(&runtime, &db, &request, Duration::from_secs(15))
             .map_err(|error| error.to_string())?;
         let status: TrackerStatus = parse_envelope(&reply).map_err(|error| error.to_string())?;
@@ -2966,6 +2989,37 @@ mod tests {
             build_browser_history_import_payload(Some(365)),
             json!({ "lookbackDays": 30 })
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_bundle_update_waits_for_a_tracker_read_in_flight() {
+        static BUNDLE: std::sync::RwLock<()> = std::sync::RwLock::new(());
+        let (reading, started) = std::sync::mpsc::channel();
+        let reader = thread::spawn(move || {
+            let _read = BUNDLE.try_read().expect("reader");
+            reading.send(()).unwrap();
+            thread::sleep(Duration::from_millis(200));
+        });
+        started.recv().unwrap();
+        assert!(BUNDLE.try_write().is_err());
+        let update = lock_tracker_bundle_for_update(&BUNDLE, Duration::from_secs(5));
+        assert!(update.is_some());
+        assert!(BUNDLE.try_read().is_err(), "no read may start while the bundle is replaced");
+        drop(update);
+        reader.join().unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_bundle_update_gives_up_on_a_read_that_does_not_finish() {
+        let bundle = std::sync::RwLock::new(());
+        let read = bundle.try_read().expect("reader");
+        assert!(lock_tracker_bundle_for_update(&bundle, Duration::from_millis(60)).is_none());
+        // Giving up leaves the app's own reads working.
+        assert!(bundle.try_read().is_ok());
+        drop(read);
+        assert!(lock_tracker_bundle_for_update(&bundle, Duration::ZERO).is_some());
     }
 
     #[test]
