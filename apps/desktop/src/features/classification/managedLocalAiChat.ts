@@ -74,12 +74,18 @@ async function sendOpenAiChatWithManagedLocalRetry(
     const { chatTemplateKwargs: _refused, ...withoutTemplateKwargs } = readyRequest;
     return await chat(withoutTemplateKwargs);
   } catch (error) {
-    if (!managedLocalProvider || !isLikelyManagedLocalConnectionError(error)) throw error;
-    checkCanSend();
+    if (!managedLocalProvider) throw error;
     // A spent send budget makes the result ambiguous even when health has
     // degraded. Recovery must not restart the runtime and resend that request.
+    // Judge it by the clock: the desktop shell words a timeout as "AI provider
+    // did not respond within 180 seconds.", which is not a connection error.
     const timeout = typeof readyRequest.timeoutMs === "number" ? readyRequest.timeoutMs : 60_000;
-    if (Date.now() - sentAt >= timeout - 1000) throw new ManagedLocalAiChatTimeoutError();
+    if (Date.now() - sentAt >= timeout - 1000) {
+      checkCanSend();
+      throw new ManagedLocalAiChatTimeoutError();
+    }
+    if (!isLikelyManagedLocalConnectionError(error)) throw error;
+    checkCanSend();
     const status = await getManagedLocalAiStatus();
     checkCanSend();
     if (readyManagedLocalStatus(status, managedLocalProvider.modelId)) {

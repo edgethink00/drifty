@@ -9,7 +9,7 @@ import {
 } from "../settings/localAiSetup";
 import type { AnalysisAiSetupState } from "../settings/analysisModelSetup";
 import { supabase } from "../../lib/supabase/client";
-import { managedLocalRuntimeRequestOptions, SELF_HOSTED_THINKING_OFF } from "./localAiProviderRequest";
+import { MANAGED_LOCAL_AI_CLASSIFICATION_TIMEOUT_MS, managedLocalRuntimeRequestOptions, SELF_HOSTED_THINKING_OFF } from "./localAiProviderRequest";
 import { invokeOpenAiChatWithManagedLocalRetry, ManagedLocalAiChatTimeoutError, type NativeOpenAiChatResponse } from "./managedLocalAiChat";
 import { parseProjectPassOutput, projectPassOutputComplete, type ProjectPassBatchLimits, type ProjectPassInference, type ProjectPassOutput } from "./aiProjectReviewService";
 import { parseLocalProjectVerdict, recoverLocalProjectNames } from "./localProjectNameRecovery";
@@ -271,7 +271,7 @@ function createProviderAnalysisInference<T, I>(
       if (!local?.modelId) return { output: null, usage: { provider: "managed_local" } };
       const request = {
         ...buildOpenAiCompatibleRequest(local.baseUrl, null, [local.model], prompt, false, budget),
-        ...managedLocalRuntimeRequestOptions(protocol.localMaxTokens ?? 768, 90_000),
+        ...managedLocalRuntimeRequestOptions(protocol.localMaxTokens ?? 768, MANAGED_LOCAL_AI_CLASSIFICATION_TIMEOUT_MS),
         responseFormat: { type: "json_object" },
       };
       return dispatchAnalysisChat(request => invokeOpenAiChatWithManagedLocalRetry(request,
