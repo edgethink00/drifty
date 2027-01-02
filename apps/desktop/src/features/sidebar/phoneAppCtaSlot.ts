@@ -144,27 +144,28 @@ export async function openPhoneAppStore(): Promise<void> {
   await openUrl(url);
 }
 
-/** Where on the computer an Android waitlist link came from, reported as utm_content. */
-export type AndroidWaitlistPlacement = "qr_dialog" | "settings";
+/** Where on the computer an Android beta link came from, reported as utm_content. */
+export type AndroidBetaPlacement = "qr_dialog" | "settings";
 
 /**
- * The Android app is not out yet: Android users get the drifty.so waitlist,
- * in Korean when the app is, otherwise in English (the site's two languages).
+ * The Android app is in a Google Play closed test. The drifty.so page walks
+ * people through joining it, so the steps can change without an app release.
+ * Korean when the app is, otherwise English (the site's two languages).
  */
-export function androidWaitlistUrl(language: string, placement: AndroidWaitlistPlacement): string {
+export function androidBetaUrl(language: string, placement: AndroidBetaPlacement): string {
   const path = language === "ko" ? "/ko/android/" : "/android/";
   const query = new URLSearchParams({
     utm_source: "drifty_desktop",
     utm_medium: "app",
-    utm_campaign: "android_waitlist",
+    utm_campaign: "android_beta",
     utm_content: placement,
   });
   return `https://drifty.so${path}?${query.toString()}`;
 }
 
-/** Opens the Android waitlist in the default browser (a new tab in a browser build). */
-export async function openAndroidWaitlist(language: string, placement: AndroidWaitlistPlacement): Promise<void> {
-  const url = androidWaitlistUrl(language, placement);
+/** Opens the Android beta page in the default browser (a new tab in a browser build). */
+export async function openAndroidBeta(language: string, placement: AndroidBetaPlacement): Promise<void> {
+  const url = androidBetaUrl(language, placement);
   if (!isTauri()) {
     window.open(url, "_blank", "noopener,noreferrer");
     return;

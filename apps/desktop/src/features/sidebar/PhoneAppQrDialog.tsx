@@ -19,8 +19,8 @@ type PhoneAppQrDialogProps = {
   readonly phase: Exclude<PhoneAppPhase, "ended">;
   readonly onClose: () => void;
   readonly onOpenStore: () => void;
-  /** Android has no app yet; this opens its waitlist on drifty.so in the browser. */
-  readonly onOpenAndroidWaitlist: () => void;
+  /** Opens the Android beta page on drifty.so in the browser. */
+  readonly onOpenAndroidBeta: () => void;
 };
 
 /**
@@ -28,9 +28,9 @@ type PhoneAppQrDialogProps = {
  * hands off to the phone: the QR opens the App Store page on the iPhone. The
  * store page itself stays one click away for anyone who would rather browse.
  * Right under the description, before anyone scans, one line tells Android
- * users their app is in the works and links to the waitlist.
+ * users their app is in beta and links to the page for joining it.
  */
-export function PhoneAppQrDialog({ phase, onClose, onOpenStore, onOpenAndroidWaitlist }: PhoneAppQrDialogProps) {
+export function PhoneAppQrDialog({ phase, onClose, onOpenStore, onOpenAndroidBeta }: PhoneAppQrDialogProps) {
   const { effectiveLanguage, t } = useLocalization();
   const titleId = useId();
   const bodyId = useId();
@@ -57,7 +57,7 @@ export function PhoneAppQrDialog({ phase, onClose, onOpenStore, onOpenAndroidWai
           <p id={bodyId}>{body}</p>
           <p className="phone-app-qr__android">
             {t("phoneApp.qr.androidSoon")}{" "}
-            <button type="button" className="phone-app-qr__android-link" onClick={onOpenAndroidWaitlist}>
+            <button type="button" className="phone-app-qr__android-link" onClick={onOpenAndroidBeta}>
               {t("phoneApp.qr.androidAction")}
               <ExternalLinkIcon className="phone-app-qr__external" />
             </button>

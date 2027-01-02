@@ -56,6 +56,23 @@ describe("endpoint failure detail", () => {
     expect(endpointFailureAnalyticsErrorKind(detail)).toBe("not_found");
   });
 
+  it.each([
+    ["llama.cpp", 400, { error: { code: 400, message: "request (5024 tokens) exceeds the available context size (4096 tokens), try increasing it", type: "exceed_context_size_error", n_prompt_tokens: 5024, n_ctx: 4096 } }],
+    ["llama.cpp while decoding", 500, { error: { code: 500, message: "Context size has been exceeded.", type: "server_error" } }],
+    ["LM Studio", 400, { error: "Trying to keep the first 15857 tokens when context the overflows. However, the model is loaded with context length of only 4096 tokens, which is not enough." }],
+    ["Ollama", 400, { error: "the prompt is longer than the context length currently available to the model; shorten the prompt" }],
+    ["vLLM", 400, { error: { message: "This model's maximum context length is 4096 tokens. However, your prompt contains 5024 input tokens.", type: "BadRequestError", param: "input_tokens", code: 400 } }],
+    ["OpenAI", 400, { error: { message: "Too long.", type: "invalid_request_error", code: "context_length_exceeded" } }],
+  ] as const)("recognizes a prompt that does not fit in the %s error shape", (_server, status, body) => {
+    expect(endpointHttpFailureDetail(status, JSON.stringify(body)).errorCode).toBe("context_length");
+  });
+
+  it("does not read other mentions of context as an oversized prompt", () => {
+    for (const message of ["Invalid context_length parameter", "Failed to create context", "max_tokens is too large"]) {
+      expect(endpointHttpFailureDetail(400, JSON.stringify({ error: { message } })).errorCode).toBe("other");
+    }
+  });
+
   it("shows the server's own reason on screen, clipped to one line, and keeps it out of the detail", () => {
     const body = JSON.stringify({ error: { message: "Your session expired.\nRun ocx login to sign in again.", code: "invalid_api_key" } });
     const detail = endpointHttpFailureDetail(401, body);

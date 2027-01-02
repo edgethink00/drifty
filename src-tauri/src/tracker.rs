@@ -23,6 +23,8 @@ pub(crate) mod mutation;
 mod query;
 pub(crate) mod storage_health;
 #[cfg(target_os = "macos")]
+mod macos_processes;
+#[cfg(target_os = "macos")]
 mod macos_ready;
 #[cfg(windows)]
 mod windows_daemon_identity;
@@ -1198,12 +1200,20 @@ fn tracker_daemon_command_matches(command: &str, runtime: &TrackerRuntime, db: &
     }
 }
 
-/// Full command line of the daemon process, or None when the pid is gone.
+/// Full command line of the daemon process, or None when the pid is gone or
+/// cannot be a tracker.
 ///
-/// macOS keeps the historical ps probe. Windows checks the parsed arguments
+/// macOS asks the kernel first and ps only when that is uncertain, so a slow ps
+/// cannot keep a stopped tracker from being restarted. Windows checks the parsed arguments
 /// and safely simplifies verbatim paths in windows_daemon_identity.
 #[cfg(unix)]
 fn daemon_process_command_line(pid: u32) -> Result<Option<String>, TrackerError> {
+    #[cfg(target_os = "macos")]
+    match macos_processes::inspect_process(pid) {
+        Some(macos_processes::Inspected::Command(command)) => return Ok(Some(command)),
+        Some(macos_processes::Inspected::NotTracker) => return Ok(None),
+        None => {}
+    }
     let mut command = Command::new("ps");
     command.args(["-p", &pid.to_string(), "-o", "command="]);
     daemon_process_command_line_from(command)

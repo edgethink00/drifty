@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  androidWaitlistUrl,
+  androidBetaUrl,
   phoneAppPhase,
   phoneAppReleasePhase,
   phoneAppStoreUrl,
@@ -57,12 +57,12 @@ describe("drifty for iPhone sidebar card", () => {
     expect(new URL(phoneAppStoreUrl("drifty_desktop_settings")).searchParams.get("ct")).toBe("drifty_desktop_settings");
   });
 
-  it("sends Android users to the drifty.so waitlist in the site's matching language", () => {
-    const korean = new URL(androidWaitlistUrl("ko", "qr_dialog"));
+  it("sends Android users to the drifty.so beta page in the site's matching language", () => {
+    const korean = new URL(androidBetaUrl("ko", "qr_dialog"));
     expect(korean.origin + korean.pathname).toBe("https://drifty.so/ko/android/");
     expect(korean.searchParams.get("utm_content")).toBe("qr_dialog");
     // The site has English and Korean pages; every other app language gets English.
-    expect(new URL(androidWaitlistUrl("ja", "qr_dialog")).pathname).toBe("/android/");
-    expect(new URL(androidWaitlistUrl("en", "settings")).searchParams.get("utm_content")).toBe("settings");
+    expect(new URL(androidBetaUrl("ja", "qr_dialog")).pathname).toBe("/android/");
+    expect(new URL(androidBetaUrl("en", "settings")).searchParams.get("utm_content")).toBe("settings");
   });
 });
