@@ -425,4 +425,19 @@ mod tests {
         // launchd belongs to root and cannot be a tracker.
         assert_eq!(inspect(&Native, 1).ok(), Some(Inspected::NotTracker));
     }
+
+    /// A record the kernel refuses would send every check back to ps unnoticed.
+    #[test]
+    fn every_listed_process_can_be_described_without_ps() {
+        let pids = Native.pids().unwrap();
+        assert!(pids.contains(&std::process::id()) && pids.contains(&1));
+        let refused: Vec<_> = pids
+            .iter()
+            .filter(|pid| **pid > 0 && Native.process(**pid).is_err())
+            .collect();
+        assert!(refused.is_empty(), "refused: {refused:?} of {}", pids.len());
+        let own = Native.process(std::process::id()).ok().flatten().unwrap();
+        assert_eq!(own.uid, me());
+        assert_eq!(Native.process(1).ok().flatten().unwrap().name, "launchd");
+    }
 }
