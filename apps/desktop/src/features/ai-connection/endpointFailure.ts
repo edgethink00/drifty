@@ -89,6 +89,19 @@ export function readEndpointErrorBody(body: unknown): EndpointErrorBody | null {
   return { code: classifyEndpointError(rawCode, message), message };
 }
 
+/** How servers without a dedicated error code say the prompt does not fit. */
+const CONTEXT_LENGTH_MESSAGES: readonly RegExp[] = [
+  // llama.cpp, including builds that predate exceed_context_size_error
+  /\bexceeds the available context size\b/,
+  /\bcontext size has been exceeded\b/,
+  // LM Studio ("when context the overflows" is its own wording)
+  /\btokens when (the )?context (the )?overflows\b/,
+  // Ollama
+  /\bprompt is longer than the context length\b/,
+  // vLLM and OpenAI
+  /\bmaximum context length (is|of) \d+/,
+];
+
 function classifyEndpointError(code: string | null, message: string | null): EndpointErrorCode {
   const normalizedCode = code?.toLowerCase() ?? "";
   const text = message?.toLowerCase() ?? "";
@@ -97,7 +110,8 @@ function classifyEndpointError(code: string | null, message: string | null): End
     || /\b(unknown|invalid|unsupported) model\b/.test(text)) return "model_not_found";
   if (["invalid_api_key", "authentication_error", "unauthorized", "permission_denied"].includes(normalizedCode)) return "authentication";
   if (["insufficient_quota", "billing_hard_limit_reached"].includes(normalizedCode)) return "quota";
-  if (["context_length_exceeded"].includes(normalizedCode)) return "context_length";
+  if (["context_length_exceeded", "exceed_context_size_error"].includes(normalizedCode)
+    || CONTEXT_LENGTH_MESSAGES.some((pattern) => pattern.test(text))) return "context_length";
   return "other";
 }
 
