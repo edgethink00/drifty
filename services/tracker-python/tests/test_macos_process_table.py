@@ -222,6 +222,22 @@ class NativeProcessTableTests(unittest.TestCase):
                 self.assertIn(os.getpid(), main._process_table(deadline=time.monotonic() + 3))
                 self.assertIsNotNone(main._process_command(os.getpid(), deadline=time.monotonic() + 3))
 
+    def test_the_table_never_asks_for_a_list_that_waits_for_starting_programs(self):
+        # KERN_PROC waits without a limit for a program that is being started.
+        # Do not reproduce that here: it blocks ps for the whole machine.
+        kernel = native._Kernel()
+        queries, sysctl = [], kernel._sysctl
+
+        def record(query, *arguments):
+            queries.append(tuple(query)[:2])
+            return sysctl(query, *arguments)
+
+        kernel._sysctl = record
+        with patch.object(native, "_Kernel", return_value=kernel), patch.object(
+                native._Kernel, "processes", autospec=True, side_effect=self.own_processes):
+            self.assertIn(os.getpid(), native.macos_process_table())
+        self.assertEqual(set(queries), {(native._CTL_KERN, native._KERN_PROCARGS2)})
+
     def test_a_stalled_kernel_read_is_bounded_and_named(self):
         release, slot = threading.Event(), threading.Lock()
         with patch.object(main, "_BOUND_MACOS_SERVE_PS", True), patch.object(
@@ -243,15 +259,18 @@ class NativeProcessTableTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("xcrun"), "requires the macOS SDK")
     def test_offsets_match_the_compiled_sdk(self):
         source = r"""
+#include <libproc.h>
+#include <sys/proc.h>
+#include <sys/proc_info.h>
 #include <sys/sysctl.h>
 #include <stddef.h>
 #include <stdio.h>
 int main(void) {
-    printf("[%zu,%zu,%zu,%zu,%zu,%zu,%d,%d,%d,%d,%d,%d]", sizeof(struct kinfo_proc),
-        offsetof(struct kinfo_proc, kp_proc.p_stat), offsetof(struct kinfo_proc, kp_proc.p_pid),
-        offsetof(struct kinfo_proc, kp_proc.p_comm), sizeof(((struct kinfo_proc *)0)->kp_proc.p_comm),
-        offsetof(struct kinfo_proc, kp_eproc.e_ucred.cr_uid),
-        CTL_KERN, KERN_PROC, KERN_PROC_ALL, KERN_PROC_PID, KERN_PROCARGS2, SZOMB);
+    printf("[%zu,%zu,%zu,%zu,%zu,%zu,%d,%d,%d,%d]", sizeof(struct proc_bsdshortinfo),
+        offsetof(struct proc_bsdshortinfo, pbsi_status), offsetof(struct proc_bsdshortinfo, pbsi_pid),
+        offsetof(struct proc_bsdshortinfo, pbsi_comm), sizeof(((struct proc_bsdshortinfo *)0)->pbsi_comm),
+        offsetof(struct proc_bsdshortinfo, pbsi_uid),
+        PROC_PIDT_SHORTBSDINFO, CTL_KERN, KERN_PROCARGS2, SZOMB);
 }
 """
         with TemporaryDirectory() as directory:
@@ -260,9 +279,9 @@ int main(void) {
             subprocess.run(["xcrun", "clang", str(code), "-o", str(program)], check=True, capture_output=True, timeout=60)
             output = subprocess.run([str(program)], check=True, capture_output=True, text=True, timeout=10).stdout
         self.assertEqual(json.loads(output), [
-            native._KINFO_SIZE, native._STAT_OFFSET, native._PID_OFFSET, native._COMM_OFFSET, native._COMM_SIZE,
-            native._UID_OFFSET, native._CTL_KERN, native._KERN_PROC, native._KERN_PROC_ALL, native._KERN_PROC_PID,
-            native._KERN_PROCARGS2, native._SZOMB])
+            native._INFO_SIZE, native._STAT_OFFSET, native._PID_OFFSET, native._COMM_OFFSET, native._COMM_SIZE,
+            native._UID_OFFSET, native._PROC_PIDT_SHORTBSDINFO, native._CTL_KERN, native._KERN_PROCARGS2,
+            native._SZOMB])
 
 
 if __name__ == "__main__":
