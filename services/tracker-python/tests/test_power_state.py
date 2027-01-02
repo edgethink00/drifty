@@ -135,7 +135,7 @@ class PowerStateTests(unittest.TestCase):
         reader.io.IOObjectRelease.assert_called_once_with(11)
 
     def test_native_power_state_uses_same_darkwake_precedence_without_subprocess(self) -> None:
-        with patch("app.tracker.power_state.platform.system", return_value="Darwin"), patch(
+        with patch("app.tracker.power_state.sys.platform", "darwin"), patch(
             "app.tracker.power_state._read_native_power_state",
             return_value={"Wake Type": "DarkWake", "IOPMUserIsActive": "Yes"},
         ), patch("app.tracker.power_state.subprocess.run") as run:
@@ -145,7 +145,7 @@ class PowerStateTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_current_power_state_captures_on_non_darwin(self) -> None:
-        with patch("app.tracker.power_state.platform.system", return_value="Linux"):
+        with patch("app.tracker.power_state.sys.platform", "linux"):
             sample = current_power_state()
 
         self.assertTrue(sample.should_capture)
@@ -161,7 +161,7 @@ class PowerStateTests(unittest.TestCase):
                 '    | |   "AppleClamshellCausesSleep" = Yes\n'
             ),
         )
-        with patch("app.tracker.power_state._read_native_power_state", return_value=None), patch("app.tracker.power_state.platform.system", return_value="Darwin"), patch(
+        with patch("app.tracker.power_state._read_native_power_state", return_value=None), patch("app.tracker.power_state.sys.platform", "darwin"), patch(
             "app.tracker.power_state.subprocess.run", return_value=completed
         ) as run:
             sample = current_power_state()
@@ -180,7 +180,7 @@ class PowerStateTests(unittest.TestCase):
 
     def test_current_power_state_captures_when_probe_fails(self) -> None:
         completed = MagicMock(returncode=1, stdout="")
-        with patch("app.tracker.power_state._read_native_power_state", return_value=None), patch("app.tracker.power_state.platform.system", return_value="Darwin"), patch(
+        with patch("app.tracker.power_state._read_native_power_state", return_value=None), patch("app.tracker.power_state.sys.platform", "darwin"), patch(
             "app.tracker.power_state.subprocess.run", return_value=completed
         ):
             sample = current_power_state()

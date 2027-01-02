@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import ctypes
-import platform
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -121,7 +121,7 @@ def _read_native_power_state() -> dict[str, str] | None:
 
 def current_power_state() -> PowerStateSample:
     observed_at = datetime.now(timezone.utc)
-    if platform.system() != "Darwin":
+    if sys.platform != "darwin":
         return PowerStateSample(
             observed_at=observed_at,
             should_capture=True,
