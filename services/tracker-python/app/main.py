@@ -3237,7 +3237,7 @@ def _daemon_tick(
         return None
     if _failed_foreground_capture(snapshot):
         # A failed foreground read is a gap, not an app the user opened.
-        _capture_outcome(db, "gap", gap_cause(snapshot.frontmost_capture_error))
+        _capture_outcome(db, "gap", gap_cause(snapshot.frontmost_capture_error, snapshot.frontmost_fallback_error))
         return None
     decision = capture_decision(snapshot, load_capture_policy(db), datetime.now().astimezone())
     if decision == "skip":
