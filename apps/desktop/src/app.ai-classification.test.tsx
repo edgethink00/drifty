@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ActivitySegment, ClassificationMetrics, ClassificationQuery, CurrentActivitySnapshot } from "@drifty/domain";
-import { logicalDayIsoDateForDate, todayIsoDate } from "@drifty/domain";
+import { logicalDayIsoDateForDate, shiftIsoDate, todayIsoDate } from "@drifty/domain";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getUserOnboardingStorageKey } from "./features/onboarding/OnboardingModal";
@@ -32,6 +32,11 @@ const DRIFT_ALARM_POLL_INTERVAL_MS = 15_000;
 const AUTO_AI_CLASSIFICATION_INTERVAL_MS = 2 * 60 * 1000;
 const DASHBOARD_WEEK_PREFETCH_DELAY_MS = 600;
 const DEFAULT_START_OF_DAY_MINUTES = 4 * 60;
+
+/** With the default 04:00 start, a day's automatic classification reads on until the next 04:00. */
+function dayClassificationQuery(day: string, limit: number) {
+  return { start: `${day}T00:00:00`, end: `${shiftIsoDate(day, 1)}T03:59:59`, limit };
+}
 
 function timelineQueryIncludesDay(query: ClassificationQuery, day: string): boolean {
   if (query.day === day) return true;
@@ -206,7 +211,6 @@ vi.mock("./features/classification/aiClassificationService", async () => {
     AI_CLASSIFICATION_FOCUSED_IDLE_MS: 20 * 60 * 1000,
     diffAiClassificationUsageSummary,
     projectAiClassificationCost,
-    toClassificationQueryForDay: (day: string, limit?: number) => (limit ? { day, limit } : { day }),
     getAiClassificationUsageSummary: aiClassificationMocks.getAiClassificationUsageSummary,
     runAiClassification: aiClassificationMocks.runAiClassification,
     clearCloudAiRequestBackoff: vi.fn(),
@@ -892,7 +896,7 @@ describe("App AI classification controls", () => {
     render(<App />);
 
     await waitFor(() => expect(aiClassificationMocks.runAiClassificationForUnknownThreshold).toHaveBeenCalledWith(
-      { day: today, limit: AI_CLASSIFICATION_BACKGROUND_THRESHOLD },
+      dayClassificationQuery(today, AI_CLASSIFICATION_BACKGROUND_THRESHOLD),
       AI_CLASSIFICATION_BACKGROUND_THRESHOLD,
       expect.objectContaining({ allowProviderlessPersistence: true, persistenceAllowed: expect.any(Function) }),
     ));
@@ -919,7 +923,7 @@ describe("App AI classification controls", () => {
       await vi.advanceTimersByTimeAsync(AUTO_AI_CLASSIFICATION_INTERVAL_MS / 2);
     });
     await waitFor(() => expect(aiClassificationMocks.runAiClassificationForUnknownThreshold).toHaveBeenCalledWith(
-      { day: today, limit: AI_CLASSIFICATION_BACKGROUND_THRESHOLD },
+      dayClassificationQuery(today, AI_CLASSIFICATION_BACKGROUND_THRESHOLD),
       AI_CLASSIFICATION_BACKGROUND_THRESHOLD,
       expect.objectContaining({ allowProviderlessPersistence: true, persistenceAllowed: expect.any(Function) }),
     ));
@@ -1883,7 +1887,7 @@ describe("App AI classification controls", () => {
         limit: AI_CLASSIFICATION_BACKGROUND_THRESHOLD,
       }),
       AI_CLASSIFICATION_BACKGROUND_THRESHOLD,
-      expect.objectContaining({ allowProviderlessPersistence: true, persistenceAllowed: expect.any(Function), maxBatches: 1, priorityQuery: { day: today, limit: AI_CLASSIFICATION_BACKGROUND_THRESHOLD } }),
+      expect.objectContaining({ allowProviderlessPersistence: true, persistenceAllowed: expect.any(Function), maxBatches: 1, priorityQuery: dayClassificationQuery(today, AI_CLASSIFICATION_BACKGROUND_THRESHOLD) }),
     ));
     const recoveryQuery = aiClassificationMocks.runAiClassificationUntilEmpty.mock.calls[0]?.[0];
     expect(recoveryQuery).not.toHaveProperty("day");
@@ -2222,7 +2226,7 @@ describe("App AI classification controls", () => {
     render(<App />);
 
     await waitFor(() => expect(aiClassificationMocks.runAiClassificationForUnknownThreshold).toHaveBeenCalledWith(
-      { day: today, limit: AI_CLASSIFICATION_BACKGROUND_THRESHOLD },
+      dayClassificationQuery(today, AI_CLASSIFICATION_BACKGROUND_THRESHOLD),
       AI_CLASSIFICATION_BACKGROUND_THRESHOLD,
       expect.objectContaining({ localProvider: { provider: "self_hosted", baseUrl: "http://localhost:11434/v1", model: "llama3.1:8b" }, allowProviderlessPersistence: false, persistenceAllowed: expect.any(Function) }),
     ));
@@ -2249,7 +2253,7 @@ describe("App AI classification controls", () => {
     fireEvent.change(await screen.findByLabelText(/OpenRouter API key/i), { target: { value: "sk-or-v1-test" } });
 
     await waitFor(() => expect(aiClassificationMocks.runAiClassificationForUnknownThreshold).toHaveBeenCalledWith(
-      { day: today, limit: AI_CLASSIFICATION_BACKGROUND_THRESHOLD },
+      dayClassificationQuery(today, AI_CLASSIFICATION_BACKGROUND_THRESHOLD),
       AI_CLASSIFICATION_BACKGROUND_THRESHOLD,
       expect.objectContaining({
         allowProviderlessPersistence: false,
@@ -2282,7 +2286,7 @@ describe("App AI classification controls", () => {
       render(<App />);
 
       await waitFor(() => expect(aiClassificationMocks.runAiClassificationForUnknownThreshold).toHaveBeenCalledWith(
-        { day: today, limit: AI_CLASSIFICATION_FOCUSED_IDLE_THRESHOLD },
+        dayClassificationQuery(today, AI_CLASSIFICATION_FOCUSED_IDLE_THRESHOLD),
         AI_CLASSIFICATION_FOCUSED_IDLE_THRESHOLD,
         expect.objectContaining({ allowProviderlessPersistence: true, persistenceAllowed: expect.any(Function) }),
       ));

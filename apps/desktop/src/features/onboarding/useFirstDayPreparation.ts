@@ -57,8 +57,8 @@ const FIRST_DAY_PREPARATION_CLASSIFICATION_LEVEL: ClassificationLevel = "normal"
  * as it can and the intro reaches its story's classified minimum in fewer batches. Completion and
  * progress are still read for the whole day.
  */
-function firstDayClassificationQuery(day: string): UnclassifiedSegmentsQuery {
-  return { ...toClassificationQueryForDay(day), order: "longest_first" };
+function firstDayClassificationQuery(day: string, startOfDayMinutes: number): UnclassifiedSegmentsQuery {
+  return { ...toClassificationQueryForDay(day, startOfDayMinutes), order: "longest_first" };
 }
 // Just after the logical day rolls over (start-of-day, e.g. 4am) "today" is nearly
 // empty, so the gate completes the most recent logical day that actually has data.
@@ -205,7 +205,7 @@ export async function resolveFirstDayTarget(logicalToday: string, startOfDayMinu
   const candidates = [shiftIsoDate(logicalToday, -1), logicalToday, shiftIsoDate(logicalToday, -2)];
   const facts = await Promise.all(candidates.map(async (day) => {
     const [segmentCount, recordedSeconds] = await Promise.all([
-      trackerClient.getClassificationMetrics(toClassificationQueryForDay(day))
+      trackerClient.getClassificationMetrics(toClassificationQueryForDay(day, startOfDayMinutes))
         .then((metrics) => metrics.totalSegments)
         .catch(() => null),
       trackerClient.getTimeline({ day })
@@ -407,7 +407,7 @@ export function useFirstDayPreparation({
       const current = readFirstDayCloudBacklog(cloudBacklogOwnerId);
       if (!current || current.runId !== cloudBacklog.runId || current.importPending) return;
       try {
-        const remaining = await trackerClient.getUnclassifiedSegments({ ...toClassificationQueryForDay(day), limit: 1 });
+        const remaining = await trackerClient.getUnclassifiedSegments({ ...toClassificationQueryForDay(day, startOfDayMinutes), limit: 1 });
         if (remaining.length === 0 && clearFirstDayCloudBacklog(cloudBacklogOwnerId, cloudBacklog.runId)) {
           capturePostHogEvent("first_day_backlog", { source });
         }
@@ -597,7 +597,7 @@ export function useFirstDayPreparation({
     };
 
     const runClassificationForDay = (day: string, classifyOptions: LocalAiClassificationOptions | null) => {
-      const query = firstDayClassificationQuery(day);
+      const query = firstDayClassificationQuery(day, startOfDayMinutes);
       return classifyOptions
         ? runAiClassificationUntilEmpty(query, undefined, { ...classifyOptions, level: FIRST_DAY_PREPARATION_CLASSIFICATION_LEVEL })
         : runAiClassificationUntilEmpty(query, undefined, { level: FIRST_DAY_PREPARATION_CLASSIFICATION_LEVEL });
@@ -666,8 +666,8 @@ export function useFirstDayPreparation({
       day: string,
       classifyOptions: LocalAiClassificationOptions | null,
     ): Promise<boolean> => {
-      const dayQuery = toClassificationQueryForDay(day);
-      const batchQuery = firstDayClassificationQuery(day);
+      const dayQuery = toClassificationQueryForDay(day, startOfDayMinutes);
+      const batchQuery = firstDayClassificationQuery(day, startOfDayMinutes);
 
       const applyProgress = (metrics: Awaited<ReturnType<typeof trackerClient.getClassificationMetrics>>) => {
         if (initialSegmentCount === null) initialSegmentCount = metrics.totalSegments;
@@ -1083,7 +1083,7 @@ export function useFirstDayPreparation({
                   consecutiveBackgroundFailures = 0;
                   let remaining;
                   try {
-                    remaining = await trackerClient.getUnclassifiedSegments({ ...toClassificationQueryForDay(day), limit: 1 });
+                    remaining = await trackerClient.getUnclassifiedSegments({ ...toClassificationQueryForDay(day, startOfDayMinutes), limit: 1 });
                   } catch {
                     consecutiveBackgroundFailures += 1;
                     if (backgroundOptions && consecutiveBackgroundFailures >= FIRST_DAY_PREPARATION_TRANSIENT_FAILURE_LIMIT) break;
