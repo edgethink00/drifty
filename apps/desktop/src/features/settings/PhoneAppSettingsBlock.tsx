@@ -1,6 +1,6 @@
 import { useLocalization } from "../localization/LocalizationContext";
 import { ExternalLinkIcon } from "../../components/ExternalLinkIcon";
-import { currentTimeZone, isPhoneAppSettingsShown, openAndroidWaitlist } from "../sidebar/phoneAppCtaSlot";
+import { currentTimeZone, isPhoneAppSettingsShown, openAndroidBeta } from "../sidebar/phoneAppCtaSlot";
 /*
  * Encodes phoneAppStoreUrl("drifty_desktop_settings"). Regenerate with
  *   npx qrcode@1.5.4 -t svg -e M -q 2 -d "#111111" -l "#ffffff" -o iphone-app-store-qr-settings.svg "<url>"
@@ -20,7 +20,7 @@ type PhoneAppSettingsBlockProps = {
 /**
  * Settings > Sync > Phone: the lasting home of the iPhone app's QR code,
  * shown as one settings row with the minimum: name, price and the code, and
- * an Android row that points to the waitlist until that app exists. It
+ * an Android row that points to the beta page. It
  * appears on the release date (nothing about the pre-order) and, unlike the
  * sidebar card, has no close button and does not retire.
  */
@@ -56,7 +56,7 @@ export function PhoneAppSettingsBlock({ now = new Date(), timeZone = currentTime
           <button
             type="button"
             className="settings-btn phone-app-settings__android-action"
-            onClick={() => { void openAndroidWaitlist(effectiveLanguage, "settings").catch(() => undefined); }}
+            onClick={() => { void openAndroidBeta(effectiveLanguage, "settings").catch(() => undefined); }}
           >
             {t("settings.phoneApp.androidAction")}
             <ExternalLinkIcon className="phone-app-settings__external" />

@@ -12,7 +12,7 @@
   image-rendering: pixelated;
 }
 
-/* Android has no app yet: its row hands off to the drifty.so waitlist. */
+/* Android beta: its row hands off to the drifty.so page for joining it. */
 .phone-app-settings__android-action {
   display: inline-flex;
   align-items: center;
