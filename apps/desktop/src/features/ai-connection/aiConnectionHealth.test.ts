@@ -130,6 +130,14 @@ describe("localAiProviderLabel", () => {
       openRouterModel: "deepseek/deepseek-v4-flash",
     })).toBe("DeepSeek V4 Flash BYOK");
   });
+
+  it("still names a saved OpenRouter model that is no longer recommended", () => {
+    expect(localAiProviderLabel({
+      ...DEFAULT_LOCAL_AI_SETUP,
+      provider: "openrouter_byok",
+      openRouterModel: "z-ai/glm-4.7-flash",
+    })).toBe("GLM 4.7 Flash BYOK");
+  });
 });
 
 describe("nextLocalAiConnectionCheck", () => {

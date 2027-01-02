@@ -4,6 +4,8 @@ import {
   DEFAULT_LOCAL_AI_SETUP,
   LOCAL_AI_SETUP_STORAGE_KEY,
   OPENROUTER_RECOMMENDED_MODELS,
+  isRecommendedOpenRouterModel,
+  openRouterModelMetadata,
   normalizeOpenAiCompatibleBaseUrl,
   normalizeOpenRouterFallbackModels,
   normalizeOpenRouterPrimaryModel,
@@ -67,10 +69,8 @@ describe("OpenRouter setup normalization", () => {
   it("recommends exactly the strict-ZDR OpenRouter BYOK catalog", () => {
     expect(OPENROUTER_RECOMMENDED_MODELS.map((model) => model.id)).toEqual([
       "deepseek/deepseek-v4-flash",
-      "qwen/qwen3.6-35b-a3b",
-      "qwen/qwen3.6-27b",
-      "z-ai/glm-4.7-flash",
-      "mistralai/mistral-small-2603",
+      "qwen/qwen4-35b-a3b",
+      "mistralai/mistral-5-nano",
     ]);
 
     expect(OPENROUTER_RECOMMENDED_MODELS.map((model) => model.id)).not.toEqual(expect.arrayContaining([
@@ -80,6 +80,18 @@ describe("OpenRouter setup normalization", () => {
       "deepseek/deepseek-v4-flash:free",
       "openrouter/free",
     ]));
+  });
+
+  it("keeps the name and privacy badge of earlier recommendations a person may have saved", () => {
+    for (const [id, label] of [
+      ["qwen/qwen3.6-35b-a3b", "Qwen 3.6 35B A3B"],
+      ["qwen/qwen3.6-27b", "Qwen 3.6 27B"],
+      ["z-ai/glm-4.7-flash", "GLM 4.7 Flash"],
+      ["mistralai/mistral-small-2603", "Mistral Small 2603"],
+    ] as const) {
+      expect(isRecommendedOpenRouterModel(id)).toBe(false);
+      expect(openRouterModelMetadata(id)).toMatchObject({ label, supportsZdr: true, badges: ["ZDR"] });
+    }
   });
 
   it("marks only recommended metadata-supported models with ZDR badges", () => {

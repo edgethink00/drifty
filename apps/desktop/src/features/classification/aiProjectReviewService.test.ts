@@ -70,6 +70,17 @@ describe("parseProjectPassOutput", () => {
     expect(parseProjectPassOutput('{"assignments":[{"id":"w0","projectId":"p1","confidence":0.9}],"corrections":[]')).toEqual({ assignments: [row], corrections: [] });
   });
 
+  it("reads a correction that leaves out the half it keeps, and still rejects a wrong one", () => {
+    const answer = (correction: string) => `{"assignments":[{"id":"w0","projectId":"p1","confidence":0.9}],"corrections":[${correction}]}`;
+    expect(parseProjectPassOutput(answer('{"id":"w0","productivity":"focus","confidence":0.85}'))?.corrections)
+      .toEqual([{ id: "w0", category: null, productivity: "focus", confidence: 0.85 }]);
+    expect(parseProjectPassOutput(answer('{"id":"w0","category":"learning","confidence":0.85}'))?.corrections)
+      .toEqual([{ id: "w0", category: "learning", productivity: null, confidence: 0.85 }]);
+    expect(parseProjectPassOutput(answer('{"id":"w0","category":3,"productivity":"focus","confidence":0.85}'))).toBeNull();
+    expect(parseProjectPassOutput(answer('{"id":"w0","productivity":"focus"}'))).toBeNull();
+    expect(parseProjectPassOutput(answer('"w0"'))).toBeNull();
+  });
+
   it("rejects an unfinished response even when an inner assignment is complete", () => {
     expect(parseProjectPassOutput('{"assignments":[{"id":"w0","projectId":"p1","confidence":0.9},')).toBeNull();
     expect(parseProjectPassOutput('{"assignments":[{"id":"w0","projectId":"p1","confidence":0.9}]}')).toBeNull();
