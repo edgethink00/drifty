@@ -36,7 +36,23 @@ def health_path(database: Path) -> Path:
     return database.parent / ".state" / "tracker.capture-health.json"
 
 
-def gap_cause(capture_error: str | None) -> str:
+def _mac_read_problem(error: str) -> str:
+    """Sort one failed Mac read into a fixed word. The text itself goes no further."""
+    if "could not start" in error:
+        return "no_process"
+    if "timed out" in error:
+        return "timed_out"
+    if "(-1743)" in error:
+        return "not_permitted"
+    if error in ("System Events returned no frontmost app name.", "lsappinfo front returned NULL."):
+        return "no_app"
+    return "failed"
+
+
+def gap_cause(capture_error: str | None, fallback_error: str | None = None) -> str:
+    """One fixed code. Only a Mac has a second read, so its code names how both failed."""
+    if isinstance(capture_error, str) and isinstance(fallback_error, str):
+        return f"mac_{_mac_read_problem(capture_error)}_then_{_mac_read_problem(fallback_error)}"
     return GAP_CAUSES.get(capture_error, "other") if isinstance(capture_error, str) else "other"
 
 

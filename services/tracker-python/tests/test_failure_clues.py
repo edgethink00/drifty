@@ -139,6 +139,29 @@ class CaptureClueTests(unittest.TestCase):
         self.health.publish()
         self.assertIsNone(self.receipt()["gapCause"])
 
+    def test_mac_gap_codes_name_how_both_reads_failed_without_their_text(self):
+        from app.tracker import macos_workspace as mac
+        denied = "73:130: execution error: Not authorized to send Apple events to Jane's Editor. (-1743)"
+        busy = BlockingIOError(35, "private")
+        late = subprocess.TimeoutExpired("private", 3)
+        answers = {
+            "mac_no_process_then_no_process": busy,
+            "mac_timed_out_then_timed_out": late,
+            "mac_not_permitted_then_failed": [subprocess.CompletedProcess([], 1, "", denied),
+                                              subprocess.CompletedProcess([], 1, "", "Jane's Editor")],
+            "mac_not_permitted_then_no_app": [subprocess.CompletedProcess([], 1, "", denied),
+                                              subprocess.CompletedProcess([], 0, "[ NULL ]", "")],
+            "mac_no_app_then_timed_out": [subprocess.CompletedProcess([], 0, "", ""), late],
+        }
+        for code, effect in answers.items():
+            with self.subTest(code=code), patch.object(mac, "read_frontmost_application", return_value=None), \
+                    patch.object(mac, "read_native_frontmost", return_value=None, create=True), \
+                    patch.object(mac.subprocess, "run", side_effect=effect):
+                snapshot = mac.current_snapshot(include_system_transient=False)
+            self.assertEqual(capture_health.gap_cause(
+                snapshot.frontmost_capture_error, snapshot.frontmost_fallback_error), code)
+            self.assertRegex(code, r"\A[a-z_]{1,40}\Z")
+
     def test_every_windows_gap_message_has_its_own_code(self):
         source = (Path(main.__file__).parent / "tracker" / "windows_workspace.py").read_text(encoding="utf-8")
         for text in capture_health.GAP_CAUSES:
