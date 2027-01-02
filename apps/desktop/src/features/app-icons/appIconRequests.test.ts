@@ -1,6 +1,6 @@
 import type { ActivitySegment, AppIconMap, AppIdentity } from "@drifty/domain";
 import { describe, expect, it } from "vitest";
-import { collectMissingAppIconRequests, mergeAppIconResults } from "./appIconRequests";
+import { collectMissingAppIconRequests, createIconMap, mergeAppIconResults } from "./appIconRequests";
 
 function segment(input: { readonly appName: string; readonly bundleId?: string | null }): ActivitySegment {
   return {
@@ -60,5 +60,21 @@ describe("appIconRequests", () => {
       "com.example.unknown": null,
       Unknown: null,
     });
+  });
+
+  it.each(["constructor", "toString", "__proto__"])("keeps an app named %s without an icon as a resolved miss", (appName) => {
+    const empty: AppIconMap = createIconMap();
+    expect(empty[appName]).toBeUndefined();
+    expect(collectMissingAppIconRequests([segment({ appName })], empty)).toEqual([{ appName, bundleId: null }]);
+
+    const merged = mergeAppIconResults(empty, [{ appName, bundleId: null }], {});
+    expect(merged[appName]).toBeNull();
+    expect(collectMissingAppIconRequests([segment({ appName })], merged)).toEqual([]);
+  });
+
+  it("does not resolve a built-in name that was never requested", () => {
+    const merged = mergeAppIconResults({}, [{ appName: "Code", bundleId: null }], { Code: "data:image/png;base64,code" });
+    expect(merged.Code).toBe("data:image/png;base64,code");
+    expect(merged.constructor).toBeUndefined();
   });
 });

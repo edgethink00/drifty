@@ -1,3 +1,4 @@
+import { createIconMap } from "../app-icons/appIconRequests";
 import type { EndOfDayReviewEvent, EndOfDayReviewPendingAssessment } from "./endOfDayReviewModel";
 import { aggregateDeviceElapsedTime, clipDeviceElapsedTimeSegment, isHistoricalImportSegment, isExcludedSegment, isFailedForegroundCaptureSegment, logicalDayEndExclusiveMs, logicalDayStartMs } from "@drifty/domain";
 import type { ActivityCategory, ActivitySegment, AppIconMap, AppIdentity, ProductivityLabel } from "@drifty/domain";
@@ -69,11 +70,12 @@ export function collectMissingEndOfDayReviewIconRequests(event: EndOfDayReviewEv
 }
 
 export function mergeResolvedAppIcons(currentIcons: AppIconMap, identities: AppIdentity[], resolvedIcons: AppIconMap): AppIconMap {
-  const nextIcons = { ...currentIcons };
+  const nextIcons = createIconMap(currentIcons);
+  const resolved = createIconMap(resolvedIcons);
 
   for (const identity of identities) {
     const identityKey = identity.bundleId || identity.appName;
-    const iconSrc = resolvedIcons[identityKey] ?? resolvedIcons[identity.appName] ?? null;
+    const iconSrc = resolved[identityKey] ?? resolved[identity.appName] ?? null;
     if (!iconSrc) continue;
 
     nextIcons[identityKey] = iconSrc;
