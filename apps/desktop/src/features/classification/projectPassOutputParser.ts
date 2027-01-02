@@ -62,10 +62,12 @@ function parseProjectPassCandidate(candidate: string): ProjectPassOutput | null 
 
 function normalizeProjectPassOutput(value: unknown): ProjectPassOutput | null {
   if (!isRecord(value) || !Array.isArray(value.assignments) || !Array.isArray(value.corrections)) return null;
-  if (!value.assignments.every(isProjectPassAssignment) || !value.corrections.every(isProjectPassCorrection)) return null;
+  // Models often leave out the half of a correction they keep instead of sending null.
+  const corrections: unknown[] = value.corrections.map((item: unknown) => (isRecord(item) ? { category: null, productivity: null, ...item } : item));
+  if (!value.assignments.every(isProjectPassAssignment) || !corrections.every(isProjectPassCorrection)) return null;
   return {
     assignments: value.assignments,
-    corrections: value.corrections,
+    corrections,
   };
 }
 

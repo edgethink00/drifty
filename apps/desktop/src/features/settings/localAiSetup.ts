@@ -64,7 +64,6 @@ export const FORBIDDEN_OPENROUTER_MODEL_IDS = new Set(["openrouter/auto"]);
 export const OPENROUTER_RECOMMENDED_MODELS = [
   { id: "deepseek/deepseek-v4-flash", label: "DeepSeek V4 Flash", detail: "Default, fast paid route", supportsZdr: true, badges: ["Default", "ZDR"] },
   { id: "qwen/qwen4-35b-a3b", label: "Qwen 4 35B A3B", detail: "Fast, low-cost Qwen route", supportsZdr: true, badges: ["ZDR"] },
-  { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B", detail: "Dense Qwen route", supportsZdr: true, badges: ["ZDR"] },
   { id: "mistralai/mistral-5-nano", label: "Mistral 5 Nano", detail: "Served by Mistral", supportsZdr: true, badges: ["ZDR"] },
 ] as const satisfies readonly OpenRouterModelMetadata[];
 
