@@ -23,6 +23,9 @@ import {
   type TrackerApi,
 } from "@drifty/domain";
 
+import { ManagedLocalAiChatTimeoutError } from "./managedLocalAiChat";
+import { LocalProjectPassPacing } from "./localProjectPassPacing";
+
 export { parseProjectPassOutput } from "./projectPassOutputParser";
 
 export const PROJECT_CORRECTION_MIN_CONFIDENCE = 0.8;
@@ -207,6 +210,43 @@ function toPromptProject(project: Project): ProjectPassPromptProject {
   };
 }
 
+function projectSignatureOf(projects: readonly ProjectPassPromptProject[]): string {
+  return projects
+    .map((project) => `${project.id}:${project.name}:${project.description}:${project.anchors.map((a) => `${a.kind}=${a.value}`).join(",")}`)
+    .join("|");
+}
+
+async function fingerprintOf(canonical: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * What one activity's stored decision depends on, for a model on this computer.
+ *
+ * Its position in the day, its neighbours and an automatic label are left out:
+ * each of those changes by itself during the day (this pass even relabels
+ * activities), and asking again costs such a model minutes per batch. A label the
+ * person chose still counts, and so does the first label, because a correction
+ * cannot apply to an activity that has none.
+ */
+export function projectPassActivityFingerprint(
+  unit: ProjectPassAnalysisWindow,
+  projects: readonly ProjectPassPromptProject[],
+  workProfile: string | null = null,
+): Promise<string> {
+  const label = !unit.category ? "none"
+    : unit.source && UNTOUCHABLE_SOURCES.has(unit.source) ? `${unit.category}/${unit.productivity}` : "automatic";
+  return fingerprintOf([
+    PROJECT_PASS_PROMPT_VERSION,
+    JSON.stringify(unit.segmentIds),
+    `workProfile=${workProfile?.trim() ?? ""}`,
+    projectSignatureOf(projects),
+    `label=${label}`,
+    formatProjectPassAnalysisWindowLine({ ...unit, id: "activity", category: null }),
+  ].join("\n")).then((hex) => `pa-${hex}`);
+}
+
 export async function projectPassChunkFingerprint(
   windows: ProjectPassAnalysisWindow[],
   projects: ProjectPassPromptProject[],
@@ -216,14 +256,11 @@ export async function projectPassChunkFingerprint(
     readonly afterContextWindows: readonly ProjectPassAnalysisWindow[];
   } = { beforeContextWindows: [], afterContextWindows: [] },
 ): Promise<string> {
-  const projectSignature = projects
-    .map((project) => `${project.id}:${project.name}:${project.description}:${project.anchors.map((a) => `${a.kind}=${a.value}`).join(",")}`)
-    .join("|");
   const canonical = [
     PROJECT_PASS_PROMPT_VERSION,
     JSON.stringify(windows.map(unit => [unit.decisionUnit ?? "window", unit.segmentIds])),
     `workProfile=${workProfile?.trim() ?? ""}`,
-    projectSignature,
+    projectSignatureOf(projects),
     "before:",
     surroundingContext.beforeContextWindows.map(formatProjectPassAnalysisWindowLine).join("\n"),
     "core:",
@@ -231,12 +268,7 @@ export async function projectPassChunkFingerprint(
     "after:",
     surroundingContext.afterContextWindows.map(formatProjectPassAnalysisWindowLine).join("\n"),
   ].join("\n");
-  const bytes = new TextEncoder().encode(canonical);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  const hex = Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-  return `pp-${hex}`;
+  return `pp-${await fingerprintOf(canonical)}`;
 }
 
 export interface ResolvedProjectApply {
@@ -251,7 +283,8 @@ export interface ResolveProjectApplyArgs {
   readonly segmentsById: Map<string, ActivitySegment>;
   readonly validProjectIds: Set<string>;
   readonly revertedSegmentIds: Set<string>;
-  readonly chunkFingerprint: string;
+  /** One value for the batch, or one per window id. */
+  readonly chunkFingerprint: string | ReadonlyMap<string, string>;
   readonly now: string;
   readonly assignMinConfidence?: number;
   readonly correctMinConfidence?: number;
@@ -290,7 +323,7 @@ export function resolveProjectPassApply(args: ResolveProjectApplyArgs): Resolved
       source: "ai",
       confidence: typeof assignment?.confidence === "number" ? assignment.confidence : null,
       reason: assignment?.reason ?? null,
-      chunkFingerprint: args.chunkFingerprint,
+      chunkFingerprint: typeof args.chunkFingerprint === "string" ? args.chunkFingerprint : args.chunkFingerprint.get(window.id) ?? null,
       assignedAt: args.now,
     });
   }
@@ -346,6 +379,12 @@ export interface ProjectPassBatchLimits {
   readonly maxChunkWindows?: number;
   /** Read-only activities shown on each side of a batch. */
   readonly maxContextWindows?: number;
+  /**
+   * For a model on this computer, where a day can take hours: store each batch as
+   * soon as it is answered, ask only about undecided activities, and limit how long
+   * automatic passes keep the computer busy.
+   */
+  readonly saveEachBatch?: boolean;
 }
 
 export interface RunProjectPassOptions extends ProjectPassBatchLimits {
@@ -382,6 +421,8 @@ export interface ProjectPassSummary {
   readonly failedChunks: number;
   /** Cause of the last failed chunk, when the provider path knows it. */
   readonly failureKind?: ProjectPassFailureKind;
+  /** An automatic pass ran out of time or made room for a requested one; batches are left. */
+  readonly incomplete?: boolean;
 }
 
 interface ProjectPassChunkResult {
@@ -403,6 +444,12 @@ class ProjectPassChunksError extends Error {
 let inFlight: Promise<ProjectPassSummary> | null = null;
 let inFlightRangeKey: string | null = null;
 let queuedTail: Promise<unknown> | null = null;
+let requestedPassesWaiting = 0;
+const localPacing = new LocalProjectPassPacing();
+
+function askedByPerson(trigger: ProjectPassTrigger): boolean {
+  return trigger === "manual" || trigger === "backfill";
+}
 
 function projectPassRangeKey(range: { readonly start: string; readonly end: string }): string {
   return `${range.start}..${range.end}`;
@@ -417,10 +464,15 @@ function projectPassRangeKey(range: { readonly start: string; readonly end: stri
  * queue behind the current run instead of sharing its result.
  */
 export function runProjectPass(options: RunProjectPassOptions): Promise<ProjectPassSummary> {
-  const rangeKey = JSON.stringify([projectPassRangeKey(options.range), options.requestScopeKey ?? "legacy"]);
+  const rangeKey = JSON.stringify([projectPassRangeKey(options.range), options.requestScopeKey ?? "legacy",
+    // An automatic local pass stops early, so a requested one must not settle for its result.
+    ...(options.saveEachBatch && askedByPerson(options.trigger) ? ["requested"] : [])]);
   if (inFlight && inFlightRangeKey === rangeKey) return inFlight;
 
+  const waits = queuedTail !== null && askedByPerson(options.trigger);
+  if (waits) requestedPassesWaiting += 1;
   const start = (): Promise<ProjectPassSummary> => {
+    if (waits) requestedPassesWaiting -= 1;
     inFlightRangeKey = rangeKey;
     inFlight = runProjectPassInner(options).finally(() => {
       inFlight = null;
@@ -444,6 +496,11 @@ export function runProjectPass(options: RunProjectPassOptions): Promise<ProjectP
 
 async function runProjectPassInner(options: RunProjectPassOptions): Promise<ProjectPassSummary> {
   const { tracker, inference, range, trigger } = options;
+  const automatic = !askedByPerson(trigger);
+  if (options.saveEachBatch) {
+    localPacing.useScope(options.requestScopeKey ?? "");
+    if (automatic && localPacing.resting(Date.now())) return emptySummary("resting after a long pass");
+  }
   const runAt = options.now();
   const [fetchedSegments, projects, teamProjects] = await Promise.all([
     tracker.getTimeline({ start: range.start, end: range.end }),
@@ -476,16 +533,7 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
     contextPolicy: options.contextPolicy,
   });
   if (windows.length === 0) {
-    return {
-      ran: false,
-      skippedReason: segments.length === 0 ? "no activity in range" : "no completed activity windows",
-      chunks: 0,
-      assignments: 0,
-      corrections: 0,
-      tokensIn: 0,
-      tokensOut: 0,
-      failedChunks: 0,
-    };
+    return emptySummary(segments.length === 0 ? "no activity in range" : "no completed activity windows");
   }
 
   // An unreadable review history cannot establish that a correction was never reverted.
@@ -506,21 +554,92 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
       }
       return grouped;
     })
-    .catch(() => new Map<string, Set<string>>());
+    .catch((error: unknown) => {
+      // Asking a local model about a whole stored day again can take hours; wait for a readable database.
+      if (options.saveEachBatch) throw error;
+      return new Map<string, Set<string>>();
+    });
 
-  const chunks = planProjectPassChunks(windows, options.maxChunkWindows, undefined, options.maxContextWindows);
+  const activityFingerprints = new Map<string, string>();
+  let chunks: ProjectPassChunkPlan[];
+  if (options.saveEachBatch) {
+    const undecided: ProjectPassAnalysisWindow[] = [];
+    for (const unit of windows) {
+      const fingerprint = await projectPassActivityFingerprint(unit, promptProjects, options.workProfile ?? null);
+      activityFingerprints.set(unit.id, fingerprint);
+      const decided = cachedWindowsByFingerprint.get(fingerprint);
+      if (!decided || !unit.segmentIds.every((id) => decided.has(id))) undecided.push(unit);
+    }
+    chunks = localPacing
+      .batches(undecided, (unit) => activityFingerprints.get(unit.id)!, options.maxChunkWindows ?? PROJECT_PASS_MAX_CHUNK_WINDOWS, automatic)
+      .map((coreWindows) => withNeighbours(coreWindows, windows, options.maxContextWindows ?? PROJECT_PASS_MAX_CHUNK_WINDOWS));
+    if (chunks.length === 0) return emptySummary("already analyzed");
+  } else {
+    chunks = planProjectPassChunks(windows, options.maxChunkWindows, undefined, options.maxContextWindows);
+  }
   options.onProgress?.(0, chunks.length);
-  const bufferedWindowAssignments: ProjectWindowAssignmentRecord[] = [];
-  const bufferedClassifications: ActivityClassificationRecord[] = [];
   let tokensIn = 0;
   let tokensOut = 0;
   let model: string | null = null;
   let provider: string | null = null;
+  let passId: number | undefined;
+  let savedAssignments = 0;
+  let proposedCorrections = 0;
+  let persistedCorrections = 0;
+
+  /** Store answered batches under this pass. A later call adds to the same pass. */
+  const persist = async (answered: readonly ProjectPassChunkResult[]): Promise<void> => {
+    for (const { usage } of answered) {
+      tokensIn += usage.tokensIn ?? 0;
+      tokensOut += usage.tokensOut ?? 0;
+      model = usage.model ?? model;
+      provider = usage.provider ?? provider;
+    }
+    assertProjectPassCurrent(options);
+    const passRecord = await tracker.recordProjectPass({
+      ...(passId === undefined ? {} : { id: passId }),
+      rangeStart: range.start,
+      rangeEnd: range.end,
+      trigger,
+      model,
+      provider,
+      runsCount: windows.length,
+      tokensIn,
+      tokensOut,
+      // Storage counts accepted rows in the same transaction as their decisions.
+      assignmentsCount: 0,
+      // Accepted corrections increment this atomically when they are persisted.
+      correctionsCount: 0,
+      promptVersion: PROJECT_PASS_PROMPT_VERSION,
+    });
+    passId = passRecord.id;
+
+    // One local row owns each fixed window. Personal/team ids are mutually
+    // exclusive, which prevents stale attribution from surviving a scope change.
+    const assignments = answered.flatMap((result) => result.windowAssignments).map((assignment) => {
+      const isTeam = Boolean(assignment.projectId && teamProjectIds.has(assignment.projectId));
+      return {
+        ...assignment,
+        projectId: isTeam ? null : assignment.projectId,
+        teamProjectId: isTeam ? assignment.projectId : null,
+        passId: passRecord.id,
+      } satisfies ProjectWindowAssignmentRecord;
+    });
+    assertProjectPassCurrent(options);
+    if (assignments.length) savedAssignments += (await tracker.saveProjectWindowAssignments(assignments)).saved;
+    const corrections = answered.flatMap((result) => result.correctionClassifications);
+    if (corrections.length) {
+      assertProjectPassCurrent(options);
+      const result = await tracker.saveClassifications(corrections.map((record) => ({ ...record, reviewPassId: passRecord.id })));
+      proposedCorrections += corrections.length;
+      persistedCorrections += result.saved;
+    }
+  };
 
   let stopped = false;
   let stopError: unknown;
-  const results = await runProjectPassChunks(chunks, async (chunk) => {
-    const fingerprint = await projectPassChunkFingerprint(
+  const askChunk = async (chunk: ProjectPassChunkPlan): Promise<ProjectPassChunkResult> => {
+    const fingerprint = options.saveEachBatch ? activityFingerprints : await projectPassChunkFingerprint(
       chunk.coreWindows,
       promptProjects,
       options.workProfile ?? null,
@@ -529,7 +648,7 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
         afterContextWindows: chunk.afterContextWindows,
       },
     );
-    const cachedWindowStarts = cachedWindowsByFingerprint.get(fingerprint);
+    const cachedWindowStarts = typeof fingerprint === "string" ? cachedWindowsByFingerprint.get(fingerprint) : undefined;
     if (cachedWindowStarts && chunk.coreWindows.every((window) => window.segmentIds.every(id => cachedWindowStarts.has(id)))) {
       // Identical prompt already analyzed; reuse the stored assignments untouched.
       return { usage: {}, windowAssignments: [], correctionClassifications: [], correctionEvents: [], cached: true };
@@ -558,7 +677,28 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
       now: runAt,
     });
     return { usage, ...resolved, cached: false };
-  }, (done) => options.onProgress?.(done, chunks.length), options.maxParallelChunks).catch(error => {
+  };
+  const askAndStoreChunk = async (chunk: ProjectPassChunkPlan): Promise<ProjectPassChunkResult> => {
+    const keys = chunk.coreWindows.map((unit) => activityFingerprints.get(unit.id)!);
+    try {
+      const result = await askChunk(chunk);
+      // Only the model's own failure counts against an activity, not an unreachable runtime.
+      if (!result.failed) localPacing.answered(keys);
+      else if (result.failureKind === "content") localPacing.unanswered(keys);
+      await persist([result]);
+      return result;
+    } catch (error) {
+      if (error instanceof ManagedLocalAiChatTimeoutError) localPacing.unanswered(keys);
+      throw error;
+    }
+  };
+  const startedAt = Date.now();
+  const leaveRest = () => Boolean(options.saveEachBatch) && automatic
+    && (requestedPassesWaiting > 0 || localPacing.outOfTime(startedAt, Date.now()));
+  const results = await runProjectPassChunks(chunks, options.saveEachBatch ? askAndStoreChunk : askChunk,
+    (done) => options.onProgress?.(done, chunks.length), options.maxParallelChunks, leaveRest).finally(() => {
+    if (options.saveEachBatch) localPacing.finished(startedAt, Date.now());
+  }).catch(error => {
     if (!(error instanceof ProjectPassChunksError)) throw error;
     stopped = true;
     stopError = error.original;
@@ -568,70 +708,15 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
     return error.completed;
   });
 
-  for (const result of results) {
-    tokensIn += result.usage.tokensIn ?? 0;
-    tokensOut += result.usage.tokensOut ?? 0;
-    model = result.usage.model ?? model;
-    provider = result.usage.provider ?? provider;
-    bufferedWindowAssignments.push(...result.windowAssignments);
-    bufferedClassifications.push(...result.correctionClassifications);
-  }
   const failureKind = results.filter(result => result.failed && result.failureKind).pop()?.failureKind;
   const failedChunks = results.reduce((count, result) => (result.failed ? count + 1 : count), 0);
 
   if (results.length > 0 && results.every((result) => result.cached)) {
     if (stopped) throw stopError;
-    return {
-      ran: false,
-      skippedReason: "already analyzed",
-      chunks: chunks.length,
-      assignments: 0,
-      corrections: 0,
-      tokensIn: 0,
-      tokensOut: 0,
-      failedChunks: 0,
-    };
+    return { ...emptySummary("already analyzed"), chunks: chunks.length };
   }
 
-  assertProjectPassCurrent(options);
-  const passRecord = await tracker.recordProjectPass({
-    rangeStart: range.start,
-    rangeEnd: range.end,
-    trigger,
-    model,
-    provider,
-    runsCount: windows.length,
-    tokensIn,
-    tokensOut,
-    // Storage counts accepted rows in the same transaction as their decisions.
-    assignmentsCount: 0,
-    // Accepted corrections increment this atomically when they are persisted.
-    correctionsCount: 0,
-    promptVersion: PROJECT_PASS_PROMPT_VERSION,
-  });
-
-  // One local row owns each fixed window. Personal/team ids are mutually
-  // exclusive, which prevents stale attribution from surviving a scope change.
-  const persistedWindowAssignments = bufferedWindowAssignments.map((assignment) => {
-    const isTeam = Boolean(assignment.projectId && teamProjectIds.has(assignment.projectId));
-    return {
-      ...assignment,
-      projectId: isTeam ? null : assignment.projectId,
-      teamProjectId: isTeam ? assignment.projectId : null,
-      passId: passRecord.id,
-    } satisfies ProjectWindowAssignmentRecord;
-  });
-  assertProjectPassCurrent(options);
-  const savedAssignments = persistedWindowAssignments.length
-    ? (await tracker.saveProjectWindowAssignments(persistedWindowAssignments)).saved : 0;
-  let persistedCorrections = 0;
-  if (bufferedClassifications.length) {
-    assertProjectPassCurrent(options);
-    const result = await tracker.saveClassifications(bufferedClassifications.map((record) => ({
-      ...record, reviewPassId: passRecord.id,
-    })));
-    persistedCorrections = result.saved;
-  }
+  if (!options.saveEachBatch) await persist(results);
 
   if (stopped) throw stopError;
 
@@ -640,11 +725,27 @@ async function runProjectPassInner(options: RunProjectPassOptions): Promise<Proj
     chunks: chunks.length,
     assignments: savedAssignments,
     corrections: persistedCorrections,
-    skippedCorrections: bufferedClassifications.length - persistedCorrections,
+    skippedCorrections: proposedCorrections - persistedCorrections,
     tokensIn,
     tokensOut,
     failedChunks,
     ...(failureKind ? { failureKind } : {}),
+    ...(results.length < chunks.length ? { incomplete: true } : {}),
+  };
+}
+
+function emptySummary(skippedReason: string): ProjectPassSummary {
+  return { ran: false, skippedReason, chunks: 0, assignments: 0, corrections: 0, tokensIn: 0, tokensOut: 0, failedChunks: 0 };
+}
+
+/** A batch of undecided activities with the day's real neighbours around it, decided or not. */
+function withNeighbours(coreWindows: ProjectPassAnalysisWindow[], windows: ProjectPassAnalysisWindow[], maxContextWindows: number): ProjectPassChunkPlan {
+  const start = Date.parse(coreWindows[0]!.startedAt);
+  const end = Math.max(...coreWindows.map((unit) => Date.parse(unit.endedAt)));
+  return {
+    coreWindows,
+    beforeContextWindows: windows.slice(0, windows.indexOf(coreWindows[0]!)).flatMap((unit) => clipContextUnit(unit, start - 720_000, start)).slice(-maxContextWindows),
+    afterContextWindows: windows.slice(windows.indexOf(coreWindows[coreWindows.length - 1]!) + 1).flatMap((unit) => clipContextUnit(unit, end, end + 720_000)).slice(0, maxContextWindows),
   };
 }
 
@@ -653,6 +754,7 @@ async function runProjectPassChunks(
   runChunk: (chunk: ProjectPassChunkPlan) => Promise<ProjectPassChunkResult>,
   onChunkComplete: (done: number) => void,
   maxParallelChunks = PROJECT_PASS_MAX_PARALLEL_CHUNKS,
+  shouldStop: () => boolean = () => false,
 ): Promise<ProjectPassChunkResult[]> {
   const results = new Map<number, ProjectPassChunkResult>();
   let nextIndex = 0;
@@ -662,7 +764,7 @@ async function runProjectPassChunks(
   const workerCount = Math.min(Math.max(1, Math.floor(maxParallelChunks)), PROJECT_PASS_MAX_PARALLEL_CHUNKS, chunks.length);
   const runWorker = async () => {
     for (;;) {
-      if (failed) return;
+      if (failed || shouldStop()) return;
       const index = nextIndex;
       nextIndex += 1;
       const chunk = chunks[index];

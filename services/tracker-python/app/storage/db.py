@@ -5481,6 +5481,23 @@ class TrackerDatabase:
         timestamp = datetime.now(timezone.utc).isoformat()
         ran_at = pass_input.get("ranAt") or pass_input.get("ran_at") or timestamp
         with self.connect() as conn:
+            existing_id = pass_input.get("id")
+            if isinstance(existing_id, int):
+                # A pass that stores batch by batch reports its running totals. Its
+                # assignment and correction counts belong to the writers of those rows.
+                conn.execute(
+                    "UPDATE project_pass_runs SET model = ?, provider = ?, tokens_in = ?, tokens_out = ? WHERE id = ?",
+                    (
+                        pass_input.get("model"),
+                        pass_input.get("provider"),
+                        pass_input.get("tokensIn"),
+                        pass_input.get("tokensOut"),
+                        existing_id,
+                    ),
+                )
+                row = conn.execute("SELECT ran_at FROM project_pass_runs WHERE id = ?", (existing_id,)).fetchone()
+                if row is not None:
+                    return {"id": existing_id, "ranAt": row["ran_at"]}
             cursor = conn.execute(
                 """
                 INSERT INTO project_pass_runs (
