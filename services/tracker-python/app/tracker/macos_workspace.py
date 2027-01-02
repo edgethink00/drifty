@@ -46,6 +46,7 @@ from app.tracker.macos_frontmost import (
     frontmost_via_lsappinfo,
     frontmost_via_system_events,
 )
+from app.tracker.macos_native_frontmost import read_native_frontmost
 from app.tracker.macos_capture import (
     CAPTURE_TIMEOUT_SECONDS, IDENTITY_TIMEOUT_SECONDS, WINDOW_IDENTITY_TIMEOUT_SECONDS,
     CommandScope, FrontmostApplication, context_worker, read_frontmost_application, read_chrome_front_window,
@@ -163,7 +164,13 @@ def _frontmost_via_fallback_capture() -> tuple[str | None, str | None, str | Non
     try:
         app_name, bundle_id, frontmost_fallback_error, pid = _frontmost_via_lsappinfo()
     except RuntimeError as fallback_error:
-        return None, None, None, _error_text(fallback_error), None
+        # Every read so far needed a new process. macOS refuses those at the
+        # user's process limit, so ask the same service from this process.
+        native = read_native_frontmost()
+        if native is None:
+            return None, None, None, _error_text(fallback_error), None
+        app_name, bundle_id, pid = native
+        return app_name, bundle_id, None, _error_text(fallback_error), pid
     window_title = read_front_window_title() if app_name else None
     return app_name, bundle_id, window_title, frontmost_fallback_error, pid
 
