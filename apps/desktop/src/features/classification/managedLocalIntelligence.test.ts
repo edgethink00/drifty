@@ -83,6 +83,28 @@ describe("Local Intelligence delivery", () => {
     expect(invokeChat).toHaveBeenCalledTimes(3);
   });
 
+  it("splits the input when the desktop shell reports that the local model ran out of time", async () => {
+    vi.useFakeTimers();
+    try {
+      const segments = Array.from({ length: 2 }, (_, i) => ({ id: `s${i}`, startedAt: new Date(Date.UTC(2026, 9, 20, 9, i * 3)).toISOString(), endedAt: new Date(Date.UTC(2026, 9, 20, 9, (i + 1) * 3)).toISOString(), durationSeconds: 180, appName: "Code", windowTitle: "Project work" } as ActivitySegment));
+      const input: ProjectPassPromptInput = { coreWindows: buildProjectPassAnalysisWindows(segments), beforeContextWindows: [], afterContextWindows: [], projects: [], workProfile: null };
+      const invokeChat = vi.fn()
+        .mockImplementationOnce(async (request: Record<string, unknown>) => {
+          const timeoutMs = Number(request.timeoutMs);
+          await new Promise(resolve => setTimeout(resolve, timeoutMs));
+          // The exact text chat_transport_error returns in src-tauri/src/commands/ai.rs.
+          throw `AI provider did not respond within ${timeoutMs / 1000} seconds.`;
+        })
+        .mockResolvedValueOnce(answer({ assignments: [{ id: input.coreWindows[0]!.id, projectId: null, confidence: 0.9 }], corrections: [] }))
+        .mockResolvedValueOnce(answer({ assignments: [{ id: input.coreWindows[1]!.id, projectId: null, confidence: 0.9 }], corrections: [] }));
+      const pending = createProjectPassInference(setup, { invokeChat })(buildProjectPassPrompt(input), input);
+      const settled = expect(pending).resolves.toMatchObject({ output: { assignments: input.coreWindows.map(w => ({ id: w.id })) } });
+      await vi.advanceTimersByTimeAsync(300_000);
+      await settled;
+      expect(invokeChat).toHaveBeenCalledTimes(3);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("stops after the smallest input times out instead of waiting on every other part", async () => {
     const segments = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, startedAt: new Date(Date.UTC(2026, 9, 20, 9, i * 3)).toISOString(), endedAt: new Date(Date.UTC(2026, 9, 20, 9, (i + 1) * 3)).toISOString(), durationSeconds: 180, appName: "Code" } as ActivitySegment));
     const input: ProjectPassPromptInput = { coreWindows: buildProjectPassAnalysisWindows(segments), beforeContextWindows: [], afterContextWindows: [], projects: [], workProfile: null };

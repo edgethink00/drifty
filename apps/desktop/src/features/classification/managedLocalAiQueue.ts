@@ -1,12 +1,16 @@
 type Priority = "classification" | "analysis";
 type Pending = { priority: Priority; run: () => Promise<void>; expire: () => void };
 
+// A request may run for 180 s on a slow CPU, and a live classification may go
+// first. Waiting less than both would drop the next request as "busy".
+const QUEUE_WAIT_MS = 2 * 180_000 + 10_000;
+
 /** One runtime slot. Priorities apply at admission, never to an active generation. */
 export class ManagedLocalAiQueue {
   private active = false;
   private pending: Pending[] = [];
 
-  run<T>(priority: Priority, current: () => boolean, task: () => Promise<T>, waitMs = 120_000): Promise<T> {
+  run<T>(priority: Priority, current: () => boolean, task: () => Promise<T>, waitMs = QUEUE_WAIT_MS): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const entry: Pending = {
         priority,
