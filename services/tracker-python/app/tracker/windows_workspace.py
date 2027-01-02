@@ -80,6 +80,11 @@ _SYSTEM_PROCESS_ID_INFORMATION = 88
 _CONSENT_PROMPT = "\\system32\\consent.exe"
 # Windows' own surfaces also refuse a handle. They are not apps a person opens.
 _WINDOWS_SURFACES = ("\\system32\\csrss.exe", "\\system32\\dwm.exe", "\\system32\\winlogon.exe")
+# Windows' own permission question ("Let this app ...?"). It shades the whole
+# desktop, and no app receives a click or a key until it is answered.
+_PERMISSION_PROMPT_CLASS = "Shell_SystemDialog"
+_PERMISSION_PROMPT_HOST = "\\system32\\pickerhost.exe"
+_DWMWA_CLOAKED = 14
 _LIVE_UIA_CONFIDENCE = 0.8
 # The Windows port's steady-state capture budget is 1.5s. A longer retry
 # could credit the first window's elapsed tracking interval to a new app.
@@ -178,6 +183,35 @@ def _input_is_on_another_desktop() -> bool:
                                     ctypes.sizeof(receives_input), ctypes.byref(size)):
             return False
         return size.value == ctypes.sizeof(receives_input) and receives_input.value == 0
+    except (AttributeError, OSError):
+        return False
+
+
+def _permission_prompt_covers_desktop() -> bool:
+    """True only when a Windows permission prompt is on screen on this desktop.
+
+    A click on its shade leaves no foreground window at all. The shade covers
+    every virtual desktop. A hidden or cloaked prompt is not on screen.
+    """
+    try:
+        user32, dwmapi = ctypes.windll.user32, ctypes.windll.dwmapi
+        find = user32.FindWindowExW
+        find.argtypes = (ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p)
+        find.restype = ctypes.c_void_p
+        user32.IsWindowVisible.argtypes = (ctypes.c_void_p,)
+        user32.GetWindowThreadProcessId.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong))
+        cloak = dwmapi.DwmGetWindowAttribute
+        cloak.argtypes = (ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32)
+        cloak.restype = ctypes.c_int32
+        hwnd = find(None, None, _PERMISSION_PROMPT_CLASS, None)
+        if not hwnd or not user32.IsWindowVisible(hwnd):
+            return False
+        cloaked = ctypes.c_uint32(1)
+        if cloak(hwnd, _DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked)) != 0 or cloaked.value:
+            return False
+        pid = ctypes.c_ulong()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return (read_process_exe_path(pid.value) or "").lower().endswith(_PERMISSION_PROMPT_HOST)
     except (AttributeError, OSError):
         return False
 
@@ -718,6 +752,9 @@ def current_snapshot() -> Snapshot:  # pragma: no cover - composed Win32 boundar
         return build_snapshot(None, None, observed, WINDOWS_INPUT_DESKTOP_ELSEWHERE)
     if snapshot.frontmost_capture_error == _NO_FOREGROUND_WINDOW:
         snapshot.frontmost_capture_error = _missing_window_error
+        # Like the UAC prompt: nothing else can be used, so nothing is missed.
+        if _missing_window_error == _NO_FOREGROUND_WINDOW and _permission_prompt_covers_desktop():
+            return build_snapshot(None, None, observed, WINDOWS_INPUT_DESKTOP_ELSEWHERE)
     return snapshot
 
 

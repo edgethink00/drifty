@@ -390,7 +390,10 @@ class TrackerMainTests(unittest.TestCase):
             lambda deadline: tracker_main._process_table(deadline=deadline),
             lambda deadline: tracker_main._process_command(12345, deadline=deadline),
         ):
-            with self.subTest(query=query), patch.object(
+            # ps still decides whenever the Mac kernel read has no answer.
+            with self.subTest(query=query), patch(
+                "app.macos_process_table._Kernel", side_effect=OSError
+            ), patch.object(
                 tracker_main.subprocess, "run", side_effect=stalled_ps
             ):
                 started = time.monotonic()
@@ -438,7 +441,9 @@ class TrackerMainTests(unittest.TestCase):
             self.assertEqual(command[-1], "state=")
             return run([sys.executable, "-c", "import time; time.sleep(2)"], **kwargs)
 
-        with patch.object(tracker_main.os, "waitpid", side_effect=ChildProcessError), patch.object(
+        with patch.object(tracker_main.os, "waitpid", side_effect=ChildProcessError), patch(
+            "app.macos_process_table._Kernel", side_effect=OSError
+        ), patch.object(
             tracker_main, "_process_exists", return_value=True
         ), patch.object(tracker_main.subprocess, "run", side_effect=stalled_ps):
             started = time.monotonic()
@@ -458,11 +463,13 @@ class TrackerMainTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "Unix process inspection")
     def test_unix_default_process_query_timeout_preserves_unknown_ownership(self) -> None:
-        with patch.object(
+        with patch("app.macos_process_table._Kernel", side_effect=OSError), patch.object(
             tracker_main.subprocess, "run", side_effect=subprocess.TimeoutExpired("ps", 3)
         ) as run:
             self.assertEqual(tracker_main._tracker_process_ownership(12345), "unknown")
-        self.assertEqual(run.call_args.kwargs["timeout"], tracker_main.TRACKER_EXIT_TIMEOUT_SECONDS)
+        # The Mac kernel read that came first spends from the same allowance.
+        self.assertLessEqual(run.call_args.kwargs["timeout"], tracker_main.TRACKER_EXIT_TIMEOUT_SECONDS)
+        self.assertGreater(run.call_args.kwargs["timeout"], tracker_main.TRACKER_EXIT_TIMEOUT_SECONDS - 1)
 
     def test_status_reads_committed_metadata_under_a_real_writer_lock(self) -> None:
         for platform in ("darwin", "win32"):
@@ -1497,14 +1504,14 @@ class TrackerMainTests(unittest.TestCase):
         self.assertIn("did not start", result["error"])
 
     def test_tracker_process_ownership_is_unknown_when_ps_fails(self) -> None:
-        with patch("app.main.subprocess.run", side_effect=OSError("ps failed")):
+        with patch("app.macos_process_table._Kernel", side_effect=OSError), patch("app.main.subprocess.run", side_effect=OSError("ps failed")):
             ownership = tracker_main._tracker_process_ownership(12345)
 
         self.assertEqual(ownership, "unknown")
 
     def test_tracker_process_ownership_is_unknown_when_ps_returns_empty_output(self) -> None:
         ps_result = MagicMock(returncode=0, stdout=" \n")
-        with patch("app.main.subprocess.run", return_value=ps_result):
+        with patch("app.macos_process_table._Kernel", side_effect=OSError), patch("app.main.subprocess.run", return_value=ps_result):
             ownership = tracker_main._tracker_process_ownership(12345)
 
         self.assertEqual(ownership, "unknown")
@@ -1727,6 +1734,50 @@ class TrackerMainTests(unittest.TestCase):
             self.assertEqual(invalidate.call_count, 2)
             kill.assert_called_once_with(12345, tracker_main.signal.SIGTERM)
             self.assertFalse(pid_file.exists())
+
+    def test_exit_only_stop_confirms_exit_without_status_or_database_work(self) -> None:
+        with temp_dir_closing_databases() as tmp, patch.object(tracker_main, "DB_PATH", Path(tmp) / "tracker.sqlite3"):
+            tracker_main.state_dir().mkdir(parents=True)
+            pid_file = tracker_main.pid_path()
+            pid_file.write_text("12345")
+            command = f"{sys.executable} {tracker_main._current_script_path()} daemon --db {tracker_main.DB_PATH}"
+            with patch.object(tracker_main, "_process_table", side_effect=[{12345: command}, {}]), patch.object(
+                tracker_main, "_stop_tracker_daemons", return_value=[]
+            ) as stop, patch.object(tracker_main, "_process_exists", return_value=False), patch.object(
+                tracker_main, "get_status"
+            ) as status, patch.object(tracker_main, "database") as database, patch.object(
+                tracker_main, "accessibility_granted"
+            ) as accessibility:
+                result = tracker_main.stop_tracking({"exitOnly": True})
+
+            self.assertTrue(result["ok"])
+            self.assertIs(result["data"]["running"], False)
+            self.assertEqual(stop.call_args.args[0], [12345])
+            self.assertFalse(pid_file.exists())
+            for skipped in (status, database, accessibility):
+                skipped.assert_not_called()
+
+    def test_exit_only_stop_still_fails_when_exit_is_not_confirmed(self) -> None:
+        command = f"{sys.executable} {tracker_main._current_script_path()} daemon --db {tracker_main.DB_PATH}"
+        cases = (
+            ("unreadable before", [None], []),
+            ("daemon refuses to exit", [{12345: command}], ["Tracker daemon 12345 did not exit after SIGTERM."]),
+            ("unreadable after", [{12345: command}, None], []),
+            ("still running after", [{12345: command}, {12345: command}], []),
+        )
+        for name, tables, errors in cases:
+            with self.subTest(name), temp_dir_closing_databases() as tmp, patch.object(
+                tracker_main, "DB_PATH", Path(tmp) / "tracker.sqlite3"
+            ), patch.object(tracker_main, "_process_table", side_effect=tables), patch.object(
+                tracker_main, "_matching_tracker_daemon_pids", side_effect=list
+            ), patch.object(tracker_main, "_reconcile_pid_record"), patch.object(
+                tracker_main, "_stop_tracker_daemons", return_value=errors
+            ), patch.object(tracker_main, "get_status") as status:
+                result = tracker_main.stop_tracking({"exitOnly": True})
+
+                self.assertFalse(result["ok"])
+                self.assertTrue(result["error"])
+                status.assert_not_called()
 
     def test_stop_tracking_clears_active_passive_diagnostics_after_confirmed_exit(self) -> None:
         with temp_dir_closing_databases() as tmp:
