@@ -1,4 +1,4 @@
-/* The plate pencil: a soft round plate carrying a white pencil, the edit
+/* The plate pencil: a soft round plate carrying a dark pencil, the edit
    affordance Dayflow puts beside its legends and summaries. No outline, no
    shadow — just a tinted disc that deepens on hover — and the same size
    wherever it appears so the eye learns it once. */
@@ -7,7 +7,7 @@
   --pencil-plate-glyph: 12px;
   --pencil-plate-fill: color-mix(in srgb, var(--text) 13%, var(--surface));
   --pencil-plate-fill-hover: color-mix(in srgb, var(--text) 24%, var(--surface));
-  --pencil-plate-ink: var(--surface);
+  --pencil-plate-ink: var(--text-muted);
   display: inline-grid;
   place-items: center;
   flex: none;
