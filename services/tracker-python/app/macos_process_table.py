@@ -8,7 +8,8 @@ They must not ask for every process's full record (KERN_PROC_ALL), as ps does.
 While the kernel builds that list it waits, without a limit, for any program
 that is just being started. After a restart launchd starts hundreds, and one
 slow start held the list for 37 seconds. Listing only the numbers and asking for
-each short record does not wait for a start in progress.
+each short record waits only for the brief moment a program is swapped in, not
+for the whole start.
 
 ``None`` means the answer is unknown and the caller must ask ps instead. ps is
 set-uid root, so it can also read other accounts' processes, which these calls
