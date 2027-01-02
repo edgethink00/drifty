@@ -104,6 +104,7 @@ from app.tracker.engagement_policy import (
     EngagementDecision,
     decide_engagement,
 )
+from app.tracker.macos_console import current_console_sample
 from app.tracker.dev_signals.aggregation import peak_concurrency, summarize_agent_time
 from app.tracker.dev_signals.discovery import discover_repositories as discover_dev_repositories
 from app.tracker.dev_signals.ingest import (
@@ -3201,7 +3202,20 @@ def _daemon_tick(
         return None
 
     _capture_step(db, "input")
-    idle_seconds = seconds_since_last_input()
+    console = current_console_sample()
+    if not console.in_use:
+        # Another account or the login window has the screen.
+        from app.tracker.power_state import PowerStateSample
+
+        handle_power_state_sample(
+            db,
+            PowerStateSample(datetime.now(timezone.utc), False, "session_off_console"),
+            timeline=timeline,
+        )
+        _capture_outcome(db, "suppressed")
+        return None
+    # Away from the screen, the hardware clock belongs to whoever is there.
+    idle_seconds = console.idle_seconds if console.off_console else seconds_since_last_input()
     input_tick = time.monotonic() if timeline is not None else None
     reference_time = datetime.now(timezone.utc)
     engagement = engagement_decision_for_tick(db, idle_seconds, now=reference_time)
