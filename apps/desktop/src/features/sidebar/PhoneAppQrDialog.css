@@ -35,7 +35,7 @@
   height: 0.8rem;
 }
 
-/* Android has no app yet: one line under the description, before the code. */
+/* Android beta: one line under the description, before the code. */
 .auth-modal__header .phone-app-qr__android {
   margin-top: var(--space-2);
 }

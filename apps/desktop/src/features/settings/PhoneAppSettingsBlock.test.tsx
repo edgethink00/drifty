@@ -46,19 +46,19 @@ describe("PhoneAppSettingsBlock", () => {
     expect(block.querySelectorAll("img")).toHaveLength(1);
     expect(block.querySelector("ol, ul")).toBeNull();
     expect(iphoneRow.querySelector("button")).toBeNull();
-    // Android has no app yet: its row points to the waitlist instead of a code.
+    // Android is in beta: its row points to the page for joining it instead of a code.
     expect(androidRow.querySelector(".lbl")?.textContent).toBe("Android용 drifty");
-    expect(androidRow.querySelector("button")?.textContent).toBe("대기자 명단 등록");
+    expect(androidRow.querySelector("button")?.textContent).toBe("베타 참여");
   });
 
-  it("opens the Android waitlist in the app's language", () => {
+  it("opens the Android beta page in the app's language", () => {
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     render(
       <LocalizationTestProvider language="ko">
         <PhoneAppSettingsBlock now={afterRelease} timeZone="Asia/Seoul" />
       </LocalizationTestProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "대기자 명단 등록" }));
+    fireEvent.click(screen.getByRole("button", { name: "베타 참여" }));
     expect(String(open.mock.calls[0]?.[0])).toMatch(/^https:\/\/drifty\.so\/ko\/android\/\?.*utm_content=settings/);
     open.mockRestore();
   });
@@ -76,7 +76,7 @@ describe("PhoneAppSettingsBlock", () => {
     const { container } = render(
       <LocalizationTestProvider language="en">
         <PhoneAppSettingsBlock now={afterRelease} timeZone="Asia/Seoul" />
-        <PhoneAppQrDialog phase="released" onClose={() => undefined} onOpenStore={() => undefined} onOpenAndroidWaitlist={() => undefined} />
+        <PhoneAppQrDialog phase="released" onClose={() => undefined} onOpenStore={() => undefined} onOpenAndroidBeta={() => undefined} />
       </LocalizationTestProvider>,
     );
     // Settings and the sidebar card's dialog report under their own App Store campaigns.
