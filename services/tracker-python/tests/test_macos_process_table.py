@@ -233,8 +233,8 @@ class NativeProcessTableTests(unittest.TestCase):
             return sysctl(query, *arguments)
 
         kernel._sysctl = record
-        with patch.object(native, "_Kernel", return_value=kernel), patch.object(
-                native._Kernel, "processes", autospec=True, side_effect=self.own_processes):
+        with patch.object(native._Kernel, "processes", autospec=True, side_effect=self.own_processes), patch.object(
+                native, "_Kernel", return_value=kernel):
             self.assertIn(os.getpid(), native.macos_process_table())
         self.assertEqual(set(queries), {(native._CTL_KERN, native._KERN_PROCARGS2)})
 
