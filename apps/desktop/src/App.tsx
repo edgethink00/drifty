@@ -54,6 +54,7 @@ import {
   type DashboardAiUnavailablePreviewState,
 } from "./features/dashboard/dashboardAiUnavailablePreview";
 import { useBrowserHistoryBootstrap } from "./features/dashboard/useBrowserHistoryBootstrap";
+import { useBackgroundLeaderboardUpdate } from "./features/leaderboard/useBackgroundLeaderboardUpdate";
 import { useLeaderboardProfileController } from "./features/leaderboard/useLeaderboardProfileController";
 import { IDLE_PROJECT_AUTO_ANALYSIS, projectsAwaitingAutoAnalysis, projectsBlockedOnModel, resolveProjectAutoAnalysisAfterPass, setProjectAutoAnalysisPhase, type ProjectAutoAnalysisState } from "./features/projects/projectAutoAnalysisState";
 import { NO_PROJECT_MATCH_COOLDOWN, resolveProjectMatchCooldown } from "./features/projects/projectMatchCooldown";
@@ -3186,6 +3187,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     user,
     onAuthRequired: requestLeaderboardAuth,
   });
+  const updateLeaderboardAfterClassification = useBackgroundLeaderboardUpdate(useCallback(async () => {
+    await syncLeaderboardPublication("classification_updated");
+    await refreshLeaderboardData();
+  }, [refreshLeaderboardData, syncLeaderboardPublication]));
   const focusCard = useFocusCard({
     userId: isPolicySignedIn ? (user?.id ?? null) : null,
     windowEndDay: leaderboardWindowEndDay,
@@ -10939,8 +10944,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       }
       captureAiClassificationRun(trigger, providerKind, analyticsRange, summary);
       if (summary.savedRecords > 0) {
-        await syncLeaderboardPublication("classification_updated");
-        await refreshLeaderboardData();
+        updateLeaderboardAfterClassification();
       }
       return summary;
     } catch (nextError) {
@@ -10961,7 +10965,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     } finally {
       aiClassificationInFlightRef.current = false;
     }
-  }, [aiClassificationProviderKey, allowAutomaticClassificationAttempt, canUseSelectedCloudAiClassification, classificationActionLoading, classificationAvailability.allowRecoveryProbe, classificationAvailability.route, classificationAvailability.state, classificationAvailabilityGateEnabled, cloudRateLimitBackoff, hasLoadedOnce, preparingFirstDay, recordCloudAiClassificationError, recordCloudAiClassificationSummary, recordLocalAiClassificationError, recordLocalAiClassificationSummary, refreshLeaderboardData, rendererFocused, selectedClassificationRoute, selectedDay, selectedLocalAiClassificationOptions, shouldBlockLocalTrackerAccess, startOfDayMinutes, syncLeaderboardPublication]);
+  }, [aiClassificationProviderKey, allowAutomaticClassificationAttempt, canUseSelectedCloudAiClassification, classificationActionLoading, classificationAvailability.allowRecoveryProbe, classificationAvailability.route, classificationAvailability.state, classificationAvailabilityGateEnabled, cloudRateLimitBackoff, hasLoadedOnce, preparingFirstDay, recordCloudAiClassificationError, recordCloudAiClassificationSummary, recordLocalAiClassificationError, recordLocalAiClassificationSummary, rendererFocused, selectedClassificationRoute, selectedDay, selectedLocalAiClassificationOptions, shouldBlockLocalTrackerAccess, startOfDayMinutes, updateLeaderboardAfterClassification]);
   const firstDayResumeBatchRef = useRef(runAutoAiClassificationBatch);
   firstDayResumeBatchRef.current = runAutoAiClassificationBatch;
   const browserHistoryBootstrapTone = browserHistoryBootstrapNotice?.tone ?? null;
@@ -11624,8 +11628,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       const nextUsage = await resolveAiClassificationUsageFromExecutionDelta(executionUsageDay, usageBefore);
       if (summary.savedRecords > 0) {
         await refresh(selectedDay);
-        await syncLeaderboardPublication("classification_updated");
-        await refreshLeaderboardData();
+        updateLeaderboardAfterClassification();
       }
       setAiClassificationUsageMeasurement(executionUsageDay, nextUsage);
       captureAiClassificationRun("manual", providerKind, range, summary);
@@ -11680,8 +11683,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       const nextUsage = await resolveAiClassificationUsageFromExecutionDelta(executionUsageDay, usageBefore);
       if (summary.savedRecords > 0) {
         await refresh(targetDay);
-        await syncLeaderboardPublication("classification_updated");
-        await refreshLeaderboardData();
+        updateLeaderboardAfterClassification();
       }
       setAiClassificationUsageMeasurement(executionUsageDay, nextUsage);
       captureAiClassificationRun("manual", providerKind, range, summary);
@@ -11717,8 +11719,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
         metrics,
       });
       await refresh(selectedDay);
-      await syncLeaderboardPublication("classification_updated");
-      await refreshLeaderboardData();
+      updateLeaderboardAfterClassification();
     } catch (nextError) {
       setClassificationSummary({ status: "error", selectedSegments: 0, savedRecords: 0, message: toErrorMessage(nextError) });
     } finally {

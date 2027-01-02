@@ -20,7 +20,9 @@ import { trackerClient } from "../../lib/api/trackerClient";
 import { readUserOnboardingState } from "../onboarding/onboardingState";
 import { cloudApiClientMetadata } from "../../lib/cloudContract";
 import { getLogicalDayRange } from "../../lib/formatting";
+import { DESKTOP_AUTH_STORAGE_KEY } from "../../lib/supabase/authStorageKey";
 import { supabase } from "../../lib/supabase/client";
+import { parseStoredAuthSession } from "../auth/savedSignIn";
 import { withCloudDevicePayload } from "../cloud-devices/cloudDeviceIdentity";
 import { saveLiveClassificationIfRequested } from "./liveAiClassificationPersistence";
 import {
@@ -2536,7 +2538,7 @@ async function readClassificationPromptIdentity(useLocalFallback: boolean): Prom
   ownerId: string | null;
   workProfile: string | null;
 }> {
-  const signedInUserId = await readSignedInUserId();
+  const signedInUserId = useLocalFallback ? readSavedSignInUserId() : await readSignedInUserId();
   const onboardingUserId = signedInUserId ?? (useLocalFallback ? "local" : null);
   if (!onboardingUserId) return { ownerId: null, workProfile: null };
   return {
@@ -2565,6 +2567,21 @@ function promptWorkProfileForProvider(
   // Soul is present. Its existing fingerprint field also separates old
   // Soul-only cache entries from requests using the profile fallback.
   return provider?.provider === "managed_local" || !memoryContext.soul ? workProfile : null;
+}
+
+/**
+ * The saved account, without refreshing its sign-in. Requests to the person's
+ * own AI only need it to pick their work profile, and offline a refresh of an
+ * expired sign-in would hold them for minutes. It never authorizes a request.
+ */
+function readSavedSignInUserId(): string | null {
+  if (!supabase) return null;
+  try {
+    const saved = parseStoredAuthSession(window.localStorage.getItem(DESKTOP_AUTH_STORAGE_KEY));
+    return saved?.user?.id ?? saved?.accessTokenSubject ?? null;
+  } catch {
+    return null;
+  }
 }
 
 async function readSignedInUserId(): Promise<string | null> {
