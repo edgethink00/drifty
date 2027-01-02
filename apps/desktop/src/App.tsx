@@ -652,6 +652,7 @@ import type { CompactRingEntry } from "./features/dashboard/CompactRingChart";
 import { selectDashboardSegments, type DashboardHistoryRange, type DashboardSegmentSource } from "./features/dashboard/dashboardWeekData";
 import { resolveAppRefreshTickAction, resolveDashboardRefreshMode, shouldRefreshHistoryData, shouldRollSelectedDayToToday, type DashboardRefreshInputs, type DashboardWeekRefreshState, type DashboardWeekRefreshStatus } from "./features/dashboard/dashboardRefreshPolicy";
 import { DeferredTabBodyFallback } from "./features/loading/DeferredTabBodyFallback";
+import { ScreenErrorBoundary } from "./components/ScreenErrorBoundary";
 import { DeferredPageImportFallback } from "./features/loading/DeferredPageImportFallback";
 import { TrendsPage } from "./features/insights/TrendsPage";
 import { ProfileDialogs } from "./features/profile/ProfileDialogs";
@@ -12678,6 +12679,15 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
     );
   }
 
+  const coveringScreen = dayNotePageOpen ? "day-note" : chatVisible ? "chat" : memoryVisible ? "memory" : dayRecordVisible ? "day-record" : null;
+  const screenFollowsSelectedDay = activeTab === "dashboard" || activeTab === "agents" || activeTab === "classification" || activeTab === "projects" || activeTab === "trends";
+  // The chosen day's records arrive after the move to it, so their arrival draws a failed screen once more.
+  const tabScreenKey = JSON.stringify([
+    segmentsLoadedDay, historySegmentsLoadedRange?.start ?? null, historySegmentsLoadedRange?.end ?? null, dayPresentation.holding,
+    activeTab, selectedDay, dashPeriod, classificationRange, trendsRange, activeSnapshot.projectId ?? null, socialSection,
+    settingsSection, devSettingsSubsection, teamNavigation.request?.id ?? null, teamNavigation.navigation.current?.id ?? null,
+  ]);
+
   return (
     <SiteIconProvider value={siteIcons}>
       <LocalizationProvider controller={localization}>
@@ -13108,6 +13118,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       {/* ── Main content ── */}
       <MainContentShell surface={chatVisible ? "chat" : activeTab} error={error} contentRef={contentRef}>
         <Suspense fallback={<DeferredPageImportFallback label={activeTab} />}>
+        <ScreenErrorBoundary screen={coveringScreen ?? "none"} resetKey={coveringScreen ?? "none"} covers>
         {/* Dev-server review only: the day note's own page covers the tab under it. */}
         {DayNotePagePreview && dayNotePageOpen ? (
           <Suspense fallback={null}><DayNotePagePreview appIcons={appIcons} onConnect={openAiSetupSettings} /></Suspense>
@@ -13147,6 +13158,9 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
           </Suspense>
         ) : null}
 
+        </ScreenErrorBoundary>
+
+        <ScreenErrorBoundary screen={activeTab} resetKey={tabScreenKey} onGoToday={screenFollowsSelectedDay && selectedDay !== todayDay ? () => selectDay(todayDay) : undefined}>
         {/* Dashboard */}
         {activeTab === "dashboard" ? (
           <ActivityLabelsContext.Provider value={presentedActivityBlockLabels}>
@@ -13301,16 +13315,6 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
               reclassify: reclassifyClassificationSource,
               remove: deleteClassificationSource,
             }}
-          />
-        ) : null}
-
-        {classificationRunNotice ? <AiClassificationRunNotice key={classificationRunNotice.key} notice={classificationRunNotice} onDismiss={() => setClassificationRunNoticeState(null)} /> : null}
-        {pendingActivityDeletion.notice ? (
-          <ActivityDeletionUndoNotice
-            key={pendingActivityDeletion.notice.id}
-            entry={pendingActivityDeletion.notice}
-            onUndo={pendingActivityDeletion.undo}
-            onClosed={pendingActivityDeletion.settle}
           />
         ) : null}
 
@@ -13972,6 +13976,17 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
             </SettingsSearchDestination>
             </ProLooksProvider>
           </div>
+        ) : null}
+        </ScreenErrorBoundary>
+
+        {classificationRunNotice ? <AiClassificationRunNotice key={classificationRunNotice.key} notice={classificationRunNotice} onDismiss={() => setClassificationRunNoticeState(null)} /> : null}
+        {pendingActivityDeletion.notice ? (
+          <ActivityDeletionUndoNotice
+            key={pendingActivityDeletion.notice.id}
+            entry={pendingActivityDeletion.notice}
+            onUndo={pendingActivityDeletion.undo}
+            onClosed={pendingActivityDeletion.settle}
+          />
         ) : null}
         </Suspense>
       </MainContentShell>

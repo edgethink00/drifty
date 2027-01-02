@@ -1,0 +1,9 @@
+/* The place of a screen that could not be drawn. Laid out like the Teams first page. */
+.screen-error__body { display: grid; gap: 1.1rem; width: min(25rem, 100%); margin: clamp(4rem, 20vh, 11rem) auto 0; color: var(--text); }
+.content .screen-error svg.screen-error__mark { width: 64px; height: 52px; margin-left: -2px; color: var(--text-soft); stroke-width: 1.2; }
+.screen-error__copy { display: grid; gap: 0.4rem; }
+.content .screen-error h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; line-height: 1.4; text-wrap: balance; word-break: keep-all; }
+.content .screen-error p { margin: 0; color: var(--text-soft); font-size: var(--text-sm); line-height: 1.55; text-wrap: pretty; word-break: keep-all; }
+.screen-error__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* Chat and Memory cover the tab rendered under them; so does their error. */
+.screen-error--covers ~ * { display: none !important; }
