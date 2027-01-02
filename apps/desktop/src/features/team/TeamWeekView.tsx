@@ -1,3 +1,4 @@
+import { createIconMap } from "../app-icons/appIconRequests";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -78,7 +79,7 @@ function HoursCell({ seconds, label, disabled, onChange, onEditing }: {
   );
 }
 
-const NO_ICONS: AppIconMap = {};
+const NO_ICONS: AppIconMap = createIconMap();
 const hours = (seconds: number) => (seconds >= 60 ? formatTeamWeekHours(seconds) : "–");
 /** The week each team's page was left on, so a trip to the Calendar and back keeps it. */
 const shownWeeks = new Map<string, string>();

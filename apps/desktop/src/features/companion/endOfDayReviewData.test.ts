@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { ActivitySegment } from "@drifty/domain";
 import { activitySecondsWithinInterval } from "@drifty/domain";
 
-import { selectEndOfDayReviewDaySegments, sumEndOfDayReviewTrackedSeconds } from "./endOfDayReviewData";
+import { mergeResolvedAppIcons, selectEndOfDayReviewDaySegments, sumEndOfDayReviewTrackedSeconds } from "./endOfDayReviewData";
+
+describe("end-of-day review icons", () => {
+  it("does not give an app named after a built-in property an icon", () => {
+    const merged = mergeResolvedAppIcons({}, [{ appName: "constructor", bundleId: null }, { appName: "Code", bundleId: null }], { Code: "data:image/png;base64,code" });
+    expect(merged.constructor).toBeUndefined();
+    expect(merged.Code).toBe("data:image/png;base64,code");
+  });
+});
 
 describe("end-of-day review readiness", () => {
   it("counts observed tracking but excludes estimated browser-history imports", () => {

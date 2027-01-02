@@ -11,7 +11,7 @@ import { AnchoredPresence } from "../../components/AnchoredPresence";
 import { AppGlyph } from "../../components/AppGlyph";
 import { ModalPresence } from "../../components/ModalPresence";
 import { describeActionError, type DescribedActionError } from "../../lib/actionErrors";
-import { mergeAppIconResults } from "../app-icons/appIconRequests";
+import { createIconMap, mergeAppIconResults } from "../app-icons/appIconRequests";
 import { trackerClient } from "../../lib/api/trackerClient";
 import { useLocalization } from "../localization/LocalizationContext";
 import { ExcludedAppHistoryConfirmation } from "./ExcludedAppHistoryConfirmation";
@@ -92,7 +92,7 @@ export function ExclusionSettingsRows({ deviceSyncEnabled = false }: { readonly 
   const searchRef = useRef<HTMLInputElement>(null);
   const [rules, setRules] = useState<ExcludedAppRule[]>([]);
   const [historyCounts, setHistoryCounts] = useState<Record<string, number>>({});
-  const [appIcons, setAppIcons] = useState<AppIconMap>({});
+  const [appIcons, setAppIcons] = useState<AppIconMap>(createIconMap);
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerOpenRef = useRef(false);
   const [candidatesLoaded, setCandidatesLoaded] = useState(false);

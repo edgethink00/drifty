@@ -136,7 +136,7 @@ import {
   nextCloudAiConnectionCheck,
   type CloudAiConnectionCheck,
 } from "./features/ai-connection/aiConnectionHealth";
-import { appIconIdentityKey, collectMissingAppIconRequests, mergeAppIconResults, type AppIconLoadRequest } from "./features/app-icons/appIconRequests";
+import { appIconIdentityKey, collectMissingAppIconRequests, createIconMap, mergeAppIconResults, type AppIconLoadRequest } from "./features/app-icons/appIconRequests";
 import { collectMissingSiteIconRequests, mergeSiteIconResults, normalizeSiteIconDomain, type SiteIconMap } from "./features/app-icons/siteIconRequests";
 import { SiteIconProvider } from "./components/SiteIconContext";
 import { cloudAiRequestBackoffs, isDailyCloudQuotaBackoff } from "./features/classification/cloudAiRequestBackoff";
@@ -953,10 +953,10 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
   const normalizedHistorySearchQuery = historySearchQuery.trim();
   const isHistorySearchActive = normalizedHistorySearchQuery.length > 0;
   const [dashboardWeekRefreshState, setDashboardWeekRefreshState] = useState<DashboardWeekRefreshState>({ key: null, status: "idle" });
-  const [appIcons, setAppIcons] = useState<AppIconMap>({});
-  const appIconsRef = useRef<AppIconMap>({});
-  const [siteIcons, setSiteIcons] = useState<SiteIconMap>({});
-  const siteIconsRef = useRef<SiteIconMap>({});
+  const [appIcons, setAppIcons] = useState<AppIconMap>(createIconMap);
+  const appIconsRef = useRef<AppIconMap>(appIcons);
+  const [siteIcons, setSiteIcons] = useState<SiteIconMap>(createIconMap);
+  const siteIconsRef = useRef<SiteIconMap>(siteIcons);
   const [loading, setLoading] = useState(true);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -13088,7 +13088,7 @@ function AppBody({ localization }: { readonly localization: LocalizationControll
       ) : null}
 
       {/* The development review's synthetic day uses public favicons; the app reads the native icon cache. */}
-      <SiteIconProvider value={postOnboardingSidebarGuideReviewEnabled ? { ...buildIntroReviewSiteIcons(), ...siteIcons } : siteIcons}>
+      <SiteIconProvider value={postOnboardingSidebarGuideReviewEnabled ? createIconMap({ ...buildIntroReviewSiteIcons(), ...siteIcons }) : siteIcons}>
       <PostOnboardingSidebarGuide
         step={shouldShowPostOnboardingSidebarGuide ? postOnboardingSidebarGuideStep : null}
         hostPlatform={introHostPlatform}
