@@ -1,3 +1,4 @@
+import { createIconMap } from "../app-icons/appIconRequests";
 import type { AppIconMap } from "@drifty/domain";
 import { reviewAppIcons } from "./appMilestoneReview";
 import type { AppMilestoneItem } from "./appMilestones";
@@ -123,4 +124,4 @@ export function useAchievementsTab({ snapshot, appIcons, onRetry, onOpenDay, onS
   };
 }
 
-const NO_ICONS: AppIconMap = {};
+const NO_ICONS: AppIconMap = createIconMap();

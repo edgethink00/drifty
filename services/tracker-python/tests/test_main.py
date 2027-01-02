@@ -3627,6 +3627,53 @@ class TrackerMainTests(unittest.TestCase):
             self.assertEqual(db.get_meta("last_event_at"), at(3))
             self.assertEqual(db.connect().execute("PRAGMA integrity_check").fetchone()[0], "ok")
 
+    def test_daemon_reuses_its_write_ahead_log_only_after_a_full_disk(self) -> None:
+        for message, reused in (("database or disk is full", True), ("disk I/O error", False)):
+            with self.subTest(message=message), temp_dir_closing_databases() as tmp:
+                path = Path(tmp) / "tracker.sqlite3"
+                wal = Path(f"{path}-wal")
+                db = TrackerDatabase(path, perform_maintenance=False)
+                sizes = []
+
+                def tick(db, _last, **_kwargs):
+                    if not sizes:
+                        for index in range(40):
+                            db.set_meta("synthetic", str(index))
+                        sizes.append(wal.stat().st_size)
+                        raise sqlite3.OperationalError(message)
+                    db.set_meta("synthetic", "after")
+                    sizes.append(wal.stat().st_size)
+                    raise KeyboardInterrupt
+
+                with patch.object(tracker_main, "_frozen_macos", return_value=False), patch.object(
+                    tracker_main, "DB_PATH", path
+                ), patch.object(tracker_main, "_DATABASE_CACHE", db), patch.object(
+                    tracker_main, "_daemon_tick", side_effect=tick
+                ), patch.object(tracker_main, "capture_tracker_exception") as report, patch.object(
+                    tracker_main.sys, "stderr", new=io.StringIO()
+                ), patch.object(tracker_main.time, "sleep"):
+                    with self.assertRaises(KeyboardInterrupt):
+                        tracker_main._daemon_with_owner(None)
+
+                report.assert_called_once()
+                self.assertEqual(sizes[1] <= sizes[0], reused)
+                self.assertEqual(db.get_meta("synthetic"), "after")
+
+    def test_full_disk_checkpoint_failure_leaves_the_daemon_running(self) -> None:
+        db = MagicMock()
+        db.connect.return_value.execute.side_effect = sqlite3.OperationalError("database or disk is full")
+        tracker_main._reuse_wal_after_full_disk(db)
+        db.connect.return_value.execute.assert_called_once_with("PRAGMA wal_checkpoint(PASSIVE)")
+
+    def test_full_disk_detection_supports_old_and_extended_errors(self) -> None:
+        self.assertTrue(tracker_main._is_sqlite_full_error(sqlite3.OperationalError("database or disk is full")))
+        self.assertFalse(tracker_main._is_sqlite_full_error(sqlite3.OperationalError("database is locked")))
+        self.assertFalse(tracker_main._is_sqlite_full_error(ValueError("database or disk is full")))
+        for code, full in ((13, True), (5, False), (10, False)):
+            error = sqlite3.OperationalError("extended result")
+            error.sqlite_errorcode = code
+            self.assertEqual(tracker_main._is_sqlite_full_error(error), full)
+
     def test_startup_sqlite_lock_detection_supports_old_and_extended_errors(self) -> None:
         for message in ("database is locked", "database table is locked: tracker_meta", "database schema is locked: main"):
             self.assertTrue(tracker_main._is_sqlite_lock_error(sqlite3.OperationalError(message)))

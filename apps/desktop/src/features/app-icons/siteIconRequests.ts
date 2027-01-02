@@ -1,4 +1,5 @@
 import { isExternalHistoryImportSegment, type ActivitySegment } from "@drifty/domain";
+import { createIconMap } from "./appIconRequests";
 
 /**
  * Site icons resolved to `data:` URLs, keyed by normalized domain. A `null`
@@ -53,7 +54,7 @@ export function mergeSiteIconResults(
   resolvedIcons: SiteIconMap,
 ): SiteIconMap {
   let changed = false;
-  const nextIcons: Record<string, string | null> = { ...currentIcons };
+  const nextIcons = createIconMap(currentIcons);
 
   for (const [domain, iconSrc] of Object.entries(resolvedIcons)) {
     const nextIconSrc = iconSrc ?? null;

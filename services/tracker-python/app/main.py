@@ -3427,6 +3427,32 @@ def _is_sqlite_lock_error(error: sqlite3.OperationalError) -> bool:
     ) or message.startswith(("database table is locked:", "database schema is locked:"))
 
 
+def _is_sqlite_full_error(error: BaseException) -> bool:
+    if not isinstance(error, sqlite3.OperationalError):
+        return False
+    code = getattr(error, "sqlite_errorcode", None)
+    if code is not None:
+        return (code & 0xFF) == 13
+    # System Python 3.9 does not expose sqlite_errorcode.
+    return str(error).lower() == "database or disk is full"
+
+
+def _reuse_wal_after_full_disk(db: TrackerDatabase) -> None:
+    """Try to let the next tick write into log space this database already owns.
+
+    SQLite checkpoints only after a commit that leaves about 1,000 pages in
+    the log. On a full disk the log cannot grow, so that commit may never come
+    and every later tick fails, although the log itself could be reused.
+    """
+    try:
+        # PASSIVE never waits for another reader or writer.
+        db.connect().execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+    except sqlite3.Error:
+        # The checkpoint can need space too. The failed tick is already
+        # reported, committed rows stay in the log, and the next one retries.
+        pass
+
+
 def _daemon_with_owner(owner: ProcessOwner | None) -> None:
     daemon_pid = os.getpid()
     lock_file = _acquire_tracker_daemon_lock()
@@ -3580,6 +3606,8 @@ def _daemon_with_owner(owner: ProcessOwner | None) -> None:
                 last_capture_tick = None
                 if isinstance(db.capture_timeline, CaptureTimeline):
                     db.capture_timeline.pending_capture_boundary = True
+                if _is_sqlite_full_error(exc):
+                    _reuse_wal_after_full_disk(db)
             if health is not None:
                 health.publish()
                 health.step = "wait"

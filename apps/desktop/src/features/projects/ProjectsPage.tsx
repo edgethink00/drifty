@@ -1,3 +1,4 @@
+import { createIconMap } from "../app-icons/appIconRequests";
 import { analysisConnectionLabel } from "../settings/sharedAiConnection";
 import type { DisplayLanguage } from "../localization/languageCatalog";
 import { isAdditionalDisplayLanguage, supplementalText } from "../localization/supplementalCopy";
@@ -36,7 +37,7 @@ import { classifyBackgroundError, describeBackgroundError, type DescribedActionE
 /** How long a just-made project's row stays marked; the row's highlight fades over the same time. */
 const JUST_MADE_MARK_MS = 2400;
 
-const EMPTY_APP_ICONS: AppIconMap = {};
+const EMPTY_APP_ICONS: AppIconMap = createIconMap();
 
 // Known project-pass messages are localized. A tracker or connection failure
 // reads in the app language with its original wording on hover; a provider's

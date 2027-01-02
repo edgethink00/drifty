@@ -1,3 +1,4 @@
+import { createIconMap } from "../../app-icons/appIconRequests";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { AppIconMap } from "@drifty/domain";
@@ -315,7 +316,7 @@ function measureScales(rows: readonly SplitRow[]): Map<string, Scale> {
  */
 export type ReadEvidencePolish = "tidy" | "finding" | "minimal";
 
-const NO_ICONS: AppIconMap = {};
+const NO_ICONS: AppIconMap = createIconMap();
 
 /**
  * Both sides of the comparison once, above every picture; on tidy and finding it also picks the side the pictures
