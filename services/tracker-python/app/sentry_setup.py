@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import platform
 import re
 import shutil
 import sqlite3
@@ -26,6 +25,7 @@ REDACTED_EMAIL = "[Email]"
 REDACTED_ID = "[Id]"
 REDACTED_SECRET = "[Secret]"
 DEFAULT_ENVIRONMENT = "development"
+PLATFORM_NAMES = {"darwin": "macOS", "linux": "Linux", "win32": "Windows"}
 MAX_RECURSION_DEPTH = 6
 # The generic depth bound above also hides SDK payloads such as breadcrumb
 # `data` (HTTP breadcrumbs carry request URLs), so it stays as is. Exception
@@ -487,10 +487,9 @@ def redact_text(value: str) -> str:
 
 
 def _platform_name() -> str:
-    system = platform.system()
-    if system == "Darwin":
-        return "macOS"
-    return system or "unknown"
+    # Not platform.system(): on Windows it asks WMI for the version and CPU just
+    # to return a constant, leaving an RPC thread behind when WMI is slow.
+    return PLATFORM_NAMES.get(sys.platform, sys.platform or "unknown")
 
 
 def _sanitize_url(match: re.Match[str]) -> str:
